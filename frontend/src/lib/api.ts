@@ -1925,6 +1925,10 @@ export interface CameraDevice {
 	// where the backend cannot read one.
 	side?: 'odd' | 'even' | null;
 	serial?: string | null;
+	// NEH-418: true when the camera's start has not returned for the
+	// backend's limit (a Canon body that does not answer). Absent from a
+	// backend that predates it.
+	not_answering?: boolean;
 }
 
 // NEH-342: the page a camera photographs.
@@ -2477,6 +2481,36 @@ export async function isPreviewFrameFailedResponse(response: Response): Promise<
 	try {
 		const body = await response.clone().json();
 		return isPreviewFrameFailedDetail(response.status, body?.detail);
+	} catch {
+		return false;
+	}
+}
+
+// NEH-418: the preview and test-capture routes answer 503 with detail
+// {code: "camera_not_answering", camera_index, message} for a camera whose
+// start has not returned for the backend's limit.
+export const CAMERA_NOT_ANSWERING_CODE = 'camera_not_answering';
+
+function isCameraNotAnsweringDetail(status: number | undefined, detail: unknown): boolean {
+	return (
+		status === 503 &&
+		typeof detail === 'object' &&
+		detail !== null &&
+		(detail as { code?: unknown }).code === CAMERA_NOT_ANSWERING_CODE
+	);
+}
+
+/** Whether an error thrown by a camera request is that 503. */
+export function isCameraNotAnswering(error: unknown): boolean {
+	return error instanceof ApiError && isCameraNotAnsweringDetail(error.status, error.detail);
+}
+
+/** The same test on a raw response; it reads a clone, so the body is left unread. */
+export async function isCameraNotAnsweringResponse(response: Response): Promise<boolean> {
+	if (response.status !== 503) return false;
+	try {
+		const body = await response.clone().json();
+		return isCameraNotAnsweringDetail(response.status, body?.detail);
 	} catch {
 		return false;
 	}

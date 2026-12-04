@@ -1380,6 +1380,10 @@ export const en: Messages = {
 	// The same, on a unit with Canon cameras, which have a power switch and a USB cable.
 	lv_camera_no_image_usb:
 		'The camera is connected but is not sending an image. Turn the camera off and on again. If that does not help, unplug its USB cable and plug it back in.',
+	// A camera whose start has not returned (NEH-418), named by
+	// lv_camera_in_sentence.
+	lv_camera_not_answering: (camera: string): string =>
+		`Captua gets no answer from ${camera}. Turn it off and on again. If that does not help, restart the unit.`,
 	lv_rotate_ccw: 'Rotate left',
 	lv_rotate_cw: 'Rotate right',
 	// A camera named inside a sentence: by the page its role gives it (the
@@ -1575,6 +1579,7 @@ export const en: Messages = {
 	camcheck_chip_aria: (side: 'left' | 'right') =>
 		`${side === 'left' ? 'Right camera · even/verso' : 'Left camera · odd/recto'}: show details`,
 	camcheck_not_reachable: 'not reachable',
+	camcheck_not_answering: 'not answering',
 	camcheck_no_capture: 'No test capture yet',
 	camcheck_taking: 'Taking the test capture…',
 	// The detail is dash_camera_capture_not_connected or _timeout, in lowercase.

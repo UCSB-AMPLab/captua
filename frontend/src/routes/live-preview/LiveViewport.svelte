@@ -59,6 +59,13 @@
 	// the visit has changed (another volume, even if the screen came back to
 	// this one), the attempt ends silently: no question, no resend, no banner.
 	//
+	// A camera the backend reports as not answering (NEH-418: its start has
+	// not returned) gets a notice on its pane that names it, tells the
+	// operator to switch it off and on and then to restart the unit, and
+	// offers PowerControl's "Restart the unit". A preview request without an
+	// answer in PREVIEW_ANSWER_TIMEOUT_MS is given up, so the next poll can
+	// receive that report.
+	//
 	// Version: 0.5.0
 
 	import { onMount, onDestroy, tick, untrack } from 'svelte';
@@ -71,6 +78,7 @@
 		sessionRequestInit,
 		getApiBase,
 		isPreviewFrameFailedResponse,
+		isCameraNotAnsweringResponse,
 		type CameraDevice
 	} from '$lib/api';
 	import { cameraStatus } from '$lib/stores/cameras';
@@ -123,6 +131,7 @@
 	import { dismissible, openDialogsOutside, trapFocus } from '$lib/dialog';
 	import { powerControlOpen } from '$lib/stores/power';
 	import PageCameraLabel from '$lib/components/PageCameraLabel.svelte';
+	import PowerControl from '$lib/components/PowerControl.svelte';
 
 	// The notice for a connected camera that sends no image: Canon cameras
 	// (gphoto2, chdk) have a power switch and a USB cable, so their text asks
@@ -640,7 +649,7 @@
 
 	// One fetch in flight per camera, so requests never overlap: a second
 	// caller while one is in flight shares its answer.
-	type PreviewResult = 'ok' | 'missing' | 'no-frame' | 'error' | 'skipped';
+	type PreviewResult = 'ok' | 'missing' | 'no-frame' | 'not-answering' | 'error' | 'skipped';
 	const previewInFlight: Record<number, Promise<PreviewResult> | undefined> = {};
 
 	// Per camera, the 503 preview_frame_failed answers since that camera's
@@ -672,9 +681,21 @@
 	// answers. Never true together with cameraMissing for the same camera.
 	let cameraNoImage = $state<Record<number, boolean>>({});
 
+	// A camera the backend reports as not answering (503 camera_not_answering,
+	// NEH-418): its start has not finished for the backend's limit. The pane
+	// tells the operator to switch it off and on and offers "Restart the
+	// unit" (PowerControl, which any signed-in role may use).
+	let cameraNotAnswering = $state<Record<number, boolean>>({});
+	let power = $state<ReturnType<typeof PowerControl> | undefined>(undefined);
+
+	// A preview request that has had no answer in this time is given up, and
+	// the next poll asks again: the request whose camera start never returns
+	// never answers, and the next one is answered at once.
+	const PREVIEW_ANSWER_TIMEOUT_MS = 45_000;
+
 	// What one preview request for a camera answered: a frame, a 404, the 503
 	// preview_frame_failed, or any other failure.
-	type CameraAnswer = 'ok' | 'missing' | 'no-frame' | 'error';
+	type CameraAnswer = 'ok' | 'missing' | 'no-frame' | 'not-answering' | 'error';
 
 	// Every answer for a camera puts that camera in exactly one state, and
 	// entering a state clears the marks of the others: the missing overlay,
@@ -697,7 +718,10 @@
 		}
 		const missing = answer === 'missing';
 		const noImage = answer === 'no-frame' && (limitReached || !!cameraNoImage[cam]);
+		const notAnswering = answer === 'not-answering';
 		if (!!cameraMissing[cam] !== missing) cameraMissing = { ...cameraMissing, [cam]: missing };
+		if (!!cameraNotAnswering[cam] !== notAnswering)
+			cameraNotAnswering = { ...cameraNotAnswering, [cam]: notAnswering };
 		if (!!cameraNoImage[cam] !== noImage) cameraNoImage = { ...cameraNoImage, [cam]: noImage };
 		const errors = answer === 'error' ? (previewErrorRun[cam] ?? 0) + 1 : 0;
 		if ((previewErrorRun[cam] ?? 0) !== errors)
@@ -722,11 +746,13 @@
 	}
 
 	async function requestPreview(cameraIndex: number): Promise<PreviewResult> {
+		const timeout = new AbortController();
+		const timer = setTimeout(() => timeout.abort(), PREVIEW_ANSWER_TIMEOUT_MS);
 		try {
-			const response = await fetch(
-				`${getApiBase()}/cameras/preview/${cameraIndex}`,
-				sessionRequestInit()
-			);
+			const response = await fetch(`${getApiBase()}/cameras/preview/${cameraIndex}`, {
+				...sessionRequestInit(),
+				signal: timeout.signal
+			});
 
 			if (response.ok) {
 				const blob = await response.blob();
@@ -747,6 +773,9 @@
 				// per-camera overlay (NEH-229).
 				if (!lastPair) recordAnswer(cameraIndex, 'missing');
 				return 'missing';
+			} else if (await isCameraNotAnsweringResponse(response)) {
+				if (!lastPair) recordAnswer(cameraIndex, 'not-answering');
+				return 'not-answering';
 			} else if (await isPreviewFrameFailedResponse(response)) {
 				// Connected, no frame this time: not an error, and the backend has
 				// just said the camera is there. The pane keeps its frame until the
@@ -759,9 +788,14 @@
 				return 'error';
 			}
 		} catch {
+			// No answer in PREVIEW_ANSWER_TIMEOUT_MS: nothing is known, and the
+			// next poll asks again.
+			if (timeout.signal.aborted) return 'skipped';
 			// A network error counts toward the reconnect banner.
 			if (!lastPair) recordAnswer(cameraIndex, 'error');
 			return 'error';
+		} finally {
+			clearTimeout(timer);
 		}
 	}
 
@@ -1024,6 +1058,7 @@
 		// run, and with it the reconnect banner, with no answer left to end it.
 		for (const cam of Object.keys(noFrameRun)) noFrameRun[Number(cam)].reset();
 		cameraNoImage = {};
+		cameraNotAnswering = {};
 		previewErrorRun = {};
 
 		// Fetch at once rather than waiting for the first interval.
@@ -1483,6 +1518,14 @@
 		return pane === 'left' ? $m.lv_camera_left_alt : $m.lv_camera_right_alt;
 	}
 
+	// A pane's camera inside a sentence: by the page it photographs once the
+	// roles are confirmed, by its number before that, plainly with one camera.
+	function paneInSentence(pane: 'left' | 'right', idx: number): string {
+		if (cameraMode !== 'double') return $m.lv_camera_in_sentence({ single: true });
+		if (!swapLocked) return $m.lv_camera_in_sentence({ number: idx + 1 });
+		return $m.lv_camera_in_sentence({ role: pane });
+	}
+
 	function paneNoSignal(pane: 'left' | 'right'): string {
 		if (cameraMode !== 'double' || !swapLocked) return $m.lv_no_signal;
 		return pane === 'left' ? $m.lv_no_signal_left : $m.lv_no_signal_right;
@@ -1632,7 +1675,7 @@
 								title={$m.lv_wb_click_hint}
 							></div>
 						{/if}
-					{:else if !cameraMissing[leftIdx] && !cameraNoImage[leftIdx]}
+					{:else if !cameraMissing[leftIdx] && !cameraNoImage[leftIdx] && !cameraNotAnswering[leftIdx]}
 						<!-- No signal yet, or waiting for the first frame. Omitted when
                  the camera is marked missing: the NEH-229 notice says the same
                  with the concrete instruction, and both would sit in the
@@ -1658,6 +1701,13 @@
 					<!-- The camera returned 404 on its last fetch (NEH-229). -->
 					{#if cameraMissing[leftIdx]}
 						<div class="camera-missing" role="status">{$m.lv_camera_missing}</div>
+					{:else if cameraNotAnswering[leftIdx]}
+						<div class="camera-missing camera-not-answering" role="status">
+							<p>{$m.lv_camera_not_answering(paneInSentence('left', leftIdx))}</p>
+							<button class="btn btn-secondary" onclick={() => power?.ask('reboot')}
+								>{$m.config_reboot_label}</button
+							>
+						</div>
 					{:else if cameraNoImage[leftIdx]}
 						<div class="camera-missing" role="status">{noImageText}</div>
 					{/if}
@@ -1754,7 +1804,7 @@
 									title={$m.lv_wb_click_hint}
 								></div>
 							{/if}
-						{:else if !cameraMissing[rightIdx] && !cameraNoImage[rightIdx]}
+						{:else if !cameraMissing[rightIdx] && !cameraNoImage[rightIdx] && !cameraNotAnswering[rightIdx]}
 							<!-- No signal yet, or waiting for the first frame. Omitted when
                    the camera is marked missing: the NEH-229 notice says the
                    same with the concrete instruction, and both would sit in
@@ -1780,6 +1830,13 @@
 						<!-- The camera returned 404 on its last fetch (NEH-229). -->
 						{#if cameraMissing[rightIdx]}
 							<div class="camera-missing" role="status">{$m.lv_camera_missing}</div>
+						{:else if cameraNotAnswering[rightIdx]}
+							<div class="camera-missing camera-not-answering" role="status">
+								<p>{$m.lv_camera_not_answering(paneInSentence('right', rightIdx))}</p>
+								<button class="btn btn-secondary" onclick={() => power?.ask('reboot')}
+									>{$m.config_reboot_label}</button
+								>
+							</div>
 						{:else if cameraNoImage[rightIdx]}
 							<div class="camera-missing" role="status">{noImageText}</div>
 						{/if}
@@ -2165,6 +2222,9 @@
 	</div>
 {/if}
 
+<!-- "Restart the unit" from a camera that is not answering (NEH-418). -->
+<PowerControl bind:this={power} />
+
 <style>
 	.viewport-outer {
 		flex: 1;
@@ -2395,6 +2455,19 @@
 		text-align: center;
 		z-index: 6;
 		pointer-events: none;
+	}
+
+	/* The not-answering notice carries a button, so it takes the pointer. */
+	.camera-not-answering {
+		pointer-events: auto;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.camera-not-answering p {
+		margin: 0;
 	}
 
 	.feed-img {
