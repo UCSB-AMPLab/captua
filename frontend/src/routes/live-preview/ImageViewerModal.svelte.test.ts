@@ -107,6 +107,24 @@ describe('live-preview ImageViewerModal — latest rejection', () => {
 		expect(screen.container.textContent).not.toContain('Luis');
 	});
 
+	// Contract 1.3: the image of a pair Fisqua rejected (`side`, the image's
+	// role: `left` the even/verso page, `right` the odd/recto page).
+	for (const side of ['left', 'right', 'both'] as const) {
+		it(`a rejection with side ${side} names the page to fix beside the reason`, async () => {
+			listSpy.mockResolvedValue([makeRejection({ side })]);
+			const screen = renderModal(makeRecord('rejected'));
+			await expect.element(screen.getByText('Imagen movida')).toBeVisible();
+			await expect.element(screen.getByText(es.retakes_rejected_side(side))).toBeVisible();
+		});
+	}
+
+	it('a rejection without a side names no page', async () => {
+		listSpy.mockResolvedValue([makeRejection({ side: null })]);
+		const screen = renderModal(makeRecord('rejected'));
+		await expect.element(screen.getByText('Imagen movida')).toBeVisible();
+		expect(screen.container.textContent).not.toContain('por corregir');
+	});
+
 	it('a rejection with no reason says so; with no comment, shows no note', async () => {
 		listSpy.mockResolvedValue([
 			makeRejection({ predefined_reason: '', comment: null, rejected_by: null })

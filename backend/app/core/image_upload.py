@@ -55,7 +55,7 @@ while it is uploaded. A renumber renames nothing. Where a hard link cannot
 be made (a file system without hard links), a copy is made there instead,
 and removed after the upload.
 
-Version: 0.3.0
+Version: 0.4.1
 """
 
 import argparse
@@ -1843,6 +1843,9 @@ def unit_upload_summary(db: Session) -> dict:
     counts them (with or without a stem) and `kept_files` the files Captua
     would copy of them. Testing volumes (app.core.testing_space), kept for
     good, are in neither.
+
+    `running` is true while the schedule runs a pass
+    (ImageUploadScheduler.run_in_progress).
     """
     from app.models.collection import Collection
     from app.core import unit_mode
@@ -1877,6 +1880,8 @@ def unit_upload_summary(db: Session) -> dict:
         "kept_volumes": kept_volumes,
         "kept_files": kept_files,
         "last_run": image_upload_scheduler.last_result,
+        # Whether the schedule is running a pass now (POST /system/offsite/upload-run).
+        "running": image_upload_scheduler.run_in_progress(),
         **offsite_hold.hold_state(),
     }
 
@@ -1884,6 +1889,12 @@ def unit_upload_summary(db: Session) -> dict:
 # ---------------------------------------------------------------------------
 # Schedule
 # ---------------------------------------------------------------------------
+
+# What ImageUploadScheduler.run_now answers.
+RUN_STARTED = "started"
+RUN_RUNNING = "running"
+RUN_NOT_SCHEDULED = "not_scheduled"
+
 
 class ImageUploadScheduler(StoppableWorker):
     """In-process schedule for the image upload, beside the catalogue backup's.
@@ -1903,6 +1914,14 @@ class ImageUploadScheduler(StoppableWorker):
     each run, so a wake during a run queues one more run, however many wakes
     come, and no second run ever starts beside the first. The hold, the
     Fisqua call budget and its cooldowns apply to a woken run as to any.
+
+    run_now() is wake() for a person (POST /system/offsite/upload-run): it
+    starts a run only when none is going, and says which happened
+    (RUN_STARTED, RUN_RUNNING, or RUN_NOT_SCHEDULED when no schedule runs).
+    run_in_progress() is true from the moment the loop leaves its wait for
+    a tick until the tick ends; both read and change that state under one
+    lock, so a run_now() that finds no run going sets the wake before the
+    loop can start a run without it.
     """
 
     def __init__(self) -> None:
@@ -1912,6 +1931,9 @@ class ImageUploadScheduler(StoppableWorker):
         self._thread: Optional[threading.Thread] = None
         self.last_result: Optional[dict] = None
         self.last_fisqua_result: Optional[dict] = None
+        # True while the loop runs a tick (run_in_progress); under _state_lock.
+        self._busy = False
+        self._state_lock = threading.Lock()
 
     def start(self) -> bool:
         sweep_staging()
@@ -1948,19 +1970,45 @@ class ImageUploadScheduler(StoppableWorker):
         if self.is_running():
             self._wake.set()
 
+    def run_in_progress(self) -> bool:
+        """Whether the schedule is running a tick now."""
+        with self._state_lock:
+            return self._busy and self.is_running()
+
+    def run_now(self) -> str:
+        """Start a run now unless one is going (class docstring). Returns RUN_STARTED, RUN_RUNNING or RUN_NOT_SCHEDULED."""
+        with self._state_lock:
+            if not self.is_running():
+                return RUN_NOT_SCHEDULED
+            if self._busy:
+                return RUN_RUNNING
+            self._wake.set()
+            return RUN_STARTED
+
     def _wait(self, seconds: float) -> bool:
-        """Wait `seconds` or until woken; clear the wake. True when stopping."""
+        """Wait `seconds` or until woken; clear the wake. True when stopping; otherwise a tick is starting."""
         self._wake.wait(seconds)
-        self._wake.clear()
-        return self._stop.is_set()
+        with self._state_lock:
+            self._wake.clear()
+            stopping = self._stop.is_set()
+            self._busy = not stopping
+        return stopping
 
     def _loop(self) -> None:
-        if self._wait(config.settings.OFFSITE_BACKUP_DELAY_SECONDS):
-            return
-        while True:
-            self.tick()
-            if self._wait(config.settings.OFFSITE_BACKUP_INTERVAL_SECONDS):
+        try:
+            if self._wait(config.settings.OFFSITE_BACKUP_DELAY_SECONDS):
                 return
+            while True:
+                try:
+                    self.tick()
+                finally:
+                    with self._state_lock:
+                        self._busy = False
+                if self._wait(config.settings.OFFSITE_BACKUP_INTERVAL_SECONDS):
+                    return
+        finally:
+            with self._state_lock:
+                self._busy = False
 
     def tick(self) -> Optional[dict]:
         from app.core.db import SessionLocal

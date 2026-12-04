@@ -29,9 +29,12 @@
 	// is taken off the list. Rejected rows are as before; one that also
 	// misses a page or the opening shows that under its rejection, with no
 	// close button, since its rejection stands and it must be retaken.
+	//
+	// A rejection Fisqua made of one image of a pair, or of both (contract 1.3,
+	// `rejectionSide`), names the page to fix under the reason.
 	// ============================================================================
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -216,6 +219,11 @@
 										{:else}
 											<span class="rt-gloss">{$m.retakes_no_reason}</span>
 										{/if}
+										{#if !missing && row.rejectionSide}<span
+												class="rt-side"
+												data-rejection-side={row.rejectionSide}
+												>{$m.retakes_rejected_side(row.rejectionSide)}</span
+											>{/if}
 									</div>
 
 									<!-- A missing side is not a rejection: an older rejection of
@@ -465,6 +473,11 @@
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
+	}
+	.rt-side {
+		font-size: var(--text-sm);
+		font-weight: var(--fw-semibold);
+		color: var(--color-light);
 	}
 	.rt-gloss {
 		font-size: var(--text-sm);

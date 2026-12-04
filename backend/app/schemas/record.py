@@ -1,4 +1,4 @@
-# Version: 0.3.0
+# Version: 0.4.1
 
 from __future__ import annotations
 from typing import Optional, List, Literal
@@ -339,6 +339,10 @@ REJECTION_COMMENT_MAX_LENGTH = 2000
 REJECTION_COMMENT_TOO_LONG = "A rejection comment can be at most 2,000 characters long."
 
 
+# The image of a pair a Fisqua rejection names (contract 1.3 §9.5), by role.
+RejectionSide = Literal["left", "right", "both"]
+
+
 class RecordRejectRequest(BaseModel):
 	predefined_reason: PredefinedRejectionReason
 	comment: Optional[str] = None
@@ -364,6 +368,9 @@ class RecordRejectionRead(BaseModel):
 	record_id: int
 	predefined_reason: str
 	comment: Optional[str] = None
+	# The image of a pair Fisqua rejected (contract 1.3): left, right or
+	# both; None for the whole opening.
+	side: Optional[RejectionSide] = None
 	rejected_by: Optional[str] = None
 	rejected_at: Optional[datetime]
 	# The image(s) this specific rejection flagged — both L and R for a
@@ -394,6 +401,8 @@ class RecordToRetake(BaseModel):
 	comment: Optional[str] = None
 	rejectedBy: Optional[str] = None
 	rejectedAt: Optional[datetime] = None
+	# Which image of the pair that rejection names (contract 1.3), None for the whole opening.
+	rejectionSide: Optional[RejectionSide] = None
 	# Why it is pending, and for "missing_side" which page is missing (None otherwise).
 	pendingReason: PendingReason
 	missingSide: Optional[MissingSide] = None

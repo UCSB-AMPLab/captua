@@ -13,12 +13,13 @@
 	// the administrator's only, CameraKindCard), with the section
 	// to show; the content of each section is as it was when they all shared
 	// one page. In Storage, everyone who opens it sees the usage figure, the
-	// space Captua keeps for its own work and the list of volumes that can be
-	// freed (FreeableVolumes); the primary path and the drive controls (mount,
+	// space Captua keeps for its own work, the offsite copy of the image files
+	// with "Copy now" (NEH-359, OffsiteUploadNow) and the list of volumes that
+	// can be freed (FreeableVolumes); the primary path and the drive controls (mount,
 	// activate, revert to internal storage) only with `canManageDrives`, the
 	// administrator.
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import { untrack } from 'svelte';
 	import { m, locale } from '$lib/i18n';
@@ -29,6 +30,7 @@
 	import FisquaLinkCard from './FisquaLinkCard.svelte';
 	import TestingSpaceCard from './TestingSpaceCard.svelte';
 	import FreeableVolumes from './FreeableVolumes.svelte';
+	import OffsiteUploadNow from './OffsiteUploadNow.svelte';
 	import CameraKindCard from './CameraKindCard.svelte';
 	import ColourCardSetting from './ColourCardSetting.svelte';
 	import CameraKindDiagnostics from './CameraKindDiagnostics.svelte';
@@ -372,6 +374,11 @@
 					<p class="storage-reserve">{$m.config_storage_reserve(reserveGB(usage.reserveBytes))}</p>
 				{/if}
 			{/if}
+
+			<div class="section-divider"></div>
+
+			<!-- The offsite copy of the image files and "Copy now" (NEH-359). -->
+			<OffsiteUploadNow />
 
 			<div class="section-divider"></div>
 

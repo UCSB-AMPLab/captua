@@ -11,7 +11,7 @@ clock.
 
 Run with: python -m pytest tests/unit/test_records_to_retake.py
 
-Version: 0.3.0
+Version: 0.4.1
 """
 
 from datetime import datetime
@@ -123,6 +123,7 @@ def test_a_row_carries_the_record_its_volume_and_the_latest_rejection(client, db
         "comment": "falta el margen",
         "rejectedBy": "luis",
         "rejectedAt": "2026-10-03T15:30:00",
+        "rejectionSide": None,
         "pendingReason": "rejected",
         "missingSide": None,
         "missingExpected": None,

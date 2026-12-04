@@ -1529,10 +1529,15 @@ export interface RecordRejection {
 	record_id: number;
 	predefined_reason: string;
 	comment?: string | null;
+	// The image of a pair Fisqua rejected (contract 1.3), by its role; null
+	// for a rejection of the whole opening, every local rejection included.
+	side?: RejectionSide | null;
 	rejected_by?: string | null;
 	rejected_at?: string;
 	images: RecordImage[];
 }
+
+export type RejectionSide = 'left' | 'right' | 'both';
 
 export interface RecordAnnotation {
 	id: number;
@@ -2592,6 +2597,9 @@ export interface RecordToRetake {
 	comment: string | null;
 	rejectedBy: string | null;
 	rejectedAt: string | null;
+	// The latest rejection's side (contract 1.3, RecordRejection.side); null
+	// for the whole opening, absent from a backend before 0.4.1.
+	rejectionSide?: RejectionSide | null;
 	pendingReason: PendingReason;
 	missingSide: MissingSide | null;
 	// For a missing record: what it should hold, the note on it, and the
@@ -3042,6 +3050,10 @@ export interface UnitImageUploadSummary {
 	kept_volumes?: number;
 	kept_files?: number;
 	last_run: unknown;
+	/** Whether the upload schedule is running a pass now. Absent from a backend before 0.4.1. */
+	running?: boolean;
+	/** The offsite hold (app/core/offsite_hold.py): nothing is copied while it exists. */
+	held?: boolean;
 }
 
 /** One object of a volume refused because the bucket already held another file at its key. */
@@ -3696,6 +3708,16 @@ export const systemApi = {
 	/** The real volumes that can be freed, largest first (NEH-380). Admin and operator. */
 	async getFreeableVolumes(): Promise<FreeableVolumes> {
 		return apiRequest<FreeableVolumes>('/system/storage/freeable');
+	},
+
+	/**
+	 * Start a run of the offsite image upload now (POST /system/offsite/upload-run).
+	 * Admin and operator. A refusal is an ApiError, status 409, whose detail
+	 * is {code, message}: upload_running, off_in_this_mode, offsite_held,
+	 * offsite_not_configured or upload_not_scheduled.
+	 */
+	async startOffsiteUpload(): Promise<{ status: 'started' }> {
+		return apiRequest<{ status: 'started' }>('/system/offsite/upload-run', { method: 'POST' });
 	},
 
 	/** `signal` lets the caller abort it (the poll's 20 s timeout). */

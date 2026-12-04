@@ -1,4 +1,4 @@
-"""Applying Fisqua's QC decisions to a volume's records (contract 1.2 §9.5, 1.6, 1.9 §10.4).
+"""Applying Fisqua's QC decisions to a volume's records (contract 1.2 §9.5, 1.3, 1.6, 1.9 §10.4).
 
 Fisqua decides each opening (each Captua record): approved, rejected for
 retake with a reason, (contract 1.6) excluded, not a page of the volume, or
@@ -33,6 +33,13 @@ record outside the volume is skipped without being locked:
   rejected otherwise goes rejected -> in_review -> rejected, so the
   rejection it carries is Fisqua's. It stays rejected until it is retaken.
   From excluded, excluded -> rejected.
+  The rejection keeps `side` (contract 1.3): which image of a pair needs
+  retaking, "left", "right" or "both", by the images' roles. Kept only for
+  a record whose current images are a pair; on a record with one image it
+  is ignored, and a rejection without it, or with any other value, is of the
+  whole opening (side None). It does not limit the retake, which captures
+  the pair again. A rejection that differs from the record's latest only in
+  its side replaces it as any other change does.
 * excluded: in_review -> excluded; from approved or rejected, through
   in_review; excluded stays excluded. No rejection is written and no image
   changes, its rotation corrections included. A later approval goes
@@ -107,7 +114,7 @@ transaction (app.core.fisqua_outbox.hand_over_again_after_missing_change).
 What applying did is kept on fisqua_status (decisions_report) for the
 volume page, and written to the system log as `fisqua_decisions_applied`.
 
-Version: 0.3.0
+Version: 0.4.1
 """
 
 import logging
@@ -290,6 +297,20 @@ def _actor(decision: dict) -> str:
     return (f"{ACTOR_PREFIX}: {name}" if name else ACTOR_PREFIX)[:255]
 
 
+def _side(rec, decision: dict) -> Optional[str]:
+    """The image of a pair a rejection names (contract 1.3), or None for the whole opening.
+
+    Only a record whose current images are a pair, one of each role, keeps
+    it; Fisqua gives it only for such an opening, and a receiver ignores it
+    on one with a single image.
+    """
+    side = decision.get(fc.F_SIDE)
+    if not isinstance(side, str) or side not in fc.REJECTION_SIDES:
+        return None
+    roles = sorted(img.role for img in rec.images if img.is_current)
+    return side if roles == ["left", "right"] else None
+
+
 def _apply_one(db: Session, rec, decision: dict) -> str:
     """Move one record to Fisqua's decision. Returns approved, rejected, excluded or unchanged; raises HTTPException if refused."""
     from app.api.records import _apply_status_change, reject_locked_record
@@ -313,14 +334,14 @@ def _apply_one(db: Session, rec, decision: dict) -> str:
         _apply_status_change(db, rec, "excluded", reviewer, DECISION_TRANSITIONS, note=_note(decision))
         return "excluded"
 
-    reason, note = decision[fc.F_REASON], _note(decision)
+    reason, note, side = decision[fc.F_REASON], _note(decision), _side(rec, decision)
     if rec.status == "rejected" and rec.rejections:
         latest = max(rec.rejections, key=lambda r: r.id)
-        if (latest.predefined_reason, latest.comment, latest.rejected_by) == (reason, note, actor):
+        if (latest.predefined_reason, latest.comment, latest.rejected_by, latest.side) == (reason, note, actor, side):
             return "unchanged"
     if rec.status in ("approved", "rejected"):
         _apply_status_change(db, rec, "in_review", reviewer)
-    reject_locked_record(db, rec, reason, note, actor)
+    reject_locked_record(db, rec, reason, note, actor, side)
     return "rejected"
 
 
