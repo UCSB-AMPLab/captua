@@ -1523,9 +1523,9 @@ export const en: Messages = {
 	// the values are millimetres as the EXIF gave them.
 	fl_title: 'Check the zoom',
 	fl_pair: (leftCamera: number, rightCamera: number) =>
-		`The two cameras took the last pair of pages at different focal lengths: the left camera at ${leftCamera} mm, the right camera at ${rightCamera} mm.`,
+		`The two cameras took the last pair of pages at different focal lengths: the left camera at ${formatDecimal(leftCamera, 'en', 2)} mm, the right camera at ${formatDecimal(rightCamera, 'en', 2)} mm.`,
 	fl_volume: (camera: 'left' | 'right' | 'single', start: number, now: number) =>
-		`${camera === 'left' ? 'The left camera' : camera === 'right' ? 'The right camera' : 'The camera'} is at ${now} mm. At the start of the volume it was at ${start} mm.`,
+		`${camera === 'left' ? 'The left camera' : camera === 'right' ? 'The right camera' : 'The camera'} is at ${formatDecimal(now, 'en', 2)} mm. At the start of the volume it was at ${formatDecimal(start, 'en', 2)} mm.`,
 	fl_fix: (camera: 'left' | 'right' | 'single' | 'both') =>
 		`${camera === 'both' ? 'Check the zoom ring on the lens of each camera' : `Check the zoom ring on the lens of ${camera === 'left' ? 'the left camera' : camera === 'right' ? 'the right camera' : 'the camera'}`}. If you changed the zoom on purpose, you can continue.`,
 	fl_continue: 'Continue anyway',
@@ -2245,9 +2245,9 @@ export const en: Messages = {
 	// length, and its title, one line per warning; cameras as in fl_*.
 	pill_focal_length: 'Focal length differs',
 	pill_focal_pair: (leftCamera: number, rightCamera: number) =>
-		`Left camera at ${leftCamera} mm, right camera at ${rightCamera} mm.`,
+		`Left camera at ${formatDecimal(leftCamera, 'en', 2)} mm, right camera at ${formatDecimal(rightCamera, 'en', 2)} mm.`,
 	pill_focal_volume: (camera: 'left' | 'right' | 'single', start: number, now: number) =>
-		`${camera === 'left' ? 'Left camera' : camera === 'right' ? 'Right camera' : 'Camera'} at ${now} mm; ${start} mm at the start of the volume.`,
+		`${camera === 'left' ? 'Left camera' : camera === 'right' ? 'Right camera' : 'Camera'} at ${formatDecimal(now, 'en', 2)} mm; ${formatDecimal(start, 'en', 2)} mm at the start of the volume.`,
 	legend_title: 'Legend',
 	legend_rejected: 'Rejected in review: has images, needs a new capture',
 	legend_never: 'Never captured: a page or a whole opening',

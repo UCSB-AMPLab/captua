@@ -1618,9 +1618,9 @@ export const es = {
 	// the values are millimetres as the EXIF gave them.
 	fl_title: 'Revisa el zoom',
 	fl_pair: (leftCamera: number, rightCamera: number): string =>
-		`Las dos cámaras tomaron el último par de páginas con distancias focales distintas: la cámara izquierda a ${String(leftCamera).replace('.', ',')} mm y la derecha a ${String(rightCamera).replace('.', ',')} mm.`,
+		`Las dos cámaras tomaron el último par de páginas con distancias focales distintas: la cámara izquierda a ${formatDecimal(leftCamera, 'es', 2)} mm y la derecha a ${formatDecimal(rightCamera, 'es', 2)} mm.`,
 	fl_volume: (camera: 'left' | 'right' | 'single', start: number, now: number): string =>
-		`${camera === 'left' ? 'La cámara izquierda' : camera === 'right' ? 'La cámara derecha' : 'La cámara'} está a ${String(now).replace('.', ',')} mm. Al comienzo del volumen estaba a ${String(start).replace('.', ',')} mm.`,
+		`${camera === 'left' ? 'La cámara izquierda' : camera === 'right' ? 'La cámara derecha' : 'La cámara'} está a ${formatDecimal(now, 'es', 2)} mm. Al comienzo del volumen estaba a ${formatDecimal(start, 'es', 2)} mm.`,
 	fl_fix: (camera: 'left' | 'right' | 'single' | 'both'): string =>
 		`${camera === 'both' ? 'Revisa el anillo de zoom del lente de cada cámara' : `Revisa el anillo de zoom del lente de ${camera === 'left' ? 'la cámara izquierda' : camera === 'right' ? 'la cámara derecha' : 'la cámara'}`}. Si cambiaste el zoom a propósito, puedes continuar.`,
 	fl_continue: 'Continuar de todos modos',
@@ -2390,9 +2390,9 @@ export const es = {
 	// length, and its title, one line per warning; cameras as in fl_*.
 	pill_focal_length: 'Distancia focal distinta',
 	pill_focal_pair: (leftCamera: number, rightCamera: number): string =>
-		`Cámara izquierda a ${String(leftCamera).replace('.', ',')} mm, cámara derecha a ${String(rightCamera).replace('.', ',')} mm.`,
+		`Cámara izquierda a ${formatDecimal(leftCamera, 'es', 2)} mm, cámara derecha a ${formatDecimal(rightCamera, 'es', 2)} mm.`,
 	pill_focal_volume: (camera: 'left' | 'right' | 'single', start: number, now: number): string =>
-		`${camera === 'left' ? 'Cámara izquierda' : camera === 'right' ? 'Cámara derecha' : 'Cámara'} a ${String(now).replace('.', ',')} mm; ${String(start).replace('.', ',')} mm al comienzo del volumen.`,
+		`${camera === 'left' ? 'Cámara izquierda' : camera === 'right' ? 'Cámara derecha' : 'Cámara'} a ${formatDecimal(now, 'es', 2)} mm; ${formatDecimal(start, 'es', 2)} mm al comienzo del volumen.`,
 	// The legend under the grid.
 	legend_title: 'Leyenda',
 	legend_rejected: 'Rechazado en la revisión: tiene imágenes y hay que capturarlo de nuevo',
