@@ -657,6 +657,9 @@ export const en: Messages = {
 	users_empty_filtered: 'No results for the current filters',
 	users_empty: 'No users yet',
 	users_col_registered: 'Registered',
+	// The account's last successful sign-in (NEH-226).
+	users_col_last_sign_in: 'Last sign-in',
+	users_never_signed_in: 'Never',
 	users_modal_edit_title: 'Edit user',
 	users_modal_create_title: 'Create new user',
 	users_modal_edit_subtitle: 'Edit the user’s details',

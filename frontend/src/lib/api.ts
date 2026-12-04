@@ -498,6 +498,8 @@ export interface User {
 	created_at?: string;
 	/** The person's own language; null until they choose one (NEH-336). */
 	language?: 'es' | 'en' | null;
+	/** The account's last successful sign-in (NEH-226); null if it has never signed in. */
+	last_login_at?: string | null;
 }
 
 /**

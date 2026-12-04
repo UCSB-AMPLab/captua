@@ -1,4 +1,4 @@
-# Version: 0.3.0
+# Version: 0.4.1
 
 from datetime import datetime, timezone
 from sqlalchemy import Column, Integer, String, Boolean, DateTime, CheckConstraint, Index, text
@@ -30,6 +30,10 @@ class User(Base):
     # one (PUT /users/me/language). The first account takes the language
     # chosen for the unit at first run.
     language = Column(String(2), nullable=True)
+    # When the account last signed in successfully (POST /auth/login), naive
+    # UTC as created_at; null for an account that has never signed in, or not
+    # since this column was added. A refused sign-in leaves it as it was.
+    last_login_at = Column(DateTime, nullable=True)
 
     __table_args__ = (
         CheckConstraint("role IN ('admin','operator','reviewer','testing')", name='check_user_role'),

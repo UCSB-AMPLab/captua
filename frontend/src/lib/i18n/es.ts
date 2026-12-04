@@ -701,6 +701,9 @@ export const es = {
 	users_empty_filtered: 'Sin resultados para los filtros aplicados',
 	users_empty: 'No hay usuarios aún',
 	users_col_registered: 'Registrado',
+	// The account's last successful sign-in (NEH-226).
+	users_col_last_sign_in: 'Último inicio de sesión',
+	users_never_signed_in: 'Nunca',
 	users_modal_edit_title: 'Editar usuario',
 	users_modal_create_title: 'Crear nuevo usuario',
 	users_modal_edit_subtitle: 'Modifica los datos del usuario',

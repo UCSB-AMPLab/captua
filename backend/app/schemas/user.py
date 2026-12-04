@@ -1,4 +1,4 @@
-# Version: 0.3.0
+# Version: 0.4.1
 
 from typing import Optional, Literal
 from pydantic import BaseModel, ConfigDict, field_validator
@@ -108,6 +108,8 @@ class UserRead(BaseModel):
     created_at: Optional[datetime]
     # `es` or `en`; null until the user has chosen one.
     language: Optional[str] = None
+    # Read-only: the account's last successful sign-in; null if it has never signed in.
+    last_login_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True
