@@ -3,7 +3,7 @@
 // and retry, keeping the saved session, and must not navigate anywhere; only a
 // 401/403 from /users/me ends the session.
 //
-// Version: 0.4.0
+// Version: 0.4.1
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { createRawSnippet } from 'svelte';
@@ -25,6 +25,7 @@ import { authStore, type AuthUser } from '$lib/stores/auth';
 import { locale } from '$lib/i18n';
 import { authApi } from '$lib/api';
 import { sessionRenewals } from '$lib/session-keepalive';
+import { writeSignedOutMark } from '$lib/stores/signed-out';
 import Layout from './+layout.svelte';
 
 const user: AuthUser = {
@@ -237,5 +238,51 @@ describe('(dashboard) layout with no saved session', () => {
 		await expect.element(screen.getByText('protected content')).toBeVisible();
 		expect(gotoMock).not.toHaveBeenCalled();
 		expect(authStore.getUser()).toEqual(user);
+	});
+});
+
+// NEH-434: a session restored from the cookie or revalidated gets the role
+// check that the sign-in makes. A user whose role the frontend does not know
+// gets no session: the cookie is cleared, as the sign-in clears it, and the
+// browser goes to /login.
+describe('(dashboard) layout and a role the frontend does not know', () => {
+	const unknown = { ...user, role: 'superuser' };
+
+	function backend() {
+		const paths: string[] = [];
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+			const path = new URL(String(input), 'http://localhost').pathname.replace(/^\/api/, '');
+			paths.push(path);
+			if (path === '/auth/logout') return new Response(null, { status: 204 });
+			return json(200, unknown);
+		});
+		return paths;
+	}
+
+	afterEach(() => writeSignedOutMark(false));
+
+	it('ends a saved session when the revalidation returns an unknown role', async () => {
+		const paths = backend();
+
+		const screen = render(Layout, { children });
+
+		await expect.poll(() => gotoMock.mock.calls.length).toBeGreaterThan(0);
+		expect(gotoMock).toHaveBeenCalledWith('/login');
+		expect(authStore.getUser()).toBeNull();
+		expect(paths).toContain('/auth/logout');
+		expect(screen.container.textContent).not.toContain('protected content');
+	});
+
+	it('opens no session from the cookie when /users/me returns an unknown role', async () => {
+		authStore.clearSession();
+		const paths = backend();
+
+		const screen = render(Layout, { children });
+
+		await expect.poll(() => gotoMock.mock.calls.length).toBeGreaterThan(0);
+		expect(gotoMock).toHaveBeenCalledWith('/login');
+		expect(authStore.getUser()).toBeNull();
+		expect(paths).toContain('/auth/logout');
+		expect(screen.container.textContent).not.toContain('protected content');
 	});
 });

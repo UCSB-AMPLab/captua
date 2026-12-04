@@ -7,7 +7,9 @@
 // data blocked or cleared, storage that throws on access) can still hold a
 // valid session cookie, so with no saved user the session is asked of
 // /users/me, which the browser sends the cookie to. A 200 opens the session
-// as for a saved user (authStore.setSession). A 401 or 403 means there is no
+// as for a saved user (authStore.setSession), unless the user's role is one
+// the frontend does not know: authStore.setSession refuses it, as for a
+// sign-in, and the session is closed (NEH-434). A 401 or 403 means there is no
 // session (session-check.ts classifies the answer). A failed fetch or a 5xx
 // says nothing about the session: it is asked again with a growing delay, as
 // the dashboard layout does for a saved user, or, with `wait: false`, the
@@ -27,10 +29,10 @@
 // No localStorage is read or written here: authStore does that, and its
 // reads and writes survive storage that throws.
 //
-// Version: 0.4.0
+// Version: 0.4.1
 
 import { goto } from '$app/navigation';
-import { usersApi, endRejectedSession } from '$lib/api';
+import { authApi, usersApi, endRejectedSession } from '$lib/api';
 import {
 	waitForSession,
 	sessionRetryDelay,
@@ -91,8 +93,15 @@ export async function checkSession({
 			dropSavedUser();
 			return { kind: 'invalid' };
 		}
-		if (outcome.kind === 'valid') authStore.setSession(outcome.user);
-		else if (outcome.kind === 'invalid' && authStore.isAuthenticated()) endRejectedSession();
+		if (outcome.kind === 'valid' && !authStore.setSession(outcome.user)) {
+			// A role the frontend does not know (authStore.setSession, NEH-434):
+			// no session, and the cookie is cleared as the sign-in clears it.
+			console.error('[Session] Unrecognized role:', outcome.user.role);
+			await authApi.logout();
+			return { kind: 'invalid' };
+		}
+		if (outcome.kind === 'valid') return outcome;
+		if (outcome.kind === 'invalid' && authStore.isAuthenticated()) endRejectedSession();
 		return outcome;
 	} finally {
 		signal?.removeEventListener('abort', onAbort);
