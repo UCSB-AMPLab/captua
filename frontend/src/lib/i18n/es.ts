@@ -1791,6 +1791,11 @@ export const es = {
 	// `message` is a sentence of its own, with or without a final period.
 	lvm_retake_error: (message: string) =>
 		`No se pudo volver a capturar el registro. ${message.endsWith('.') ? message : `${message}.`} Se conservaron las imágenes originales.`,
+	// A retake from the window refused because the record was retaken on another screen (NEH-406).
+	lvm_retake_changed: (single: boolean): string =>
+		single
+			? 'Captua no hizo la captura: esta imagen se modificó en otra pantalla. Aquí la ves como quedó.'
+			: 'Captua no hizo la captura: este par de páginas se modificó en otra pantalla. Aquí lo ves como quedó.',
 
 	// ── Offsite catalogue copy (NEH-266) ─────────────────────────────────────
 	// `day` says whether the copy is from today, yesterday or earlier, in local

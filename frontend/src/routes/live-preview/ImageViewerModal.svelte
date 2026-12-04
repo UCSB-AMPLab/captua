@@ -43,12 +43,16 @@
 	// retake or capture starts. The keyboard stays in the window (trapFocus, as
 	// in the screen's other dialogs), so nothing under it is reached by Tab.
 	//
-	// Version: 0.4.0
+	// A retake refused because the record was changed on another screen
+	// (NEH-406) shows the page's line as it is, without the "Retake failed"
+	// frame, since the images it would keep are no longer the ones shown.
+	//
+	// Version: 0.4.1
 
 	import type { Snippet } from 'svelte';
 	import { recordsApi, type Record as ApiRecord, type RecordRejection } from '$lib/api';
 	import { m, locale } from '$lib/i18n';
-	import { unknownOutcomeOf } from '$lib/capture-errors';
+	import { isRecordChanged, unknownOutcomeOf } from '$lib/capture-errors';
 	import { formatApiDate } from '$lib/format-date';
 	import { parseApiDate } from '$lib/pipeline';
 	import { rejectionReasonText } from '$lib/rejectionReasons';
@@ -155,6 +159,8 @@
 	// The error retakeError shows: a capture whose outcome was unknown and
 	// that is found stored later removes its own message only (NEH-401).
 	let retakeErrorFrom: unknown = null;
+	// The message is the page's whole line, not a failure the frame explains (NEH-406).
+	let retakeErrorBare = $state(false);
 
 	async function confirmAndRetake() {
 		confirmRetake = false;
@@ -170,6 +176,7 @@
 			// On success the parent has already closed the modal (`inspectedRecord = null`).
 		} catch (err) {
 			retakeError = err instanceof Error ? err.message : String(err);
+			retakeErrorBare = err instanceof Error && isRecordChanged(err.cause);
 			retakeErrorFrom = err;
 			unknownOutcomeOf(err)?.whenFound(() => {
 				if (retakeErrorFrom !== err) return;
@@ -382,7 +389,7 @@
 			{#if retakeError}
 				<div class="img-viewer-retake-error">
 					<span class="material-symbols-outlined icon-sm">error</span>
-					<span>{$m.lvm_retake_error(retakeError)}</span>
+					<span>{retakeErrorBare ? retakeError : $m.lvm_retake_error(retakeError)}</span>
 				</div>
 			{/if}
 

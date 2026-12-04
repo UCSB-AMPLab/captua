@@ -1682,6 +1682,11 @@ export const en: Messages = {
 	lvm_thumbnails: 'View thumbnails',
 	lvm_retake_error: (message: string) =>
 		`Retake failed. ${message.endsWith('.') ? message : `${message}.`} The original images were kept.`,
+	// A retake from the window refused because the record was retaken on another screen (NEH-406).
+	lvm_retake_changed: (single: boolean): string =>
+		single
+			? 'Nothing was captured: this image was changed on another screen. It is shown here as it is now.'
+			: 'Nothing was captured: this pair of pages was changed on another screen. It is shown here as it is now.',
 
 	// ── Offsite catalogue copy (NEH-266) ─────────────────────────────────────
 	backup_ind_current: (day: 'today' | 'yesterday' | 'earlier', date: string) =>
