@@ -50,8 +50,6 @@ function refusal(code: string) {
 }
 
 describe('Settings > Storage: copy the image files offsite now', () => {
-	let backupSpy: ReturnType<typeof vi.spyOn>;
-
 	beforeEach(() => {
 		locale.set('es');
 	});
@@ -60,12 +58,14 @@ describe('Settings > Storage: copy the image files offsite now', () => {
 	});
 
 	function renderWith(images: Record<string, unknown> = {}) {
-		backupSpy = vi.spyOn(systemApi, 'getCatalogueBackup').mockResolvedValue(status(images));
+		vi.spyOn(systemApi, 'getCatalogueBackup').mockResolvedValue(status(images));
 		return render(OffsiteUploadNow);
 	}
 
 	it('shows the status of the copy and starts a run when pressed', async () => {
-		const start = vi.spyOn(systemApi, 'startOffsiteUpload').mockResolvedValue({ status: 'started' });
+		const start = vi
+			.spyOn(systemApi, 'startOffsiteUpload')
+			.mockResolvedValue({ status: 'started' });
 		const screen = renderWith();
 		await expect.element(screen.getByText(es.config_upload_now_title)).toBeVisible();
 		await expect.element(screen.getByText(es.offsite_unit_files(6, 10, 4))).toBeVisible();

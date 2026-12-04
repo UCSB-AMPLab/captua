@@ -171,9 +171,7 @@ describe('volume page and the move of captures', () => {
 			deleted: false
 		});
 		render(Layout, { children });
-		await expect
-			.poll(bodyText)
-			.toContain(es.adopt_closed_line('Volumen 009 (co-ahrb-aht-009)'));
+		await expect.poll(bodyText).toContain(es.adopt_closed_line('Volumen 009 (co-ahrb-aht-009)'));
 	});
 
 	it('a closed volume whose target was deleted says so', async () => {

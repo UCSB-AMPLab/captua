@@ -373,7 +373,8 @@ export const es = {
 		'Captua copia los archivos de imagen a la copia externa cada cierto tiempo. Para copiar ya los que están pendientes, presiona "Copiar ahora".',
 	config_upload_now_button: 'Copiar ahora',
 	config_upload_now_started: 'Captua empezó a copiar los archivos pendientes.',
-	config_upload_now_running: 'Captua está copiando ahora los archivos de imagen a la copia externa.',
+	config_upload_now_running:
+		'Captua está copiando ahora los archivos de imagen a la copia externa.',
 	config_upload_now_held:
 		'La copia externa está en pausa en este equipo, así que Captua no copia nada hasta que se reanude.',
 	config_upload_now_not_scheduled:
