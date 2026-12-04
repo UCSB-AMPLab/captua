@@ -1,4 +1,4 @@
-# Version: 0.4.0
+# Version: 0.4.1
 
 import sys
 from pathlib import Path
@@ -418,7 +418,9 @@ def _capture_with_body_rotation(backend, output_path, camera_config, *args, **kw
     and the registry id of the position when it cannot identify the body.
     The rotation is read there (project_manager.body_rotation, which states
     the rule) and set on camera_config, so the EXIF tag, the manifest record
-    and the caller's row all carry it. A capture that returns without
+    and the caller's row all carry it. The body's registry id is set there
+    too (CameraConfig.body_reported, body_id): its hardware id, or the
+    position's id for a body with no identity. A capture that returns without
     reporting a body is given the rotation of an unknown body, 90. The
     rotation resolved before the lock is never kept on these backends: a
     rescan in between can have put another body at the index (NEH-404).
@@ -436,6 +438,8 @@ def _capture_with_body_rotation(backend, output_path, camera_config, *args, **kw
 
     def body_identified(hardware_id, position_id=None):
         camera_config.rotate_deg = body_rotation(hardware_id, position_id)
+        camera_config.body_reported = True
+        camera_config.body_id = hardware_id or position_id
         reported.append(hardware_id)
         subprocess_logger.info(
             f"Camera {camera_config.camera_index}: rotate_deg={camera_config.rotate_deg} "
@@ -644,11 +648,23 @@ def _unlink_capture_output(path) -> None:
                 pass
 
 
+class TakenTestCapture(tuple):
+    """What test_capture_bytes returns: the pair (jpeg_bytes, elapsed_seconds),
+    with the rotation the capture applied as `rotate_deg`."""
+
+    rotate_deg: Optional[int]
+
+    def __new__(cls, image_bytes: bytes, elapsed: float, rotate_deg: Optional[int]):
+        taken = super().__new__(cls, (image_bytes, elapsed))
+        taken.rotate_deg = rotate_deg
+        return taken
+
+
 def test_capture_bytes(
     camera_index: int,
     resolution: str = "medium",
     focus_check: bool = False,
-) -> tuple[bytes, float]:
+) -> TakenTestCapture:
     """Take a real still for the dashboard's "Probar camaras" button and return it inline.
 
     Exercises the same shutter/autofocus/backend path as POST /capture -
@@ -669,8 +685,11 @@ def test_capture_bytes(
             every other backend captures as usual.
 
     Returns:
-        tuple: (jpeg_bytes, elapsed_seconds) - elapsed_seconds times only the
-            backend capture call, not config lookup or file cleanup.
+        TakenTestCapture: (jpeg_bytes, elapsed_seconds) - elapsed_seconds
+            times only the backend capture call, not config lookup or file
+            cleanup - and as `rotate_deg` the rotation the capture applied,
+            that of the body that took the picture on a backend that reports
+            it (_capture_with_body_rotation).
 
     Raises:
         RuntimeError: if the camera is not connected (mirrors capture_image),
@@ -733,7 +752,7 @@ def test_capture_bytes(
             else:
                 image_bytes = single_path.read_bytes()
 
-        return image_bytes, elapsed_time
+        return TakenTestCapture(image_bytes, elapsed_time, getattr(camera_config, "rotate_deg", None))
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
 

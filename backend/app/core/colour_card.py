@@ -57,6 +57,15 @@ temporary name in the same folder, which is renamed to the shot's name once
 the photograph is on disk, replacing the camera's earlier shot in the set.
 Each shot appends a `calibration` line to the volume's manifest
 (capture.manifestHandler.append_calibration_record).
+
+**The body.** A shot's `hardware_id`, in its row and its manifest line, is
+the body that took it: on the gphoto2 and CHDK backends the one the backend
+reports under the camera lock (CameraConfig.body_id), the position's id for
+a body with no identity; on picamera2 and rpicam-subprocess, whose bodies are
+fixed at their positions, the one the set recorded when it was opened, else
+the one read when the shot was asked for.
+
+Version: 0.4.1
 """
 
 from __future__ import annotations
@@ -838,7 +847,11 @@ def _save_shot(db, shot, card_set, camera_index, entry, hw_id, user, camera_conf
         rotate = recorded_rotation(camera_config)
         capture_id = str(uuid.uuid4())
         settings = shot_settings(camera_settings, metadata, preview if has_preview else master)
-        hw_identity, role = entry.get("hardware_id") or hw_id, entry.get("role")
+        role = entry.get("role")
+        if getattr(camera_config, "body_reported", False) is True:
+            hw_identity = camera_config.body_id
+        else:
+            hw_identity = entry.get("hardware_id") or hw_id
         files = [{"role": "calibration", "relative_path": f"{CALIBRATION_DIR}/{master.name}",
                   "bytes": master.stat().st_size, "mimetype": "image/jpeg" if not is_raw_suffix(master)
                   else "application/octet-stream", "sha256": sha, "rotate_deg": rotate}]
