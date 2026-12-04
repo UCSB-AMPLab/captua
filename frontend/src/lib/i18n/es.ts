@@ -1141,6 +1141,8 @@ export const es = {
 	col_col_title: 'Título',
 	col_col_images: 'Imágenes',
 	col_col_captures: 'Capturas',
+	// When and by whom the record's current images were captured (NEH-224).
+	col_col_captured_at: 'Captura',
 	col_view_list: 'Vista lista',
 	col_view_spread: 'Vista libro',
 	col_view_spread_aria: 'Vista libro abierto',

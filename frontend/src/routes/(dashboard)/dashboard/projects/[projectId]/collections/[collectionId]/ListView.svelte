@@ -1,16 +1,26 @@
 <script lang="ts">
 	// List view of a volume's records: one row per record, with up to two
 	// thumbnails (on a two-camera capture, a badge naming each picture's
-	// camera and its page term), title, status, image count and date. Rows can be dragged into a new order in reorder mode.
+	// camera and its page term), title, status, image count, and when and by
+	// whom the record's current images were captured (NEH-224), in one column,
+	// the date and time above the user, so the title keeps the width it had at
+	// 800 px. Rows can be dragged into a new order in reorder mode.
+	//
+	// Under the title, the names of the files of the current images, in the
+	// thumbnails' order and joined by " | ", as they are stored. Who captured
+	// them is the images' uploaded_by, and when, the newest image's created_at,
+	// as a date and a time; a record with no image (a placeholder) gives its
+	// own created_by and created_at.
 	//
 	// A row click opens the record in book view (onRecordClick, handled by
 	// the page), not in a modal.
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import { recordsApi, collectionsApi, type Record, type RecordImage } from '$lib/api';
 	import { m, locale } from '$lib/i18n';
 	import { formatApiDate } from '$lib/format-date';
+	import { parseApiDate } from '$lib/pipeline';
 	import { formatCount } from '$lib/format-count';
 	import { reorderErrorText } from '$lib/volume-refusals';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
@@ -110,8 +120,22 @@
 		return formatApiDate(dateStr, $locale, {
 			day: '2-digit',
 			month: '2-digit',
-			year: 'numeric'
+			year: 'numeric',
+			hour: '2-digit',
+			minute: '2-digit'
 		});
+	}
+
+	function capturedBy(record: Record, imgs: RecordImage[]): string {
+		const users = [...new Set(imgs.map((img) => img.uploaded_by).filter((u): u is string => !!u))];
+		if (users.length > 0) return users.join(', ');
+		return record.created_by || '—';
+	}
+
+	function capturedAt(record: Record, imgs: RecordImage[]): string | undefined {
+		const times = imgs.map((img) => img.created_at).filter((t): t is string => !!t);
+		if (times.length === 0) return record.created_at;
+		return times.reduce((a, b) => (parseApiDate(b) > parseApiDate(a) ? b : a));
 	}
 </script>
 
@@ -168,7 +192,7 @@
 			<span class="col-title">{$m.col_col_title}</span>
 			<span class="col-status">{$m.common_status}</span>
 			<span class="col-count">{$m.col_col_captures}</span>
-			<span class="col-date">{$m.pd_col_date}</span>
+			<span class="col-date">{$m.col_col_captured_at}</span>
 		</div>
 
 		<div
@@ -241,8 +265,11 @@
 						{/if}
 					</div>
 
-					<span class="col-title row-title">
-						{record.title || $m.record_fallback_title(record.id)}
+					<span class="col-title row-title-cell">
+						<span class="row-title">{record.title || $m.record_fallback_title(record.id)}</span>
+						{#if imgs.length > 0}
+							<span class="row-files">{imgs.map((img) => img.filename).join(' | ')}</span>
+						{/if}
 					</span>
 
 					<span class="col-status">
@@ -251,7 +278,10 @@
 
 					<span class="col-count row-count">{formatCount(imgs.length, $locale)}</span>
 
-					<span class="col-date row-date">{formatDate(record.created_at)}</span>
+					<span class="col-date row-captured">
+						<span class="row-date">{formatDate(capturedAt(record, imgs))}</span>
+						<span class="row-user">{capturedBy(record, imgs)}</span>
+					</span>
 				</div>
 			{/each}
 		</div>
@@ -326,7 +356,7 @@
 
 	.list-header {
 		display: grid;
-		grid-template-columns: 160px 1fr 140px 80px 110px;
+		grid-template-columns: 160px minmax(120px, 1fr) 140px 70px 120px;
 		padding: 10px 12px;
 		border-bottom: 1px solid var(--border-color);
 		font-size: var(--text-xs);
@@ -342,7 +372,7 @@
 
 	.list-row {
 		display: grid;
-		grid-template-columns: 160px 1fr 140px 80px 110px;
+		grid-template-columns: 160px minmax(120px, 1fr) 140px 70px 120px;
 		align-items: center;
 		padding: 8px 12px;
 		border-radius: var(--radius-sm);
@@ -440,10 +470,40 @@
 		border-radius: var(--radius-sm);
 	}
 
+	.row-title-cell {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+		padding-right: 16px;
+	}
+
 	.row-title {
 		font-size: var(--text-sm);
 		color: var(--color-light);
-		padding-right: 16px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.row-files {
+		font-size: var(--text-xs);
+		color: var(--color-light-grey);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.row-captured {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+
+	.row-user {
+		font-size: var(--text-xs);
+		color: var(--color-light-grey);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;

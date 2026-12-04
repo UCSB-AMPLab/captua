@@ -1084,6 +1084,8 @@ export const en: Messages = {
 	col_col_title: 'Title',
 	col_col_images: 'Images',
 	col_col_captures: 'Captures',
+	// When and by whom the record's current images were captured (NEH-224).
+	col_col_captured_at: 'Captured',
 	col_view_list: 'List view',
 	col_view_spread: 'Spread view',
 	col_view_spread_aria: 'Open-book view',
