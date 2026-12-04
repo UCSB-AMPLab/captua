@@ -2,9 +2,11 @@
 // hand-made volume with its explanation under the bar; a volume whose
 // captures were moved into another says so and offers no capture; a volume
 // an unsettled move names shows the notice to an administrator and one line
-// to an operator, who never asks GET /system/adoption.
+// to an operator, who never asks GET /system/adoption. After a reload the
+// closed volume's line names the volume its captures were moved into, or says
+// that it was deleted (NEH-424).
 //
-// Version: 0.3.0
+// Version: 0.4.1
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { createRawSnippet } from 'svelte';
@@ -148,6 +150,38 @@ describe('volume page and the move of captures', () => {
 			expect(document.querySelector('button.adopt-btn')).toBeNull();
 		});
 	}
+
+	const closedInto = (into: unknown) => ({
+		...nav.data,
+		collectionAdoption: {
+			external_id: null,
+			captures_adopted_at: '2026-11-24T10:00:00',
+			captures_adopted_into: into,
+			adoption_unfinished: false,
+			testing: false
+		}
+	});
+
+	it('a closed volume names the volume its captures were moved into', async () => {
+		signIn('operator');
+		nav.data = closedInto({
+			id: 9,
+			name: 'Volumen 009',
+			external_id: 'co-ahrb-aht-009',
+			deleted: false
+		});
+		render(Layout, { children });
+		await expect
+			.poll(bodyText)
+			.toContain(es.adopt_closed_line('Volumen 009 (co-ahrb-aht-009)'));
+	});
+
+	it('a closed volume whose target was deleted says so', async () => {
+		signIn('operator');
+		nav.data = closedInto({ id: 9, name: null, external_id: null, deleted: true });
+		render(Layout, { children });
+		await expect.poll(bodyText).toContain(es.adopt_closed_line_deleted);
+	});
 
 	it('an administrator on a volume an unsettled move names sees the notice', async () => {
 		signIn('admin');

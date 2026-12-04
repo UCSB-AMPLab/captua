@@ -3080,6 +3080,13 @@ export const en: Messages = {
 		`Captua moved this volume's captures into ${target}. No new captures can be taken in it, and it can be deleted.`,
 	adopt_closed_refusal:
 		"Captua moved this volume's captures into another volume, so nothing more can be captured in it.",
+	// The closed volume's line and refusal once the target has been deleted, and the refusal naming the target (NEH-424).
+	adopt_closed_line_deleted:
+		"Captua moved this volume's captures into another volume, which has since been deleted. No new captures can be taken in it, and it can be deleted.",
+	adopt_closed_refusal_into: (target: string): string =>
+		`Captua moved this volume's captures into ${target}, so nothing more can be captured in it.`,
+	adopt_closed_refusal_deleted:
+		"Captua moved this volume's captures into another volume, which has since been deleted, so nothing more can be captured in it.",
 	unsettled_heading: 'Captua did not finish moving some captures',
 	unsettled_what: (source: string, target: string): string =>
 		`Captua stopped while it was moving the captures from ${source} to ${target}, and it could not finish moving them or put them back in ${source}.`,

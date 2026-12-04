@@ -4,13 +4,14 @@
 // of GET and POST /collections/{source}/adopt-into/{target}
 // (app/core/adopt_captures.py, app/core/adopt_apply.py), how a failed POST
 // is read, and what the notice says for GET /system/adoption and each
-// answer of POST /system/adoption/repair (app/core/adopt_repair.py). The
+// answer of POST /system/adoption/repair (app/core/adopt_repair.py), and
+// how a closed volume names the volume its captures went into (NEH-424). The
 // backend's English text is never shown.
 //
 // No import of api.ts, so the tests run in plain node: errors are matched by
 // shape (`status`, `detail`), as kept-volumes.ts does.
 //
-// Version: 0.3.0
+// Version: 0.4.1
 
 import type { Messages } from './i18n';
 
@@ -227,6 +228,51 @@ export function isAdoptResult(body: unknown): boolean {
 export function isAdoptedAway(error: unknown): boolean {
 	const { status, detail } = statusAndDetail(error);
 	return status === 409 && isObj(detail) && detail.code === 'captures_adopted_away';
+}
+
+/**
+ * The volume an adoption moved a volume's captures into, as the volume read
+ * (`captures_adopted_into`) and the 409 `captures_adopted_away` (`into`)
+ * give it: null when the adoption did not record it, `deleted` once that
+ * volume has been deleted.
+ */
+export interface AdoptedInto {
+	id: number;
+	name: string | null;
+	external_id: string | null;
+	deleted: boolean;
+}
+
+function adoptedIntoOf(value: unknown): AdoptedInto | null {
+	if (!isObj(value) || typeof value.id !== 'number') return null;
+	return {
+		id: value.id,
+		name: typeof value.name === 'string' ? value.name : null,
+		external_id: typeof value.external_id === 'string' ? value.external_id : null,
+		deleted: value.deleted === true
+	};
+}
+
+/** The target's name, with its reference code in brackets when it has one; null when it cannot be named. */
+export function adoptedIntoLabel(into: AdoptedInto | null | undefined): string | null {
+	if (!into || into.deleted || !into.name) return null;
+	return into.external_id ? `${into.name} (${into.external_id})` : into.name;
+}
+
+/** The line under a closed volume's bar: names the target, says it was deleted, or neither when it is not known. */
+export function adoptedClosedLine(into: AdoptedInto | null | undefined, msgs: Messages): string {
+	if (into?.deleted) return msgs.adopt_closed_line_deleted;
+	const label = adoptedIntoLabel(into);
+	return label ? msgs.adopt_closed_line(label) : msgs.adopt_closed_refusal;
+}
+
+/** The message for a 409 `captures_adopted_away`, naming the target its `into` gives. */
+export function adoptedAwayText(error: unknown, msgs: Messages): string {
+	const { detail } = statusAndDetail(error);
+	const into = isObj(detail) ? adoptedIntoOf(detail.into) : null;
+	if (into?.deleted) return msgs.adopt_closed_refusal_deleted;
+	const label = adoptedIntoLabel(into);
+	return label ? msgs.adopt_closed_refusal_into(label) : msgs.adopt_closed_refusal;
 }
 
 interface SourceFields {

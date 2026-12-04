@@ -10,7 +10,7 @@ projects root, the journal's run id as `<run>`, and timestamps as `<t>`.
 
     python -m pytest tests/unit/test_adopt_no_shots_unchanged.py
 
-Version: 0.3.3
+Version: 0.4.1
 """
 
 import copy
@@ -88,14 +88,20 @@ def test_a_pages_only_adoption_writes_what_it_wrote_before(db_session, override_
     # The summary's colour card counts came with the shots; they are zero here, and every other key is as before.
     result = dict(got["result"])
     assert (result.pop("colour_card_sets"), result.pop("colour_card_shots")) == (0, 0)
-    # The one expected difference in the rows: collections.captures_adopted_at, set on the source when it is
-    # closed (a timestamp, `<t>`) and empty on the target. Every other value of every row is as before.
+    # The expected differences in the rows: collections.captures_adopted_at, set on the source when it is
+    # closed (a timestamp, `<t>`) and empty on the target, and captures_adopted_into_id, the target's id on the
+    # source (NEH-424). Every other value of every row is as before.
     from app.core.db import Base
 
     names = [c.name for c in Base.metadata.tables["collections"].columns]
-    at, ident = names.index("captures_adopted_at"), names.index("id")
-    closed = {}
+    at, into, ident = (names.index("captures_adopted_at"), names.index("captures_adopted_into_id"),
+                       names.index("id"))
+    closed, targets = {}, {}
     for row in got_rows["collections"]:
-        closed[row[ident]] = row.pop(at)
+        targets[row[ident]] = row[into]
+        closed[row[ident]] = row[at]
+        for i in sorted((at, into), reverse=True):
+            row.pop(i)
     assert closed == {"1": "<t>", "2": "None"}, closed
+    assert targets == {"1": "2", "2": "None"}, targets
     assert {**got, "rows": got_rows, "result": result} == want

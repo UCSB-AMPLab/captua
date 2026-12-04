@@ -15,12 +15,13 @@
 	// its captures into a volume from Fisqua (NEH-419, VolumeAdoptActions):
 	// its explanation and its button in the strip under the bar, where the
 	// width allows them beside the bar's other controls. A volume whose captures a move
-	// took is closed: the line under the bar says so, and the Capture button
-	// is not offered. A volume an unsettled move names (NEH-420) has the
+	// took is closed: the line under the bar says so, naming the volume the
+	// captures went into or saying that it was deleted (NEH-424), and the
+	// Capture button is not offered. A volume an unsettled move names (NEH-420) has the
 	// notice under the bar (AdoptionNotice): the administrator's with
 	// Repair, one line for the other roles.
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -36,6 +37,7 @@
 	import AdoptionNotice from '$lib/components/AdoptionNotice.svelte';
 	import VolumeAdoptActions, { hasStoredRequest } from './VolumeAdoptActions.svelte';
 	import { setVolumeTopbar, type VolumeTopbarSlot } from '$lib/volume-topbar';
+	import { adoptedClosedLine, type AdoptedInto } from '$lib/adoption';
 	import type { VolumeOffsiteState } from '$lib/api';
 	import type { LayoutData } from './$types';
 	import { freedAfterRead, freedCountsOf, type FreedCounts } from '$lib/offsite-free';
@@ -92,6 +94,7 @@
 	type AdoptionFields = {
 		external_id: string | null;
 		captures_adopted_at: string | null;
+		captures_adopted_into?: AdoptedInto | null;
 		adoption_unfinished: boolean;
 		testing: boolean;
 	};
@@ -304,7 +307,9 @@
 		{/if}
 		{#if closed}
 			<p class="volume-line">
-				{movedHere !== null ? $m.adopt_closed_line(movedHere) : $m.adopt_closed_refusal}
+				{movedHere !== null
+					? $m.adopt_closed_line(movedHere)
+					: adoptedClosedLine(adoption.captures_adopted_into, $m)}
 			</p>
 		{/if}
 		{#if isAdmin && canFree && (offsiteHere || storedHere)}

@@ -1,4 +1,4 @@
-# Version: 0.3.0
+# Version: 0.4.1
 
 from datetime import datetime, timezone
 from sqlalchemy import event, inspect as sa_inspect, Boolean, Column, Integer, String, Text, Date, DateTime, ForeignKey, JSON, CheckConstraint, UniqueConstraint, exists, false, select, text
@@ -319,6 +319,12 @@ class Collection(Base):
     # (app.core.adopt_journal.refuse_if_adopted_away), and exists to be deleted.
     # Never cleared.
     captures_adopted_at = Column(DateTime, nullable=True)
+    # The id of the volume that adoption moved the captures into, written with
+    # captures_adopted_at (NEH-424); null for a volume no adoption closed, and
+    # for one closed before the target was recorded. Not a foreign key: the
+    # target may be deleted later, and the id is kept so that the volume read
+    # can say the target is gone (captures_adopted_into). Never cleared.
+    captures_adopted_into_id = Column(Integer, nullable=True)
 
     # A testing volume (app.core.testing_space): testing work beside the
     # real work, never copied offsite, never sent to Fisqua and never
@@ -441,6 +447,24 @@ class Collection(Base):
         with session.no_autoflush:
             return session.execute(select(exists().where(
                 ColourCardShot.set_id == ColourCardSet.id, ColourCardSet.collection_id == self.id))).scalar()
+
+    @property
+    def captures_adopted_into(self):
+        """The volume an adoption moved this volume's captures into, for the volume read (NEH-424).
+
+        None when captures_adopted_into_id is null; otherwise its id, name
+        and reference code (external_id), or, when no volume has that id any
+        more, the id with name and reference code null and `deleted` true.
+        Reads the target only for a volume that has the id.
+        """
+        target_id = self.captures_adopted_into_id
+        if target_id is None:
+            return None
+        session = object_session(self)
+        target = session.get(Collection, target_id) if session is not None else None
+        if target is None:
+            return {"id": target_id, "name": None, "external_id": None, "deleted": True}
+        return {"id": target.id, "name": target.name, "external_id": target.external_id, "deleted": False}
 
     def reserves_its_stem(self) -> bool:
         """Whether the volume has a stem and has captured, so its row must be kept.

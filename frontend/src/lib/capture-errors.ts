@@ -39,14 +39,14 @@
 // as the wrong one. No import of api.ts, so the tests run in plain node:
 // errors are matched by shape (`status`, `message`), as volume-stem.ts does.
 //
-// Version: 0.4.0
+// Version: 0.4.1
 
 import type { Messages } from './i18n';
 import { isConflict, isVolumeRequired, isWrongRetakeVolume } from './volume-stem';
 import { isRecaptureTurnRefusal } from './recapture-turn';
 import { testingRefusalText } from './testing-space';
 import { canFreeVolumes } from './unit-mode';
-import { isAdoptedAway } from './adoption';
+import { adoptedAwayText, isAdoptedAway } from './adoption';
 import { lensAfCameras, lensAfSide } from './lens-af';
 
 // STEM_REQUIRED_DETAIL in app/core/volume_stem.py.
@@ -273,7 +273,7 @@ export function captureErrorText(
 		return canFreeVolumes(role) ? msgs.lv_err_storage_reserve_free : msgs.lv_err_storage_reserve;
 	}
 	// A volume whose captures a move took into another volume (NEH-419) takes no capture.
-	if (isAdoptedAway(error)) return msgs.adopt_closed_refusal;
+	if (isAdoptedAway(error)) return adoptedAwayText(error, msgs);
 	// The unit not ready for a page capture (NEH-427, NEH-425): matched on the code.
 	const refusal = conflictCode(error);
 	if (refusal?.code === 'camera_setup_needed') {

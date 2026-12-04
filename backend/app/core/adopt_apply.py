@@ -67,7 +67,8 @@ order:
    after the target's highest, in their listing order (as move-records
    assigns them), each image's filename, file_path, thumbnail_path and
    pair_id, the target's capture_counter, and the source's
-   captures_adopted_at, which closes it (app.models.collection; an undone
+   captures_adopted_at, which closes it, with captures_adopted_into_id, the
+   target (app.models.collection; an undone
    adoption leaves it null, a finished one, by recovery too, leaves it set,
    since the commit decides both). The source must then hold no
    record (`source_records_changed` otherwise, once everything is put
@@ -124,7 +125,7 @@ lines carry the shots too (app.core.adopt_manifest). A source with no
 colour card set writes exactly what it wrote before: no shot key in the
 journal, the same moves, rows and lines.
 
-Version: 0.3.3
+Version: 0.4.1
 """
 
 import json
@@ -693,7 +694,10 @@ def _write_rows(db: Session, plan, records: list, source_id: int, target_id: int
                 img.thumbnail_path = str(r.new_thumbnail_path)
     db.get(Collection, target_id).capture_counter = plan.counter_after
     # The source is closed in this transaction (Collection.captures_adopted_at): an undone adoption leaves it open.
-    db.get(Collection, source_id).captures_adopted_at = now.replace(tzinfo=None)
+    # The target is recorded with it (NEH-424), so the emptied volume can name where its captures went.
+    source = db.get(Collection, source_id)
+    source.captures_adopted_at = now.replace(tzinfo=None)
+    source.captures_adopted_into_id = target_id
     if plan.card_set_ids:
         _write_card_rows(db, plan, target_id)
     db.flush()

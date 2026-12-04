@@ -78,7 +78,7 @@ Every check is made before the first rename, and a rename is made only
 from where the file is to a name that is free, so a recovery killed part
 way is completed by the next one.
 
-Version: 0.3.3
+Version: 0.4.1
 """
 
 import errno
@@ -559,6 +559,10 @@ ADOPTED_AWAY_MESSAGE = ("This volume's captures were moved into another volume. 
 def refuse_if_adopted_away(db, collection_ids: Iterable[Optional[int]]) -> None:
     """409 `captures_adopted_away` when any of the volumes is closed by an adoption (Collection.captures_adopted_at).
 
+    The detail's `into` names the volume the captures were moved into, as
+    the volume read's `captures_adopted_into` does, or is null when the
+    adoption did not record it.
+
     Read with a statement of its own, so the value committed when the
     caller took the volume's row lock is the one read, not one held in the
     session. Each caller reads it after that lock, or, for a record's image,
@@ -572,9 +576,23 @@ def refuse_if_adopted_away(db, collection_ids: Iterable[Optional[int]]) -> None:
     ids = [cid for cid in collection_ids if cid is not None]
     if not ids:
         return
-    closed = db.query(Collection.id).filter(Collection.id.in_(ids), Collection.captures_adopted_at.isnot(None)).first()
+    closed = (db.query(Collection.id, Collection.captures_adopted_into_id)
+              .filter(Collection.id.in_(ids), Collection.captures_adopted_at.isnot(None)).first())
     if closed is not None:
-        raise HTTPException(status_code=409, detail={"code": ADOPTED_AWAY, "message": ADOPTED_AWAY_MESSAGE})
+        raise HTTPException(status_code=409, detail={"code": ADOPTED_AWAY, "message": ADOPTED_AWAY_MESSAGE,
+                                                     "into": _adopted_into(db, closed.captures_adopted_into_id)})
+
+
+def _adopted_into(db, target_id: Optional[int]) -> Optional[dict]:
+    """The target a refusal names, as the volume read gives it (Collection.captures_adopted_into)."""
+    from app.models.collection import Collection
+
+    if target_id is None:
+        return None
+    row = db.query(Collection.name, Collection.external_id).filter(Collection.id == target_id).first()
+    if row is None:
+        return {"id": target_id, "name": None, "external_id": None, "deleted": True}
+    return {"id": target_id, "name": row.name, "external_id": row.external_id, "deleted": False}
 
 
 def _rename(src: Path, dst: Path) -> None:

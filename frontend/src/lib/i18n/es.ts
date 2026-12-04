@@ -3272,6 +3272,13 @@ export const es = {
 		`Captua movió las capturas de este volumen a ${target}. En este volumen ya no se pueden tomar capturas nuevas. Se puede eliminar.`,
 	adopt_closed_refusal:
 		'Captua movió las capturas de este volumen a otro volumen, así que en este ya no se puede capturar nada más.',
+	// The closed volume's line and refusal once the target has been deleted, and the refusal naming the target (NEH-424).
+	adopt_closed_line_deleted:
+		'Captua movió las capturas de este volumen a otro volumen, que después se eliminó. En este volumen ya no se pueden tomar capturas nuevas. Se puede eliminar.',
+	adopt_closed_refusal_into: (target: string): string =>
+		`Captua movió las capturas de este volumen a ${target}, así que en este ya no se puede capturar nada más.`,
+	adopt_closed_refusal_deleted:
+		'Captua movió las capturas de este volumen a otro volumen, que después se eliminó, así que en este ya no se puede capturar nada más.',
 	unsettled_heading: 'Captua no terminó de mover unas capturas',
 	unsettled_what: (source: string, target: string): string =>
 		`Captua se detuvo mientras movía las capturas de ${source} a ${target} y no pudo terminar de moverlas ni devolverlas a ${source}.`,
