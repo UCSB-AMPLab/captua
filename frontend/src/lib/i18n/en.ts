@@ -2596,7 +2596,7 @@ export const en: Messages = {
 	fisqua_link_desc:
 		"Link this unit to a Fisqua workspace. An administrator of the workspace approves the code on Fisqua's Scanner page.",
 	fisqua_link_restart_warning:
-		'Linking restarts Captua, which takes about a minute. Do not start it during a capture.',
+		'Linking the unit means restarting Captua, which takes about a minute. Do not link it during a capture.',
 	fisqua_link_name_label: 'Unit name',
 	fisqua_link_name_hint: 'For example the archive or the room, up to 64 characters.',
 	fisqua_link_name_invalid: 'Enter a name of 1 to 64 characters.',
@@ -2609,7 +2609,7 @@ export const en: Messages = {
 	fisqua_link_lapsed: 'The code has lapsed.',
 	fisqua_link_new_code: 'Get a new code',
 	fisqua_link_applying: 'Code approved. Captua is linking this unit…',
-	fisqua_link_restarting: 'Unit linked. Captua is restarting, which takes about a minute.',
+	fisqua_link_restarting: 'Unit linked. Restarting Captua, which takes about a minute.',
 	fisqua_link_restart_manual: 'Unit linked. Restart the unit to finish.',
 	fisqua_link_restart_btn: 'Restart the unit',
 	fisqua_link_linked: (tenant: string, staging: boolean) =>
