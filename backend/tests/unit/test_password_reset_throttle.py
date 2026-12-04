@@ -3,8 +3,8 @@
 The own password change asks for the current password, so a stolen
 session could otherwise guess it without limit. A wrong current password
 is recorded in app.core.login_throttle exactly as a failed sign-in is
-(record_failure with the account key `user:<username>` and the client's
-IP key), so failed changes and failed sign-ins add up, under the same
+(counted by admit, before the check, with the account key
+`user:<username>` and the client's IP key), so failed changes and failed sign-ins add up, under the same
 limits: 5 on the account, 20 on the machine. While either key is locked
 the route answers as POST /auth/login does, 429 with Retry-After and a
 `detail` that names the lock (`account_locked` or `machine_locked`),
@@ -13,7 +13,7 @@ account's count and leaves the machine's, as a successful sign-in does.
 
     python -m pytest tests/unit/test_password_reset_throttle.py
 
-Version: 0.4.0
+Version: 0.4.1
 """
 
 import pytest
@@ -61,8 +61,8 @@ def test_wrong_current_passwords_are_recorded_as_failed_sign_ins_of_that_account
     _ordinary_user(db_session)
     token = _token_for(client, "ana", PASSWORD)
     calls = []
-    real = auth_mod.login_throttle.record_failure
-    monkeypatch.setattr(auth_mod.login_throttle, "record_failure", lambda *keys: calls.append(keys) or real(*keys))
+    real = auth_mod.login_throttle.admit
+    monkeypatch.setattr(auth_mod.login_throttle, "admit", lambda *keys: calls.append(keys) or real(*keys))
     _reset(client, token, WRONG)
     _real_auth()
     client.post("/auth/login", json={"username": "ana", "password": WRONG})
