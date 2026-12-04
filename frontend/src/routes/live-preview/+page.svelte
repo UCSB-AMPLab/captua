@@ -928,8 +928,15 @@
 	// Another volume on the same screen: every piece of state that names a
 	// record, an image or a capture target of the old volume is cleared before
 	// any control is usable again, and the new volume's records are read;
-	// until that read succeeds the gate starts no capture.
+	// until that read succeeds the gate starts no capture. What the screen
+	// knew of the old volume itself (name, missing stem, testing, notes) is
+	// cleared too, and the new volume is read.
 	function leaveVolume() {
+		collectionKnown = false;
+		collectionName = '';
+		volumeNeedsStem = false;
+		collectionTesting = false;
+		attributesInstruction = null;
 		known.reset();
 		modeSet = false;
 		baselineReady = false;
@@ -951,7 +958,30 @@
 		leaving = false;
 		setLastRecord(null);
 		colourCard.reset();
-		if (volumeChosen) void loadRecords();
+		if (volumeChosen) {
+			void loadRecords();
+			void readVolume();
+		}
+	}
+
+	// The volume's name, missing stem, testing flag and notes, for this
+	// visit: an answer that arrives after another volume applies nothing
+	// (NEH-440), and only this visit's answer marks the volume as known.
+	function readVolume(): Promise<void> {
+		const at = visit;
+		return collectionsApi
+			.get(collectionId)
+			.then((c) => {
+				if (visit !== at) return;
+				collectionName = c.name;
+				volumeNeedsStem = needsStem(c);
+				collectionTesting = c.testing === true;
+				attributesInstruction = captureInstruction(c.custom_attributes);
+			})
+			.catch((e) => console.error('[LivePreview] Error loading volume:', e))
+			.finally(() => {
+				if (visit === at) collectionKnown = true;
+			});
 	}
 	let leftCameraIndex = $derived(swapped ? 1 : 0);
 
@@ -1498,19 +1528,7 @@
 
 		if (volumeChosen) {
 			tasks.push(loadRecords().then(() => {}));
-			tasks.push(
-				collectionsApi
-					.get(collectionId)
-					.then((c) => {
-						if (visit !== at) return;
-						collectionName = c.name;
-						volumeNeedsStem = needsStem(c);
-						collectionTesting = c.testing === true;
-						attributesInstruction = captureInstruction(c.custom_attributes);
-					})
-					.catch((e) => console.error('[LivePreview] Error loading volume:', e))
-					.finally(() => (collectionKnown = true))
-			);
+			tasks.push(readVolume());
 			// Not one of `tasks`: the band can arrive late, and the retake modal
 			// below (NEH-209) must never wait for the lists.
 			// The digitisation lists: not for the testing account, whose band

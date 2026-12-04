@@ -3187,7 +3187,8 @@ export const en: Messages = {
 	offsite_set_saving: 'Checking the bucket…',
 	offsite_set_replace: 'Replace the stored key',
 	offsite_set_replace_desc: 'This unit already has a different key. Saving replaces it.',
-	offsite_set_saved_restarting: 'Saved. Captua restarts to use the new settings.',
+	offsite_set_saved_restarting:
+		'Saved. Restarting Captua to use the new settings, which takes about a minute.',
 	offsite_set_saved_restart_needed: 'Saved. Restart the unit to use the new settings.',
 	offsite_set_unchanged: "These are already the unit's settings. Nothing was changed.",
 	offsite_set_stick_deleted: 'Captua deleted the file from the stick.',

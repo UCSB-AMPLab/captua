@@ -590,7 +590,9 @@
 				</button>
 				{#if images.length > 0}
 					<button class="btn btn-secondary" onclick={toggleFullSize} data-view-toggle>
-						<!-- No icon: the font subset (icon-names.json) has no fitting pair. -->
+						<span class="material-symbols-outlined icon-sm" aria-hidden="true"
+							>{fullSize ? 'grid_view' : 'image'}</span
+						>
 						{fullSize ? $m.lvm_thumbnails : $m.lvm_full_size}
 					</button>
 				{/if}

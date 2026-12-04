@@ -1,11 +1,11 @@
-"""Restarting the backend after a link (NEH-345): the helper's restart-backend verb, and the fallback when it is missing.
+"""Restarting the backend after a link (NEH-345): the helper's restart-backend verb, the fallback when it is missing, and the text of the refusal while a restart is pending.
 
 The helper and sudo are never run: subprocess.run is replaced, and the
 helper is a file in a temporary directory.
 
     python -m pytest tests/unit/test_system_restart.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import subprocess
@@ -228,3 +228,18 @@ def test_capture_route_answers_503_while_restarting(client, clean_reservation, m
     assert resp.status_code == 503
     assert resp.json()["detail"]["code"] == "backend_restarting"
     assert "Retry-After" in resp.headers
+
+
+def test_restart_refusal_names_the_restart_and_how_long_without_captua_restarting_itself():
+    """The refusal text says what is happening and for how long, with nothing restarting itself, in both places that send it."""
+    import re
+
+    from app.api import system
+    from app.core import unit_activity
+
+    texts = [unit_activity.REFUSAL_MESSAGE, system._CAMERA_KIND_REFUSALS["backend_restarting"]]
+    assert texts[0] == texts[1]
+    for text in texts:
+        assert not re.search(r"Captua (is restarting|restarts)", text), text
+        assert "Restarting Captua" in text
+        assert "about a minute" in text

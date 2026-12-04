@@ -1531,7 +1531,7 @@ def get_adoption_request(
 _CAMERA_KIND_REFUSALS = {
     "busy_capturing": "A capture is in progress; try again when it ends.",
     "offsite_job_running": "A volume is being freed or restored; try again when it ends.",
-    "backend_restarting": "Captua is restarting; try again in a minute.",
+    "backend_restarting": "Restarting Captua, which takes about a minute. Try again after that.",
     "driver_unavailable": "This unit lacks the driver for that kind of camera.",
 }
 

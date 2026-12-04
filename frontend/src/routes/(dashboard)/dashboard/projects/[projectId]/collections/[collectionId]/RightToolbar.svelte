@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { m } from '$lib/i18n';
 	// Toolbar on the right edge of the volume gallery, shown in every view mode.
@@ -224,7 +224,7 @@
 			title={$m.testing_usb_copy}
 			aria-label={$m.testing_usb_copy}
 		>
-			<span class="material-symbols-outlined icon-md">drive_file_move</span>
+			<span class="material-symbols-outlined icon-md">usb</span>
 		</button>
 	{/if}
 </div>

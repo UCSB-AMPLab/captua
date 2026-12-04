@@ -1,6 +1,8 @@
 // The strings of the Fisqua link card (NEH-345): the same keys in both
 // catalogues, "workspace" and "unit" in English (never "tenant", never
-// "please"), "equipo" for the unit in Spanish, and no guillemets.
+// "please"), "equipo" for the unit in Spanish, and no guillemets. The
+// offsite settings' line for the restart after a save follows the form of
+// the link card's restart lines.
 //
 // Version: 0.5.0
 import { describe, expect, it } from 'vitest';
@@ -193,5 +195,16 @@ describe('Fisqua link strings', () => {
 			expect(t).not.toMatch(/Captua se (está )?reinici/);
 			expect(t).toMatch(/reiniciar Captua|Reiniciando Captua/);
 		}
+	});
+
+	it('the offsite settings line after a save has the same form: what happens and how long', () => {
+		const t = en.offsite_set_saved_restarting;
+		expect(t).not.toMatch(/restarts Captua|Captua is restarting|Captua restarts/);
+		expect(t).toMatch(/Restarting Captua/);
+		expect(t).toMatch(/about a minute/);
+		const e = es.offsite_set_saved_restarting;
+		expect(e).not.toMatch(/Captua se (está )?reinici/);
+		expect(e).toMatch(/Reiniciando Captua/);
+		expect(e).toMatch(/alrededor de un minuto/);
 	});
 });

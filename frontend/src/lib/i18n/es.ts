@@ -3383,7 +3383,7 @@ export const es = {
 	offsite_set_replace_desc:
 		'Este equipo ya tiene otra clave. Al guardar, Captua la reemplaza por la nueva.',
 	offsite_set_saved_restarting:
-		'Configuración guardada. Captua se está reiniciando para empezar a usarla.',
+		'Configuración guardada. Reiniciando Captua para que empiece a usarla; esto tarda alrededor de un minuto.',
 	offsite_set_saved_restart_needed:
 		'Configuración guardada. Reinicia el equipo para que Captua empiece a usarla.',
 	offsite_set_unchanged: 'El equipo ya tiene esta configuración. Captua no cambió nada.',

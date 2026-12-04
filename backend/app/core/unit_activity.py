@@ -39,7 +39,7 @@ Retry-After, on the camera routes and the offsite job routes alike.
 One backend process, as for the schedulers: nothing here is shared
 between processes.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import threading
@@ -59,7 +59,7 @@ _clock = time.monotonic
 RESTART_RESERVATION_SECONDS = 120
 RETRY_AFTER_SECONDS = 60
 BACKEND_RESTARTING = "backend_restarting"
-REFUSAL_MESSAGE = "Captua is restarting; try again in a minute."
+REFUSAL_MESSAGE = "Restarting Captua, which takes about a minute. Try again after that."
 
 
 class Refused(Exception):
