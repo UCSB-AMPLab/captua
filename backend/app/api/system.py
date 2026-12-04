@@ -863,6 +863,56 @@ def list_freeable_volumes(
     return freeable_volumes(db)
 
 
+UPLOAD_RUN_ACTION = "offsite_upload_run_requested"
+UPLOAD_RUN_REFUSALS = {
+    "offsite_not_configured": "The offsite copy of the image files is not configured on this unit.",
+    "off_in_this_mode": "In the unit's current mode, Captua copies nothing offsite.",
+    "offsite_held": "The offsite hold is in place, so Captua copies nothing offsite until it is removed.",
+    "upload_not_scheduled": "The offsite copy is configured, but its schedule is not running in this backend.",
+    "upload_running": "Captua is already copying the image files offsite.",
+}
+
+
+@router.post("/offsite/upload-run", status_code=202)
+def start_offsite_upload_run(
+    current_user: User = Depends(allow_contributor),
+    db: Session = Depends(get_db_dependency),
+):
+    """Start a run of the offsite image upload now, instead of at the end of its interval.
+
+    For the administrator and the operator, who open Settings > Storage.
+    The run is the schedule's own (app.core.image_upload,
+    ImageUploadScheduler.run_now): the same worker, the upload and then the
+    Fisqua send pass, so no second run ever starts beside one going. 202
+    {status: "started"}, logged `offsite_upload_run_requested` with who
+    asked. Otherwise 409 {code, message} and nothing is started:
+    `offsite_not_configured`, `off_in_this_mode` (offline mode,
+    app.core.unit_mode.offsite_on), `offsite_held` (the hold file exists),
+    `upload_not_scheduled` (configured, but no schedule runs in this
+    process), `upload_running` (a run is going; GET /system/catalogue-backup
+    shows it as `images.running`).
+    """
+    from app.core import audit, image_upload, offsite_hold, unit_mode
+
+    def refuse(code: str) -> HTTPException:
+        return HTTPException(status_code=409, detail={"code": code, "message": UPLOAD_RUN_REFUSALS[code]})
+
+    if not image_upload.is_enabled():
+        raise refuse("offsite_not_configured")
+    if not unit_mode.offsite_on(db):
+        raise refuse(unit_mode.OFF_STATUS)
+    if offsite_hold.is_held():
+        raise refuse("offsite_held")
+    outcome = image_upload.image_upload_scheduler.run_now()
+    if outcome == image_upload.RUN_NOT_SCHEDULED:
+        raise refuse("upload_not_scheduled")
+    if outcome == image_upload.RUN_RUNNING:
+        raise refuse("upload_running")
+    audit.log_event(db, level="INFO", category="system", action=UPLOAD_RUN_ACTION,
+                    actor=current_user.username, detail="offsite image upload run started on request")
+    return {"status": "started"}
+
+
 @router.get("/storage/devices")
 def list_storage_devices(current_user: User = Depends(allow_admin)):
     """List removable / non-OS partitions available for use as storage."""

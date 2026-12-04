@@ -362,6 +362,19 @@ export const es = {
 	// volumes that can be freed, in Settings > Almacenamiento.
 	config_storage_reserve: (gb: string) =>
 		`Captua deja siempre libres ${gb} GB para seguir funcionando.`,
+	// NEH-359: the offsite copy of the image files in Settings > Storage, and
+	// a run of it started at once (POST /system/offsite/upload-run).
+	config_upload_now_title: 'Copia externa de los archivos de imagen',
+	config_upload_now_desc:
+		'Captua copia los archivos de imagen a la copia externa cada cierto tiempo. Para copiar ya los que están pendientes, presiona "Copiar ahora".',
+	config_upload_now_button: 'Copiar ahora',
+	config_upload_now_started: 'Captua empezó a copiar los archivos pendientes.',
+	config_upload_now_running: 'Captua está copiando ahora los archivos de imagen a la copia externa.',
+	config_upload_now_held:
+		'La copia externa está en pausa en este equipo, así que Captua no copia nada hasta que se reanude.',
+	config_upload_now_not_scheduled:
+		'La copia externa de los archivos de imagen está configurada, pero Captua todavía no la ha puesto en marcha en este equipo. Avisa al administrador.',
+	config_upload_now_error: 'Captua no pudo empezar la copia. Vuelve a intentarlo en un momento.',
 	config_freeable_title: 'Volúmenes con espacio por liberar',
 	config_freeable_intro:
 		'Todos los archivos de estos volúmenes ya están verificados en la copia externa, así que puedes quitarlos de la tarjeta sin perderlos. La lista va de mayor a menor espacio por liberar.',

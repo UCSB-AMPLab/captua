@@ -298,6 +298,8 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("POST", "/system/offsite"): Entry(),
     ("GET", "/system/offsite/template"): Entry(),
     ("POST", "/system/offsite/import"): Entry(),
+    # A run of the offsite image upload now; the testing account starts none.
+    ("POST", "/system/offsite/upload-run"): Entry(),
     # An unfinished adoption of captures and its repair (app.core.adopt_repair). A testing volume is never adopted.
     ("GET", "/system/adoption"): Entry(),
     ("POST", "/system/adoption/repair"): Entry(),

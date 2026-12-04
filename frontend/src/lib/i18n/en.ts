@@ -341,6 +341,19 @@ export const en: Messages = {
 	// volumes that can be freed, in Settings > Storage.
 	config_storage_reserve: (gb: string) =>
 		`Captua always keeps ${gb} GB free so it can keep working.`,
+	// NEH-359: the offsite copy of the image files in Settings > Storage, and
+	// a run of it started at once (POST /system/offsite/upload-run).
+	config_upload_now_title: 'Offsite copy of the image files',
+	config_upload_now_desc:
+		'Captua copies the image files to the offsite copy on a schedule. To copy the files that are waiting now, press "Copy now".',
+	config_upload_now_button: 'Copy now',
+	config_upload_now_started: 'Captua has started copying the files that are waiting.',
+	config_upload_now_running: 'Captua is copying the image files to the offsite copy now.',
+	config_upload_now_held:
+		'The offsite copy is on hold on this unit, so Captua copies nothing until the hold is lifted.',
+	config_upload_now_not_scheduled:
+		'The offsite copy of the image files is configured, but Captua has not started it on this unit yet. Let whoever administers it know.',
+	config_upload_now_error: 'Captua could not start the copy. Try again in a moment.',
 	config_freeable_title: 'Volumes with space to free',
 	config_freeable_intro:
 		'Every file of these volumes is already verified in the offsite copy, so you can remove them from the card without losing them. The list goes from the most space to free to the least.',

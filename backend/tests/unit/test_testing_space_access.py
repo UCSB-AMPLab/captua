@@ -181,6 +181,7 @@ ROLE_LISTS_BEFORE = {
     ('POST', '/system/offsite'): (('admin',),),
     ('GET', '/system/offsite/template'): (('admin',),),
     ('POST', '/system/offsite/import'): (('admin',),),
+    ('POST', '/system/offsite/upload-run'): (('admin', 'operator'),),
     ('GET', '/system/adoption'): (('admin',),),
     ('POST', '/system/adoption/repair'): (('admin',),),
     ('GET', '/system/adoption/requests/{request_id}'): (('admin',),),
