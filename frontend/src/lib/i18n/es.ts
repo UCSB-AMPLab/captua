@@ -1798,6 +1798,9 @@ export const es = {
 		single
 			? 'Captua no hizo la captura: esta imagen se modificó en otra pantalla. Aquí la ves como quedó.'
 			: 'Captua no hizo la captura: este par de páginas se modificó en otra pantalla. Aquí lo ves como quedó.',
+	// The format of the file saved for each image, and its name (NEH-74).
+	lvm_saved_format: (ext: string, raw: boolean): string => (raw ? `RAW · ${ext}` : ext),
+	lvm_saved_file: (filename: string): string => `Se guardó como ${filename}`,
 
 	// ── Offsite catalogue copy (NEH-266) ─────────────────────────────────────
 	// `day` says whether the copy is from today, yesterday or earlier, in local

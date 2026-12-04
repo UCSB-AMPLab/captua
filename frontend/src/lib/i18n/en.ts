@@ -1689,6 +1689,9 @@ export const en: Messages = {
 		single
 			? 'Nothing was captured: this image was changed on another screen. It is shown here as it is now.'
 			: 'Nothing was captured: this pair of pages was changed on another screen. It is shown here as it is now.',
+	// The format of the file saved for each image, and its name (NEH-74).
+	lvm_saved_format: (ext: string, raw: boolean): string => (raw ? `RAW · ${ext}` : ext),
+	lvm_saved_file: (filename: string): string => `Saved as ${filename}`,
 
 	// ── Offsite catalogue copy (NEH-266) ─────────────────────────────────────
 	backup_ind_current: (day: 'today' | 'yesterday' | 'earlier', date: string) =>

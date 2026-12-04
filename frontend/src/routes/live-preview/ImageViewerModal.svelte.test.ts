@@ -3,8 +3,10 @@
 // without going back to Por recapturar. Other records make no request.
 // The modal opens on the thumbnails (0.3.1) and loads /preview only when the
 // operator asks for full size, which shows the images under a shared zoom.
+// Each image names the format of the file Captua saved, RAW or not, with the
+// file's name (NEH-74).
 //
-// Version: 0.3.0
+// Version: 0.4.1
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
@@ -381,4 +383,35 @@ describe('live-preview ImageViewerModal — an opening with a page never photogr
 			}
 		});
 	}
+});
+
+describe('live-preview ImageViewerModal — the format saved (NEH-74)', () => {
+	let thumbSpy: ReturnType<typeof vi.spyOn>;
+	beforeEach(() => {
+		locale.set('es');
+		thumbSpy = vi.spyOn(recordsApi, 'getImageThumbnailUrl').mockReturnValue(THUMB);
+	});
+	afterEach(() => thumbSpy.mockRestore());
+
+	const withImage = (filename: string, format: string) => {
+		const record = makeRecord('captured');
+		record.images = [{ ...record.images![0], filename, format }];
+		return record;
+	};
+
+	it('a RAW master says RAW, with its extension and its file name', async () => {
+		const screen = renderModal(withImage('co-ahrb-aht-003-img_0007_c0.CR2', 'cr2'));
+		await expect.poll(() => screen.container.querySelector('.img-viewer-format')).not.toBeNull();
+		const chip = screen.container.querySelector('.img-viewer-format') as HTMLElement;
+		expect(chip.textContent?.trim()).toBe(es.lvm_saved_format('CR2', true));
+		expect(chip.getAttribute('title')).toBe(es.lvm_saved_file('co-ahrb-aht-003-img_0007_c0.CR2'));
+	});
+
+	it('a JPEG master names its extension only', async () => {
+		const screen = renderModal(withImage('IMG_0001.jpg', 'jpg'));
+		await expect.poll(() => screen.container.querySelector('.img-viewer-format')).not.toBeNull();
+		expect(screen.container.querySelector('.img-viewer-format')!.textContent?.trim()).toBe(
+			es.lvm_saved_format('JPG', false)
+		);
+	});
 });

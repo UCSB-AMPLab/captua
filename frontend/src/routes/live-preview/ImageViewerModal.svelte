@@ -47,12 +47,18 @@
 	// (NEH-406) shows the page's line as it is, without the "Retake failed"
 	// frame, since the images it would keep are no longer the ones shown.
 	//
+	// Each image names the format of the file Captua saved for it (NEH-74):
+	// its extension, marked RAW for a RAW master, with the file's name as its
+	// title, so the operator can tell from the capture itself that a RAW file
+	// was written.
+	//
 	// Version: 0.4.1
 
 	import type { Snippet } from 'svelte';
 	import { recordsApi, type Record as ApiRecord, type RecordRejection } from '$lib/api';
 	import { m, locale } from '$lib/i18n';
 	import { isRecordChanged, unknownOutcomeOf } from '$lib/capture-errors';
+	import { formatOf, isRawImage } from '$lib/image-display';
 	import { formatApiDate } from '$lib/format-date';
 	import { parseApiDate } from '$lib/pipeline';
 	import { rejectionReasonText } from '$lib/rejectionReasons';
@@ -471,6 +477,12 @@
 								</span>
 							{/if}
 
+							{#if formatOf(img)}
+								<span class="img-viewer-format" title={$m.lvm_saved_file(img.filename)}
+									>{$m.lvm_saved_format(formatOf(img).toUpperCase(), isRawImage(img))}</span
+								>
+							{/if}
+
 							{#if fullSize}
 								<!-- NEH-139: a RAW image is shown through its JPEG preview or its
                  thumbnail, never as a broken image; a freed master gets the
@@ -643,6 +655,19 @@
 		height: 100%;
 	}
 	/* Fit and 1:1 (NEH-230), as in the gallery modal: 32px, translucent dark. */
+	/* The format of the file saved (NEH-74), at the frame's foot, clear of the badge and the zoom controls. */
+	.img-viewer-format {
+		position: absolute;
+		bottom: 6px;
+		left: 6px;
+		background: rgba(0, 0, 0, 0.7);
+		color: var(--color-light);
+		font-size: 11px;
+		font-weight: var(--fw-bold);
+		padding: 2px 6px;
+		border-radius: var(--radius-sm);
+		z-index: 1;
+	}
 	.lv-zoom-controls {
 		position: absolute;
 		top: 8px;
