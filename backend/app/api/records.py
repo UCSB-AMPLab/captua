@@ -984,9 +984,23 @@ def update_image(
 	if not img:
 		raise HTTPException(status_code=404, detail="Image not found")
 
+	changes = payload.model_dump(exclude_unset=True)
+	if "role" in changes and changes["role"] != img.role:
+		# A role is the page Fisqua reads. While the volume is in review, or
+		# has a manifest that can still be sent, it is not changed, as an
+		# exchange of the volume's pages is not (app.core.page_exchange). The
+		# record is locked first, as every route that reads its status does.
+		from app.core import page_exchange
+		rec = _locked_record(db, img.record_id, with_images=False)
+		if rec is not None and (rec.status == "in_review" or (
+				rec.collection_id is not None and page_exchange.volume_in_review(db, rec.collection_id))):
+			db.rollback()
+			raise HTTPException(status_code=409, detail={"code": page_exchange.IN_REVIEW,
+			                                             "message": page_exchange.IN_REVIEW_MESSAGE})
+
 	# Explicit whitelist: file paths and other fields stay server-managed
 	mutable_fields = {"sequence", "role"}
-	for field, value in payload.model_dump(exclude_unset=True).items():
+	for field, value in changes.items():
 		if field in mutable_fields:
 			setattr(img, field, value)
 	

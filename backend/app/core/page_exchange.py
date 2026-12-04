@@ -172,7 +172,8 @@ def counts(db: Session, collection_id: int) -> Dict[str, int]:
     }
 
 
-def _in_review(db: Session, collection_id: int) -> bool:
+def volume_in_review(db: Session, collection_id: int) -> bool:
+    """Whether a record of the volume is in review or the volume has a manifest that can still be sent."""
     from app.models.fisqua import FisquaOutbox
     from app.models.record import Record
 
@@ -206,7 +207,7 @@ def current_refusal(db: Session, collection_id: int) -> Optional[dict]:
     from app.core import adopt_journal, unit_activity
     from app.core.export_jobs import EXPORT_RUNNING_MESSAGE, export_jobs
 
-    if _in_review(db, collection_id):
+    if volume_in_review(db, collection_id):
         return {"code": IN_REVIEW, "message": IN_REVIEW_MESSAGE}
     if unit_activity.in_progress(unit_activity.CAMERA):
         return {"code": CAPTURE_RUNNING, "message": CAPTURE_RUNNING_MESSAGE}
