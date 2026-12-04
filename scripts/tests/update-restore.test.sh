@@ -19,7 +19,9 @@
 #              db up and recreates the frontend container from the current tag.
 #   docker     keeps tags, the frontend container's image and whether db is
 #              running in files. `compose build frontend` points the tag at a
-#              new image id; `exec ... psql` saves what it is fed.
+#              new image id, one for each version of the checkout it builds
+#              (FAKE_BUILD_FAIL: the build fails, as it does offline);
+#              `exec ... psql` saves what it is fed.
 #   pixi       records each call with the lock it saw; `run db-upgrade` marks
 #              the database migrated.
 #   curl       answers /health when the unit is active and the version
@@ -40,7 +42,7 @@
 # file). With CAPTUA_TEST_DURABLE_LOG set to the case's log, each durable write
 # is logged among the fakes' calls.
 #
-# Version: 0.4.0
+# Version: 0.4.1
 
 set -u
 
@@ -57,6 +59,9 @@ fail() { FAIL=$((FAIL + 1)); echo "  FAIL  $CASE: $1"; }
 
 OLD_IMG="sha256:$(printf 'a%.0s' $(seq 1 64))"
 NEW_IMG="sha256:$(printf 'b%.0s' $(seq 1 64))"
+# The image a build of A's code produces: a rollback that cannot put back the
+# image that served A builds one (NEH-428).
+A_BUILD_IMG="sha256:$(printf 'c%.0s' $(seq 1 64))"
 
 # ── Git, isolated from the user's configuration ─────────────────────────────
 export GIT_CONFIG_GLOBAL="$WORK/gitconfig"
@@ -250,7 +255,8 @@ if [ "$1" = compose ]; then
             exit 0 ;;
         build)
             [ -z "${FAKE_BUILD_FAIL:-}" ] || { echo "npm ERR! network" >&2; exit 1; }
-            echo "$NEW_IMG" > "$D/tag_captua-frontend_latest"; touch "$D/known_$NEW_IMG" ;;
+            case "$(cat "$PROJECT_ROOT/VERSION" 2>/dev/null)" in A) img="$A_BUILD_IMG" ;; *) img="$NEW_IMG" ;; esac
+            echo "$img" > "$D/tag_captua-frontend_latest"; touch "$D/known_$img" ;;
         up) touch "$D/db_running" ;;
         down) rm -f "$D/db_running" "$D/frontend_container" ;;
         stop) rm -f "$D/db_running" ;;
@@ -392,7 +398,7 @@ esac
 exec "$REAL_GIT" "$@"
 EOF2
 chmod +x "$FAKEBIN"/*
-export FAKEBIN OLD_IMG NEW_IMG
+export FAKEBIN OLD_IMG NEW_IMG A_BUILD_IMG
 
 # ── Fixture: one repository, deployed A, remote at B ───────────────────────
 UP="$WORK/up"
@@ -826,7 +832,8 @@ FAKE_NO_CONFIG_IMAGES=1 FAKE_NO_CONTAINER_NAME=1 FAKE_NO_PROJECT_NAME=1 \
 eq "$RC" 0 "exit status"
 head_is "$SHA_A" A
 has "THE FRONTEND IMAGE WAS NOT PUT BACK: Compose did not give the frontend image's name"
-tag_is "$NEW_IMG" "the new build (not put back)"
+logged "build frontend"
+tag_is "$A_BUILD_IMG" "a build of A's code"
 no_marker
 
 # ── An ordinary rollback: the environment the restored lock describes ───────
@@ -856,7 +863,8 @@ has "/backend && pixi install --locked"
 has "      To fix: cd "
 hasnt "NOT CONFIRMED"
 
-# No record of the image that served A: one plain line, and no rebuild.
+# No record of the image that served A: the rollback builds the image from
+# A's code before it starts the unit, records it, and says so (NEH-428).
 run_case "rollback with no image recorded" --yes
 NO_IMG_STATE="$CAPTUA_TEST_STATE/backups/$(sed -n 's/^state: //p' "$CAPTUA_TEST_STATE/backups/pre-update-ref")"
 sed -i.bak 's/^previously-deployed-frontend-image:.*/previously-deployed-frontend-image: /' "$NO_IMG_STATE"
@@ -864,10 +872,67 @@ rm -f "$NO_IMG_STATE.bak"
 CASE="rollback with no image recorded: the rollback"
 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
 eq "$RC" 0 "exit status"
-has "Frontend:  no record of which image was serving when $SHA_A was deployed; the image was left as it is; $CAPTUA_TEST_STATE/backups/last-deployed-frontend removed, since the image that serves $SHA_A could not be confirmed."
+head_is "$SHA_A" A
+logged "build frontend"
+before "build frontend" "systemctl start captua"
+tag_is "$A_BUILD_IMG" "a build of A's code"
+eq "$(cat "$CASE_DIR/docker/frontend_container")" "$A_BUILD_IMG" "the frontend container runs the build of A's code"
+has "Frontend:  corresponds to the restored version (built again from the restored code)"
+eq "$(cat "$CAPTUA_TEST_STATE/backups/last-deployed-frontend")" "sha: $SHA_A"$'\n'"image: $A_BUILD_IMG" "last-deployed-frontend names A and the build"
+has "all"$'\n'"  correspond to the previous version."
 hasnt "Frontend:  UNKNOWN"
-hasnt "If in doubt"
-unlogged "build frontend"
+hasnt "not confirmed fully rolled back"
+
+# The same, offline: the build fails, the image is left as it is, and the
+# frontend line says so, with the command to run on a network.
+run_case "rollback with no image recorded, offline" --yes
+NO_IMG_STATE="$CAPTUA_TEST_STATE/backups/$(sed -n 's/^state: //p' "$CAPTUA_TEST_STATE/backups/pre-update-ref")"
+sed -i.bak 's/^previously-deployed-frontend-image:.*/previously-deployed-frontend-image: /' "$NO_IMG_STATE"
+rm -f "$NO_IMG_STATE.bak"
+CASE="rollback with no image recorded, offline: the rollback"
+FAKE_BUILD_FAIL=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+head_is "$SHA_A" A
+logged "build frontend"
+tag_is "$NEW_IMG" "B's build (left as it is)"
+active
+has "Frontend:  UNKNOWN: no record of which image was serving when $SHA_A was deployed; the image was left as it is; the build from the restored code failed, and it needs the npm registry"
+has "If in doubt: cd "
+has "build frontend && sudo systemctl restart captua"
+if [ -e "$CAPTUA_TEST_STATE/backups/last-deployed-frontend" ]; then fail "a frontend record remains"; else ok "no frontend record"; fi
+has "not confirmed fully rolled back"
+
+# No state record links the dump to the update (pre-update-ref is gone): the
+# code is still rolled back, so the environment is installed for A's lock and
+# the image is built from A's code (NEH-428).
+run_case "rollback with no state record" --yes
+rm -f "$CAPTUA_TEST_STATE/backups/pre-update-ref"
+CASE="rollback with no state record: the rollback"
+run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+head_is "$SHA_A" A
+logged "pixi install --locked lock=lock-A"
+eq "$(cat "$CASE_DIR/pixi_env")" "lock-A" "pixi environment is A's again"
+before "pixi install --locked lock=lock-A" "systemctl start captua"
+logged "build frontend"
+before "build frontend" "systemctl start captua"
+tag_is "$A_BUILD_IMG" "a build of A's code"
+has "Pixi env:  corresponds to the restored version (installed again for the restored backend/pixi.lock)"
+has "Frontend:  corresponds to the restored version (built again from the restored code)"
+hasnt "UNKNOWN"
+
+# The same, offline: neither the environment nor the image can be made; both
+# lines say so, as before.
+run_case "rollback with no state record, offline" --yes
+rm -f "$CAPTUA_TEST_STATE/backups/pre-update-ref"
+CASE="rollback with no state record, offline: the rollback"
+FAKE_PIXI_FAIL_LOCK=lock-A FAKE_BUILD_FAIL=1 \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+head_is "$SHA_A" A
+has "Pixi env:  does NOT correspond: the install for the restored backend/pixi.lock failed; it needs the network when packages are missing from pixi's cache."
+has "Frontend:  UNKNOWN: no pre-update-ref links a state record to this dump; the build from the restored code failed, and it needs the npm registry"
+tag_is "$NEW_IMG" "B's build (left as it is)"
 
 # A unit as setup.sh leaves it: last-deployed-SHA and the frontend record that
 # setup.sh writes for the version it installed. The first rollback finds the
@@ -906,14 +971,34 @@ eq "$(sed -n 's/^previously-deployed-frontend-image: //p' "$CAPTUA_TEST_STATE/ba
 # says so.
 run_case "rollback whose image cannot be put back" --yes
 CASE="rollback whose image cannot be put back: the rollback"
-FAKE_RETAG_FAIL=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+FAKE_RETAG_FAIL=1 FAKE_BUILD_FAIL=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
 eq "$RC" 0 "exit status"
 has "THE FRONTEND IMAGE WAS NOT PUT BACK"
+logged "build frontend"
 if [ -e "$CAPTUA_TEST_STATE/backups/last-deployed-frontend" ]; then fail "a frontend record remains"; else ok "no frontend record"; fi
 case "$OUT" in
     *"Frontend:  "*"last-deployed-frontend removed, since the image that serves $SHA_A could not be confirmed"*) ok "the frontend line says the record was removed" ;;
     *) fail "the frontend line does not say the record was removed (output in $CASE_DIR/out)" ;;
 esac
+
+# The image cannot be put back, and the network is up: the rollback builds
+# it from A's code instead (NEH-428).
+run_case "rollback whose image cannot be put back, rebuilt" --yes
+CASE="rollback whose image cannot be put back, rebuilt: the rollback"
+FAKE_RETAG_FAIL=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+has "THE FRONTEND IMAGE WAS NOT PUT BACK"
+tag_is "$A_BUILD_IMG" "a build of A's code"
+has "Frontend:  corresponds to the restored version (built again from the restored code)"
+eq "$(cat "$CAPTUA_TEST_STATE/backups/last-deployed-frontend")" "sha: $SHA_A"$'\n'"image: $A_BUILD_IMG" "last-deployed-frontend names A and the build"
+
+# The image that served A is put back: nothing is built.
+run_case "rollback whose image is put back" --yes
+CASE="rollback whose image is put back: the rollback"
+run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+tag_is "$OLD_IMG" "the image that served A"
+unlogged "build frontend"
 
 # ── Failure after pixi reinstalled (before the stop) ────────────────────────
 CAPTUA_UPDATE_FAIL_AT=pixi run_case "fail after pixi" --yes
