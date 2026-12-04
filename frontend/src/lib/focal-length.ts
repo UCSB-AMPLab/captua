@@ -1,0 +1,84 @@
+// A camera whose zoom moved during a volume (NEH-302). The backend reads each
+// capture's focal length from its EXIF and draws two warnings from it
+// (app/core/focal_length.py): `pair`, the two images of an opening taken at
+// focal lengths 2 mm or more apart, and `volume`, a camera 2 mm or more from
+// its focal length at the start of the volume. A capture whose warning is
+// new opens a notice; until an operator dismisses it, the volume's page
+// captures are refused with 409 `focal_length_notice_open`. The record
+// keeps the warnings of its latest capture as its flag.
+//
+// Roles in the warnings are pages, as in the backend: 'left' is the camera
+// that photographs the left page, which the interface calls the right
+// camera, as lv_camera_in_sentence does; 'single' is the one camera of
+// single-camera mode. No import of api.ts, so the tests run in plain node.
+//
+// Version: 0.5.0
+
+export type FocalLengthRole = 'left' | 'right' | 'single';
+
+export type FocalLengthWarning =
+	| { kind: 'pair'; left: number; right: number }
+	| { kind: 'volume'; role: FocalLengthRole; start: number; now: number };
+
+export interface FocalLengthNotice {
+	record_id: number;
+	sequence?: number | null;
+	warnings: FocalLengthWarning[];
+	raised_at: string;
+}
+
+/** The camera, by the interface's name, that took the page `role`. */
+export type FocalLengthCamera = 'left' | 'right' | 'single';
+
+export function cameraOfRole(role: FocalLengthRole): FocalLengthCamera {
+	if (role === 'left') return 'right';
+	if (role === 'right') return 'left';
+	return 'single';
+}
+
+function isNumber(v: unknown): v is number {
+	return typeof v === 'number' && Number.isFinite(v);
+}
+
+/** The well-formed warnings of a record or a notice; anything else is dropped. */
+export function focalLengthWarnings(value: unknown): FocalLengthWarning[] {
+	if (!Array.isArray(value)) return [];
+	const out: FocalLengthWarning[] = [];
+	for (const w of value) {
+		if (typeof w !== 'object' || w === null) continue;
+		const item = w as Record<string, unknown>;
+		if (item.kind === 'pair' && isNumber(item.left) && isNumber(item.right)) {
+			out.push({ kind: 'pair', left: item.left, right: item.right });
+		} else if (
+			item.kind === 'volume' &&
+			(item.role === 'left' || item.role === 'right' || item.role === 'single') &&
+			isNumber(item.start) &&
+			isNumber(item.now)
+		) {
+			out.push({ kind: 'volume', role: item.role, start: item.start, now: item.now });
+		}
+	}
+	return out;
+}
+
+/** Whether a 409 is the backend's `focal_length_notice_open`. */
+export function isFocalLengthNoticeOpen(error: unknown): boolean {
+	if (typeof error !== 'object' || error === null) return false;
+	if ((error as { status?: unknown }).status !== 409) return false;
+	const detail = (error as { detail?: unknown }).detail;
+	if (typeof detail !== 'object' || detail === null) return false;
+	return (detail as { code?: unknown }).code === 'focal_length_notice_open';
+}
+
+/**
+ * The cameras whose zoom ring the operator should check: those a `volume`
+ * warning names, or, when only the pair warns, both cameras (or the one
+ * camera in single-camera mode).
+ */
+export function camerasToCheck(warnings: FocalLengthWarning[]): FocalLengthCamera[] | 'both' {
+	const moved = new Set<FocalLengthCamera>();
+	for (const w of warnings) if (w.kind === 'volume') moved.add(cameraOfRole(w.role));
+	if (moved.size === 0) return 'both';
+	if (moved.has('left') && moved.has('right')) return 'both';
+	return [...moved];
+}

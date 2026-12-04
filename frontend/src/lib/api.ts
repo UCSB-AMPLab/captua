@@ -15,6 +15,7 @@ import {
 	type ColourCardState,
 	type ColourCardSummary
 } from './colour-card';
+import type { FocalLengthNotice, FocalLengthWarning } from './focal-length';
 import { m } from './i18n';
 import { authStore } from './stores/auth';
 import { writeSignedOutMark } from './stores/signed-out';
@@ -1455,6 +1456,10 @@ export interface Record {
 	missing_request_id?: string | null;
 	closed_reason?: ClosedReason | null;
 	closed_note?: string | null;
+	// The focal length warnings of the record's latest capture (NEH-302,
+	// $lib/focal-length), its flag; null or absent when it has none, and from
+	// a backend before 0.5.0.
+	focal_length_warnings?: FocalLengthWarning[] | null;
 }
 
 // The page or pages of a dual opening never photographed: one page, or
@@ -2197,6 +2202,26 @@ export const camerasApi = {
 	 * or still running. A 404 whose detail code is `not_found` means neither;
 	 * a 404 without it, a backend that has no such route.
 	 */
+	/**
+	 * The volume's open focal length notice, or null (NEH-302): while one is
+	 * open, the volume's page captures are refused with 409
+	 * focal_length_notice_open.
+	 */
+	async getFocalLengthNotice(collectionId: number): Promise<FocalLengthNotice | null> {
+		const answer = await apiRequest<{ notice: FocalLengthNotice | null }>(
+			`/cameras/focal-length-notice?collection_id=${encodeURIComponent(String(collectionId))}`
+		);
+		return answer?.notice ?? null;
+	},
+
+	/** Close the volume's open focal length notices (NEH-302); the records keep their flag. */
+	async dismissFocalLengthNotice(collectionId: number): Promise<{ dismissed: number }> {
+		return apiRequest<{ dismissed: number }>('/cameras/focal-length-notice/dismiss', {
+			method: 'POST',
+			body: JSON.stringify({ collection_id: collectionId })
+		});
+	},
+
 	async captureRequest(clientCaptureId: string): Promise<CaptureRequestState> {
 		return apiRequest<CaptureRequestState>(
 			`/cameras/capture-requests/${encodeURIComponent(clientCaptureId)}`

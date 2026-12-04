@@ -211,6 +211,18 @@
 	// in the guide or out of it, apply their answer only while the visit they
 	// started in is current.
 	//
+	// A focal length that changed (NEH-302, src/lib/focal-length.ts): after
+	// every capture stored from any path, on arrival, on a change of volume
+	// and after a capture the backend refused with 409
+	// focal_length_notice_open, the page reads the volume's open notice
+	// (GET /cameras/focal-length-notice). While one is open,
+	// FocalLengthNoticeDialog shows it over everything and nothing here
+	// captures: LiveViewport's capture button is disabled and its capture
+	// key ignored (captureBlocked, otherModalOpen), and a retake or
+	// "Capture another here" is refused with fl_needed. Its one answer,
+	// "Continue anyway", closes it for the volume; anyone who may capture
+	// may close it. An answer read in an earlier visit applies nothing.
+	//
 	// A retake from the image window names the images the window shows
 	// (NEH-406); refused with 409 record_changed, the screen reads the records
 	// again and the window shows the record as it is now, with a line saying
@@ -310,6 +322,8 @@
 	import CloseMissingDialog from '$lib/components/CloseMissingDialog.svelte';
 	import ColourCardStep from './ColourCardStep.svelte';
 	import LensAfDialog from './LensAfDialog.svelte';
+	import FocalLengthNoticeDialog from './FocalLengthNoticeDialog.svelte';
+	import { focalLengthWarnings, type FocalLengthNotice } from '$lib/focal-length';
 	import { lensAfCameras, lensAfSide, type LensAfSide } from '$lib/lens-af';
 	import { ColourCardCheck } from './colour-card-check.svelte';
 
@@ -896,6 +910,30 @@
 		lensAf = null;
 		open?.resolve(false);
 	}
+	// The volume's open focal length notice (NEH-302); null when none is open
+	// or none was read.
+	let focalNotice = $state<FocalLengthNotice | null>(null);
+	let focalHeld = $derived(focalNotice !== null);
+	// Reads the volume's open notice; an answer after another volume, or a
+	// failed read, changes nothing (the backend still refuses the capture).
+	async function readFocalNotice() {
+		if (!volumeChosen) return;
+		const at = visit;
+		const id = collectionId;
+		try {
+			const notice = await camerasApi.getFocalLengthNotice(id);
+			if (destroyed || visit !== at) return;
+			focalNotice = notice ? { ...notice, warnings: focalLengthWarnings(notice.warnings) } : null;
+		} catch (error) {
+			console.error('[LivePreview] Error reading the focal length notice:', error);
+		}
+	}
+	// "Continue anyway": closes the notice for the volume; throws when not saved.
+	async function dismissFocalNotice() {
+		const at = visit;
+		await camerasApi.dismissFocalLengthNotice(collectionId);
+		if (visit === at) focalNotice = null;
+	}
 	// The session check on arrival (stores/session.ts), stopped when the screen goes.
 	const sessionCheck = new AbortController();
 	onDestroy(() => {
@@ -951,7 +989,9 @@
 		leaving = false;
 		setLastRecord(null);
 		colourCard.reset();
+		focalNotice = null;
 		if (volumeChosen) void loadRecords();
+		void readFocalNotice();
 	}
 	let leftCameraIndex = $derived(swapped ? 1 : 0);
 
@@ -1335,6 +1375,10 @@
 			showAnotherError($m.cc_needed);
 			return;
 		}
+		if (focalHeld) {
+			showAnotherError($m.fl_needed);
+			return;
+		}
 		anotherBusy = true;
 		showAnotherError(null);
 		try {
@@ -1498,6 +1542,8 @@
 
 		if (volumeChosen) {
 			tasks.push(loadRecords().then(() => {}));
+			// Not one of `tasks`: the notice opens over the screen when it comes.
+			void readFocalNotice();
 			tasks.push(
 				collectionsApi
 					.get(collectionId)
@@ -1685,6 +1731,8 @@
 		const stored = async (result: CaptureResponse) => {
 			// A capture this volume confirmed is the last one (NEH-388).
 			setLastRecord(target ?? result.record_id ?? null, result.image_ids);
+			// The capture may have opened a focal length notice (NEH-302).
+			void readFocalNotice();
 			await after.stored(result);
 		};
 		const sent = await runPageCapture({
@@ -1745,6 +1793,7 @@
 
 	async function handleCaptureDone() {
 		noteFocusActivity();
+		void readFocalNotice();
 		await loadRecords();
 	}
 
@@ -1764,6 +1813,7 @@
 		const reread = refusalReread(error);
 		if (reread === 'camera_setup') void checkSetup();
 		else if (reread === 'colour_card') colourCard.request();
+		else if (reread === 'focal_length') void readFocalNotice();
 	}
 
 	// Reads the volume again after a capture 409, and records whether it has
@@ -1803,6 +1853,7 @@
 		if (volumeNeedsStem) throw new Error($m.lv_needs_stem);
 		if (captureHeld) throw new Error($m.camwhich_needed);
 		if (colourCardHeld) throw new Error($m.cc_needed);
+		if (focalHeld) throw new Error($m.fl_needed);
 		// The retake is sent in the record's mode (retake).
 		const single = !(record.capture_mode === 'dual' || record.missing_side === 'both');
 		const at = visit;
@@ -2182,8 +2233,9 @@
 						cameraCheckOpen ||
 						setupNeeded ||
 						whichByHand ||
-						colourCardShown}
-					captureBlocked={captureHeld || colourCardHeld}
+						colourCardShown ||
+						focalHeld}
+					captureBlocked={captureHeld || colourCardHeld || focalHeld}
 					swapLocked={rolesLeft !== null}
 					needsStem={volumeNeedsStem}
 					{stemFormHref}
@@ -2422,6 +2474,14 @@
 
 {#if lensAf}
 	<LensAfDialog side={lensAf.side} onAnswer={answerLensAf} />
+{/if}
+
+{#if focalNotice}
+	<FocalLengthNoticeDialog
+		notice={focalNotice}
+		single={cameraMode !== 'double'}
+		onDismiss={dismissFocalNotice}
+	/>
 {/if}
 
 {#if refocusOpen}
