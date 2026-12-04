@@ -26,7 +26,10 @@
 //   while a lens reads AF (NEH-335, lens-af.ts), named by the page of the
 //   camera that reads it, and the 409 `focal_length_notice_open` while the
 //   volume's notice of a changed focal length is not closed (NEH-302,
-//   focal-length.ts);
+//   focal-length.ts), and the 409 `camera_alignment_adjust` while a
+//   camera's recorded alignment needs adjusting, with the 403
+//   `alignment_override_admin_only` for an override from anyone but an
+//   administrator (NEH-462, alignment.ts);
 // - a request answered 200 with `success: false`, which the capture screen
 //   turns into a CaptureFailed carrying the backend's `error`: a camera that
 //   is not connected, or the text of whatever failed during the capture.
@@ -50,6 +53,7 @@ import { testingRefusalText } from './testing-space';
 import { canFreeVolumes } from './unit-mode';
 import { adoptedAwayText, isAdoptedAway } from './adoption';
 import { lensAfCameras, lensAfSide } from './lens-af';
+import { alignmentRefusal, isAlignmentOverrideRefused } from './alignment';
 
 // STEM_REQUIRED_DETAIL in app/core/volume_stem.py.
 const STEM_REQUIRED_DETAIL =
@@ -292,6 +296,9 @@ export function captureErrorText(
 	// A lens on AF (NEH-335), matched on the code; the camera by its page.
 	const onAf = lensAfCameras(error);
 	if (onAf) return msgs.lv_err_lens_af(lensAfSide(onAf, leftCameraIndex, single));
+	const toAdjust = alignmentRefusal(error);
+	if (toAdjust) return msgs.lv_err_alignment(lensAfSide(toAdjust.cameras, leftCameraIndex, single));
+	if (isAlignmentOverrideRefused(error)) return msgs.lv_err_alignment_admin_only;
 	// The recapture turn's 409 (0.2.0) carries a code: matched on it, not on its text.
 	if (isRecaptureTurnRefusal(error)) return msgs.err_recapture_turn;
 	if (isVolumeRequired(error)) return msgs.lv_err_no_volume;

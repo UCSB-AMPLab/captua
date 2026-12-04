@@ -152,6 +152,12 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("DELETE", "/cameras/focus-lock/{camera_index}"): Entry(),
     ("POST", "/cameras/settings/{camera_index}"): Entry(),
     ("POST", "/cameras/test-capture/{camera_index}"): Entry(testing=True),
+    # The alignment card (NEH-462): the recorded alignment is read by
+    # everyone, the camera check's reading is anyone's who may take test
+    # captures, and the set-up step, which records, is an administrator's.
+    ("GET", "/cameras/alignment"): Entry(testing=True),
+    ("POST", "/cameras/alignment-check/{camera_index}"): Entry(testing=True),
+    ("POST", "/cameras/alignment/{camera_index}"): Entry(),
     ("POST", "/cameras/capture"): Entry(testing=True, targets=(
         _b("project_name", PROJECT_NAME), _b("record_id", RECORD), _b("collection_id", COLLECTION))),
     ("POST", "/cameras/capture/dual"): Entry(testing=True, targets=(

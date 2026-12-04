@@ -195,6 +195,16 @@ export const en: Messages = {
 	// For a role without the camera block (the reviewer).
 	dash_subtitle_no_cameras: 'Volumes in progress and activity.',
 	dash_attention_title: 'Needs attention',
+	// "Needs attention": the cameras' recorded alignment (NEH-462), administrators only.
+	dash_align_title: "Record the cameras' alignment",
+	dash_align_missing:
+		'Captua has no record of how the cameras are aligned. Photograph the alignment card with each camera.',
+	dash_align_stale:
+		'The cameras were connected as another pair after their alignment was recorded. Photograph the alignment card with each camera again.',
+	dash_align_adjust_title: 'A camera needs adjusting',
+	dash_align_adjust:
+		"A camera's recorded alignment is outside the limits, and Captua refuses captures into volumes until it is recorded again within them. Adjust the camera, then photograph the alignment card with it again.",
+	dash_align_go: 'Record the alignment',
 	// "Needs attention": volumes sent to review before with new records not
 	// sent (NEH-457). The row's button is col_handover_confirm_submit.
 	dash_unsent_title: (n: number) =>
@@ -1518,6 +1528,21 @@ export const en: Messages = {
 	lv_af_capture_anyway: 'Capture anyway',
 	lv_err_lens_af: (side: 'left' | 'right' | 'both' | 'single') =>
 		`Captua did not capture: ${side === 'left' ? 'the right camera reads' : side === 'right' ? 'the left camera reads' : side === 'both' ? 'both cameras read' : 'the camera reads'} AF`,
+	// NEH-462: a capture refused while a camera's recorded alignment needs
+	// adjusting. `side` is the page a camera takes, as in lv_af_body.
+	lv_align_title: (both: boolean) =>
+		both ? 'Both cameras need adjusting' : 'A camera needs adjusting',
+	lv_align_body: (side: 'left' | 'right' | 'both' | 'single') =>
+		side === 'both'
+			? "The cameras' alignment, recorded with the alignment card, is outside the limits."
+			: `The alignment of ${side === 'left' ? 'the right camera' : side === 'right' ? 'the left camera' : 'the camera'}, recorded with the alignment card, is outside the limits.`,
+	lv_align_fix: 'Adjust the camera, then record its alignment again with the alignment card.',
+	lv_align_admin: 'As an administrator, you can capture anyway.',
+	lv_align_ask_admin: 'Until then, only an administrator can capture.',
+	lv_err_alignment: (side: 'left' | 'right' | 'both' | 'single') =>
+		`Captua did not capture: ${side === 'left' ? 'the right camera needs' : side === 'right' ? 'the left camera needs' : side === 'both' ? 'both cameras need' : 'the camera needs'} adjusting`,
+	lv_err_alignment_admin_only:
+		"Captua did not capture: only an administrator can capture while a camera's alignment needs adjusting.",
 	// NEH-302: a camera's focal length changed during the volume. `camera`
 	// names a camera ('left' and 'right' are cameras here, not pages), and
 	// the values are millimetres as the EXIF gave them.
@@ -1658,6 +1683,83 @@ export const en: Messages = {
 	camcheck_turn_aria: (side: 'left' | 'right') =>
 		`Turn the capture of the ${side === 'left' ? 'even/verso' : 'odd/recto'} page 90° clockwise`,
 	camcheck_turn_title: 'Turn 90° clockwise',
+	// ── The alignment card (NEH-462) ──────────────────────────────────────────
+	// "Check alignment with the card" in the camera check (no record), and the
+	// camera set-up's alignment step (an administrator's, recorded).
+	align_check_open: 'Check alignment with the card',
+	align_step_open: "Record the cameras' alignment",
+	align_step_title: 'Camera alignment',
+	align_intro:
+		'Lay the alignment card flat on one page, with its gutter edge in the gutter, where the two pages meet. Photograph it with the camera that photographs that page. Then move the card to the facing page and photograph it with the other camera.',
+	align_check_note:
+		'Captua does not record this check. It changes nothing in what is recorded for the cameras.',
+	align_step_note:
+		"Captua records each camera's reading. While a camera's reading needs adjusting, Captua refuses captures into volumes.",
+	align_print: 'Print the card',
+	align_print_letter: 'Letter',
+	align_print_a4: 'A4',
+	align_print_hint: 'Print it at 100% scale, then check its 200 mm line with a ruler.',
+	align_take: 'Photograph the card',
+	align_take_again: 'Photograph the card again',
+	align_taking: 'Captua is photographing the card and reading it…',
+	align_band: (band: 'good' | 'acceptable' | 'adjust') =>
+		band === 'good' ? 'Good' : band === 'acceptable' ? 'Acceptable' : 'Adjust',
+	align_not_read: (why: string) =>
+		why === 'one_marker'
+			? 'Captua read only one of the four squares on the card, and it needs at least two. Check the card for glare or shadow, and check that it is all in the picture.'
+			: why === 'unreadable'
+				? 'Captua could not read the picture. Photograph the card again.'
+				: 'Captua did not find the card in the picture. Check that the whole card is in the picture, in focus and evenly lit, with no glare on it.',
+	align_too_small:
+		'The card is too small in the picture for a reliable reading. Move the camera closer to the page, or zoom in.',
+	align_marker_outside: 'Part of the card is outside the picture.',
+	align_marker_unread:
+		'One of the squares on the card is in the picture, but Captua could not read it. Check it for glare, a shadow or something covering it.',
+	align_rotation_ok: 'Rotation: no change needed.',
+	align_turn: (clockwise: boolean, little: boolean) =>
+		`Turn the camera ${little ? 'a little ' : ''}${clockwise ? 'clockwise' : 'counterclockwise'}, as seen from behind it.`,
+	align_tilt_ok: 'Tilt: no change needed.',
+	align_tip_gutter: (towardGutter: boolean, little: boolean) =>
+		`Tip the camera ${little ? 'a little ' : ''}so that it points more toward ${towardGutter ? 'the gutter' : 'the outer edge of the page'}.`,
+	align_tip_end: (end: 'A' | 'B', little: boolean) =>
+		`Tip the camera ${little ? 'a little ' : ''}so that it points more toward the end of the card marked ${end}.`,
+	align_gutter_inside: (mm: number) =>
+		`The gutter edge is ${formatDecimal(mm, 'en', 1)} mm inside the picture: that much of the facing page shows.`,
+	align_gutter_outside: (mm: number, move: boolean) =>
+		move
+			? `The gutter edge is ${formatDecimal(mm, 'en', 1)} mm outside the picture: that much of this page at the gutter is missing. Move the camera toward the gutter.`
+			: `The gutter edge is ${formatDecimal(mm, 'en', 1)} mm outside the picture.`,
+	align_focal_assumed:
+		'The picture does not say the focal length, so Captua assumed one: the tilt may be off by a fifth or more.',
+	align_details: 'Details',
+	align_d_rotation: 'Rotation',
+	align_d_tilt: 'Tilt',
+	align_d_tilt_gutter: 'Tilt about the gutter edge',
+	align_d_tilt_along: 'Tilt along the gutter',
+	align_d_degrees: (deg: number) => `${formatDecimal(deg, 'en', 2, 2)}°`,
+	align_d_gutter: 'Gutter edge (positive: inside the picture)',
+	align_d_gutter_value: (middle: number, endA: number, endB: number) =>
+		`${formatDecimal(middle, 'en', 1, 1)} mm (end A ${formatDecimal(endA, 'en', 1, 1)} mm, end B ${formatDecimal(endB, 'en', 1, 1)} mm)`,
+	align_d_dpi: 'Resolution on the card',
+	align_d_dpi_value: (along: number, across: number) =>
+		`${formatDecimal(along, 'en', 0)} DPI along the gutter, ${formatDecimal(across, 'en', 0)} DPI across it`,
+	align_d_fill: 'Share of the picture the card fills',
+	align_d_percent: (pct: number) => `${formatDecimal(pct, 'en', 0)}%`,
+	align_d_markers: 'Squares read',
+	align_d_markers_value: (n: number) => `${n} of 4`,
+	align_recorded: (date: string, by: string) => `Recorded on ${date} by ${by}.`,
+	align_not_recorded: 'Not recorded yet.',
+	align_stale: 'Recorded for another pair of cameras. Photograph the card again.',
+	align_failed:
+		'Captua could not photograph the card. Check that the camera is on and connected, then try again.',
+	align_unavailable:
+		'This unit cannot read the alignment card: a part of its software is missing. Tell the administrator.',
+	align_role_unknown:
+		'Captua does not know which page this camera photographs. Set the page of each camera, then try again.',
+	align_done: 'Done',
+	align_later: 'Later',
+	align_overlay_alt: (camera: string) =>
+		`The picture taken by ${camera}, with the card's outline in green and its gutter edge in red`,
 	// ── "Which camera is this?" (NEH-343) ─────────────────────────────────────
 	camwhich_open: 'Change the page of each camera',
 	camwhich_ask_title: 'Which image is the odd/recto page?',

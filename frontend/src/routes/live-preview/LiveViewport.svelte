@@ -55,6 +55,11 @@
 	// page's `askCaptureAnyway`, with the gate still held; "Capture anyway"
 	// sends the same capture again with allow_lens_af, once, under a fresh
 	// client_capture_id. Otherwise the banner shows the refusal's message.
+	// A capture refused because a camera's recorded alignment needs adjusting
+	// (NEH-462) goes the same way: an administrator's "Capture anyway" adds
+	// allow_misaligned_camera. The page answers with the allowances the
+	// resend carries, those of the attempt so far and the new one, so a
+	// resend refused for the other reason is asked about once more.
 	// Each attempt records the page's visit (`visitNow`) when it starts; once
 	// the visit has changed (another volume, even if the screen came back to
 	// this one), the attempt ends silently: no question, no resend, no banner.
@@ -127,6 +132,7 @@
 	} from '$lib/capture-check';
 	import type { CaptureNotice } from '$lib/stores/cameras';
 	import { userRole } from '$lib/stores/auth';
+	import type { CaptureAllowance } from '$lib/alignment';
 	import { cameraKind } from '$lib/camera-kind';
 	import { dismissible, openDialogsOutside, trapFocus } from '$lib/dialog';
 	import { powerControlOpen } from '$lib/stores/power';
@@ -215,7 +221,12 @@
 		// Asks whether to send a capture refused with 409 lens_on_af again,
 		// allowed (NEH-335); `single` is whether it was a single capture.
 		// Resolves false for any other error.
-		askCaptureAnyway?: (error: unknown, single: boolean, visit: number) => Promise<boolean>;
+		askCaptureAnyway?: (
+			error: unknown,
+			single: boolean,
+			visit: number,
+			allowed: CaptureAllowance
+		) => Promise<CaptureAllowance | null>;
 		// The page's visit of the volume on screen; it changes with the volume.
 		visitNow?: () => number;
 		// Whether camera 1 takes the left page of a pair. Bindable, so that the
@@ -1322,11 +1333,11 @@
 	}
 
 	function handleCapture() {
-		return capture(false);
+		return capture({});
 	}
 
-	// One capture; `allowLensAf` is "Capture anyway"'s resend.
-	async function capture(allowLensAf: boolean) {
+	// One capture; `allowed` is what "Capture anyway" allowed for its resend.
+	async function capture(allowed: CaptureAllowance) {
 		if (isCapturing || !canCapture) return;
 		const release = gate.acquire();
 		if (!release) return;
@@ -1346,6 +1357,7 @@
 		const left = leftIdx;
 		// Set when "Capture anyway" was chosen: the capture is sent again, allowed.
 		let resend = false;
+		let resendWith: CaptureAllowance = allowed;
 		notice(null);
 		const stopSlow = whenSlow(() => {
 			if (may()) notice('still_working');
@@ -1358,7 +1370,7 @@
 				project_name: projectName,
 				collection_id: collectionId || undefined,
 				record_title: defaultRecordTitle(),
-				...(allowLensAf ? { allow_lens_af: true } : {})
+				...allowed
 			};
 
 			let result;
@@ -1415,15 +1427,15 @@
 			// The stem read can outlast the visit: an earlier visit's attempt ends silently.
 			if (!current()) return;
 			onCaptureRefused?.(error);
-			// A lens on AF: the page asks; "Capture anyway" sends it again below,
-			// once the gate is free.
-			const anyway =
-				!allowLensAf && askCaptureAnyway ? await askCaptureAnyway(error, !dual, at) : false;
+			// A lens on AF or a camera to adjust: the page asks; "Capture anyway"
+			// sends it again below, once the gate is free.
+			const anyway = askCaptureAnyway ? await askCaptureAnyway(error, !dual, at, allowed) : null;
 			// An attempt of an earlier visit ends silently.
 			if (!current()) return;
 			if (anyway) {
 				// Still mounted, and no newer capture since.
 				resend = may();
+				resendWith = anyway;
 				return;
 			}
 			// Every backend error is English; the operator sees the catalogue's
@@ -1433,7 +1445,7 @@
 		} finally {
 			isCapturing = false;
 			release();
-			if (resend) void capture(true);
+			if (resend) void capture(resendWith);
 		}
 	}
 

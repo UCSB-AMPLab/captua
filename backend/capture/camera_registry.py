@@ -849,6 +849,52 @@ class CameraRegistry:
             return None
         return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
+    # The alignment a body was last recorded with in the camera set-up
+    # (NEH-462), under the key "alignment" of its record: the readings of the
+    # alignment card (capture.alignment_card.summary), when, by whom, the page
+    # role the body held and the pair confirmed at the time.
+    # capture.camera_alignment evaluates it against the pair confirmed now.
+    ALIGNMENT_KEY = "alignment"
+
+    def set_alignment(
+        self,
+        hardware_id: str,
+        readings: Dict,
+        *,
+        role: str,
+        pair: Dict[str, str],
+        recorded_by: str,
+    ) -> Dict:
+        """Store the alignment recorded for this body, replacing the one before.
+
+        One _mutate. The time of recording (UTC, ISO 8601) is written with
+        the readings. Returns the stored value.
+
+        Raises:
+            KeyError: hardware_id is not a camera the registry knows about.
+        """
+        value = {
+            "recorded_at": datetime.now(timezone.utc).isoformat(),
+            "recorded_by": recorded_by,
+            "role": role,
+            "pair": {"left": pair.get("left"), "right": pair.get("right")},
+            "readings": readings,
+        }
+
+        def change(cameras: Dict) -> None:
+            if hardware_id not in cameras["cameras"]:
+                raise KeyError(hardware_id)
+            cameras["cameras"][hardware_id][self.ALIGNMENT_KEY] = value
+
+        self._mutate(change)
+        return value
+
+    def get_alignment(self, hardware_id: str) -> Optional[Dict]:
+        """The alignment recorded for this body, or None when none is."""
+        camera = self.cameras.get("cameras", {}).get(hardware_id) or {}
+        value = camera.get(self.ALIGNMENT_KEY)
+        return value if isinstance(value, dict) else None
+
 
 def initialize_camera_system(run_calibration: bool = True) -> Dict:
     """
