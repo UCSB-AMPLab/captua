@@ -7,6 +7,7 @@ import threading
 import tempfile
 import shutil
 import concurrent.futures
+import contextvars
 from typing import Optional
 
 # Fixed temp-file paths for live preview frames (one per camera).
@@ -847,12 +848,14 @@ def dual_capture_image(
     # that matters to the bench is how long the operator waits between pages
     # (NEH-173), and the two shutters overlap.
     pair_started = time.time()
+    # Each camera's thread runs in a copy of the request's context, so the
+    # backend sees what the request is (app.core.unit_activity.camera_request).
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
-        future1 = executor.submit(capture_with_timing, cam1_config, filename1)
+        future1 = executor.submit(contextvars.copy_context().run, capture_with_timing, cam1_config, filename1)
         # Stagger second camera start (like bash script)
         if stagger_ms > 0:
             time.sleep(stagger_ms / 1000.0)
-        future2 = executor.submit(capture_with_timing, cam2_config, filename2)
+        future2 = executor.submit(contextvars.copy_context().run, capture_with_timing, cam2_config, filename2)
 
         # Collect both results so one camera's failure never hides the other
         for cfg, fut in ((cam1_config, future1), (cam2_config, future2)):

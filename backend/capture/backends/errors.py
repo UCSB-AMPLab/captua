@@ -10,11 +10,13 @@ that never delivers a file and a CHDK body that never delivers its bytes are
 the same event to the operator. The preview route
 (app/api/cameras.py:get_camera_preview) answers 503 for PreviewFrameFailedError
 and 404 for CameraNotConnectedError and every other RuntimeError.
+CameraNotAnsweringError is answered 503 with the code camera_not_answering
+by the preview and test-capture routes.
 
 Backends may re-export from here for the sake of existing imports, but must
 not define their own copy.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 
@@ -32,3 +34,22 @@ class PreviewFrameFailedError(RuntimeError):
     Raised only where the backend knows the body is there and only the frame
     failed, so the next poll may succeed.
     """
+
+
+class CameraNotAnsweringError(RuntimeError):
+    """A camera's init has held the backend's init gate for too long and has not returned.
+
+    Raised to a caller that would otherwise wait on that init: for the
+    other body's open, and for any request that waits for the camera the
+    hung init holds. camera_index is the camera whose init it is, or None
+    when the backend does not know it. Nothing is restarted or abandoned:
+    the operator switches the camera off and on, or restarts the unit.
+    """
+
+    def __init__(self, camera_index):
+        self.camera_index = camera_index
+        name = "This camera" if camera_index is None else f"Camera {camera_index}"
+        super().__init__(
+            f"{name} is not answering. Switch it off and on; "
+            "if that does not help, restart the unit."
+        )

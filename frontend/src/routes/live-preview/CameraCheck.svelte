@@ -56,6 +56,12 @@
 	//   viewer, the Refocus dialog), the capture key takes no test captures
 	//   here (dialogsAbove, src/lib/dialog.ts).
 	//
+	// - A camera that is not answering (NEH-418: its start has not returned),
+	//   by its device row or its test capture's 503 camera_not_answering: its
+	//   chip says so, and a notice names it, tells the operator to switch it
+	//   off and on and then to restart the unit, and offers PowerControl's
+	//   "Restart the unit", which any signed-in role may use.
+	//
 	// Nothing closes the check while the cameras are working. The layout
 	// section of the mock-up is not part of it.
 	//
@@ -64,10 +70,15 @@
 	// anything else holds it (NEH-381); the Refocus dialog opened from here
 	// gets the same gate.
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { camerasApi, type CameraCapabilities, type CameraDevice } from '$lib/api';
+	import {
+		camerasApi,
+		isCameraNotAnswering,
+		type CameraCapabilities,
+		type CameraDevice
+	} from '$lib/api';
 	import { m } from '$lib/i18n';
 	import { describeCaptureFailure } from '$lib/capture-outcome';
 	import { ownsEvent, readChords, type CaptureChord } from '$lib/capture-key';
@@ -80,6 +91,7 @@
 	import RefocusModal from './RefocusModal.svelte';
 	import CameraCheckViewer from './CameraCheckViewer.svelte';
 	import PageCameraLabel from '$lib/components/PageCameraLabel.svelte';
+	import PowerControl from '$lib/components/PowerControl.svelte';
 
 	let {
 		leftIndex = 0,
@@ -173,6 +185,15 @@
 			: SIDES.filter((side) => !devices!.some((d) => d.index === cameraOf(side)))
 	);
 
+	// A camera the backend reports as not answering (NEH-418), in its device
+	// row or in the answer to its test capture.
+	function notAnswering(side: Side): boolean {
+		return deviceOf(side)?.not_answering === true || shotOf(side).notAnswering === true;
+	}
+
+	let silent = $derived(SIDES.filter((side) => notAnswering(side)));
+	let power = $state<ReturnType<typeof PowerControl> | undefined>(undefined);
+
 	async function readDevices() {
 		const seq = ++deviceSeq;
 		try {
@@ -196,6 +217,7 @@
 		url?: string;
 		focal?: number | null;
 		detail?: string;
+		notAnswering?: boolean;
 	};
 	let shots = $state<Record<number, Shot>>({ 0: { status: 'idle' }, 1: { status: 'idle' } });
 	let capturing = $derived(shots[0].status === 'busy' || shots[1].status === 'busy');
@@ -259,7 +281,8 @@
 						...shots,
 						[cam]: {
 							status: 'error',
-							detail: outcome.kind === 'error' ? outcome.detail : undefined
+							detail: outcome.kind === 'error' ? outcome.detail : undefined,
+							notAnswering: isCameraNotAnswering(err)
 						}
 					};
 				}
@@ -540,17 +563,23 @@
 					title={sideLabel(side)}
 					onclick={() => (detailsOpen = true)}
 				>
-					<span class="cam-badge" class:ok={conn === 'ok'} class:err={conn === 'down'}>
-						{#if conn === 'ok'}
+					<span
+						class="cam-badge"
+						class:ok={conn === 'ok' && !notAnswering(side)}
+						class:err={conn === 'down' || notAnswering(side)}
+					>
+						{#if conn === 'ok' && !notAnswering(side)}
 							<span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
-						{:else if conn === 'down'}
+						{:else if conn === 'down' || notAnswering(side)}
 							<span class="material-symbols-outlined" aria-hidden="true">error</span>
 						{/if}
 						<span
 							><span class="material-symbols-outlined cs-cam" aria-hidden="true">photo_camera</span
 							>{chipCamera(side)} · {chipTerm(side)}</span
 						>
-						{#if conn === 'ok' && deviceOf(side)?.model}
+						{#if conn === 'ok' && notAnswering(side)}
+							<span>· {$m.camcheck_not_answering}</span>
+						{:else if conn === 'ok' && deviceOf(side)?.model}
 							<span class="cs-model">· {deviceOf(side)?.model}</span>
 						{:else if conn === 'down'}
 							<span>· {$m.camcheck_not_reachable}</span>
@@ -667,6 +696,17 @@
 						<span class="action-notice-text"
 							><strong>{$m.camcheck_unreachable_title(side)}</strong>
 							{$m.camcheck_unreachable_body}</span
+						>
+					</div>
+				{/each}
+				{#each silent as side (side)}
+					<div class="action-notice is-error ck-silent" role="alert">
+						<span class="material-symbols-outlined" aria-hidden="true">error</span>
+						<span class="action-notice-text"
+							>{$m.lv_camera_not_answering($m.lv_camera_in_sentence({ role: side }))}</span
+						>
+						<button class="btn btn-secondary" onclick={() => power?.ask('reboot')}
+							>{$m.config_reboot_label}</button
 						>
 					</div>
 				{/each}
@@ -865,6 +905,9 @@
 {#if refocusOpen}
 	<RefocusModal {leftIndex} onClose={closeRefocus} captureGate={gate} />
 {/if}
+
+<!-- "Restart the unit" for a camera that is not answering (NEH-418). -->
+<PowerControl bind:this={power} />
 
 <style>
 	/* Over the whole capture screen, under the dialogs that open over it

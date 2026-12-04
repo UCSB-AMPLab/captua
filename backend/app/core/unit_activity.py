@@ -36,16 +36,33 @@ restart prevents new work:
 A refusal answers 503 with detail code `backend_restarting` and a
 Retry-After, on the camera routes and the offsite job routes alike.
 
+**A camera that does not answer (NEH-418).** A Canon body's native init
+can fail to return; the request it runs in then never ends, and its
+count would refuse every restart until the process exits. The camera
+routes also depend on `camera_request`, which marks the request's context,
+so a backend can tell that an init runs inside counted work. A backend
+registers a probe (set_stuck_camera_work_probe) that answers how many
+counted requests are inside an init that has not returned within its
+limit (the gphoto2 backend: 0 or 1, since one body is opened at a time).
+in_progress(CAMERA) and reserve_restart leave those out. Every other
+counted request still refuses the restart: the probe counts only a request
+that is itself stuck, and such a request cannot leave while its init has
+not returned. When the init does return, the backend calls
+resume_stuck_camera_work under this module's lock: the probe stops
+counting it, and if a restart was reserved meanwhile the backend refuses
+to hand the camera back, so no capture starts under a pending restart.
+
 One backend process, as for the schedulers: nothing here is shared
 between processes.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
+import contextvars
 import threading
 import time
 from contextlib import contextmanager
-from typing import Iterator, Optional
+from typing import Callable, Iterator, Optional
 
 CAMERA = "camera"
 OFFSITE_JOB = "offsite_job"
@@ -60,6 +77,10 @@ RESTART_RESERVATION_SECONDS = 120
 RETRY_AFTER_SECONDS = 60
 BACKEND_RESTARTING = "backend_restarting"
 REFUSAL_MESSAGE = "Captua is restarting; try again in a minute."
+# True in the context of a counted camera request (camera_request).
+_camera_request = contextvars.ContextVar("unit_activity_camera_request", default=False)
+# Counted camera requests stuck in an init that has not returned; None: none can be.
+_stuck_camera_work: Optional[Callable[[], int]] = None
 
 
 class Refused(Exception):
@@ -111,9 +132,52 @@ def tracked() -> Iterator[None]:
         leave(CAMERA)
 
 
-def in_progress(kind: Optional[str] = None) -> bool:
+async def camera_request() -> None:
+    """The camera routes' second dependency: marks the request's context as counted camera work.
+
+    An async dependency runs in the request's own task, so the mark reaches
+    the route, which FastAPI runs in a worker thread with a copy of that
+    context; `tracked`, a sync dependency, runs in a thread of its own and
+    could not set it.
+    """
+    _camera_request.set(True)
+
+
+def in_camera_request() -> bool:
+    """True inside a request that camera_request marked."""
+    return _camera_request.get()
+
+
+def set_stuck_camera_work_probe(probe: Optional[Callable[[], int]]) -> None:
+    """Register the backend's count of counted requests stuck in an init that has not returned."""
+    global _stuck_camera_work
     with _lock:
-        return any(_counts[k] > 0 for k in ((kind,) if kind else KINDS))
+        _stuck_camera_work = probe
+
+
+def resume_stuck_camera_work(mark_returned: Callable[[], None]) -> bool:
+    """Call mark_returned under the lock reservations are taken under; True if a restart is pending.
+
+    A backend calls it when an init that ran in counted work returns, so
+    that no reservation can be taken between the probe's last count of it
+    and the check of whether one was.
+    """
+    with _lock:
+        mark_returned()
+        return _pending_locked()
+
+
+def _count_locked(kind: str) -> int:
+    count = _counts[kind]
+    if kind == CAMERA and count > 0 and _stuck_camera_work is not None:
+        count -= min(count, max(0, _stuck_camera_work()))
+    return count
+
+
+def in_progress(kind: Optional[str] = None) -> bool:
+    """Is work of `kind` (any kind when None) counted? A counted request stuck in a hung camera init is not."""
+    with _lock:
+        return any(_count_locked(k) > 0 for k in ((kind,) if kind else KINDS))
 
 
 def wait_idle(kind: str, timeout: float) -> bool:
@@ -127,7 +191,7 @@ def reserve_restart() -> bool:
     """Mark a restart pending if no work is counted and none is pending. False otherwise, with nothing changed."""
     global _restart_until
     with _lock:
-        if any(_counts.values()) or _pending_locked():
+        if any(_count_locked(kind) for kind in KINDS) or _pending_locked():
             return False
         _restart_until = _clock() + RESTART_RESERVATION_SECONDS
         return True

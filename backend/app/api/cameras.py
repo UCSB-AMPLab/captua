@@ -38,7 +38,9 @@ allow_contributor = RoleChecker(["admin", "operator"])
 # Routes that take a picture or hold a camera busy carry this, so the
 # backend knows a camera is in use (app.core.unit_activity). A route
 # dependency rather than a parameter: the routes' signatures stay as they are.
-_CAMERA_BUSY = [Depends(unit_activity.tracked)]
+# camera_request marks the request's context as that work, so a camera init
+# that never returns inside it can be told apart (NEH-418).
+_CAMERA_BUSY = [Depends(unit_activity.tracked), Depends(unit_activity.camera_request)]
 allow_read_only = RoleChecker(["admin", "operator", "reviewer"])
 
 
@@ -393,6 +395,10 @@ class DeviceInfo(BaseModel):
 	focus_distance: Optional[int] = None
 	focus_stale: bool = False
 	focus_restore_failed: bool = False
+	# True when the body's init has not returned for the backend's limit
+	# (gphoto2, NEH-418): the camera is not answering, and the operator
+	# switches it off and on or restarts the unit.
+	not_answering: bool = False
 
 
 _VALID_ROTATIONS = (0, 90, 180, 270)
@@ -801,6 +807,7 @@ def _device_infos(raw_devices, registry) -> List[DeviceInfo]:
 			focus_distance=dev.get("focus_distance"),
 			focus_stale=dev.get("focus_stale", False),
 			focus_restore_failed=dev.get("focus_restore_failed", False),
+			not_answering=dev.get("not_answering", False),
 		))
 
 	return devices
@@ -1260,6 +1267,19 @@ PREVIEW_FRAME_FAILED_DETAIL = {
 }
 
 
+def _not_answering(exc) -> HTTPException:
+	"""The 503 for a camera whose init has not returned (CameraNotAnsweringError, NEH-418).
+
+	The detail names the camera by index; the interface names it by the
+	page it photographs.
+	"""
+	return HTTPException(status_code=503, detail={
+		"code": "camera_not_answering",
+		"camera_index": exc.camera_index,
+		"message": str(exc),
+	})
+
+
 @router.get("/preview/{camera_index}")
 def get_camera_preview(
 	camera_index: int,
@@ -1277,6 +1297,8 @@ def get_camera_preview(
 	Returns 422 for an unknown resolution, 503 with detail
 	PREVIEW_FRAME_FAILED_DETAIL when the backend reports a connected body
 	whose frame failed (PreviewFrameFailedError; the next poll may succeed),
+	503 with code camera_not_answering and the camera's index for a camera
+	whose init has not returned (CameraNotAnsweringError, NEH-418),
 	404 for a camera that is not connected and for every other RuntimeError
 	from the capture service (the wrong body at the index included), and 500
 	on anything else. The status comes from the exception's class alone: the
@@ -1286,7 +1308,7 @@ def get_camera_preview(
 
 	try:
 		from capture.service import capture_preview_frame
-		from capture.backends.errors import PreviewFrameFailedError
+		from capture.backends.errors import CameraNotAnsweringError, PreviewFrameFailedError
 	except ImportError as e:
 		raise HTTPException(status_code=503, detail=f"Capture system not available: {e}")
 
@@ -1298,6 +1320,8 @@ def get_camera_preview(
 	except PreviewFrameFailedError as e:
 		logger.warning(f"Preview frame failed for connected camera {camera_index}: {e}")
 		raise HTTPException(status_code=503, detail=PREVIEW_FRAME_FAILED_DETAIL)
+	except CameraNotAnsweringError as e:
+		raise _not_answering(e)
 	except RuntimeError as e:
 		raise HTTPException(status_code=404, detail=str(e))
 	except Exception as e:
@@ -1699,6 +1723,9 @@ def test_capture(
 	trigger_capture, rather than sniffing the RuntimeError message for
 	"not connected" after the fact.
 
+	A camera whose init has not returned (CameraNotAnsweringError,
+	NEH-418) is a 503 with code camera_not_answering and the camera's index.
+
 	focus_check=true is the Refocus dialog's picture, taken with the lenses
 	on autofocus (NEH-339). On the gphoto2 backend the capture then gets one
 	trigger attempt and _FOCUS_CHECK_DEADLINE_S (20 s) from the trigger to
@@ -1728,6 +1755,7 @@ def test_capture(
 		raise HTTPException(status_code=422, detail="layout=true needs page_side=left or page_side=right")
 
 	from capture.service import test_capture_bytes, is_camera_connected
+	from capture.backends.errors import CameraNotAnsweringError
 
 	if not is_camera_connected(camera_index):
 		raise HTTPException(status_code=404, detail=f"Camera {camera_index} is not connected")
@@ -1735,6 +1763,8 @@ def test_capture(
 	try:
 		taken = test_capture_bytes(camera_index, resolution, focus_check=focus_check)
 		image_bytes, elapsed_time = taken
+	except CameraNotAnsweringError as e:
+		raise _not_answering(e)
 	except RuntimeError as e:
 		if _is_capture_timeout(e):
 			raise HTTPException(status_code=504, detail=str(e))
