@@ -6,12 +6,13 @@
 	// dropdowns are rendered outside the scrolling panel with `position: fixed`,
 	// at coordinates taken from their trigger button each time one opens.
 	//
-	// Version: 0.4.0
+	// Version: 0.5.0
 
 	import { onMount } from 'svelte';
 	import { createCameraRefresh } from '$lib/camera-refresh';
 	import { isDeviceListComplete } from '$lib/camera-orientation';
-	import { m } from '$lib/i18n';
+	import { m, locale } from '$lib/i18n';
+	import { formatDecimal } from '$lib/format-number';
 	import {
 		camerasApi,
 		AuthError,
@@ -416,9 +417,8 @@
 						/* ignore */
 					}
 				}
-				const tempLabel = result.colour_temperature ? ` (~${result.colour_temperature}K)` : '';
 				cameraStatus.reportSuccess();
-				showWbResult(true, $m.cam_wb_calibrated(tempLabel));
+				showWbResult(true, $m.cam_wb_calibrated(result.colour_temperature ?? null));
 			} else {
 				const msg = result.error ?? $m.cam_wb_failed;
 				cameraStatus.reportFailure(msg);
@@ -483,7 +483,7 @@
 				temperature = 0;
 				tint = 0;
 				cameraStatus.reportSuccess();
-				showWbResult(true, $m.cam_wb_sampled(newRed.toFixed(2), newBlue.toFixed(2)));
+				showWbResult(true, $m.cam_wb_sampled(newRed, newBlue));
 			} else {
 				showWbResult(false, result.error ?? $m.cam_wb_save_error);
 			}
@@ -1213,7 +1213,9 @@
 									<div class="zoom-row">
 										<div class="zoom-header">
 											<span class="zoom-row-label">{$m.cam_manual_focus}</span>
-											<span class="zoom-value">{(lensPosition ?? 0).toFixed(1)} dpt</span>
+											<span class="zoom-value"
+												>{formatDecimal(lensPosition ?? 0, $locale, 1, 1)} dpt</span
+											>
 										</div>
 										<input
 											type="range"
@@ -1237,7 +1239,7 @@
 										<div class="zoom-header">
 											<span class="zoom-row-label">Zoom</span>
 											<span class="zoom-value">
-												{(cameraZoom[selectedCameraIndex] ?? 1).toFixed(1)}×
+												{formatDecimal(cameraZoom[selectedCameraIndex] ?? 1, $locale, 1, 1)}×
 												{#if (cameraZoom[selectedCameraIndex] ?? 1) > 1}
 													<button
 														class="zoom-reset-btn"

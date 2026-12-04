@@ -49,10 +49,10 @@
 	// being captured into, that those were left. Focus goes to Cancel when the
 	// confirmation opens and back to the clear button when it closes.
 	//
-	// Version: 0.4.0
+	// Version: 0.5.0
 
 	import { onMount, tick } from 'svelte';
-	import { m, locale } from '$lib/i18n';
+	import { m } from '$lib/i18n';
 	import { systemApi, type TestingCleared, type TestingSpace } from '$lib/api';
 
 	const USERNAME_MAX = 150;
@@ -271,11 +271,9 @@
 		clearBtn?.focus();
 	}
 
-	// The free space beside the reserve, in the interface's locale.
+	// The free space beside the reserve; the catalogue writes the figure in its language.
 	function freeText(gb: number | null | undefined): string {
-		return typeof gb === 'number'
-			? $m.testing_reserve_free(gb.toLocaleString($locale === 'es' ? 'es-CO' : 'en-US'))
-			: $m.testing_reserve_free_unknown;
+		return typeof gb === 'number' ? $m.testing_reserve_free(gb) : $m.testing_reserve_free_unknown;
 	}
 
 	// First switch-on, with no account: username, password and term.

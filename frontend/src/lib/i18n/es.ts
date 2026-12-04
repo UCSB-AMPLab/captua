@@ -17,6 +17,7 @@
 
 import { formatCount } from '../format-count';
 import { formatBytes } from '../format-bytes';
+import { formatDecimal } from '../format-number';
 
 // The ordinal of Cola's sections (0.3.1): 1 to 3.
 const ORDINALS_ES = ['Primero', 'Segundo', 'Tercero'];
@@ -1423,15 +1424,18 @@ export const es = {
 	cam_histogram_info:
 		'Verifica que la imagen no pierda detalle en las zonas claras ni en las oscuras.',
 	cam_histogram_empty: 'El histograma se muestra cuando hay imagen en la previsualización.',
-	cam_focus_result: (dpt: number) => `Foco: ${dpt.toFixed(2).replace('.', ',')} dioptrías`,
+	cam_focus_result: (dpt: number) => `Foco: ${formatDecimal(dpt, 'es', 2, 2)} dioptrías`,
 	cam_af_failed: 'No se pudo enfocar automáticamente',
 	cam_af_error: 'Error al enfocar automáticamente',
-	cam_wb_calibrated: (temp: string) => `Balance de blancos calibrado${temp}`,
+	cam_wb_calibrated: (kelvin: number | null) =>
+		kelvin
+			? `Balance de blancos calibrado (~${formatDecimal(kelvin, 'es', 0)} K)`
+			: 'Balance de blancos calibrado',
 	cam_wb_failed: 'No se pudo calibrar el balance de blancos',
 	cam_wb_error: 'Error al calibrar el balance de blancos',
 	cam_wb_invalid_pixel: 'Píxel inválido — elige un área con luz',
-	cam_wb_sampled: (r: string, b: string) =>
-		`Balance de blancos ajustado con la muestra (R=${r}, B=${b})`,
+	cam_wb_sampled: (r: number, b: number) =>
+		`Balance de blancos ajustado con la muestra (R=${formatDecimal(r, 'es', 2, 2)}; B=${formatDecimal(b, 'es', 2, 2)})`,
 	cam_wb_save_error: 'No se pudo guardar el balance de blancos',
 	cam_wb_apply_error: 'No se pudo aplicar el balance de blancos',
 
@@ -1655,9 +1659,9 @@ export const es = {
 	focus_no_focus_glass: 'la página esté plana y quieta',
 	focus_no_focus_page: 'haya una página con texto debajo de la cámara',
 	focus_no_focus_again: 'Luego repite las capturas.',
-	focus_focal: (mm: number) => `${String(mm).replace('.', ',')} mm`,
+	focus_focal: (mm: number) => `${formatDecimal(mm, 'es', 2)} mm`,
 	focus_focal_mismatch: (left: number, right: number) =>
-		`Las dos cámaras tienen distinto zoom (izquierda ${String(right).replace('.', ',')} mm, derecha ${String(left).replace('.', ',')} mm). Gira el anillo de zoom de uno de los lentes hasta que las dos cifras coincidan y repite las capturas.`,
+		`Las dos cámaras tienen distinto zoom (izquierda ${formatDecimal(right, 'es', 2)} mm, derecha ${formatDecimal(left, 'es', 2)} mm). Gira el anillo de zoom de uno de los lentes hasta que las dos cifras coincidan y repite las capturas.`,
 	focus_steps_show: 'Ver los pasos',
 	focus_steps_hide: 'Ocultar los pasos',
 	focus_mf_step_switch: 'Vuelve a correr el interruptor de cada lente a MF.',
@@ -1714,7 +1718,7 @@ export const es = {
 	camcheck_focal_hint:
 		'Captua lee la distancia focal de cada cámara en las capturas de prueba. Para cambiarla, gira el anillo de zoom del lente.',
 	camcheck_focal_read: 'Captua leyó estas distancias en las capturas de prueba.',
-	camcheck_focal_value: (mm: number) => String(mm).replace('.', ','),
+	camcheck_focal_value: (mm: number) => formatDecimal(mm, 'es', 2),
 	camcheck_mm: 'mm',
 	camcheck_focal_differ_title: 'Las dos cámaras tienen distinta distancia focal.',
 	camcheck_focal_differ_body:
@@ -2724,7 +2728,7 @@ export const es = {
 	testing_reserve_label: 'Espacio libre reservado para el trabajo real, en GB',
 	testing_reserve_hint:
 		'Un número entero de 1 a 10000. Cuando el espacio libre baja de esa cifra, no se puede capturar en los volúmenes de pruebas.',
-	testing_reserve_free: (gb: string): string => `Libre ahora: ${gb} GB`,
+	testing_reserve_free: (gb: number): string => `Libre ahora: ${formatDecimal(gb, 'es', 1)} GB`,
 	testing_reserve_free_unknown: 'Captua no pudo leer el espacio libre.',
 	testing_reserve_save: 'Guardar reserva',
 	testing_err_reserve_value: 'Escribe un número entero de GB de 1 a 10000.',

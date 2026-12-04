@@ -25,6 +25,7 @@
 	import { m, locale } from '$lib/i18n';
 	import { formatApiDate } from '$lib/format-date';
 	import { formatCount } from '$lib/format-count';
+	import { formatBytes } from '$lib/format-bytes';
 	import { REJECTION_REASONS, rejectionReasonText } from '$lib/rejectionReasons';
 	import {
 		REJECTION_COMMENT_MAX_LENGTH,
@@ -440,12 +441,6 @@
 		return formatApiDate(dateStr, $locale, { hour: '2-digit', minute: '2-digit' });
 	}
 
-	function formatFileSize(bytes: number): string {
-		if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-		if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-		return `${bytes} B`;
-	}
-
 	function formatDateTime(dateStr: string): string {
 		return formatApiDate(dateStr, $locale, {
 			day: '2-digit',
@@ -615,7 +610,7 @@
 										{#if img.file_size}
 											<div class="info-row">
 												<span class="info-label">{$m.col_info_size}</span>
-												<span class="info-value">{formatFileSize(img.file_size)}</span>
+												<span class="info-value">{formatBytes(img.file_size, $locale)}</span>
 											</div>
 										{/if}
 

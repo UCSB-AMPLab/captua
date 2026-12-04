@@ -2,7 +2,7 @@
 // clearing of the testing space, on the administrator's card. Every request
 // is recorded; the backend's text is never shown.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
@@ -68,7 +68,7 @@ describe('the reserve kept for real work', () => {
 	it('shows the reserve and the free space, and saves the reserve alone', async () => {
 		render(TestingSpaceCard);
 		await expect.element(reserveInput()).toHaveValue('20');
-		await expect.element(page.getByText(en.testing_reserve_free('41.5'))).toBeVisible();
+		await expect.element(page.getByText(en.testing_reserve_free(41.5))).toBeVisible();
 		await userEvent.fill(reserveInput(), '35');
 		await page.getByRole('button', { name: en.testing_reserve_save }).click();
 		await expect.poll(() => calls.filter((c) => c.method === 'PUT')).toHaveLength(1);

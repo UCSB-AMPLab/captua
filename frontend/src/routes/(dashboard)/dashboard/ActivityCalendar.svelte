@@ -2,10 +2,11 @@
 	// Activity calendar: images captured or records reviewed per day over the
 	// last six months (182 days, GET /activity/daily).
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 	import { onMount, tick } from 'svelte';
 	import { activityApi, browserTimeZone, type DailyActivity } from '$lib/api';
 	import { m, locale } from '$lib/i18n';
+	import { formatCount } from '$lib/format-count';
 	import { STORAGE_KEYS, readStored, writeStored } from '$lib/storage-keys';
 	import {
 		buildGrid,
@@ -200,13 +201,13 @@
 				<span class="act-figure-label"
 					>{view === 'captures' ? $m.dash_cal_days_captures : $m.dash_cal_days_reviews}</span
 				>
-				<span class="act-figure-number">{grid.activeDays.toLocaleString(tag)}</span>
+				<span class="act-figure-number">{formatCount(grid.activeDays, $locale)}</span>
 			</div>
 			<div class="act-card act-figure">
 				<span class="act-figure-label"
 					>{view === 'captures' ? $m.dash_cal_total_captures : $m.dash_cal_total_reviews}</span
 				>
-				<span class="act-figure-number">{grid.total.toLocaleString(tag)}</span>
+				<span class="act-figure-number">{formatCount(grid.total, $locale)}</span>
 			</div>
 		</div>
 	{/if}

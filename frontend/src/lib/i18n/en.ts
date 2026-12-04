@@ -8,6 +8,7 @@ import type { Messages } from './index';
 
 import { formatCount } from '../format-count';
 import { formatBytes } from '../format-bytes';
+import { formatDecimal } from '../format-number';
 
 // The ordinal of Cola's sections (0.3.1): 1 to 3.
 const ORDINALS_EN = ['First', 'Second', 'Third'];
@@ -1353,14 +1354,16 @@ export const en: Messages = {
 	cam_histogram: 'Histogram',
 	cam_histogram_info: 'Check that no detail is lost in the light or the dark areas.',
 	cam_histogram_empty: 'Appears when the preview is showing an image.',
-	cam_focus_result: (dpt: number) => `Focus: ${dpt.toFixed(2)} diopters`,
+	cam_focus_result: (dpt: number) => `Focus: ${formatDecimal(dpt, 'en', 2, 2)} diopters`,
 	cam_af_failed: 'Autofocus failed',
 	cam_af_error: 'Autofocus error',
-	cam_wb_calibrated: (temp: string) => `WB calibrated${temp}`,
+	cam_wb_calibrated: (kelvin: number | null) =>
+		kelvin ? `WB calibrated (~${formatDecimal(kelvin, 'en', 0)} K)` : 'WB calibrated',
 	cam_wb_failed: 'WB calibration failed',
 	cam_wb_error: 'WB calibration error',
 	cam_wb_invalid_pixel: 'Invalid pixel — pick a lit area',
-	cam_wb_sampled: (r: string, b: string) => `WB sampled (R=${r}, B=${b})`,
+	cam_wb_sampled: (r: number, b: number) =>
+		`WB sampled (R=${formatDecimal(r, 'en', 2, 2)}, B=${formatDecimal(b, 'en', 2, 2)})`,
 	cam_wb_save_error: 'Could not save WB',
 	cam_wb_apply_error: 'Could not apply WB',
 
@@ -1556,9 +1559,9 @@ export const en: Messages = {
 	focus_no_focus_glass: 'the page is held flat and still',
 	focus_no_focus_page: 'there is a page with text under the camera',
 	focus_no_focus_again: 'Then take the captures again.',
-	focus_focal: (mm: number) => `${mm} mm`,
+	focus_focal: (mm: number) => `${formatDecimal(mm, 'en', 2)} mm`,
 	focus_focal_mismatch: (left: number, right: number) =>
-		`The two cameras are at different zoom settings (left ${right} mm, right ${left} mm). Turn the zoom ring on one lens until they match, then take the captures again.`,
+		`The two cameras are at different zoom settings (left ${formatDecimal(right, 'en', 2)} mm, right ${formatDecimal(left, 'en', 2)} mm). Turn the zoom ring on one lens until they match, then take the captures again.`,
 	focus_steps_show: 'Show steps',
 	focus_steps_hide: 'Hide steps',
 	focus_mf_step_switch: 'Slide the switch on each lens back to MF.',
@@ -1612,7 +1615,7 @@ export const en: Messages = {
 	camcheck_focal_hint:
 		"Captua reads each camera's focal length from the test captures. To change it, turn the zoom ring on the lens.",
 	camcheck_focal_read: 'Read from the test captures.',
-	camcheck_focal_value: (mm: number) => String(mm),
+	camcheck_focal_value: (mm: number) => formatDecimal(mm, 'en', 2),
 	camcheck_mm: 'mm',
 	camcheck_focal_differ_title: 'The two cameras are at different focal lengths.',
 	camcheck_focal_differ_body:
@@ -2552,7 +2555,7 @@ export const en: Messages = {
 	testing_reserve_label: 'Free space kept for real work, in GB',
 	testing_reserve_hint:
 		'A whole number from 1 to 10000. When free space falls below it, captures into testing volumes are refused.',
-	testing_reserve_free: (gb: string): string => `Free now: ${gb} GB`,
+	testing_reserve_free: (gb: number): string => `Free now: ${formatDecimal(gb, 'en', 1)} GB`,
 	testing_reserve_free_unknown: 'Captua could not read the free space.',
 	testing_reserve_save: 'Save reserve',
 	testing_err_reserve_value: 'Enter a whole number of GB from 1 to 10000.',
