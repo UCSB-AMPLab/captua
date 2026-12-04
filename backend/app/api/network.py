@@ -1,4 +1,4 @@
-# Version: 0.4.0
+# Version: 0.5.0
 """The network screen's routes (NEH-253), over app.core.network.
 
 GET    /network/status              what the unit is connected to
@@ -114,7 +114,8 @@ def get_status(current_user: User = Depends(allow_network_read)):
     """The unit's hostname, the Wi-Fi device, the backend's permissions
     (`{scan, control, modify}`), each Ethernet and Wi-Fi interface, and the
     problems found (app.core.network.status). `gateway` is the IPv4 gateway;
-    `dns` lists IPv4 servers, then IPv6. NetworkManager's connectivity value
+    `dns` lists IPv4 servers, then IPv6; `connectionUuid` is the UUID of the
+    interface's active connection profile, or null. NetworkManager's connectivity value
     is not reported. 503 when any read fails."""
     _require_nmcli()
     try:

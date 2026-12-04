@@ -5,7 +5,7 @@
 // while the unit changes network, giving up at 240 s and polling quietly
 // after that. No password or user name goes into a URL or a console call.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
@@ -109,11 +109,32 @@ function serve(
 			const next = polls[Math.min(i, polls.length - 1)];
 			i += 1;
 			if (next === 'fail') throw new TypeError('Failed to fetch');
-			return next.clone();
+			return pollAnswer(next.clone());
 		}
 		return json(500, { detail: 'not in this test' });
 	});
 	return calls;
+}
+
+// How long, in real time, reading a poll's answer body takes: 0, or more
+// to stand for a slow machine.
+let answerDelayMs = 0;
+// Polls whose answer body the dialog has not finished reading.
+let unreadPolls = 0;
+
+/** A poll's answer, whose body is read after `answerDelayMs` and is counted until then. */
+function pollAnswer(response: Response): Response {
+	unreadPolls += 1;
+	const read = response.json.bind(response);
+	response.json = async () => {
+		try {
+			if (answerDelayMs > 0) await new Promise((r) => realSetTimeout(r, answerDelayMs));
+			return await read();
+		} finally {
+			unreadPolls -= 1;
+		}
+	};
+	return response;
 }
 
 const consoleCalls: unknown[][] = [];
@@ -123,6 +144,22 @@ const consoleCalls: unknown[][] = [];
 const realSetTimeout = globalThis.setTimeout.bind(globalThis);
 async function settle() {
 	for (let i = 0; i < 3; i++) await new Promise((r) => realSetTimeout(r, 10));
+}
+
+/**
+ * Waits, in real time, until the dialog has read the answer of every poll
+ * made so far and acted on it. A poll is sent within the microtasks that
+ * follow its timer, which a real turn runs; once its body has been read, the
+ * rest of its handling is microtasks too, which the last real turn runs.
+ */
+async function answered() {
+	await new Promise((r) => realSetTimeout(r, 0));
+	const giveUp = performance.now() + 10_000;
+	while (unreadPolls > 0) {
+		if (performance.now() > giveUp) throw new Error('a poll answer was never read');
+		await new Promise((r) => realSetTimeout(r, 1));
+	}
+	await new Promise((r) => realSetTimeout(r, 0));
 }
 
 function open(
@@ -185,6 +222,8 @@ beforeEach(() => {
 	}
 });
 afterEach(() => {
+	answerDelayMs = 0;
+	unreadPolls = 0;
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 	resetNetworkStatus();
@@ -393,10 +432,10 @@ describe('join dialog: polling the join', () => {
 		]);
 		expect(polls(calls)).toHaveLength(0);
 		await vi.advanceTimersByTimeAsync(1000);
-		await settle();
+		await answered();
 		expect(polls(calls)).toHaveLength(1);
 		await vi.advanceTimersByTimeAsync(1000);
-		await settle();
+		await answered();
 		expect(polls(calls)).toHaveLength(2);
 		await vi.advanceTimersByTimeAsync(1000);
 		await expect
@@ -408,6 +447,29 @@ describe('join dialog: polling the join', () => {
 		expect(polls(calls)).toHaveLength(3);
 		await expect.element(passwordInput()).not.toBeInTheDocument();
 		noSecretsLeaked(calls);
+	});
+
+	it('polls about once a second until joined, when each answer is slow to read', async () => {
+		answerDelayMs = 60;
+		const { calls, onChanged } = await startPasswordJoin([
+			json(200, joinState('joining')),
+			json(200, joinState('joining')),
+			json(200, joinState('joined'))
+		]);
+		expect(polls(calls)).toHaveLength(0);
+		await vi.advanceTimersByTimeAsync(1000);
+		await answered();
+		expect(polls(calls)).toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(1000);
+		await answered();
+		expect(polls(calls)).toHaveLength(2);
+		await vi.advanceTimersByTimeAsync(1000);
+		await expect
+			.element(dialog().getByText(en.network_joined_title('Reading-Room-2')))
+			.toBeVisible();
+		expect(onChanged).toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(polls(calls)).toHaveLength(3);
 	});
 
 	it.each([
@@ -570,6 +632,46 @@ describe('join dialog: polling the join', () => {
 		await run(5_000);
 		expect(polls(calls).length).toBeGreaterThan(made);
 	}, 60_000);
+});
+
+// NEH-383: Settings > Network shows no Wi-Fi list read while a join runs.
+describe('join dialog: whether a join runs', () => {
+	it('tells onJoining when the join starts and, before onChanged, when it ends', async () => {
+		serve(() => json(202, joinState('joining')), [json(200, joinState('joined'))]);
+		const onJoining = vi.fn();
+		const onChanged = vi.fn();
+		render(JoinDialog, {
+			network: { ssid: 'Reading-Room-2', security: 'password' },
+			onClose: vi.fn(),
+			onChanged,
+			onJoining
+		});
+		await userEvent.fill(passwordInput(), PASSWORD);
+		expect(onJoining).not.toHaveBeenCalled();
+		await joinButton().click();
+		await expect.poll(() => onJoining.mock.calls).toEqual([[true]]);
+		await expect
+			.element(dialog().getByText(en.network_joined_title('Reading-Room-2')))
+			.toBeVisible();
+		expect(onJoining.mock.calls).toEqual([[true], [false]]);
+		expect(onJoining.mock.invocationCallOrder[1]).toBeLessThan(
+			onChanged.mock.invocationCallOrder[0]
+		);
+	});
+
+	it('a refused join is no longer running: the form comes back', async () => {
+		serve(() => refused('password_length'));
+		const onJoining = vi.fn();
+		render(JoinDialog, {
+			network: { ssid: 'Reading-Room-2', security: 'password' },
+			onClose: vi.fn(),
+			onJoining
+		});
+		await userEvent.fill(passwordInput(), PASSWORD);
+		await joinButton().click();
+		await expect.poll(() => onJoining.mock.calls).toEqual([[true], [false]]);
+		await expect.element(passwordInput()).toHaveValue(PASSWORD);
+	});
 });
 
 describe('join dialog: closing', () => {
@@ -770,14 +872,15 @@ describe('join dialog: password managers (fix round)', () => {
 	});
 });
 
-// Advances the fake clock a second at a time, with real turns of the event
-// loop between steps, so that every poll's answer body is read before the
-// next poll is due (advancing it in one jump would leave them unread).
+// Advances the fake clock a second at a time and, after each step, waits
+// until the dialog has read every poll's answer, so that the next poll is
+// scheduled before the clock moves on. A fixed number of real turns would
+// not do: on a slow machine reading a body takes longer, the clock would run
+// ahead of the polling, and the counts would come out short.
 async function run(ms: number) {
 	for (let done = 0; done < ms; done += 1000) {
 		await vi.advanceTimersByTimeAsync(Math.min(1000, ms - done));
-		await new Promise((r) => realSetTimeout(r, 0));
-		await new Promise((r) => realSetTimeout(r, 0));
+		await answered();
 	}
 }
 
@@ -1032,6 +1135,17 @@ describe('join dialog: the 240 s cap and the quiet polling after it (last round)
 		await run(20_000);
 		expect(polls(calls).length).toBe(made);
 	}, 60_000);
+
+	it('polls quietly for 120 s more, then stops, when each answer is slow to read', async () => {
+		answerDelayMs = 20;
+		const calls = await startWith([json(200, joinState('joining'))]);
+		await run(362_000);
+		await expect.element(dialog().getByText(en.network_unknown_title)).toBeVisible();
+		const made = polls(calls).length;
+		expect(made).toBeGreaterThan(340);
+		await run(20_000);
+		expect(polls(calls).length).toBe(made);
+	}, 120_000);
 });
 
 describe('join dialog: the keyboard focus', () => {

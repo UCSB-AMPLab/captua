@@ -21,6 +21,11 @@
 	// join, "did not receive the request" for the join from before the POST.
 	// Each poll gives up after 5 s.
 	//
+	// onJoining is told, before onChanged, when the dialog starts sending a
+	// join and when it stops waiting for one ("Joined", a failure, "cannot
+	// tell", "cannot reach", "did not receive", or the form again), so that
+	// Settings > Network does not show a Wi-Fi list read meanwhile.
+	//
 	// The POST gives up after 10 s. A POST that gets no HTTP answer (a network
 	// error or that timeout) may still have reached the unit before the link
 	// changed, so the dialog polls as if it had been accepted and decides from
@@ -56,7 +61,7 @@
 	// state: they are sent in the POST body and nowhere else, never logged,
 	// and cleared when the dialog closes (and the password once joined).
 	//
-	// Version: 0.4.0
+	// Version: 0.5.0
 
 	import { onDestroy } from 'svelte';
 	import { m } from '$lib/i18n';
@@ -124,11 +129,14 @@
 	let {
 		network,
 		onClose,
-		onChanged
+		onChanged,
+		onJoining
 	}: {
 		network: Pick<WifiNetwork, 'ssid' | 'security'>;
 		onClose: () => void;
 		onChanged?: () => void;
+		/** Called with true when a join starts and with false when it is no longer running. */
+		onJoining?: (running: boolean) => void;
 	} = $props();
 
 	const uid = $props.id();
@@ -145,6 +153,15 @@
 	type Method = 'peap' | 'ttls-pap' | 'ttls-mschapv2';
 
 	let phase = $state<Phase>('form');
+	// 'sending' and 'joining': the unit may be changing network.
+	const running = (p: Phase) => p === 'sending' || p === 'joining';
+
+	/** Sets the phase, and tells onJoining at once when a join starts or ends running. */
+	function setPhase(next: Phase) {
+		const was = running(phase);
+		phase = next;
+		if (was !== running(next)) onJoining?.(running(next));
+	}
 	let password = $state('');
 	let identity = $state('');
 	let serverName = $state('');
@@ -178,6 +195,7 @@
 	onDestroy(() => {
 		alive = false;
 		if (timer !== null) clearTimeout(timer);
+		if (running(phase)) onJoining?.(false);
 	});
 
 	let enterprise = $derived(network.security === 'enterprise');
@@ -253,7 +271,7 @@
 			showRefusal(codes);
 			return;
 		}
-		phase = 'sending';
+		setPhase('sending');
 		anchor = null;
 		answered = false;
 		olderSince = null;
@@ -271,7 +289,7 @@
 			if (!alive) return;
 			const status = (err as { status?: unknown } | null)?.status;
 			if (typeof status === 'number') {
-				phase = 'form';
+				setPhase('form');
 				const refused = refusalCodes(err);
 				if (refused && refused.some((c) => c)) showRefusal(refused);
 				else if (status === 501) dialogError = $m.network_not_available;
@@ -284,7 +302,7 @@
 			clearTimeout(abort);
 		}
 		if (!alive) return;
-		phase = 'joining';
+		setPhase('joining');
 		noAnswer = false;
 		failingSince = null;
 		joiningSince = Date.now();
@@ -336,7 +354,7 @@
 
 	// The outcome cannot be told: say so and read the network state again.
 	function cannotTell() {
-		phase = 'unknown';
+		setPhase('unknown');
 		password = '';
 		void refreshNetworkStatus();
 		onChanged?.();
@@ -373,7 +391,7 @@
 			return;
 		}
 		if (backFromLost) {
-			phase = 'joining';
+			setPhase('joining');
 			quietUntil = 0;
 		}
 
@@ -381,7 +399,7 @@
 			const now = Date.now();
 			failingSince ??= now;
 			if (now - failingSince >= GIVE_UP_MS) {
-				phase = 'lost';
+				setPhase('lost');
 				quietUntil = now + QUIET_MS;
 				schedule();
 				return;
@@ -400,7 +418,7 @@
 			const now = Date.now();
 			olderSince ??= now;
 			// After "cannot reach" a join that had arrived would be reported by now.
-			if (backFromLost || now - olderSince >= NEWER_WAIT_MS) phase = 'not_received';
+			if (backFromLost || now - olderSince >= NEWER_WAIT_MS) setPhase('not_received');
 			else schedule();
 		} else if (answer.state === 'joining') {
 			if (Date.now() - joiningSince >= JOINING_LIMIT_MS) {
@@ -418,10 +436,10 @@
 	function settle(answer: Awaited<ReturnType<typeof networkApi.joinState>>) {
 		quietUntil = 0;
 		if (answer.state === 'joined') {
-			phase = 'joined';
+			setPhase('joined');
 			password = '';
 		} else {
-			phase = 'failed';
+			setPhase('failed');
 			problem = answer.problem;
 			restored = answer.restored;
 		}
@@ -429,7 +447,7 @@
 	}
 
 	function tryAgain() {
-		phase = 'form';
+		setPhase('form');
 		problem = null;
 		restored = null;
 		fieldErrors = {};

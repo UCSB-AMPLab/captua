@@ -1,4 +1,4 @@
-# Version: 0.3.0
+# Version: 0.5.0
 """The unit's network, through NetworkManager's nmcli (NEH-253).
 
 Status, the Wi-Fi scan, joining a Wi-Fi network (open, password, or
@@ -200,7 +200,10 @@ def _command(argv: list[str], *, timeout: float, on_tick: Optional[Callable[[], 
     """Run one command; the only place in this module that starts a process.
 
     argv is a list and no shell is used; stdout and stderr are captured as
-    text; the environment is the backend's with LC_ALL=C.UTF-8. stdin is
+    bytes and decoded as UTF-8 here, not in Popen's text mode, whose
+    universal newlines would turn a carriage return inside an SSID into a
+    line break and split its row; the environment is the backend's with
+    LC_ALL=C.UTF-8. stdin is
     /dev/null, or, when `input_text` is given, a pipe that receives it and is
     then closed (the only way a secret reaches a command). When `on_tick` is
     given it is called about once a second while the command runs, and a
@@ -215,7 +218,7 @@ def _command(argv: list[str], *, timeout: float, on_tick: Optional[Callable[[], 
     stdin = subprocess.PIPE if input_text is not None else subprocess.DEVNULL
     try:
         child = _spawn(argv, stdin=stdin, stdout=subprocess.PIPE,
-                       stderr=subprocess.PIPE, text=True, env=_child_env())
+                       stderr=subprocess.PIPE, env=_child_env())
     except (OSError, ValueError):
         # ValueError: an argv value with an embedded NUL.
         failure = "A network command could not be started."
@@ -223,7 +226,7 @@ def _command(argv: list[str], *, timeout: float, on_tick: Optional[Callable[[], 
         raise NetworkUnavailable(failure)
 
     # communicate() takes the input once; later calls carry on writing it.
-    pending = input_text
+    pending = input_text.encode("utf-8") if input_text is not None else None
     deadline = _monotonic() + timeout
     finished = False
     try:
@@ -237,18 +240,22 @@ def _command(argv: list[str], *, timeout: float, on_tick: Optional[Callable[[], 
             wait = min(remaining, _TICK_SECONDS) if on_tick is not None else remaining
             try:
                 given, pending = pending, None
-                stdout, stderr = child.communicate(input=given, timeout=wait)
-            except UnicodeDecodeError:
-                failure = "A network command answered with text that is not UTF-8."
-                break
+                raw_out, raw_err = child.communicate(input=given, timeout=wait)
             except subprocess.TimeoutExpired:
                 if on_tick is not None and on_tick():
-                    stdout, stderr = _halt(child)
+                    raw_out, raw_err = _halt(child)
                     finished = True
-                    return _Result(child.returncode, stdout or "", stderr or "", stopped=True)
-                continue
-            finished = True
-            return _Result(child.returncode, stdout or "", stderr or "")
+                    stopped = True
+                else:
+                    continue
+            else:
+                finished = True
+                stopped = False
+            decoded = _decode(raw_out, raw_err)
+            if decoded is None:
+                failure = "A network command answered with text that is not UTF-8."
+                break
+            return _Result(child.returncode, decoded[0], decoded[1], stopped=stopped)
     finally:
         if not finished:
             # An exception from on_tick or from the child: never leave it running.
@@ -257,6 +264,14 @@ def _command(argv: list[str], *, timeout: float, on_tick: Optional[Callable[[], 
             except Exception:
                 pass
     raise NetworkUnavailable(failure)
+
+
+def _decode(stdout: Optional[bytes], stderr: Optional[bytes]) -> Optional[tuple[str, str]]:
+    """A child's output as UTF-8 text with its line ends unchanged; None when it is not UTF-8."""
+    try:
+        return (stdout or b"").decode("utf-8"), (stderr or b"").decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
 def _read(argv: list[str], timeout: float = _READ_TIMEOUT) -> str:
@@ -446,7 +461,7 @@ def _security_of_scan(raw: str) -> str:
 def _interface(row: dict) -> dict:
     device = row["device"]
     fields = parse_fields(_read(["nmcli", "-t", "-f",
-                                 "GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS",
+                                 "GENERAL.HWADDR,GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS",
                                  "device", "show", device]))
     state = _state(row["state"])
     ssid = signal = None
@@ -464,6 +479,7 @@ def _interface(row: dict) -> dict:
         "gateway": gateway[0] if gateway else None,
         "dns": _values(fields, "IP4.DNS") + _values(fields, "IP6.DNS"),
         "ssid": ssid, "signal": signal,
+        "connectionUuid": (_values(fields, "GENERAL.CON-UUID") or [None])[0],
     }
 
 
@@ -499,7 +515,11 @@ def status() -> dict:
 
     Interfaces are the Ethernet and Wi-Fi rows of `nmcli device status`
     (Docker's veth devices left out); each connected Wi-Fi device has the
-    SSID and signal of its own in-use row of the cached Wi-Fi list.
+    SSID and signal of its own in-use row of the cached Wi-Fi list. Each
+    interface has `connectionUuid`, the UUID of its active connection
+    profile (None when it has none), read in the same `device show` call as
+    its addresses: two saved profiles can share an SSID and a name, and
+    only the UUID tells them apart.
     `gateway` is the IPv4 gateway only; `dns` lists the IPv4 servers, then
     the IPv6 ones. NetworkManager's own connectivity value is not reported:
     it reads `limited` on units whose internet works. Any read that fails

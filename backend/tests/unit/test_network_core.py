@@ -8,7 +8,7 @@ captures from the bench unit.
 
     python -m pytest tests/unit/test_network_core.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import logging
@@ -73,9 +73,19 @@ class Spec:
         self.undecodable = undecodable
 
 
+def _universal_newlines(text):
+    """What Popen's text mode does to a child's output: `\r\n` and `\r` become `\n`."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 class FakeChild:
-    def __init__(self, nm, argv, spec):
+    """A child process. Like Popen, it gives text with universal newlines
+    when started with text=True and bytes otherwise; its input is kept as
+    text either way."""
+
+    def __init__(self, nm, argv, spec, text=False):
         self.nm, self.argv, self.spec = nm, list(argv), spec
+        self.text = text
         self.waits = spec.waits
         self.returncode = None
         self.terminated = False
@@ -89,10 +99,10 @@ class FakeChild:
         if input is not None:
             if self.input is not None:
                 raise AssertionError("input sent twice")
-            self.input = input
+            self.input = input if isinstance(input, str) else input.decode("utf-8")
         if self.terminated or self.killed:
             self.returncode = -15 if self.terminated else -9
-            return "", ""
+            return ("", "") if self.text else (b"", b"")
         if self.waits is None or self.waits > 0:
             if timeout is None:
                 raise AssertionError(f"{self.argv[:3]} waited on with no timeout")
@@ -101,10 +111,15 @@ class FakeChild:
             self.nm.clock.t += timeout
             raise subprocess.TimeoutExpired(self.argv, timeout)
         self.returncode = self._out(self.spec.rc)
+        stdout, stderr = self._out(self.spec.stdout), self._out(self.spec.stderr)
+        if self.text:
+            if self.spec.undecodable:
+                # What text-mode communicate() raises on output that is not UTF-8.
+                raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+            return _universal_newlines(stdout), _universal_newlines(stderr)
         if self.spec.undecodable:
-            # What text-mode communicate() raises on output that is not UTF-8.
-            raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
-        return self._out(self.spec.stdout), self._out(self.spec.stderr)
+            return b"\xff" + stdout.encode("utf-8"), stderr.encode("utf-8")
+        return stdout.encode("utf-8"), stderr.encode("utf-8")
 
     def poll(self):
         return self.returncode
@@ -142,7 +157,7 @@ class FakeNM:
         spec = self.specs[max(matches, key=len)]
         if spec.raises is not None:
             raise spec.raises
-        child = FakeChild(self, argv, spec)
+        child = FakeChild(self, argv, spec, text=bool(kwargs.get("text") or kwargs.get("universal_newlines")))
         self.children.append(child)
         return child
 
@@ -158,7 +173,7 @@ class FakeNM:
 
 DEVICE_STATUS = "nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status"
 PERMISSIONS = "nmcli -t general permissions"
-SHOW_WLAN0 = "nmcli -t -f GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show wlan0"
+SHOW_WLAN0 = "nmcli -t -f GENERAL.HWADDR,GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show wlan0"
 WIFI_LIST_CACHED = "nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list ifname wlan0 --rescan no"
 WIFI_LIST_SCAN = "nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list ifname wlan0 --rescan auto"
 WIFI_LIST_RESCAN = "nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list ifname wlan0 --rescan yes"
@@ -250,7 +265,7 @@ def test_parse_fields_collects_multi_value_fields():
 @pytest.mark.unit
 def test_status_lists_only_ethernet_and_wifi(nm):
     from app.core import network
-    nm.on("nmcli -t -f GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0",
+    nm.on("nmcli -t -f GENERAL.HWADDR,GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0",
           stdout="GENERAL.HWADDR:DC:A6:32:0A:0B:0C\n")
     body = network.status()
     assert [(i["device"], i["type"]) for i in body["interfaces"]] == [("wlan0", "wifi"), ("eth0", "ethernet")]
@@ -262,7 +277,7 @@ def test_status_lists_only_ethernet_and_wifi(nm):
 def test_status_reports_the_connected_wifi_device(nm, monkeypatch):
     from app.core import network
     monkeypatch.setattr(network.socket, "gethostname", lambda: "captua-07")
-    nm.on("nmcli -t -f GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0", stdout="")
+    nm.on("nmcli -t -f GENERAL.HWADDR,GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0", stdout="")
     body = network.status()
     assert body["hostname"] == "captua-07"
     assert "connectivity" not in body
@@ -273,9 +288,11 @@ def test_status_reports_the_connected_wifi_device(nm, monkeypatch):
         "device": "wlan0", "type": "wifi", "state": "connected", "connection": "Captua Lab",
         "mac": "DC:A6:32:01:02:03", "ipv4": ["192.168.1.23/24"], "ipv6": ["fe80::dea6:32ff:fe01:203/64"],
         "gateway": "192.168.1.1", "dns": ["192.168.1.1", "8.8.8.8"], "ssid": "Captua Lab", "signal": 72,
+        "connectionUuid": OLD_UUID,
     }
     eth0 = body["interfaces"][1]
     assert eth0["state"] == "unavailable" and eth0["connection"] is None and eth0["ssid"] is None
+    assert eth0["connectionUuid"] is None
     assert body["problems"] == []
     # The cached list, never a rescan; NetworkManager's connectivity is not read.
     assert nm.ran(WIFI_LIST_CACHED) and not nm.ran(WIFI_LIST_SCAN)
@@ -293,9 +310,28 @@ def test_status_with_nothing_connected_reports_no_connection(nm):
     assert all(i["connection"] is None for i in body["interfaces"])
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("line, expected", [
+    ("GENERAL.CON-UUID:9A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D\n", "9A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D"),
+    ("GENERAL.CON-UUID:--\n", None),
+    ("GENERAL.CON-UUID:\n", None),
+    ("", None),
+])
+def test_status_carries_the_profile_uuid_of_the_active_connection(nm, line, expected):
+    """Two saved profiles can share an SSID and a name; the UUID of the
+    active connection tells them apart. It comes from the same `device show`
+    read as the addresses, so no other command runs."""
+    from app.core import network
+    nm.on(SHOW_WLAN0, stdout=line + "IP4.ADDRESS[1]:192.168.1.23/24\n")
+    nm.on(SHOW_WLAN0.replace("wlan0", "eth0"), stdout="")
+    body = network.status()
+    assert body["interfaces"][0]["connectionUuid"] == expected
+    assert not nm.ran(CON_UUID)
+
+
 def _connected_eth(nm, show):
     nm.on(DEVICE_STATUS, stdout="eth0:ethernet:connected:Wired connection 1\n")
-    nm.on("nmcli -t -f GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0", stdout=show)
+    nm.on("nmcli -t -f GENERAL.HWADDR,GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0", stdout=show)
 
 
 @pytest.mark.unit
@@ -336,7 +372,9 @@ def test_every_command_is_an_argv_list_with_stdin_closed(nm, monkeypatch):
     for kwargs in nm.kwargs:
         assert kwargs["stdin"] is subprocess.DEVNULL
         assert kwargs["stdout"] is subprocess.PIPE and kwargs["stderr"] is subprocess.PIPE
-        assert kwargs["text"] is True
+        # Bytes, decoded by the runner: text mode would turn a `\r` inside an SSID into a line break.
+        assert not kwargs.get("text") and not kwargs.get("universal_newlines")
+        assert not kwargs.get("encoding") and not kwargs.get("errors")
         assert not kwargs.get("shell")
         # English output for the parsers; the rest of the environment is kept.
         assert kwargs["env"]["LC_ALL"] == "C.UTF-8"
@@ -957,7 +995,7 @@ def test_status_reads_ssid_and_signal_for_every_connected_wifi_device(nm):
 def test_status_gateway_is_ipv4_and_dns_lists_ipv4_then_ipv6(nm):
     from app.core import network
     nm.on(DEVICE_STATUS, stdout="eth0:ethernet:connected:Wired connection 1\n")
-    nm.on("nmcli -t -f GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0",
+    nm.on("nmcli -t -f GENERAL.HWADDR,GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0",
           stdout="IP6.DNS[1]:fd00::1\nIP4.ADDRESS[1]:10.0.0.5/24\nIP6.GATEWAY:fe80::1\nIP4.GATEWAY:\n"
                  "IP4.DNS[1]:10.0.0.1\nIP6.DNS[2]:fd00::2\nIP4.DNS[2]:10.0.0.2\n")
     eth0 = network.status()["interfaces"][0]
@@ -968,11 +1006,11 @@ def test_status_gateway_is_ipv4_and_dns_lists_ipv4_then_ipv6(nm):
 @pytest.mark.unit
 @pytest.mark.parametrize("failing", [
     DEVICE_STATUS, PERMISSIONS, SHOW_WLAN0, WIFI_LIST_CACHED,
-    "nmcli -t -f GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0",
+    "nmcli -t -f GENERAL.HWADDR,GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0",
 ])
 def test_any_failed_status_read_raises_unavailable(nm, failing):
     from app.core import network
-    nm.on("nmcli -t -f GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0", stdout="")
+    nm.on("nmcli -t -f GENERAL.HWADDR,GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0", stdout="")
     nm.on(failing, rc=8, stderr="Error: NetworkManager is not running.")
     with pytest.raises(network.NetworkUnavailable):
         network.status()
@@ -1714,6 +1752,32 @@ def test_an_ssid_may_end_with_a_carriage_return(nm):
 
 
 @pytest.mark.unit
+def test_an_ssid_with_a_carriage_return_inside_is_listed_whole(nm):
+    """nmcli's terse output escapes only `:` and `\\`, so a carriage return
+    inside an SSID reaches the backend as it is; read as text, it would
+    split the row in two and the network would be dropped (NEH-383). Joining
+    it is still refused (ssid_invalid), since its passwd-file line could not
+    hold it."""
+    from app.core import network
+    nm.on(WIFI_LIST_SCAN, stdout=" :Cap\rtua:40:WPA2\n*:Captua Lab:72:WPA2\n")
+    networks = network.scan()["networks"]
+    assert [n["ssid"] for n in networks] == ["Captua Lab", "Cap\rtua"]
+    assert networks[1] == {"ssid": "Cap\rtua", "signal": 40, "security": "password", "inUse": False,
+                           "saved": False}
+    assert network.join_problems(ssid="Cap\rtua", security="password", password=PASSWORD, identity=None,
+                                 method=None, inner_method=None, server_name=None) == ["ssid_invalid"]
+
+
+@pytest.mark.unit
+def test_the_runner_writes_input_as_utf8_bytes(nm):
+    from app.core import network
+    nm.on("nmcli up", rc=0, stdout="ok\n")
+    result = network._command(["nmcli", "up"], timeout=5, input_text="psk:contraseña\n")
+    assert result.stdout == "ok\n"
+    assert nm.child("nmcli up")[0].input == "psk:contraseña\n"
+
+
+@pytest.mark.unit
 def test_module_docstring_names_the_built_in_radio():
     from app.core import network
     assert "brcmfmac" in network.__doc__
@@ -1798,7 +1862,7 @@ def test_join_removes_older_profiles_of_a_backslash_ssid(nm):
 @pytest.mark.unit
 def test_device_show_values_are_raw(nm):
     from app.core import network
-    nm.on("nmcli -t -f GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0", stdout="")
+    nm.on("nmcli -t -f GENERAL.HWADDR,GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0", stdout="")
     nm.on(SHOW_WLAN0, stdout=fixture("nmcli-device-show-wlan0.txt").replace("DC:A6", "DC\\A6"))
     body = network.status()
     wlan0 = body["interfaces"][0]

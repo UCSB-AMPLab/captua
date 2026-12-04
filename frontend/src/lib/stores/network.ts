@@ -18,7 +18,7 @@
 // aborted and counts as failed, so one request that never returns cannot
 // hold up the reads after it.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import { writable } from 'svelte/store';
 import { networkApi, type NetworkInterface, type NetworkStatus } from '$lib/api';
@@ -79,7 +79,11 @@ function readInterface(data: unknown): NetworkInterface | null {
 		gateway: typeof i.gateway === 'string' ? i.gateway : null,
 		dns: isStrings(i.dns) ? i.dns : [],
 		ssid: typeof i.ssid === 'string' ? i.ssid : null,
-		signal: typeof i.signal === 'number' ? i.signal : null
+		signal: typeof i.signal === 'number' ? i.signal : null,
+		// Left out when the backend is older than the field.
+		...(typeof i.connectionUuid === 'string' || i.connectionUuid === null
+			? { connectionUuid: i.connectionUuid }
+			: {})
 	};
 }
 
