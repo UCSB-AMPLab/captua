@@ -159,6 +159,11 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
         _b("after_record_id", RECORD))),
     # The answer is the stored capture's only when its record is in the caller's space; 404 otherwise.
     ("GET", "/cameras/capture-requests/{client_capture_id}"): Entry(testing=True),
+    # A volume's focal length notice (app.core.focal_length), testing volumes included.
+    ("GET", "/cameras/focal-length-notice"): Entry(testing=True, admin_reads_testing=True,
+                                                    targets=(_q("collection_id", COLLECTION),)),
+    ("POST", "/cameras/focal-length-notice/dismiss"): Entry(testing=True, admin_reads_testing=True,
+                                                            targets=(_b("collection_id", COLLECTION),)),
     ("POST", "/cameras/calibrate"): Entry(),
     ("POST", "/cameras/calibrate/white-balance"): Entry(),
     ("POST", "/cameras/calibrate/white-balance/manual"): Entry(),

@@ -88,6 +88,8 @@ ROLE_LISTS_BEFORE = {
     ('POST', '/cameras/capture'): (('admin', 'operator'),),
     ('POST', '/cameras/capture/dual'): (('admin', 'operator'),),
     ('GET', '/cameras/capture-requests/{client_capture_id}'): (('admin', 'operator'),),
+    ('GET', '/cameras/focal-length-notice'): (('admin', 'operator', 'reviewer'),),
+    ('POST', '/cameras/focal-length-notice/dismiss'): (('admin', 'operator'),),
     ('POST', '/cameras/calibrate'): (('admin', 'operator'),),
     ('POST', '/cameras/calibrate/white-balance'): (('admin', 'operator'),),
     ('POST', '/cameras/calibrate/white-balance/manual'): (('admin', 'operator'),),
@@ -1649,6 +1651,10 @@ ADMIN_READS = {
         r.status_code, r.json()["detail"]["code"]) == (409, "colour_card_not_enabled"),
     ("GET", "/collections/{collection_id}/colour-card/shots/{shot_id}/preview"): lambda w, r: (
         r.status_code, r.json()["detail"]["code"]) == (404, "colour_card_shot_not_found"),
+    # A volume's focal length notice (app.core.focal_length): the testing volume has none open.
+    # Exercised in tests/unit/test_focal_length_warnings.py.
+    ("GET", "/cameras/focal-length-notice"): lambda w, r: r.json()["notice"] is None,
+    ("POST", "/cameras/focal-length-notice/dismiss"): lambda w, r: r.json()["dismissed"] == 0,
 }
 
 
@@ -1675,7 +1681,10 @@ def test_an_administrator_reads_testing_material_by_id(world, client, key, monke
     db.add(world.stray)
     db.commit()
     method, path = key
-    resp = _request(world, client, "admin", method, path, ROUTES[key], own=TESTING)
+    entry = ROUTES[key]
+    # A route whose target is a query or body field gets it from `tested`; a path target is filled from `own`.
+    tested = next((t for t in entry.targets if t.where != "path"), None)
+    resp = _request(world, client, "admin", method, path, entry, tested=tested, tested_space=TESTING, own=TESTING)
     assert not _not_found(resp), resp.text
     assert ADMIN_READS[key](world, resp), (resp.status_code, resp.text[:300])
 

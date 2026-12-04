@@ -4,7 +4,7 @@ Camera registry and hardware identification system.
 Manages physical camera identification, calibration, and configuration
 at a global level (PROJECTS_ROOT/cameras.json).
 
-Version: 0.4.0
+Version: 0.5.0
 """
 import json
 import logging
@@ -830,6 +830,24 @@ class CameraRegistry:
         if not (isinstance(left, str) and left and isinstance(right, str) and right):
             return None
         return {"left": left, "right": right}
+
+    def get_confirmed_pair_at(self) -> Optional[datetime]:
+        """When the operator last confirmed the pair (set_roles), as an aware UTC datetime.
+
+        None when no pair is stored, or its time is missing or unreadable.
+        The focal length warnings (app.core.focal_length) take it as the
+        earliest a volume's start can be.
+        """
+        if self.get_confirmed_pair() is None:
+            return None
+        value = self.cameras.get("confirmed_pair", {}).get("confirmed_at")
+        if not isinstance(value, str):
+            return None
+        try:
+            parsed = datetime.fromisoformat(value)
+        except ValueError:
+            return None
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
 def initialize_camera_system(run_calibration: bool = True) -> Dict:

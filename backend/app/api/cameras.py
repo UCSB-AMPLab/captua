@@ -684,8 +684,10 @@ def _image_size_and_exif(master):
 	and reports its first directory, which in a CHDK DNG is the 128x96
 	thumbnail; the preview is the camera's JPEG of the same exposure, with
 	its full size and EXIF. A `.cr2` is read from the master, as before: PIL
-	reports a CR2's real size and its EXIF, while its preview is extracted
-	from the CR2 and may carry no EXIF. When the file cannot be read, a DNG's
+	reports a CR2's real size, while its preview is extracted from the CR2
+	and may carry no EXIF. PIL opens a CR2 as a TIFF, which has no
+	_getexif, so the dict is empty for a CR2; its focal length is read by
+	app.core.focal_length.read_focal_length. When the file cannot be read, a DNG's
 	preview included, nothing is recorded: (None, None, {}).
 	"""
 	from pathlib import Path
@@ -709,6 +711,62 @@ def _image_size_and_exif(master):
 		logger.warning(f"Could not extract image metadata for {master.name} from {source.name}: {e}")
 		return None, None, {}
 	return width, height, exif_dict
+
+
+def _setup_confirmed_at():
+	"""When the operator last confirmed which page each camera photographs; None when unknown.
+
+	The focal length warnings (app.core.focal_length) take it as the
+	earliest a volume's start can be. A registry that cannot be read is None
+	and never fails the capture.
+	"""
+	registry = _get_camera_registry()
+	if registry is None:
+		return None
+	try:
+		return registry.get_confirmed_pair_at()
+	except Exception as exc:
+		logger.warning(f"Reading when the camera set-up was confirmed failed: {exc!r}")
+		return None
+
+
+def _store_focal_length(cs, exif_row, master) -> None:
+	"""Put the master's EXIF focal length on its CameraSettings, and on its ExifData row when it has one."""
+	from app.core.focal_length import read_focal_length
+
+	focal = read_focal_length(master)
+	cs.focal_length = focal
+	if exif_row is not None and focal is not None:
+		exif_row.focal_length = f"{focal:g}"
+
+
+def _flag_focal_lengths(db: Session, record: Record, images: dict) -> None:
+	"""Write the record's focal length warnings and raise a notice when one is new (app.core.focal_length).
+
+	The capture is never failed by it: an error is logged and the record
+	keeps no warning.
+	"""
+	from app.core import focal_length
+
+	try:
+		db.flush()
+		focal_length.evaluate(db, record, images, _setup_confirmed_at())
+	except Exception as exc:
+		logger.warning(f"Checking the focal lengths of record {record.id} failed: {exc!r}")
+
+
+def _refuse_a_capture_while_a_focal_length_notice_is_open(db: Session, collection_id: Optional[int],
+                                                           retake_record: Optional[Record]) -> None:
+	"""409 focal_length_notice_open while a focal length notice of the volume is not dismissed.
+
+	Every page capture, retakes and inserts included, is checked; the test
+	captures are not. Called after the colour card refusal, before the lens
+	is read or any number taken.
+	"""
+	from app.core import focal_length
+
+	volume_id = collection_id or (retake_record.collection_id if retake_record is not None else None)
+	focal_length.refuse_capture_while_open(db, volume_id)
 
 
 def _get_camera_registry():
@@ -1836,6 +1894,7 @@ def trigger_capture(
 		)
 	_refuse_a_capture_while_camera_setup_is_needed()
 	_refuse_a_page_before_its_colour_card_shots(db, request.collection_id, retake_record)
+	_refuse_a_capture_while_a_focal_length_notice_is_open(db, request.collection_id, retake_record)
 	_refuse_a_capture_while_a_lens_reads_af([request.camera_index], request.allow_lens_af)
 	starts_volume = _refuse_a_new_volume_out_of_turn(db, request.collection_id, retake_record, current_user)
 	retook_pending = retake_record is not None and recapture_turn.record_is_pending(retake_record)
@@ -1989,12 +2048,15 @@ def trigger_capture(
 		)
 		db.add(cs)
 		
+		ex = None
 		if exif_dict:
 			ex = ExifData(
 				record_image_id=img.id,
 				raw_exif=str(exif_dict),
 			)
 			db.add(ex)
+		_store_focal_length(cs, ex, file_path)
+		_flag_focal_lengths(db, record, {"single": img})
 
 		if is_recapture:
 			# A rejected record returns to captured, as through the
@@ -2094,6 +2156,7 @@ def trigger_dual_capture(
 		)
 	_refuse_a_capture_while_camera_setup_is_needed()
 	_refuse_a_page_before_its_colour_card_shots(db, request.collection_id, retake_record)
+	_refuse_a_capture_while_a_focal_length_notice_is_open(db, request.collection_id, retake_record)
 	_refuse_a_capture_while_a_lens_reads_af([0, 1], request.allow_lens_af)
 	starts_volume = _refuse_a_new_volume_out_of_turn(db, request.collection_id, retake_record, current_user)
 	retook_pending = retake_record is not None and recapture_turn.record_is_pending(retake_record)
@@ -2260,17 +2323,20 @@ def trigger_dual_capture(
 			)
 			db.add(cs)
 			
+			ex = None
 			if exif_dict:
 				ex = ExifData(
 					record_image_id=img.id,
 					raw_exif=str(exif_dict),
 				)
 				db.add(ex)
+			_store_focal_length(cs, ex, file_path)
 			
 			return img
 		
 		img0 = create_image_record(str(path0), 0, role0, cam0_config)
 		img1 = create_image_record(str(path1), 1, role1, cam1_config)
+		_flag_focal_lengths(db, record, {role0: img0, role1: img1})
 
 		if is_recapture:
 			# As in trigger_capture: a rejected record returns to captured.
@@ -2313,6 +2379,76 @@ def trigger_dual_capture(
 		# DB-only rollback: a file that already has a manifest entry is kept (recoverable via ?orphaned=true), never auto-unlinked
 		db.rollback()
 		return CaptureResponse(success=False, error=str(e))
+
+
+class FocalLengthWarning(BaseModel):
+	"""One focal length warning (app.core.focal_length), with roles naming pages and values in millimetres.
+
+	kind "pair": `left` and `right`, the two images' focal lengths. kind
+	"volume": `role`, the camera's page ("left", "right" or "single"),
+	`start`, its focal length at the start of the volume, and `now`.
+	"""
+	kind: Literal["pair", "volume"]
+	left: Optional[float] = None
+	right: Optional[float] = None
+	role: Optional[str] = None
+	start: Optional[float] = None
+	now: Optional[float] = None
+
+
+class FocalLengthNotice(BaseModel):
+	"""A volume's open focal length notice: the record whose capture raised it, and its warnings."""
+	record_id: int
+	sequence: Optional[int] = None
+	warnings: List[FocalLengthWarning]
+	raised_at: datetime
+
+
+class FocalLengthNoticeResponse(BaseModel):
+	notice: Optional[FocalLengthNotice] = None
+
+
+class FocalLengthDismissRequest(BaseModel):
+	collection_id: StrictInt
+
+
+class FocalLengthDismissResponse(BaseModel):
+	dismissed: int
+
+
+@router.get("/focal-length-notice", response_model=FocalLengthNoticeResponse)
+def get_focal_length_notice(
+	collection_id: int = Query(...),
+	current_user: User = Depends(allow_read_only),
+	db: Session = Depends(get_db_dependency),
+):
+	"""The volume's open focal length notice, or none (app.core.focal_length).
+
+	While one is open, the volume's page captures are refused with 409
+	focal_length_notice_open. The capture screen reads it after each
+	capture, on arrival and after that refusal.
+	"""
+	from app.core import focal_length
+
+	return FocalLengthNoticeResponse(notice=focal_length.open_notice(db, collection_id))
+
+
+@router.post("/focal-length-notice/dismiss", response_model=FocalLengthDismissResponse)
+def dismiss_focal_length_notice(
+	request: FocalLengthDismissRequest,
+	current_user: User = Depends(allow_contributor),
+	db: Session = Depends(get_db_dependency),
+):
+	"""Dismiss the volume's open focal length notices, as the operator who may capture (app.core.focal_length).
+
+	The records keep their warnings: the flag stays, and only the hold on
+	the next capture ends. Dismissing with none open dismisses nothing.
+	"""
+	from app.core import focal_length
+
+	dismissed = focal_length.dismiss(db, request.collection_id, current_user.username)
+	db.commit()
+	return FocalLengthDismissResponse(dismissed=dismissed)
 
 
 @router.get("/capture-requests/{client_capture_id}", response_model=None)
