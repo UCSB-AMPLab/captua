@@ -3,7 +3,7 @@
 // saved under the server's file name; a 409 lists its problems in the
 // catalogue's words, and a 404 says the volume was not found.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
@@ -56,7 +56,11 @@ const records = [1, 2].map(
 
 let saved: { download: string; href: string }[] = [];
 
-beforeEach(() => {
+beforeEach(async () => {
+	// The volume view at a desktop size: in the default narrow frame the list's
+	// column headers overflow it, and the horizontal scrollbar covers the
+	// dialog's last button.
+	await page.viewport(1280, 800);
 	locale.set('es');
 	saved = [];
 	vi.spyOn(recordsApi, 'listAll').mockResolvedValue(records);
