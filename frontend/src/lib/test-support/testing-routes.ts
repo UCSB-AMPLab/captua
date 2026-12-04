@@ -15,7 +15,7 @@
 // none); any other request is answered 403, as the backend answers it, and is
 // kept in `refused`, so a test asserts that list is empty.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import { vi } from 'vitest';
 
@@ -75,6 +75,8 @@ export const ROUTES: [Method, string, boolean][] = [
 	['POST', '/cameras/test-capture/{camera_index}', true],
 	['POST', '/cameras/capture', true],
 	['POST', '/cameras/capture/dual', true],
+	['GET', '/cameras/focal-length-notice', true],
+	['POST', '/cameras/focal-length-notice/dismiss', true],
 	['POST', '/cameras/calibrate', false],
 	['POST', '/cameras/calibrate/white-balance', false],
 	['POST', '/cameras/calibrate/white-balance/manual', false],

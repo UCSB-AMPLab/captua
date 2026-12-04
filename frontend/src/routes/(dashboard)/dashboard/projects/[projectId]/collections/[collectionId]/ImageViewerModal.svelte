@@ -5,7 +5,8 @@
 	// the record's lock. On a record Fisqua excluded (contract 1.6) it says
 	// what the exclusion means.
 	// A dual record that misses a side (0.3.2) shows that page as an empty
-	// frame that says so (MissingPage), on its side.
+	// frame that says so (MissingPage), on its side. The header carries the
+	// record's pills, the focal length flag (NEH-302) among them.
 	//
 	// Version: 0.5.0
 
@@ -16,6 +17,7 @@
 	import RecordImageDisplay from '$lib/components/RecordImageDisplay.svelte';
 	import MissingPage from '$lib/components/MissingPage.svelte';
 	import MissingPill from '$lib/components/MissingPill.svelte';
+	import FocalLengthPill from '$lib/components/FocalLengthPill.svelte';
 	import { dismissible, trapFocus } from '$lib/dialog';
 	import {
 		fittedSize,
@@ -239,6 +241,7 @@
 				</span>
 				<StatusBadge status={record.status} />
 				<MissingPill {record} />
+				<FocalLengthPill {record} />
 			</div>
 			<button class="img-viewer-close-btn" onclick={onClose} aria-label={$m.common_close}>
 				<span class="material-symbols-outlined icon-md">close</span>

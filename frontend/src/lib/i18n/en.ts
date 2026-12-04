@@ -1515,6 +1515,19 @@ export const en: Messages = {
 	lv_af_capture_anyway: 'Capture anyway',
 	lv_err_lens_af: (side: 'left' | 'right' | 'both' | 'single') =>
 		`Captua did not capture: ${side === 'left' ? 'the right camera reads' : side === 'right' ? 'the left camera reads' : side === 'both' ? 'both cameras read' : 'the camera reads'} AF`,
+	// NEH-302: a camera's focal length changed during the volume. `camera`
+	// names a camera ('left' and 'right' are cameras here, not pages), and
+	// the values are millimetres as the EXIF gave them.
+	fl_title: 'Check the zoom',
+	fl_pair: (leftCamera: number, rightCamera: number) =>
+		`The two cameras took the last pair of pages at different focal lengths: the left camera at ${leftCamera} mm, the right camera at ${rightCamera} mm.`,
+	fl_volume: (camera: 'left' | 'right' | 'single', start: number, now: number) =>
+		`${camera === 'left' ? 'The left camera' : camera === 'right' ? 'The right camera' : 'The camera'} is at ${now} mm. At the start of the volume it was at ${start} mm.`,
+	fl_fix: (camera: 'left' | 'right' | 'single' | 'both') =>
+		`${camera === 'both' ? 'Check the zoom ring on the lens of each camera' : `Check the zoom ring on the lens of ${camera === 'left' ? 'the left camera' : camera === 'right' ? 'the right camera' : 'the camera'}`}. If you changed the zoom on purpose, you can continue.`,
+	fl_continue: 'Continue anyway',
+	fl_dismiss_failed: 'Captua could not save that you saw this notice. Try again.',
+	fl_needed: 'Before capturing, read the notice about the focal length and close it.',
 	// NEH-339: the focus check of a DSLR unit.
 	focus_refocus: 'Refocus',
 	focus_title: 'Check focus',
@@ -2225,6 +2238,13 @@ export const en: Messages = {
 	pill_opening_missing: 'Opening not captured',
 	pill_page_missing: 'Page not captured',
 	pill_closed: 'Closed',
+	// NEH-302: the flag of a record whose capture was at a changed focal
+	// length, and its title, one line per warning; cameras as in fl_*.
+	pill_focal_length: 'Focal length differs',
+	pill_focal_pair: (leftCamera: number, rightCamera: number) =>
+		`Left camera at ${leftCamera} mm, right camera at ${rightCamera} mm.`,
+	pill_focal_volume: (camera: 'left' | 'right' | 'single', start: number, now: number) =>
+		`${camera === 'left' ? 'Left camera' : camera === 'right' ? 'Right camera' : 'Camera'} at ${now} mm; ${start} mm at the start of the volume.`,
 	legend_title: 'Legend',
 	legend_rejected: 'Rejected in review: has images, needs a new capture',
 	legend_never: 'Never captured: a page or a whole opening',

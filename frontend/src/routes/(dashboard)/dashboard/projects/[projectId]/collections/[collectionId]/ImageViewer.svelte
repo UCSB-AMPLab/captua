@@ -10,14 +10,17 @@
 	//
 	// A dual record that misses a side (0.3.2) shows that page as an empty
 	// frame that says so (MissingPage), and its one image on its own side.
+	// Over the spread, a missing record's pill, or for any other record the
+	// "Focal length differs" pill when its capture was flagged (NEH-302).
 	//
-	// Version: 0.4.0
+	// Version: 0.5.0
 
 	import { type Record, type RecordImage } from '$lib/api';
 	import { m } from '$lib/i18n';
 	import RecordImageDisplay from '$lib/components/RecordImageDisplay.svelte';
 	import MissingPage from '$lib/components/MissingPage.svelte';
 	import MissingPill from '$lib/components/MissingPill.svelte';
+	import FocalLengthPill from '$lib/components/FocalLengthPill.svelte';
 	import PageCameraLabel from '$lib/components/PageCameraLabel.svelte';
 	import {
 		fittedSize,
@@ -304,6 +307,9 @@
 		<!-- A missing record's pill (NEH-317), over the spread. -->
 		{#if selectedRecord?.missing_side}
 			<div class="spread-missing-pill"><MissingPill record={selectedRecord} /></div>
+		{:else if selectedRecord?.focal_length_warnings?.length}
+			<!-- A record captured at a changed focal length (NEH-302), in the same place. -->
+			<div class="spread-missing-pill"><FocalLengthPill record={selectedRecord} /></div>
 		{/if}
 
 		<div class="spread-page">

@@ -1609,6 +1609,19 @@ export const es = {
 	lv_af_capture_anyway: 'Capturar de todos modos',
 	lv_err_lens_af: (side: 'left' | 'right' | 'both' | 'single'): string =>
 		`Captua no hizo la captura: ${side === 'left' ? 'la cámara derecha marca' : side === 'right' ? 'la cámara izquierda marca' : side === 'both' ? 'las dos cámaras marcan' : 'la cámara marca'} AF`,
+	// NEH-302: a camera's focal length changed during the volume. `camera`
+	// names a camera ('left' and 'right' are cameras here, not pages), and
+	// the values are millimetres as the EXIF gave them.
+	fl_title: 'Revisa el zoom',
+	fl_pair: (leftCamera: number, rightCamera: number): string =>
+		`Las dos cámaras tomaron el último par de páginas con distancias focales distintas: la cámara izquierda a ${String(leftCamera).replace('.', ',')} mm y la derecha a ${String(rightCamera).replace('.', ',')} mm.`,
+	fl_volume: (camera: 'left' | 'right' | 'single', start: number, now: number): string =>
+		`${camera === 'left' ? 'La cámara izquierda' : camera === 'right' ? 'La cámara derecha' : 'La cámara'} está a ${String(now).replace('.', ',')} mm. Al comienzo del volumen estaba a ${String(start).replace('.', ',')} mm.`,
+	fl_fix: (camera: 'left' | 'right' | 'single' | 'both'): string =>
+		`${camera === 'both' ? 'Revisa el anillo de zoom del lente de cada cámara' : `Revisa el anillo de zoom del lente de ${camera === 'left' ? 'la cámara izquierda' : camera === 'right' ? 'la cámara derecha' : 'la cámara'}`}. Si cambiaste el zoom a propósito, puedes continuar.`,
+	fl_continue: 'Continuar de todos modos',
+	fl_dismiss_failed: 'Captua no pudo guardar que viste este aviso. Inténtalo de nuevo.',
+	fl_needed: 'Antes de capturar, lee el aviso sobre la distancia focal y ciérralo.',
 	// NEH-339: the focus check of a DSLR unit, opened with "Reenfocar" or
 	// by itself at the start of a session or after a break.
 	focus_refocus: 'Reenfocar',
@@ -2369,6 +2382,13 @@ export const es = {
 	pill_opening_missing: 'Par de páginas sin capturar',
 	pill_page_missing: 'Página sin capturar',
 	pill_closed: 'Cerrado',
+	// NEH-302: the flag of a record whose capture was at a changed focal
+	// length, and its title, one line per warning; cameras as in fl_*.
+	pill_focal_length: 'Distancia focal distinta',
+	pill_focal_pair: (leftCamera: number, rightCamera: number): string =>
+		`Cámara izquierda a ${String(leftCamera).replace('.', ',')} mm, cámara derecha a ${String(rightCamera).replace('.', ',')} mm.`,
+	pill_focal_volume: (camera: 'left' | 'right' | 'single', start: number, now: number): string =>
+		`${camera === 'left' ? 'Cámara izquierda' : camera === 'right' ? 'Cámara derecha' : 'Cámara'} a ${String(now).replace('.', ',')} mm; ${String(start).replace('.', ',')} mm al comienzo del volumen.`,
 	// The legend under the grid.
 	legend_title: 'Leyenda',
 	legend_rejected: 'Rechazado en la revisión: tiene imágenes y hay que capturarlo de nuevo',

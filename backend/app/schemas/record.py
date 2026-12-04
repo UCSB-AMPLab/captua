@@ -302,6 +302,11 @@ class RecordRead(RecordBase):
 	missing_request_id: Optional[str] = None
 	closed_reason: Optional[ClosedReason] = None
 	closed_note: Optional[str] = None
+	# The focal length warnings of the record's latest capture
+	# (app.core.focal_length), the record's flag: a list of {"kind": "pair",
+	# "left", "right"} and {"kind": "volume", "role", "start", "now"}, in
+	# millimetres; None when it has none.
+	focal_length_warnings: Optional[List[dict]] = None
 	images: List[RecordImageRead] = []
 
 	class Config:

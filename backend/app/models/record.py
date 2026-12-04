@@ -100,6 +100,18 @@ class Record(Base):
 	closed_reason = Column(String(32), nullable=True)  # foliation_skip, leaf_missing_from_volume, captured_elsewhere, other
 	closed_note = Column(Text, nullable=True)
 
+	# A camera's focal length that changed during the volume (app.core.
+	# focal_length): the warnings of the record's latest capture, a list of
+	# {"kind": "pair", "left": mm, "right": mm} and {"kind": "volume",
+	# "role": ..., "start": mm, "now": mm}, or null. A capture whose warning
+	# is new also raises a notice the operator dismisses: notice_at is when
+	# it was raised, and the volume's next capture is refused until
+	# dismissed_at is set. Each capture into the record rewrites all four.
+	focal_length_warnings = Column(JSON, nullable=True)
+	focal_length_notice_at = Column(DateTime, nullable=True)
+	focal_length_dismissed_at = Column(DateTime, nullable=True)
+	focal_length_dismissed_by = Column(String(255), nullable=True)
+
 	# Audit fields
 	created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 	modified_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))

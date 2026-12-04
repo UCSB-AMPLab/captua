@@ -24,7 +24,9 @@
 //   cameras (NEH-427), and `colour_card_pending`, for a new page while the
 //   volume's colour card shots are due (NEH-425), and the 409 `lens_on_af`
 //   while a lens reads AF (NEH-335, lens-af.ts), named by the page of the
-//   camera that reads it;
+//   camera that reads it, and the 409 `focal_length_notice_open` while the
+//   volume's notice of a changed focal length is not closed (NEH-302,
+//   focal-length.ts);
 // - a request answered 200 with `success: false`, which the capture screen
 //   turns into a CaptureFailed carrying the backend's `error`: a camera that
 //   is not connected, or the text of whatever failed during the capture.
@@ -223,14 +225,18 @@ function isCameraListUnreadable(detail: Record<string, unknown>): boolean {
  * What the capture screen reads again after a capture refused because the
  * unit was not ready for it, matched on the 409 and its code: 'camera_setup'
  * for `camera_setup_needed` (so the camera step opens), 'colour_card' for
- * `colour_card_pending` (so the colour card step opens), and null for a camera
+ * `colour_card_pending` (so the colour card step opens), 'focal_length' for
+ * `focal_length_notice_open` (so the notice opens again), and null for a camera
  * list the backend could not read and for anything else.
  */
-export function refusalReread(error: unknown): 'camera_setup' | 'colour_card' | null {
+export function refusalReread(
+	error: unknown
+): 'camera_setup' | 'colour_card' | 'focal_length' | null {
 	const refusal = conflictCode(error);
 	if (refusal?.code === 'camera_setup_needed')
 		return isCameraListUnreadable(refusal.detail) ? null : 'camera_setup';
 	if (refusal?.code === 'colour_card_pending') return 'colour_card';
+	if (refusal?.code === 'focal_length_notice_open') return 'focal_length';
 	return null;
 }
 
@@ -282,6 +288,7 @@ export function captureErrorText(
 			: msgs.camwhich_needed;
 	}
 	if (refusal?.code === 'colour_card_pending') return msgs.cc_needed;
+	if (refusal?.code === 'focal_length_notice_open') return msgs.fl_needed;
 	// A lens on AF (NEH-335), matched on the code; the camera by its page.
 	const onAf = lensAfCameras(error);
 	if (onAf) return msgs.lv_err_lens_af(lensAfSide(onAf, leftCameraIndex, single));

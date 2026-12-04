@@ -23,7 +23,9 @@
 	// name only. The legend under the grid explains the three colours. A
 	// record prepared for retake is captured like any other here: the grid
 	// does not tell it apart from one never rejected, so it keeps the
-	// ordinary status (no "Ready to retake" pill).
+	// ordinary status (no "Ready to retake" pill). A record whose latest
+	// capture was taken at a changed focal length (NEH-302) has the "Focal
+	// length differs" pill (FocalLengthPill) beside them.
 	//
 	// Admin and operator, the roles that capture, can mark an opening missing
 	// (MarkMissingDialog): "Mark an opening missing" in the toolbar asks them
@@ -51,6 +53,7 @@
 	import { canMarkMissing, takesPartInWorkflow } from '$lib/unit-mode';
 	import MarkMissingDialog from './MarkMissingDialog.svelte';
 	import MissingPill from '$lib/components/MissingPill.svelte';
+	import FocalLengthPill from '$lib/components/FocalLengthPill.svelte';
 	import { renumberErrorText, reorderErrorText } from '$lib/volume-refusals';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import MissingPage from '$lib/components/MissingPage.svelte';
@@ -622,6 +625,7 @@
 
 {#snippet statusPills(record: Record)}
 	<MissingPill {record} />
+	<FocalLengthPill {record} />
 	{#if record.missing_side == null || record.status !== 'captured'}
 		<StatusBadge status={record.status} />
 	{/if}

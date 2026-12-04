@@ -104,4 +104,12 @@ def test_a_pages_only_adoption_writes_what_it_wrote_before(db_session, override_
             row.pop(i)
     assert closed == {"1": "<t>", "2": "None"}, closed
     assert targets == {"1": "2", "2": "None"}, targets
+    # The records' focal length warnings and their notice (NEH-302) came after the record: an adopted
+    # record has none, and every other value is as before.
+    rec_names = [c.name for c in Base.metadata.tables["records"].columns]
+    focal = sorted((rec_names.index(n) for n in rec_names if n.startswith("focal_length_")), reverse=True)
+    assert len(focal) == 4
+    for row in got_rows["records"]:
+        for i in focal:
+            assert row.pop(i) == "None", row
     assert {**got, "rows": got_rows, "result": result} == want
