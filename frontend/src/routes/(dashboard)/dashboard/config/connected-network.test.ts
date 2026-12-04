@@ -147,7 +147,11 @@ describe('the profile uuid of the status', () => {
 	};
 
 	it('two profiles that share SSID and name: only the one whose uuid the status gives is marked', () => {
-		const out = markConnected(dup, status([wifi('Office', 'Office', 'connected', 'wlan0', 'u1')]), false);
+		const out = markConnected(
+			dup,
+			status([wifi('Office', 'Office', 'connected', 'wlan0', 'u1')]),
+			false
+		);
 		expect(out.saved.map((s) => [s.uuid, s.active])).toEqual([
 			['u1', true],
 			['u2', false],
@@ -156,19 +160,27 @@ describe('the profile uuid of the status', () => {
 	});
 
 	it('the uuid is compared without regard to case', () => {
-		const out = markConnected(dup, status([wifi('Office', 'Office', 'connected', 'wlan0', 'U2')]), false);
+		const out = markConnected(
+			dup,
+			status([wifi('Office', 'Office', 'connected', 'wlan0', 'U2')]),
+			false
+		);
 		expect(out.saved.map((s) => s.active)).toEqual([false, true, false]);
 	});
 
 	it('a uuid no saved profile has (a list older than the status): the SSID and the name decide', () => {
-		const out = markConnected(dup, status([wifi('Office', 'Office', 'connected', 'wlan0', 'u9')]), false);
+		const out = markConnected(
+			dup,
+			status([wifi('Office', 'Office', 'connected', 'wlan0', 'u9')]),
+			false
+		);
 		expect(out.saved.map((s) => s.active)).toEqual([true, true, false]);
 	});
 
 	it('the key changes when the unit moves between two profiles of one SSID and name', () => {
-		expect(connectedKey(status([wifi('Office', 'Office', 'connected', 'wlan0', 'u1')]), false)).not.toBe(
-			connectedKey(status([wifi('Office', 'Office', 'connected', 'wlan0', 'u2')]), false)
-		);
+		expect(
+			connectedKey(status([wifi('Office', 'Office', 'connected', 'wlan0', 'u1')]), false)
+		).not.toBe(connectedKey(status([wifi('Office', 'Office', 'connected', 'wlan0', 'u2')]), false));
 	});
 });
 

@@ -1175,9 +1175,7 @@ describe('Network: the Wi-Fi adapter changes while the section is open', () => {
 		await vi.advanceTimersByTimeAsync(NETWORK_POLL_MS);
 		await expect.poll(() => wifiRows(container).length).toBe(4);
 		expect(container.textContent).not.toContain(en.network_no_wifi_device);
-		await expect
-			.element(page.getByRole('button', { name: en.config_refresh_list }))
-			.toBeVisible();
+		await expect.element(page.getByRole('button', { name: en.config_refresh_list })).toBeVisible();
 		expect(listReads()).toBe(2);
 
 		await vi.advanceTimersByTimeAsync(NETWORK_POLL_MS);
