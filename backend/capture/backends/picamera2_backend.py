@@ -17,7 +17,7 @@ every (re)configure, ``apply_zoom`` crops inside it, and a still waits for a
 frame actually exposed at it. Bench testing on the appliance confirms the
 band.
 
-Version: 0.4.0
+Version: 0.4.1
 """
 
 import os
@@ -251,11 +251,17 @@ class Picamera2Backend(CameraBackend):
 
         Builds stable hardware IDs using the libcamera ``Id`` path (i2c bus
         address), matching the logic in ``CameraRegistry``.
+
+        Raises RuntimeError when picamera2 cannot enumerate the cameras, as
+        the other backends do, so a failed listing is never read as "no
+        cameras": the capture's set-up check refuses on it
+        (`camera_list_unreadable`). A failed listing is not kept; the next
+        call enumerates again. No camera attached is an empty list.
         """
         try:
             camera_info = self._get_camera_info()
-        except Exception:
-            return []
+        except Exception as exc:
+            raise RuntimeError(f"Pi cameras could not be listed: {exc}") from exc
 
         result = []
         for idx, info in enumerate(camera_info):

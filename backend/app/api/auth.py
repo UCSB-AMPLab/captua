@@ -1,4 +1,4 @@
-# Version: 0.4.0
+# Version: 0.4.1
 
 import hmac
 import ipaddress
@@ -17,7 +17,7 @@ from app.schemas.user import (LanguageUpdate, UserCreate, UserLogin, UserRead, U
                               PasswordResetRequest, PasswordSet, TokenRefresh)
 from app.core.security import hash_password, verify_password, create_access_token, verify_access_token, needs_rehash
 from app.core.config import settings, is_dev_env
-from app.core.login_throttle import login_throttle
+from app.core.login_throttle import Attempt, login_throttle
 from app.core.audit import log_event
 from app.core.fisqua_queue import notify_operators_changed
 
@@ -454,9 +454,16 @@ def _throttle_keys(username: str, request: Request) -> tuple[str, str]:
     return f"user:{username}", f"ip:{_client_ip(request)}"
 
 
-def _lockout(acct_key: str, ip_key: str) -> Optional[HTTPException]:
-    """The 429 for a locked account or client, as POST /auth/login and POST
-    /auth/password-reset answer it, or None when neither is locked.
+def _admit(acct_key: str, ip_key: str) -> tuple[Optional[HTTPException], Optional[Attempt]]:
+    """Count a password check against the account and the client before it is made.
+
+    The check and the count are one step (LoginThrottle.admit), so requests
+    sent at the same moment cannot together check more passwords than a
+    limit allows. Answers (None, the attempt) when neither key is locked: a
+    wrong password then needs nothing more, and a right one takes the attempt
+    back (login_throttle.withdraw). Otherwise (the 429, None), with nothing
+    counted: the 429 for a locked account or client, as POST /auth/login and
+    POST /auth/password-reset answer it.
 
     `detail.code` names the lock: `account_locked` when the account is locked,
     whether or not the client is too, since that lock follows the person to
@@ -464,14 +471,14 @@ def _lockout(acct_key: str, ip_key: str) -> Optional[HTTPException]:
     is the wait until both are free, the earliest a sign-in from this client
     can be checked.
     """
-    retry, locked = login_throttle.lockout(acct_key, ip_key)
+    retry, locked, attempt = login_throttle.admit(acct_key, ip_key)
     if not locked:
-        return None
+        return None, attempt
     if acct_key in locked:
         detail = {"code": ACCOUNT_LOCKED, "message": ACCOUNT_LOCKED_MESSAGE}
     else:
         detail = {"code": MACHINE_LOCKED, "message": MACHINE_LOCKED_MESSAGE}
-    return HTTPException(status_code=429, detail=detail, headers={"Retry-After": str(retry)})
+    return HTTPException(status_code=429, detail=detail, headers={"Retry-After": str(retry)}), None
 
 
 @router.post("/login")
@@ -479,7 +486,7 @@ def login(payload: UserLogin, request: Request, response: Response, db: Session 
     # Throttle brute force per account and per client IP on the untrusted LAN.
     acct_key, ip_key = _throttle_keys(payload.username, request)
 
-    locked = _lockout(acct_key, ip_key)
+    locked, attempt = _admit(acct_key, ip_key)
     if locked is not None:
         log_event(db, level="WARN", category="access", action="login_throttled",
                   actor=payload.username,
@@ -487,7 +494,7 @@ def login(payload: UserLogin, request: Request, response: Response, db: Session 
         raise locked
 
     def refuse_credentials():
-        login_throttle.record_failure(acct_key, ip_key)
+        # Already counted as a failure, when it was admitted.
         log_event(db, level="WARN", category="access", action="login_failed",
                   actor=payload.username)
         raise HTTPException(status_code=401, detail="Invalid credentials")
@@ -505,7 +512,9 @@ def login(payload: UserLogin, request: Request, response: Response, db: Session 
         refuse_credentials()
     if not active:
         # Only after the password is checked, so the answer says that an
-        # account is inactive only to someone who knows its password.
+        # account is inactive only to someone who knows its password. The
+        # password was right, so the attempt is not counted as a failure.
+        login_throttle.withdraw(attempt)
         log_event(db, level="WARN", category="access", action="login_failed",
                   actor=username, detail=ACCOUNT_INACTIVE)
         raise HTTPException(status_code=403, detail={"code": ACCOUNT_INACTIVE, "message": ACCOUNT_INACTIVE_MESSAGE})
@@ -522,9 +531,11 @@ def login(payload: UserLogin, request: Request, response: Response, db: Session 
         if upgraded != 1:
             refuse_credentials()
 
-    # The sign-in has succeeded: clear the account's failure count. The
-    # machine's count stays: one valid account must not reset the count of a
-    # station from which other accounts are being tried.
+    # The sign-in has succeeded: this attempt is taken out of the counts and
+    # the account's failure count is cleared. The machine's other failures
+    # stay: one valid account must not reset the count of a station from
+    # which other accounts are being tried.
+    login_throttle.withdraw(attempt)
     login_throttle.reset(acct_key)
     log_event(db, level="INFO", category="access", action="login_success",
               actor=username)
@@ -643,15 +654,15 @@ def reset_password(
 
     # The current password counts against the login throttle as a sign-in
     # does: while the account or the client is locked the route answers as
-    # POST /auth/login does without checking it, a wrong one is recorded
-    # against the same keys, and a change that is written clears the account's
-    # count, never the machine's, as a successful sign-in does.
+    # POST /auth/login does without checking it; otherwise the check is
+    # counted against the same keys before it is made, so a wrong one stays
+    # counted, and a change that is written takes the attempt back and clears
+    # the account's count, never the machine's, as a successful sign-in does.
     acct_key, ip_key = _throttle_keys(user.username, request)
-    locked = _lockout(acct_key, ip_key)
+    locked, attempt = _admit(acct_key, ip_key)
     if locked is not None:
         raise locked
     if not verify_password(payload.old_password, user.hashed_password):
-        login_throttle.record_failure(acct_key, ip_key)
         raise HTTPException(status_code=401, detail="Old password incorrect")
 
     # The new password and the raise of token_version in one UPDATE, so every
@@ -668,8 +679,10 @@ def reset_password(
                          synchronize_session=False))
     if written != 1:
         db.rollback()
+        login_throttle.withdraw(attempt)
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     db.commit()
+    login_throttle.withdraw(attempt)
     login_throttle.reset(acct_key)
     # Neither the password nor its hash is logged.
     log_event(db, level="INFO", category="access", action="user_password_changed",

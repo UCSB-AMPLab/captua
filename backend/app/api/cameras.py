@@ -1,4 +1,4 @@
-# Version: 0.4.0
+# Version: 0.4.1
 
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Path as PathParam, Query, Response
@@ -1642,26 +1642,28 @@ def _round_fractions(value):
 
 
 def _page_layout_header(
-	image_bytes: bytes, camera_index: int, resolution: str, page_side: str
+	image_bytes: bytes, camera_index: int, rotation: Optional[int], page_side: str
 ) -> Optional[str]:
 	"""The page layout of a test capture as compact JSON, for X-Page-Layout (NEH-343).
 
-	The rotation is the camera's effective orientation, the rotate_deg of
-	the config test_capture_bytes builds from the registry (the saved angle,
-	or the default for the body's role; CameraRegistry.effective_orientation): the
-	capture path records it only in the EXIF Orientation tag, so the pixels
-	are as the sensor delivered them. None when anything fails: the header
-	is a guide for the camera check screen, never a reason to fail the
-	capture, so the failure is logged as a warning and the header left out.
+	`rotation` is the one the test capture applied (test_capture_bytes'
+	rotate_deg): on the gphoto2 and CHDK backends that of the body that took
+	the picture, reported under the camera lock, otherwise the camera's
+	effective orientation (the saved angle, or the default for the body's
+	role; CameraRegistry.effective_orientation). The capture path records it
+	only in the EXIF Orientation tag, so the pixels are as the sensor
+	delivered them. None when anything fails, a rotation that was not
+	reported included: the header is a guide for the camera check screen,
+	never a reason to fail the capture, so the failure is logged as a
+	warning and the header left out.
 	"""
 	import json
 
 	try:
 		from capture import page_layout
-		from capture.project_manager import default_camera_config_from_registry
 
-		config, _hw_id = default_camera_config_from_registry(camera_index, resolution)
-		rotation = config["rotate_deg"]
+		if rotation is None:
+			raise ValueError("the test capture reported no rotation")
 		result = page_layout.analyse_page(image_bytes, rotation_deg=rotation, page_side=page_side)
 		# allow_nan=False: NaN and Infinity are not JSON, and JSON.parse refuses them.
 		return json.dumps(_round_fractions(result), separators=(",", ":"), allow_nan=False)
@@ -1731,9 +1733,8 @@ def test_capture(
 		raise HTTPException(status_code=404, detail=f"Camera {camera_index} is not connected")
 
 	try:
-		image_bytes, elapsed_time = test_capture_bytes(
-			camera_index, resolution, focus_check=focus_check
-		)
+		taken = test_capture_bytes(camera_index, resolution, focus_check=focus_check)
+		image_bytes, elapsed_time = taken
 	except RuntimeError as e:
 		if _is_capture_timeout(e):
 			raise HTTPException(status_code=504, detail=str(e))
@@ -1752,7 +1753,9 @@ def test_capture(
 	if focal_length is not None:
 		headers["X-Focal-Length"] = focal_length
 	if layout:
-		page_layout = _page_layout_header(image_bytes, camera_index, resolution, page_side)
+		page_layout = _page_layout_header(
+			image_bytes, camera_index, getattr(taken, "rotate_deg", None), page_side
+		)
 		if page_layout is not None:
 			headers["X-Page-Layout"] = page_layout
 

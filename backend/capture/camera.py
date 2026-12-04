@@ -1,4 +1,4 @@
-# Version: 0.4.0
+# Version: 0.4.1
 
 from dataclasses import dataclass, asdict
 from typing import Optional, Tuple
@@ -73,6 +73,16 @@ class CameraConfig:
     # (capture.service._capture_with_body_rotation). Set on the instance by
     # the page capture routes.
     rotation_from_body = False
+
+    # Not dataclass fields either. Set by
+    # capture.service._capture_with_body_rotation on a backend that
+    # identifies bodies at capture: body_reported True once the backend has
+    # reported, under the camera lock, the body that took the picture, and
+    # body_id that body's registry id (its hardware id, or for a body with no
+    # identity the id of the position it was taken at; None when it reported
+    # neither). A colour card shot records body_id as its hardware_id.
+    body_reported = False
+    body_id = None
 
     def to_dict(self):
         """Convert to dictionary for logging/serialization."""
