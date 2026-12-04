@@ -1934,6 +1934,9 @@ export interface CameraDevice {
 	// backend's limit (a Canon body that does not answer). Absent from a
 	// backend that predates it.
 	not_answering?: boolean;
+	// NEH-346: the unit's exposure on this camera, as $lib/exposure reads it
+	// (readDeviceExposure). Absent from a backend that predates it.
+	exposure?: unknown;
 }
 
 // NEH-342: the page a camera photographs.
@@ -2113,6 +2116,7 @@ export function hasContinuousPreview(caps: CameraCapabilities | null | undefined
 }
 
 export interface DSLRSettings {
+	white_balance?: string;
 	iso?: string;
 	shutter_speed?: string;
 	aperture?: string;
@@ -2354,6 +2358,32 @@ export const camerasApi = {
 	async getCapabilities(): Promise<CameraCapabilities> {
 		return apiRequest<CameraCapabilities>('/cameras/capabilities', {
 			timeoutMs: CAMERA_REQUEST_TIMEOUT_MS
+		});
+	},
+
+	/**
+	 * The unit's exposure and each open camera's state (NEH-346); read with
+	 * readExposureReport from $lib/exposure. Nothing is sent to a camera.
+	 */
+	async getExposure(): Promise<unknown> {
+		return apiRequest<unknown>('/cameras/exposure', { timeoutMs: CAMERA_REQUEST_TIMEOUT_MS });
+	},
+
+	/**
+	 * Store the unit's exposure (administrators only); a null value leaves that
+	 * setting to the camera. Captua then sets it on the open cameras.
+	 * Refusals: 422 exposure_choice_refused, 409 exposure_choices_unknown.
+	 */
+	async setExposure(values: {
+		white_balance: string | null;
+		iso: string | null;
+		shutter_speed: string | null;
+		aperture: string | null;
+	}): Promise<unknown> {
+		return apiRequest<unknown>('/cameras/exposure', {
+			timeoutMs: CAMERA_REQUEST_TIMEOUT_MS,
+			method: 'PUT',
+			body: JSON.stringify(values)
 		});
 	},
 

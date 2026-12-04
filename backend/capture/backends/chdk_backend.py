@@ -63,6 +63,15 @@ picture size) and reads it back. A setting the camera refuses or reads back
 with another value is logged and named in the device row; it never stops a
 capture. The table holds only Lua and values read off a camera.
 
+The unit's exposure (capture.exposure) reaches a CHDK body two ways. Its ISO
+and shutter speed go with every capture, as shoot()'s market_iso and
+shutter_speed, from the capture's CameraConfig. A setting with an entry in
+_EXPOSURE_OPEN_SETTINGS is also set when the body opens, from the value the
+administrator chose, and read back, with the opening settings above. That
+table is empty: no white balance, ISO or shutter speed Lua has been read off
+an A2500, so nothing is set on opening and nothing is read back, and the
+device rows say so.
+
 Version: 0.5.0
 """
 
@@ -402,6 +411,14 @@ class _OpenSetting(NamedTuple):
 
 _OPEN_SETTING_KEYS = ("nd_filter", "flash", "jpeg_quality", "picture_size")
 _OPEN_SETTINGS: tuple = ()
+
+# The unit's exposure, set on opening with the settings above: for a key of
+# capture.exposure.KEYS, a function that takes the value the administrator
+# chose (the camera's own name for it) and returns the _OpenSetting that sets
+# and reads it. An entry is added only once its Lua and the value the read
+# answers have been read off a camera; a key without one is not set on
+# opening. The table is also what exposure_keys reports as set by the unit.
+_EXPOSURE_OPEN_SETTINGS: dict = {}
 # The start of the error _run_lua raises when the camera reports a script
 # error: the camera answered, so the conversation is intact.
 _SCRIPT_ERROR_PREFIX = "Script error in "
@@ -1713,7 +1730,12 @@ class ChdkBackend(CameraBackend):
             "focus_restore_failed": body.focus_restore_failed,
             # The opening settings (_OPEN_SETTINGS) the camera refused or
             # read back with another value.
-            "settings_unconfirmed": list(body.settings_unconfirmed),
+            "settings_unconfirmed": [
+                k for k in body.settings_unconfirmed if k not in _EXPOSURE_OPEN_SETTINGS
+            ],
+            # The unit's exposure on this body (capture.exposure): nothing is
+            # read back, and the exposure settings it refused on opening.
+            "exposure": self._row_exposure(body),
             "clock_offset_s": body.clock_offset_s,
         }
 
@@ -3079,7 +3101,7 @@ class ChdkBackend(CameraBackend):
             return
         body.settings_checked = True
         body.settings_unconfirmed = []
-        for setting in _OPEN_SETTINGS:
+        for setting in _OPEN_SETTINGS + self._exposure_open_settings():
             try:
                 self._send_lua(body, setting.set_lua)
                 answer = self._send_lua(body, setting.read_lua)
@@ -3102,6 +3124,54 @@ class ChdkBackend(CameraBackend):
                 f"[chdk] {body.port}: {setting.key} is not set: {problem}; "
                 "captures go on with the camera's own setting"
             )
+
+    def _exposure_open_settings(self) -> tuple:
+        """The _OpenSetting of each chosen exposure value that has an entry in _EXPOSURE_OPEN_SETTINGS.
+
+        The unit's choice is read from the registry now. A registry that
+        cannot be read, or no choice, gives none.
+        """
+        if not _EXPOSURE_OPEN_SETTINGS:
+            return ()
+        try:
+            registry = self._registry_factory()
+            chosen = registry.get_exposure() if registry is not None else None
+        except Exception as exc:
+            self.logger.warning(f"[chdk] the unit's exposure could not be read ({exc!r})")
+            return ()
+        if not chosen:
+            return ()
+        return tuple(
+            build(chosen[key]) for key, build in _EXPOSURE_OPEN_SETTINGS.items()
+            if chosen.get(key) is not None
+        )
+
+    def exposure_keys(self) -> tuple:
+        """The settings of the unit's exposure that have an entry in _EXPOSURE_OPEN_SETTINGS."""
+        return tuple(_EXPOSURE_OPEN_SETTINGS)
+
+    def held_exposure(self) -> dict:
+        """Each open body's exposure, by index: nothing is read back from a CHDK camera.
+
+        `unconfirmed` names the exposure settings the body refused on opening.
+        """
+        with self._map_lock:
+            held = {
+                idx: self._bodies[key] for idx, key in self._indices.items()
+                if key in self._bodies
+            }
+        return {
+            idx: {**self._row_exposure(body), "hardware_id": body.hardware_id}
+            for idx, body in held.items()
+        }
+
+    @staticmethod
+    def _row_exposure(body) -> dict:
+        return {
+            "read": {},
+            "choices": {},
+            "unconfirmed": [k for k in body.settings_unconfirmed if k in _EXPOSURE_OPEN_SETTINGS],
+        }
 
     def set_zoom_step(self, camera_index: int, step: int) -> int:
         """Move the lens of the body at this index to a zoom step; see

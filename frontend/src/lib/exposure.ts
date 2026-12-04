@@ -1,0 +1,188 @@
+// The unit's exposure (NEH-346): one white balance, ISO, shutter speed and
+// aperture for both cameras, chosen by an administrator in Settings > Cameras
+// and set by Captua on the cameras (backend capture/exposure.py,
+// app/core/unit_exposure.py). Until an administrator chooses, each camera
+// keeps its own settings and nothing is refused.
+//
+// What the screens read:
+// - GET /cameras/exposure (readExposureReport): `state` (`not_set`, `set`,
+//   `unsupported` when Captua sets nothing on this kind of camera), the
+//   settings Captua sets on it (`settable`), the chosen `values` (null
+//   before a choice; a null value is left to the camera), the choices every
+//   open camera offers, and each open camera with its role and state.
+// - a device row's `exposure` (readDeviceExposure): what was read from the
+//   camera, the choices it offers, the chosen settings it did not take
+//   (`unconfirmed`), those it reads with another value (`differs`) and those
+//   it reads as automatic that the unit did not choose so (`automatic`).
+//
+// Roles are pages, as in the backend: role 'left' is the camera that
+// photographs the left page, which the interface calls the right camera.
+// No import of api.ts, so the tests run in plain node.
+//
+// Version: 0.5.0
+
+import type { Messages } from './i18n';
+
+export const EXPOSURE_KEYS = ['white_balance', 'iso', 'shutter_speed', 'aperture'] as const;
+export type ExposureKey = (typeof EXPOSURE_KEYS)[number];
+export type ExposureValues = Record<ExposureKey, string | null>;
+
+export interface DeviceExposure {
+	settable: ExposureKey[];
+	read: Partial<Record<ExposureKey, string | null>>;
+	choices: Partial<Record<ExposureKey, string[]>>;
+	unconfirmed: ExposureKey[];
+	differs: ExposureKey[];
+	automatic: ExposureKey[];
+}
+
+export interface ExposureCamera extends DeviceExposure {
+	index: number;
+	role: 'left' | 'right' | null;
+}
+
+export interface ExposureReport {
+	state: 'not_set' | 'set' | 'unsupported';
+	settable: ExposureKey[];
+	values: ExposureValues | null;
+	setAt: string | null;
+	setBy: string | null;
+	choices: Partial<Record<ExposureKey, string[]>>;
+	cameras: ExposureCamera[];
+}
+
+type Obj = { [k: string]: unknown };
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
+const isKey = (v: unknown): v is ExposureKey =>
+	typeof v === 'string' && (EXPOSURE_KEYS as readonly string[]).includes(v);
+
+function keys(v: unknown): ExposureKey[] {
+	return Array.isArray(v) ? EXPOSURE_KEYS.filter((k) => v.includes(k)) : [];
+}
+
+function strings(v: unknown): string[] {
+	return Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : [];
+}
+
+function choicesOf(v: unknown): Partial<Record<ExposureKey, string[]>> {
+	const out: Partial<Record<ExposureKey, string[]>> = {};
+	if (!isObj(v)) return out;
+	for (const [k, list] of Object.entries(v)) {
+		const listed = strings(list);
+		if (isKey(k) && listed.length) out[k] = listed;
+	}
+	return out;
+}
+
+/** A device row's `exposure`, or null when the row has none (a backend that predates it). */
+export function readDeviceExposure(raw: unknown): DeviceExposure | null {
+	if (!isObj(raw)) return null;
+	const read: Partial<Record<ExposureKey, string | null>> = {};
+	if (isObj(raw.read)) {
+		for (const [k, v] of Object.entries(raw.read)) {
+			if (isKey(k)) read[k] = typeof v === 'string' ? v : null;
+		}
+	}
+	return {
+		settable: keys(raw.settable),
+		read,
+		choices: choicesOf(raw.choices),
+		unconfirmed: keys(raw.unconfirmed),
+		differs: keys(raw.differs),
+		automatic: keys(raw.automatic)
+	};
+}
+
+/** The GET /cameras/exposure answer, or null for another shape. */
+export function readExposureReport(raw: unknown): ExposureReport | null {
+	if (!isObj(raw)) return null;
+	const state =
+		raw.state === 'not_set' || raw.state === 'set' || raw.state === 'unsupported'
+			? raw.state
+			: null;
+	if (!state) return null;
+	let values: ExposureValues | null = null;
+	if (isObj(raw.values)) {
+		const v = raw.values;
+		values = {
+			white_balance: typeof v.white_balance === 'string' ? v.white_balance : null,
+			iso: typeof v.iso === 'string' ? v.iso : null,
+			shutter_speed: typeof v.shutter_speed === 'string' ? v.shutter_speed : null,
+			aperture: typeof v.aperture === 'string' ? v.aperture : null
+		};
+	}
+	const cameras = Array.isArray(raw.cameras)
+		? raw.cameras.flatMap((c): ExposureCamera[] => {
+				if (!isObj(c) || typeof c.index !== 'number') return [];
+				const exposure = readDeviceExposure(c);
+				if (!exposure) return [];
+				const role = c.role === 'left' || c.role === 'right' ? c.role : null;
+				return [{ ...exposure, index: c.index, role }];
+			})
+		: [];
+	return {
+		state,
+		settable: keys(raw.settable),
+		values,
+		setAt: typeof raw.set_at === 'string' ? raw.set_at : null,
+		setBy: typeof raw.set_by === 'string' ? raw.set_by : null,
+		choices: choicesOf(raw.choices),
+		cameras
+	};
+}
+
+/** The camera, by the interface's name, at `index` with `role` ('left' page is the right camera). */
+export function cameraName(m: Messages, role: 'left' | 'right' | null, index: number): string {
+	if (role === 'left') return m.exposure_camera_right;
+	if (role === 'right') return m.exposure_camera_left;
+	return m.exposure_camera_n(index + 1);
+}
+
+/** A setting's name in the interface. */
+export function settingName(m: Messages, key: ExposureKey): string {
+	return {
+		white_balance: m.exposure_white_balance,
+		iso: m.exposure_iso,
+		shutter_speed: m.exposure_shutter_speed,
+		aperture: m.exposure_aperture
+	}[key];
+}
+
+/** A list of settings inside a sentence, in the catalogue's language. */
+export function settingNames(m: Messages, list: ExposureKey[]): string {
+	return m.exposure_names(list);
+}
+
+/**
+ * What "Needs attention" says about the exposure, for an administrator, or
+ * null for nothing: `not_set` while no administrator has chosen on a unit
+ * whose cameras take a choice; `unconfirmed`, with the cameras that did not
+ * take a chosen value.
+ */
+export type ExposureAttention =
+	| { kind: 'not_set' }
+	| { kind: 'unconfirmed'; cameras: ExposureCamera[] }
+	| null;
+
+export function exposureAttention(report: ExposureReport | null): ExposureAttention {
+	if (!report || report.state === 'unsupported') return null;
+	if (report.state === 'not_set') return { kind: 'not_set' };
+	const cameras = report.cameras.filter((c) => c.unconfirmed.length > 0);
+	return cameras.length ? { kind: 'unconfirmed', cameras } : null;
+}
+
+/**
+ * The capture screen's line under the preview for one camera: the values read
+ * from it, in the order white balance, ISO, shutter speed, aperture, leaving
+ * out what was not read. Empty when nothing was read.
+ */
+export function readValues(exposure: DeviceExposure | null | undefined): string[] {
+	if (!exposure) return [];
+	const out: string[] = [];
+	const { read } = exposure;
+	if (read.white_balance) out.push(read.white_balance);
+	if (read.iso) out.push(`ISO ${read.iso}`);
+	if (read.shutter_speed) out.push(read.shutter_speed);
+	if (read.aperture) out.push(/^\d/.test(read.aperture) ? `f/${read.aperture}` : read.aperture);
+	return out;
+}

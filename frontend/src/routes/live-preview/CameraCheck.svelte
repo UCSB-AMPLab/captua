@@ -43,8 +43,9 @@
 	//   is in flight (`savingOrientation`).
 	// - The cameras: a chip for each in the top bar, by the page it takes,
 	//   connected or not; pressing one shows the model and the connection of
-	//   both. A camera missing from the device list is one
-	//   Captua cannot reach.
+	//   both, and the white balance, ISO, shutter speed and aperture each is
+	//   on (NEH-346, ExposureDetails). A camera missing from the device list
+	//   is one Captua cannot reach.
 	//
 	// - Which camera is which (NEH-343): the camera details, and the foot of
 	//   the main view (NEH-389), offer "Change which camera is which" when the
@@ -84,6 +85,7 @@
 	import { ownsEvent, readChords, type CaptureChord } from '$lib/capture-key';
 	import { watchCaptureChords } from '$lib/capture-key-unit';
 	import { focalMismatch } from '$lib/focus-check';
+	import ExposureDetails from './ExposureDetails.svelte';
 	import { clampStep, stepRange, zoomFailureDetail } from '$lib/zoom-steps';
 	import { dialogsAbove, dismissible, toBody, trapFocus } from '$lib/dialog';
 	import { PairPanZoom } from '$lib/pair-pan-zoom.svelte';
@@ -883,6 +885,7 @@
 								</dd>
 								<dt>{$m.camcheck_model}</dt>
 								<dd>{device?.model || '—'}</dd>
+								<ExposureDetails {device} />
 							</dl>
 						</div>
 					{/each}

@@ -64,6 +64,10 @@ class CameraConfig:
     shutter_speed: Optional[str] = None  # e.g. "1/250" (PTP shutterspeed string)
     aperture: Optional[str] = None       # e.g. "5.6" (PTP aperture string)
     image_format: Optional[str] = None   # "JPEG" (default), "RAW" (.cr2, or .dng on CHDK), "RAW+JPEG"
+    # The white balance preset as the camera names it ("Daylight"), from the
+    # unit's exposure (capture.exposure); None leaves the camera's own. Only
+    # gphoto2 sets it (the whitebalance widget). Not the Pi cameras' `awb`.
+    white_balance: Optional[str] = None
 
     # Not a dataclass field (no annotation), so never in to_dict() or the
     # manifest. True when rotate_deg is the rotation resolved for the body at
@@ -85,8 +89,16 @@ class CameraConfig:
     body_id = None
 
     def to_dict(self):
-        """Convert to dictionary for logging/serialization."""
-        return asdict(self)
+        """Convert to dictionary for logging/serialization.
+
+        white_balance is left out while it is None (no white balance chosen
+        for the unit), so a capture's manifest record is as it was before the
+        field existed until an administrator chooses one.
+        """
+        out = asdict(self)
+        if out.get("white_balance") is None:
+            out.pop("white_balance", None)
+        return out
     
     @classmethod
     def from_dict(cls, data: dict):

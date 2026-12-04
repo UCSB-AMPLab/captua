@@ -47,7 +47,8 @@
 	//
 	// Among the notices of "Needs attention", right above the storage notice,
 	// an administrator sees a move of captures the unit could not settle
-	// (NEH-420, AdoptionNotice).
+	// (NEH-420, AdoptionNotice), then the unit's exposure when it is not chosen
+	// or a camera did not take it (NEH-346, ExposureNotice).
 	//
 	// After the retake notice, the roles that send to review (admin and
 	// operator, canHandOver) see the volumes sent to review before that hold
@@ -67,7 +68,7 @@
 	// /collections/count) and the way to Projects. None of the rest is
 	// requested or shown for it.
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { onDestroy, onMount } from 'svelte';
 	import { authStore, type AuthUser } from '$lib/stores/auth';
@@ -117,6 +118,7 @@
 	import UnsentVolumes from './UnsentVolumes.svelte';
 	import { newestRead } from '$lib/newest-read';
 	import AttentionNotice from './AttentionNotice.svelte';
+	import ExposureNotice from './ExposureNotice.svelte';
 
 	let currentUser = $state<AuthUser | null>(null);
 	let userRole = $state('');
@@ -564,6 +566,8 @@
 						{/if}
 						<!-- A move of captures the unit could not settle (NEH-420): administrators only. -->
 						<AdoptionNotice />
+						<!-- The unit's exposure (NEH-346): administrators only. -->
+						<ExposureNotice />
 						<StorageAlert />
 						<RetakeBand summary={retakeSummary} canRetake={canSeeCameras} />
 						<UnsentVolumes volumes={volumesToSend} onChanged={reloadAfterSend} />

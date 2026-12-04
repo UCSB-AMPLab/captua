@@ -29,6 +29,8 @@ from app.core.record_status import change_record_status
 from app.core import recapture_turn
 from app.core import unit_activity
 from app.core import capture_requests
+from app.core import unit_exposure
+from app.core.unit_exposure import camera_settings_columns
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -403,7 +405,23 @@ class DeviceInfo(BaseModel):
 	# (gphoto2, NEH-418): the camera is not answering, and the operator
 	# switches it off and on or restarts the unit.
 	not_answering: bool = False
+	# The unit's exposure on this camera (NEH-346, app.core.unit_exposure.
+	# device_exposure): what Captua sets on this kind of camera, what was read
+	# from it, the choices it offers, and what differs from the unit's choice.
+	exposure: Optional["DeviceExposure"] = None
 
+
+class DeviceExposure(BaseModel):
+	"""A camera's exposure, as app.core.unit_exposure.device_exposure builds it."""
+	settable: List[str] = []
+	read: dict = {}
+	choices: dict = {}
+	unconfirmed: List[str] = []
+	differs: List[str] = []
+	automatic: List[str] = []
+
+
+DeviceInfo.model_rebuild()
 
 _VALID_ROTATIONS = (0, 90, 180, 270)
 
@@ -564,6 +582,7 @@ class DSLRSettingsResponse(BaseModel):
 	is stored; on a DSLR a difference between the two shows that the camera
 	does not hold the chosen format.
 	"""
+	white_balance: Optional[str] = None
 	iso: Optional[str] = None
 	shutter_speed: Optional[str] = None
 	aperture: Optional[str] = None
@@ -809,6 +828,16 @@ def _device_infos(raw_devices, registry) -> List[DeviceInfo]:
 	from capture.camera_roles import confirmed_role
 	from capture.camera_registry import CameraRegistry
 
+	# The unit's exposure, read once for every row (NEH-346).
+	chosen, settable = None, ()
+	try:
+		chosen = registry.get_exposure() if registry else None
+		import capture.service as capture_service
+		backend = capture_service._backend
+		settable = backend.exposure_keys() if backend is not None else ()
+	except Exception as exc:
+		logger.warning(f"The unit's exposure could not be read for the device rows: {exc!r}")
+
 	devices = []
 	for dev in raw_devices:
 		hw_id = dev["hardware_id"]
@@ -871,6 +900,7 @@ def _device_infos(raw_devices, registry) -> List[DeviceInfo]:
 			focus_restore_failed=dev.get("focus_restore_failed", False),
 			not_answering=dev.get("not_answering", False),
 			settings_unconfirmed=dev.get("settings_unconfirmed") or [],
+			exposure=unit_exposure.device_exposure(dev.get("exposure"), settable, chosen),
 		))
 
 	return devices
@@ -2076,10 +2106,9 @@ def trigger_capture(
 			# From the backend's cached state for this index; None when it
 			# holds none (NEH-329). Never fails the capture.
 			camera_model=camera_model(camera_config.camera_index),
-			iso=None,
-			aperture=None,
 			focal_length=None,
-			white_balance=camera_config.awb,
+			# The unit's exposure the capture was taken with (NEH-346).
+			**camera_settings_columns(camera_config),
 		)
 		db.add(cs)
 		
@@ -2351,10 +2380,9 @@ def trigger_dual_capture(
 				# The camera that took this image: path0 is cam0_config's
 				# capture and path1 cam1_config's, whichever page each is.
 				camera_model=camera_model(cam_config.camera_index),
-				iso=None,
-				aperture=None,
 				focal_length=None,
-				white_balance=cam_config.awb,
+				# The unit's exposure the capture was taken with (NEH-346).
+				**camera_settings_columns(cam_config),
 			)
 			db.add(cs)
 			
@@ -2701,6 +2729,69 @@ def commit_manual_white_balance(
 	except Exception as e:
 		logger.exception(f"Manual WB commit failed: {e}")
 		return WhiteBalanceCalibrationResponse(success=False, error=str(e))
+
+
+class ExposureChoice(BaseModel):
+	"""PUT /cameras/exposure: the unit's exposure (NEH-346). Null leaves a setting to the camera."""
+	white_balance: Optional[str] = Field(default=None, max_length=64)
+	iso: Optional[str] = Field(default=None, max_length=64)
+	shutter_speed: Optional[str] = Field(default=None, max_length=64)
+	aperture: Optional[str] = Field(default=None, max_length=64)
+
+
+def _exposure_report() -> dict:
+	from capture.service import get_backend
+	try:
+		backend = get_backend()
+	except Exception as exc:
+		logger.warning(f"The camera backend is not available for the exposure report: {exc!r}")
+		backend = None
+	return unit_exposure.report(backend, _get_camera_registry())
+
+
+@router.get("/exposure")
+def get_unit_exposure(current_user: User = Depends(allow_read_only)):
+	"""The unit's exposure and each open camera's state (app.core.unit_exposure.report).
+
+	Nothing is sent to a camera.
+	"""
+	return _exposure_report()
+
+
+@router.put("/exposure", dependencies=_CAMERA_BUSY)
+def set_unit_exposure(body: ExposureChoice, current_user: User = Depends(allow_admin)):
+	"""Store the unit's exposure, then set it on the cameras the backend holds open.
+
+	Every value must be one of the choices all the open cameras offer for
+	that setting (422 exposure_choice_refused); while no open camera has
+	given its choices, any value is refused with 409
+	exposure_choices_unknown. A setting this kind of camera does not take
+	from the unit is stored as null. A camera that does not take a value
+	does not fail the request: its row and the report say so.
+	"""
+	report = _exposure_report()
+	values = {k: v for k, v in body.model_dump().items() if k in report["settable"]}
+	if any(v is not None for v in values.values()) and not report["choices"]:
+		raise HTTPException(status_code=409, detail={
+			"code": unit_exposure.NO_CHOICES, "message": unit_exposure.NO_CHOICES_MESSAGE})
+	refused = unit_exposure.refused_values(values, report["choices"])
+	if refused:
+		raise HTTPException(status_code=422, detail={
+			"code": unit_exposure.CHOICE_REFUSED, "message": unit_exposure.CHOICE_REFUSED_MESSAGE,
+			"settings": refused})
+	registry = _get_camera_registry()
+	if registry is None:
+		raise HTTPException(status_code=503, detail="The camera registry is not available.")
+	try:
+		registry.set_exposure(values, current_user.username)
+	except ValueError as exc:
+		raise HTTPException(status_code=422, detail=str(exc))
+	try:
+		from capture.service import get_backend
+		get_backend().settle_unit_exposure()
+	except Exception as exc:
+		logger.warning(f"The unit's exposure was stored but not set on the open cameras: {exc!r}")
+	return _exposure_report()
 
 
 @router.get("/dslr/{camera_index}/settings", response_model=DSLRSettingsResponse)

@@ -2236,9 +2236,6 @@
 			<div class="center-column">
 				<LiveViewport
 					{cameraMode}
-					{shutterSpeed}
-					{iso}
-					{aperture}
 					{projectId}
 					{projectName}
 					{collectionId}

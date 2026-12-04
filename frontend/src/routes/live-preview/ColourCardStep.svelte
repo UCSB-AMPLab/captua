@@ -38,13 +38,17 @@
 	//   (`onEvidence`), stamped by the check's clock (`stamp`): a read when it
 	//   starts, an outcome when it is known. The screen shows the step from the
 	//   check's verdict and the step's own requests in flight.
+	// - A camera that read its exposure as automatic when the set opened is
+	//   named under its name, with what is automatic (NEH-412,
+	//   ExposureAutomaticNote); the shots are not refused.
 	// - Every answer acts only while its operation is current
 	//   ($lib/page-life): not after the step has gone, which the capture
 	//   screen does when the volume changes.
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { untrack } from 'svelte';
+	import ExposureAutomaticNote from './ExposureAutomaticNote.svelte';
 	import { colourCardApi } from '$lib/api';
 	import { m } from '$lib/i18n';
 	import { userRole } from '$lib/stores/auth';
@@ -392,6 +396,10 @@
 						{@const shot = shotOf(cam)}
 						<div class="cc-card" data-cc-camera={cam} class:is-next={cam === nextCamera}>
 							<span class="cc-cam">{capitalised(cameraName(cam))}</span>
+							<ExposureAutomaticNote
+								camera={capitalised(cameraName(cam))}
+								settings={set.automatic?.[cam]}
+							/>
 							<div class="cc-frame">
 								{#if shooting === cam}
 									<p class="empty-msg" role="status">

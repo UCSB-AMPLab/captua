@@ -10,7 +10,8 @@
 	// for administrators, for the testing role, which opens Power only, and
 	// for the operator, which opens Storage (NEH-380) and Cameras, and for the
 	// reviewer, which opens Cameras (NEH-252: the kind of camera, its controls
-	// the administrator's only, CameraKindCard), with the section
+	// the administrator's only, CameraKindCard; the unit's exposure, NEH-346,
+	// ExposureSetting, the administrator's only), with the section
 	// to show; the content of each section is as it was when they all shared
 	// one page. In Storage, everyone who opens it sees the usage figure, the
 	// space Captua keeps for its own work, the offsite copy of the image files
@@ -33,6 +34,7 @@
 	import OffsiteUploadNow from './OffsiteUploadNow.svelte';
 	import CameraKindCard from './CameraKindCard.svelte';
 	import ColourCardSetting from './ColourCardSetting.svelte';
+	import ExposureSetting from './ExposureSetting.svelte';
 	import CameraKindDiagnostics from './CameraKindDiagnostics.svelte';
 
 	let {
@@ -632,6 +634,8 @@
 		<CameraKindCard />
 		<!-- Whether operators are asked for colour card shots (NEH-340): the administrator's. -->
 		<ColourCardSetting />
+		<!-- The unit's exposure (NEH-346): the administrator's. -->
+		<ExposureSetting />
 	</div>
 {/if}
 

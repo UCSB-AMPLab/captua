@@ -849,6 +849,53 @@ class CameraRegistry:
             return None
         return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
+    # The unit's exposure (capture.exposure): one choice for every camera,
+    # under the top-level "exposure" key, beside the confirmed pair.
+
+    def get_exposure(self) -> Optional[Dict]:
+        """The unit's chosen exposure, or None when no administrator has chosen.
+
+        {"white_balance", "iso", "shutter_speed", "aperture"}: each the value
+        as the camera names it, or None for a setting left to the camera;
+        with "set_at" (ISO 8601 UTC) and "set_by" (a username).
+        """
+        from .exposure import chosen_values
+
+        stored = self.cameras.get("exposure")
+        values = chosen_values(stored)
+        if values is None:
+            return None
+        return {**values, "set_at": stored.get("set_at"), "set_by": stored.get("set_by")}
+
+    def set_exposure(self, values: Dict, set_by: str) -> Dict:
+        """Store the unit's exposure, replacing any earlier choice; returns it as get_exposure does.
+
+        A key missing from `values`, or None, leaves that setting to the
+        camera. Every value is stored as given.
+
+        Raises:
+            ValueError: a value is not a string of 1 to
+                capture.exposure.MAX_VALUE_LENGTH characters.
+        """
+        from .exposure import KEYS, MAX_VALUE_LENGTH
+
+        record: Dict = {}
+        for key in KEYS:
+            value = values.get(key)
+            if value is not None and (
+                not isinstance(value, str) or not value or len(value) > MAX_VALUE_LENGTH
+            ):
+                raise ValueError(f"{key} must be a camera's name for a choice; got {value!r}")
+            record[key] = value
+        record["set_at"] = datetime.now(timezone.utc).isoformat()
+        record["set_by"] = set_by
+
+        def change(cameras: Dict) -> None:
+            cameras["exposure"] = record
+
+        self._mutate(change)
+        return self.get_exposure()
+
 
 def initialize_camera_system(run_calibration: bool = True) -> Dict:
     """

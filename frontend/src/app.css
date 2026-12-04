@@ -2158,3 +2158,113 @@ LOGO and BRANDING
 .pd-tp-16 {
 	padding-top: 16px;
 }
+
+/* ============================================================================
+   THE UNIT'S EXPOSURE (NEH-346, NEH-412)
+   ============================================================================ */
+/* Settings > Cameras, "Exposure" (ExposureSetting): the card of the other
+   Settings rows, with a list per setting and a line per open camera. */
+.exposure-setting {
+	margin-top: 16px;
+	padding: 18px 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+}
+.exposure-head {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+.exposure-title {
+	font-size: var(--text-base);
+	color: var(--color-light);
+	font-weight: var(--fw-medium);
+}
+.exposure-desc,
+.exposure-line {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.45;
+}
+.exposure-line.is-error {
+	color: var(--color-error);
+}
+.exposure-fields {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	gap: 12px;
+}
+.exposure-field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+.exposure-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+}
+.exposure-outcome {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+.exposure-outcome.is-error {
+	color: var(--color-error);
+}
+.exposure-cameras {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	font-size: var(--text-sm);
+	color: var(--color-light);
+}
+.exposure-cameras li {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 10px;
+	overflow-wrap: anywhere;
+}
+.exposure-cam-name {
+	font-weight: var(--fw-medium);
+}
+.exposure-mark {
+	color: var(--color-warning);
+}
+.exposure-mark.is-error {
+	color: var(--color-error);
+}
+/* The camera check's details (ExposureDetails): a value that is not the
+   unit's choice, or that Captua could not set. */
+dd.exposure-off {
+	color: var(--color-error);
+}
+/* The line under the capture screen's preview (ExposureLine): one half per
+   pane, in the metadata bar. */
+.exposure-line-pane {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	gap: 16px;
+	overflow: hidden;
+	white-space: nowrap;
+	font-family: monospace;
+	font-size: 10px;
+	color: var(--color-light-grey);
+}
+/* The colour card step (ExposureAutomaticNote): a camera on automatic exposure. */
+.cc-exposure-note {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-warning);
+	line-height: 1.4;
+}

@@ -89,9 +89,6 @@ function renderViewport(overrides: Record<string, unknown> = {}) {
 		target,
 		props: {
 			cameraMode: 'double' as const,
-			shutterSpeed: '1/125s',
-			iso: '100',
-			aperture: '5.6',
 			projectId: 1,
 			projectName: 'Test project',
 			collectionId: 1,

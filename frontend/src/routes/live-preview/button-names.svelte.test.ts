@@ -4,7 +4,7 @@
 // (single and double mode, panels and dropdowns open, modals open, a record
 // selected) and lists any button whose name is empty.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { tick } from 'svelte';
@@ -241,9 +241,6 @@ describe('live-preview buttons have accessible names (NEH-256)', () => {
 		for (const cameraMode of ['single', 'double'] as const) {
 			const screen = render(LiveViewport, {
 				cameraMode,
-				shutterSpeed: '1/125s',
-				iso: '100',
-				aperture: '5.6',
 				projectId: 1,
 				projectName: 'P',
 				collectionId: 1,

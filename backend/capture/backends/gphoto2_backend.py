@@ -25,9 +25,20 @@ Key design decisions:
 
 Tested with: Canon EOS 1500D x 2, USB 2.0, Raspberry Pi.
 
-ISO, shutter speed, aperture and image format are applied from CameraConfig
-before each capture, through the `iso`, `shutterspeed`, `aperture` and
-`imageformat` PTP widgets (_PTPSession.apply_dslr_config).
+ISO, shutter speed, aperture, white balance and image format are applied
+from CameraConfig before each capture, through the `iso`, `shutterspeed`,
+`aperture`, `whitebalance` and `imageformat` PTP widgets
+(_PTPSession.apply_dslr_config).
+
+The unit's exposure (capture.exposure) is set on every session when it
+opens, and read back (_PTPSession.settle_exposure): white balance, ISO,
+shutter speed and aperture, as an administrator chose them, the same for
+both bodies. The session also reads each of those four widgets' own list of
+choices then, which the device rows carry and the set-up offers. A value the
+camera refuses, or reads back with another value, is logged and named in the
+device row's `exposure.unconfirmed`; the capture goes on with what the
+camera holds. A capture writes one of those values again only when it differs
+from the one the session last set.
 
 The capture format chosen for a body is stored in the camera registry under
 the body's hardware id (the entry's "image_format", as on CHDK). The settings
@@ -95,6 +106,7 @@ from .base import (
     IMAGE_FORMATS, CameraBackend, normalise_camera_model, normalise_image_format,
     preview_request, in_preview_request,
 )
+from ..exposure import GPHOTO2_WIDGETS, KEYS as EXPOSURE_KEYS
 # Re-exported below for the callers that import it from here (app/api/cameras.py,
 # tests/unit/test_test_capture_route.py). The class itself is shared, so a CHDK
 # timeout and a DSLR timeout are one class and take the same route out.
@@ -202,6 +214,57 @@ def _forget_imageformat_if_changed(session, held) -> None:
     known = getattr(session, "imageformat_set", None)
     if known is not None and held != known:
         session.imageformat_set = None
+
+
+def _widget_choices(widget) -> "list[str] | None":
+    """The widget's own list of choices, as strings, or None when it offers none.
+
+    python-gphoto2 gives get_choices() on newer releases and
+    count_choices()/get_choice(i) on every release.
+    """
+    try:
+        listed = [str(c) for c in widget.get_choices()]
+    except Exception:
+        try:
+            listed = [str(widget.get_choice(i)) for i in range(widget.count_choices())]
+        except Exception:
+            return None
+    return listed or None
+
+
+def _exposure_of(cfg) -> "tuple[dict, dict]":
+    """(values, choices) of the four exposure widgets in a fetched config tree.
+
+    values holds each setting the body has a widget for, as a string, or None
+    when its widget could not be read; choices holds each widget's own list.
+    A body without one of the widgets has no entry for it in either.
+    """
+    values, choices = {}, {}
+    if cfg is None:
+        return values, choices
+    for key in EXPOSURE_KEYS:
+        try:
+            widget = cfg.get_child_by_name(GPHOTO2_WIDGETS[key])
+        except Exception:
+            continue
+        try:
+            value = widget.get_value()
+            values[key] = None if value is None else str(value)
+        except Exception:
+            values[key] = None
+        listed = _widget_choices(widget)
+        if listed:
+            choices[key] = listed
+    return values, choices
+
+
+def _session_exposure(session) -> dict:
+    """A device row's `exposure` for an open session: what it read, offers and could not set."""
+    return {
+        "read": dict(getattr(session, "exposure_read", {}) or {}),
+        "choices": {k: list(v) for k, v in (getattr(session, "exposure_choices", {}) or {}).items()},
+        "unconfirmed": list(getattr(session, "exposure_unconfirmed", []) or []),
+    }
 
 
 def _hardware_id(model: str, serial: str) -> str:
@@ -1113,6 +1176,20 @@ class _PTPSession:
         # nothing is stored, the registry could not be read, or the body's
         # identity is unknown.
         self.stored_format = None
+        # The unit's exposure on this body (capture.exposure, settle_exposure):
+        # exposure_read, the four settings as last read from the camera;
+        # exposure_choices, each widget's own list of choices, read at open;
+        # exposure_unconfirmed, the settings the unit chose that the camera
+        # refused or read back with another value; exposure_set, the value of
+        # each setting this session last set successfully, so a capture
+        # writes it again only when it differs.
+        self.exposure_read = {}
+        self.exposure_choices = {}
+        self.exposure_unconfirmed = []
+        self.exposure_set = {}
+        # (registry,) as the open's stored-format read opened it, until the
+        # unit's exposure is read from it; None otherwise.
+        self._open_registry = None
         # Only files announced before this session sends any trigger live here.
         # The startup event cap bounds this set for the entire session.
         self._unsolicited = set()
@@ -1142,6 +1219,7 @@ class _PTPSession:
             self.serial = str(serial).strip() if serial is not None else ""
             self.body_model = self._read_body_model(cfg)
             self.opened_imageformat = self._child_value(cfg, "imageformat")
+            self.exposure_read, self.exposure_choices = _exposure_of(cfg)
         except BaseException:
             try:
                 self.close()
@@ -1263,17 +1341,70 @@ class _PTPSession:
             if widget != getattr(self, "imageformat_set", None):
                 _set_imageformat(self, widget)
 
-        iso = getattr(camera_config, "iso", None)
-        if iso is not None:
-            self._set_config("iso", str(iso))
+        # White balance, ISO, shutter speed and aperture: a value is written
+        # only when it differs from the one this session last set.
+        for key in EXPOSURE_KEYS:
+            value = getattr(camera_config, key, None)
+            if value is None:
+                continue
+            value = str(value)
+            if getattr(self, "exposure_set", {}).get(key) == value:
+                continue
+            if self._set_config(GPHOTO2_WIDGETS[key], value):
+                self.exposure_set = {**getattr(self, "exposure_set", {}), key: value}
 
-        shutter = getattr(camera_config, "shutter_speed", None)
-        if shutter is not None:
-            self._set_config("shutterspeed", shutter)
+    def settle_exposure(self, chosen) -> None:
+        """Set the unit's chosen exposure on the camera and read it back.
 
-        aperture = getattr(camera_config, "aperture", None)
-        if aperture is not None:
-            self._set_config("aperture", aperture)
+        `chosen` is CameraRegistry.get_exposure(), or None when nothing is
+        chosen: the camera then keeps its own settings and only what was read
+        at open is kept. A setting the camera already holds is not written.
+        After the writes the config tree is fetched once; a chosen setting
+        whose write was refused, or whose read-back is another value or
+        cannot be read, is named in exposure_unconfirmed and logged. Never
+        raises: no exposure setting fails an open or a capture.
+        """
+        self.exposure_unconfirmed = []
+        self.exposure_set = {}
+        wanted = {k: chosen[k] for k in EXPOSURE_KEYS if chosen and chosen.get(k) is not None}
+        if not wanted:
+            return
+        refused = set()
+        for key, value in wanted.items():
+            if self.exposure_read.get(key) == value:
+                continue
+            if not self._set_config(GPHOTO2_WIDGETS[key], value):
+                refused.add(key)
+        written = {k for k in wanted if self.exposure_read.get(k) != wanted[k]}
+        try:
+            with _wait_log(self.port, "exposure read-back"):
+                cfg = self._cam.get_config()
+        except Exception:
+            cfg = None
+        if cfg is not None:
+            read, choices = _exposure_of(cfg)
+            self.exposure_read = read
+            self.exposure_choices = {**self.exposure_choices, **choices}
+        for key, value in wanted.items():
+            if key in refused:
+                problem = "the camera refused it"
+            elif cfg is None and key in written:
+                problem = "it could not be read back"
+            elif self.exposure_read.get(key) != value:
+                problem = f"the camera reads {self.exposure_read.get(key)!r}"
+            else:
+                self.exposure_set[key] = value
+                continue
+            self.exposure_unconfirmed.append(key)
+            self._logger.warning(
+                f"[gphoto2] {self._label}: {key} was not set to {value!r}: "
+                f"{problem}; captures go on with the camera's own setting"
+            )
+        if self.exposure_set:
+            self._logger.info(
+                f"[gphoto2] {self._label}: exposure set by the unit: "
+                + ", ".join(f"{k}={v!r}" for k, v in self.exposure_set.items())
+            )
 
     def _disable_autopoweroff(self):
         """Disable camera auto-power-off to prevent sleep mid-session."""
@@ -1585,6 +1716,7 @@ class _PTPSession:
         keys = [
             "focusmode", "capturetarget", "reviewtime",
             "iso", "shutterspeed", "aperture", "imageformat", "flashmode",
+            "whitebalance",
         ]
         return {k: self._get_config(k) for k in keys}
 
@@ -2807,6 +2939,7 @@ class GPhoto2Backend(CameraBackend):
                 camera_index, model, port, may_scan
             )
             session._label = self._open_labels(camera_index, session.port)[session.port]
+            self._settle_exposure_at_open(camera_index, session)
             self._sessions[camera_index] = session
             self._note_occupant(
                 camera_index, session.port, getattr(session, "serial", "")
@@ -2840,6 +2973,7 @@ class GPhoto2Backend(CameraBackend):
                     camera_index, model, port, may_scan
                 )
                 session._label = self._open_labels(camera_index, session.port)[session.port]
+                self._settle_exposure_at_open(camera_index, session)
                 self._sessions[camera_index] = session
                 self._note_occupant(
                     camera_index, session.port, getattr(session, "serial", "")
@@ -3248,6 +3382,9 @@ class GPhoto2Backend(CameraBackend):
             row_port = port
             row_model = model_raw
             not_answering = False
+            # The row's `exposure`: from the open session, or from the
+            # config tree a brief read fetches; None when neither was read.
+            row_exposure = None
             lock = self._get_camera_lock(idx)
             try:
                 lock.acquire()
@@ -3270,6 +3407,7 @@ class GPhoto2Backend(CameraBackend):
                         # snapshot row holds any more.
                         row_port = session.port
                         row_model = session.model
+                        row_exposure = _session_exposure(session)
                         # The body on a session's port cannot change while the
                         # session holds it, so the serial read at open still
                         # names it. Asking again only when that read failed keeps
@@ -3317,6 +3455,8 @@ class GPhoto2Backend(CameraBackend):
                             row_port = port
                             with _wait_log(port, "identification read"):
                                 cfg = cam.get_config()
+                                read, choices = _exposure_of(cfg)
+                                row_exposure = {"read": read, "choices": choices, "unconfirmed": []}
                                 serial = cfg.get_child_by_name("serialnumber").get_value().strip()
                         except _PortClaimedError as exc:
                             self.logger.info(
@@ -3397,6 +3537,10 @@ class GPhoto2Backend(CameraBackend):
                 # The body's init has held the init gate for _INIT_HUNG_S
                 # without returning (NEH-418).
                 "not_answering": not_answering,
+                # The unit's exposure on this body (capture.exposure): what
+                # was read from the camera, the choices it offers and the
+                # chosen settings it did not take; None when nothing was read.
+                "exposure": row_exposure,
             })
 
         return result, learned
@@ -3896,12 +4040,14 @@ class GPhoto2Backend(CameraBackend):
                     session._get_config("imageformat"),
                 )
             try:
-                if settings.get("iso") is not None:
-                    session._set_config("iso", str(settings["iso"]))
-                if settings.get("shutter_speed") is not None:
-                    session._set_config("shutterspeed", settings["shutter_speed"])
-                if settings.get("aperture") is not None:
-                    session._set_config("aperture", settings["aperture"])
+                for key in ("iso", "shutter_speed", "aperture"):
+                    if settings.get(key) is None:
+                        continue
+                    value = str(settings[key])
+                    if session._set_config(GPHOTO2_WIDGETS[key], value):
+                        # What this session last set, so the next capture
+                        # sets the unit's value again when it differs.
+                        session.exposure_set = {**getattr(session, "exposure_set", {}), key: value}
                 raw = session.get_info()
                 _forget_imageformat_if_changed(session, raw.get("imageformat"))
             except gp.GPhoto2Error as exc:
@@ -3974,7 +4120,15 @@ class GPhoto2Backend(CameraBackend):
         raise RuntimeError(message)
 
     def _settings_dict(self, camera_index: int, session, raw: dict) -> dict:
+        # A read of the settings is also the camera's exposure now, for the
+        # device rows (held_exposure).
+        session.exposure_read = {
+            **getattr(session, "exposure_read", {}),
+            **{key: (None if raw.get(GPHOTO2_WIDGETS[key]) is None else str(raw[GPHOTO2_WIDGETS[key]]))
+               for key in EXPOSURE_KEYS},
+        }
         return {
+            "white_balance": raw.get("whitebalance"),
             "iso": raw.get("iso"),
             "shutter_speed": raw.get("shutterspeed"),
             "aperture": raw.get("aperture"),
@@ -4191,6 +4345,9 @@ class GPhoto2Backend(CameraBackend):
             if hardware_id is None:
                 return
             readable, stored, _registry = self._read_stored_format(hardware_id)
+            # The one registry read of the open: the unit's exposure is read
+            # from it too (_settle_exposure_at_open).
+            session._open_registry = (_registry,)
             if not readable:
                 return
             if stored is None:
@@ -4309,6 +4466,74 @@ class GPhoto2Backend(CameraBackend):
 
     def get_backend_name(self) -> str:
         return "gphoto2"
+
+    # ------------------------------------------------------------------
+    # The unit's exposure (capture.exposure)
+    # ------------------------------------------------------------------
+
+    def exposure_keys(self) -> tuple:
+        """Every setting of the unit's exposure is set on a DSLR."""
+        return EXPOSURE_KEYS
+
+    def _settle_exposure_at_open(self, camera_index: int, session, fresh: bool = False) -> None:
+        """Set the unit's exposure on a session that has just opened, under the camera lock.
+
+        The choice is read from the registry the open has already read for
+        the stored format, when it did (a registry that could not be opened
+        then gives no choice); otherwise, and with `fresh`, the registry is
+        opened now. A change an administrator made is taken by the next
+        session that opens. No failure here fails the open.
+        """
+        tried = None if fresh else getattr(session, "_open_registry", None)
+        session._open_registry = None
+        try:
+            registry = tried[0] if tried is not None else self._registry_factory()
+            chosen = registry.get_exposure() if registry is not None else None
+        except Exception as exc:
+            self.logger.warning(
+                f"[gphoto2] Camera {camera_index}: the unit's exposure could not be "
+                f"read ({exc!r}); the camera keeps its own settings"
+            )
+            chosen = None
+        try:
+            session.settle_exposure(chosen)
+        except Exception as exc:
+            self.logger.warning(
+                f"[gphoto2] Camera {camera_index}: the unit's exposure was not set "
+                f"at session open ({exc!r})"
+            )
+
+    def held_exposure(self) -> dict:
+        """The exposure of each open session, by index, as a device row carries it, with its hardware id.
+
+        No camera is asked and no lock is taken: what the sessions read at
+        open, or at the latest settings read, and what they could not set.
+        """
+        out = {}
+        for idx, session in list(self._sessions.items()):
+            hardware_id = self._body_hardware_id(idx, session)
+            if hardware_id is None and isinstance(getattr(session, "model", None), str):
+                # The id the device rows give a body with no usable identity.
+                hardware_id = _hardware_id(session.model, f"idx{idx}")
+            out[idx] = {**_session_exposure(session), "hardware_id": hardware_id}
+        return out
+
+    def settle_unit_exposure(self) -> None:
+        """Set the unit's exposure on every open session now, each under its camera lock.
+
+        Called after an administrator changes it; a body with no open
+        session takes it when its session opens.
+        """
+        for idx in sorted(list(self._sessions)):
+            try:
+                with self._get_camera_lock(idx):
+                    session = self._sessions.get(idx)
+                    if session is not None:
+                        self._settle_exposure_at_open(idx, session, fresh=True)
+            except Exception as exc:
+                self.logger.warning(
+                    f"[gphoto2] Camera {idx}: the unit's exposure was not set ({exc!r})"
+                )
 
     def held_body_count(self) -> "int | None":
         """How many bodies the port map holds; no bus scan, no session, no wait.

@@ -23,9 +23,13 @@ folder, the manifest's fields, contract 1.12 §13).
 **Settings, per driver** (read_settings). What a set records for each
 camera, and what is compared:
 
-- gphoto2 (a DSLR over PTP): `iso`, `shutter_speed`, `aperture` and
-  `image_format`, as GET /cameras/dslr/{i}/settings reads them from the
-  camera. Compared: `iso`, `shutter_speed`, `aperture`. Without reading the
+- gphoto2 (a DSLR over PTP): `iso`, `shutter_speed`, `aperture`,
+  `white_balance` and `image_format`, as GET /cameras/dslr/{i}/settings
+  reads them from the camera. Compared: `iso`, `shutter_speed`, `aperture`.
+  A Canon body on automatic exposure reports "Auto" for these, so a change
+  of exposure is not seen; a set's answer then names, for each camera, the
+  settings it read as automatic (`automatic`, NEH-412), and the step says so
+  without refusing the shots. Without reading the
   camera they are unknown, so a stored-only answer for a volume that has a
   set is None.
 - chdk (a compact): `zoom_step`, the step the body last confirmed, held by
@@ -215,7 +219,7 @@ def read_settings(camera_index: int, *, read_camera: bool) -> Optional[dict]:
             if not read_camera:
                 return None
             raw = backend.get_dslr_settings(camera_index)
-            return {k: raw.get(k) for k in ("iso", "shutter_speed", "aperture", "image_format")}
+            return {k: raw.get(k) for k in ("iso", "shutter_speed", "aperture", "white_balance", "image_format")}
         if name == "chdk":
             held = backend.held_zoom(camera_index)
             if held is None:
@@ -393,6 +397,35 @@ def delivery(db: Session, card_set) -> tuple:
     return "waiting", skipped
 
 
+def _unit_exposure() -> Optional[dict]:
+    try:
+        from capture.camera_registry import CameraRegistry
+
+        return CameraRegistry().get_exposure()
+    except Exception as exc:
+        logger.warning(f"Colour card: the unit's exposure could not be read: {exc!r}")
+        return None
+
+
+def _cameras_with_automatic(cameras) -> list:
+    """The set's cameras, each with `automatic`: the settings it read as automatic when the set opened (NEH-412).
+
+    A setting the unit chose and the camera read back with that value is not
+    listed (capture.exposure.automatic_keys). Not stored: computed for the
+    answer from the settings the set recorded.
+    """
+    from capture.exposure import automatic_keys
+
+    cameras = list(cameras or [])
+    if not any(isinstance(c, dict) and c.get("settings") for c in cameras):
+        return [dict(c, automatic=[]) if isinstance(c, dict) else c for c in cameras]
+    chosen = _unit_exposure()
+    return [
+        dict(c, automatic=automatic_keys(c.get("settings"), chosen)) if isinstance(c, dict) else c
+        for c in cameras
+    ]
+
+
 def set_dict(card_set) -> dict:
     from sqlalchemy.orm import object_session
 
@@ -402,7 +435,7 @@ def set_dict(card_set) -> dict:
         "number": card_set.number,
         "outcome": card_set.outcome,
         "capture_mode": card_set.capture_mode,
-        "cameras": card_set.cameras,
+        "cameras": _cameras_with_automatic(card_set.cameras),
         "opened_at": card_set.opened_at.isoformat() if card_set.opened_at else None,
         "opened_by": card_set.opened_by,
         "completed_at": card_set.completed_at.isoformat() if card_set.completed_at else None,
