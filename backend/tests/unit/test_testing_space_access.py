@@ -142,6 +142,8 @@ ROLE_LISTS_BEFORE = {
     ('POST', '/collections/{collection_id}/images/renumber'): (('admin', 'operator'),),
     ('POST', '/collections/{collection_id}/promote'): (('admin', 'operator'),),
     ('POST', '/collections/{collection_id}/take-back'): (('admin', 'operator'),),
+    ('GET', '/collections/{collection_id}/exchange-pages'): (('admin',),),
+    ('POST', '/collections/{collection_id}/exchange-pages'): (('admin',),),
     ('GET', '/collections/{collection_id}/status-changes'): (('admin', 'operator', 'reviewer'),),
     ('POST', '/collections/{collection_id}/export'): (('admin', 'operator', 'reviewer'),),
     ('GET', '/collections/{collection_id}/export/status/{job_id}'): (('admin', 'operator', 'reviewer'),),

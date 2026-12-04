@@ -238,6 +238,8 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("POST", "/collections/{collection_id}/images/renumber"): Entry(testing=True, targets=(_COL,)),
     ("POST", "/collections/{collection_id}/promote"): Entry(targets=(_COL,)),
     ("POST", "/collections/{collection_id}/take-back"): Entry(targets=(_COL,)),
+    ("GET", "/collections/{collection_id}/exchange-pages"): Entry(targets=(_COL,)),
+    ("POST", "/collections/{collection_id}/exchange-pages"): Entry(targets=(_COL,)),
     ("GET", "/collections/{collection_id}/status-changes"): Entry(testing=True, admin_reads_testing=True,
                                                                  targets=(_COL,)),
     # The export bags approved records only, and no route takes a testing
