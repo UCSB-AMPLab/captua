@@ -42,7 +42,7 @@
 	import { m, locale, storeLanguage, isLocale, type Locale } from '$lib/i18n';
 	import { switchLanguage } from '$lib/language-switch';
 	import { pageLife } from '$lib/page-life';
-	import { dismissible } from '$lib/dialog';
+	import { dismissible, trapFocus } from '$lib/dialog';
 	import { loginNotice } from '$lib/stores/login-notice';
 	// The logo's descriptor follows the locale inside CaptuaLogo.
 	import CaptuaLogo from '$lib/components/CaptuaLogo.svelte';
@@ -442,7 +442,7 @@
 		aria-modal="true"
 		aria-label={$m.login_forgot_dialog_aria}
 	>
-		<div class="popup-card dialog-fit">
+		<div class="popup-card dialog-fit" use:trapFocus>
 			<div class="popup-icon-wrapper">
 				<svg
 					viewBox="0 0 24 24"

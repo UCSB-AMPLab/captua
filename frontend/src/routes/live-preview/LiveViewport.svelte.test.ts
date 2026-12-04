@@ -4,7 +4,7 @@
 // <img>/ResizeObserver/flexbox pipeline, driven by real (canvas-drawn) PNG
 // frames fetched through the component's own polling code path.
 //
-// Version: 0.3.0
+// Version: 0.4.1
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from '@vitest/browser/context';
@@ -920,6 +920,37 @@ describe('LiveViewport — a 409 whose stem re-read outlives the volume', () => 
 			await expect.poll(() => captureGate.isBusy()).toBe(false);
 			expect(get(cameraStatus).captureError).toBe(false);
 			expect(get(cameraStatus).errorMessage).toBeNull();
+		});
+	}
+});
+
+// NEH-433: the grid settings take the keyboard focus when they open from the
+// keyboard and give it back to their button on close.
+describe('LiveViewport — grid settings and the keyboard focus (NEH-433)', () => {
+	beforeEach(() => {
+		locale.set('en');
+		resetUnit();
+	});
+	afterEach(() => {
+		resetUnit();
+	});
+
+	for (const close of ['{Escape}', 'close']) {
+		it(`opens with the focus on the Grid switch and gives it back to the button (${close})`, async () => {
+			stubPreviewFetch({});
+			renderViewport(baseProps());
+			const open = page.getByRole('button', { name: en.lv_grid_settings });
+			await expect.element(open).toBeVisible();
+			(open.element() as HTMLElement).focus();
+			await userEvent.keyboard('{Enter}');
+			const dialog = page.getByRole('dialog', { name: en.lv_grid_modal_title });
+			await expect.element(dialog.getByRole('button', { name: en.lv_grid })).toHaveFocus();
+			if (close === 'close') {
+				(dialog.getByRole('button', { name: en.common_close }).element() as HTMLElement).focus();
+				await userEvent.keyboard('{Enter}');
+			} else await userEvent.keyboard(close);
+			await expect.element(dialog).not.toBeInTheDocument();
+			await expect.element(open).toHaveFocus();
 		});
 	}
 });

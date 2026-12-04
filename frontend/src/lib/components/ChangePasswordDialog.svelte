@@ -41,7 +41,7 @@
 	// and the sidebar, which are stacking contexts. The keyboard stays in it
 	// (trapFocus).
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import { onDestroy, onMount } from 'svelte';
 	import { authStore } from '$lib/stores/auth';
@@ -60,12 +60,16 @@
 	// The backend's text for a wrong current password (app/api/auth.py, reset_password).
 	const WRONG_CURRENT = 'Old password incorrect';
 
+	// `returnTo`: the control that takes the focus back on close when the one
+	// that opened the dialog is gone (the account menu's entry).
 	let {
 		username,
-		onCancel
+		onCancel,
+		returnTo
 	}: {
 		username: string;
 		onCancel: () => void;
+		returnTo?: () => HTMLElement | null | undefined;
 	} = $props();
 
 	let current = $state('');
@@ -173,7 +177,7 @@
 		role="dialog"
 		aria-modal="true"
 		tabindex="-1"
-		use:trapFocus
+		use:trapFocus={{ returnTo }}
 		aria-labelledby="cp-title"
 	>
 		<form class="cp-form" onsubmit={submit} novalidate>

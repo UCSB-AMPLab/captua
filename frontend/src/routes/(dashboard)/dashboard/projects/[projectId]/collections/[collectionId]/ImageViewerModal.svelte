@@ -7,7 +7,7 @@
 	// A dual record that misses a side (0.3.2) shows that page as an empty
 	// frame that says so (MissingPage), on its side.
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import { recordsApi, type Record } from '$lib/api';
 	import { m } from '$lib/i18n';
@@ -16,7 +16,7 @@
 	import RecordImageDisplay from '$lib/components/RecordImageDisplay.svelte';
 	import MissingPage from '$lib/components/MissingPage.svelte';
 	import MissingPill from '$lib/components/MissingPill.svelte';
-	import { dismissible } from '$lib/dialog';
+	import { dismissible, trapFocus } from '$lib/dialog';
 	import {
 		fittedSize,
 		screenExtent,
@@ -229,6 +229,7 @@
 		aria-modal="true"
 		tabindex="-1"
 		aria-labelledby="img-viewer-title"
+		use:trapFocus
 		onclick={(e) => e.stopPropagation()}
 	>
 		<div class="img-viewer-header">

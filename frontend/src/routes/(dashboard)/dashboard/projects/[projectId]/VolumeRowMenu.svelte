@@ -3,6 +3,14 @@
 	// The volume whose menu is open, shared by every row, so opening one menu
 	// closes the others.
 	const openVolumeId = writable<number | null>(null);
+
+	// The trigger of the menu whose entry was chosen last. The entry goes with
+	// the menu, so the dialog it opens gives the focus back to this trigger on
+	// close (trapFocus's `returnTo` in $lib/dialog).
+	let lastTrigger: HTMLElement | null = null;
+	export function volumeMenuTrigger(): HTMLElement | null {
+		return lastTrigger;
+	}
 </script>
 
 <script lang="ts">
@@ -12,7 +20,7 @@
 	// menu has Eliminar only. What each action does is the page's (the volume
 	// form, the delete dialog). A click anywhere else closes it.
 	//
-	// Version: 0.3.0
+	// Version: 0.4.1
 	import { onDestroy } from 'svelte';
 	import { m } from '$lib/i18n';
 	import type { Collection } from '$lib/api';
@@ -48,15 +56,18 @@
 		openVolumeId.set(open ? null : volume.id);
 	}
 
+	let trigger = $state<HTMLButtonElement | undefined>(undefined);
+
 	function act(e: MouseEvent, action: (volume: Collection) => void) {
 		e.stopPropagation();
+		lastTrigger = trigger ?? null;
 		openVolumeId.set(null);
 		action(volume);
 	}
 </script>
 
 <div class="action-menu-wrap">
-	<button class="btn-menu" onclick={toggle} title={$m.common_actions}>
+	<button class="btn-menu" bind:this={trigger} onclick={toggle} title={$m.common_actions}>
 		<span class="material-symbols-outlined icon-sm">more_vert</span>
 	</button>
 	{#if open}

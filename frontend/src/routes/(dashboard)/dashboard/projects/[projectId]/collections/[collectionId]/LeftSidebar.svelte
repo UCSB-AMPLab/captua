@@ -17,7 +17,7 @@
 	// Fisqua decision moves it, so Reject and Approve stay disabled and the
 	// review section says what the exclusion means.
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import type { Record, RecordImage, RecordAnnotation, PredefinedRejectionReason } from '$lib/api';
 	import { recordsApi, ApiError } from '$lib/api';
@@ -31,7 +31,7 @@
 		isCommentTooLong,
 		showsCommentCount
 	} from '$lib/rejection-comment';
-	import { dismissible } from '$lib/dialog';
+	import { dismissible, trapFocus } from '$lib/dialog';
 	import ExcludedNotice from '$lib/components/ExcludedNotice.svelte';
 
 	let {
@@ -1097,7 +1097,7 @@
 <!-- Confirmation popup for Approve/Reject, undo included (NEH-209) -->
 {#if pendingAction}
 	<div class="confirm-backdrop" use:dismissible={{ onDismiss: cancelPendingAction }}>
-		<div class="confirm-card dialog-fit" role="dialog" aria-modal="true">
+		<div class="confirm-card dialog-fit" role="dialog" aria-modal="true" use:trapFocus>
 			<p class="confirm-message">{pendingActionMessage}</p>
 			<div class="confirm-actions">
 				<button class="modal-btn cancel" onclick={cancelPendingAction}>{$m.common_cancel}</button>
@@ -1111,7 +1111,7 @@
 <!-- Popup: rejecting needs a saved error reason first -->
 {#if showNoReasonPopup}
 	<div class="confirm-backdrop" use:dismissible={{ onDismiss: closeNoReasonPopup }}>
-		<div class="confirm-card dialog-fit" role="dialog" aria-modal="true">
+		<div class="confirm-card dialog-fit" role="dialog" aria-modal="true" use:trapFocus>
 			<p class="confirm-message">{$m.col_reject_needs_reason}</p>
 			<div class="confirm-actions">
 				<button class="modal-btn confirm" onclick={closeNoReasonPopup}>{$m.common_close}</button>

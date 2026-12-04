@@ -25,7 +25,7 @@
 	// its project: the backend takes any target attached to a project, and a
 	// volume alone in an old project would otherwise have nowhere to go.
 	//
-	// Version: 0.3.0
+	// Version: 0.4.1
 
 	import { onDestroy, onMount } from 'svelte';
 	import { get } from 'svelte/store';
@@ -38,9 +38,10 @@
 	import { PIPELINE_STAGES, placeVolume, stageBadgeStyle, type PipelineStage } from '$lib/pipeline';
 	import { canCreateVolumes, ensureUnit, projectsShownIn, unitState } from '$lib/unit-mode';
 	import { needsStem } from '$lib/volume-stem';
+	import { trapFocus } from '$lib/dialog';
 	import ColourCardFlag from '$lib/components/ColourCardFlag.svelte';
 	import VolumeFormModal from '../projects/[projectId]/VolumeFormModal.svelte';
-	import VolumeRowMenu from '../projects/[projectId]/VolumeRowMenu.svelte';
+	import VolumeRowMenu, { volumeMenuTrigger } from '../projects/[projectId]/VolumeRowMenu.svelte';
 	import VolumeDeleteModal from '../projects/[projectId]/VolumeDeleteModal.svelte';
 
 	let volumes = $state<Collection[]>([]);
@@ -274,16 +275,24 @@
 </div>
 
 {#if showCreateModal}
-	<VolumeFormModal editing={editingVolume} onClose={closeForm} onSaved={loadVolumes} />
+	<VolumeFormModal
+		editing={editingVolume}
+		onClose={closeForm}
+		onSaved={loadVolumes}
+		returnTo={volumeMenuTrigger}
+	/>
 {/if}
 
 {#if deletingVolume}
-	<VolumeDeleteModal
-		volume={deletingVolume}
-		moveTargets={volumes}
-		onClose={() => (deletingVolume = null)}
-		onChanged={loadVolumes}
-	/>
+	<!-- The focus trap is the caller's, as on the project page. -->
+	<div use:trapFocus={{ returnTo: volumeMenuTrigger }}>
+		<VolumeDeleteModal
+			volume={deletingVolume}
+			moveTargets={volumes}
+			onClose={() => (deletingVolume = null)}
+			onChanged={loadVolumes}
+		/>
+	</div>
 {/if}
 
 <style>

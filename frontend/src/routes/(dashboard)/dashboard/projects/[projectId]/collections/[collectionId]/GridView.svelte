@@ -37,7 +37,7 @@
 	// The testing account (NEH-391) gets no status filter and no legend line
 	// on review.
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import {
 		recordsApi,
@@ -54,7 +54,7 @@
 	import { renumberErrorText, reorderErrorText } from '$lib/volume-refusals';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import MissingPage from '$lib/components/MissingPage.svelte';
-	import { dismissible } from '$lib/dialog';
+	import { dismissible, trapFocus } from '$lib/dialog';
 	import { dndzone } from 'svelte-dnd-action';
 
 	let {
@@ -713,6 +713,7 @@
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="renumber-title"
+			use:trapFocus
 		>
 			<h3 class="modal-title" id="renumber-title">{$m.col_renumber_modal_title}</h3>
 			<p class="modal-subtitle">{$m.col_renumber_desc}</p>

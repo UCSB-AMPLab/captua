@@ -56,7 +56,7 @@
 	// (501) still shows it, under the notice that network settings are not
 	// available.
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import { onMount, untrack } from 'svelte';
 	import { get } from 'svelte/store';
@@ -108,6 +108,8 @@
 
 	let forgetting = $state<string | null>(null);
 	let forgetConfirm = $state<SavedWifiNetwork | null>(null);
+	// The Forget button that asked for the confirmation (forget).
+	let forgetAsker: HTMLElement | null = null;
 	let forgetMessage = $state<string | null>(null);
 
 	onMount(() => {
@@ -267,6 +269,10 @@
 	}
 
 	async function forget(s: SavedWifiNetwork, force = false) {
+		// The row's Forget: disabled during the request, which takes the focus
+		// from it, so the confirmation gives the focus back to it.
+		if (!force)
+			forgetAsker = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		forgetting = s.uuid;
 		forgetMessage = null;
 		try {
@@ -765,7 +771,7 @@
 			aria-labelledby="forget-active-title"
 			aria-describedby="forget-active-desc"
 			tabindex="-1"
-			use:trapFocus
+			use:trapFocus={{ returnTo: () => forgetAsker }}
 		>
 			<h2 class="confirm-title" id="forget-active-title">
 				{$m.network_forget_active_title(target.ssid)}

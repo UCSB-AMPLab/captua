@@ -5,7 +5,7 @@
 // on), the controls only for administrators and operators on a unit that
 // lets Captua change the network, and the 501 and 503 answers.
 //
-// Version: 0.4.0
+// Version: 0.4.1
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
@@ -1139,4 +1139,27 @@ describe('Network: the keyboard focus', () => {
 		await expect.element(confirm).toBeVisible();
 		await expect.poll(() => confirm.element().contains(document.activeElement)).toBe(true);
 	});
+
+	// NEH-433: Forget is disabled during the request that precedes the
+	// confirmation, which takes the focus from it; Cancel gives it back.
+	for (const close of ['{Enter}', '{Escape}']) {
+		it(`opens from the keyboard and gives the focus back to Forget on ${close} (NEH-433)`, async () => {
+			serve({
+				extra: (c) =>
+					c.method === 'DELETE'
+						? json(409, { detail: { message: 'x', problems: [{ code: 'connection_active' }] } })
+						: undefined
+			});
+			const { container } = mount();
+			await expect.poll(() => savedRows(container).length).toBe(3);
+			const forget = page.getByRole('button', { name: en.network_forget_aria('Archive-Office') });
+			(forget.element() as HTMLElement).focus();
+			await userEvent.keyboard('{Enter}');
+			const confirm = page.getByRole('dialog');
+			await expect.element(confirm.getByRole('button', { name: en.common_cancel })).toHaveFocus();
+			await userEvent.keyboard(close);
+			await expect.element(confirm).not.toBeInTheDocument();
+			await expect.element(forget).toHaveFocus();
+		});
+	}
 });

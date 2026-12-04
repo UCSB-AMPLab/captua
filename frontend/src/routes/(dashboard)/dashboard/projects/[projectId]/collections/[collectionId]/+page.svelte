@@ -22,7 +22,7 @@
 	// A testing volume also offers a copy of its pictures to a USB drive, to the
 	// testing account and the administrator (UsbCopyDialog.svelte).
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/stores';
@@ -61,7 +61,7 @@
 	import HandoverControls from '$lib/components/HandoverControls.svelte';
 	import { getVolumeTopbar } from '$lib/volume-topbar';
 	import { retakeUrl } from '$lib/queue';
-	import { dismissible } from '$lib/dialog';
+	import { dismissible, trapFocus } from '$lib/dialog';
 	import { excludedRefusalText, fileHoldText } from '$lib/volume-refusals';
 	import { freedExportText, freedZipText } from '$lib/offsite-free';
 	import { reconcileInspected, selectionAfterLoad } from '$lib/record-selection';
@@ -752,7 +752,13 @@
 			backdrop: !isExporting
 		}}
 	>
-		<div class="export-modal-card dialog-fit" role="dialog" aria-modal="true">
+		<div
+			class="export-modal-card dialog-fit"
+			role="dialog"
+			aria-modal="true"
+			tabindex="-1"
+			use:trapFocus
+		>
 			{#if isExporting}
 				<div class="spinner"></div>
 				<h3 class="export-modal-title">{$m.col_export_generating}</h3>
@@ -797,7 +803,13 @@
 		class="export-modal-backdrop"
 		use:dismissible={{ onDismiss: () => (deleteRecordError = null) }}
 	>
-		<div class="export-modal-card dialog-fit" role="dialog" aria-modal="true">
+		<div
+			class="export-modal-card dialog-fit"
+			role="dialog"
+			aria-modal="true"
+			tabindex="-1"
+			use:trapFocus
+		>
 			<span class="material-symbols-outlined icon-lg export-error-icon">error</span>
 			<h3 class="export-modal-title">{$m.col_delete_record_error_title}</h3>
 			<p class="export-modal-subtitle">{deleteRecordError}</p>
@@ -814,7 +826,13 @@
 		class="export-modal-backdrop"
 		use:dismissible={{ onDismiss: () => (showBlockersModal = false) }}
 	>
-		<div class="export-modal-card dialog-fit" role="dialog" aria-modal="true">
+		<div
+			class="export-modal-card dialog-fit"
+			role="dialog"
+			aria-modal="true"
+			tabindex="-1"
+			use:trapFocus
+		>
 			<span class="material-symbols-outlined icon-lg export-error-icon">block</span>
 			<h3 class="export-modal-title">{$m.col_export_blocked_title}</h3>
 			<p class="export-modal-subtitle">{$m.col_export_blocked_desc}</p>
@@ -847,7 +865,13 @@
 		class="export-modal-backdrop"
 		use:dismissible={{ onDismiss: () => (showChooserModal = false) }}
 	>
-		<div class="export-modal-card dialog-fit" role="dialog" aria-modal="true">
+		<div
+			class="export-modal-card dialog-fit"
+			role="dialog"
+			aria-modal="true"
+			tabindex="-1"
+			use:trapFocus
+		>
 			<h3 class="export-modal-title">{$m.col_download_choose_title}</h3>
 			<p class="export-modal-subtitle">{$m.col_download_choose_desc}</p>
 			<div class="chooser-options">
@@ -920,7 +944,13 @@
 			backdrop: !isZipping
 		}}
 	>
-		<div class="export-modal-card dialog-fit" role="dialog" aria-modal="true">
+		<div
+			class="export-modal-card dialog-fit"
+			role="dialog"
+			aria-modal="true"
+			tabindex="-1"
+			use:trapFocus
+		>
 			{#if isZipping}
 				<div class="spinner"></div>
 				<h3 class="export-modal-title">{$m.col_zip_generating}</h3>
@@ -950,7 +980,13 @@
 			backdrop: !isManifestLoading
 		}}
 	>
-		<div class="export-modal-card dialog-fit" role="dialog" aria-modal="true">
+		<div
+			class="export-modal-card dialog-fit"
+			role="dialog"
+			aria-modal="true"
+			tabindex="-1"
+			use:trapFocus
+		>
 			{#if isManifestLoading}
 				<div class="spinner"></div>
 				<h3 class="export-modal-title">{$m.col_manifest_preparing}</h3>

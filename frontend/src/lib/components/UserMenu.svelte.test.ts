@@ -1,10 +1,10 @@
 // NEH-189: every signed-in role can shut down or restart the unit from the
 // avatar menu, through the same confirmation as Settings.
 //
-// Version: 0.3.0
+// Version: 0.4.1
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -101,5 +101,46 @@ describe('UserMenu sign-out', () => {
 		expect(init.method).toBe('POST');
 		expect(init.credentials).toBe('include');
 		expect((init.headers as Record<string, string>)['X-Requested-With']).toBe('XMLHttpRequest');
+	});
+});
+
+// NEH-433: choosing Power removes the menu entry before the confirmation
+// opens, so the confirmation gives the focus back to the menu's trigger.
+describe('UserMenu power confirmation and the keyboard focus', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+		authStore.clearSession();
+	});
+
+	it('opens with the focus on Cancel and gives it back to the trigger on Escape', async () => {
+		signIn('operator');
+		const screen = render(UserMenu, { label: 'Usuario actual' });
+		const trigger = screen.getByRole('button', { name: 'Usuario actual' });
+		(trigger.element() as HTMLElement).focus();
+		await userEvent.keyboard('{Enter}');
+		const entry = screen.getByRole('menuitem', { name: 'Apagar el equipo' });
+		(entry.element() as HTMLElement).focus();
+		await userEvent.keyboard('{Enter}');
+
+		const dialog = page.getByRole('dialog', { name: '¿Apagar el equipo?' });
+		await expect.element(dialog.getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+		await userEvent.keyboard('{Escape}');
+		await expect.element(dialog).not.toBeInTheDocument();
+		await expect.element(trigger).toHaveFocus();
+	});
+
+	it('gives the focus back to the trigger on Cancel', async () => {
+		signIn('operator');
+		const screen = render(UserMenu, { label: 'Usuario actual' });
+		const trigger = screen.getByRole('button', { name: 'Usuario actual' });
+		(trigger.element() as HTMLElement).focus();
+		await userEvent.keyboard('{Enter}');
+		(
+			screen.getByRole('menuitem', { name: 'Reiniciar el equipo' }).element() as HTMLElement
+		).focus();
+		await userEvent.keyboard('{Enter}');
+		await expect.element(page.getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+		await userEvent.keyboard('{Enter}');
+		await expect.element(trigger).toHaveFocus();
 	});
 });

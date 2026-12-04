@@ -2,9 +2,10 @@
 // review requires the full-size Book view, so no approve/reject control
 // (individual or bulk) may ever render in the grid toolbar or on a card.
 //
-// Version: 0.4.0
+// Version: 0.4.1
 import { describe, it, expect, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { userEvent } from 'vitest/browser';
 // .image-grid's grid-template-columns (the --grid-cols mapping) lives in the
 // global stylesheet, not in this component's scoped <style> — needed here so
 // pixel-width assertions reflect real grid track sizing, not a single
@@ -16,6 +17,7 @@ vi.mock('$env/dynamic/public', () => ({ env: {} }));
 import type { Record as ApiRecord } from '$lib/api';
 import GridView from './GridView.svelte';
 import { es } from '$lib/i18n/es';
+import { en } from '$lib/i18n/en';
 import { locale } from '$lib/i18n';
 
 function makeRecord(overrides: Partial<ApiRecord> = {}): ApiRecord {
@@ -348,4 +350,24 @@ describe('GridView follows its records prop', () => {
 		await expect.element(screen.getByText('Second record')).toBeVisible();
 		await expect.element(screen.getByText('First record')).not.toBeInTheDocument();
 	});
+});
+
+// NEH-433: the Renumber confirmation takes the keyboard focus when it opens
+// from the keyboard and gives it back to the toolbar's Renumber on close.
+describe('GridView: Renumber and the keyboard focus (NEH-433)', () => {
+	for (const close of ['{Escape}', 'cancel']) {
+		it(`opens with the focus on Cancel and gives it back to Renumber (${close})`, async () => {
+			locale.set('en');
+			const screen = render(GridView, baseProps());
+			const open = screen.getByRole('button', { name: en.col_renumber });
+			(open.element() as HTMLElement).focus();
+			await userEvent.keyboard('{Enter}');
+			const dialog = screen.getByRole('dialog');
+			const cancel = dialog.getByRole('button', { name: en.common_cancel });
+			await expect.element(cancel).toHaveFocus();
+			await userEvent.keyboard(close === 'cancel' ? '{Enter}' : close);
+			await expect.element(dialog).not.toBeInTheDocument();
+			await expect.element(open).toHaveFocus();
+		});
+	}
 });

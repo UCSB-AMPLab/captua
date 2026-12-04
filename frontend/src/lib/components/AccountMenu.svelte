@@ -16,7 +16,7 @@
 	// sets in Settings. Like the power confirmation, the dialog is rendered
 	// outside the menu, since openChangePassword closes the menu.
 	//
-	// Version: 0.3.0
+	// Version: 0.4.1
 
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -63,6 +63,13 @@
 
 	let changingPassword = $state(false);
 
+	// The caller's trigger. The power confirmation and the password dialog
+	// give the focus back to it on close (NEH-433): the entry that opened them
+	// went with the menu.
+	function menuTrigger(): HTMLElement | null {
+		return root?.querySelector<HTMLElement>('[aria-haspopup="menu"]') ?? null;
+	}
+
 	function openChangePassword() {
 		open = false;
 		changingPassword = true;
@@ -92,7 +99,7 @@
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.key !== 'Escape') return;
 			open = false;
-			root?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus();
+			menuTrigger()?.focus();
 		};
 
 		document.addEventListener('pointerdown', onPointerDown, true);
@@ -225,12 +232,13 @@
 	{/if}
 </div>
 
-<PowerControl bind:this={power} />
+<PowerControl bind:this={power} returnTo={menuTrigger} />
 
 {#if changingPassword && $authStore.user}
 	<ChangePasswordDialog
 		username={$authStore.user.username}
 		onCancel={() => (changingPassword = false)}
+		returnTo={menuTrigger}
 	/>
 {/if}
 
