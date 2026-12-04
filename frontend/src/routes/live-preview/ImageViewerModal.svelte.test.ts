@@ -310,6 +310,21 @@ describe('live-preview ImageViewerModal — thumbnails first, full size on reque
 		await expect.element(screen.getByRole('button', { name: msg('lvm_full_size') })).toBeVisible();
 	});
 
+	it('the view toggle carries an icon: one image for Full size, a grid for Thumbnails', async () => {
+		const screen = renderModal(makeRecord('captured'));
+		const icon = (name: string) =>
+			screen
+				.getByRole('button', { name })
+				.element()
+				.querySelector('.material-symbols-outlined')
+				?.textContent?.trim();
+		await expect.element(screen.getByRole('button', { name: msg('lvm_full_size') })).toBeVisible();
+		expect(icon(msg('lvm_full_size'))).toBe('image');
+		await screen.getByRole('button', { name: msg('lvm_full_size') }).click();
+		await expect.element(screen.getByRole('button', { name: msg('lvm_thumbnails') })).toBeVisible();
+		expect(icon(msg('lvm_thumbnails'))).toBe('grid_view');
+	});
+
 	it('a freed master in full size shows the calm notice over the thumbnail, never an error', async () => {
 		previewSpy.mockReturnValue(BROKEN);
 		fetchSpy.mockImplementation(() => Promise.resolve(freed410()));

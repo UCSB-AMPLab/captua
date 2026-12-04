@@ -1,8 +1,8 @@
 // "Copy to USB drive" on the volume page (NEH-391): shown to the testing
 // account and the administrator on a testing volume, to nobody else, and the
-// requests it makes.
+// requests it makes, and its USB icon.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
@@ -78,6 +78,14 @@ describe('the action', () => {
 			.element(page.getByRole('button', { name: en.testing_download_pictures }))
 			.toBeVisible();
 		await expect.element(button()).toBeVisible();
+	});
+
+	it('carries the USB icon', async () => {
+		authStore.setSession(TESTING_USER);
+		renderPage();
+		await expect.element(button()).toBeVisible();
+		const icon = button().element().querySelector('.material-symbols-outlined');
+		expect(icon?.textContent?.trim()).toBe('usb');
 	});
 
 	it('is offered to the administrator on a testing volume', async () => {
