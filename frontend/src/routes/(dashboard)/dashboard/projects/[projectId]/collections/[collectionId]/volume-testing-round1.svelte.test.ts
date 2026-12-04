@@ -4,7 +4,7 @@
 // the signed-in role is known; and an operator's requests, and their order,
 // are what they were.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
@@ -59,14 +59,20 @@ const records = [1, 2].map((id) => ({
 let rec: Recorder;
 let fileAnswer: () => Response | Promise<Response>;
 
-function serve() {
+function serve(extra: { [route: string]: unknown } = {}) {
 	rec = recordRequests({
 		'GET /system/unit': { ...TESTING_UNIT, mode: 'offline' },
 		'GET /records/': records,
 		'GET /records/{rec_id}/annotations': [],
-		'GET /records/images/{img_id}/file': () => fileAnswer()
+		'GET /records/images/{img_id}/file': () => fileAnswer(),
+		...extra
 	} as never);
 }
+
+// The session check's /users/me that has not answered yet: the role is not
+// known until the test sets the session. (A 200 with no user is refused as a
+// session, NEH-434, and would end it.)
+const ROLE_NOT_YET_KNOWN = { 'GET /users/me': () => new Promise<Response>(() => {}) };
 
 beforeEach(() => {
 	locale.set('en');
@@ -167,7 +173,7 @@ describe('the grid', () => {
 
 describe('before the signed-in role is known', () => {
 	it('mounts and requests nothing role-dependent, then follows the testing account once it is known', async () => {
-		serve();
+		serve(ROLE_NOT_YET_KNOWN);
 		const screen = render(VolumePageHost);
 		await new Promise((r) => setTimeout(r, 150));
 		expect(rec.to('GET /collections/{collection_id}/offsite')).toHaveLength(0);
@@ -183,7 +189,7 @@ describe('before the signed-in role is known', () => {
 	});
 
 	it('follows an operator once known: the offsite line and the retake summary', async () => {
-		serve();
+		serve(ROLE_NOT_YET_KNOWN);
 		const screen = render(VolumePageHost);
 		await new Promise((r) => setTimeout(r, 150));
 		expect(rec.to('GET /collections/{collection_id}/offsite')).toHaveLength(0);
