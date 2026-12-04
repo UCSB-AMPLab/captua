@@ -246,7 +246,7 @@
 										>
 									{/if}
 								{/if}
-								<ColourCardFlag summary={volume.colour_card} />
+								<ColourCardFlag summary={volume.colour_card} volumeId={volume.id} />
 							</td>
 							<td><span class="vol-stem">{volume.filename_stem ?? '—'}</span></td>
 							<td class="text-right">{formatCount(volume.record_count ?? 0, $locale)}</td>

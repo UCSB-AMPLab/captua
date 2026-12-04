@@ -11,9 +11,14 @@
 	// unit's cameras offer both formats (GET /cameras/capabilities), and
 	// otherwise nothing about the format is sent.
 	//
+	// While the unit hides projects the list goes to Volúmenes, as a project's
+	// own page does (hiddenProjectRedirect), and is neither shown nor read
+	// before the unit's state is known. The testing account's state always
+	// shows projects, so its list stays.
+	//
 	// Version: 0.4.1
 
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { m, locale } from '$lib/i18n';
 	import { formatApiDate } from '$lib/format-date';
@@ -28,7 +33,13 @@
 	} from '$lib/api';
 	import TestingFormatChoice from './TestingFormatChoice.svelte';
 	import { fileHoldText } from '$lib/volume-refusals';
-	import { canCreateProjects, canDeleteProjects, inTestingSpace } from '$lib/unit-mode';
+	import {
+		canCreateProjects,
+		canDeleteProjects,
+		ensureUnit,
+		hiddenProjectRedirect,
+		inTestingSpace
+	} from '$lib/unit-mode';
 	import {
 		offersFormatChoice,
 		projectDeleteRefusalText,
@@ -97,7 +108,19 @@
 		}
 	});
 
+	// False until the unit's state is read and projects are shown.
+	let routeReady = $state(false);
+	let left = false;
+	onDestroy(() => (left = true));
+
 	onMount(async () => {
+		const away = hiddenProjectRedirect(await ensureUnit(), null);
+		if (left) return;
+		if (away) {
+			goto(away, { replaceState: true });
+			return;
+		}
+		routeReady = true;
 		if (nameOnly) loadFormatChoice();
 		await loadProjects();
 	});
@@ -272,195 +295,197 @@
 	}
 </script>
 
-<div class="page">
-	<!-- Header -->
-	<div class="page-header">
-		<div>
-			<h1 class="page-title">{$m.proj_title}</h1>
-			<p class="page-subtitle">{$m.proj_subtitle}</p>
+{#if routeReady}
+	<div class="page">
+		<!-- Header -->
+		<div class="page-header">
+			<div>
+				<h1 class="page-title">{$m.proj_title}</h1>
+				<p class="page-subtitle">{$m.proj_subtitle}</p>
+			</div>
+			<!-- Only once projects exist: the empty state has its own create button. -->
+			{#if canCreate && projects.length > 0}
+				<button
+					class="btn-primary"
+					data-tour="nuevo-proyecto"
+					onclick={() => (showCreateModal = true)}
+				>
+					<svg
+						width="15"
+						height="15"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2.5"
+					>
+						<line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+					</svg>
+					{$m.proj_new}
+				</button>
+			{/if}
 		</div>
-		<!-- Only once projects exist: the empty state has its own create button. -->
-		{#if canCreate && projects.length > 0}
-			<button
-				class="btn-primary"
-				data-tour="nuevo-proyecto"
-				onclick={() => (showCreateModal = true)}
-			>
+
+		<div class="toolbar">
+			<div class="search-wrapper">
 				<svg
 					width="15"
 					height="15"
 					viewBox="0 0 24 24"
 					fill="none"
 					stroke="currentColor"
-					stroke-width="2.5"
+					stroke-width="2"
+					class="search-icon"
 				>
-					<line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+					<circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
 				</svg>
-				{$m.proj_new}
-			</button>
-		{/if}
-	</div>
-
-	<div class="toolbar">
-		<div class="search-wrapper">
-			<svg
-				width="15"
-				height="15"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2"
-				class="search-icon"
-			>
-				<circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-			</svg>
-			<input
-				type="text"
-				placeholder={$m.proj_search_placeholder}
-				bind:value={searchQuery}
-				class="search-input"
-			/>
+				<input
+					type="text"
+					placeholder={$m.proj_search_placeholder}
+					bind:value={searchQuery}
+					class="search-input"
+				/>
+			</div>
 		</div>
-	</div>
 
-	{#if isLoading}
-		<div class="loading">
-			<div class="spinner"></div>
-			<span>{$m.proj_loading}</span>
-		</div>
-	{:else if filteredProjects.length === 0}
-		<div class="empty-state">
-			<svg
-				width="40"
-				height="40"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.5"
-			>
-				<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-			</svg>
-			<span>{searchQuery ? $m.proj_empty_search : $m.proj_empty}</span>
-			{#if canCreate && !searchQuery}
-				<button class="btn-primary" onclick={() => (showCreateModal = true)}
-					>{$m.proj_create_first}</button
+		{#if isLoading}
+			<div class="loading">
+				<div class="spinner"></div>
+				<span>{$m.proj_loading}</span>
+			</div>
+		{:else if filteredProjects.length === 0}
+			<div class="empty-state">
+				<svg
+					width="40"
+					height="40"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.5"
 				>
-			{/if}
-		</div>
-	{:else}
-		<div class="table-wrapper">
-			<table class="projects-table">
-				<thead>
-					<tr>
-						<th>{$m.proj_col_project}</th>
-						<th>{$m.proj_col_reference}</th>
-						<th>{$m.proj_col_start_date}</th>
-						<th class="text-right">{$m.common_actions}</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each filteredProjects as project (project.id)}
-						<tr onclick={() => handleProjectClick(project.id)} class="table-row">
-							<td>
-								<div class="project-cell">
-									<div class="project-icon">
+					<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+				</svg>
+				<span>{searchQuery ? $m.proj_empty_search : $m.proj_empty}</span>
+				{#if canCreate && !searchQuery}
+					<button class="btn-primary" onclick={() => (showCreateModal = true)}
+						>{$m.proj_create_first}</button
+					>
+				{/if}
+			</div>
+		{:else}
+			<div class="table-wrapper">
+				<table class="projects-table">
+					<thead>
+						<tr>
+							<th>{$m.proj_col_project}</th>
+							<th>{$m.proj_col_reference}</th>
+							<th>{$m.proj_col_start_date}</th>
+							<th class="text-right">{$m.common_actions}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each filteredProjects as project (project.id)}
+							<tr onclick={() => handleProjectClick(project.id)} class="table-row">
+								<td>
+									<div class="project-cell">
+										<div class="project-icon">
+											<svg
+												width="16"
+												height="16"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="var(--color-warning)"
+												stroke-width="2"
+											>
+												<path
+													d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"
+												/>
+											</svg>
+										</div>
+										<div>
+											<p class="project-name">{project.name}</p>
+											<p class="project-code">{project.description?.slice(0, 30) ?? '—'}</p>
+										</div>
+									</div>
+								</td>
+
+								<td>
+									{#if project.signatura}
+										<span class="signatura-badge">{project.signatura}</span>
+									{:else if project.fondo || project.serie}
+										<div class="breadcrumb-cell">
+											{#if project.fondo}<span class="breadcrumb-part">{project.fondo}</span>{/if}
+											{#if project.fondo && project.serie}<span class="breadcrumb-sep">›</span>{/if}
+											{#if project.serie}<span class="breadcrumb-part">{project.serie}</span>{/if}
+										</div>
+									{:else}
+										<span class="text-muted">—</span>
+									{/if}
+								</td>
+
+								<td>
+									<div class="date-cell">
 										<svg
-											width="16"
-											height="16"
+											width="13"
+											height="13"
 											viewBox="0 0 24 24"
 											fill="none"
-											stroke="var(--color-warning)"
+											stroke="currentColor"
 											stroke-width="2"
 										>
-											<path
-												d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"
+											<rect x="3" y="4" width="18" height="18" rx="2" /><line
+												x1="16"
+												y1="2"
+												x2="16"
+												y2="6"
 											/>
+											<line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
 										</svg>
+										{project.created_at
+											? formatApiDate(project.created_at, $locale, {
+													day: 'numeric',
+													month: 'short',
+													year: 'numeric'
+												})
+											: '—'}
 									</div>
-									<div>
-										<p class="project-name">{project.name}</p>
-										<p class="project-code">{project.description?.slice(0, 30) ?? '—'}</p>
-									</div>
-								</div>
-							</td>
+								</td>
 
-							<td>
-								{#if project.signatura}
-									<span class="signatura-badge">{project.signatura}</span>
-								{:else if project.fondo || project.serie}
-									<div class="breadcrumb-cell">
-										{#if project.fondo}<span class="breadcrumb-part">{project.fondo}</span>{/if}
-										{#if project.fondo && project.serie}<span class="breadcrumb-sep">›</span>{/if}
-										{#if project.serie}<span class="breadcrumb-part">{project.serie}</span>{/if}
-									</div>
-								{:else}
-									<span class="text-muted">—</span>
-								{/if}
-							</td>
-
-							<td>
-								<div class="date-cell">
-									<svg
-										width="13"
-										height="13"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="2"
-									>
-										<rect x="3" y="4" width="18" height="18" rx="2" /><line
-											x1="16"
-											y1="2"
-											x2="16"
-											y2="6"
-										/>
-										<line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
-									</svg>
-									{project.created_at
-										? formatApiDate(project.created_at, $locale, {
-												day: 'numeric',
-												month: 'short',
-												year: 'numeric'
-											})
-										: '—'}
-								</div>
-							</td>
-
-							<td class="text-right">
-								<div class="action-menu-wrap">
-									<button
-										class="btn-menu"
-										onclick={(e) => openMenu(e, project.id)}
-										title={$m.common_actions}
-									>
-										<span class="material-symbols-outlined icon-sm">more_vert</span>
-									</button>
-									{#if openMenuId === project.id}
-										<div class="action-menu">
-											<button class="action-item" onclick={(e) => startEdit(e, project)}>
-												<span class="material-symbols-outlined icon-sm">edit</span>
-												{$m.common_edit}
-											</button>
-											{#if canDeleteProjects($userRole)}
-												<button
-													class="action-item action-item-danger"
-													onclick={(e) => openDeleteModal(e, project)}
-												>
-													<span class="material-symbols-outlined icon-sm">delete</span>
-													{$m.common_delete}
+								<td class="text-right">
+									<div class="action-menu-wrap">
+										<button
+											class="btn-menu"
+											onclick={(e) => openMenu(e, project.id)}
+											title={$m.common_actions}
+										>
+											<span class="material-symbols-outlined icon-sm">more_vert</span>
+										</button>
+										{#if openMenuId === project.id}
+											<div class="action-menu">
+												<button class="action-item" onclick={(e) => startEdit(e, project)}>
+													<span class="material-symbols-outlined icon-sm">edit</span>
+													{$m.common_edit}
 												</button>
-											{/if}
-										</div>
-									{/if}
-								</div>
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-	{/if}
-</div>
+												{#if canDeleteProjects($userRole)}
+													<button
+														class="action-item action-item-danger"
+														onclick={(e) => openDeleteModal(e, project)}
+													>
+														<span class="material-symbols-outlined icon-sm">delete</span>
+														{$m.common_delete}
+													</button>
+												{/if}
+											</div>
+										{/if}
+									</div>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{/if}
+	</div>
+{/if}
 
 {#if showCreateModal}
 	<div class="modal-backdrop" use:dismissible={{ onDismiss: closeModal, escape: false }}>

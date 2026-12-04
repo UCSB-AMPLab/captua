@@ -2,7 +2,7 @@
 // catalogues, "workspace" and "unit" in English (never "tenant", never
 // "please"), "equipo" for the unit in Spanish, and no guillemets.
 //
-// Version: 0.3.0
+// Version: 0.4.1
 import { describe, expect, it } from 'vitest';
 import { es } from './es';
 import { en } from './en';
@@ -96,7 +96,7 @@ describe('Fisqua link strings', () => {
 			'Vincula este equipo con un espacio de trabajo de Fisqua. Un administrador de ese espacio de trabajo aprueba el código en la página "Escáner" de Fisqua.'
 		);
 		expect(es.fisqua_link_restart_warning).toBe(
-			'Al vincular el equipo, Captua se reinicia, y eso tarda alrededor de un minuto. No lo vincules durante una captura.'
+			'Vincular el equipo implica reiniciar Captua, y eso tarda alrededor de un minuto. No lo vincules durante una captura.'
 		);
 		expect(es.fisqua_link_mode_hint).toBe(
 			'El equipo no está en el modo "Fisqua". Captua solo envía volúmenes a Fisqua en ese modo.'
@@ -180,5 +180,18 @@ describe('Fisqua link strings', () => {
 	it('the restart warning says how long and when not to link', () => {
 		expect(en.fisqua_link_restart_warning).toMatch(/minute/);
 		expect(en.fisqua_link_restart_warning).toMatch(/capture/);
+		expect(es.fisqua_link_restart_warning).toMatch(/minuto/);
+		expect(es.fisqua_link_restart_warning).toMatch(/captura/);
+	});
+
+	it('the restart lines do not make Captua the subject of its own restart', () => {
+		for (const t of [en.fisqua_link_restart_warning, en.fisqua_link_restarting]) {
+			expect(t).not.toMatch(/restarts Captua|Captua is restarting|Captua restarts/);
+			expect(t).toMatch(/restarting Captua/i);
+		}
+		for (const t of [es.fisqua_link_restart_warning, es.fisqua_link_restarting]) {
+			expect(t).not.toMatch(/Captua se (está )?reinici/);
+			expect(t).toMatch(/reiniciar Captua|Reiniciando Captua/);
+		}
 	});
 });

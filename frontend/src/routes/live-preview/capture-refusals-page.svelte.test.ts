@@ -10,7 +10,7 @@
 // is read again by nothing. Every request is answered by a fetch mock keyed
 // on the path.
 //
-// Version: 0.4.0
+// Version: 0.4.1
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
@@ -485,7 +485,7 @@ describe('capture screen: "Capture another here" refused (NEH-427, NEH-425)', ()
 			const screen = render(LivePreview);
 			const dialog = screen.getByRole('dialog');
 			await dialog.getByRole('button', { name: en.retakes_capture, exact: true }).click();
-			await expect.element(dialog.getByText(en.cap_another_q(null))).toBeVisible();
+			await expect.element(dialog.getByText(en.cap_another_q)).toBeVisible();
 			await settle();
 			const setupBefore = served.setupReads;
 			const cardBefore = served.cardReads;

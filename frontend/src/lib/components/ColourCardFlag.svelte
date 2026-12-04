@@ -2,23 +2,36 @@
 	// The flag of a volume asked for colour card shots whose shots are not
 	// all there (NEH-340), from the volume's `colour_card` summary
 	// ($lib/colour-card colourCardFlag): "No colour card shots", or "Colour
-	// card shots skipped". Its title says how Fisqua receives the volume.
+	// card shots skipped". Its title says that Captua sends the volume to
+	// Fisqua with a mark, and only where that is so: on a unit in Fisqua mode,
+	// for a volume not among the unit's kept volumes (`unitState`). On a unit
+	// in another mode, for a volume kept on the unit, without `volumeId`, or
+	// while the unit's state is not known, the flag has no title.
 	// Drawn as the volumes' other flag, "No stem" (the project page and
 	// Volúmenes), so a volume's flags read alike. Nothing with the setting
 	// off, for a volume whose shots are present, or from an older backend.
 	//
-	// Version: 0.3.0
+	// Version: 0.4.1
 
 	import { m } from '$lib/i18n';
 	import { colourCardFlag, type ColourCardSummary } from '$lib/colour-card';
+	import { unitState } from '$lib/unit-mode';
 
-	let { summary }: { summary: ColourCardSummary | null | undefined } = $props();
+	let {
+		summary,
+		volumeId = null
+	}: { summary: ColourCardSummary | null | undefined; volumeId?: number | null } = $props();
 
 	let flag = $derived(colourCardFlag(summary));
+	let sentToFisqua = $derived(
+		volumeId !== null &&
+			$unitState?.mode === 'fisqua' &&
+			!$unitState.keptVolumes.some((v) => v.id === volumeId)
+	);
 </script>
 
 {#if flag}
-	<span class="cc-flag" data-colour-card-flag title={$m.cc_flag_title}
+	<span class="cc-flag" data-colour-card-flag title={sentToFisqua ? $m.cc_flag_title : undefined}
 		>{flag === 'none' ? $m.cc_flag_none : $m.cc_flag_skipped}</span
 	>
 {/if}

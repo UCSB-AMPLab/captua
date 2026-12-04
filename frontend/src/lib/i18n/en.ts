@@ -2228,10 +2228,8 @@ export const en: Messages = {
 	hover_missing_here: 'An opening is missing here',
 	mark_pick_hint: 'Choose the record the missing opening goes after.',
 	mark_title: 'Mark an opening missing',
-	mark_body: (n: number, f: string | null) =>
-		f
-			? `After record ${formatCount(n, 'en')}, which ends at folio ${f}. Captua puts an empty opening in its place, and it is listed with the retakes.`
-			: `After record ${formatCount(n, 'en')}. Captua puts an empty opening in its place, and it is listed with the retakes.`,
+	mark_body: (n: number) =>
+		`After record ${formatCount(n, 'en')}. Captua puts an empty opening in its place, and it is listed with the retakes.`,
 	mark_count_legend: 'How many openings are missing?',
 	mark_count_unknown: 'Not known: the operator will see when the volume is open',
 	mark_count_one: 'One',
@@ -2242,15 +2240,11 @@ export const en: Messages = {
 	mark_cancel: 'Cancel',
 	mark_submit: 'Mark missing',
 	mark_error: 'The opening could not be marked missing. Try again.',
-	cap_title: (f: string | null, n: number) =>
-		f ? `Missing opening after folio ${f}` : `Missing opening after record ${formatCount(n, 'en')}`,
+	cap_title: (n: number) => `Missing opening after record ${formatCount(n, 'en')}`,
 	cap_where: 'Where it goes',
 	cap_from_review: 'From Fisqua review',
 	cap_after: 'After a capture',
-	cap_another_q: (f: string | null) =>
-		f
-			? `Captured. Is another opening missing before folio ${f}?`
-			: 'Captured. Is another opening missing here?',
+	cap_another_q: 'Captured. Is another opening missing here?',
 	cap_another: 'Capture another here',
 	cap_last: 'That was the last one',
 	cap_order_note: (n: number, img: string | null) =>
@@ -2261,10 +2255,8 @@ export const en: Messages = {
 		"The opening was captured, but the volume's records could not be read again. Retry to see where the next one goes.",
 	cap_nothing_link: 'There is no opening to capture here',
 	close_title: 'No opening to capture here',
-	close_body: (f: string | null) =>
-		f
-			? `The empty opening after folio ${f} is closed and stays in the volume with your reason, so reviewers can see what was checked.`
-			: 'The empty opening is closed and stays in the volume with your reason, so reviewers can see what was checked.',
+	close_body:
+		'The empty opening is closed and stays in the volume with your reason, so reviewers can see what was checked.',
 	close_legend: 'What did you find?',
 	close_reason_skip: 'The foliation skips a number; no leaf is missing',
 	close_reason_leaf_missing: 'The leaf is missing from the volume',
@@ -2637,7 +2629,7 @@ export const en: Messages = {
 	fisqua_link_desc:
 		"Link this unit to a Fisqua workspace. An administrator of the workspace approves the code on Fisqua's Scanner page.",
 	fisqua_link_restart_warning:
-		'Linking restarts Captua, which takes about a minute. Do not start it during a capture.',
+		'Linking the unit means restarting Captua, which takes about a minute. Do not link it during a capture.',
 	fisqua_link_name_label: 'Unit name',
 	fisqua_link_name_hint: 'For example the archive or the room, up to 64 characters.',
 	fisqua_link_name_invalid: 'Enter a name of 1 to 64 characters.',
@@ -2650,7 +2642,7 @@ export const en: Messages = {
 	fisqua_link_lapsed: 'The code has lapsed.',
 	fisqua_link_new_code: 'Get a new code',
 	fisqua_link_applying: 'Code approved. Captua is linking this unit…',
-	fisqua_link_restarting: 'Unit linked. Captua is restarting, which takes about a minute.',
+	fisqua_link_restarting: 'Unit linked. Restarting Captua, which takes about a minute.',
 	fisqua_link_restart_manual: 'Unit linked. Restart the unit to finish.',
 	fisqua_link_restart_btn: 'Restart the unit',
 	fisqua_link_linked: (tenant: string, staging: boolean) =>

@@ -10,7 +10,7 @@
 // Every request is answered by a fetch mock keyed on the path; the page's
 // URL is a store the tests can change.
 //
-// Version: 0.3.0
+// Version: 0.4.1
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
@@ -793,7 +793,7 @@ describe('capture screen: another volume clears the old one (NEH-381)', () => {
 		answer(json({ success: true, record_id: 42, image_ids: [4200, 4201] }));
 		await settle();
 		expect(dialogs()).toHaveLength(0);
-		expect(document.body.textContent).not.toContain(es.cap_another_q(null));
+		expect(document.body.textContent).not.toContain(es.cap_another_q);
 		// The new volume's records are read, and capture is usable on them.
 		await vi.waitFor(() => expect(thumb('Folio 1')).toBeTruthy());
 		expect(thumb('Par 95')).toBeUndefined();

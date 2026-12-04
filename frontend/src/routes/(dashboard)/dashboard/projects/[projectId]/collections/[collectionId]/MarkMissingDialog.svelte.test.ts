@@ -3,7 +3,7 @@
 // or more than one with a count from 2 to 50), what should be there and a
 // note for the operator, and sends POST /collections/{id}/records/missing-opening.
 //
-// Version: 0.3.0
+// Version: 0.4.1
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
@@ -42,7 +42,7 @@ describe('MarkMissingDialog', () => {
 	it('names the record, and asks how many, what should be there and a note', async () => {
 		const screen = mount();
 		const dialog = screen.getByRole('dialog', { name: es.mark_title });
-		await expect.element(dialog.getByText(es.mark_body(95, null))).toBeVisible();
+		await expect.element(dialog.getByText(es.mark_body(95))).toBeVisible();
 		const group = dialog.getByRole('group', { name: es.mark_count_legend });
 		await expect.element(group).toBeVisible();
 		await expect.element(group.getByRole('radio', { name: es.mark_count_unknown })).toBeChecked();

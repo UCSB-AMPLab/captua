@@ -2,18 +2,17 @@
 	// The mark dialog (NEH-317, Insert.dc.html): marks openings never captured
 	// after a record of the volume, through POST
 	// /collections/{id}/records/missing-opening. It names the record by its
-	// sequence `n`; the app has no folio for a record, so the body is the
-	// variant without one (mark_body(n, null)). It asks how many openings are
-	// missing: not known (count null, which the backend takes as one; the
-	// operator adds the others from the capture screen), one, or more than
-	// one with a count kept within 2 and 50; what should be there; and a note
-	// for the operator. Empty fields are sent as null. A refusal is shown in
+	// sequence `n`, as no record has a folio (mark_body(n)). It asks how many
+	// openings are missing: not known (count null, which the backend takes as
+	// one; the operator adds the others from the capture screen), one, or more
+	// than one with a count kept within 2 and 50; what should be there; and a
+	// note for the operator. Empty fields are sent as null. A refusal is shown in
 	// the dialog, which stays open; on success `onMarked` reloads the grid.
 	//
 	// The keyboard stays in the dialog (trapFocus): the focus moves in on
 	// open, Tab wraps inside, and the focus goes back on close.
 	//
-	// Version: 0.3.0
+	// Version: 0.4.1
 
 	import { collectionsApi, type Record as ApiRecord } from '$lib/api';
 	import { m } from '$lib/i18n';
@@ -90,7 +89,7 @@
 	>
 		<div class="mm-head">
 			<h2 class="mm-title" id="mm-title">{$m.mark_title}</h2>
-			<p class="mm-body">{$m.mark_body(n, null)}</p>
+			<p class="mm-body">{$m.mark_body(n)}</p>
 		</div>
 
 		<fieldset class="mm-count">

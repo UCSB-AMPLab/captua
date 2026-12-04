@@ -3,7 +3,7 @@
 // 409s of POST /records/{id}/close-missing shown in the dialog, and the
 // closed record handed back on success.
 //
-// Version: 0.3.0
+// Version: 0.4.1
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
@@ -44,7 +44,7 @@ describe('CloseMissingDialog', () => {
 		const screen = mount();
 		const dialog = screen.getByRole('dialog', { name: es.close_title });
 		await expect.element(dialog).toBeVisible();
-		await expect.element(dialog.getByText(es.close_body(null))).toBeVisible();
+		await expect.element(dialog.getByText(es.close_body)).toBeVisible();
 		await expect.element(dialog.getByRole('group', { name: es.close_legend })).toBeVisible();
 		for (const label of [
 			es.close_reason_skip,
