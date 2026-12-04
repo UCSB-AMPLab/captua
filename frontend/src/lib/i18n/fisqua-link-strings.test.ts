@@ -98,7 +98,10 @@ describe('Fisqua link strings', () => {
 			'Vincula este equipo con un espacio de trabajo de Fisqua. Un administrador de ese espacio de trabajo aprueba el código en la página "Escáner" de Fisqua.'
 		);
 		expect(es.fisqua_link_restart_warning).toBe(
-			'Vincular el equipo implica reiniciar Captua, y eso tarda alrededor de un minuto. No lo vincules durante una captura.'
+			'Al vincular el equipo, se reinicia Captua, y el reinicio tarda alrededor de un minuto. No lo vincules durante una captura.'
+		);
+		expect(es.fisqua_link_restarting).toBe(
+			'Equipo vinculado. Hay un reinicio de Captua en curso, que tarda alrededor de un minuto.'
 		);
 		expect(es.fisqua_link_mode_hint).toBe(
 			'El equipo no está en el modo "Fisqua". Captua solo envía volúmenes a Fisqua en ese modo.'
@@ -189,22 +192,27 @@ describe('Fisqua link strings', () => {
 	it('the restart lines do not make Captua the subject of its own restart', () => {
 		for (const t of [en.fisqua_link_restart_warning, en.fisqua_link_restarting]) {
 			expect(t).not.toMatch(/restarts Captua|Captua is restarting|Captua restarts/);
-			expect(t).toMatch(/restarting Captua/i);
+			// No sentence opens with a subjectless "Restarting Captua".
+			expect(t).not.toMatch(/(^|\. )Restarting Captua/);
 		}
+		expect(en.fisqua_link_restart_warning).toMatch(/restarting Captua/);
+		expect(en.fisqua_link_restarting).toMatch(/A restart of Captua is in progress/);
 		for (const t of [es.fisqua_link_restart_warning, es.fisqua_link_restarting]) {
-			expect(t).not.toMatch(/Captua se (está )?reinici/);
-			expect(t).toMatch(/reiniciar Captua|Reiniciando Captua/);
+			expect(t).not.toMatch(/Captua se (está )?reinici|Reiniciando Captua/);
 		}
+		expect(es.fisqua_link_restart_warning).toMatch(/se reinicia Captua/);
+		expect(es.fisqua_link_restarting).toMatch(/Hay un reinicio de Captua en curso/);
 	});
 
 	it('the offsite settings line after a save has the same form: what happens and how long', () => {
 		const t = en.offsite_set_saved_restarting;
 		expect(t).not.toMatch(/restarts Captua|Captua is restarting|Captua restarts/);
-		expect(t).toMatch(/Restarting Captua/);
+		expect(t).not.toMatch(/(^|\. )Restarting Captua/);
+		expect(t).toMatch(/A restart of Captua is in progress/);
 		expect(t).toMatch(/about a minute/);
 		const e = es.offsite_set_saved_restarting;
-		expect(e).not.toMatch(/Captua se (está )?reinici/);
-		expect(e).toMatch(/Reiniciando Captua/);
-		expect(e).toMatch(/alrededor de un minuto/);
+		expect(e).toBe(
+			'Configuración guardada. Hay un reinicio de Captua en curso para que empiece a usarla, que tarda alrededor de un minuto.'
+		);
 	});
 });

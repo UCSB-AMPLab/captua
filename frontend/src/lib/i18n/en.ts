@@ -1103,7 +1103,7 @@ export const en: Messages = {
 	col_col_images: 'Images',
 	col_col_captures: 'Captures',
 	// When and by whom the record's current images were captured (NEH-224).
-	col_col_captured_at: 'Captured',
+	col_col_captured_at: 'Last capture',
 	col_view_list: 'List view',
 	col_view_spread: 'Spread view',
 	col_view_spread_aria: 'Open-book view',
@@ -2670,7 +2670,8 @@ export const en: Messages = {
 	fisqua_link_lapsed: 'The code has lapsed.',
 	fisqua_link_new_code: 'Get a new code',
 	fisqua_link_applying: 'Code approved. Captua is linking this unit…',
-	fisqua_link_restarting: 'Unit linked. Restarting Captua, which takes about a minute.',
+	fisqua_link_restarting:
+		'Unit linked. A restart of Captua is in progress; it takes about a minute.',
 	fisqua_link_restart_manual: 'Unit linked. Restart the unit to finish.',
 	fisqua_link_restart_btn: 'Restart the unit',
 	fisqua_link_linked: (tenant: string, staging: boolean) =>
@@ -3216,7 +3217,7 @@ export const en: Messages = {
 	offsite_set_replace: 'Replace the stored key',
 	offsite_set_replace_desc: 'This unit already has a different key. Saving replaces it.',
 	offsite_set_saved_restarting:
-		'Saved. Restarting Captua to use the new settings, which takes about a minute.',
+		'Saved. A restart of Captua is in progress so that it uses the new settings; it takes about a minute.',
 	offsite_set_saved_restart_needed: 'Saved. Restart the unit to use the new settings.',
 	offsite_set_unchanged: "These are already the unit's settings. Nothing was changed.",
 	offsite_set_stick_deleted: 'Captua deleted the file from the stick.',

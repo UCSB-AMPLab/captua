@@ -86,7 +86,7 @@ describe('placeholder openings, without a folio or a capture number', () => {
 			'El orden y los nombres de archivo son independientes. Este par va después del registro 1234; sus archivos llevan el siguiente número de captura del volumen.'
 		);
 		expect(es.close_body).toBe(
-			'Al cerrarlo, el par de páginas vacío queda en el volumen con tu motivo, para que quienes revisan sepan qué comprobaste.'
+			'El par de páginas vacío queda cerrado en el volumen, con el motivo que indiques, para que quienes revisan sepan qué comprobaste.'
 		);
 		expect(es.retakes_volume_pending(1)).toBe('1 pendiente');
 		expect(es.retakes_volume_pending(4)).toBe('4 pendientes');

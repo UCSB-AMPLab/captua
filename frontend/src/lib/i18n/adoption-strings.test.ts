@@ -342,7 +342,7 @@ const TABLE: [string, (string | number)[], string, string][] = [
 	[
 		'adopt_closed_line',
 		['Destino B'],
-		'Captua movió las capturas de este volumen a Destino B. En este volumen ya no se pueden tomar capturas nuevas. Se puede eliminar.',
+		'Captua movió las capturas de este volumen a Destino B. En este volumen ya no se pueden tomar capturas nuevas, y ya se puede eliminar.',
 		"Captua moved this volume's captures into Destino B. No new captures can be taken in it, and it can be deleted."
 	],
 	[
@@ -355,7 +355,7 @@ const TABLE: [string, (string | number)[], string, string][] = [
 	[
 		'adopt_closed_line_deleted',
 		[],
-		'Captua movió las capturas de este volumen a otro volumen, que después se eliminó. En este volumen ya no se pueden tomar capturas nuevas. Se puede eliminar.',
+		'Captua movió las capturas de este volumen a otro, que después se eliminó. En este volumen ya no se pueden tomar capturas nuevas, y ya se puede eliminar.',
 		"Captua moved this volume's captures into another volume, which has since been deleted. No new captures can be taken in it, and it can be deleted."
 	],
 	[
@@ -367,7 +367,7 @@ const TABLE: [string, (string | number)[], string, string][] = [
 	[
 		'adopt_closed_refusal_deleted',
 		[],
-		'Captua movió las capturas de este volumen a otro volumen, que después se eliminó, así que en este ya no se puede capturar nada más.',
+		'Captua movió las capturas de este volumen a otro, que después se eliminó, así que en este ya no se puede capturar nada más.',
 		"Captua moved this volume's captures into another volume, which has since been deleted, so nothing more can be captured in it."
 	],
 	[

@@ -374,12 +374,11 @@ export const es = {
 		'Captua copia los archivos de imagen a la copia externa cada cierto tiempo. Para copiar ya los que están pendientes, presiona "Copiar ahora".',
 	config_upload_now_button: 'Copiar ahora',
 	config_upload_now_started: 'Captua empezó a copiar los archivos pendientes.',
-	config_upload_now_running:
-		'Captua está copiando ahora los archivos de imagen a la copia externa.',
+	config_upload_now_running: 'Captua está copiando los archivos de imagen a la copia externa.',
 	config_upload_now_held:
 		'La copia externa está en pausa en este equipo, así que Captua no copia nada hasta que se reanude.',
 	config_upload_now_not_scheduled:
-		'La copia externa de los archivos de imagen está configurada, pero Captua todavía no la ha puesto en marcha en este equipo. Avisa al administrador.',
+		'La copia externa de los archivos de imagen está configurada, pero Captua todavía no la ha puesto en marcha en este equipo. Avisa a quien administra la copia externa.',
 	config_upload_now_error: 'Captua no pudo empezar la copia. Vuelve a intentarlo en un momento.',
 	config_freeable_title: 'Volúmenes con espacio por liberar',
 	config_freeable_intro:
@@ -1161,7 +1160,7 @@ export const es = {
 	col_col_images: 'Imágenes',
 	col_col_captures: 'Capturas',
 	// When and by whom the record's current images were captured (NEH-224).
-	col_col_captured_at: 'Captura',
+	col_col_captured_at: 'Última captura',
 	col_view_list: 'Vista lista',
 	col_view_spread: 'Vista libro',
 	col_view_spread_aria: 'Vista libro abierto',
@@ -2431,7 +2430,7 @@ export const es = {
 	cap_nothing_link: 'Aquí no hay ningún par de páginas que capturar',
 	close_title: 'Aquí no hay nada que capturar',
 	close_body:
-		'Al cerrarlo, el par de páginas vacío queda en el volumen con tu motivo, para que quienes revisan sepan qué comprobaste.',
+		'El par de páginas vacío queda cerrado en el volumen, con el motivo que indiques, para que quienes revisan sepan qué comprobaste.',
 	close_legend: '¿Qué encontraste?',
 	close_reason_skip: 'La foliación salta un número; no falta ninguna hoja',
 	close_reason_leaf_missing: 'Al volumen le falta esa hoja',
@@ -2832,7 +2831,7 @@ export const es = {
 	fisqua_link_desc:
 		'Vincula este equipo con un espacio de trabajo de Fisqua. Un administrador de ese espacio de trabajo aprueba el código en la página "Escáner" de Fisqua.',
 	fisqua_link_restart_warning:
-		'Vincular el equipo implica reiniciar Captua, y eso tarda alrededor de un minuto. No lo vincules durante una captura.',
+		'Al vincular el equipo, se reinicia Captua, y el reinicio tarda alrededor de un minuto. No lo vincules durante una captura.',
 	fisqua_link_name_label: 'Nombre del equipo',
 	fisqua_link_name_hint: 'Por ejemplo, el del archivo o el de la sala. Hasta 64 caracteres.',
 	fisqua_link_name_invalid: 'Escribe un nombre de 1 a 64 caracteres.',
@@ -2846,7 +2845,7 @@ export const es = {
 	fisqua_link_new_code: 'Obtener un código nuevo',
 	fisqua_link_applying: 'Código aprobado. Captua está vinculando este equipo…',
 	fisqua_link_restarting:
-		'Equipo vinculado. Reiniciando Captua; esto tarda alrededor de un minuto.',
+		'Equipo vinculado. Hay un reinicio de Captua en curso, que tarda alrededor de un minuto.',
 	fisqua_link_restart_manual: 'Equipo vinculado. Reinicia el equipo para terminar.',
 	fisqua_link_restart_btn: 'Reiniciar el equipo',
 	fisqua_link_linked: (tenant: string, staging: boolean) =>
@@ -3331,16 +3330,16 @@ export const es = {
 	adopt_done_delete_desc: (source: string, target: string): string =>
 		`${source} quedó vacío. Si lo eliminas, no se pierde nada: las capturas están en ${target}.`,
 	adopt_closed_line: (target: string): string =>
-		`Captua movió las capturas de este volumen a ${target}. En este volumen ya no se pueden tomar capturas nuevas. Se puede eliminar.`,
+		`Captua movió las capturas de este volumen a ${target}. En este volumen ya no se pueden tomar capturas nuevas, y ya se puede eliminar.`,
 	adopt_closed_refusal:
 		'Captua movió las capturas de este volumen a otro volumen, así que en este ya no se puede capturar nada más.',
 	// The closed volume's line and refusal once the target has been deleted, and the refusal naming the target (NEH-424).
 	adopt_closed_line_deleted:
-		'Captua movió las capturas de este volumen a otro volumen, que después se eliminó. En este volumen ya no se pueden tomar capturas nuevas. Se puede eliminar.',
+		'Captua movió las capturas de este volumen a otro, que después se eliminó. En este volumen ya no se pueden tomar capturas nuevas, y ya se puede eliminar.',
 	adopt_closed_refusal_into: (target: string): string =>
 		`Captua movió las capturas de este volumen a ${target}, así que en este ya no se puede capturar nada más.`,
 	adopt_closed_refusal_deleted:
-		'Captua movió las capturas de este volumen a otro volumen, que después se eliminó, así que en este ya no se puede capturar nada más.',
+		'Captua movió las capturas de este volumen a otro, que después se eliminó, así que en este ya no se puede capturar nada más.',
 	unsettled_heading: 'Captua no terminó de mover unas capturas',
 	unsettled_what: (source: string, target: string): string =>
 		`Captua se detuvo mientras movía las capturas de ${source} a ${target} y no pudo terminar de moverlas ni devolverlas a ${source}.`,
@@ -3412,7 +3411,7 @@ export const es = {
 	offsite_set_replace_desc:
 		'Este equipo ya tiene otra clave. Al guardar, Captua la reemplaza por la nueva.',
 	offsite_set_saved_restarting:
-		'Configuración guardada. Reiniciando Captua para que empiece a usarla; esto tarda alrededor de un minuto.',
+		'Configuración guardada. Hay un reinicio de Captua en curso para que empiece a usarla, que tarda alrededor de un minuto.',
 	offsite_set_saved_restart_needed:
 		'Configuración guardada. Reinicia el equipo para que Captua empiece a usarla.',
 	offsite_set_unchanged: 'El equipo ya tiene esta configuración. Captua no cambió nada.',
