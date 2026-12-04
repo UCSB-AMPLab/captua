@@ -45,16 +45,20 @@
 #      failure here is retryable from the same backup.
 #   4b. Puts back the frontend image recorded for the restored version, when
 #      update.sh's record names it unambiguously and it is still on the unit.
-#   4c. Installs the pixi environment for the restored backend/pixi.lock when
-#      it differs from the one the update installed (NEH-428), as the update
-#      installs it; this needs the network for packages missing from pixi's
-#      cache.
+#      When it cannot, and the code was rolled back, the frontend image is
+#      built from the restored code, as update.sh builds it (NEH-428); the
+#      build needs the npm registry, and when it fails the image is left as
+#      it is.
+#   4c. Installs the pixi environment for the restored backend/pixi.lock,
+#      as the update installs it (NEH-428), unless the record shows the lock
+#      is the one the update installed; this needs the network for packages
+#      missing from pixi's cache.
 #   5. Restarts the service and reports what happened, component by component:
 #      the database and the code are restored, and the summary says whether
 #      the pixi environment and the frontend image correspond to the restored
-#      version, using the pre-update-state-* record update.sh writes (NEH-218).
-#      The frontend image is never rebuilt here. A successful rollback also
-#      removes update.sh's unresolved-deployment record.
+#      version, using the pre-update-state-* record update.sh writes (NEH-218)
+#      and what 4b and 4c did. A successful rollback also removes update.sh's
+#      unresolved-deployment record.
 #
 # On a unit that its update to 0.3.3 moved to the captua names (the rename
 # record, /var/lib/captua-rename), a rollback to the version from before the
@@ -79,7 +83,7 @@
 #
 # WARNING: restoring a dump DISCARDS any data written since that dump was taken.
 #
-# Version: 0.4.0
+# Version: 0.4.1
 
 set -e
 
@@ -2340,10 +2344,10 @@ else
     fi
 fi
 
+FRONTEND_WHY=""
 if [ -n "$STATE_RECORD" ]; then
     REC_IMG_PRE="$(state_field previously-deployed-frontend-image "$STATE_RECORD")"
     FRONTEND_NAME="$(frontend_image_name || true)"
-    FRONTEND_WHY=""
     if [ -z "$REC_IMG_PRE" ]; then
         FRONTEND_WHY="no image was recorded when $TARGET_SHA was deployed"
     elif [ -z "$FRONTEND_NAME" ]; then
@@ -2358,25 +2362,54 @@ if [ -n "$STATE_RECORD" ]; then
         echo "  recorded when $TARGET_SHA was deployed."
     else
         echo "⚠⚠ THE FRONTEND IMAGE WAS NOT PUT BACK: $FRONTEND_WHY."
-        echo "   The restored version will run with the frontend image that is tagged"
-        echo "   now; the summary below says whether that corresponds."
+        echo "   It is built from the restored code instead, which needs the npm"
+        echo "   registry; the summary below says whether that worked."
+    fi
+    echo ""
+fi
+
+# The image built from the restored code (NEH-428), when the code was rolled
+# back and the image that served it was not put back: no unambiguous record,
+# no image recorded, or the recorded image gone or not tagged. The command is
+# update.sh's. Offline the build fails, the image is left as it is, and the
+# summary says so. FRONTEND_BUILT_IMG is the id the build tagged, empty when
+# Compose gives no name to read it by.
+FRONTEND_BUILD=""
+FRONTEND_BUILT_IMG=""
+if [ "$CODE_ROLLED_BACK" -eq 1 ] && { [ -z "$STATE_RECORD" ] || [ -n "$FRONTEND_WHY" ]; }; then
+    echo "→ Building the frontend image from the restored code (needs the npm registry)..."
+    if $COMPOSE build frontend; then
+        FRONTEND_BUILD=done
+        FRONTEND_NAME="$(frontend_image_name || true)"
+        if [ -n "$FRONTEND_NAME" ]; then
+            FRONTEND_BUILT_IMG="$(docker image inspect --format '{{.Id}}' "$FRONTEND_NAME" 2>/dev/null || true)"
+        fi
+    else
+        FRONTEND_BUILD=failed
+        echo "  ✗ The frontend build failed. It needs the npm registry."
     fi
     echo ""
 fi
 
 # last-deployed-frontend, for the version restored: the image just put back,
-# in the format update.sh writes, so that the next update records it as the
-# image that served $TARGET_SHA. Left naming the version rolled back from, it
-# would name an image that is not serving. When the image was not put
-# back, no record is kept rather than a wrong one, and the summary's frontend
-# line says so. With no commit recorded the code was not rolled back, and the
-# record still describes what runs.
+# or the one just built from the restored code, in the format update.sh
+# writes, so that the next update records it as the image that served
+# $TARGET_SHA. Left naming the version rolled back from, it would name an
+# image that is not serving. When neither is known, no record is kept rather
+# than a wrong one, and the summary's frontend line says so. With no commit
+# recorded the code was not rolled back, and the record still describes what
+# runs.
 FRONTEND_RECORD_NOTE=""
 if [ "$CODE_ROLLED_BACK" -eq 1 ]; then
     if [ -n "$STATE_RECORD" ] && [ -z "$FRONTEND_WHY" ] \
             && [[ "$REC_IMG_PRE" =~ ^sha256:[0-9a-f]{64}$ ]] \
             && state_write 644 "$LAST_DEPLOYED_FRONTEND_FILE" "sha: $TARGET_SHA"$'\n'"image: $REC_IMG_PRE"$'\n'; then
         echo "→ Frontend record: $LAST_DEPLOYED_FRONTEND_FILE names $TARGET_SHA and $REC_IMG_PRE."
+        echo ""
+    elif [ "$FRONTEND_BUILD" = done ] \
+            && [[ "$FRONTEND_BUILT_IMG" =~ ^sha256:[0-9a-f]{64}$ ]] \
+            && state_write 644 "$LAST_DEPLOYED_FRONTEND_FILE" "sha: $TARGET_SHA"$'\n'"image: $FRONTEND_BUILT_IMG"$'\n'; then
+        echo "→ Frontend record: $LAST_DEPLOYED_FRONTEND_FILE names $TARGET_SHA and $FRONTEND_BUILT_IMG."
         echo ""
     elif state_remove "$LAST_DEPLOYED_FRONTEND_FILE" 2>/dev/null || rm -f "$LAST_DEPLOYED_FRONTEND_FILE" 2>/dev/null; then
         FRONTEND_RECORD_NOTE="$LAST_DEPLOYED_FRONTEND_FILE removed, since the image that serves $TARGET_SHA could not be confirmed"
@@ -2411,15 +2444,18 @@ if [ -e "$UNRESOLVED_FILE" ] || [ -e "$UNRESOLVED_FLAG" ]; then
     exit 1
 fi
 
-# The environment the restored backend/pixi.lock describes (NEH-428). When
-# the lock differs from the one the update installed, it is installed as the
-# update installs it, before the start. Going back from the captua names,
-# the reverse environment row has installed it already.
+# The environment the restored backend/pixi.lock describes (NEH-428),
+# installed as the update installs it, before the start, whenever the code was
+# rolled back, unless the record shows the restored lock is the one the
+# update installed. Without a record, or without a digest in it, that is not
+# known, and the install runs. Going back from the captua names, the reverse
+# environment row has installed it already.
 PIXI_INSTALL=""
-if [ "$RB" -ne 1 ] && [ -n "$STATE_RECORD" ]; then
-    REC_LOCK="$(state_field installing-pixi-lock-sha256 "$STATE_RECORD")"
+if [ "$RB" -ne 1 ] && [ "$CODE_ROLLED_BACK" -eq 1 ]; then
+    REC_LOCK=""
+    [ -z "$STATE_RECORD" ] || REC_LOCK="$(state_field installing-pixi-lock-sha256 "$STATE_RECORD")"
     NOW_LOCK="$(file_digest "$PROJECT_ROOT/backend/pixi.lock" || true)"
-    if [ -n "$REC_LOCK" ] && [ -n "$NOW_LOCK" ] && [ "$REC_LOCK" != "$NOW_LOCK" ]; then
+    if [ -z "$REC_LOCK" ] || [ -z "$NOW_LOCK" ] || [ "$REC_LOCK" != "$NOW_LOCK" ]; then
         echo "→ Installing the pixi environment for the restored backend/pixi.lock..."
         if install_backend_env; then
             PIXI_INSTALL=done
@@ -2467,9 +2503,10 @@ end_nginx_page
 # ---------------------------------------------------------------------------
 # What does NOT correspond to the restored version?
 #    Steps 3-4 restore the git checkout and the database; 4b retags the
-#    frontend image when the record allows, and 4c installs the environment
-#    for a restored lock that differs. Read what update.sh recorded and say,
-#    per component, whether it matches, or that we cannot tell.
+#    frontend image when the record allows and otherwise builds it from the
+#    restored code, and 4c installs the environment for the restored lock.
+#    Read what update.sh recorded and what 4b and 4c did, and say, per
+#    component, whether it matches, or that we cannot tell.
 # ---------------------------------------------------------------------------
 # Pixi environment. The lock digest says what the update installed against,
 # not what is installed now: start.sh runs "pixi run start", which can
@@ -2477,7 +2514,13 @@ end_nginx_page
 PIXI_STATUS="unknown"
 PIXI_DETAIL="$ENV_NOTE"
 PIXI_FIX="cd $PROJECT_ROOT/backend && pixi install --locked   (needs the conda registry)"
-if [ -n "$STATE_RECORD" ]; then
+if [ "$PIXI_INSTALL" = done ]; then
+    PIXI_STATUS="corresponds"
+    PIXI_DETAIL="installed again for the restored backend/pixi.lock"
+elif [ "$PIXI_INSTALL" = failed ]; then
+    PIXI_STATUS="differs"
+    PIXI_DETAIL="the install for the restored backend/pixi.lock failed; it needs the network when packages are missing from pixi's cache"
+elif [ -n "$STATE_RECORD" ]; then
     REC_LOCK="$(state_field installing-pixi-lock-sha256 "$STATE_RECORD")"
     NOW_LOCK="$(file_digest "$PROJECT_ROOT/backend/pixi.lock" || true)"
     if [ -z "$REC_LOCK" ] || [ -z "$NOW_LOCK" ]; then
@@ -2485,12 +2528,6 @@ if [ -n "$STATE_RECORD" ]; then
     elif [ "$REC_LOCK" = "$NOW_LOCK" ]; then
         PIXI_STATUS="corresponds"
         PIXI_DETAIL="backend/pixi.lock is identical in both versions"
-    elif [ "$PIXI_INSTALL" = done ]; then
-        PIXI_STATUS="corresponds"
-        PIXI_DETAIL="installed again for the restored backend/pixi.lock"
-    elif [ "$PIXI_INSTALL" = failed ]; then
-        PIXI_STATUS="differs"
-        PIXI_DETAIL="the install for the restored backend/pixi.lock failed; it needs the network when packages are missing from pixi's cache"
     else
         PIXI_STATUS="lockdiffers"
         PIXI_DETAIL="backend/pixi.lock differs from the one the update installed. The environment may still be the newer one, or may already have been reinstalled for the restored lock when the service started; this script does not check which"
@@ -2518,6 +2555,26 @@ if [ -n "$STATE_RECORD" ]; then
         IMG_STATUS="differs"
         IMG_DETAIL="$(frontend_rebuilt_detail "$(state_field installing-superproject "$STATE_RECORD")" "$TARGET_SHA")"
     fi
+fi
+# What 4b's build changed. Built: the image corresponds when the running
+# container's image is the one the build tagged. Failed: the line above
+# stands, with the failure added, and a "no record" line becomes UNKNOWN so
+# that it carries the command to run on a network.
+if [ "$FRONTEND_BUILD" = done ]; then
+    NOW_IMG="$(frontend_image_id || true)"
+    if [ -z "$NOW_IMG" ]; then
+        IMG_STATUS="unknown"
+        IMG_DETAIL="the frontend image was built again from the restored code, but the running frontend container's image could not be read"
+    elif [ -n "$FRONTEND_BUILT_IMG" ] && [ "$NOW_IMG" = "$FRONTEND_BUILT_IMG" ]; then
+        IMG_STATUS="corresponds"
+        IMG_DETAIL="built again from the restored code"
+    else
+        IMG_STATUS="unknown"
+        IMG_DETAIL="the frontend image was built again from the restored code, but the running image could not be matched with that build"
+    fi
+elif [ "$FRONTEND_BUILD" = failed ]; then
+    [ "$IMG_STATUS" != norecord ] || IMG_STATUS="unknown"
+    IMG_DETAIL="${IMG_DETAIL:+$IMG_DETAIL; }the build from the restored code failed, and it needs the npm registry"
 fi
 
 # Print one component line: <label> <status> <detail> <fix>
