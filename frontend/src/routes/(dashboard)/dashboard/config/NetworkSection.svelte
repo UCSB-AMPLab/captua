@@ -35,6 +35,13 @@
 	// unless a newer rescan has been started since. Only the newest rescan
 	// ends "Refreshing…".
 	//
+	// While a join runs (from the moment the dialog sends it until it stops
+	// waiting for it) the unit may be changing network, and a list read then
+	// can mix the old state and the new. No list is read meanwhile, and an
+	// answer to a read made before the join or during it is not shown; once
+	// the join has ended, a list that was not read or not shown is read
+	// again.
+	//
 	// A list read or rescan that fails after a list has been shown leaves that
 	// list in place, with the same error and Retry as a first read that fails,
 	// on the card of the networks in range and on the saved networks, so that
@@ -130,8 +137,30 @@
 
 	let wifiSeq = 0;
 	let rescanSeq = 0;
+	// Whether a join runs; joinEpoch changes when one starts and when it ends.
+	let joinRunning = false;
+	let joinEpoch = 0;
+	// A list read was skipped or not shown because of a join.
+	let missedForJoin = false;
+
+	function joining(running: boolean) {
+		joinRunning = running;
+		joinEpoch += 1;
+		if (running || !missedForJoin) return;
+		missedForJoin = false;
+		// After onChanged, which reads the list itself when the join settled.
+		const seq = wifiSeq;
+		queueMicrotask(() => {
+			if (seq === wifiSeq && !joinRunning) void loadWifi(false);
+		});
+	}
 
 	async function loadWifi(rescan: boolean) {
+		if (joinRunning) {
+			missedForJoin = true;
+			return;
+		}
+		const epoch = joinEpoch;
 		const seq = ++wifiSeq;
 		// The connection this request is made under; the answer counts as read for that one only.
 		const asked = get(networkState);
@@ -142,16 +171,23 @@
 		}
 		// Whether this answer may still change what is shown.
 		const current = () => seq === wifiSeq || (rescan && seq === rescanSeq);
+		// A join started (and perhaps ended) since this read was sent.
+		const overtaken = () => {
+			if (epoch === joinEpoch) return false;
+			if (joinRunning) missedForJoin = true;
+			else if (seq === wifiSeq) void loadWifi(false);
+			return true;
+		};
 		try {
 			const answer = await networkApi.wifi(rescan);
-			if (!current()) return;
+			if (!current() || overtaken()) return;
 			scan = answer;
 			rereadFor = askedFor;
 			wifiError = null;
 			askedRescan = rescan;
 			wifiLoading = false;
 		} catch (err) {
-			if (!current()) return;
+			if (!current() || overtaken()) return;
 			wifiError = refusalCodes(err)?.includes('no_wifi_device')
 				? 'no_wifi_device'
 				: networkErrorKind(err);
@@ -781,7 +817,12 @@
 </div>
 
 {#if joinTarget}
-	<JoinDialog network={joinTarget} onClose={() => (joinTarget = null)} onChanged={afterChange} />
+	<JoinDialog
+		network={joinTarget}
+		onClose={() => (joinTarget = null)}
+		onChanged={afterChange}
+		onJoining={joining}
+	/>
 {/if}
 
 {#if forgetConfirm}

@@ -5,7 +5,7 @@
 // while the unit changes network, giving up at 240 s and polling quietly
 // after that. No password or user name goes into a URL or a console call.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
@@ -570,6 +570,46 @@ describe('join dialog: polling the join', () => {
 		await run(5_000);
 		expect(polls(calls).length).toBeGreaterThan(made);
 	}, 60_000);
+});
+
+// NEH-383: Settings > Network shows no Wi-Fi list read while a join runs.
+describe('join dialog: whether a join runs', () => {
+	it('tells onJoining when the join starts and, before onChanged, when it ends', async () => {
+		serve(() => json(202, joinState('joining')), [json(200, joinState('joined'))]);
+		const onJoining = vi.fn();
+		const onChanged = vi.fn();
+		render(JoinDialog, {
+			network: { ssid: 'Reading-Room-2', security: 'password' },
+			onClose: vi.fn(),
+			onChanged,
+			onJoining
+		});
+		await userEvent.fill(passwordInput(), PASSWORD);
+		expect(onJoining).not.toHaveBeenCalled();
+		await joinButton().click();
+		await expect.poll(() => onJoining.mock.calls).toEqual([[true]]);
+		await expect
+			.element(dialog().getByText(en.network_joined_title('Reading-Room-2')))
+			.toBeVisible();
+		expect(onJoining.mock.calls).toEqual([[true], [false]]);
+		expect(onJoining.mock.invocationCallOrder[1]).toBeLessThan(
+			onChanged.mock.invocationCallOrder[0]
+		);
+	});
+
+	it('a refused join is no longer running: the form comes back', async () => {
+		serve(() => refused('password_length'));
+		const onJoining = vi.fn();
+		render(JoinDialog, {
+			network: { ssid: 'Reading-Room-2', security: 'password' },
+			onClose: vi.fn(),
+			onJoining
+		});
+		await userEvent.fill(passwordInput(), PASSWORD);
+		await joinButton().click();
+		await expect.poll(() => onJoining.mock.calls).toEqual([[true], [false]]);
+		await expect.element(passwordInput()).toHaveValue(PASSWORD);
+	});
 });
 
 describe('join dialog: closing', () => {

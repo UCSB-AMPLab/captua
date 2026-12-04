@@ -16,7 +16,12 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 import type { NetworkInterface, NetworkStatus, WifiScan } from '$lib/api';
 import { locale } from '$lib/i18n';
 import { en } from '$lib/i18n/en';
-import { NETWORK_POLL_MS, networkState, resetNetworkStatus } from '$lib/stores/network';
+import {
+	NETWORK_POLL_MS,
+	networkState,
+	refreshNetworkStatus,
+	resetNetworkStatus
+} from '$lib/stores/network';
 import { get } from 'svelte/store';
 import { formatReadTime } from './network-text';
 import '../../../../app.css';
@@ -1195,6 +1200,125 @@ describe('Network: the Wi-Fi adapter changes while the section is open', () => {
 		await expect.element(page.getByText(en.network_no_wifi_device)).toBeVisible();
 		expect(wifiRows(container)).toHaveLength(0);
 		expect(listReads()).toBe(2);
+	});
+});
+
+// NEH-383: while a join runs the unit is changing network, and a list read
+// then can mix the old state and the new. A list read that started before
+// the join or during it is not shown; the list is read again once the join
+// has ended.
+describe('Network: a list read while a join runs', () => {
+	const MIXED: WifiScan = {
+		networks: [{ ssid: 'Half-Read', signal: 40, security: 'open', inUse: true, saved: false }],
+		saved: [],
+		rescanned: true
+	};
+	const AFTER: WifiScan = {
+		...SCAN,
+		networks: [
+			...SCAN.networks,
+			{ ssid: 'After-Join', signal: 50, security: 'open', inUse: false, saved: false }
+		]
+	};
+	const names = (container: HTMLElement) =>
+		wifiRows(container).map((r) => r.querySelector('.device-name')?.textContent?.trim());
+
+	/**
+	 * GET /network/wifi answers SCAN first, then `during` while `joined` is
+	 * false and AFTER once it is true; the join is `joining` until `joined`.
+	 */
+	function serveJoin(during: (call: Call) => Response | Promise<Response>) {
+		const state = { joined: false, current: WIFI_ON };
+		let reads = 0;
+		const joinState = (s: string) => ({
+			state: s,
+			ssid: 'Reading-Room-2',
+			startedAt: '2026-11-11T12:00:00+00:00',
+			finishedAt: null,
+			problem: null,
+			restored: null
+		});
+		const calls = serve({
+			status: () => json(200, status([CABLE, state.current])),
+			wifi: (c) => {
+				reads += 1;
+				if (reads === 1) return json(200, SCAN);
+				return state.joined ? json(200, AFTER) : during(c);
+			},
+			extra: (c) => {
+				if (!c.url.endsWith('/network/wifi/join')) return undefined;
+				if (c.method === 'POST') return json(202, joinState('joining'));
+				return json(200, joinState(state.joined ? 'joined' : 'joining'));
+			}
+		});
+		const listReads = () =>
+			calls.filter((c) => c.method === 'GET' && /\/network\/wifi(\?|$)/.test(c.url)).length;
+		return { state, listReads };
+	}
+
+	async function startJoin() {
+		await page.getByRole('button', { name: en.network_join_aria('Reading-Room-2') }).click();
+		const dialog = page.getByRole('dialog');
+		await userEvent.fill(
+			dialog.getByLabelText(en.common_password_label, { exact: true }),
+			'Secret-Pa55word'
+		);
+		await dialog.getByRole('button', { name: en.network_join, exact: true }).click();
+		await expect
+			.element(dialog.getByText(en.network_joining_title('Reading-Room-2')))
+			.toBeVisible();
+	}
+
+	it('a read the status asks for during the join is not shown; the list is read again after it', async () => {
+		const { state, listReads } = serveJoin(() => json(200, MIXED));
+		const { container } = mount();
+		await expect.poll(() => wifiRows(container).length).toBe(4);
+		await startJoin();
+
+		// The unit is now on a network the list does not contain.
+		state.current = iface({
+			device: 'wlan0',
+			type: 'wifi',
+			mac: MAC_WIFI,
+			ssid: 'Half-Read',
+			connection: 'Half-Read',
+			signal: 40
+		});
+		await refreshNetworkStatus();
+		await expect
+			.poll(() => get(networkState).status?.interfaces.find((i) => i.type === 'wifi')?.ssid)
+			.toBe('Half-Read');
+		await new Promise((r) => setTimeout(r, 300));
+		expect(names(container)).not.toContain('Half-Read');
+		expect(names(container)).toHaveLength(4);
+
+		const before = listReads();
+		state.joined = true;
+		await expect
+			.element(page.getByRole('dialog').getByText(en.network_joined_title('Reading-Room-2')))
+			.toBeVisible();
+		await expect.poll(() => names(container)).toContain('After-Join');
+		expect(listReads()).toBeGreaterThan(before);
+		expect(names(container)).not.toContain('Half-Read');
+	});
+
+	it('a rescan started before the join and answered during it is not shown', async () => {
+		let answer!: (r: Response) => void;
+		const { state } = serveJoin(() => new Promise<Response>((r) => (answer = r)));
+		const { container } = mount();
+		await expect.poll(() => wifiRows(container).length).toBe(4);
+		await page.getByRole('button', { name: en.config_refresh_list }).click();
+		await expect.poll(() => typeof answer).toBe('function');
+		await startJoin();
+
+		answer(json(200, MIXED));
+		await new Promise((r) => setTimeout(r, 300));
+		expect(names(container)).not.toContain('Half-Read');
+		expect(names(container)).toHaveLength(4);
+
+		state.joined = true;
+		await expect.poll(() => names(container)).toContain('After-Join');
+		expect(names(container)).not.toContain('Half-Read');
 	});
 });
 
