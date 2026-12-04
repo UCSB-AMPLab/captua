@@ -9,7 +9,7 @@
 // request is answered by a fetch mock keyed on the path, as in
 // capture-refusals-page.svelte.test.ts.
 //
-// Version: 0.4.0
+// Version: 0.4.1
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
@@ -517,7 +517,7 @@ describe('capture screen: a capture refused while a lens reads AF (NEH-335)', ()
 		const screen = render(LivePreview);
 		const dialog = screen.getByRole('dialog');
 		await dialog.getByRole('button', { name: en.retakes_capture, exact: true }).click();
-		await expect.element(dialog.getByText(en.cap_another_q(null))).toBeVisible();
+		await expect.element(dialog.getByText(en.cap_another_q)).toBeVisible();
 		served.failNext = AF([1]);
 		buttonIn(document.querySelector('[role="dialog"]'), en.cap_another)!.click();
 		await captureAnyway();
@@ -533,7 +533,7 @@ describe('capture screen: a capture refused while a lens reads AF (NEH-335)', ()
 		const screen = render(LivePreview);
 		const dialog = screen.getByRole('dialog');
 		await dialog.getByRole('button', { name: en.retakes_capture, exact: true }).click();
-		await expect.element(dialog.getByText(en.cap_another_q(null))).toBeVisible();
+		await expect.element(dialog.getByText(en.cap_another_q)).toBeVisible();
 		served.failNext = AF([1]);
 		buttonIn(document.querySelector('[role="dialog"]'), en.cap_another)!.click();
 		await cancelDialog();

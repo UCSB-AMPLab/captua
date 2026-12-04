@@ -9,7 +9,7 @@
 // fetch mock keyed on the path; a capture held by the test is answered with
 // nginx's 504 page.
 //
-// Version: 0.3.0
+// Version: 0.4.1
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { tick } from 'svelte';
@@ -524,7 +524,7 @@ describe("capture screen: a placeholder's fill that ends in a timeout (NEH-401)"
 		await advance(5_000);
 		expect(served.asked).toEqual([id]);
 		expect(dialogText()).toContain(es.lv_capture_found);
-		expect(dialogText()).toContain(es.cap_another_q(null));
+		expect(dialogText()).toContain(es.cap_another_q);
 		expect(served.captures).toHaveLength(1);
 	});
 });
@@ -536,7 +536,7 @@ describe('capture screen: "Capture another here" that ends in a timeout (NEH-381
 		const screen = render(LivePreview);
 		const dialog = screen.getByRole('dialog');
 		await dialog.getByRole('button', { name: es.retakes_capture, exact: true }).click();
-		await expect.element(dialog.getByText(es.cap_another_q(null))).toBeVisible();
+		await expect.element(dialog.getByText(es.cap_another_q)).toBeVisible();
 		expect(served.captures).toHaveLength(1);
 
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
@@ -569,7 +569,7 @@ describe('capture screen: "Capture another here" that ends in a timeout (NEH-381
 		expect(served.asked).toEqual([id, id]);
 		expect(dialogText()).not.toContain(es.lv_capture_maybe_saved);
 		expect(dialogText()).toContain(es.lv_capture_found);
-		expect(dialogText()).toContain(es.cap_another_q(null));
+		expect(dialogText()).toContain(es.cap_another_q);
 		expect(buttonIn(es.cap_another)?.disabled).toBe(false);
 		expect(served.captures).toHaveLength(2);
 
@@ -589,7 +589,7 @@ describe('capture screen: "Capture another here" whose outcome is unknown (NEH-4
 		const screen = render(LivePreview);
 		const dialog = screen.getByRole('dialog');
 		await dialog.getByRole('button', { name: es.retakes_capture, exact: true }).click();
-		await expect.element(dialog.getByText(es.cap_another_q(null))).toBeVisible();
+		await expect.element(dialog.getByText(es.cap_another_q)).toBeVisible();
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
 		const answer = holdNextCapture();
 		buttonIn(es.cap_another)!.click();
@@ -613,7 +613,7 @@ describe('capture screen: a capture found by the background asks completes as a 
 		const screen = render(LivePreview);
 		const dialog = screen.getByRole('dialog');
 		await dialog.getByRole('button', { name: es.retakes_capture, exact: true }).click();
-		await expect.element(dialog.getByText(es.cap_another_q(null))).toBeVisible();
+		await expect.element(dialog.getByText(es.cap_another_q)).toBeVisible();
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
 		const answer = holdNextCapture();
 		buttonIn(es.cap_another)!.click();
@@ -632,7 +632,7 @@ describe('capture screen: a capture found by the background asks completes as a 
 		served.lookups = [() => storedBody(inserted, [inserted * 10, inserted * 10 + 1])];
 		await advance(15_000);
 		// The panel stays open, and its message for that attempt is gone.
-		expect(dialogText()).toContain(es.cap_another_q(null));
+		expect(dialogText()).toContain(es.cap_another_q);
 		expect(dialogText()).not.toContain(es.lv_capture_unknown('another', false));
 		expect(dialogText()).toContain(es.lv_capture_found);
 
@@ -750,7 +750,7 @@ describe('capture screen: a capture found by the background asks completes as a 
 		const screen = render(LivePreview);
 		const dialog = screen.getByRole('dialog');
 		await dialog.getByRole('button', { name: es.retakes_capture, exact: true }).click();
-		await expect.element(dialog.getByText(es.cap_another_q(null))).toBeVisible();
+		await expect.element(dialog.getByText(es.cap_another_q)).toBeVisible();
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
 		const answerA = holdNextCapture();
 		buttonIn(es.cap_another)!.click();

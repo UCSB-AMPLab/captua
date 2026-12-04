@@ -8,7 +8,7 @@
 // filled and asks again; "That was the last one" lets the guide go on.
 // Every request is answered by a fetch mock keyed on the path.
 //
-// Version: 0.3.0
+// Version: 0.4.1
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
@@ -247,9 +247,7 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 		serve();
 		const screen = render(LivePreview);
 		const dialog = screen.getByRole('dialog');
-		await expect
-			.element(dialog.getByRole('heading', { name: es.cap_title(null, 95) }))
-			.toBeVisible();
+		await expect.element(dialog.getByRole('heading', { name: es.cap_title(95) })).toBeVisible();
 		const where = dialog.getByRole('group', { name: es.cap_where });
 		await expect.element(where).toBeVisible();
 		const thumbs = [...where.element().querySelectorAll('img')].map(
@@ -287,7 +285,7 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 		const screen = render(LivePreview);
 		const dialog = screen.getByRole('dialog');
 		await dialog.getByRole('button', { name: es.retakes_capture, exact: true }).click();
-		await expect.element(dialog.getByText(es.cap_another_q(null))).toBeVisible();
+		await expect.element(dialog.getByText(es.cap_another_q)).toBeVisible();
 		expect(served.captures).toHaveLength(1);
 		expect(served.captures[0].path).toMatch(/\/cameras\/capture\/dual$/);
 		expect(served.captures[0].body.record_id).toBe(42);
@@ -300,7 +298,7 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 		expect(served.captures[1].path).toMatch(/\/cameras\/capture\/dual$/);
 		expect(served.captures[1].body.afterRecordId).toBe(42);
 		expect(served.captures[1].body.record_id).toBeUndefined();
-		await expect.element(dialog.getByText(es.cap_another_q(null))).toBeVisible();
+		await expect.element(dialog.getByText(es.cap_another_q)).toBeVisible();
 
 		await dialog.getByRole('button', { name: es.cap_another }).click();
 		await vi.waitFor(() => expect(served.captures).toHaveLength(3));
@@ -346,9 +344,7 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 		await expect
 			.element(screen.getByRole('dialog', { name: es.close_title }))
 			.not.toBeInTheDocument();
-		await expect
-			.element(screen.getByRole('heading', { name: es.cap_title(null, 95) }))
-			.toBeVisible();
+		await expect.element(screen.getByRole('heading', { name: es.cap_title(95) })).toBeVisible();
 	});
 
 	it('never offers a single capture for it, even with the camera in single mode', async () => {
@@ -374,16 +370,14 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 		const screen = render(LivePreview);
 		const dialog = screen.getByRole('dialog');
 		await dialog.getByRole('button', { name: es.retakes_capture, exact: true }).click();
-		await expect.element(dialog.getByText(es.cap_another_q(null))).toBeVisible();
+		await expect.element(dialog.getByText(es.cap_another_q)).toBeVisible();
 		await expect.element(dialog.getByRole('button', { name: 'Saltar por ahora' })).toBeDisabled();
 		await dialog.getByRole('button', { name: es.cap_last }).click();
-		await expect
-			.element(dialog.getByRole('heading', { name: es.cap_title(null, 97) }))
-			.toBeVisible();
+		await expect.element(dialog.getByRole('heading', { name: es.cap_title(97) })).toBeVisible();
 		await expect
 			.element(dialog.getByRole('button', { name: es.retakes_capture, exact: true }))
 			.toBeVisible();
-		await expect.element(dialog.getByText(es.cap_another_q(null))).not.toBeInTheDocument();
+		await expect.element(dialog.getByText(es.cap_another_q)).not.toBeInTheDocument();
 		await expect.element(dialog.getByRole('button', { name: 'Saltar por ahora' })).toBeEnabled();
 	});
 
@@ -416,7 +410,7 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 		item().click();
 		const dialog = screen.getByRole('dialog');
 		await dialog.getByRole('button', { name: es.retakes_capture, exact: true }).click();
-		await expect.element(dialog.getByText(es.cap_another_q(null))).toBeVisible();
+		await expect.element(dialog.getByText(es.cap_another_q)).toBeVisible();
 		await dialog.getByRole('button', { name: es.common_close }).first().click();
 		await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
 		await vi.waitFor(() =>
@@ -427,7 +421,7 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 		item().click();
 		await expect.element(screen.getByRole('dialog')).toBeVisible();
 		await expect
-			.element(screen.getByRole('heading', { name: es.cap_title(null, 95) }))
+			.element(screen.getByRole('heading', { name: es.cap_title(95) }))
 			.not.toBeInTheDocument();
 	});
 
@@ -436,7 +430,7 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 		const screen = render(LivePreview);
 		const dialog = screen.getByRole('dialog');
 		await dialog.getByRole('button', { name: es.retakes_capture, exact: true }).click();
-		await expect.element(dialog.getByText(es.cap_another_q(null))).toBeVisible();
+		await expect.element(dialog.getByText(es.cap_another_q)).toBeVisible();
 		await dialog.getByRole('button', { name: es.common_close }).first().click();
 		await expect
 			.element(screen.getByRole('region', { name: 'Terminaste las recapturas de este volumen.' }))
@@ -451,7 +445,7 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 		const swap = screen.getByRole('button', { name: es.lv_swap_orientation });
 		(swap.element() as HTMLButtonElement).click();
 		await dialog.getByRole('button', { name: es.retakes_capture, exact: true }).click();
-		await expect.element(dialog.getByText(es.cap_another_q(null))).toBeVisible();
+		await expect.element(dialog.getByText(es.cap_another_q)).toBeVisible();
 		expect(served.captures[0].body).toMatchObject({ record_id: 42, left_camera_index: 1 });
 		await dialog.getByRole('button', { name: es.cap_another }).click();
 		await vi.waitFor(() => expect(served.captures).toHaveLength(2));
@@ -471,14 +465,10 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 		const screen = render(LivePreview);
 		const dialog = screen.getByRole('dialog');
 		await dialog.getByRole('button', { name: es.retakes_capture, exact: true }).click();
-		await expect
-			.element(dialog.getByRole('heading', { name: es.cap_title(null, 96) }))
-			.toBeVisible();
+		await expect.element(dialog.getByRole('heading', { name: es.cap_title(96) })).toBeVisible();
 		await expect.element(dialog.getByText(es.cap_order_note(96, null))).toBeVisible();
 		await dialog.getByRole('button', { name: es.cap_another }).click();
-		await expect
-			.element(dialog.getByRole('heading', { name: es.cap_title(null, 97) }))
-			.toBeVisible();
+		await expect.element(dialog.getByRole('heading', { name: es.cap_title(97) })).toBeVisible();
 		await expect.element(dialog.getByText(es.cap_order_note(97, null))).toBeVisible();
 		const where = dialog.getByRole('group', { name: es.cap_where }).element();
 		expect(
@@ -513,7 +503,7 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 		async function fill(screen: ReturnType<typeof render>) {
 			const dialog = screen.getByRole('dialog');
 			await dialog.getByRole('button', { name: es.retakes_capture, exact: true }).click();
-			await expect.element(dialog.getByText(es.cap_another_q(null))).toBeVisible();
+			await expect.element(dialog.getByText(es.cap_another_q)).toBeVisible();
 			// The reload after the fill has answered: the capture is no longer running.
 			await expect.element(dialog.getByText(es.lvm_retaking)).not.toBeInTheDocument();
 			return dialog;
@@ -631,7 +621,7 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 		async function fillFrom(screen: ReturnType<typeof render>) {
 			const dialog = screen.getByRole('dialog');
 			await dialog.getByRole('button', { name: es.retakes_capture, exact: true }).click();
-			await expect.element(dialog.getByText(es.cap_another_q(null))).toBeVisible();
+			await expect.element(dialog.getByText(es.cap_another_q)).toBeVisible();
 			await expect.element(dialog.getByText(es.lvm_retaking)).not.toBeInTheDocument();
 			return dialog;
 		}
@@ -688,9 +678,7 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 			await expect.element(dialog.getByRole('button', { name: es.cap_another })).toBeDisabled();
 			await dialog.getByRole('button', { name: es.common_retry }).click();
 			await expect.element(dialog.getByText(es.cap_refresh_error)).not.toBeInTheDocument();
-			await expect
-				.element(dialog.getByRole('heading', { name: es.cap_title(null, 97) }))
-				.toBeVisible();
+			await expect.element(dialog.getByRole('heading', { name: es.cap_title(97) })).toBeVisible();
 			await expect.element(dialog.getByRole('button', { name: es.cap_another })).toBeEnabled();
 			await dialog.getByRole('button', { name: es.cap_another }).click();
 			await vi.waitFor(() => expect(served.captures).toHaveLength(3));
@@ -759,15 +747,11 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 			};
 			await dialog.getByRole('button', { name: es.common_retry }).click();
 			await dialog.getByRole('button', { name: es.cap_last }).click();
-			await expect
-				.element(dialog.getByRole('heading', { name: es.cap_title(null, 97) }))
-				.toBeVisible();
+			await expect.element(dialog.getByRole('heading', { name: es.cap_title(97) })).toBeVisible();
 			release();
 			await new Promise((r) => setTimeout(r, 100));
 			await expect.element(dialog.getByText(es.cap_refresh_error)).not.toBeInTheDocument();
-			await expect
-				.element(dialog.getByRole('heading', { name: es.cap_title(null, 97) }))
-				.toBeVisible();
+			await expect.element(dialog.getByRole('heading', { name: es.cap_title(97) })).toBeVisible();
 			await expect.element(dialog.getByRole('group', { name: es.cap_where })).toBeVisible();
 			// And the next fill offers Capture another here, not a stuck retry.
 			await dialog.getByRole('button', { name: es.retakes_capture, exact: true }).click();
@@ -825,11 +809,9 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 			};
 			await dialog.getByRole('button', { name: es.common_retry }).click();
 			await dialog.getByRole('button', { name: es.cap_last }).click();
-			await expect
-				.element(dialog.getByRole('heading', { name: es.cap_title(null, 97) }))
-				.toBeVisible();
+			await expect.element(dialog.getByRole('heading', { name: es.cap_title(97) })).toBeVisible();
 			await dialog.getByRole('button', { name: es.retakes_capture, exact: true }).click();
-			await expect.element(dialog.getByText(es.cap_another_q(null))).toBeVisible();
+			await expect.element(dialog.getByText(es.cap_another_q)).toBeVisible();
 			await expect.element(dialog.getByText(es.lvm_retaking)).not.toBeInTheDocument();
 			const whereImgs = () =>
 				[

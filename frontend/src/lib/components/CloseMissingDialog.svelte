@@ -7,8 +7,7 @@
 	// are shown in the dialog, which stays open. On success the closed record
 	// goes to `onClosed`; the caller takes it off its list or moves the guide on.
 	//
-	// The app has no folio for a record, so the body is the variant without
-	// one (close_body(null)).
+	// No record has a folio, so the body names none (close_body).
 	//
 	// A record that misses one page (missing_side 'left' or 'right') gets the
 	// page wording: title, body, the "elsewhere" reason, what closing does,
@@ -19,7 +18,7 @@
 	// The keyboard stays in the dialog (trapFocus): the focus moves in on
 	// open, Tab wraps inside, and the focus goes back on close.
 	//
-	// Version: 0.3.0
+	// Version: 0.4.1
 
 	import {
 		recordsApi,
@@ -103,7 +102,7 @@
 	>
 		<div class="cm-head">
 			<h2 class="cm-title" id="cm-title">{isPage ? $m.close_page_title : $m.close_title}</h2>
-			<p class="cm-body">{isPage ? $m.close_page_body : $m.close_body(null)}</p>
+			<p class="cm-body">{isPage ? $m.close_page_body : $m.close_body}</p>
 		</div>
 
 		<fieldset class="cm-reasons">

@@ -6,7 +6,7 @@
 // grid. Admin and operator can mark an opening missing from the toolbar or
 // between two tiles, through the mark dialog.
 //
-// Version: 0.3.0
+// Version: 0.4.1
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import '../../../../../../../app.css';
@@ -224,7 +224,7 @@ describe('grid: marking an opening missing (NEH-317)', () => {
 		cardOf(screen, 'Registro 95').click();
 		const dialog = screen.getByRole('dialog', { name: es.mark_title });
 		await expect.element(dialog).toBeVisible();
-		await expect.element(dialog.getByText(es.mark_body(95, null))).toBeVisible();
+		await expect.element(dialog.getByText(es.mark_body(95))).toBeVisible();
 		expect(onRecordClick).not.toHaveBeenCalled();
 	});
 
@@ -242,7 +242,7 @@ describe('grid: marking an opening missing (NEH-317)', () => {
 		expect(between.elements()).toHaveLength(2);
 		(between.elements()[1] as HTMLElement).click();
 		const dialog = screen.getByRole('dialog', { name: es.mark_title });
-		await expect.element(dialog.getByText(es.mark_body(96, null))).toBeVisible();
+		await expect.element(dialog.getByText(es.mark_body(96))).toBeVisible();
 	});
 
 	it('marks it and reloads the grid', async () => {
@@ -422,7 +422,7 @@ describe('grid: pick mode from the keyboard (Copilot review of #159)', () => {
 				await userEvent.keyboard(key);
 				const dialog = screen.getByRole('dialog', { name: es.mark_title });
 				await expect
-					.element(dialog.getByText(es.mark_body(title === 'Registro 95' ? 95 : 97, null)))
+					.element(dialog.getByText(es.mark_body(title === 'Registro 95' ? 95 : 97)))
 					.toBeVisible();
 				expect(onRecordClick).not.toHaveBeenCalled();
 				screen.unmount();

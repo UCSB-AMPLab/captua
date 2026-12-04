@@ -2315,9 +2315,10 @@ export const es = {
 	missing_page: 'Esta página no se capturó',
 	missing_page_reason: 'Falta una página: vuelve a capturar el par completo',
 	// ── Openings and pages never captured: placeholders (NEH-317) ───────────
-	// A function that takes a folio `f` or a capture number `img` uses the
-	// approved text when it is given; while the app has neither (null), the
-	// variant without it.
+	// No record has a folio, so no text here names one: the opening is placed
+	// by the record it goes after. cap_order_note names the next capture
+	// number `img` when it is given, and while the app has none (null), uses
+	// the variant without it.
 	pill_opening_missing: 'Par de páginas sin capturar',
 	pill_page_missing: 'Página sin capturar',
 	pill_closed: 'Cerrado',
@@ -2330,10 +2331,8 @@ export const es = {
 	hover_missing_here: 'Aquí falta un par de páginas',
 	mark_pick_hint: 'Elige el registro que va justo antes del par de páginas que falta.',
 	mark_title: 'Marcar un par de páginas que falta',
-	mark_body: (n: number, f: string | null) =>
-		f
-			? `El par que falta va después del registro ${formatCount(n, 'es')}, que termina en el folio ${f}. Captua pone ahí un par de páginas vacío y lo agrega a la lista Por recapturar.`
-			: `El par que falta va después del registro ${formatCount(n, 'es')}. Captua pone ahí un par de páginas vacío y lo agrega a la lista Por recapturar.`,
+	mark_body: (n: number) =>
+		`El par que falta va después del registro ${formatCount(n, 'es')}. Captua pone ahí un par de páginas vacío y lo agrega a la lista Por recapturar.`,
 	mark_count_legend: '¿Cuántos pares de páginas faltan?',
 	mark_count_unknown: 'No se sabe: quien capture lo verá con el volumen abierto',
 	mark_count_one: 'Uno',
@@ -2344,17 +2343,11 @@ export const es = {
 	mark_cancel: 'Cancelar',
 	mark_submit: 'Marcar como faltante',
 	mark_error: 'No se pudo marcar el par de páginas que falta. Intenta de nuevo.',
-	cap_title: (f: string | null, n: number) =>
-		f
-			? `Falta un par de páginas después del folio ${f}`
-			: `Falta un par de páginas después del registro ${formatCount(n, 'es')}`,
+	cap_title: (n: number) => `Falta un par de páginas después del registro ${formatCount(n, 'es')}`,
 	cap_where: 'Dónde va',
 	cap_from_review: 'Marcado en la revisión de Fisqua',
 	cap_after: 'Después de capturar',
-	cap_another_q: (f: string | null) =>
-		f
-			? `Quedó capturado. ¿Falta otro par de páginas antes del folio ${f}?`
-			: 'Quedó capturado. ¿Falta otro par de páginas aquí?',
+	cap_another_q: 'Quedó capturado. ¿Falta otro par de páginas aquí?',
 	cap_another: 'Capturar otro aquí',
 	cap_last: 'Ese era el último',
 	cap_order_note: (n: number, img: string | null) =>
@@ -2366,10 +2359,8 @@ export const es = {
 		'El par de páginas quedó capturado, pero no se pudo actualizar la lista de registros del volumen. Intenta de nuevo para ver dónde va el siguiente.',
 	cap_nothing_link: 'Aquí no hay ningún par de páginas que capturar',
 	close_title: 'Aquí no hay nada que capturar',
-	close_body: (f: string | null) =>
-		f
-			? `Al cerrarlo, el par de páginas vacío que va después del folio ${f} queda en el volumen con tu motivo, para que quienes revisan sepan qué comprobaste.`
-			: 'Al cerrarlo, el par de páginas vacío queda en el volumen con tu motivo, para que quienes revisan sepan qué comprobaste.',
+	close_body:
+		'Al cerrarlo, el par de páginas vacío queda en el volumen con tu motivo, para que quienes revisan sepan qué comprobaste.',
 	close_legend: '¿Qué encontraste?',
 	close_reason_skip: 'La foliación salta un número; no falta ninguna hoja',
 	close_reason_leaf_missing: 'Al volumen le falta esa hoja',

@@ -38,11 +38,10 @@
 	// there: "Capture another here" inserts a new record right after the one
 	// just filled (afterRecordId) and asks again; "That was the last one" goes
 	// on as a retake does (the guide's next record, or back to the volume).
-	// Closing the placeholder goes on the same way. The app has no folio for
-	// a record and no next capture number for a volume, so the texts that
-	// would name them use their variants without (cap_title, cap_another_q,
-	// cap_order_note); the record the opening goes after is named by its
-	// sequence. Going on from the after-panel keeps the modal locked, with no
+	// Closing the placeholder goes on the same way. No record has a folio, so
+	// the texts name the record the opening goes after by its sequence
+	// (cap_title, cap_another_q); the app has no next capture number for a
+	// volume, so cap_order_note uses its variant without one. Going on from the after-panel keeps the modal locked, with no
 	// Capture, until the guide has moved on (`leaving`). After the fill and
 	// after each "Capture another here" the records are read again, and the
 	// panel describes the next slot: after
@@ -212,7 +211,7 @@
 	// in the guide or out of it, apply their answer only while the visit they
 	// started in is current.
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { focusCheckNeeded, recordFocusActivity } from '$lib/focus-check';
@@ -2302,7 +2301,7 @@
 		{@const hole = inspectedRecord}
 		<div class="ph-panel">
 			{#if !refreshFailed}
-				<h2 class="ph-title">{$m.cap_title(null, afterSequence)}</h2>
+				<h2 class="ph-title">{$m.cap_title(afterSequence)}</h2>
 
 				<div class="ph-where" role="group" aria-labelledby="ph-where-label">
 					<span class="ph-label" id="ph-where-label">{$m.cap_where}</span>
@@ -2333,7 +2332,7 @@
 			{#if filled}
 				<section class="ph-after" aria-labelledby="ph-after-label">
 					<span class="ph-label" id="ph-after-label">{$m.cap_after}</span>
-					<p class="ph-after-q" role="status">{$m.cap_another_q(null)}</p>
+					<p class="ph-after-q" role="status">{$m.cap_another_q}</p>
 					{#if anotherError}<p class="ph-error" role="alert">
 							{$m.lvm_retake_error(anotherError)}
 						</p>{/if}
