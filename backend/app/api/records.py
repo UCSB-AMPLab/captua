@@ -169,6 +169,23 @@ def _image_files_to_unlink(
 	return paths
 
 
+def _derived_files_to_unlink(img: RecordImage) -> List[Path]:
+	"""The image's reduced preview (app.core.reduced_preview) and its temporary full-size files (app.core.full_size_fetch).
+
+	Each is named after the image's id, so no other row can share it. Like
+	the files _image_files_to_unlink lists, they are unlinked only after the
+	delete commits; a name that is not there is skipped.
+	"""
+	from app.core import full_size_fetch, reduced_preview
+
+	paths: List[Path] = []
+	reduced = reduced_preview.path_of(img.id, img.file_path)
+	if reduced is not None:
+		paths.append(reduced)
+	paths.extend(full_size_fetch.files_of(img.id))
+	return paths
+
+
 def _unlink_after_commit(paths: Iterable[Path]) -> List[str]:
 	"""Unlink files whose rows a committed transaction has already removed (NEH-262).
 
@@ -719,6 +736,7 @@ def delete_record(
 	files_to_unlink: List[Path] = []
 	for img in rec.images:
 		files_to_unlink.extend(_image_files_to_unlink(img.file_path, img.thumbnail_path, db=db))
+		files_to_unlink.extend(_derived_files_to_unlink(img))
 	# The testing account's records are testing work: their files go only
 	# where the testing space's removal would take them (app.core.testing_space).
 	from app.core import testing_space
@@ -935,6 +953,9 @@ async def add_image_to_record(
 		logger.exception(f"Failed to persist image record: {e}")
 		raise HTTPException(status_code=500, detail="Failed to save image record")
 	db.refresh(img)
+	# Made after the commit on a background worker, so the upload is not slowed (app.core.reduced_preview).
+	from app.core import reduced_preview
+	reduced_preview.submit([(img.id, img.file_path)])
 
 	return RecordImageRead.model_validate(img)
 
@@ -1057,6 +1078,7 @@ def delete_image(
 		)
 	]
 	files_to_unlink = _image_files_to_unlink(img.file_path, img.thumbnail_path, siblings, db)
+	files_to_unlink.extend(_derived_files_to_unlink(img))
 	# The testing account's images are testing work: their files go only
 	# where the testing space's removal would take them (app.core.testing_space).
 	from app.core import testing_space
@@ -1310,6 +1332,122 @@ def get_image_thumbnail(
 		path=thumbnail_path,
 		filename=f"{Path(img.filename).stem}_thumb.jpg",
 		media_type="image/jpeg"
+	)
+
+
+@router.get("/images/{img_id}/reduced")
+def get_image_reduced_preview(
+	img_id: int,
+	current_user: User = Depends(allow_read_only),
+	db: Session = Depends(get_db_dependency)
+):
+	"""The image's reduced preview, a JPEG whose longer side is 1,600 px, sent inline.
+
+	Made now when it is missing and its source (the master, or a RAW
+	master's preview) is on the card (app.core.reduced_preview.ensure). A
+	freed image keeps the one made before the free. 404 when there is none:
+	an image in the name-based layout, a RAW master without a preview, an
+	image freed before reduced previews were made.
+	"""
+	from app.core import reduced_preview
+
+	img = db.query(RecordImage).filter(RecordImage.id == img_id).first()
+	if not img:
+		raise HTTPException(status_code=404, detail="Image not found")
+	image_id, file_path, filename = img.id, img.file_path, img.filename
+	db.commit()
+	path = reduced_preview.ensure(image_id, file_path)
+	if path is None:
+		raise HTTPException(status_code=404, detail="No reduced preview exists for this image")
+	return FileResponse(
+		path=path,
+		filename=f"{Path(filename).stem}_1600.jpg",
+		media_type="image/jpeg",
+		content_disposition_type="inline",
+	)
+
+
+def _full_size_refused(exc) -> HTTPException:
+	return HTTPException(status_code=exc.status_code, detail=exc.as_detail())
+
+
+@router.get("/images/{img_id}/full-size")
+def get_image_full_size_status(
+	img_id: int,
+	current_user: User = Depends(allow_read_only),
+	db: Session = Depends(get_db_dependency)
+):
+	"""The temporary full-size file of a freed image (app.core.full_size_fetch): there, being fetched, failed, or none.
+
+	`state` is `ready` (with `fetched_at`, `expires_at` and `bytes`),
+	`fetching`, `failed` (with `error`: `code` and `message`) or `none`.
+	`can_fetch` says whether this person may start a fetch now, and
+	`refusal` why not.
+	"""
+	from app.core import full_size_fetch
+
+	img = db.query(RecordImage).filter(RecordImage.id == img_id).first()
+	if not img:
+		raise HTTPException(status_code=404, detail="Image not found")
+	return full_size_fetch.status(db, img, current_user.role)
+
+
+@router.post("/images/{img_id}/full-size", status_code=202)
+def fetch_image_full_size(
+	img_id: int,
+	current_user: User = Depends(allow_contributor),
+	db: Session = Depends(get_db_dependency)
+):
+	"""Fetch the full-size file of a freed image from the offsite copy, for 24 hours. Admin and operator.
+
+	The fetch runs in the background; the answer is its status, as GET
+	answers it. The file goes to a temporary place outside the volume's
+	folder, so the image stays freed. Refused with 409 (`code`) for an image
+	whose full-size file is on the card (`on_card`), a format a browser
+	cannot show (`not_displayable`), an image with no verified offsite
+	object (`not_stored_offsite`), a unit that cannot read the offsite copy
+	(`no_read_remote`), offline mode (`off_in_this_mode`), the offsite hold
+	(`offsite_held`), and while other fetches run (`busy`); with 507
+	`storage_reserve` when the file would leave less free space than the
+	storage reserve.
+	"""
+	from app.core import full_size_fetch
+
+	img = db.query(RecordImage).filter(RecordImage.id == img_id).first()
+	if not img:
+		raise HTTPException(status_code=404, detail="Image not found")
+	try:
+		return full_size_fetch.start(db, img, current_user.role, current_user.username)
+	except full_size_fetch.FetchRefused as exc:
+		raise _full_size_refused(exc)
+
+
+@router.get("/images/{img_id}/full-size/file")
+def get_image_full_size_file(
+	img_id: int,
+	current_user: User = Depends(allow_read_only),
+	db: Session = Depends(get_db_dependency)
+):
+	"""The temporary full-size file of a freed image, sent inline; 404 when there is none or its 24 hours are over."""
+	from app.core import full_size_fetch
+
+	img = db.query(RecordImage).filter(RecordImage.id == img_id).first()
+	if not img:
+		raise HTTPException(status_code=404, detail="Image not found")
+	present = full_size_fetch.temporary_file(img)
+	filename = img.filename
+	db.commit()
+	if present is None:
+		raise HTTPException(status_code=404, detail="No temporary full-size file exists for this image")
+	path = present[0]
+	# A RAW image's full-size file is its preview, named as the preview is.
+	if is_raw_suffix(Path(filename)):
+		filename = preview_sidecar_of(Path(filename)).name
+	return FileResponse(
+		path=path,
+		filename=filename,
+		media_type=_MASTER_MEDIA_TYPES.get(path.suffix.lstrip(".").lower(), "image/jpeg"),
+		content_disposition_type="inline",
 	)
 
 

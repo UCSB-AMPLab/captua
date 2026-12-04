@@ -1,7 +1,7 @@
 """
 Pytest configuration and fixtures for the Captua backend tests.
 
-Version: 0.4.0
+Version: 0.5.0
 """
 
 import os
@@ -430,6 +430,19 @@ def _no_real_chdk_keepalive_thread(request, monkeypatch):
     import capture.backends.chdk_backend as chdk_backend
 
     monkeypatch.setattr(chdk_backend, "_start_thread", _UnstartedThread)
+
+
+@pytest.fixture(autouse=True)
+def _no_reduced_preview_worker(monkeypatch):
+    """No capture or upload in a test makes its reduced preview on the background worker.
+
+    The worker writes into the volume's `thumbnails/` at a moment the test
+    does not control, after the test may have checked or removed that
+    directory. A test of the worker turns it on itself.
+    """
+    from app.core import reduced_preview
+
+    monkeypatch.setattr(reduced_preview.worker, "enabled", False)
 
 
 def _rpicam_listing_not_run():

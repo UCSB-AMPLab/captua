@@ -126,6 +126,13 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("GET", "/records/images/{img_id}/preview"): Entry(testing=True, admin_reads_testing=True, targets=(_IMG,)),
     ("GET", "/records/images/{img_id}/thumbnail"): Entry(testing=True, admin_reads_testing=True,
                                                          targets=(_IMG,)),
+    ("GET", "/records/images/{img_id}/reduced"): Entry(testing=True, admin_reads_testing=True, targets=(_IMG,)),
+    # A freed image's full size for a day (app.core.full_size_fetch). A testing volume has no
+    # offsite copy, so the testing account starts no fetch; it may read that it has none.
+    ("GET", "/records/images/{img_id}/full-size"): Entry(testing=True, admin_reads_testing=True, targets=(_IMG,)),
+    ("POST", "/records/images/{img_id}/full-size"): Entry(targets=(_IMG,)),
+    ("GET", "/records/images/{img_id}/full-size/file"): Entry(testing=True, admin_reads_testing=True,
+                                                              targets=(_IMG,)),
     ("GET", "/records/{rec_id}/annotations"): Entry(testing=True, admin_reads_testing=True, targets=(_REC,)),
     ("POST", "/records/{rec_id}/annotations"): Entry(targets=(_REC,)),
     ("DELETE", "/records/annotations/{annotation_id}"): Entry(targets=(_p("annotation_id", ANNOTATION),)),

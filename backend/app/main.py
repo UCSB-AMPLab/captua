@@ -1,4 +1,4 @@
-# Version: 0.4.0
+# Version: 0.5.0
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -119,6 +119,11 @@ async def lifespan(app: FastAPI):
         migrate_volume_layout_at_startup(db)
     finally:
         db.close()
+    # Remove the temporary full-size files whose day is over, and the staging
+    # files of a fetch the last stop cut short (app.core.full_size_fetch).
+    from app.core import full_size_fetch
+
+    full_size_fetch.sweep(at_startup=True)
     # Write the unit's mode on first start after the upgrade that brought it,
     # with the mode the configuration implies (app.core.unit_mode); a no-op
     # once written. Before the schedulers, whose runs read it.

@@ -93,8 +93,9 @@ What is moved, and how:
   skipped with reason "stem_dir_occupied" and the foreign entries. A file
   named exactly as a writer into those directories names its temporary
   file (_writer_temp) is not foreign: it is left where it is and listed
-  under "temp_files_left"; nor is a generated thumbnail no row owns
-  (`<uuid4 hex>_thumb.jpg`), listed under "orphan_thumbnails_left". A
+  under "temp_files_left"; nor is a generated thumbnail or reduced preview
+  no row owns (`<uuid4 hex>_thumb.jpg`, `img<image id>_1600.jpg`), listed
+  under "orphan_thumbnails_left". A
   volume's leftover `metadata/manifest.jsonl.part` is removed at the start
   of every run ("stale_parts_removed").
 - Directories left empty by the moves are removed (rmdir only), never a
@@ -119,7 +120,7 @@ row. Run by hand, with the backend stopped, as
 `python -m app.core.volume_layout [--dry-run]`; a dry run reports what would
 be done and writes nothing.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import argparse
@@ -522,6 +523,8 @@ def _volume_dirs_inside(root: Path, stem: str) -> bool:
 
 # app.core.thumbnail.generate_thumbnail: `<uuid4().hex>_thumb.jpg`, in thumbnails/ only.
 _GENERATED_THUMBNAIL = re.compile(r"^[0-9a-f]{32}_thumb\.jpg$")
+# app.core.paths.reduced_preview_of: `img<image id>_1600.jpg`, in thumbnails/ only.
+_REDUCED_PREVIEW = re.compile(r"^img[0-9]+_1600\.jpg$")
 
 # `<shot stem>.part-<8 hex>.<ext>`, and its `_preview.jpg` or `.raw`: a colour card shot's temporary name;
 # `<name stem>.old-<8 hex><suffix>`: an earlier shot's file while its replacement is saved.
@@ -583,7 +586,8 @@ def _foreign_entries(db: Session, volume_dir: Path, collection_id: int,
     leftover of a write a power cut interrupted, is neither foreign nor
     owned: its resolved path is appended to `temps` and it is left where it
     is. A file in `thumbnails/` named as the thumbnail generator names its
-    files (`<uuid4 hex>_thumb.jpg`) that no row owns is regenerable, so it is
+    files (`<uuid4 hex>_thumb.jpg`), or as a reduced preview is named
+    (`img<image id>_1600.jpg`), that no row owns is regenerable, so it is
     not foreign either: its resolved path is appended to `orphan_thumbnails`
     and it is left where it is.
 
@@ -593,7 +597,8 @@ def _foreign_entries(db: Session, volume_dir: Path, collection_id: int,
       restored row's moved file can still be adopted, and the `.raw` buffer
       of such a name when the master is not RAW (NEH-261);
     - in `previews/`, the `_preview.jpg` of such a name;
-    - in `thumbnails/`, a row's thumbnail, or `<stem>_thumb.jpg` of such a name;
+    - in `thumbnails/`, a row's thumbnail, or `<stem>_thumb.jpg` of such a name,
+      and a row's reduced preview (`img<image id>_1600.jpg`);
     - in `calibration/`, a file one of its colour card shots names (the
       master, its preview, a JPEG master's `.raw` buffer);
     - in `metadata/`, `manifest.jsonl`, always (see owned()), the
@@ -628,6 +633,7 @@ def _foreign_entries(db: Session, volume_dir: Path, collection_id: int,
     stems: List[Tuple[str, str, str]] = []  # (exact stem, clash prefix, suffix), casefolded
     thumbs: Set[str] = set()
     for iid, fp, tp, _ in rows:
+        thumbs.add(f"img{iid}_1600.jpg")
         if fp:
             p = Path(fp)
             stems.append((p.stem.casefold(), f"{p.stem}_img{iid}".casefold(), p.suffix.casefold()))
@@ -689,7 +695,8 @@ def _foreign_entries(db: Session, volume_dir: Path, collection_id: int,
                 if temps is not None:
                     temps.append(str(f.resolve()))
                 continue
-            if (f.is_file() and entry.name == THUMBNAILS_DIR and _GENERATED_THUMBNAIL.match(f.name)
+            if (f.is_file() and entry.name == THUMBNAILS_DIR
+                    and (_GENERATED_THUMBNAIL.match(f.name) or _REDUCED_PREVIEW.match(f.name))
                     and not owned(entry.name, f)):
                 if orphan_thumbnails is not None:
                     orphan_thumbnails.append(str(f.resolve()))

@@ -19,6 +19,7 @@ from app.models.project import Project
 from app.models.collection import Collection
 from app.schemas.camera import CameraSettingsCreate, CameraSettingsRead, CameraSettingsUpdate
 from app.core.thumbnail import generate_thumbnail
+from app.core import reduced_preview
 from app.core.capture_naming import RESOLUTION_IN_FILENAME_DETAIL, CaptureNameRefused, take_filename_index
 from app.core.volume_stem import RETAKE_STATUS_DETAIL, RETAKE_VOLUME_DETAIL, STEM_REQUIRED_DETAIL, VOLUME_REQUIRED_DETAIL, locked_volume_query
 from app.core.paths import is_raw_suffix, preview_sidecar_of
@@ -2106,6 +2107,8 @@ def trigger_capture(
 			return CaptureResponse(**stored)
 		db.refresh(record)
 		db.refresh(img)
+		# After the commit, on a background worker: the answer does not wait for it (app.core.reduced_preview).
+		reduced_preview.submit([(img.id, img.file_path)])
 
 		logger.info(f"Created record {record.id}, image {img.id}, capture_id={capture_id}")
 		
@@ -2395,6 +2398,8 @@ def trigger_dual_capture(
 		if stored is not None:
 			return CaptureResponse(**stored)
 		db.refresh(record)
+		# After the commit, on a background worker: the answer does not wait for it (app.core.reduced_preview).
+		reduced_preview.submit([(img0.id, img0.file_path), (img1.id, img1.file_path)])
 		
 		logger.info(
 			f"Created dual capture: record {record.id}, images [{img0.id}, {img1.id}], "

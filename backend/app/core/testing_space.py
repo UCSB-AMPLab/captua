@@ -74,8 +74,9 @@ app.api.records.add_image_to_record), a RAW master's `_preview.jpg`
 (app.core.paths.preview_sidecar_of; the CHDK and gphoto2 backends), any
 other master's `.raw` raw buffer unless another row owns it
 (app.core.paths.raw_sidecar_of; Picamera2Backend), the `.part` name
-capture.utils.atomic_write writes each of those under, and the row's
-thumbnail (app.core.thumbnail.generate_thumbnail, app.core.rebuild_volume);
+capture.utils.atomic_write writes each of those under, the row's
+thumbnail (app.core.thumbnail.generate_thumbnail, app.core.rebuild_volume)
+and its reduced preview (app.core.paths.reduced_preview_of);
 and in each testing directory, the manifests capture.manifestHandler writes,
 by their names (`metadata/manifest.jsonl`, `manifest.jsonl.part`,
 `project_manifest.jsonl`). Removal deletes those files, which the rows and
@@ -99,7 +100,7 @@ network time restores its last saved time at start, so its clock is behind,
 and both the dates written and the comparison use that same clock. A clock
 set far ahead by hand would make every testing volume due.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 from __future__ import annotations
@@ -1221,7 +1222,7 @@ def _part_of(path):
 def _row_files(db: Session, rows, removed_masters) -> list:
     """Every file the capture and derivative code writes for these image rows, by name; nothing is listed from disk.
 
-    For each row (file_path, thumbnail_path):
+    For each row (file_path, thumbnail_path, image id):
     - the master, written by the capture backends (capture.service, the
       CHDK, gphoto2 and Picamera2 backends) or by the upload
       (app.api.records.add_image_to_record);
@@ -1233,18 +1234,22 @@ def _row_files(db: Session, rows, removed_masters) -> list:
     - the `.part` name capture.utils.atomic_write gives each of those three
       while it writes, which a crash can leave;
     - its thumbnail, as stored on the row (app.core.thumbnail.generate_thumbnail,
-      app.core.rebuild_volume).
+      app.core.rebuild_volume);
+    - its reduced preview (app.core.paths.reduced_preview_of, app.core.reduced_preview).
     """
     from pathlib import Path
-    from app.core.paths import is_raw_suffix, preview_sidecar_of, raw_sidecar_of, same_file
+    from app.core.paths import is_raw_suffix, preview_sidecar_of, raw_sidecar_of, reduced_preview_of, same_file
     from app.core.storage_ops import raw_buffer_candidate_names, rows_master_paths_named
 
     removed = {str(m) for m in removed_masters}
     files = []
-    for file_path, thumbnail_path in rows:
+    for file_path, thumbnail_path, image_id in rows:
         if file_path:
             master = Path(file_path)
             files += [master, _part_of(master)]
+            reduced = reduced_preview_of(master, image_id)
+            if reduced is not None:
+                files.append(reduced)
             if is_raw_suffix(master):
                 preview = preview_sidecar_of(master)
                 files += [preview, _part_of(preview)]
@@ -1379,12 +1384,12 @@ def _remove_named_files(db: Session, directory_names, image_ids):
     if any(problem is not None for _root, problem in roots):
         return None
     image_ids = list(image_ids)
-    rows = (db.query(RecordImage.file_path, RecordImage.thumbnail_path)
+    rows = (db.query(RecordImage.file_path, RecordImage.thumbnail_path, RecordImage.id)
             .filter(RecordImage.id.in_(image_ids)).all()) if image_ids else []
     left: list = []
     directories = set()
     deleted_parents = set()
-    named = _row_files(db, rows, [fp for fp, _ in rows if fp])
+    named = _row_files(db, rows, [fp for fp, _, _ in rows if fp])
     for name in directory_names:
         if not is_testing_directory(name):
             left.append(f"{name}: not a testing directory, left")
@@ -1904,6 +1909,10 @@ def clear(db: Session, *, actor: str) -> dict:
 class TestingExpiryScheduler(_StoppableWorker):
     """The hourly run of purge_expired, in a daemon thread, as the unit's other schedulers run.
 
+    Each run also removes the temporary full-size files whose 24 hours are
+    over (app.core.full_size_fetch.sweep), on its own: a failure of either
+    does not stop the other.
+
     Started and stopped by the application's lifespan (app.main), whether
     the space is on or off; tests never enter the lifespan, so it never
     runs under them unless a test starts it.
@@ -1938,6 +1947,7 @@ class TestingExpiryScheduler(_StoppableWorker):
             return
         while True:
             self.tick()
+            _sweep_full_size()
             if self._stop.wait(PURGE_INTERVAL_SECONDS):
                 return
 
@@ -1960,6 +1970,15 @@ class TestingExpiryScheduler(_StoppableWorker):
             return None
         finally:
             db.close()
+
+
+def _sweep_full_size() -> None:
+    from app.core import full_size_fetch
+
+    try:
+        full_size_fetch.sweep()
+    except Exception:
+        _logger.exception("The removal of expired temporary full-size files raised")
 
 
 # Module-level singleton, as for the other schedulers: one backend process.

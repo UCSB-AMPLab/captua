@@ -801,8 +801,11 @@ def get_storage_info(current_user: User = Depends(allow_read_only)):
     `reserve_bytes` is the space Captua keeps for its own work
     (settings.STORAGE_RESERVE_GB, storage_override.refuse_below_storage_reserve),
     and `usable_free_bytes` the free space above it, never below 0; 0 when
-    the figures cannot be read.
+    the figures cannot be read. `temporary_full_size` counts the files of
+    freed images fetched at full size for a day (app.core.full_size_fetch),
+    `files` and `bytes`; they are part of `used_bytes`.
     """
+    from app.core import full_size_fetch
     from app.core.config import settings
     from app.core.storage_override import (
         get_storage_override_or_fallback, projects_root_usage, storage_reserve_bytes)
@@ -823,6 +826,7 @@ def get_storage_info(current_user: User = Depends(allow_read_only)):
             "unavailable_reason": reason,
             "reserve_bytes":      reserve,
             "usable_free_bytes":  0,
+            "temporary_full_size": {"files": 0, "bytes": 0},
         }
 
     reserve = storage_reserve_bytes(settings)
@@ -841,6 +845,7 @@ def get_storage_info(current_user: User = Depends(allow_read_only)):
         "unavailable_reason": None,
         "reserve_bytes":      reserve,
         "usable_free_bytes":  max(0, usage.free - reserve),
+        "temporary_full_size": full_size_fetch.usage(),
     }
 
 
