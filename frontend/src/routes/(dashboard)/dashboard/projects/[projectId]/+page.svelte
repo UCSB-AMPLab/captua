@@ -18,7 +18,7 @@
 	// format and, while the unit's cameras offer both, changes it with one
 	// PUT; the change applies to the captures made after it.
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import { onDestroy, onMount } from 'svelte';
 	import { get } from 'svelte/store';
@@ -510,7 +510,7 @@
 														>
 													{/if}
 												{/if}
-												<ColourCardFlag summary={col.colour_card} />
+												<ColourCardFlag summary={col.colour_card} volumeId={col.id} />
 											</p>
 											<!-- Only a signatura the volume has: no code is built from the project's or the row number. -->
 											{#if col.archival_metadata?.signatura}

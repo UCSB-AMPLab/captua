@@ -17,7 +17,7 @@
 	// with Retry; an answer after the dialog has closed is dropped
 	// ($lib/page-life).
 	//
-	// Version: 0.3.0
+	// Version: 0.4.1
 
 	import { m, locale } from '$lib/i18n';
 	import { colourCardApi } from '$lib/api';
@@ -107,11 +107,12 @@
 {#if enabled}
 	{#if canOpen}
 		<button type="button" class="vcc-open" onclick={show}>
-			{#if flag}<ColourCardFlag {summary} />{:else}<span class="vcc-plain">{$m.cc_sets_open}</span
+			{#if flag}<ColourCardFlag {summary} volumeId={collectionId} />{:else}<span class="vcc-plain"
+					>{$m.cc_sets_open}</span
 				>{/if}
 		</button>
 	{:else}
-		<ColourCardFlag {summary} />
+		<ColourCardFlag {summary} volumeId={collectionId} />
 	{/if}
 {/if}
 

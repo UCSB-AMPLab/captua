@@ -25,7 +25,7 @@
 	// its project: the backend takes any target attached to a project, and a
 	// volume alone in an old project would otherwise have nowhere to go.
 	//
-	// Version: 0.3.0
+	// Version: 0.4.1
 
 	import { onDestroy, onMount } from 'svelte';
 	import { get } from 'svelte/store';
@@ -245,7 +245,7 @@
 										>
 									{/if}
 								{/if}
-								<ColourCardFlag summary={volume.colour_card} />
+								<ColourCardFlag summary={volume.colour_card} volumeId={volume.id} />
 							</td>
 							<td><span class="vol-stem">{volume.filename_stem ?? '—'}</span></td>
 							<td class="text-right">{formatCount(volume.record_count ?? 0, $locale)}</td>

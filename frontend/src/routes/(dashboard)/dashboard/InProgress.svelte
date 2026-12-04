@@ -20,7 +20,7 @@
 	// for every role.
 	// ============================================================================
 	//
-	// Version: 0.3.0
+	// Version: 0.4.1
 
 	import { onMount } from 'svelte';
 	import { browser } from '$app/environment';
@@ -270,7 +270,7 @@
 							<a class="ip-volume" href={volumeUrl(row.projectId, row.collectionId)}>
 								<span class="ip-volume-name">{row.volumeName}</span>
 								{#if row.signatura}<span class="ip-signatura">{row.signatura}</span>{/if}
-								<ColourCardFlag summary={row.colourCard} />
+								<ColourCardFlag summary={row.colourCard} volumeId={row.collectionId} />
 							</a>
 
 							{#if showProjects}
