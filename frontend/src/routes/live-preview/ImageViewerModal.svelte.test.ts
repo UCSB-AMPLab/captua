@@ -6,7 +6,7 @@
 // Each image names the format of the file Captua saved, RAW or not, with the
 // file's name (NEH-74).
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 

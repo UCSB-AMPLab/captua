@@ -5,7 +5,7 @@
 // copy's "could not check" line sits between the nav and the footer, and
 // every nav link can be scrolled into view with nothing over it.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { createRawSnippet } from 'svelte';

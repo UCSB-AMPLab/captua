@@ -6,7 +6,7 @@
 // closed volume's line names the volume its captures were moved into, or says
 // that it was deleted (NEH-424).
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { createRawSnippet } from 'svelte';

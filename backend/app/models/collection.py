@@ -1,4 +1,4 @@
-# Version: 0.4.1
+# Version: 0.5.0
 
 from datetime import datetime, timezone
 from sqlalchemy import event, inspect as sa_inspect, Boolean, Column, Integer, String, Text, Date, DateTime, ForeignKey, JSON, CheckConstraint, UniqueConstraint, exists, false, select, text

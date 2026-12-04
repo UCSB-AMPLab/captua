@@ -11,7 +11,7 @@
 	// Volúmenes), so a volume's flags read alike. Nothing with the setting
 	// off, for a volume whose shots are present, or from an older backend.
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { m } from '$lib/i18n';
 	import { colourCardFlag, type ColourCardSummary } from '$lib/colour-card';

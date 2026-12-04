@@ -125,7 +125,7 @@ lines carry the shots too (app.core.adopt_manifest). A source with no
 colour card set writes exactly what it wrote before: no shot key in the
 journal, the same moves, rows and lines.
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 import json

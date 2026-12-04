@@ -18,7 +18,7 @@
 	// The keyboard stays in the dialog (trapFocus): the focus moves in on
 	// open, Tab wraps inside, and the focus goes back on close.
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import {
 		recordsApi,

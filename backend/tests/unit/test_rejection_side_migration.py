@@ -9,7 +9,7 @@ column and the check; downgrade drops both.
 
 Run with: python -m pytest tests/unit/test_rejection_side_migration.py
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 import importlib.util

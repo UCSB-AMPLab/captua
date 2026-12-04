@@ -4,7 +4,7 @@
 // the records at capture), so no placeholder text names one: the opening is
 // placed by the record it goes after.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { describe, expect, it } from 'vitest';
 import { es } from './es';
 import { en } from './en';

@@ -18,7 +18,7 @@
 	// (NEH-226), as a date and time in the interface language; Status keeps
 	// meaning enabled or disabled.
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { onMount } from 'svelte';
 	import { usersApi, type UserRead } from '$lib/api';

@@ -13,7 +13,7 @@ test_gphoto2_stored_format.py.
 
     python -m pytest tests/unit/test_layout_check_body_used.py
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 import pytest

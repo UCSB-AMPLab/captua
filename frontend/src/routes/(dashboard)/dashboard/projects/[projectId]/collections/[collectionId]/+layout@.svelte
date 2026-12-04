@@ -21,7 +21,7 @@
 	// notice under the bar (AdoptionNotice): the administrator's with
 	// Repair, one line for the other roles.
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';

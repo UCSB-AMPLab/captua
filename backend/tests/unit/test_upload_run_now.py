@@ -15,7 +15,7 @@ going.
 
     python -m pytest tests/unit/test_upload_run_now.py
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 import threading

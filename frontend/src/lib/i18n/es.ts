@@ -13,7 +13,7 @@
 //   - Text that is the same in every language (brand names, acronyms, units)
 //     is not catalogued: it stays in the component.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 
 import { formatCount } from '../format-count';
 import { formatBytes } from '../format-bytes';

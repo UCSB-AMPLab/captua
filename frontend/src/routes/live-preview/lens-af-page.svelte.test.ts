@@ -9,7 +9,7 @@
 // request is answered by a fetch mock keyed on the path, as in
 // capture-refusals-page.svelte.test.ts.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 

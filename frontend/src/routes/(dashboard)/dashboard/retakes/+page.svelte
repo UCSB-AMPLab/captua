@@ -34,7 +34,7 @@
 	// `rejectionSide`), names the page to fix under the reason.
 	// ============================================================================
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';

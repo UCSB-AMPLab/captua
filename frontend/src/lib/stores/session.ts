@@ -29,7 +29,7 @@
 // No localStorage is read or written here: authStore does that, and its
 // reads and writes survive storage that throws.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 
 import { goto } from '$app/navigation';
 import { authApi, usersApi, endRejectedSession } from '$lib/api';

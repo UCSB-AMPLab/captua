@@ -1,4 +1,4 @@
-# Version: 0.4.1
+# Version: 0.5.0
 
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Path as PathParam, Query, Response

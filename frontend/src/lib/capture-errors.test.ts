@@ -1,4 +1,4 @@
-// Version: 0.4.1
+// Version: 0.5.0
 
 import { describe, expect, it, vi } from 'vitest';
 import { es } from './i18n/es';

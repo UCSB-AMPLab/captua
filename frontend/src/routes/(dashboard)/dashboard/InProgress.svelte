@@ -23,7 +23,7 @@
 	// for every role.
 	// ============================================================================
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { onMount } from 'svelte';
 	import { browser } from '$app/environment';

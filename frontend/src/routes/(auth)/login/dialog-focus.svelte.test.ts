@@ -1,7 +1,7 @@
 // NEH-433: the Forgot password dialog takes the keyboard focus when it opens
 // from the keyboard, and gives it back to the link that opened it.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';

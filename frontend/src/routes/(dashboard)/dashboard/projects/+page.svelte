@@ -16,7 +16,7 @@
 	// before the unit's state is known. The testing account's state always
 	// shows projects, so its list stays.
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';

@@ -78,7 +78,7 @@ Every check is made before the first rename, and a rename is made only
 from where the file is to a name that is free, so a recovery killed part
 way is completed by the next one.
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 import errno

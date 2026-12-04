@@ -10,7 +10,7 @@ object as `into`.
 
     python -m pytest tests/unit/test_adopt_target_named.py
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 from datetime import datetime

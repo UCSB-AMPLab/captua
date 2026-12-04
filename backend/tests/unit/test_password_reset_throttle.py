@@ -13,7 +13,7 @@ account's count and leaves the machine's, as a successful sign-in does.
 
     python -m pytest tests/unit/test_password_reset_throttle.py
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 import pytest

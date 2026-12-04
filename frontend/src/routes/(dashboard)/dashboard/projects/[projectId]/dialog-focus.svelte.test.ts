@@ -3,7 +3,7 @@
 // field. Edit and Delete are chosen in a volume row's menu, which closes when
 // they open, so they return the focus to that row's actions button.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent, type Locator } from 'vitest/browser';

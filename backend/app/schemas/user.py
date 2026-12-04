@@ -1,4 +1,4 @@
-# Version: 0.4.1
+# Version: 0.5.0
 
 from typing import Optional, Literal
 from pydantic import BaseModel, ConfigDict, field_validator

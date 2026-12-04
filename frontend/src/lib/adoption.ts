@@ -11,7 +11,7 @@
 // No import of api.ts, so the tests run in plain node: errors are matched by
 // shape (`status`, `detail`), as kept-volumes.ts does.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 
 import type { Messages } from './i18n';
 

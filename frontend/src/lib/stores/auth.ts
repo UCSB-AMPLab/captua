@@ -3,7 +3,7 @@
 // store never sees it. There is a session in this tab when there is a user;
 // stores/session.ts decides on arrival whether there is one.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 
 import { writable, derived, get } from 'svelte/store';
 import { browser } from '$app/environment';

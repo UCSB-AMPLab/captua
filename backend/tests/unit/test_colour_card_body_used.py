@@ -14,7 +14,7 @@ reports the body it is told to.
 
     python -m pytest tests/unit/test_colour_card_body_used.py
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 import pytest

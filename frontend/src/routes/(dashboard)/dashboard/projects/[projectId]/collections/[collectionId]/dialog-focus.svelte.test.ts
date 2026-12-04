@@ -6,7 +6,7 @@
 // give the focus back to Export too, since the control that opened each of
 // them has gone with the dialog it was in.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent, type Locator } from 'vitest/browser';

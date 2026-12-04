@@ -1,4 +1,4 @@
-# Version: 0.4.1
+# Version: 0.5.0
 
 from datetime import datetime, timezone
 from sqlalchemy import BigInteger, Column, Integer, String, Date, DateTime, Text, ForeignKey, CheckConstraint, JSON, Boolean

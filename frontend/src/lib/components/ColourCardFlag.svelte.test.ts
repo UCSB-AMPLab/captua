@@ -7,7 +7,7 @@
 // that happens: in Fisqua mode, for a volume not kept on the unit. Anywhere
 // else, and while the unit's state is not known, the flag has no hover text.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 

@@ -21,7 +21,7 @@
 	// Operators and reviewers see the facts and no control. A backend
 	// without the route (404) shows nothing.
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { onMount } from 'svelte';
 	import { m } from '$lib/i18n';

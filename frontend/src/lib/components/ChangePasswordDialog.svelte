@@ -41,7 +41,7 @@
 	// and the sidebar, which are stacking contexts. The keyboard stays in it
 	// (trapFocus).
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { onDestroy, onMount } from 'svelte';
 	import { authStore } from '$lib/stores/auth';

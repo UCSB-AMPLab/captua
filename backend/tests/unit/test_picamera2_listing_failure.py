@@ -20,7 +20,7 @@ test_capture_refusals_set_up.py uses.
 
     python -m pytest tests/unit/test_picamera2_listing_failure.py
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 import json

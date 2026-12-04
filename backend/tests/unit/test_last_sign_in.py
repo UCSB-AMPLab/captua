@@ -7,7 +7,7 @@ return it, null for an account that has never signed in.
 
     python -m pytest tests/unit/test_last_sign_in.py
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 from datetime import datetime

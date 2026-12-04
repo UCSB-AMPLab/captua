@@ -10,7 +10,7 @@ projects root, the journal's run id as `<run>`, and timestamps as `<t>`.
 
     python -m pytest tests/unit/test_adopt_no_shots_unchanged.py
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 import copy

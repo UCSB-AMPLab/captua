@@ -216,7 +216,7 @@
 	// again and the window shows the record as it is now, with a line saying
 	// that it was changed on another screen.
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { focusCheckNeeded, recordFocusActivity } from '$lib/focus-check';

@@ -16,7 +16,7 @@ database the tests run on (SQLite) does not change what they show.
 
     python -m pytest tests/unit/test_login_throttle_concurrency.py
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 import threading

@@ -15,7 +15,7 @@ a deleted account and then to a new one, so it is not read back.
 
 Downgrade drops the column; the times it held are lost.
 
-Version: 0.4.1
+Version: 0.5.0
 """
 from typing import Sequence, Union
 

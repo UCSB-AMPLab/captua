@@ -30,7 +30,7 @@
 	// as a status region, and the notice is cleared when the page is left, so
 	// it is shown for that one visit.
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';

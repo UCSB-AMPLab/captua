@@ -42,7 +42,7 @@
 # file). With CAPTUA_TEST_DURABLE_LOG set to the case's log, each durable write
 # is logged among the fakes' calls.
 #
-# Version: 0.4.1
+# Version: 0.5.0
 
 set -u
 

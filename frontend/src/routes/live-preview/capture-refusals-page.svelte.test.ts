@@ -10,7 +10,7 @@
 // is read again by nothing. Every request is answered by a fetch mock keyed
 // on the path.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 

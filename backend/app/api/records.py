@@ -1,4 +1,4 @@
-# Version: 0.4.1
+# Version: 0.5.0
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from fastapi.responses import FileResponse

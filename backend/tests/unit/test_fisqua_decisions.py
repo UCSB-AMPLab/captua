@@ -10,7 +10,7 @@ cannot apply are skipped and reported.
 
     python -m pytest tests/unit/test_fisqua_decisions.py
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 import json

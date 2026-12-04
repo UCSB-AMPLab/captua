@@ -48,7 +48,7 @@
 	//
 	// Keyboard and mouse only. Fits 800x480.
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { onMount, untrack } from 'svelte';
 	import { pageLife, type Operation } from '$lib/page-life';

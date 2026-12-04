@@ -114,7 +114,7 @@ transaction (app.core.fisqua_outbox.hand_over_again_after_missing_change).
 What applying did is kept on fisqua_status (decisions_report) for the
 volume page, and written to the system log as `fisqua_decisions_applied`.
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 import logging

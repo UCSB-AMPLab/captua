@@ -3,7 +3,7 @@
 // files of the record's current images under its title, who captured them,
 // and when, as a date and a time (NEH-224).
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { describe, it, expect, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 

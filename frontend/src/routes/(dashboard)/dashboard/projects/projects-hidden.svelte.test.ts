@@ -4,7 +4,7 @@
 // shown, and for the testing account, whose unit state always shows them,
 // the list stays. Nothing happens once the page has been left.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';

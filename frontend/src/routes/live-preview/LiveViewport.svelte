@@ -59,7 +59,7 @@
 	// the visit has changed (another volume, even if the screen came back to
 	// this one), the attempt ends silently: no question, no resend, no banner.
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { onMount, onDestroy, tick, untrack } from 'svelte';
 	import { m } from '$lib/i18n';

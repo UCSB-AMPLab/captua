@@ -4,7 +4,7 @@
 // the focus on the control inside it that had it. `trapFocus`: where the
 // focus goes when a dialog opens and when it closes.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import {

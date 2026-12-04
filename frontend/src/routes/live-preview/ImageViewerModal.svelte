@@ -56,7 +56,7 @@
 	// title, so the operator can tell from the capture itself that a RAW file
 	// was written.
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import type { Snippet } from 'svelte';
 	import { recordsApi, type Record as ApiRecord, type RecordRejection } from '$lib/api';

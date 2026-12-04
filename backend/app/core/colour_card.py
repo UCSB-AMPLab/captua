@@ -65,7 +65,7 @@ a body with no identity; on picamera2 and rpicam-subprocess, whose bodies are
 fixed at their positions, the one the set recorded when it was opened, else
 the one read when the shot was asked for.
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 from __future__ import annotations

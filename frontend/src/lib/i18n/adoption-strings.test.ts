@@ -4,7 +4,7 @@
 // of the approved table, and the singular of each count written in the same
 // words as its plural.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { describe, expect, it } from 'vitest';
 import { es } from './es';
 import { en } from './en';

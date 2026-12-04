@@ -56,7 +56,7 @@
 	// (501) still shows it, under the notice that network settings are not
 	// available.
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { onMount, untrack } from 'svelte';
 	import { get } from 'svelte/store';

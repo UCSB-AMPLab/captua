@@ -22,7 +22,7 @@ a limit allows. The attempt that reaches a limit locks the key at once. An
 attempt that turns out not to be a failure (a correct password) is withdrawn
 from the counts (withdraw), and a lock it set is undone.
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 import math

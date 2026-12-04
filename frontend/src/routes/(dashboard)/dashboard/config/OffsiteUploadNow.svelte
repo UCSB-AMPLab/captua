@@ -14,7 +14,7 @@
 	// refusal from the backend (409, with a code) is shown in place of the
 	// result, in the interface language.
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 	import { m, locale } from '$lib/i18n';
 	import { ApiError, systemApi } from '$lib/api';
 	import { catalogueBackupNow } from '$lib/stores/catalogueBackup';

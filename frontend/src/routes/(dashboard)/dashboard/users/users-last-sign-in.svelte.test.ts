@@ -3,7 +3,7 @@
 // backend's `last_login_at`; an account that has never signed in shows that
 // it never has. The Status column keeps meaning enabled or disabled.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';

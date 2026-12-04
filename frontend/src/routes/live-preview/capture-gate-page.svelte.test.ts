@@ -10,7 +10,7 @@
 // Every request is answered by a fetch mock keyed on the path; the page's
 // URL is a store the tests can change.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';

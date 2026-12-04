@@ -4,7 +4,7 @@
 // /system/catalogue-backup, shaped as unit_upload_summary in
 // app/core/image_upload.py; the refusals are the route's 409 codes.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 

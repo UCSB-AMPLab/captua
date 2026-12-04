@@ -17,7 +17,7 @@
 	// with Retry; an answer after the dialog has closed is dropped
 	// ($lib/page-life).
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { m, locale } from '$lib/i18n';
 	import { colourCardApi } from '$lib/api';

@@ -10,7 +10,7 @@
 // An older backend without the route shows nothing. GET, PUT and DELETE
 // /system/camera-kind are mocked.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';

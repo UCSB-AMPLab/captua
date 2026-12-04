@@ -9,7 +9,7 @@
 // fetch mock keyed on the path; a capture held by the test is answered with
 // nginx's 504 page.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { tick } from 'svelte';
