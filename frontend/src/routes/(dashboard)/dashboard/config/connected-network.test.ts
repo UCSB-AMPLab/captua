@@ -1,7 +1,7 @@
 // The connected network is read from the status, not from the cached list:
 // markConnected, connectedKey and listLacksConnected.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, expect, it } from 'vitest';
 import type {
 	NetworkInterface,
@@ -16,9 +16,11 @@ function wifi(
 	ssid: string | null,
 	connection: string | null = ssid,
 	state: NetworkInterface['state'] = 'connected',
-	device = 'wlan0'
+	device = 'wlan0',
+	connectionUuid?: string
 ): NetworkInterface {
 	return {
+		...(connectionUuid === undefined ? {} : { connectionUuid }),
 		device,
 		type: 'wifi',
 		state,
@@ -132,6 +134,41 @@ describe('markConnected', () => {
 		};
 		const out = markConnected(dup, status([wifi('Office')]), false);
 		expect(out.saved.map((s) => s.active)).toEqual([true, true, false]);
+	});
+});
+
+// NEH-383: the status carries the uuid of the active profile, which tells
+// apart two saved profiles that share an SSID and a name.
+describe('the profile uuid of the status', () => {
+	const dup: WifiScan = {
+		networks: [net('Office', false)],
+		saved: [saved('u1', 'Office', false), saved('u2', 'Office', true), saved('u3', 'Other', false)],
+		rescanned: false
+	};
+
+	it('two profiles that share SSID and name: only the one whose uuid the status gives is marked', () => {
+		const out = markConnected(dup, status([wifi('Office', 'Office', 'connected', 'wlan0', 'u1')]), false);
+		expect(out.saved.map((s) => [s.uuid, s.active])).toEqual([
+			['u1', true],
+			['u2', false],
+			['u3', false]
+		]);
+	});
+
+	it('the uuid is compared without regard to case', () => {
+		const out = markConnected(dup, status([wifi('Office', 'Office', 'connected', 'wlan0', 'U2')]), false);
+		expect(out.saved.map((s) => s.active)).toEqual([false, true, false]);
+	});
+
+	it('a uuid no saved profile has (a list older than the status): the SSID and the name decide', () => {
+		const out = markConnected(dup, status([wifi('Office', 'Office', 'connected', 'wlan0', 'u9')]), false);
+		expect(out.saved.map((s) => s.active)).toEqual([true, true, false]);
+	});
+
+	it('the key changes when the unit moves between two profiles of one SSID and name', () => {
+		expect(connectedKey(status([wifi('Office', 'Office', 'connected', 'wlan0', 'u1')]), false)).not.toBe(
+			connectedKey(status([wifi('Office', 'Office', 'connected', 'wlan0', 'u2')]), false)
+		);
 	});
 });
 

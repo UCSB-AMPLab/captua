@@ -3875,6 +3875,11 @@ export interface NetworkInterface {
 	/** Only for a connected Wi-Fi interface. */
 	ssid: string | null;
 	signal: number | null;
+	/**
+	 * The UUID of the interface's active connection profile, or null when it
+	 * has none; absent from the answer of a backend older than 0.5.0.
+	 */
+	connectionUuid?: string | null;
 }
 
 /** no_connection has no device; the others name the interface they concern. */

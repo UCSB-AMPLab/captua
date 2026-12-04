@@ -6,7 +6,7 @@ thread body runs synchronously in the request.
 
     python -m pytest tests/unit/test_network_api.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import pytest
@@ -148,7 +148,7 @@ def test_unauthenticated_is_401(api, method, path, body):
 
 @pytest.mark.unit
 def test_status_and_scan_bodies(api, nm):
-    nm.on("nmcli -t -f GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0", stdout="")
+    nm.on("nmcli -t -f GENERAL.HWADDR,GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0", stdout="")
     status = _as(api, "reviewer").get("/network/status").json()
     assert set(status) == {"hostname", "wifiDevice", "permissions", "interfaces", "problems"}
     assert status["permissions"] == {"scan": True, "control": True, "modify": True}

@@ -1,4 +1,4 @@
-# Version: 0.3.0
+# Version: 0.5.0
 """The unit's network, through NetworkManager's nmcli (NEH-253).
 
 Status, the Wi-Fi scan, joining a Wi-Fi network (open, password, or
@@ -446,7 +446,7 @@ def _security_of_scan(raw: str) -> str:
 def _interface(row: dict) -> dict:
     device = row["device"]
     fields = parse_fields(_read(["nmcli", "-t", "-f",
-                                 "GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS",
+                                 "GENERAL.HWADDR,GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS",
                                  "device", "show", device]))
     state = _state(row["state"])
     ssid = signal = None
@@ -464,6 +464,7 @@ def _interface(row: dict) -> dict:
         "gateway": gateway[0] if gateway else None,
         "dns": _values(fields, "IP4.DNS") + _values(fields, "IP6.DNS"),
         "ssid": ssid, "signal": signal,
+        "connectionUuid": (_values(fields, "GENERAL.CON-UUID") or [None])[0],
     }
 
 
@@ -499,7 +500,11 @@ def status() -> dict:
 
     Interfaces are the Ethernet and Wi-Fi rows of `nmcli device status`
     (Docker's veth devices left out); each connected Wi-Fi device has the
-    SSID and signal of its own in-use row of the cached Wi-Fi list.
+    SSID and signal of its own in-use row of the cached Wi-Fi list. Each
+    interface has `connectionUuid`, the UUID of its active connection
+    profile (None when it has none), read in the same `device show` call as
+    its addresses: two saved profiles can share an SSID and a name, and
+    only the UUID tells them apart.
     `gateway` is the IPv4 gateway only; `dns` lists the IPv4 servers, then
     the IPv6 ones. NetworkManager's own connectivity value is not reported:
     it reads `limited` on units whose internet works. Any read that fails
