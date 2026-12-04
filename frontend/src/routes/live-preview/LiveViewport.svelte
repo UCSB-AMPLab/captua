@@ -59,7 +59,7 @@
 	// the visit has changed (another volume, even if the screen came back to
 	// this one), the attempt ends silently: no question, no resend, no banner.
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import { onMount, onDestroy, tick, untrack } from 'svelte';
 	import { m } from '$lib/i18n';
@@ -120,7 +120,7 @@
 	import type { CaptureNotice } from '$lib/stores/cameras';
 	import { userRole } from '$lib/stores/auth';
 	import { cameraKind } from '$lib/camera-kind';
-	import { dismissible, openDialogsOutside } from '$lib/dialog';
+	import { dismissible, openDialogsOutside, trapFocus } from '$lib/dialog';
 	import { powerControlOpen } from '$lib/stores/power';
 	import PageCameraLabel from '$lib/components/PageCameraLabel.svelte';
 
@@ -2122,6 +2122,7 @@
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="grid-modal-title"
+			use:trapFocus
 		>
 			<h3 class="modal-title" id="grid-modal-title">{$m.lv_grid_modal_title}</h3>
 			<p class="modal-subtitle">{$m.lv_grid_modal_subtitle}</p>

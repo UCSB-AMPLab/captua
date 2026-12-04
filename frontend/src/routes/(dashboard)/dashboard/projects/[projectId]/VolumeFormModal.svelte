@@ -34,7 +34,7 @@
 	// Fisqua. Its form has no stem, reference code or "keep on this unit"
 	// field, and sends no filename_stem, external_id or kept_on_unit.
 	//
-	// Version: 0.3.0
+	// Version: 0.4.1
 
 	import { untrack } from 'svelte';
 	import { m } from '$lib/i18n';
@@ -56,7 +56,7 @@
 		unitState,
 		volumeCodesReadOnly
 	} from '$lib/unit-mode';
-	import { dismissible } from '$lib/dialog';
+	import { dismissible, trapFocus } from '$lib/dialog';
 	import VolumeStemField from './VolumeStemField.svelte';
 
 	let {
@@ -64,7 +64,8 @@
 		projectId,
 		projectName = null,
 		onClose,
-		onSaved
+		onSaved,
+		returnTo
 	}: {
 		// The volume being edited; null for a new one.
 		editing?: Collection | null;
@@ -74,6 +75,9 @@
 		onClose: () => void;
 		// After a successful save, before the form closes.
 		onSaved: () => void | Promise<void>;
+		// The control that takes the focus back on close when the one that
+		// opened the form is gone (a row menu's Edit): trapFocus.
+		returnTo?: () => HTMLElement | null | undefined;
 	} = $props();
 
 	// The form starts from the volume it opened with.
@@ -228,7 +232,7 @@
 
 <div class="modal-backdrop" use:dismissible={{ onDismiss: onClose, escape: false }}>
 	<!-- No Escape: it would throw away what was typed. -->
-	<div class="modal-card dialog-fit" role="dialog" aria-modal="true">
+	<div class="modal-card dialog-fit" role="dialog" aria-modal="true" use:trapFocus={{ returnTo }}>
 		<div class="modal-header">
 			<div>
 				<h3 class="modal-title">{editing ? $m.pd_modal_edit_title : $m.pd_modal_create_title}</h3>

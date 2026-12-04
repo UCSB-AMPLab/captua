@@ -10,7 +10,7 @@
 // An older backend without the route shows nothing. GET, PUT and DELETE
 // /system/camera-kind are mocked.
 //
-// Version: 0.4.0
+// Version: 0.4.1
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
@@ -323,5 +323,31 @@ describe('Settings > Cameras: the keyboard focus', () => {
 		const dialog = page.getByRole('dialog');
 		await expect.element(dialog).toHaveTextContent(en.camera_kind_confirm_body);
 		await expect.poll(() => dialog.element().contains(document.activeElement)).toBe(true);
+	});
+
+	// NEH-433: Save is disabled during the read that precedes the
+	// confirmation, which takes the focus from it; Cancel gives it back.
+	it('opens from the keyboard and gives the focus back to Save on Cancel (NEH-433)', async () => {
+		vi.spyOn(cameraKindApi, 'get').mockResolvedValue(wire());
+		render(CameraKindCard);
+		await userEvent.click(radio(en.camera_kind_picamera2));
+		(save().element() as HTMLElement).focus();
+		await userEvent.keyboard('{Enter}');
+		const dialog = page.getByRole('dialog');
+		await expect.element(dialog.getByRole('button', { name: en.common_cancel })).toHaveFocus();
+		await userEvent.keyboard('{Enter}');
+		await expect.element(dialog).not.toBeInTheDocument();
+		await expect.element(save()).toHaveFocus();
+	});
+
+	it('gives the focus back to Save on Escape (NEH-433)', async () => {
+		vi.spyOn(cameraKindApi, 'get').mockResolvedValue(wire());
+		render(CameraKindCard);
+		await userEvent.click(radio(en.camera_kind_picamera2));
+		(save().element() as HTMLElement).focus();
+		await userEvent.keyboard('{Enter}');
+		await expect.element(page.getByRole('dialog')).toBeInTheDocument();
+		await userEvent.keyboard('{Escape}');
+		await expect.element(save()).toHaveFocus();
 	});
 });

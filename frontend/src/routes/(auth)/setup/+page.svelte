@@ -48,7 +48,7 @@
 	//
 	// Keyboard and mouse only. Fits 800x480.
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import { onMount, untrack } from 'svelte';
 	import { pageLife, type Operation } from '$lib/page-life';
@@ -56,7 +56,7 @@
 	import { page } from '$app/stores';
 	import { authApi, usersApi } from '$lib/api';
 	import { m, locale, setLanguage, type Locale } from '$lib/i18n';
-	import { authStore, isUserRole } from '$lib/stores/auth';
+	import { authStore } from '$lib/stores/auth';
 	import CaptuaLogo from '$lib/components/CaptuaLogo.svelte';
 	import PasswordField from '$lib/components/PasswordField.svelte';
 	import NetworkSection from '../../(dashboard)/dashboard/config/NetworkSection.svelte';
@@ -183,11 +183,11 @@
 		if (!op.current()) return false;
 		const user = await usersApi.me();
 		if (!op.current()) return false;
-		if (!isUserRole(user.role)) {
+		// authStore.setSession refuses a role the frontend does not know.
+		if (!authStore.setSession(user, { signIn: true })) {
 			await authApi.logout();
 			throw new Error('unknown role');
 		}
-		authStore.setSession(user, { signIn: true });
 		return true;
 	}
 

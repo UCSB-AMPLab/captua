@@ -30,19 +30,19 @@
 	// as a status region, and the notice is cleared when the page is left, so
 	// it is shown for that one visit.
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { authApi, healthApi, usersApi } from '$lib/api';
 	import { classifyLoginError, describeLockout } from '$lib/login-error';
-	import { authStore, isUserRole } from '$lib/stores/auth';
+	import { authStore } from '$lib/stores/auth';
 	import { checkSession, savedUser } from '$lib/stores/session';
 	import { get } from 'svelte/store';
 	import { m, locale, storeLanguage, isLocale, type Locale } from '$lib/i18n';
 	import { switchLanguage } from '$lib/language-switch';
 	import { pageLife } from '$lib/page-life';
-	import { dismissible } from '$lib/dialog';
+	import { dismissible, trapFocus } from '$lib/dialog';
 	import { loginNotice } from '$lib/stores/login-notice';
 	// The logo's descriptor follows the locale inside CaptuaLogo.
 	import CaptuaLogo from '$lib/components/CaptuaLogo.svelte';
@@ -138,7 +138,8 @@
 		try {
 			const user = await usersApi.setMyLanguage(language);
 			if (!op.current()) return;
-			if (isUserRole(user?.role)) authStore.setSession(user);
+			// Refused, and nothing changed, when the role is unknown.
+			authStore.setSession(user);
 		} catch (error) {
 			if (!op.current()) return;
 			console.error('[Login] Could not store the language:', error);
@@ -186,28 +187,27 @@
 
 			// The role `/users/me` returns has to be in `USER_ROLES`
 			// (stores/auth.ts). If the backend adds roles, that list is the only
-			// place to add them — the role check below validates against it.
+			// place to add them — the role check validates against it.
 			const userData = await usersApi.me();
 			if (!op.current()) return;
 
-			// Validate the role before opening a session. Without this check, a
-			// role the frontend does not know gets in anyway and ends up deciding
+			// authStore.setSession checks the role before it opens a session, on
+			// this path and every other (NEH-434). Without the check, a role the
+			// frontend does not know gets in anyway and ends up deciding
 			// navigation and camera permissions (NEH-117).
 			//
-			// The session has to be closed: the backend has already set the
+			// A refused session has to be closed: the backend has already set the
 			// cookie, and leaving it means a half-open session with a role the
 			// app does not handle. `authApi.logout()` asks the backend to clear
 			// the cookie and also removes any `auth_user` left over from an
 			// earlier session.
-			if (!isUserRole(userData.role)) {
+			if (!authStore.setSession(userData, { signIn: true })) {
 				await authApi.logout();
 				if (!op.current()) return;
 				console.error('[Login] Unrecognized role:', userData.role);
 				errorMessage = $m.login_error_unknown_role;
 				return;
 			}
-
-			authStore.setSession(userData, { signIn: true });
 
 			if (isLocale(userData.language)) enterIn(userData.language);
 			else askLanguage = true;
@@ -442,7 +442,7 @@
 		aria-modal="true"
 		aria-label={$m.login_forgot_dialog_aria}
 	>
-		<div class="popup-card dialog-fit">
+		<div class="popup-card dialog-fit" use:trapFocus>
 			<div class="popup-icon-wrapper">
 				<svg
 					viewBox="0 0 24 24"

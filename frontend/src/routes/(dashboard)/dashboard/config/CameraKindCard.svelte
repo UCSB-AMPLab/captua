@@ -21,7 +21,7 @@
 	// Operators and reviewers see the facts and no control. A backend
 	// without the route (404) shows nothing.
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import { onMount } from 'svelte';
 	import { m } from '$lib/i18n';
@@ -58,6 +58,8 @@
 	let saving = $state(false);
 	// The choice waiting for the confirmation.
 	let confirming = $state<Choice | null>(null);
+	// The control that asked for the confirmation (ask).
+	let asker: HTMLElement | null = null;
 	let refusal = $state<string | null>(null);
 	// The read at Save or "Restart now" failed: nothing was sent.
 	let readFailed = $state(false);
@@ -81,6 +83,9 @@
 	// (readCameraKindNow never answers with a report read before).
 	async function ask(what: 'save' | 'restart-now') {
 		if (saving) return;
+		// The button pressed: it is disabled during the read below, which takes
+		// the focus from it, so the confirmation gives the focus back to it.
+		asker = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		refusal = null;
 		readFailed = false;
 		const shown = report;
@@ -245,7 +250,7 @@
 			aria-modal="true"
 			aria-labelledby="camera-kind-confirm-title"
 			aria-describedby="camera-kind-confirm-desc"
-			use:trapFocus
+			use:trapFocus={{ returnTo: () => asker }}
 		>
 			<h3 class="confirm-title" id="camera-kind-confirm-title">{$m.camera_kind_confirm_title}</h3>
 			<p class="confirm-desc" id="camera-kind-confirm-desc">{$m.camera_kind_confirm_body}</p>

@@ -9,9 +9,10 @@
 // every "Listo") and sends the first error type of the OLDEST saved
 // annotation as predefined_reason.
 //
-// Version: 0.3.0
+// Version: 0.4.1
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { userEvent } from 'vitest/browser';
 
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
@@ -1005,4 +1006,38 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 			expect(onRecordUpdated).not.toHaveBeenCalled();
 		});
 	});
+});
+
+// NEH-433: the approve/reject confirmation and the notice that a rejection
+// needs a reason take the keyboard focus when they open from the keyboard,
+// and give it back to the button that opened them.
+describe('LeftSidebar: the confirmations and the keyboard focus (NEH-433)', () => {
+	beforeEach(() => {
+		vi.spyOn(recordsApi, 'getAnnotations').mockResolvedValue([]);
+	});
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	for (const [button, first] of [
+		['Aprobar', 'Cancelar'],
+		['Rechazar', 'Cerrar']
+	] as const) {
+		it(`${button}: opens with the focus on ${first} and gives it back on Escape`, async () => {
+			const screen = render(
+				LeftSidebar,
+				baseProps({ currentRecord: makeRecord({ status: 'in_review' }) })
+			);
+			await openAnnotationsTab(screen);
+			const opener = screen.getByRole('button', { name: button });
+			await expect.element(opener).not.toBeDisabled();
+			(opener.element() as HTMLElement).focus();
+			await userEvent.keyboard('{Enter}');
+			const dialog = screen.getByRole('dialog');
+			await expect.element(dialog.getByRole('button', { name: first, exact: true })).toHaveFocus();
+			await userEvent.keyboard('{Escape}');
+			await expect.element(dialog).not.toBeInTheDocument();
+			await expect.element(opener).toHaveFocus();
+		});
+	}
 });

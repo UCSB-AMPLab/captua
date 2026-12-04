@@ -11,7 +11,7 @@
 	// unit's cameras offer both formats (GET /cameras/capabilities), and
 	// otherwise nothing about the format is sent.
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -35,7 +35,7 @@
 		testingProjectDeleteText,
 		testingRefusalText
 	} from '$lib/testing-space';
-	import { dismissible } from '$lib/dialog';
+	import { dismissible, trapFocus } from '$lib/dialog';
 
 	let projects = $state<Project[]>([]);
 	let isLoading = $state(true);
@@ -193,8 +193,13 @@
 		goto(`/dashboard/projects/${id}`);
 	}
 
+	// The row's actions button that opened the menu. Edit and Delete go with
+	// the menu, so their dialogs give the focus back to it on close (NEH-433).
+	let menuOpener: HTMLElement | null = null;
+
 	function openMenu(e: MouseEvent, id: number) {
 		e.stopPropagation();
+		menuOpener = e.currentTarget instanceof HTMLElement ? e.currentTarget : null;
 		openMenuId = openMenuId === id ? null : id;
 	}
 
@@ -460,7 +465,12 @@
 {#if showCreateModal}
 	<div class="modal-backdrop" use:dismissible={{ onDismiss: closeModal, escape: false }}>
 		<!-- No Escape: it would throw away what was typed. -->
-		<div class="modal-card dialog-fit" role="dialog" aria-modal="true">
+		<div
+			class="modal-card dialog-fit"
+			role="dialog"
+			aria-modal="true"
+			use:trapFocus={{ returnTo: () => menuOpener }}
+		>
 			<div class="modal-header">
 				<div>
 					<h3 class="modal-title">{editingProject ? $m.proj_modal_edit_title : $m.proj_new}</h3>
@@ -594,7 +604,12 @@
 		class="modal-backdrop"
 		use:dismissible={{ onDismiss: closeDeleteModal, escape: !isDeleting, backdrop: !isDeleting }}
 	>
-		<div class="modal-card delete-modal-card dialog-fit" role="dialog" aria-modal="true">
+		<div
+			class="modal-card delete-modal-card dialog-fit"
+			role="dialog"
+			aria-modal="true"
+			use:trapFocus={{ returnTo: () => menuOpener }}
+		>
 			<div class="modal-header">
 				<div>
 					<h3 class="modal-title">{$m.proj_delete_title}</h3>

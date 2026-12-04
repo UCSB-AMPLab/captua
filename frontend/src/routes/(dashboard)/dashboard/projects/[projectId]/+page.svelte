@@ -18,7 +18,7 @@
 	// format and, while the unit's cameras offer both, changes it with one
 	// PUT; the change applies to the captures made after it.
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import { onDestroy, onMount } from 'svelte';
 	import { get } from 'svelte/store';
@@ -56,9 +56,9 @@
 	} from '$lib/unit-mode';
 	import { offersFormatChoice, testingExpiry, testingRefusalText } from '$lib/testing-space';
 	import VolumeFormModal from './VolumeFormModal.svelte';
-	import VolumeRowMenu from './VolumeRowMenu.svelte';
+	import VolumeRowMenu, { volumeMenuTrigger } from './VolumeRowMenu.svelte';
 	import VolumeDeleteModal from './VolumeDeleteModal.svelte';
-	import { dismissible } from '$lib/dialog';
+	import { dismissible, trapFocus } from '$lib/dialog';
 	import ColourCardFlag from '$lib/components/ColourCardFlag.svelte';
 	import { placeVolume, stageBadgeStyle, type PipelineStage } from '$lib/pipeline';
 
@@ -620,12 +620,18 @@
 		projectName={project?.name ?? null}
 		onClose={closeModal}
 		onSaved={loadCollections}
+		returnTo={volumeMenuTrigger}
 	/>
 {/if}
 
 {#if showMembersModal}
 	<div class="modal-backdrop" use:dismissible={{ onDismiss: () => (showMembersModal = false) }}>
-		<div class="modal-card modal-card--wide dialog-fit" role="dialog" aria-modal="true">
+		<div
+			class="modal-card modal-card--wide dialog-fit"
+			role="dialog"
+			aria-modal="true"
+			use:trapFocus
+		>
 			<div class="modal-header">
 				<div>
 					<h3 class="modal-title">{$m.pd_members}</h3>
@@ -729,12 +735,16 @@
 {/if}
 
 {#if deletingCol}
-	<VolumeDeleteModal
-		volume={deletingCol}
-		moveTargets={collections}
-		onClose={() => (deletingCol = null)}
-		onChanged={loadCollections}
-	/>
+	<!-- The focus trap is the caller's, as on the adoption screen, which
+	     starts it on Cancel (VolumeAdoptActions). -->
+	<div use:trapFocus={{ returnTo: volumeMenuTrigger }}>
+		<VolumeDeleteModal
+			volume={deletingCol}
+			moveTargets={collections}
+			onClose={() => (deletingCol = null)}
+			onChanged={loadCollections}
+		/>
+	</div>
 {/if}
 
 <style>
