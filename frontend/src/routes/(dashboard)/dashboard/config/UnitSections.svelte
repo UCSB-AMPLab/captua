@@ -57,8 +57,11 @@
 		reserveGB,
 		storageSize,
 		storageUsage,
+		temporaryFullSize,
 		STORAGE_ALERT_THRESHOLD
 	} from '$lib/storage-usage';
+	import { formatBytes } from '$lib/format-bytes';
+	import { formatCount } from '$lib/format-count';
 	import PowerControl from '$lib/components/PowerControl.svelte';
 	import { describeLogEntry, formatLogTime, SYSTEM_LOG_LIMIT } from '$lib/system-log';
 
@@ -69,6 +72,7 @@
 	// (`available: false` comes with zeros): the row then shows a dash and the
 	// bar is hidden, rather than a percentage the unit never reported.
 	let usage = $derived(storageUsage(storageInfo));
+	let fullSizeFiles = $derived(temporaryFullSize(storageInfo));
 	let storagePrimaryPath = $derived(storageInfo?.projects_path ?? '…');
 
 	let devicesExpanded = $state(false);
@@ -372,6 +376,14 @@
 				</div>
 				{#if usage.reserveBytes > 0}
 					<p class="storage-reserve">{$m.config_storage_reserve(reserveGB(usage.reserveBytes))}</p>
+				{/if}
+				{#if fullSizeFiles}
+					<p class="storage-reserve" data-storage-full-size>
+						{$m.config_storage_temporary_full_size(
+							formatCount(fullSizeFiles.files, $locale),
+							formatBytes(fullSizeFiles.bytes, $locale)
+						)}
+					</p>
 				{/if}
 			{/if}
 
