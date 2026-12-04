@@ -6,13 +6,13 @@
 // No import of api.ts, so the tests run in plain node: errors are matched by
 // shape (`status`, `detail`, `message`), as volume-stem.ts does.
 //
-// Version: 0.3.0
+// Version: 0.4.1
 
 import type { Messages } from './i18n';
 import { FILENAME_STEM_MAX_LENGTH, stemConflict, stemConflictText } from './volume-stem';
 import { fileHoldText, storedOffsiteCount } from './volume-refusals';
 import { testingRefusalText } from './testing-space';
-import { isAdoptedAway } from './adoption';
+import { adoptedAwayText, isAdoptedAway } from './adoption';
 
 // Constraint names app/core/db_errors.py reports in a 409's `constraint`.
 function constraintOf(error: unknown): unknown {
@@ -185,7 +185,7 @@ export function volumeDeleteErrorText(
 	if (testing) return testing;
 	if (isKeptMoveRefusal(error)) return msgs.pd_err_move_kept_line;
 	// Records moved into a volume whose captures a move took into another (NEH-419).
-	if (isAdoptedAway(error)) return msgs.adopt_closed_refusal;
+	if (isAdoptedAway(error)) return adoptedAwayText(error, msgs);
 	const conflict = stemConflict(error);
 	if (conflict) return stemConflictText(conflict, msgs);
 	const stored = storedOffsiteCount(error);

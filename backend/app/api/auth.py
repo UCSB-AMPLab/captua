@@ -4,6 +4,7 @@ import hmac
 import ipaddress
 import logging
 import threading
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Security, Query, Header, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -537,6 +538,10 @@ def login(payload: UserLogin, request: Request, response: Response, db: Session 
     # which other accounts are being tried.
     login_throttle.withdraw(attempt)
     login_throttle.reset(acct_key)
+    # The users list shows when each account last signed in (NEH-226).
+    db.query(User).filter(User.id == user_id).update(
+        {User.last_login_at: datetime.now(timezone.utc).replace(tzinfo=None)}, synchronize_session=False)
+    db.commit()
     log_event(db, level="INFO", category="access", action="login_success",
               actor=username)
     token = create_access_token(subject=str(user_id), version=version)

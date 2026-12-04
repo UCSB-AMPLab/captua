@@ -498,6 +498,8 @@ export interface User {
 	created_at?: string;
 	/** The person's own language; null until they choose one (NEH-336). */
 	language?: 'es' | 'en' | null;
+	/** The account's last successful sign-in (NEH-226); null if it has never signed in. */
+	last_login_at?: string | null;
 }
 
 /**
@@ -871,6 +873,16 @@ export interface Collection {
 	// another volume, which closes it to captures and new records; null
 	// otherwise. Absent from an older backend.
 	captures_adopted_at?: string | null;
+	// Read-only (NEH-424): the volume that adoption moved the captures into,
+	// with `deleted` true once it has been deleted; null when no adoption
+	// closed the volume or the adoption did not record its target. Absent
+	// from an older backend.
+	captures_adopted_into?: {
+		id: number;
+		name: string | null;
+		external_id: string | null;
+		deleted: boolean;
+	} | null;
 	// Read-only (NEH-420): whether an unfinished adoption's journal names the
 	// volume, which refuses most changes to it. Set by the list and the
 	// detail reads only.

@@ -1,4 +1,4 @@
-// Version: 0.4.0
+// Version: 0.4.1
 
 import { describe, expect, it, vi } from 'vitest';
 import { es } from './i18n/es';
@@ -248,6 +248,35 @@ describe('captureErrorText: a volume closed by a move of its captures (NEH-419)'
 			for (const role of ['admin', 'operator']) {
 				expect(captureErrorText(refusal(), msgs, role)).toBe(msgs.adopt_closed_refusal);
 			}
+		}
+	});
+});
+
+describe('captureErrorText: the volume the captures were moved into (NEH-424)', () => {
+	const refusal = (into: unknown) =>
+		new ApiError('English', { code: 'captures_adopted_away', message: 'English', into }, 409);
+
+	it('names the target by its name and reference code', () => {
+		const into = { id: 9, name: 'Volumen 009', external_id: 'co-ahrb-aht-009', deleted: false };
+		for (const msgs of [es, en]) {
+			expect(captureErrorText(refusal(into), msgs, 'operator')).toBe(
+				msgs.adopt_closed_refusal_into('Volumen 009 (co-ahrb-aht-009)')
+			);
+		}
+	});
+
+	it('says that the target was deleted, once it has been', () => {
+		const into = { id: 9, name: null, external_id: null, deleted: true };
+		for (const msgs of [es, en]) {
+			expect(captureErrorText(refusal(into), msgs, 'operator')).toBe(
+				msgs.adopt_closed_refusal_deleted
+			);
+		}
+	});
+
+	it('keeps the general message when the target was not recorded', () => {
+		for (const msgs of [es, en]) {
+			expect(captureErrorText(refusal(null), msgs, 'operator')).toBe(msgs.adopt_closed_refusal);
 		}
 	});
 });

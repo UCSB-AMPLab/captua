@@ -212,7 +212,12 @@
 	// in the guide or out of it, apply their answer only while the visit they
 	// started in is current.
 	//
-	// Version: 0.4.0
+	// A retake from the image window names the images the window shows
+	// (NEH-406); refused with 409 record_changed, the screen reads the records
+	// again and the window shows the record as it is now, with a line saying
+	// that it was changed on another screen.
+	//
+	// Version: 0.4.1
 
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { focusCheckNeeded, recordFocusActivity } from '$lib/focus-check';
@@ -1820,6 +1825,16 @@
 				(fromViewport && isRecordChanged(error))
 			)
 				throw error;
+			// The window's retake named the images it showed, and another screen
+			// had replaced them (NEH-406): the records are read again, the window
+			// is given the record as it is now, and says why nothing was captured.
+			if (isRecordChanged(error)) {
+				const read = await loadRecords();
+				if (visit !== at) throw new AttemptEnded();
+				const fresh = read ? records.find((r) => r.id === record.id) : undefined;
+				if (fresh && inspectedRecord?.id === record.id) inspectedRecord = fresh;
+				throw new Error($m.lvm_retake_changed(single), { cause: error });
+			}
 			console.error('[LivePreview] Error during retake:', error);
 			const noStem = isConflict(error) && (await recheckStem());
 			if (visit !== at) throw new AttemptEnded();
@@ -1833,8 +1848,17 @@
 		}
 	}
 
+	// The image window's retake (NEH-406) names the current images the window
+	// shows, so a retake made meanwhile on another screen is refused with 409
+	// record_changed instead of being replaced without anyone knowing. A record
+	// the window shows with no image (a placeholder) names none, as before.
+	function retakeFromWindow(record: ApiRecord): Promise<void> {
+		const shown = currentImageIds(record);
+		return handleRetake(record, false, undefined, shown.length > 0 ? () => shown : undefined);
+	}
+
 	// `expectedImageIds`, read when the request is sent, names the images a
-	// retake from the viewport replaces (NEH-388).
+	// retake from the viewport or the image window replaces (NEH-388, NEH-406).
 	async function retake(
 		record: ApiRecord,
 		fromViewport = false,
@@ -2382,7 +2406,7 @@
 			record={inspectedRecord}
 			{cameraMode}
 			onClose={closeInspected}
-			onRetake={handleRetake}
+			onRetake={retakeFromWindow}
 			guide={guide ? guideBar : undefined}
 			pending={pendingIds.includes(inspectedRecord.id)}
 			placeholder={placeholderPanel}

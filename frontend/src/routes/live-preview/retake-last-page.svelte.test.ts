@@ -653,3 +653,48 @@ describe('Retake the last opening that ends in a timeout (NEH-401)', () => {
 		expect(captureButton().disabled).toBe(false);
 	});
 });
+
+describe('A retake from the image window names the images it replaces (NEH-406)', () => {
+	async function retakeInWindow(screen: ReturnType<typeof render>, title: string) {
+		await vi.waitFor(() => expect(thumb(title)?.disabled).toBe(false));
+		thumb(title)!.click();
+		const dialog = screen.getByRole('dialog');
+		await dialog.getByRole('button', { name: es.lvm_retake, exact: true }).click();
+		await dialog.getByRole('button', { name: es.common_confirm, exact: true }).click();
+		return dialog;
+	}
+
+	it('sends the ids of the images the window shows', async () => {
+		serve();
+		const screen = render(LivePreview);
+		await screenReady();
+		await retakeInWindow(screen, 'Par 95');
+		await vi.waitFor(() => expect(served.captures).toHaveLength(1));
+		expect(served.captures[0].body.record_id).toBe(41);
+		expect(served.captures[0].body.expected_image_ids).toEqual([410, 411]);
+	});
+
+	it('refused with record_changed: the record is read again, the window says so and shows its images now', async () => {
+		serve();
+		const screen = render(LivePreview);
+		await screenReady();
+		// Another screen retakes record 41 while this window shows its old images.
+		served.records[0].images = [img(900, 41, 'left'), img(901, 41, 'right')];
+		served.failNext = {
+			status: 409,
+			detail: { code: 'record_changed', message: 'The record changed.' }
+		};
+		const reads = served.recordReads;
+		const dialog = await retakeInWindow(screen, 'Par 95');
+		await vi.waitFor(() => expect(served.captures).toHaveLength(1));
+		expect(served.captures[0].body.expected_image_ids).toEqual([410, 411]);
+		await expect.element(dialog.getByText(es.lvm_retake_changed(false))).toBeVisible();
+		expect(served.recordReads).toBeGreaterThan(reads);
+
+		// The window now holds the record as read again: its retake names the new images.
+		await dialog.getByRole('button', { name: es.lvm_retake, exact: true }).click();
+		await dialog.getByRole('button', { name: es.common_confirm, exact: true }).click();
+		await vi.waitFor(() => expect(served.captures).toHaveLength(2));
+		expect(served.captures[1].body.expected_image_ids).toEqual([900, 901]);
+	});
+});

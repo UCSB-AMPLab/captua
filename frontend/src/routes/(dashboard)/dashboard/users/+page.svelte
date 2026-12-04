@@ -14,8 +14,11 @@
 	// A refused edit, creation or deletion is shown in its dialog, which stays
 	// open, in the interface's words (userRefusalText), never as the backend's
 	// English text.
+	// The Last sign-in column shows each account's last successful sign-in
+	// (NEH-226), as a date and time in the interface language; Status keeps
+	// meaning enabled or disabled.
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import { onMount } from 'svelte';
 	import { usersApi, type UserRead } from '$lib/api';
@@ -26,6 +29,7 @@
 	import { setsUserPasswords } from '$lib/unit-mode';
 	import { PASSWORD_MIN_LENGTH, passwordTooShort } from '$lib/password-rule';
 	import { userRefusalText } from '$lib/user-refusal';
+	import { formatApiDate } from '$lib/format-date';
 	import SetPasswordDialog from './SetPasswordDialog.svelte';
 
 	type UserRole = 'operator' | 'reviewer' | 'admin';
@@ -276,6 +280,16 @@
 		});
 	}
 
+	function formatSignIn(iso: string): string {
+		return formatApiDate(iso, $locale, {
+			day: '2-digit',
+			month: 'short',
+			year: 'numeric',
+			hour: '2-digit',
+			minute: '2-digit'
+		});
+	}
+
 	let ROLES: { value: UserRole; label: string; desc: string }[] = $derived([
 		{ value: 'reviewer', label: $m.role_reviewer, desc: $m.role_reviewer_desc },
 		{ value: 'operator', label: $m.role_operator, desc: $m.role_operator_desc },
@@ -420,6 +434,7 @@
 						<th>{$m.users_filter_role}</th>
 						<th>{$m.common_status}</th>
 						<th>{$m.users_col_registered}</th>
+						<th>{$m.users_col_last_sign_in}</th>
 						<th class="col-actions">{$m.common_actions}</th>
 					</tr>
 				</thead>
@@ -456,6 +471,10 @@
 							</td>
 
 							<td class="meta-cell">{formatDate(user.created_at)}</td>
+
+							<td class="meta-cell last-sign-in">
+								{user.last_login_at ? formatSignIn(user.last_login_at) : $m.users_never_signed_in}
+							</td>
 
 							<td class="col-actions">
 								<!-- The testing account is not edited, deactivated, deleted or

@@ -661,6 +661,9 @@ export const en: Messages = {
 	users_empty_filtered: 'No results for the current filters',
 	users_empty: 'No users yet',
 	users_col_registered: 'Registered',
+	// The account's last successful sign-in (NEH-226).
+	users_col_last_sign_in: 'Last sign-in',
+	users_never_signed_in: 'Never',
 	users_modal_edit_title: 'Edit user',
 	users_modal_create_title: 'Create new user',
 	users_modal_edit_subtitle: 'Edit the user’s details',
@@ -1085,6 +1088,8 @@ export const en: Messages = {
 	col_col_title: 'Title',
 	col_col_images: 'Images',
 	col_col_captures: 'Captures',
+	// When and by whom the record's current images were captured (NEH-224).
+	col_col_captured_at: 'Captured',
 	col_view_list: 'List view',
 	col_view_spread: 'Spread view',
 	col_view_spread_aria: 'Open-book view',
@@ -1683,6 +1688,14 @@ export const en: Messages = {
 	lvm_thumbnails: 'View thumbnails',
 	lvm_retake_error: (message: string) =>
 		`Retake failed. ${message.endsWith('.') ? message : `${message}.`} The original images were kept.`,
+	// A retake from the window refused because the record was retaken on another screen (NEH-406).
+	lvm_retake_changed: (single: boolean): string =>
+		single
+			? 'Nothing was captured: this image was changed on another screen. It is shown here as it is now.'
+			: 'Nothing was captured: this pair of pages was changed on another screen. It is shown here as it is now.',
+	// The format of the file saved for each image, and its name (NEH-74).
+	lvm_saved_format: (ext: string, raw: boolean): string => (raw ? `RAW · ${ext}` : ext),
+	lvm_saved_file: (filename: string): string => `Saved as ${filename}`,
 
 	// ── Offsite catalogue copy (NEH-266) ─────────────────────────────────────
 	backup_ind_current: (day: 'today' | 'yesterday' | 'earlier', date: string) =>
@@ -3088,6 +3101,13 @@ export const en: Messages = {
 		`Captua moved this volume's captures into ${target}. No new captures can be taken in it, and it can be deleted.`,
 	adopt_closed_refusal:
 		"Captua moved this volume's captures into another volume, so nothing more can be captured in it.",
+	// The closed volume's line and refusal once the target has been deleted, and the refusal naming the target (NEH-424).
+	adopt_closed_line_deleted:
+		"Captua moved this volume's captures into another volume, which has since been deleted. No new captures can be taken in it, and it can be deleted.",
+	adopt_closed_refusal_into: (target: string): string =>
+		`Captua moved this volume's captures into ${target}, so nothing more can be captured in it.`,
+	adopt_closed_refusal_deleted:
+		"Captua moved this volume's captures into another volume, which has since been deleted, so nothing more can be captured in it.",
 	unsettled_heading: 'Captua did not finish moving some captures',
 	unsettled_what: (source: string, target: string): string =>
 		`Captua stopped while it was moving the captures from ${source} to ${target}, and it could not finish moving them or put them back in ${source}.`,

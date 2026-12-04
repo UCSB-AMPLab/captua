@@ -1,4 +1,4 @@
-# Version: 0.3.3
+# Version: 0.4.1
 
 from typing import Optional, Dict, Any, List
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -118,6 +118,14 @@ class CollectionUpdate(VolumeIdentityFields):
     parent_collection_id: Optional[int] = Field(None, description="Move to different parent collection")
 
 
+class AdoptedIntoRead(BaseModel):
+    """The volume an adoption moved a volume's captures into (Collection.captures_adopted_into)."""
+    id: int
+    name: Optional[str] = None
+    external_id: Optional[str] = None
+    deleted: bool = False
+
+
 class CollectionRead(CollectionBase):
     id: int
     filename_stem: Optional[str] = None
@@ -150,6 +158,11 @@ class CollectionRead(CollectionBase):
     # Read-only: when an adoption moved the volume's captures into another
     # volume, which closes it (Collection.captures_adopted_at); null otherwise.
     captures_adopted_at: Optional[datetime] = None
+    # Read-only (NEH-424): the volume that adoption moved the captures into
+    # (Collection.captures_adopted_into), with `deleted` true and no name once
+    # it has been deleted; null when no adoption closed the volume, or when
+    # the adoption did not record its target.
+    captures_adopted_into: Optional[AdoptedIntoRead] = None
     # Whether an unfinished adoption's journal names the volume
     # (app.core.adopt_journal.journal_names_volume), which refuses most
     # changes to it. False unless the endpoint populates it (list and detail).

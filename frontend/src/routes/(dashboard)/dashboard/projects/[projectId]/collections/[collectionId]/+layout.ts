@@ -1,4 +1,4 @@
-// Version: 0.3.0
+// Version: 0.4.1
 
 import type { LayoutLoad } from './$types';
 import { projectsApi, collectionsApi } from '$lib/api';
@@ -26,11 +26,12 @@ export const load: LayoutLoad = async ({ params }) => {
 		// The volume's colour card summary (NEH-340), for its flag in the top bar.
 		collectionColourCard: collection?.colour_card ?? null,
 		// What decides the move of captures on the page (NEH-419, NEH-420):
-		// whether Fisqua assigned the volume, whether a move closed it, and
-		// whether an unsettled move names it.
+		// whether Fisqua assigned the volume, whether a move closed it and into
+		// which volume (NEH-424), and whether an unsettled move names it.
 		collectionAdoption: {
 			external_id: collection?.external_id ?? null,
 			captures_adopted_at: collection?.captures_adopted_at ?? null,
+			captures_adopted_into: collection?.captures_adopted_into ?? null,
 			adoption_unfinished: collection?.adoption_unfinished === true,
 			testing: collection?.testing === true
 		}

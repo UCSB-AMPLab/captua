@@ -1,4 +1,4 @@
-// Version: 0.3.0
+// Version: 0.4.1
 
 import { describe, expect, it } from 'vitest';
 import { es } from './i18n/es';
@@ -106,6 +106,14 @@ describe('volumeDeleteErrorText: records moved into a volume closed by a move (N
 		const err = new ApiError('English', { code: 'captures_adopted_away', message: 'English' }, 409);
 		expect(volumeDeleteErrorText(err, es)).toBe(es.adopt_closed_refusal);
 		expect(volumeDeleteErrorText(err, en)).toBe(en.adopt_closed_refusal);
+	});
+});
+
+describe('volumeDeleteErrorText: the volume the captures were moved into (NEH-424)', () => {
+	it('names it', () => {
+		const into = { id: 9, name: 'Volumen 009', external_id: null, deleted: false };
+		const err = new ApiError('English', { code: 'captures_adopted_away', message: 'English', into }, 409);
+		expect(volumeDeleteErrorText(err, es)).toBe(es.adopt_closed_refusal_into('Volumen 009'));
 	});
 });
 
