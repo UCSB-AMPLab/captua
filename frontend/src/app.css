@@ -1360,6 +1360,10 @@ div {
 .status-badge.status-excluded {
 	color: var(--color-light-grey);
 }
+/* A record captured at a changed focal length (FocalLengthPill, NEH-302): sand, as a missing record's pill. */
+.focal-pill {
+	color: var(--color-warning);
+}
 
 .status-badge .material-symbols-outlined {
 	font-size: 13px;
@@ -2038,6 +2042,59 @@ tr:hover .drag-handle {
 .us-row-cta {
 	padding: 8px 14px;
 	font-size: var(--text-sm);
+}
+
+/* ── Capture screen: the focal length notice (FocalLengthNoticeDialog, NEH-302) ──
+   The look of the lens on AF question (LensAfDialog). */
+.fl-backdrop {
+	position: fixed;
+	inset: 0;
+	background-color: rgba(0, 0, 0, 0.6);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 1010;
+	padding: 24px;
+}
+.fl-notice {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	background-color: var(--color-surface-alt);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 20px 24px;
+	width: 100%;
+	max-width: 480px;
+	box-shadow: var(--shadow-lg);
+}
+.fl-title {
+	margin: 0;
+	font-size: var(--text-h4);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+}
+.fl-body {
+	margin: 0 0 8px;
+	font-size: var(--text-base);
+	line-height: 1.45;
+	color: var(--color-light);
+}
+.fl-body:last-child {
+	margin-bottom: 0;
+}
+.fl-error {
+	margin: 0;
+	font-size: var(--text-base);
+	color: var(--color-warning);
+}
+.fl-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 10px;
+}
+.fl-actions .btn {
+	min-height: var(--touch-target-min);
 }
 
 /* ============================================================================

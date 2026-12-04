@@ -30,9 +30,3 @@
 {#if warnings.length > 0}
 	<span class="status-badge focal-pill" data-focal-length-flag {title}>{$m.pill_focal_length}</span>
 {/if}
-
-<style>
-	.focal-pill {
-		color: var(--color-warning);
-	}
-</style>
