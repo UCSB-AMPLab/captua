@@ -603,6 +603,8 @@ export const es = {
 		`${a} eligió conservar solo en el equipo las imágenes del volumen ${s}.`,
 	log_event_volume_released_from_unit: (a: string, s: string): string =>
 		`${a} dejó de conservar las imágenes del volumen ${s} solo en el equipo.`,
+	log_event_pages_exchanged: (a: string, s: string): string =>
+		`${a} intercambió las páginas pares e impares del volumen ${s}.`,
 	log_event_kept_volumes_kept: (a: string): string =>
 		`Al salir del modo "Solo en el escáner", ${a} eligió conservar solo en el equipo las imágenes de algunos volúmenes.`,
 	log_event_kept_volumes_released: (a: string): string =>
@@ -1920,6 +1922,49 @@ export const es = {
 	kept_err_kept_parent:
 		'Este volumen está dentro de otro que Captua guarda solo en este equipo. Incluye primero ese otro volumen en el modo actual y Captua incluirá este con él.',
 	kept_err_other: 'Captua no pudo hacer el cambio. Intenta de nuevo.',
+	// ── Intercambiar las páginas pares e impares de un volumen (NEH-408) ─────
+	pgx_action: 'Intercambiar páginas pares e impares',
+	pgx_title: 'Intercambiar las páginas pares e impares de este volumen',
+	pgx_when:
+		'Úsalo cuando el volumen se capturó con las cámaras asignadas a las páginas equivocadas, de modo que en cada par de páginas la impar y la par quedaron intercambiadas.',
+	pgx_what:
+		'Captua intercambia las páginas impar/recto y par/verso de todos los registros del volumen: las dos páginas de cada par, los pares con una sola página, las versiones anteriores que se conservan después de una recaptura, las páginas faltantes y las fotos de la tarjeta de color. No se cambia el nombre de ningún archivo.',
+	pgx_continue: 'Continuar',
+	pgx_reading: 'Captua está contando las páginas del volumen…',
+	pgx_question: '¿Intercambiar las páginas de este volumen?',
+	pgx_records: (n: number): string =>
+		n === 1 ? 'un registro' : `${formatCount(n, 'es')} registros`,
+	pgx_images: (n: number): string => (n === 1 ? 'una imagen' : `${formatCount(n, 'es')} imágenes`),
+	pgx_shots: (n: number): string =>
+		n === 1
+			? 'una foto de la tarjeta de color'
+			: `${formatCount(n, 'es')} fotos de la tarjeta de color`,
+	pgx_confirm_body: (records: string, images: string, shots: string | null): string =>
+		`Captua va a intercambiar las páginas de ${records}: ${images}${shots ? ` y ${shots}` : ''}.`,
+	pgx_nothing: 'Este volumen no tiene páginas para intercambiar.',
+	pgx_confirm: 'Intercambiar las páginas',
+	pgx_working: 'Captua está intercambiando las páginas…',
+	pgx_done_title: 'Páginas intercambiadas',
+	pgx_done_body: (records: string, images: string, shots: string | null): string =>
+		`Captua intercambió las páginas de ${records}: ${images}${shots ? ` y ${shots}` : ''}.`,
+	pgx_cameras_note:
+		'Es posible que las cámaras sigan asignadas a las páginas equivocadas. Antes de la próxima captura, revisa qué página fotografía cada cámara.',
+	pgx_manifest_failed: (reason: string): string =>
+		`Captua no pudo agregar una nota del intercambio al archivo de manifiesto del volumen (${reason}). Las páginas quedaron intercambiadas. Esto quedó registrado en Actividad del sistema.`,
+	pgx_manifest_none:
+		'Este volumen no tiene un archivo de manifiesto propio, así que Captua no le agregó una nota del intercambio.',
+	pgx_err_title: 'Captua no puede intercambiar las páginas',
+	pgx_err_in_review:
+		'Este volumen está en revisión. Primero retíralo con "Retirar de revisión"; luego intercambia sus páginas y vuelve a enviarlo a revisión.',
+	pgx_err_capture_running: 'Las cámaras están en uso. Intenta de nuevo después de la captura.',
+	pgx_err_offsite:
+		'Captua está liberando espacio de este volumen o restaurando sus archivos. Intenta de nuevo cuando termine.',
+	pgx_err_adoption:
+		'Captua está moviendo capturas entre volúmenes o no terminó un movimiento anterior. Intenta de nuevo cuando el movimiento esté terminado.',
+	pgx_err_held:
+		'Captua está exportando este volumen, copiándolo o copiando sus archivos a la copia externa. Intenta de nuevo cuando termine.',
+	pgx_err_changed: 'Mientras tanto se agregaron registros al volumen. Intenta de nuevo.',
+	pgx_err_other: 'Captua no pudo intercambiar las páginas. Intenta de nuevo.',
 	pd_kept_on_unit: 'Guardar solo en este equipo',
 	pd_kept_on_unit_offline:
 		'En el modo "Solo en el escáner", Captua guarda cada volumen nuevo solo en este equipo.',

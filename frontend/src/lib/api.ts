@@ -116,6 +116,25 @@ export class AuthError extends Error {
 // (login throttle) or a 5xx (backend still booting behind Nginx) from any
 // other failure. `retryAfter` is the raw `Retry-After` header, or null when
 // the response had none or the browser did not expose it.
+/** GET /collections/{id}/exchange-pages: the counts, and the refusal an exchange would meet now, or null. */
+export interface ExchangePagesPlan {
+	collection_id: number;
+	records: number;
+	images: number;
+	colour_card_shots: number;
+	refusal: { code: string; message: string } | null;
+}
+
+/** POST /collections/{id}/exchange-pages: the counts, and whether the volume's manifest was annotated. */
+export interface ExchangePagesResult {
+	collection_id: number;
+	records: number;
+	images: number;
+	colour_card_shots: number;
+	manifest_annotated: boolean;
+	manifest_error: string | null;
+}
+
 export class ApiError extends Error {
 	detail?: unknown;
 	status?: number;
@@ -1303,6 +1322,22 @@ export const collectionsApi = {
 			`/collections/${collectionId}/take-back`,
 			{ method: 'POST', timeoutMs: SLOW_REQUEST_TIMEOUT_MS }
 		);
+	},
+
+	/**
+	 * What exchanging the volume's pages would change, and the refusal it
+	 * would meet now (backend app.core.page_exchange); admin only.
+	 */
+	async exchangePagesPlan(collectionId: number): Promise<ExchangePagesPlan> {
+		return apiRequest<ExchangePagesPlan>(`/collections/${collectionId}/exchange-pages`);
+	},
+
+	/** Exchange the page roles of every record of the volume (NEH-408); admin only. */
+	async exchangePages(collectionId: number): Promise<ExchangePagesResult> {
+		return apiRequest<ExchangePagesResult>(`/collections/${collectionId}/exchange-pages`, {
+			method: 'POST',
+			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
+		});
 	},
 
 	/**

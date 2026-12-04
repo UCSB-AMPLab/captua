@@ -566,6 +566,8 @@ export const en: Messages = {
 		`${a} kept the images of the volume ${s} only on the unit.`,
 	log_event_volume_released_from_unit: (a: string, s: string) =>
 		`${a} stopped keeping the images of the volume ${s} only on the unit.`,
+	log_event_pages_exchanged: (a: string, s: string) =>
+		`${a} exchanged the odd and even pages of the volume ${s}.`,
 	log_event_kept_volumes_kept: (a: string) =>
 		`On leaving "Scanner only", ${a} kept the images of some volumes only on the unit.`,
 	log_event_kept_volumes_released: (a: string) =>
@@ -1802,6 +1804,46 @@ export const en: Messages = {
 	kept_err_kept_parent:
 		'Captua keeps the volume that holds this one on this unit. Include that volume in the current mode first, and Captua will include this one with it.',
 	kept_err_other: "Captua couldn't make the change. Try again.",
+	// ── Exchanging the odd and even pages of a volume (NEH-408) ──────────────
+	pgx_action: 'Exchange odd and even pages',
+	pgx_title: 'Exchange the odd and even pages of this volume',
+	pgx_when:
+		'Use this when the volume was captured with the cameras assigned to the wrong pages, so that in every pair of pages the odd and even pages are exchanged.',
+	pgx_what:
+		'Captua exchanges the odd/recto and even/verso pages of every record of the volume: both pages of each pair, pairs with one page, the earlier versions kept after a retake, the missing pages and the color card shots. No file is renamed.',
+	pgx_continue: 'Continue',
+	pgx_reading: 'Captua is counting the pages of the volume…',
+	pgx_question: 'Exchange the pages of this volume?',
+	pgx_records: (n: number) => (n === 1 ? 'one record' : `${formatCount(n, 'en')} records`),
+	pgx_images: (n: number) => (n === 1 ? 'one image' : `${formatCount(n, 'en')} images`),
+	pgx_shots: (n: number) =>
+		n === 1 ? 'one color card shot' : `${formatCount(n, 'en')} color card shots`,
+	pgx_confirm_body: (records: string, images: string, shots: string | null) =>
+		`Captua will exchange the pages of ${records}: ${images}${shots ? ` and ${shots}` : ''}.`,
+	pgx_nothing: 'This volume has no pages to exchange.',
+	pgx_confirm: 'Exchange the pages',
+	pgx_working: 'Captua is exchanging the pages…',
+	pgx_done_title: 'Pages exchanged',
+	pgx_done_body: (records: string, images: string, shots: string | null) =>
+		`Captua exchanged the pages of ${records}: ${images}${shots ? ` and ${shots}` : ''}.`,
+	pgx_cameras_note:
+		'The cameras may still be assigned to the wrong pages. Check which page each camera photographs before the next capture.',
+	pgx_manifest_failed: (reason: string) =>
+		`Captua could not add a note of the exchange to the volume's manifest file (${reason}). The pages are exchanged. This is recorded in System activity.`,
+	pgx_manifest_none:
+		'This volume has no manifest file of its own, so Captua added no note of the exchange to it.',
+	pgx_err_title: 'Captua cannot exchange the pages',
+	pgx_err_in_review:
+		'This volume is in review. First withdraw it with "Withdraw from review", then exchange its pages and send it for review again.',
+	pgx_err_capture_running: 'The cameras are in use. Try again after the capture.',
+	pgx_err_offsite:
+		'Captua is freeing space on this volume or restoring its files. Try again when that is done.',
+	pgx_err_adoption:
+		'Captua is moving captures between volumes, or did not finish an earlier move. Try again once the move is done.',
+	pgx_err_held:
+		'Captua is exporting this volume, copying it, or copying its files to the offsite copy. Try again when that is done.',
+	pgx_err_changed: 'Records were added to the volume meanwhile. Try again.',
+	pgx_err_other: 'Captua could not exchange the pages. Try again.',
 	pd_kept_on_unit: 'Keep on this unit',
 	pd_kept_on_unit_offline: 'In "Scanner only" mode, Captua keeps every new volume on this unit.',
 	pd_kept_on_unit_help:
