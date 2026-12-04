@@ -73,9 +73,19 @@ class Spec:
         self.undecodable = undecodable
 
 
+def _universal_newlines(text):
+    """What Popen's text mode does to a child's output: `\r\n` and `\r` become `\n`."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 class FakeChild:
-    def __init__(self, nm, argv, spec):
+    """A child process. Like Popen, it gives text with universal newlines
+    when started with text=True and bytes otherwise; its input is kept as
+    text either way."""
+
+    def __init__(self, nm, argv, spec, text=False):
         self.nm, self.argv, self.spec = nm, list(argv), spec
+        self.text = text
         self.waits = spec.waits
         self.returncode = None
         self.terminated = False
@@ -89,10 +99,10 @@ class FakeChild:
         if input is not None:
             if self.input is not None:
                 raise AssertionError("input sent twice")
-            self.input = input
+            self.input = input if isinstance(input, str) else input.decode("utf-8")
         if self.terminated or self.killed:
             self.returncode = -15 if self.terminated else -9
-            return "", ""
+            return ("", "") if self.text else (b"", b"")
         if self.waits is None or self.waits > 0:
             if timeout is None:
                 raise AssertionError(f"{self.argv[:3]} waited on with no timeout")
@@ -101,10 +111,15 @@ class FakeChild:
             self.nm.clock.t += timeout
             raise subprocess.TimeoutExpired(self.argv, timeout)
         self.returncode = self._out(self.spec.rc)
+        stdout, stderr = self._out(self.spec.stdout), self._out(self.spec.stderr)
+        if self.text:
+            if self.spec.undecodable:
+                # What text-mode communicate() raises on output that is not UTF-8.
+                raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+            return _universal_newlines(stdout), _universal_newlines(stderr)
         if self.spec.undecodable:
-            # What text-mode communicate() raises on output that is not UTF-8.
-            raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
-        return self._out(self.spec.stdout), self._out(self.spec.stderr)
+            return b"\xff" + stdout.encode("utf-8"), stderr.encode("utf-8")
+        return stdout.encode("utf-8"), stderr.encode("utf-8")
 
     def poll(self):
         return self.returncode
@@ -142,7 +157,7 @@ class FakeNM:
         spec = self.specs[max(matches, key=len)]
         if spec.raises is not None:
             raise spec.raises
-        child = FakeChild(self, argv, spec)
+        child = FakeChild(self, argv, spec, text=bool(kwargs.get("text") or kwargs.get("universal_newlines")))
         self.children.append(child)
         return child
 
@@ -357,7 +372,9 @@ def test_every_command_is_an_argv_list_with_stdin_closed(nm, monkeypatch):
     for kwargs in nm.kwargs:
         assert kwargs["stdin"] is subprocess.DEVNULL
         assert kwargs["stdout"] is subprocess.PIPE and kwargs["stderr"] is subprocess.PIPE
-        assert kwargs["text"] is True
+        # Bytes, decoded by the runner: text mode would turn a `\r` inside an SSID into a line break.
+        assert not kwargs.get("text") and not kwargs.get("universal_newlines")
+        assert not kwargs.get("encoding") and not kwargs.get("errors")
         assert not kwargs.get("shell")
         # English output for the parsers; the rest of the environment is kept.
         assert kwargs["env"]["LC_ALL"] == "C.UTF-8"
@@ -1732,6 +1749,32 @@ def test_an_ssid_may_end_with_a_carriage_return(nm):
     nm.on(WIFI_LIST_SCAN, stdout=" :Net\r:40:WPA2\n :Other:30:\n")
     assert [n["ssid"] for n in network.scan()["networks"]] == ["Net\r", "Other"]
     assert network.split_terse(network._lines("a:b\r\n")[0]) == ["a", "b\r"]
+
+
+@pytest.mark.unit
+def test_an_ssid_with_a_carriage_return_inside_is_listed_whole(nm):
+    """nmcli's terse output escapes only `:` and `\\`, so a carriage return
+    inside an SSID reaches the backend as it is; read as text, it would
+    split the row in two and the network would be dropped (NEH-383). Joining
+    it is still refused (ssid_invalid), since its passwd-file line could not
+    hold it."""
+    from app.core import network
+    nm.on(WIFI_LIST_SCAN, stdout=" :Cap\rtua:40:WPA2\n*:Captua Lab:72:WPA2\n")
+    networks = network.scan()["networks"]
+    assert [n["ssid"] for n in networks] == ["Captua Lab", "Cap\rtua"]
+    assert networks[1] == {"ssid": "Cap\rtua", "signal": 40, "security": "password", "inUse": False,
+                           "saved": False}
+    assert network.join_problems(ssid="Cap\rtua", security="password", password=PASSWORD, identity=None,
+                                 method=None, inner_method=None, server_name=None) == ["ssid_invalid"]
+
+
+@pytest.mark.unit
+def test_the_runner_writes_input_as_utf8_bytes(nm):
+    from app.core import network
+    nm.on("nmcli up", rc=0, stdout="ok\n")
+    result = network._command(["nmcli", "up"], timeout=5, input_text="psk:contraseña\n")
+    assert result.stdout == "ok\n"
+    assert nm.child("nmcli up")[0].input == "psk:contraseña\n"
 
 
 @pytest.mark.unit
