@@ -17,6 +17,11 @@
 	// The Last sign-in column shows each account's last successful sign-in
 	// (NEH-226), as a date and time in the interface language; Status keeps
 	// meaning enabled or disabled.
+	// Both dialogs keep the keyboard inside them (trapFocus, NEH-433). Create
+	// starts in the Username field; Edit starts on the account status, or on
+	// Cancel for one's own account. Edit and Delete are chosen in a row's
+	// menu, which closes as they open, so they give the focus back to that
+	// row's actions button.
 	//
 	// Version: 0.5.0
 
@@ -24,7 +29,7 @@
 	import { usersApi, type UserRead } from '$lib/api';
 	import { m, locale, roleLabel } from '$lib/i18n';
 	import { normalizeEmail, emailFormatError } from '$lib/email-field';
-	import { dismissible } from '$lib/dialog';
+	import { dismissible, trapFocus } from '$lib/dialog';
 	import { authStore } from '$lib/stores/auth';
 	import { setsUserPasswords } from '$lib/unit-mode';
 	import { PASSWORD_MIN_LENGTH, passwordTooShort } from '$lib/password-rule';
@@ -56,6 +61,9 @@
 	);
 
 	let openMenuId = $state<number | null>(null);
+	// The row's actions button that opened the menu, which takes the focus
+	// back when an Edit or Delete dialog closes.
+	let menuOpener: HTMLElement | null = null;
 	let dropdownPos = $state({ top: 0, right: 0 });
 
 	function handleOutsideClick(e: MouseEvent) {
@@ -485,6 +493,7 @@
 											class="btn-actions"
 											onclick={(e) => {
 												e.stopPropagation();
+												menuOpener = e.currentTarget as HTMLElement;
 												if (openMenuId === user.id) {
 													openMenuId = null;
 												} else {
@@ -603,7 +612,12 @@
 		use:dismissible={{ onDismiss: () => (showUserModal = false), escape: false }}
 	>
 		<!-- No Escape: it would throw away what was typed. -->
-		<div class="modal-card dialog-fit" role="dialog" aria-modal="true">
+		<div
+			class="modal-card dialog-fit"
+			role="dialog"
+			aria-modal="true"
+			use:trapFocus={{ returnTo: () => menuOpener }}
+		>
 			<div class="modal-header">
 				<div>
 					<h3 class="modal-title">
@@ -639,6 +653,7 @@
 						type="text"
 						placeholder={$m.users_ph_username}
 						bind:value={formUsername}
+						data-autofocus={isEditMode ? undefined : ''}
 						readonly={isEditMode}
 						class:field-readonly={isEditMode}
 					/>
@@ -755,6 +770,7 @@
 							class="active-toggle"
 							class:active={formIsActive}
 							disabled={editingOwnAccount}
+							data-autofocus
 							onclick={() => (formIsActive = !formIsActive)}
 						>
 							<div class="toggle-track">
@@ -853,7 +869,9 @@
 			<!-- /modal-body -->
 
 			<div class="modal-actions">
-				<button class="btn-ghost" onclick={() => (showUserModal = false)}>{$m.common_cancel}</button
+				<!-- Where the focus starts when nothing above it can be changed. -->
+				<button class="btn-ghost" onclick={() => (showUserModal = false)} data-autofocus
+					>{$m.common_cancel}</button
 				>
 				<button class="btn-crear" onclick={handleSaveUser} disabled={isSaving}>
 					<svg
@@ -898,6 +916,7 @@
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="user-delete-title"
+			use:trapFocus={{ returnTo: () => menuOpener }}
 		>
 			<h3 class="confirm-title" id="user-delete-title">{$m.users_delete_title}</h3>
 
