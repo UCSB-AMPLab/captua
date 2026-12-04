@@ -8,13 +8,14 @@ The unit's token is 64 lowercase hex characters (TOKEN_PATTERN); beyond
 that shape it is opaque to the unit, sent as it is and never parsed.
 
 Contract 1.2 is approved (archiving 5e480b7, §9). The QC decisions include
-1.6's exclusion and 1.9's missing page and requests. The digitisation queue
+1.3's side of a rejection, 1.6's exclusion and 1.9's missing page and
+requests. The digitisation queue
 (contract 1.7) follows: the unit's users, the queue and its
 acknowledgement, the operators PUT carrying the unit's mode. The reference
 code lookup (contract 1.8) and the description search (contract 1.10)
 are at the end.
 
-Version: 0.3.0
+Version: 0.4.1
 """
 
 import re
@@ -152,6 +153,10 @@ F_QUARTER_TURNS = "quarterTurns"
 
 DECISION_APPROVED = "approved"
 DECISION_REJECTED = "rejected"
+# Contract 1.3: a rejection of an opening with two images names the one to
+# retake as `side` (F_SIDE), by role, or both. Ignored on an approval and on
+# an opening with one image; a rejection without it is of the whole opening.
+REJECTION_SIDES = ("left", "right", "both")
 # Contract 1.6: an opening that is not a page of the volume (a test shot of
 # the rig, a duplicate). It carries no reason, no side and no rotations, and
 # asks for no retake; a later approved or rejected decision restores it.

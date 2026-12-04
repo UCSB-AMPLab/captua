@@ -5,7 +5,7 @@
 // record, in the project the row gives. Placeholders and missing pages get
 // Capture and a way to close them. The API is mocked.
 //
-// Version: 0.3.0
+// Version: 0.4.1
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
@@ -621,5 +621,44 @@ describe('Por recapturar', () => {
 				.element(screen.getByRole('button', { name: es.retakes_no_page }))
 				.not.toBeInTheDocument();
 		});
+	});
+});
+
+// Contract 1.3: Fisqua names which image of a pair it rejected (`side`, the
+// image's role). Role `left` is the even/verso page, `right` the odd/recto
+// page; the row says which page to fix, beside the reason.
+describe('Por recapturar: the page Fisqua rejected', () => {
+	const sided = (recordId: number, rejectionSide: RecordToRetake['rejectionSide']) => ({
+		...toRetake[0],
+		recordId,
+		rejectionSide
+	});
+
+	beforeEach(() => {
+		locale.set('es');
+		signIn('operator');
+		vi.spyOn(collectionsApi, 'listAll').mockRejectedValue(new Error('not called'));
+	});
+	afterEach(() => {
+		vi.restoreAllMocks();
+		authStore.clearSession();
+	});
+
+	it('names the page to fix for each side, and nothing for a rejection without one', async () => {
+		vi.spyOn(recordsApi, 'toRetake').mockResolvedValue([
+			sided(51, 'left'),
+			sided(52, 'right'),
+			sided(53, 'both'),
+			sided(54, null)
+		]);
+		const screen = render(Retakes);
+		const rows = screen.getByRole('listitem');
+		await expect.element(rows.first()).toBeVisible();
+		await expect.element(rows.nth(0).getByText(es.retakes_rejected_side('left'))).toBeVisible();
+		await expect.element(rows.nth(1).getByText(es.retakes_rejected_side('right'))).toBeVisible();
+		await expect.element(rows.nth(2).getByText(es.retakes_rejected_side('both'))).toBeVisible();
+		await expect.element(rows.nth(3).getByText(/por corregir/)).not.toBeInTheDocument();
+		expect(es.retakes_rejected_side('left')).toContain(es.page_term_even);
+		expect(es.retakes_rejected_side('right')).toContain(es.page_term_odd);
 	});
 });

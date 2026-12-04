@@ -2167,6 +2167,13 @@ export const en: Messages = {
 	retakes_rejected_by: (who: string, date: string) => `Rejected by ${who} on ${date}`,
 	retakes_rejected_on: (date: string) => `Rejected on ${date}`,
 	retakes_no_reason: 'No reason was recorded for this rejection.',
+	// The image of a pair Fisqua rejected (contract 1.3 `side`, the image's
+	// role): role `left` is the even/verso page, `right` the odd/recto page.
+	// The whole pair is still retaken; this says what to fix.
+	retakes_rejected_side: (side: 'left' | 'right' | 'both') =>
+		side === 'both'
+			? 'Pages to fix: both'
+			: `Page to fix: ${side === 'left' ? 'even/verso' : 'odd/recto'}`,
 	retakes_comment_label: 'Note',
 	retakes_no_volume: 'This record is in no volume.',
 	retakes_filter_volume_label: 'Volume',

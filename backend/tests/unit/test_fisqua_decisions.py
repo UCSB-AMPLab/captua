@@ -10,7 +10,7 @@ cannot apply are skipped and reported.
 
     python -m pytest tests/unit/test_fisqua_decisions.py
 
-Version: 0.3.0
+Version: 0.4.1
 """
 
 import json
@@ -1417,3 +1417,93 @@ def test_a_missing_page_set_locks_the_volume_before_any_status_change(client, db
     _poll(db_session, fake)
     assert _refresh(db_session, lone).status == "captured"
     assert "status" in order and order.index("volume") < order.index("status")
+
+
+# ---------------------------------------------------------------------------
+# Contract 1.3 §9.5: the side of a rejected opening
+# ---------------------------------------------------------------------------
+
+def _rejection_of(db, rec):
+    from app.models.record import RecordRejection
+    return (db.query(RecordRejection).filter(RecordRejection.record_id == rec.id)
+            .order_by(RecordRejection.id.desc()).first())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("side", ["left", "right", "both"])
+def test_a_rejection_of_a_pair_keeps_its_side(client, db_session, handed, side):
+    vol, (a, b), row, fake = handed
+    _decide(fake, row, [_reject(a, side=side)])
+    _poll(db_session, fake)
+    assert _refresh(db_session, a).status == "rejected"
+    assert _rejection_of(db_session, a).side == side
+    api = _as(client, "operator")
+    [listed] = api.get(f"/records/{a.id}/rejections").json()
+    assert listed["side"] == side
+    [row_] = [r for r in api.get("/records/to-retake").json() if r["recordId"] == a.id]
+    assert row_["rejectionSide"] == side
+
+
+@pytest.mark.unit
+def test_a_rejection_without_a_side_applies_to_the_whole_opening(client, db_session, handed):
+    vol, (a, b), row, fake = handed
+    _decide(fake, row, [_reject(a)])
+    _poll(db_session, fake)
+    assert _refresh(db_session, a).status == "rejected"
+    assert _rejection_of(db_session, a).side is None
+    [listed] = _as(client, "operator").get(f"/records/{a.id}/rejections").json()
+    assert listed["side"] is None
+
+
+@pytest.mark.unit
+def test_a_side_on_a_one_image_opening_is_ignored(db_session, handed_one_sided):
+    vol, (pair, lone, single), row, fake = handed_one_sided
+    _decide(fake, row, [_reject(single, side="left"), _reject(lone, side="right")])
+    _poll(db_session, fake)
+    for rec in (single, lone):
+        assert _refresh(db_session, rec).status == "rejected"
+        assert _rejection_of(db_session, rec).side is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("bad", ["LEFT", "top", "", 1, ["left"]])
+def test_an_unknown_side_still_rejects_the_whole_opening(db_session, handed, bad):
+    vol, (a, b), row, fake = handed
+    _decide(fake, row, [_reject(a, side=bad)])
+    _poll(db_session, fake)
+    assert _refresh(db_session, a).status == "rejected"
+    assert _rejection_of(db_session, a).side is None
+
+
+@pytest.mark.unit
+def test_a_side_on_an_approval_is_ignored(db_session, handed):
+    vol, (a, b), row, fake = handed
+    _decide(fake, row, [_approve(a, side="left")])
+    _poll(db_session, fake)
+    assert _refresh(db_session, a).status == "approved"
+    assert _rejection_of(db_session, a) is None
+
+
+@pytest.mark.unit
+def test_a_new_set_that_changes_only_the_side_replaces_the_rejection(db_session, handed):
+    from app.models.record import RecordRejection
+    vol, (a, b), row, fake = handed
+    _decide(fake, row, [_reject(a, side="left")], decisions_id="d-1")
+    _poll(db_session, fake)
+    _decide(fake, row, [_reject(a, side="both")], decisions_id="d-2")
+    _poll(db_session, fake)
+    assert _rejection_of(db_session, a).side == "both"
+    assert db_session.query(RecordRejection).filter(RecordRejection.record_id == a.id).count() == 2
+    # And repeating it adds none.
+    _decide(fake, row, [_reject(a, side="both")], decisions_id="d-3")
+    _poll(db_session, fake)
+    assert db_session.query(RecordRejection).filter(RecordRejection.record_id == a.id).count() == 2
+
+
+@pytest.mark.unit
+def test_a_local_rejection_has_no_side(client, db_session, handed):
+    vol, (a, b), row, fake = handed
+    resp = _as(client, "reviewer").post(f"/records/{a.id}/reject", json={"predefined_reason": "blur"})
+    assert resp.status_code == 200, resp.text
+    [listed] = _as(client, "operator").get(f"/records/{a.id}/rejections").json()
+    assert listed["side"] is None

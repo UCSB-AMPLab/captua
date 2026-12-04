@@ -1,4 +1,4 @@
-# Version: 0.3.0
+# Version: 0.4.1
 
 from datetime import datetime, timezone
 from sqlalchemy import BigInteger, Column, Integer, String, Date, DateTime, Text, ForeignKey, CheckConstraint, JSON, Boolean
@@ -271,6 +271,10 @@ class RecordAnnotation(Base):
 	record = relationship("Record", back_populates="annotations")
 
 
+# The sides record_rejections.side may hold, or null (migration c4e6a8b0d2f3).
+REJECTION_SIDE_CHECK = "side IS NULL OR side IN ('left','right','both')"
+
+
 class RecordRejection(Base):
 	"""
 	Audit record of a single rejection event on a Record (NEH-208).
@@ -290,6 +294,12 @@ class RecordRejection(Base):
 
 	predefined_reason = Column(String(20), nullable=False)  # one of PREDEFINED_REJECTION_REASONS (app/schemas/record.py)
 	comment = Column(Text, nullable=True)
+	# Which image of a pair Fisqua rejected (contract 1.3 §9.5): "left",
+	# "right" or "both", the image's role; null for a rejection of the whole
+	# opening, as every local rejection and every one of a single-image
+	# opening is (app.core.fisqua_decisions). It tells the operator what to
+	# fix; the pair is still retaken whole.
+	side = Column(String(5), nullable=True)
 
 	rejected_by = Column(String(255), nullable=True)
 	rejected_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
@@ -303,6 +313,7 @@ class RecordRejection(Base):
 			"'framing','obstruction','other')",
 			name='check_record_rejection_reason'
 		),
+		CheckConstraint(REJECTION_SIDE_CHECK, name='check_record_rejection_side'),
 	)
 
 

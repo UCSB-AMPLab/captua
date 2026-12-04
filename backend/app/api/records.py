@@ -1,4 +1,4 @@
-# Version: 0.3.0
+# Version: 0.4.1
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from fastapi.responses import FileResponse
@@ -379,7 +379,8 @@ def list_records_to_retake(
 	retake, or missing and open (a page or a whole opening never captured,
 	and not closed; contract 1.9 §10). Each row has the record, its volume's
 	project id, name and stem, its latest rejection's reason code, comment,
-	author and time, why it is pending (pendingReason), the side it misses
+	author, time and side (rejectionSide, the image of a pair Fisqua
+	rejected, contract 1.3; None for the whole opening), why it is pending (pendingReason), the side it misses
 	(missingSide), and for a missing record what it should hold, the note on
 	it and the Fisqua request it came from (missingExpected, missingNote,
 	requestId). A record with no rejection row, as a missing one has none,
@@ -416,6 +417,7 @@ def list_records_to_retake(
 			comment=rej.comment if rej else None,
 			rejectedBy=rej.rejected_by if rej else None,
 			rejectedAt=rej.rejected_at if rej else None,
+			rejectionSide=rej.side if rej else None,
 			pendingReason=reason,
 			missingSide=rec.missing_side,
 			missingExpected=rec.missing_expected,
@@ -1711,14 +1713,17 @@ def bulk_update_status(
 # Rejection endpoints (NEH-208)
 # ==============================================================================
 
-def reject_locked_record(db: Session, rec: Record, reason: str, comment: Optional[str], actor: Optional[str]) -> RecordRejection:
+def reject_locked_record(db: Session, rec: Record, reason: str, comment: Optional[str], actor: Optional[str],
+						 side: Optional[str] = None) -> RecordRejection:
 	"""Reject an in_review record: a RecordRejection, its id on every current image, and the status change.
 
 	The one place a rejection is written, for POST /{rec_id}/reject and for
 	Fisqua's decisions (app.core.fisqua_decisions). The caller holds the
 	record row lock with its images loaded, has checked that the record is
 	in_review and the reason is one of PREDEFINED_REJECTION_REASONS, and
-	commits.
+	commits. `side` is the image of a pair a Fisqua rejection names
+	(contract 1.3), checked by the caller; None for the whole opening, as a
+	local rejection always is.
 	"""
 	current_images = [img for img in rec.images if img.is_current]
 
@@ -1726,6 +1731,7 @@ def reject_locked_record(db: Session, rec: Record, reason: str, comment: Optiona
 		record_id=rec.id,
 		predefined_reason=reason,
 		comment=comment,
+		side=side,
 		rejected_by=actor,
 	)
 	db.add(rejection)

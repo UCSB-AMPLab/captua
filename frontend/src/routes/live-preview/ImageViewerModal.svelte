@@ -19,6 +19,10 @@
 	// its freed notice unchanged) under one shared pan and zoom, the model of
 	// the gallery's ImageViewerModal; "Thumbnails" goes back.
 	//
+	// A rejection Fisqua made of one image of a pair, or of both (contract
+	// 1.3 `side`), names the page to fix under the reason; the retake still
+	// captures the whole pair.
+	//
 	// A dual record that misses a side (0.3.2) shows that page as an empty
 	// frame that says so (MissingPage), on its side, in both views.
 	//
@@ -43,7 +47,7 @@
 	// retake or capture starts. The keyboard stays in the window (trapFocus, as
 	// in the screen's other dialogs), so nothing under it is reached by Tab.
 	//
-	// Version: 0.4.0
+	// Version: 0.4.1
 
 	import type { Snippet } from 'svelte';
 	import { recordsApi, type Record as ApiRecord, type RecordRejection } from '$lib/api';
@@ -404,6 +408,9 @@
 						{:else}
 							<span class="lv-rejection-gloss">{$m.retakes_no_reason}</span>
 						{/if}
+						{#if rejection.side}<span class="lv-rejection-side" data-rejection-side={rejection.side}
+								>{$m.retakes_rejected_side(rejection.side)}</span
+							>{/if}
 					</div>
 					{#if rejection.comment}
 						<p class="lv-rejection-comment">
@@ -685,6 +692,12 @@
 		font-size: var(--text-sm);
 		line-height: 1.4;
 		color: var(--color-light-grey);
+	}
+	.lv-rejection-side {
+		font-size: var(--text-sm);
+		font-weight: var(--fw-semibold);
+		line-height: 1.4;
+		color: var(--color-light);
 	}
 	.lv-rejection-comment {
 		margin: 0;

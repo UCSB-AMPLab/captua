@@ -2306,6 +2306,13 @@ export const es = {
 	retakes_rejected_by: (who: string, date: string) => `Rechazado por ${who} el ${date}`,
 	retakes_rejected_on: (date: string) => `Rechazado el ${date}`,
 	retakes_no_reason: 'No quedó registrado el motivo de este rechazo.',
+	// The image of a pair Fisqua rejected (contract 1.3 `side`, the image's
+	// role): role `left` is the even/verso page, `right` the odd/recto page.
+	// The whole pair is still retaken; this says what to fix.
+	retakes_rejected_side: (side: 'left' | 'right' | 'both') =>
+		side === 'both'
+			? 'Páginas por corregir: las dos'
+			: `Página por corregir: ${side === 'left' ? 'par/verso' : 'impar/recto'}`,
 	retakes_comment_label: 'Nota',
 	retakes_no_volume: 'Este registro no está en ningún volumen.',
 	retakes_filter_volume_label: 'Volumen',

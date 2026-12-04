@@ -4,7 +4,7 @@
 // The modal opens on the thumbnails (0.3.1) and loads /preview only when the
 // operator asks for full size, which shows the images under a shared zoom.
 //
-// Version: 0.3.0
+// Version: 0.4.1
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
@@ -103,6 +103,24 @@ describe('live-preview ImageViewerModal — latest rejection', () => {
 		await expect.element(screen.getByText('Rechazado por Ana', { exact: false })).toBeVisible();
 		expect(screen.container.textContent).not.toContain('una nota antigua');
 		expect(screen.container.textContent).not.toContain('Luis');
+	});
+
+	// Contract 1.3: the image of a pair Fisqua rejected (`side`, the image's
+	// role: `left` the even/verso page, `right` the odd/recto page).
+	for (const side of ['left', 'right', 'both'] as const) {
+		it(`a rejection with side ${side} names the page to fix beside the reason`, async () => {
+			listSpy.mockResolvedValue([makeRejection({ side })]);
+			const screen = renderModal(makeRecord('rejected'));
+			await expect.element(screen.getByText('Imagen movida')).toBeVisible();
+			await expect.element(screen.getByText(es.retakes_rejected_side(side))).toBeVisible();
+		});
+	}
+
+	it('a rejection without a side names no page', async () => {
+		listSpy.mockResolvedValue([makeRejection({ side: null })]);
+		const screen = renderModal(makeRecord('rejected'));
+		await expect.element(screen.getByText('Imagen movida')).toBeVisible();
+		expect(screen.container.textContent).not.toContain('por corregir');
 	});
 
 	it('a rejection with no reason says so; with no comment, shows no note', async () => {

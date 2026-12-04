@@ -1517,10 +1517,15 @@ export interface RecordRejection {
 	record_id: number;
 	predefined_reason: string;
 	comment?: string | null;
+	// The image of a pair Fisqua rejected (contract 1.3), by its role; null
+	// for a rejection of the whole opening, every local rejection included.
+	side?: RejectionSide | null;
 	rejected_by?: string | null;
 	rejected_at?: string;
 	images: RecordImage[];
 }
+
+export type RejectionSide = 'left' | 'right' | 'both';
 
 export interface RecordAnnotation {
 	id: number;
@@ -2580,6 +2585,9 @@ export interface RecordToRetake {
 	comment: string | null;
 	rejectedBy: string | null;
 	rejectedAt: string | null;
+	// The latest rejection's side (contract 1.3, RecordRejection.side); null
+	// for the whole opening, absent from a backend before 0.4.1.
+	rejectionSide?: RejectionSide | null;
 	pendingReason: PendingReason;
 	missingSide: MissingSide | null;
 	// For a missing record: what it should hold, the note on it, and the
