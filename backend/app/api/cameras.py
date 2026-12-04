@@ -395,6 +395,10 @@ class DeviceInfo(BaseModel):
 	focus_distance: Optional[int] = None
 	focus_stale: bool = False
 	focus_restore_failed: bool = False
+	# The settings the CHDK backend sets on opening (ND filter, flash, JPEG
+	# quality, picture size; NEH-365) that the camera refused or read back
+	# with another value. Empty when all were set, and on other backends.
+	settings_unconfirmed: List[str] = []
 	# True when the body's init has not returned for the backend's limit
 	# (gphoto2, NEH-418): the camera is not answering, and the operator
 	# switches it off and on or restarts the unit.
@@ -808,6 +812,7 @@ def _device_infos(raw_devices, registry) -> List[DeviceInfo]:
 			focus_stale=dev.get("focus_stale", False),
 			focus_restore_failed=dev.get("focus_restore_failed", False),
 			not_answering=dev.get("not_answering", False),
+			settings_unconfirmed=dev.get("settings_unconfirmed") or [],
 		))
 
 	return devices

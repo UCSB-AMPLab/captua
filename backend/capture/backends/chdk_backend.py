@@ -54,7 +54,16 @@ it (``gui_live.lua``, update_canvas_size and the put_to_cd_canvas call under
 it); the same geometry is reproduced here so a page looks on the dashboard
 the way it looks on the camera's screen.
 
-Version: 0.4.0
+Settings set on opening
+-----------------------
+When a body first reaches record mode after it is opened, the backend
+releases the focus lock, settles the zoom and the focus, sets the clock, and
+then sets each setting in _OPEN_SETTINGS (ND filter, flash, JPEG quality,
+picture size) and reads it back. A setting the camera refuses or reads back
+with another value is logged and named in the device row; it never stops a
+capture. The table holds only Lua and values read off a camera.
+
+Version: 0.5.0
 """
 
 import contextlib
@@ -69,6 +78,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 try:
     import numpy as np
@@ -369,6 +379,32 @@ _READ_CLOCK_LUA = (
     "t.year,t.month,t.day,t.hour,t.min,t.sec)"
 )
 _CLOCK_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+
+# Settings set on every body when it is opened, after the clock, and read back
+# (NEH-365). The Spreads driver set ND filter off, flash off, and the highest
+# JPEG quality and picture size on every start (recorded from the Spreads
+# driver on 12 November 2026); the Lua it used and the values the A2500
+# answers are not recorded in this repository. An entry is added here only
+# once its set script, its read script and the value that read must answer
+# have been read off a camera. Until then a setting has no entry and nothing
+# is sent for it. White balance, ISO and shutter speed are set elsewhere.
+class _OpenSetting(NamedTuple):
+    # One of _OPEN_SETTING_KEYS; the name the device row reports.
+    key: str
+    # Lua that sets the value. It returns nothing.
+    set_lua: str
+    # Lua that returns the value now on the camera, one value.
+    read_lua: str
+    # What read_lua must answer for the setting to count as set.
+    wanted: object
+
+
+_OPEN_SETTING_KEYS = ("nd_filter", "flash", "jpeg_quality", "picture_size")
+_OPEN_SETTINGS: tuple = ()
+# The start of the error _run_lua raises when the camera reports a script
+# error: the camera answered, so the conversation is intact.
+_SCRIPT_ERROR_PREFIX = "Script error in "
 
 # One script at a time. CHDK runs one script at a time, and its ExecuteScript
 # kills a running script unless the request carries PTP_CHDK_SCRIPT_FL_NOKILL
@@ -1032,6 +1068,11 @@ class _ChdkBody:
         # read on this open body, so it is read once per open.
         self.clock_offset_s = None
         self.clock_checked = False
+        # The _OPEN_SETTINGS sent on this open body: settings_checked is True
+        # once they have been, and settings_unconfirmed names those the
+        # camera refused or read back with another value.
+        self.settings_checked = False
+        self.settings_unconfirmed = []
         # The Canon image file number of the last picture saved from this
         # body, when its EXIF carried one; None otherwise.
         self.last_file_number = None
@@ -1670,6 +1711,9 @@ class ChdkBackend(CameraBackend):
             "focus_distance": body.focus_distance,
             "focus_stale": body.focus_stale,
             "focus_restore_failed": body.focus_restore_failed,
+            # The opening settings (_OPEN_SETTINGS) the camera refused or
+            # read back with another value.
+            "settings_unconfirmed": list(body.settings_unconfirmed),
             "clock_offset_s": body.clock_offset_s,
         }
 
@@ -2751,7 +2795,8 @@ class ChdkBackend(CameraBackend):
         way, so the opening steps do not run again for it.
         _settle_clock then reads the camera's clock and sets it from the
         unit's when they differ by more than _CLOCK_TOLERANCE_S; a timeout or
-        a wire failure there fails this method in the same way.
+        a wire failure there fails this method in the same way. Last,
+        _settle_open_settings sets and reads back each of _OPEN_SETTINGS.
 
         Callers hold the body's lock, and call this inside their own failure
         handling: a mode switch that times out is a capture timeout, and one
@@ -2782,6 +2827,7 @@ class ChdkBackend(CameraBackend):
                 self.logger.info(f"[chdk] {body.port}: switched to record mode")
                 self._settle_opened_body(body, restore_focus)
                 self._settle_clock(body)
+                self._settle_open_settings(body)
                 return True
 
         self._send_lua(body, _HALF_PRESS_LUA)
@@ -2797,6 +2843,7 @@ class ChdkBackend(CameraBackend):
                 )
                 self._settle_opened_body(body, restore_focus)
                 self._settle_clock(body)
+                self._settle_open_settings(body)
                 return True
 
         raise RuntimeError(
@@ -3011,6 +3058,49 @@ class ChdkBackend(CameraBackend):
                 f"{camera_after:%Y-%m-%d %H:%M:%S} after set_clock, and the "
                 f"unit's time is {unit_after:%Y-%m-%d %H:%M:%S}; the camera "
                 "did not take the new time"
+            )
+
+    # ------------------------------------------------------------------
+    # Settings set on opening
+    # ------------------------------------------------------------------
+
+    def _settle_open_settings(self, body):
+        """Set each of _OPEN_SETTINGS once per open body, and read it back.
+
+        Called by _ensure_record_mode after the clock. For each entry the set
+        script is sent, then the read script, and the answer is compared with
+        the entry's value. A script error (the camera answered, refusing the
+        script) or another value is logged with a warning, the setting is
+        named in body.settings_unconfirmed, and the next entry is sent: the
+        capture goes on. A timeout or a wire failure propagates, as it does
+        for the zoom and the clock, so nothing more is sent to the body.
+        """
+        if body.settings_checked:
+            return
+        body.settings_checked = True
+        body.settings_unconfirmed = []
+        for setting in _OPEN_SETTINGS:
+            try:
+                self._send_lua(body, setting.set_lua)
+                answer = self._send_lua(body, setting.read_lua)
+            except RuntimeError as exc:
+                if not str(exc).startswith(_SCRIPT_ERROR_PREFIX):
+                    raise
+                problem = f"the camera refused it ({exc})"
+            else:
+                if answer == setting.wanted:
+                    self.logger.info(
+                        f"[chdk] {body.port}: {setting.key} set to {answer!r}"
+                    )
+                    continue
+                problem = (
+                    f"it reads back {answer!r} after it was set to "
+                    f"{setting.wanted!r}"
+                )
+            body.settings_unconfirmed.append(setting.key)
+            self.logger.warning(
+                f"[chdk] {body.port}: {setting.key} is not set: {problem}; "
+                "captures go on with the camera's own setting"
             )
 
     def set_zoom_step(self, camera_index: int, step: int) -> int:
