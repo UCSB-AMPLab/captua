@@ -286,3 +286,46 @@ describe('(dashboard) layout and a role the frontend does not know', () => {
 		expect(screen.container.textContent).not.toContain('protected content');
 	});
 });
+
+// A 200 from /users/me with no user in it is no session either: it ends as an
+// invalid one, as an unknown role does, instead of failing on the missing
+// user's role.
+describe('(dashboard) layout and a /users/me answer with no user', () => {
+	function backend() {
+		const paths: string[] = [];
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+			const path = new URL(String(input), 'http://localhost').pathname.replace(/^\/api/, '');
+			paths.push(path);
+			if (path === '/auth/logout') return new Response(null, { status: 204 });
+			return json(200, null);
+		});
+		return paths;
+	}
+
+	afterEach(() => writeSignedOutMark(false));
+
+	it('ends a saved session when the revalidation returns no user', async () => {
+		const paths = backend();
+
+		const screen = render(Layout, { children });
+
+		await expect.poll(() => gotoMock.mock.calls.length).toBeGreaterThan(0);
+		expect(gotoMock).toHaveBeenCalledWith('/login');
+		expect(authStore.getUser()).toBeNull();
+		expect(paths).toContain('/auth/logout');
+		expect(screen.container.textContent).not.toContain('protected content');
+	});
+
+	it('opens no session from the cookie when /users/me returns no user', async () => {
+		authStore.clearSession();
+		const paths = backend();
+
+		const screen = render(Layout, { children });
+
+		await expect.poll(() => gotoMock.mock.calls.length).toBeGreaterThan(0);
+		expect(gotoMock).toHaveBeenCalledWith('/login');
+		expect(authStore.getUser()).toBeNull();
+		expect(paths).toContain('/auth/logout');
+		expect(screen.container.textContent).not.toContain('protected content');
+	});
+});

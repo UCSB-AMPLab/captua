@@ -8,8 +8,8 @@
 // valid session cookie, so with no saved user the session is asked of
 // /users/me, which the browser sends the cookie to. A 200 opens the session
 // as for a saved user (authStore.setSession), unless the user's role is one
-// the frontend does not know: authStore.setSession refuses it, as for a
-// sign-in, and the session is closed (NEH-434). A 401 or 403 means there is no
+// the frontend does not know, or the answer holds no user: authStore.setSession
+// refuses it, as for a sign-in, and the session is closed (NEH-434). A 401 or 403 means there is no
 // session (session-check.ts classifies the answer). A failed fetch or a 5xx
 // says nothing about the session: it is asked again with a growing delay, as
 // the dashboard layout does for a saved user, or, with `wait: false`, the
@@ -94,9 +94,11 @@ export async function checkSession({
 			return { kind: 'invalid' };
 		}
 		if (outcome.kind === 'valid' && !authStore.setSession(outcome.user)) {
-			// A role the frontend does not know (authStore.setSession, NEH-434):
-			// no session, and the cookie is cleared as the sign-in clears it.
-			console.error('[Session] Unrecognized role:', outcome.user.role);
+			// A role the frontend does not know (authStore.setSession, NEH-434),
+			// or a 200 with no user in it: no session, and the cookie is cleared
+			// as the sign-in clears it.
+			if (outcome.user) console.error('[Session] Unrecognized role:', outcome.user.role);
+			else console.error('[Session] /users/me answered with no user');
 			await authApi.logout();
 			return { kind: 'invalid' };
 		}
