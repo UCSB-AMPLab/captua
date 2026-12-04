@@ -1117,6 +1117,87 @@ describe('Network: the connected network comes from the status', () => {
 	});
 });
 
+// NEH-383: a USB Wi-Fi adapter attached or taken out while the section is
+// open. The status poll already reads which adapter Captua controls
+// (`wifiDevice`); the list follows it without a poll of its own.
+describe('Network: the Wi-Fi adapter changes while the section is open', () => {
+	afterEach(() => vi.useRealTimers());
+
+	const noWifi = () =>
+		json(409, {
+			detail: { message: 'x', problems: [{ code: 'no_wifi_device', message: 'English' }] }
+		});
+	const WIFI_USB = iface({
+		device: 'wlan1',
+		type: 'wifi',
+		mac: MAC_WIFI,
+		state: 'disconnected',
+		connection: null,
+		ipv4: [],
+		gateway: null,
+		dns: []
+	});
+
+	function serveAdapter() {
+		const state = { device: null as string | null };
+		const calls = serve({
+			status: () =>
+				json(200, {
+					...status(state.device ? [CABLE, WIFI_USB] : [CABLE]),
+					wifiDevice: state.device
+				}),
+			wifi: () => (state.device ? json(200, SCAN) : noWifi())
+		});
+		const listReads = () =>
+			calls.filter((c) => c.method === 'GET' && /\/network\/wifi(\?|$)/.test(c.url)).length;
+		const statusReads = () => calls.filter((c) => /\/network\/status$/.test(c.url)).length;
+		return { state, listReads, statusReads };
+	}
+
+	it('an adapter attached: the next status poll that names it reads the list, once', async () => {
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+		const { state, listReads, statusReads } = serveAdapter();
+		const { container } = mount();
+		await expect.element(page.getByText(en.network_no_wifi_device)).toBeVisible();
+		expect(listReads()).toBe(1);
+
+		// Polls that still name no adapter read nothing more.
+		await vi.advanceTimersByTimeAsync(NETWORK_POLL_MS);
+		await expect.poll(statusReads).toBe(2);
+		expect(listReads()).toBe(1);
+
+		state.device = 'wlan1';
+		await vi.advanceTimersByTimeAsync(NETWORK_POLL_MS);
+		await expect.poll(() => wifiRows(container).length).toBe(4);
+		expect(container.textContent).not.toContain(en.network_no_wifi_device);
+		await expect
+			.element(page.getByRole('button', { name: en.config_refresh_list }))
+			.toBeVisible();
+		expect(listReads()).toBe(2);
+
+		await vi.advanceTimersByTimeAsync(NETWORK_POLL_MS);
+		await vi.advanceTimersByTimeAsync(NETWORK_POLL_MS);
+		await expect.poll(statusReads).toBe(5);
+		await new Promise((r) => setTimeout(r, 50));
+		expect(listReads()).toBe(2);
+	});
+
+	it('the adapter taken out: the list is read again and says the unit has no Wi-Fi', async () => {
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+		const { state, listReads } = serveAdapter();
+		state.device = 'wlan1';
+		const { container } = mount();
+		await expect.poll(() => wifiRows(container).length).toBe(4);
+		expect(listReads()).toBe(1);
+
+		state.device = null;
+		await vi.advanceTimersByTimeAsync(NETWORK_POLL_MS);
+		await expect.element(page.getByText(en.network_no_wifi_device)).toBeVisible();
+		expect(wifiRows(container)).toHaveLength(0);
+		expect(listReads()).toBe(2);
+	});
+});
+
 describe('Network: the keyboard focus', () => {
 	it('is inside the confirmation for the network in use once it opens (NEH-423)', async () => {
 		serve({

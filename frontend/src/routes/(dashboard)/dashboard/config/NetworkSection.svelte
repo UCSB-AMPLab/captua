@@ -43,6 +43,12 @@
 	// the status store reads the status again after failed reads, a list whose
 	// last read failed is read again, once.
 	//
+	// The list follows the Wi-Fi adapter the status names (`wifiDevice`), so
+	// an adapter attached or taken out while the section is open is picked up
+	// on the status poll: the list is read again once for each change of that
+	// adapter, and once when the list said there was no adapter and the
+	// status now names one.
+	//
 	// Which network is connected comes from the status, never from the cached
 	// list (see connected-network.ts for the rule and what it covers). When the
 	// status shows a connected network that the list does not contain, the list
@@ -191,6 +197,27 @@
 				rereadFor = null;
 			} else if (lacks && key !== rereadFor && !wifiLoading) {
 				rereadFor = key;
+				void loadWifi(false);
+			}
+		});
+	});
+	// The adapter Captua controls, as the last good status read named it
+	// (undefined before the first), and the adapter the list was last read
+	// again for because the list said there was none.
+	let adapterSeen: string | null | undefined = undefined;
+	let rereadForAdapter: string | null = null;
+	$effect(() => {
+		const adapter = status && statusError === null ? status.wifiDevice : undefined;
+		const noAdapter = wifiError === 'no_wifi_device';
+		untrack(() => {
+			if (adapter === undefined) return;
+			const changed = adapterSeen !== undefined && adapter !== adapterSeen;
+			adapterSeen = adapter;
+			if (changed) {
+				rereadForAdapter = adapter;
+				void loadWifi(false);
+			} else if (noAdapter && adapter !== null && adapter !== rereadForAdapter && !wifiLoading) {
+				rereadForAdapter = adapter;
 				void loadWifi(false);
 			}
 		});
