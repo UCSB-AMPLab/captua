@@ -16,7 +16,7 @@
 # Needs docker and the pinned postgres image on this machine (the bench Pi
 # has both); exits 2, having run nothing, without them.
 #
-# Version: 0.3.1
+# Version: 0.5.0
 
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -32,7 +32,11 @@ if [ -z "$IMAGE" ] || ! command -v docker >/dev/null 2>&1 || ! docker image insp
     exit 2
 fi
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/restore-data-check.XXXXXX")"
+# TMPDIR without the trailing slash it has on macOS, so the paths built
+# under WORK are the paths the scripts under test print.
+TMP_ROOT="${TMPDIR:-/tmp}"
+TMP_ROOT="${TMP_ROOT%/}"
+WORK="$(mktemp -d "$TMP_ROOT/restore-data-check.XXXXXX")"
 chmod 700 "$WORK"
 CONTAINER="restore-data-check-$$"
 trap 'docker rm -f "$CONTAINER" >/dev/null 2>&1; rm -rf "$WORK"' EXIT

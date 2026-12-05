@@ -32,13 +32,17 @@
 # the work directory, and a timedatectl stub records its arguments, prints a
 # given list for list-timezones, and can make set-timezone fail.
 #
-# Version: 0.4.0
+# Version: 0.5.0
 
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HELPER="$(dirname "$HERE")/captua-system-helper"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/captua-system-helper-test.XXXXXX")"
+# TMPDIR without the trailing slash it has on macOS, so the paths built
+# under WORK are the paths the scripts under test print.
+TMP_ROOT="${TMPDIR:-/tmp}"
+TMP_ROOT="${TMP_ROOT%/}"
+WORK="$(mktemp -d "$TMP_ROOT/captua-system-helper-test.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 PASS=0

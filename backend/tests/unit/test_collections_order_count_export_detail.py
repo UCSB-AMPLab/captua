@@ -4,7 +4,7 @@ Tests for NEH-121: deterministic collection listing order, GET /collections/coun
 sequence-aware record ordering within a collection, and structured export 422 detail.
 Run with: python -m pytest tests/unit/test_collections_order_count_export_detail.py
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import pytest
@@ -345,3 +345,34 @@ def test_list_collections_reports_last_record_activity(read_client, db_session):
     # in progress needs to tell "never worked on" from "worked on long ago".
     assert by_name["never-captured"]["last_activity_at"] is None
     assert by_name["never-captured"]["record_count"] == 0
+
+
+# ==============================================================================
+# The export download serves the collection's newest zip
+# ==============================================================================
+
+@pytest.mark.unit
+def test_export_download_serves_the_newest_zip_of_the_collection(read_client, db_session, monkeypatch, tmp_path):
+    from app.core import config
+    import app.api.collections as collections_api
+    from app.models.collection import Collection
+    from app.models.project import Project
+
+    exports = tmp_path / "exp"
+    exports.mkdir()
+    # The route reads the settings object app.api.collections imported.
+    monkeypatch.setattr(config.settings, "EXPORTS_ROOT", str(exports))
+    monkeypatch.setattr(collections_api.settings, "EXPORTS_ROOT", str(exports))
+    proj = Project(name="P")
+    db_session.add(proj)
+    db_session.commit()
+    col = Collection(name="Tomo", project_id=proj.id)
+    db_session.add(col)
+    db_session.commit()
+    (exports / f"collection_{col.id}_20261201T100000Z.zip").write_bytes(b"older")
+    (exports / f"collection_{col.id}_20261202T100000Z.zip").write_bytes(b"newer")
+    (exports / f"collection_{col.id + 1}_20261203T100000Z.zip").write_bytes(b"another collection's")
+
+    resp = read_client.get(f"/collections/{col.id}/export/download")
+
+    assert resp.status_code == 200 and resp.content == b"newer"

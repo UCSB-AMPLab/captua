@@ -9,13 +9,17 @@
 # out of the real scripts and run, so a read site changed back to a bare DTK_
 # name fails here.
 #
-# Version: 0.1.0-beta
+# Version: 0.5.0
 
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(dirname "$HERE")"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/captua-env-test.XXXXXX")"
+# TMPDIR without the trailing slash it has on macOS, so the paths built
+# under WORK are the paths the scripts under test print.
+TMP_ROOT="${TMPDIR:-/tmp}"
+TMP_ROOT="${TMP_ROOT%/}"
+WORK="$(mktemp -d "$TMP_ROOT/captua-env-test.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 PASS=0

@@ -48,7 +48,11 @@ set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(dirname "$HERE")"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/update-restore-test.XXXXXX")"
+# TMPDIR without the trailing slash it has on macOS, so the paths built
+# under WORK are the paths the scripts under test print.
+TMP_ROOT="${TMPDIR:-/tmp}"
+TMP_ROOT="${TMP_ROOT%/}"
+WORK="$(mktemp -d "$TMP_ROOT/update-restore-test.XXXXXX")"
 trap '[ -n "${KEEP_WORK:-}" ] || rm -rf "$WORK"' EXIT
 
 PASS=0
@@ -309,6 +313,22 @@ if [ "$1" = compose ]; then
                             # The guard asks about the table it found: FAKE_LIVE_TABLE, or collections.
                             case "$*" in *"table_name = '${FAKE_LIVE_TABLE:-collections}'"*) ;; *) echo "psql: wrong table" >&2; exit 1 ;; esac
                             [ -n "${FAKE_NO_STEM_COLUMN:-}" ] || echo 1
+                            exit 0 ;;
+                        *volumes_tables*)
+                            [ -z "${FAKE_IDS_FAIL:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                            printf '%s\n' "${FAKE_VOLUMES_TABLES-collections}"
+                            exit 0 ;;
+                        *record_images_last_id*)
+                            printf '%s\n' "$*" >> "$CASE_DIR/id-queries"
+                            echo "images last id read from: $(cat "$CASE_DIR/db_state" 2>/dev/null)" >> "$CASE_DIR/log"
+                            [ -z "${FAKE_IDS_FAIL:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                            printf '%s\n' "${FAKE_IMAGES_LAST_ID:-}"
+                            exit 0 ;;
+                        *volumes_last_id*)
+                            printf '%s\n' "$*" >> "$CASE_DIR/id-queries"
+                            echo "volumes last id read from: $(cat "$CASE_DIR/db_state" 2>/dev/null)" >> "$CASE_DIR/log"
+                            [ -z "${FAKE_IDS_FAIL:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                            printf '%s\n' "${FAKE_VOLUMES_LAST_ID:-}"
                             exit 0 ;;
                         *to_regclass*)
                             [ -z "${FAKE_DB_UNREACHABLE:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
@@ -1890,6 +1910,174 @@ FAKE_STEMMED="$STEMMED_7" run_again "$PROJECT_ROOT/scripts/rollback-update.sh" -
 eq "$RC" 0 "exit status"
 hasnt "may cut volumes off"
 db_is restored
+
+# The full-size files fetched before the restore are removed after it (4a);
+# a refused rollback leaves them, and nothing else under the root is touched.
+# Called after stem_case, which gives the case its own state directory.
+full_size_files() {
+    FULL_SIZE="$CAPTUA_TEST_STATE/projects/.captua-full-size"
+    mkdir -p "$FULL_SIZE/sub"
+    : > "$FULL_SIZE/img7-capture-0123abcd.jpg"
+    : > "$FULL_SIZE/.img8-capture-0123abcd.jpg.0a1b2c3d.part"
+    : > "$FULL_SIZE/sub/kept.jpg"
+}
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "full-size files fetched before the restore"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+full_size_files
+CASE="full-size files fetched before the restore: the rollback"
+FAKE_STEMMED="$STEMMED_7" run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+has "✓ Removed the full-size files fetched before the restore from $FULL_SIZE."
+if [ -z "$(find "$FULL_SIZE" -mindepth 1 -maxdepth 1 -type f)" ]; then ok "no full-size file is left"; else fail "full-size files are left: $(ls -A "$FULL_SIZE")"; fi
+if [ -e "$FULL_SIZE/sub/kept.jpg" ]; then ok "a subdirectory is left alone"; else fail "a subdirectory was emptied"; fi
+if [ -e "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg" ]; then ok "the volume's master is left"; else fail "the volume's master was removed"; fi
+
+# After the restore (4a), the reduced previews and export zips named for ids
+# above the restored sequences are removed: those ids have no row, and the
+# next images and volumes take them. Ids at or below keep their files.
+id_files() {
+    THUMBS="$CAPTUA_TEST_STATE/projects/libro-7/thumbnails"
+    EXPORTS="$CAPTUA_TEST_STATE/exports"
+    mkdir -p "$THUMBS" "$EXPORTS" "$CASE_DIR/elsewhere/thumbnails"
+    for n in 6 7 8 12; do : > "$THUMBS/img${n}_1600.jpg"; done
+    : > "$THUMBS/libro-7-img_0001_thumb.jpg"
+    : > "$THUMBS/img9_1600.jpg.part"
+    for n in 6 7 8 12; do : > "$EXPORTS/collection_${n}_20261201T100000Z.zip"; done
+    : > "$EXPORTS/collection_9_20261201T100000Z.zip.part"
+    # A stem directory that is a symbolic link is not followed.
+    : > "$CASE_DIR/elsewhere/thumbnails/img99_1600.jpg"
+    ln -s "$CASE_DIR/elsewhere" "$CAPTUA_TEST_STATE/projects/linked-1"
+}
+present() { if [ -e "$1" ]; then ok "kept: ${1#"$CAPTUA_TEST_STATE/"}"; else fail "removed: ${1#"$CAPTUA_TEST_STATE/"}"; fi; }
+absent()  { if [ -e "$1" ]; then fail "left: ${1#"$CAPTUA_TEST_STATE/"}"; else ok "removed: ${1#"$CAPTUA_TEST_STATE/"}"; fi; }
+all_id_files_present() {
+    for n in 6 7 8 12; do present "$THUMBS/img${n}_1600.jpg"; present "$EXPORTS/collection_${n}_20261201T100000Z.zip"; done
+}
+
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "files of ids above the restored sequences"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+id_files
+CASE="files of ids above the restored sequences: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_IMAGES_LAST_ID=7 FAKE_VOLUMES_LAST_ID=6 \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+logged "images last id read from: restored"
+logged "volumes last id read from: restored"
+present "$THUMBS/img6_1600.jpg"; present "$THUMBS/img7_1600.jpg"
+absent "$THUMBS/img8_1600.jpg"; absent "$THUMBS/img12_1600.jpg"
+present "$THUMBS/libro-7-img_0001_thumb.jpg"; present "$THUMBS/img9_1600.jpg.part"
+present "$EXPORTS/collection_6_20261201T100000Z.zip"
+absent "$EXPORTS/collection_7_20261201T100000Z.zip"; absent "$EXPORTS/collection_8_20261201T100000Z.zip"
+absent "$EXPORTS/collection_12_20261201T100000Z.zip"
+present "$EXPORTS/collection_9_20261201T100000Z.zip.part"
+present "$CASE_DIR/elsewhere/thumbnails/img99_1600.jpg"
+has "✓ Removed 2 reduced preview(s) of images whose ids the restored database has not given yet (above 7)."
+has "✓ Removed 3 export(s) of volumes whose ids the restored database has not given yet (above 6)."
+# The value is never below the largest id in the table: a sequence set
+# below it (setval) would otherwise take rows' files. Only a real database
+# evaluates the query; the fake shows that each read asks for both.
+query_has() { if grep -qF -- "$1" "$CASE_DIR/id-queries" 2>/dev/null; then ok "the id query has: $1"; else fail "the id query lacks: $1"; fi; }
+query_has "GREATEST("
+query_has "(SELECT COALESCE(max(id), 0) FROM public.record_images)"
+query_has "(SELECT COALESCE(max(id), 0) FROM public.collections)"
+query_has "pg_get_serial_sequence('public.collections', 'id')"
+
+# After the rename the volumes table is `volumes`.
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "volumes table after the rename"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+id_files
+CASE="volumes table after the rename: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_VOLUMES_TABLES=volumes FAKE_IMAGES_LAST_ID=7 FAKE_VOLUMES_LAST_ID=6 \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+query_has "(SELECT COALESCE(max(id), 0) FROM public.volumes)"
+query_has "pg_get_serial_sequence('public.volumes', 'id')"
+absent "$EXPORTS/collection_7_20261201T100000Z.zip"; present "$EXPORTS/collection_6_20261201T100000Z.zip"
+
+# Both tables: which one holds the volumes cannot be told, so no export goes.
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "both volumes and collections tables"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+id_files
+CASE="both volumes and collections tables: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_VOLUMES_TABLES="volumes collections" FAKE_IMAGES_LAST_ID=7 FAKE_VOLUMES_LAST_ID=1 \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+unlogged "volumes last id read from"
+for n in 6 7 8 12; do present "$EXPORTS/collection_${n}_20261201T100000Z.zip"; done
+absent "$THUMBS/img8_1600.jpg"
+has "⚠ The restored database has both a volumes and a collections table; no export was removed."
+
+# Neither table.
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "no volumes table"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+id_files
+CASE="no volumes table: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_VOLUMES_TABLES="" FAKE_IMAGES_LAST_ID=7 FAKE_VOLUMES_LAST_ID=1 \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+unlogged "volumes last id read from"
+for n in 6 7 8 12; do present "$EXPORTS/collection_${n}_20261201T100000Z.zip"; done
+has "⚠ Could not read the last volume id of the restored database; no export was removed."
+
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "sequences that cannot be read"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+id_files
+CASE="sequences that cannot be read: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_IDS_FAIL=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+all_id_files_present
+has "⚠ Could not read the last image id of the restored database; no reduced preview was removed."
+has "⚠ Could not read the last volume id of the restored database; no export was removed."
+
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "sequences that are not numbers"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+id_files
+CASE="sequences that are not numbers: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_IMAGES_LAST_ID="" FAKE_VOLUMES_LAST_ID="7 8" \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+all_id_files_present
+has "⚠ Could not read the last image id of the restored database; no reduced preview was removed."
+has "⚠ Could not read the last volume id of the restored database; no export was removed."
+
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$OLD_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "files of ids, rollback refused"
+id_files
+CASE="files of ids, rollback refused: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_IMAGES_LAST_ID=1 FAKE_VOLUMES_LAST_ID=1 \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 1 "exit status"
+stems_untouched
+all_id_files_present
+
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$OLD_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "full-size files, rollback refused"
+full_size_files
+CASE="full-size files, rollback refused: the rollback"
+FAKE_STEMMED="$STEMMED_7" run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 1 "exit status"
+stems_untouched
+hasnt "Removed the full-size files"
+if [ -e "$FULL_SIZE/img7-capture-0123abcd.jpg" ]; then ok "the full-size files are left"; else fail "the full-size files were removed"; fi
 
 # Mixed: volume 7 intact, volume 8 not; a freed master missing on disk is
 # stored offsite and does not count; an image with no volume is reported.
