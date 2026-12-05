@@ -55,6 +55,7 @@
 	} from '$lib/unit-mode';
 	import { formatCount } from '$lib/format-count';
 	import JSZip from 'jszip';
+	import { zipArchiveName, zipEntryName } from '$lib/image-zip';
 
 	import LeftSidebar from './LeftSidebar.svelte';
 	import ListView from './ListView.svelte';
@@ -373,45 +374,54 @@
 		try {
 			// Export runs as a background job on the appliance
 			const { job_id } = await collectionsApi.exportBagit(collectionId);
-			while (true) {
-				await new Promise((r) => setTimeout(r, 700));
-				const st = await collectionsApi.getExportStatus(collectionId, job_id);
-				exportProgress = { done: st.done, total: st.total };
-				if (st.state === 'done' && st.zip_filename) {
-					exportResult = { zip_filename: st.zip_filename };
-					break;
-				}
-				if (st.state === 'failed') {
-					// A free that followed the request: the worker checks again (NEH-248);
-					// its detail says whether this unit can restore (NEH-380).
-					exportError = freedExportText(st.error, $m, st.detail) ?? st.error ?? $m.col_err_export;
-					break;
-				}
-			}
+			await followExport(job_id);
 		} catch (err) {
-			// The client checks `canExport` against the local `records`, which can
-			// be stale (another user approved or rejected records in the meantime).
-			// If the backend still returns a 422 with `blocking_record_ids`, the
-			// records are reloaded and the blockers modal is shown instead of the
-			// generic error modal.
-			const detail =
-				err instanceof ApiError
-					? (err.detail as { blocking_record_ids?: number[] } | undefined)
-					: undefined;
-			if (detail?.blocking_record_ids) {
-				showExportModal = false;
-				await loadRecords();
-				showBlockersModal = true;
-			} else {
-				// Masters freed from the card are stored offsite, not here: a restore comes first (NEH-248).
-				exportError =
-					freedExportText(err, $m) ??
-					fileHoldText(err, $m) ??
-					(err as Error | undefined)?.message ??
-					$m.col_err_export;
-			}
+			await exportRefused(err);
 		} finally {
 			isExporting = false;
+		}
+	}
+
+	// Reads the export job's state until it is done or failed.
+	async function followExport(jobId: string) {
+		while (true) {
+			await new Promise((r) => setTimeout(r, 700));
+			const st = await collectionsApi.getExportStatus(collectionId, jobId);
+			exportProgress = { done: st.done, total: st.total };
+			if (st.state === 'done' && st.zip_filename) {
+				exportResult = { zip_filename: st.zip_filename };
+				return;
+			}
+			if (st.state === 'failed') {
+				// A free that followed the request: the worker checks again (NEH-248);
+				// its detail says whether this unit can restore (NEH-380).
+				exportError = freedExportText(st.error, $m, st.detail) ?? st.error ?? $m.col_err_export;
+				return;
+			}
+		}
+	}
+
+	// The client checks `canExport` against the local `records`, which can
+	// be stale (another user approved or rejected records in the meantime).
+	// If the backend still returns a 422 with `blocking_record_ids`, the
+	// records are reloaded and the blockers modal is shown instead of the
+	// generic error modal.
+	async function exportRefused(err: unknown) {
+		const detail =
+			err instanceof ApiError
+				? (err.detail as { blocking_record_ids?: number[] } | undefined)
+				: undefined;
+		if (detail?.blocking_record_ids) {
+			showExportModal = false;
+			await loadRecords();
+			showBlockersModal = true;
+		} else {
+			// Masters freed from the card are stored offsite, not here: a restore comes first (NEH-248).
+			exportError =
+				freedExportText(err, $m) ??
+				fileHoldText(err, $m) ??
+				(err as Error | undefined)?.message ??
+				$m.col_err_export;
 		}
 	}
 
@@ -467,34 +477,15 @@
 		zipError = null;
 		try {
 			const zip = new JSZip();
-			let done = 0;
-			for (const { img, r } of items) {
-				const res = await fetch(recordsApi.getImageFileUrl(img.id), sessionRequestInit());
-				if (res.status === 410) {
-					const freed = freedFromBody(410, await res.json().catch(() => null));
-					if (freed) throw new FreedFromCard(freed.restorable);
-				}
-				if (res.status === 404 && inTestingSpace($userRole)) throw new FileNotFound();
-				if (!res.ok) throw new Error(`HTTP ${res.status}`);
-				const blob = await res.blob();
-				const ext = (img.format || img.filename?.split('.').pop() || 'jpg').toLowerCase();
-				const base = (r.title || `registro-${r.id}`)
-					.replace(/[/\\:*?"<>|]+/g, '')
-					.replace(/\s+/g, '_');
-				const seq = String(done + 1).padStart(3, '0');
-				zip.file(`${seq}_${base}_${img.id}.${ext}`, blob);
-				done++;
-				zipProgress = Math.round((done / items.length) * 100);
+			for (const [index, { img, r }] of items.entries()) {
+				zip.file(zipEntryName(index, r, img), await imageForZip(img.id));
+				zipProgress = Math.round(((index + 1) / items.length) * 100);
 			}
 			const content = await zip.generateAsync({ type: 'blob' });
 			const url = URL.createObjectURL(content);
 			const a = document.createElement('a');
 			a.href = url;
-			const safeName =
-				(collectionName || `coleccion-${collectionId}`)
-					.replace(/[/\\:*?"<>|]+/g, '')
-					.replace(/\s+/g, '_') || `coleccion-${collectionId}`;
-			a.download = `${safeName}-imagenes.zip`;
+			a.download = zipArchiveName(collectionName, collectionId);
 			document.body.appendChild(a);
 			a.click();
 			a.remove();
@@ -502,15 +493,29 @@
 		} catch (e) {
 			// No status code and no exception's text reaches the screen; they go to the console.
 			console.error('[Gallery] Error building the image ZIP:', e);
-			zipError =
-				e instanceof FreedFromCard
-					? freedZipText({ restorable: volumeRestorable ?? e.restorable }, $m)
-					: e instanceof FileNotFound
-						? $m.testing_err_not_found
-						: $m.col_zip_error;
+			zipError = zipErrorText(e);
 		} finally {
 			isZipping = false;
 		}
+	}
+
+	// One image's file for the ZIP. A master freed from the card, a file gone
+	// from the testing space, and any other failed answer are thrown.
+	async function imageForZip(imageId: number): Promise<Blob> {
+		const res = await fetch(recordsApi.getImageFileUrl(imageId), sessionRequestInit());
+		if (res.status === 410) {
+			const freed = freedFromBody(410, await res.json().catch(() => null));
+			if (freed) throw new FreedFromCard(freed.restorable);
+		}
+		if (res.status === 404 && inTestingSpace($userRole)) throw new FileNotFound();
+		if (!res.ok) throw new Error(`HTTP ${res.status}`);
+		return res.blob();
+	}
+
+	function zipErrorText(e: unknown): string {
+		if (e instanceof FreedFromCard)
+			return freedZipText({ restorable: volumeRestorable ?? e.restorable }, $m);
+		return e instanceof FileNotFound ? $m.testing_err_not_found : $m.col_zip_error;
 	}
 
 	// The volume's rejected records and those that miss a side (0.3.2) and

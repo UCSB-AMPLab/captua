@@ -359,55 +359,67 @@
 		const status = currentRecord.status;
 		reviewError = null;
 
-		if (pendingAction === 'approve') {
-			isApproving = true;
-			try {
-				await recordsApi.updateStatus(recordId, status === 'rejected' ? 'in_review' : 'approved');
-				// Await the refresh (it may be async) before clearing `isApproving`;
-				// otherwise, for a moment `currentRecord.status` still holds the old
-				// status while the buttons are enabled again, and a quick click on the
-				// opposite button would compute the wrong confirmation message (or
-				// action).
-				await onRecordUpdated();
-			} catch (err) {
-				console.error('[LeftSidebar] Error approving the record:', err);
-				reviewError = $m.col_review_approve_error;
-			} finally {
-				isApproving = false;
-			}
-		} else {
-			isRejecting = true;
-			try {
-				if (status === 'approved') {
-					await recordsApi.updateStatus(recordId, 'in_review');
-				} else {
-					await recordsApi.reject(recordId, {
-						predefined_reason: firstFlaggedReason!,
-						comment: rejectionComment
-					});
-					// A rejected record accepts no more annotations, so collapse any card
-					// left open. `annotationsLocked` already disables the "Mark
-					// error"/"Add note" buttons; this also discards anything unsaved.
-					isReasonCardExpanded = false;
-					isNoteCardExpanded = false;
-					selectedReasons = [];
-					noteText = '';
-				}
-				await onRecordUpdated();
-			} catch (err) {
-				console.error('[LeftSidebar] Error rejecting the record:', err);
-				// The backend answers 422 to a comment over 2,000 characters, and to
-				// `other` without a comment; its own message is not the interface's.
-				reviewError = isCommentTooLong(err)
-					? $m.col_reject_comment_too_long(REJECTION_COMMENT_MAX_LENGTH)
-					: err instanceof ApiError && err.status === 422 && firstFlaggedReason === 'other'
-						? $m.col_reject_other_note_error
-						: $m.col_reject_error;
-			} finally {
-				isRejecting = false;
-			}
-		}
+		if (pendingAction === 'approve') await approve(recordId, status);
+		else await reject(recordId, status);
 		pendingAction = null;
+	}
+
+	// Approves the record, or returns a rejected one to review.
+	async function approve(recordId: number, status: Record['status']) {
+		isApproving = true;
+		try {
+			await recordsApi.updateStatus(recordId, status === 'rejected' ? 'in_review' : 'approved');
+			// Await the refresh (it may be async) before clearing `isApproving`;
+			// otherwise, for a moment `currentRecord.status` still holds the old
+			// status while the buttons are enabled again, and a quick click on the
+			// opposite button would compute the wrong confirmation message (or
+			// action).
+			await onRecordUpdated();
+		} catch (err) {
+			console.error('[LeftSidebar] Error approving the record:', err);
+			reviewError = $m.col_review_approve_error;
+		} finally {
+			isApproving = false;
+		}
+	}
+
+	// Rejects the record with its first flagged reason, or returns an
+	// approved one to review.
+	async function reject(recordId: number, status: Record['status']) {
+		isRejecting = true;
+		try {
+			if (status === 'approved') await recordsApi.updateStatus(recordId, 'in_review');
+			else await rejectWithReason(recordId);
+			await onRecordUpdated();
+		} catch (err) {
+			console.error('[LeftSidebar] Error rejecting the record:', err);
+			reviewError = rejectErrorText(err);
+		} finally {
+			isRejecting = false;
+		}
+	}
+
+	async function rejectWithReason(recordId: number) {
+		await recordsApi.reject(recordId, {
+			predefined_reason: firstFlaggedReason!,
+			comment: rejectionComment
+		});
+		// A rejected record accepts no more annotations, so collapse any card
+		// left open. `annotationsLocked` already disables the "Mark
+		// error"/"Add note" buttons; this also discards anything unsaved.
+		isReasonCardExpanded = false;
+		isNoteCardExpanded = false;
+		selectedReasons = [];
+		noteText = '';
+	}
+
+	// The backend answers 422 to a comment over 2,000 characters, and to
+	// `other` without a comment; its own message is not the interface's.
+	function rejectErrorText(err: unknown): string {
+		if (isCommentTooLong(err)) return $m.col_reject_comment_too_long(REJECTION_COMMENT_MAX_LENGTH);
+		return err instanceof ApiError && err.status === 422 && firstFlaggedReason === 'other'
+			? $m.col_reject_other_note_error
+			: $m.col_reject_error;
 	}
 
 	async function handleDeleteAnnotation(id: number) {

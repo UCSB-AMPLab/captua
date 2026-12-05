@@ -22,10 +22,17 @@
 	// route for it. The polling stops with the dialog, and a reopened dialog
 	// lists the drives again.
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { ApiError, collectionsApi, systemApi, type UsbCopyStatus, type UsbDrive } from '$lib/api';
+	import {
+		ApiError,
+		collectionsApi,
+		systemApi,
+		type UsbCopyStatus,
+		type UsbDrive,
+		type UsbDriveList
+	} from '$lib/api';
 	import { m, locale } from '$lib/i18n';
 	import { dismissible, trapFocus } from '$lib/dialog';
 	import { formatBytes } from '$lib/format-bytes';
@@ -66,22 +73,7 @@
 		try {
 			const body = await systemApi.getTestingUsb();
 			if (!alive || seq !== listSeq) return;
-			busyElsewhere = false;
-			const active = body.active ?? null;
-			if (active && active.collection_id === collectionId) {
-				phase = 'copying';
-				schedule(active.job_id);
-				return;
-			}
-			if (active) {
-				busyElsewhere = true;
-				drives = [];
-				selected = null;
-				return;
-			}
-			drives = body.drives;
-			if (drives.length === 1) selected = drives[0].name;
-			else if (!drives.some((d) => d.name === selected)) selected = null;
+			showDrives(body);
 		} catch {
 			if (!alive || seq !== listSeq) return;
 			drives = [];
@@ -90,6 +82,28 @@
 		} finally {
 			if (alive && seq === listSeq) loading = false;
 		}
+	}
+
+	// The drives as listed. A copy running for this volume is followed; one
+	// for another volume hides the list. The only drive is chosen; of several,
+	// the one chosen stays chosen while it is listed.
+	function showDrives(body: UsbDriveList) {
+		busyElsewhere = false;
+		const active = body.active ?? null;
+		if (active && active.collection_id === collectionId) {
+			phase = 'copying';
+			schedule(active.job_id);
+			return;
+		}
+		if (active) {
+			busyElsewhere = true;
+			drives = [];
+			selected = null;
+			return;
+		}
+		drives = body.drives;
+		if (drives.length === 1) selected = drives[0].name;
+		else if (!drives.some((d) => d.name === selected)) selected = null;
 	}
 
 	onMount(loadDrives);
