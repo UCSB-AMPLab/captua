@@ -20,7 +20,14 @@ vi.mock('$env/dynamic/public', () => ({ env: {} }));
 import '../../app.css';
 
 import LiveViewport from './LiveViewport.svelte';
-import { ApiError, camerasApi, type CameraDevice, type CaptureResponse } from '$lib/api';
+import {
+	ApiError,
+	camerasApi,
+	quickScanApi,
+	type CameraDevice,
+	type CaptureResponse
+} from '$lib/api';
+import { authStore } from '$lib/stores/auth';
 import { locale } from '$lib/i18n';
 import { en } from '$lib/i18n/en';
 import { es } from '$lib/i18n/es';
@@ -950,4 +957,63 @@ describe('LiveViewport — grid settings and the keyboard focus (NEH-433)', () =
 			await expect.element(open).toHaveFocus();
 		});
 	}
+});
+
+describe("LiveViewport — another person's quick scan holds the cameras (NEH-354)", () => {
+	beforeEach(() => {
+		locale.set('en');
+		cameraStatus.reportSuccess();
+		authStore.setSession({
+			id: 1,
+			username: 'jefa',
+			email: null,
+			role: 'admin',
+			is_active: true
+		} as never);
+	});
+
+	afterEach(() => {
+		clearChord();
+		cameraStatus.reportSuccess();
+		authStore.clearSession();
+	});
+
+	it('names the holder; a failed release says so and keeps the button, a release clears the banner', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.spyOn(camerasApi, 'capture').mockRejectedValue(
+			new ApiError(
+				'English',
+				{
+					code: 'quick_scan_holds_cameras',
+					message: 'English',
+					username: 'vera',
+					until: '2026-12-05T10:10:00+00:00'
+				},
+				409
+			)
+		);
+		const release = vi
+			.spyOn(quickScanApi, 'releaseHold')
+			.mockRejectedValueOnce(new ApiError('down', undefined, 503))
+			.mockResolvedValueOnce({ released: ['vera'] });
+		stubPreviewFetch({});
+		const screen = renderViewport(baseProps());
+
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+		window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' }));
+		const banner = () => screen.container.querySelector('.capture-error-banner');
+		await expect.poll(() => banner()?.textContent ?? '').toContain(en.qs_err_holds_cameras('vera'));
+
+		const button = () =>
+			[...screen.container.querySelectorAll('button')].find(
+				(b) => b.textContent?.trim() === en.qs_release_cameras
+			);
+		button()!.click();
+		await expect.poll(() => banner()?.textContent ?? '').toContain(en.qs_release_failed);
+		expect(button()).toBeTruthy();
+
+		button()!.click();
+		await expect.poll(() => banner()).toBeNull();
+		expect(release).toHaveBeenCalledTimes(2);
+	});
 });

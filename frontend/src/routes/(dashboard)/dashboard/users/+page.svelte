@@ -29,8 +29,11 @@
 	// A quick-scan-only account (role `quick_scan`, NEH-354) is created or
 	// made from the edit dialog's fourth role, "Quick scan only"; it has no
 	// switch, its role being the capability. When the edit dialog changes an
-	// administrator or an operator into one, a line under the roles says that
-	// the person will no longer be an operator in Fisqua.
+	// administrator or an operator into one on a unit paired with Fisqua, a
+	// line under the roles says that the person will no longer be an
+	// operator in Fisqua; an unpaired unit sends Fisqua no list of operators.
+	// Whether the unit is paired is read from the unit's state (ensureUnit,
+	// once per session), when the dialog first makes such a change.
 	// The delete dialog says how many quick-scan pictures nobody collected the
 	// person has on the unit, and in how many quick scans, read from the
 	// administrator's list (GET /quick-scan/sessions) when the dialog opens:
@@ -46,7 +49,7 @@
 	import { newUserBody, newUserFormError } from '$lib/user-form';
 	import { dismissible, trapFocus } from '$lib/dialog';
 	import { authStore } from '$lib/stores/auth';
-	import { setsUserPasswords } from '$lib/unit-mode';
+	import { ensureUnit, pairedWithFisqua, setsUserPasswords, unitState } from '$lib/unit-mode';
 	import { userRefusalText } from '$lib/user-refusal';
 	import { formatApiDate } from '$lib/format-date';
 	import SetPasswordDialog from './SetPasswordDialog.svelte';
@@ -120,10 +123,15 @@
 
 	// The edit dialog takes an administrator or an operator, who is on Fisqua's
 	// operators list, out of it by making them a quick-scan-only account.
-	let leavesFisquaOperators = $derived.by(() => {
+	let madeQuickScanOnly = $derived.by(() => {
 		if (!isEditMode || formRole !== 'quick_scan') return false;
 		const role = users.find((u) => u.id === editingUserId)?.role;
 		return role === 'admin' || role === 'operator';
+	});
+	let leavesFisquaOperators = $derived(madeQuickScanOnly && pairedWithFisqua($unitState));
+	// The unit's state is asked for only when the line could show.
+	$effect(() => {
+		if (madeQuickScanOnly) void ensureUnit();
 	});
 
 	// The user whose password the dialog sets, and the one whose was set last.

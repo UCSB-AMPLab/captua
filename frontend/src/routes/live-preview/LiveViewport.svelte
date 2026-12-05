@@ -74,7 +74,8 @@
 	// A capture refused because another person's quick scan holds the cameras
 	// (NEH-354) gets the banner's message with that person's name; an
 	// administrator also gets "Release the cameras" in the banner,
-	// to end the hold (the person's pictures stay) and clear the banner.
+	// to end the hold (the person's pictures stay) and clear the banner; a
+	// release that fails says so in the banner.
 	//
 	// Version: 0.5.0
 
@@ -1556,6 +1557,8 @@
 			cameraStatus.reportSuccess();
 		} catch (e) {
 			console.error('[LiveViewport] Error releasing the cameras:', e);
+			// The banner says so and keeps the button, to try again.
+			cameraStatus.reportFailure($m.qs_release_failed, null, $cameraStatus.hold);
 		} finally {
 			releasingCameras = false;
 		}

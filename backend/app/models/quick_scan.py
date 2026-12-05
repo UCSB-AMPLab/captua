@@ -21,6 +21,10 @@ manifest names its files.
   while it is null (app.core.quick_scan_expiry); a deletion or a download
   does not move it.
 - `finished_at`: when the person finished taking pictures; null until then.
+- `hold_activity_at`: when the session was started or a capture in it
+  passed the camera hold's checks; what the hold reads
+  (app.core.camera_hold). Deleting, downloading or reading pictures does
+  not change it.
 - `downloaded_at`: when a download of every picture was sent to the end;
   null until then. `POST .../collected` needs it.
 - `next_seq`: the number the next picture takes, from 1. Numbers are never
@@ -83,6 +87,7 @@ class QuickScanSession(Base):
     started_at = Column(DateTime, nullable=False, default=_utcnow)
     last_activity_at = Column(DateTime, nullable=False, default=_utcnow)
     finished_at = Column(DateTime, nullable=True)
+    hold_activity_at = Column(DateTime, nullable=True)
     downloaded_at = Column(DateTime, nullable=True)
     last_capture_at = Column(DateTime, nullable=True)
     next_seq = Column(Integer, nullable=False, default=1, server_default=text("1"))

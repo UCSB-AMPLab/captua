@@ -24,7 +24,8 @@ from app.core import unit_activity
 from app.models.collection import Collection
 from app.models.user import User
 
-router = APIRouter()
+# The three POSTs that drive a camera count their handler as camera work (app.core.camera_hold).
+router = APIRouter(route_class=camera_hold.CameraWorkRoute)
 
 allow_contributor = RoleChecker(["admin", "operator"])
 allow_read_only = RoleChecker(["admin", "operator", "reviewer"])
