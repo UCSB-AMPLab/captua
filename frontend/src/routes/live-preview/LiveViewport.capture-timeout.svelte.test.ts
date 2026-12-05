@@ -11,7 +11,7 @@
 // Every other failure behaves as before. Timers are faked; the capture and
 // the ask are mocked on camerasApi.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { tick } from 'svelte';
@@ -120,9 +120,6 @@ const sentIds = (spy: { mock: { calls: unknown[][] } }) =>
 function baseProps(overrides: Record<string, unknown> = {}) {
 	return {
 		cameraMode: 'single' as const,
-		shutterSpeed: '1/125s',
-		iso: '100',
-		aperture: '5.6',
 		projectId: 1,
 		projectName: 'Test project',
 		collectionId: 1,
