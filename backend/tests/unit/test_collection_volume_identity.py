@@ -1,4 +1,4 @@
-"""A volume's identity: `collections.filename_stem`, `external_id` and the descriptive fields.
+"""A volume's identity: `volumes.filename_stem`, `external_id` and the descriptive fields.
 
 Exchange contract 1.1 maps each Fisqua item onto a Captua volume, which in code
 is a row of `collections`. The volume carries Fisqua's reference code as
@@ -23,7 +23,7 @@ The test database is SQLite (tests/conftest.py, `db_session`), so the
 database-level checks exercised here are the SQLite forms. The Postgres forms
 are exercised by CI's drift guard and the migration rehearsal, not by this file.
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import importlib.util
@@ -122,7 +122,7 @@ def test_external_id_carries_one_unique_index():
                       if [c.name for c in ix.columns] == ["external_id"]]
     assert len(on_external_id) == 1, [ix.name for ix in on_external_id]
     assert on_external_id[0].unique is True
-    assert on_external_id[0].name == "ix_collections_external_id"
+    assert on_external_id[0].name == "ix_volumes_external_id"
 
 
 @pytest.mark.unit
@@ -132,7 +132,7 @@ def test_filename_stem_is_unique_by_a_named_constraint():
     uniques = [c for c in Collection.__table__.constraints
                if isinstance(c, sa.UniqueConstraint)
                and [col.name for col in c.columns] == ["filename_stem"]]
-    assert [u.name for u in uniques] == ["collections_filename_stem_key"]
+    assert [u.name for u in uniques] == ["volumes_filename_stem_key"]
 
 
 @pytest.mark.unit
@@ -191,7 +191,7 @@ def test_the_database_refuses_an_invalid_stem_written_around_the_schema(db_sessi
     p = _project(db_session)
     with pytest.raises(IntegrityError):
         db_session.execute(
-            sa.text("INSERT INTO collections (name, project_id, filename_stem, created_at) "
+            sa.text("INSERT INTO volumes (name, project_id, filename_stem, created_at) "
                     "VALUES ('v', :p, :s, CURRENT_TIMESTAMP)"),
             {"p": p.id, "s": stem},
         )
@@ -252,8 +252,8 @@ def test_many_volumes_can_have_neither(db_session):
 
 @pytest.mark.unit
 @pytest.mark.parametrize("field,value,constraint", [
-    ("filename_stem", "co-x-002", "collections_filename_stem_key"),
-    ("external_id", "co-x-010", "ix_collections_external_id"),
+    ("filename_stem", "co-x-002", "volumes_filename_stem_key"),
+    ("external_id", "co-x-010", "ix_volumes_external_id"),
 ])
 def test_a_duplicate_on_post_is_a_sanitised_409(client, db_session, field, value, constraint):
     p = _project(db_session)
@@ -275,8 +275,8 @@ def test_a_duplicate_on_post_is_a_sanitised_409(client, db_session, field, value
 
 @pytest.mark.unit
 @pytest.mark.parametrize("field,value,constraint", [
-    ("filename_stem", "co-x-003", "collections_filename_stem_key"),
-    ("external_id", "CO.AHRB.3", "ix_collections_external_id"),
+    ("filename_stem", "co-x-003", "volumes_filename_stem_key"),
+    ("external_id", "CO.AHRB.3", "ix_volumes_external_id"),
 ])
 def test_a_duplicate_on_patch_is_a_sanitised_409(client, db_session, field, value, constraint):
     p = _project(db_session)
@@ -576,7 +576,7 @@ def test_a_patch_that_puts_the_end_before_the_stored_start_is_a_409(client, db_s
     resp = api.patch(f"/collections/{v.id}", json={"date_end": "1749-12-31"})
 
     assert resp.status_code == 409, resp.text
-    assert resp.json()["detail"]["constraint"] == "check_collection_date_range"
+    assert resp.json()["detail"]["constraint"] == "check_volume_date_range"
     db_session.refresh(v)
     assert v.date_end is None
 
@@ -592,7 +592,7 @@ def test_post_and_get_round_trip_every_new_field(client, db_session):
     attrs = json.dumps({"fisqua": {"typology": "Libro"}})
 
     created = api.post("/collections/", json={
-        "name": "Tomo 6", "project_id": p.id, "collection_type": "volume",
+        "name": "Tomo 6", "project_id": p.id,
         "filename_stem": "co-ahrb-aht-006", "external_id": "co-ahrb-aht-006",
         "date": "1750-1760", "date_start": "1750-01-01", "date_end": "1760-12-31",
         "sequence": 6, "custom_attributes": attrs,
@@ -844,7 +844,7 @@ def test_capture_counter_is_not_null_default_zero_and_checked():
     assert col.nullable is False
     assert isinstance(col.type, sa.Integer)
     assert col.server_default is not None and str(col.server_default.arg) == "0"
-    assert "check_collection_capture_counter" in {
+    assert "check_volume_capture_counter" in {
         c.name for c in Collection.__table__.constraints if isinstance(c, sa.CheckConstraint)}
 
 
@@ -861,7 +861,7 @@ def test_the_database_refuses_a_negative_counter(db_session):
     p = _project(db_session)
     v = _volume(db_session, p)
     with pytest.raises(IntegrityError):
-        db_session.execute(sa.text("UPDATE collections SET capture_counter = -1 WHERE id = :i"),
+        db_session.execute(sa.text("UPDATE volumes SET capture_counter = -1 WHERE id = :i"),
                            {"i": v.id})
     db_session.rollback()
 
@@ -1156,7 +1156,7 @@ def test_a_padded_duplicate_external_id_is_a_409(client, db_session):
 
     assert first.status_code == 201, first.text
     assert padded.status_code == 409, padded.text
-    assert padded.json()["detail"]["constraint"] == "ix_collections_external_id"
+    assert padded.json()["detail"]["constraint"] == "ix_volumes_external_id"
 
 
 @pytest.mark.unit
@@ -1184,7 +1184,7 @@ def test_a_blank_external_id_on_the_orm_is_a_named_409_through_the_handler(db_se
     db_session.rollback()
     exc = integrity_conflict(caught.value)
     assert exc.status_code == 409
-    assert exc.detail["constraint"] == "check_collection_external_id_trimmed", exc.detail
+    assert exc.detail["constraint"] == "check_volume_external_id_trimmed", exc.detail
 
 
 # ---------------------------------------------------------------------------

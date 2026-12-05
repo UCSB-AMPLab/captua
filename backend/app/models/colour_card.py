@@ -7,10 +7,11 @@ no count. Their files are in the volume's `calibration/` folder
 
 **colour_card_sets**: one row per request for shots in a volume.
 
-- `collection_id`: the volume; its sets go with it (ON DELETE CASCADE).
+- `collection_id` (column `volume_id`): the volume; its sets go with it
+  (ON DELETE CASCADE).
 - `number`: the set's number in the volume, from 1, given when the set is
   opened or a request skipped; unique in the volume
-  (`colour_card_sets_collection_id_number_key`). The shots' file names
+  (`colour_card_sets_volume_id_number_key`). The shots' file names
   carry it (`<stem>-cal_<nn>_c<n>`).
 - `outcome`: null while the set is open, then `taken` (every camera of
   `capture_mode` has its shot) or `skipped` (an operator skipped the
@@ -78,6 +79,8 @@ the object for and how many consecutive runs skipped it for that reason
 refused with that reason. A run that verifies it clears both. A row written
 only to record a skip has no `local_sha1`: its bytes were never read, and
 nothing of it left the unit.
+
+Version: 0.5.0
 """
 
 from datetime import datetime, timezone
@@ -111,8 +114,8 @@ class ColourCardSet(Base):
     __tablename__ = "colour_card_sets"
 
     id = Column(Integer, primary_key=True)
-    collection_id = Column(Integer, ForeignKey("collections.id", ondelete="CASCADE",
-                                               name="colour_card_sets_collection_id_fkey"),
+    collection_id = Column("volume_id", Integer, ForeignKey("volumes.id", ondelete="CASCADE",
+                                                           name="colour_card_sets_volume_id_fkey"),
                            nullable=False, index=True)
     number = Column(Integer, nullable=False)
     outcome = Column(String(10), nullable=True)
@@ -128,7 +131,7 @@ class ColourCardSet(Base):
                          order_by="ColourCardShot.camera_index")
 
     __table_args__ = (
-        UniqueConstraint("collection_id", "number", name="colour_card_sets_collection_id_number_key"),
+        UniqueConstraint("volume_id", "number", name="colour_card_sets_volume_id_number_key"),
         CheckConstraint(OUTCOME_CHECK, name="check_colour_card_set_outcome"),
         CheckConstraint(COMPLETED_CHECK, name="check_colour_card_set_completed"),
         CheckConstraint(CAPTURE_MODE_CHECK, name="check_colour_card_set_capture_mode"),

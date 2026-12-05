@@ -197,7 +197,7 @@ describe('project page: stems', () => {
 	it('shows a duplicate stem 409 as the catalogue message, not the backend text', async () => {
 		const backend = 'Another volume already uses this file name stem.';
 		vi.spyOn(collectionsApi, 'create').mockRejectedValue(
-			new ApiError(backend, { message: backend, constraint: 'collections_filename_stem_key' }, 409)
+			new ApiError(backend, { message: backend, constraint: 'volumes_filename_stem_key' }, 409)
 		);
 		render(ProjectPage);
 		await userEvent.click(page.getByRole('button', { name: es.pd_new_collection }));

@@ -15,7 +15,7 @@ directory remote of tests/unit/test_image_upload.py.
 
     python -m pytest tests/unit/test_offsite_retired_keys.py
 
-Version: 0.3.3
+Version: 0.5.0
 """
 
 import hashlib
@@ -255,13 +255,14 @@ def test_the_model_matches_the_migration(backend_root, tmp_path):
     import app.models.colour_card  # noqa: F401
     import app.models.offsite_object  # noqa: F401
     import app.models.record  # noqa: F401
+    from tests.unit.test_volumes_rename_migration import through_the_rename
 
     a = sa.create_engine(f"sqlite:///{tmp_path / 'orm.db'}")
     b = sa.create_engine(f"sqlite:///{tmp_path / 'mig.db'}")
     try:
         md = sa.MetaData()
         sa.Table("record_images", md, sa.Column("id", sa.Integer, primary_key=True))
-        sa.Table("collections", md, sa.Column("id", sa.Integer, primary_key=True))
+        sa.Table("volumes", md, sa.Column("id", sa.Integer, primary_key=True))
         md.create_all(a)
         for name in ("offsite_objects", "colour_card_sets", "colour_card_shots", "colour_card_objects"):
             Base.metadata.tables[name].to_metadata(md)
@@ -280,7 +281,8 @@ def test_the_model_matches_the_migration(backend_root, tmp_path):
                        for f in insp.get_foreign_keys(t)),
             )
         for name in ("offsite_objects", "colour_card_objects"):
-            assert shape(a, name) == shape(b, name), name
+            # The model has the names revision 600735f4205d gives.
+            assert shape(a, name) == through_the_rename(shape(b, name)), name
     finally:
         a.dispose()
         b.dispose()

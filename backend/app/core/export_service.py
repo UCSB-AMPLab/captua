@@ -44,7 +44,9 @@ FREE_SPACE_MARGIN = 100 * 1024 * 1024
 #    "preview_filename", "preview_sha256", "rotate_deg", "captured_at",
 #    "settings"}]}]}, the taken sets only; each shot and its preview are in
 #    the bag's `calibration/` folder.
-METADATA_SCHEMA_VERSION = 3
+# 4: `collection` has no `collection_type`: Captua no longer records a
+#    volume's kind.
+METADATA_SCHEMA_VERSION = 4
 
 
 def source_organization(project) -> str:
@@ -480,7 +482,6 @@ def _metadata_payload(collection, project, records, timestamp) -> dict:
             "id": collection.id,
             "name": collection.name,
             "description": collection.description,
-            "collection_type": collection.collection_type,
             "archival_metadata": collection.archival_metadata,
             "created_by": collection.created_by,
             "created_at": collection.created_at.isoformat() if collection.created_at else None,

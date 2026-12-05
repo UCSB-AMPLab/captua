@@ -11,7 +11,7 @@ uploader leaves them.
 
     python -m pytest tests/unit/test_capture_manifest_export.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import hashlib
@@ -310,7 +310,7 @@ def test_a_recorded_reference_code_travels_as_it_is(client, db_session, override
     """The model refuses a code other than the stem (backend #140); a row that already holds one travels as recorded."""
     import sqlalchemy as sa
     v = Volume(db_session, override_projects_root, external_id=None)
-    db_session.execute(sa.text("UPDATE collections SET external_id = 'xx-other-009' WHERE id = :id"), {"id": v.col.id})
+    db_session.execute(sa.text("UPDATE volumes SET external_id = 'xx-other-009' WHERE id = :id"), {"id": v.col.id})
     db_session.commit()
     db_session.expire_all()
     v.record()

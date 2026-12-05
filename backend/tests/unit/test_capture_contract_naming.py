@@ -16,7 +16,7 @@ does).
 
 Run with: python -m pytest tests/unit/test_capture_contract_naming.py
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import json
@@ -718,7 +718,7 @@ def test_a_restored_catalogue_does_not_reuse_a_number_whose_file_was_deleted(
     img2 = db_session.query(RecordImage).filter(RecordImage.filename == f"{STEM}-img_0002_c0.jpg").one()
     assert api.delete(f"/records/images/{img2.id}").status_code == 200
     assert f"{STEM}-img_0002_c0.jpg" not in _captures(override_projects_root)
-    db_session.execute(text("UPDATE collections SET capture_counter = 1 WHERE id = :i"), {"i": volume.id})
+    db_session.execute(text("UPDATE volumes SET capture_counter = 1 WHERE id = :i"), {"i": volume.id})
     db_session.commit()
 
     body = _single(api, test_project, volume)

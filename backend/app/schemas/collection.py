@@ -58,7 +58,6 @@ class CollectionBase(BaseModel):
     # `title`; a collection has no such column, and `name` is that field.
     name: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
-    collection_type: Optional[str] = Field(None, max_length=50, description="Type: fonds, series, box, folder, volume, etc.")
     archival_metadata: Optional[Dict[str, Any]] = Field(None, description="Flexible JSON metadata for archival fields")
 
 
@@ -86,7 +85,6 @@ class CollectionCreate(VolumeIdentityFields, CollectionBase):
             "example": {
                 "name": "Box 42",
                 "description": "Contains correspondence from 1920-1925",
-                "collection_type": "box",
                 "project_id": 1,
                 "filename_stem": "co-ahrb-aht-003",
                 "archival_metadata": {"box_number": "42", "shelf_location": "A-3-2"}
@@ -113,7 +111,6 @@ class CollectionUpdate(VolumeIdentityFields):
     """Update a collection. All fields optional."""
     name: Optional[str] = Field(None, min_length=1, max_length=255)
     description: Optional[str] = None
-    collection_type: Optional[str] = Field(None, max_length=50)
     archival_metadata: Optional[Dict[str, Any]] = None
     parent_collection_id: Optional[int] = Field(None, description="Move to different parent collection")
 

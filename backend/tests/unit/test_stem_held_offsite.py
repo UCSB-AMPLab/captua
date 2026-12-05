@@ -9,7 +9,7 @@ captured: its stem cannot be changed or cleared, and the volume cannot be
 deleted. A stem with such keys under it cannot be given to a volume, unless
 every one of them belongs to an image of a record in that volume.
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import pytest
@@ -221,7 +221,7 @@ def test_a_stem_released_around_the_model_is_not_given_to_another_volume(admin, 
     p, v = _emptied_volume(admin, db_session, key="captua-test/xx-test-777/captures/f1.jpg")
     volume_id = v.id
     db_session.expunge(v)
-    db_session.execute(sa.text("DELETE FROM collections WHERE id = :i"), {"i": volume_id})
+    db_session.execute(sa.text("DELETE FROM volumes WHERE id = :i"), {"i": volume_id})
     db_session.commit()
     other = _volume(db_session, p, name="Tomo 2")
 
@@ -239,7 +239,7 @@ def test_a_volume_takes_back_a_stem_whose_keys_are_all_its_own(admin, db_session
     p = _project(db_session)
     v = _volume(db_session, p, filename_stem="xx-test-777")
     _stored_record(db_session, v, "captua-test/xx-test-777/captures/f1.jpg")
-    db_session.execute(sa.text("UPDATE collections SET filename_stem = NULL WHERE id = :i"), {"i": v.id})
+    db_session.execute(sa.text("UPDATE volumes SET filename_stem = NULL WHERE id = :i"), {"i": v.id})
     db_session.commit()
 
     response = admin.patch(f"/collections/{v.id}", json={"filename_stem": "xx-test-777"})
@@ -255,7 +255,7 @@ def test_a_volume_does_not_take_a_stem_with_keys_beyond_its_own(admin, db_sessio
     v = _volume(db_session, p, filename_stem="xx-test-777")
     _stored_record(db_session, v, "captua-test/xx-test-777/captures/f1.jpg")
     _orphan_key(db_session, "captua-test/xx-test-777/captures/f2.jpg")
-    db_session.execute(sa.text("UPDATE collections SET filename_stem = NULL WHERE id = :i"), {"i": v.id})
+    db_session.execute(sa.text("UPDATE volumes SET filename_stem = NULL WHERE id = :i"), {"i": v.id})
     db_session.commit()
 
     response = admin.patch(f"/collections/{v.id}", json={"filename_stem": "xx-test-777"})

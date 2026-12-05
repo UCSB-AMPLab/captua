@@ -49,27 +49,19 @@ describe('volumeSaveErrorText', () => {
 	});
 
 	it('maps the stem and constraint 409s to their messages', () => {
-		const dup = new ApiError(
-			'x',
-			{ message: 'x', constraint: 'collections_filename_stem_key' },
-			409
-		);
+		const dup = new ApiError('x', { message: 'x', constraint: 'volumes_filename_stem_key' }, 409);
 		expect(volumeSaveErrorText(dup, es)).toBe(es.pd_err_stem_taken);
-		const range = new ApiError(
-			'x',
-			{ message: 'x', constraint: 'check_collection_date_range' },
-			409
-		);
+		const range = new ApiError('x', { message: 'x', constraint: 'check_volume_date_range' }, 409);
 		expect(volumeSaveErrorText(range, es)).toBe(es.pd_val_date_range);
 		const pattern = new ApiError(
 			'x',
-			{ message: 'x', constraint: 'check_collection_filename_stem_pattern' },
+			{ message: 'x', constraint: 'check_volume_filename_stem_pattern' },
 			409
 		);
 		expect(volumeSaveErrorText(pattern, es)).toBe(es.pd_val_stem_pattern);
 		const length = new ApiError(
 			'x',
-			{ message: 'x', constraint: 'check_collection_filename_stem_length' },
+			{ message: 'x', constraint: 'check_volume_filename_stem_length' },
 			409
 		);
 		expect(volumeSaveErrorText(length, es)).toBe(es.pd_val_stem_too_long(27));
@@ -91,7 +83,7 @@ describe('volumeSaveErrorText', () => {
 	it('gives anything else the generic message, without the backend text', () => {
 		for (const err of [
 			new ApiError('Project 9 not found', undefined, 404),
-			new ApiError('x', { message: 'x', constraint: 'ix_collections_external_id' }, 409),
+			new ApiError('x', { message: 'x', constraint: 'ix_volumes_external_id' }, 409),
 			new Error('Failed to fetch'),
 			'boom'
 		]) {

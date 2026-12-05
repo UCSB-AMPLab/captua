@@ -186,12 +186,12 @@ _STEM_DIRECTORY_REASONS = {
 
 # A constraint named in an IntegrityError at commit, mapped to its reason.
 _CONSTRAINT_REASONS = {
-    "ix_collections_external_id": "reference_code_on_unit",
-    "collections_filename_stem_key": "filename_stem_on_unit",
-    "check_collection_date_range": "end_date_before_start",
-    "check_collection_filename_stem_pattern": "filename_stem_not_a_slug",
-    "check_collection_filename_stem_length": "filename_stem_too_long",
-    "check_collection_external_id_trimmed": "reference_code_padded",
+    "ix_volumes_external_id": "reference_code_on_unit",
+    "volumes_filename_stem_key": "filename_stem_on_unit",
+    "check_volume_date_range": "end_date_before_start",
+    "check_volume_filename_stem_pattern": "filename_stem_not_a_slug",
+    "check_volume_filename_stem_length": "filename_stem_too_long",
+    "check_volume_external_id_trimmed": "reference_code_padded",
 }
 
 

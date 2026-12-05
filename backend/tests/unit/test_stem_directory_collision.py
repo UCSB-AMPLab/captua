@@ -199,7 +199,7 @@ def test_the_migration_refuses_a_stem_whose_directory_is_a_project_in_the_databa
     v = _volume(db_session, p, name="Tomo")
     img = _legacy_image(db_session, v, override_projects_root / "proj" / "tomo" / "images" / "main" / "f.jpg")
     _project(db_session, "Other")
-    db_session.execute(text("UPDATE collections SET filename_stem = 'other' WHERE id = :id"), {"id": v.id})
+    db_session.execute(text("UPDATE volumes SET filename_stem = 'other' WHERE id = :id"), {"id": v.id})
     db_session.commit()
 
     report = migrate_volume_layout(db_session)

@@ -827,12 +827,14 @@ def _kept_engine(tmp_path):
 
 
 @pytest.mark.unit
-def test_the_kept_time_migration_follows_the_last_capture_one_and_is_the_head():
+def test_the_kept_time_migration_follows_the_last_capture_one_on_the_one_line_of_revisions():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
     mod = _migration(KEPT_REVISION)
     assert (mod.revision, mod.down_revision) == (KEPT_REVISION, REVISION)
-    assert ScriptDirectory.from_config(Config(str(BACKEND_ROOT / "alembic.ini"))).get_heads() == [KEPT_REVISION]
+    script = ScriptDirectory.from_config(Config(str(BACKEND_ROOT / "alembic.ini")))
+    [head] = script.get_heads()
+    assert KEPT_REVISION in {r.revision for r in script.walk_revisions(base="base", head=head)}
 
 
 @pytest.mark.unit

@@ -317,7 +317,7 @@ def test_an_image_moved_out_before_its_state_is_read_is_reported(vol, db_session
     before = vol.manifest.read_bytes()
     _change_before_the_state_read(
         monkeypatch, db_session, img.id,
-        f"UPDATE records SET collection_id = {other.col.id} "
+        f"UPDATE records SET volume_id = {other.col.id} "
         "WHERE id = (SELECT record_id FROM record_images WHERE id = :id)")
     report = _backfill(db_session, apply=True)
     assert report["backfilled"] == []

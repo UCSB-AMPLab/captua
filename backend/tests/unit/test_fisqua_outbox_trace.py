@@ -383,7 +383,7 @@ def s_promotion_races(client, db, root, tracer, run, monkeypatch):
     differs = _handed_over(client, db, root, 5)
     differs_moved = _handed_over(client, db, root, 6)
     for v in (differs, differs_moved):
-        db.execute(sa.text("UPDATE collections SET external_id = :v WHERE id = :id"),
+        db.execute(sa.text("UPDATE volumes SET external_id = :v WHERE id = :id"),
                    {"v": f"xx-other-{v.col.id}", "id": v.col.id})
     db.commit()
     real_build = capture_manifest.build_capture_manifest
@@ -391,7 +391,7 @@ def s_promotion_races(client, db, root, tracer, run, monkeypatch):
 
     def change(collection_id):
         if collection_id in (kept.col.id, refused_kept.col.id, differs.col.id):
-            db.execute(sa.text("UPDATE collections SET kept_on_unit = 1 WHERE id = :id"), {"id": collection_id})
+            db.execute(sa.text("UPDATE volumes SET kept_on_unit = 1 WHERE id = :id"), {"id": collection_id})
         else:
             db.execute(sa.update(FisquaOutbox).where(FisquaOutbox.collection_id == collection_id)
                        .values(state="withdrawn"))

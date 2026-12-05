@@ -20,7 +20,7 @@ purge takes its locks, and the statement it sends to PostgreSQL is read
 
     python -m pytest tests/unit/test_testing_space_expiry.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import os
@@ -100,10 +100,10 @@ def _tables(db):
 
 
 def _linked_tables():
-    """The tables with a foreign-key path to collections or records, and the column each is read by."""
+    """The tables with a foreign-key path to volumes or records, and the column each is read by."""
     from app.core.db import Base
     tables = Base.metadata.tables
-    linked = {"collections": "id", "records": "id"}
+    linked = {"volumes": "id", "records": "id"}
     changed = True
     while changed:
         changed = False
@@ -118,13 +118,13 @@ def _linked_tables():
 def _ids(before_tables, volume_ids):
     """The ids, by table, of every row a purge of `volume_ids` removes, read from a listing."""
     volumes = set(volume_ids)
-    records = {r["id"] for r in before_tables["records"] if r["collection_id"] in volumes}
+    records = {r["id"] for r in before_tables["records"] if r["volume_id"] in volumes}
     images = {r["id"] for r in before_tables["record_images"] if r["record_id"] in records}
     return volumes, records, images
 
 
 def _belongs(table, row, volumes, records, images) -> bool:
-    if table == "collections":
+    if table == "volumes":
         return row["id"] in volumes
     if table == "records":
         return row["id"] in records
@@ -133,11 +133,11 @@ def _belongs(table, row, volumes, records, images) -> bool:
     if "record_image_id" in row:
         return row["record_image_id"] in images
     if table == "record_status_changes":
-        return row["record_id"] in records or row["collection_id"] in volumes
+        return row["record_id"] in records or row["volume_id"] in volumes
     if "record_id" in row:
         return row["record_id"] in records
-    if "collection_id" in row:
-        return row["collection_id"] in volumes
+    if "volume_id" in row:
+        return row["volume_id"] in volumes
     return False
 
 
@@ -185,7 +185,7 @@ def test_a_purge_removes_its_volume_and_touches_nothing_else(unit, clock):
     assert records and images
     after = _tables(unit.db)
     linked = _linked_tables()
-    assert {"collections", "records", "record_images", "camera_settings", "exif_data", "offsite_objects",
+    assert {"volumes", "records", "record_images", "camera_settings", "exif_data", "offsite_objects",
             "record_annotations", "record_rejections", "record_status_changes", "fisqua_outbox",
             "fisqua_status"} <= set(linked)
     for name, rows in tables.items():
@@ -264,7 +264,7 @@ def test_a_crash_between_the_files_and_the_rows_leaves_a_closed_state_the_next_r
         assert _volume_row(unit.db, v["id"]).testing_expires_at == testing_space.REMOVING_AT
     after = _tables(unit.db)
     for name, rows in tables.items():
-        if name in ("system_logs", "collections"):
+        if name in ("system_logs", "volumes"):
             continue
         assert after[name] == rows, name
     # The state is closed: no capture, no upload, and no refresh or new term moves the mark.

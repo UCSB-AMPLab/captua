@@ -13,7 +13,7 @@ nothing (NEH-166), so it is not refused.
 
 The hardware is stood in for as test_capture_counter_raised.py does.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import inspect
@@ -441,7 +441,7 @@ def test_the_volume_loader_locks_the_volume_row(db_session):
     from app.core.volume_stem import locked_volume_query
 
     sql = _postgres_sql(locked_volume_query(db_session, 1))
-    assert "FROM COLLECTIONS" in sql, sql
+    assert "FROM VOLUMES" in sql, sql
     assert sql.rstrip().endswith("FOR UPDATE"), sql
 
 

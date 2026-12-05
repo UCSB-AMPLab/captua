@@ -15,7 +15,7 @@ from the row and never reaches the camera (app.core.capture_requests).
   that a purge leaves without a volume does not move its row into real work.
 - `kind`: `single` or `dual`, the route that saved it
   (`check_capture_request_kind`).
-- `collection_id`: the volume the request named; set null if the volume is
+- `collection_id` (column `volume_id`): the volume the request named; set null if the volume is
   deleted, as a record's is.
 - `record_id`: the record the capture created or retook; set null if the
   record is deleted. The row outlives its record, so a repeated request is
@@ -32,6 +32,8 @@ from the row and never reaches the camera (app.core.capture_requests).
 
 This id is the client's and is not `RecordImage.capture_id`, which the
 server mints for the manifest.
+
+Version: 0.5.0
 """
 
 from datetime import datetime, timezone
@@ -58,7 +60,7 @@ class StoredCaptureRequest(Base):
     space = Column(String(10), nullable=False)
     kind = Column(String(10), nullable=False)
     collection_id = Column(
-        Integer, ForeignKey("collections.id", ondelete="SET NULL", name="capture_requests_collection_id_fkey"),
+        "volume_id", Integer, ForeignKey("volumes.id", ondelete="SET NULL", name="capture_requests_volume_id_fkey"),
         nullable=True)
     record_id = Column(
         Integer, ForeignKey("records.id", ondelete="SET NULL", name="capture_requests_record_id_fkey"),

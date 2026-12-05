@@ -13,7 +13,7 @@ moves are written to the record's status history.
 
 Run with: python -m pytest tests/unit/test_missing_handover.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import pytest
@@ -490,7 +490,7 @@ def test_promotion_locks_every_record_of_the_volume_before_the_volume_row(client
         # The locking read is the record rows alone; their images are read by
         # a statement of their own after it (records.read_after_lock).
         flat = " ".join(statement.split())
-        if "FROM records WHERE records.collection_id" in flat and "record_images" not in flat:
+        if "FROM records WHERE records.volume_id" in flat and "record_images" not in flat:
             order.append(("records", flat))
 
     event.listen(engine, "before_cursor_execute", seen)

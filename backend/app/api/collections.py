@@ -219,7 +219,6 @@ def create_collection(
     collection = Collection(
         name=payload.name,
         description=payload.description,
-        collection_type=payload.collection_type,
         archival_metadata=payload.archival_metadata,
         project_id=project_id,
         parent_collection_id=payload.parent_collection_id,

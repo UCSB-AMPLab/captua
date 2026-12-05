@@ -1095,7 +1095,6 @@ export interface Collection {
 	id: number;
 	name: string;
 	description?: string;
-	collection_type?: string;
 	// Null for a nested collection, which belongs to its parent, not a project.
 	project_id?: number | null;
 	parent_collection_id?: number;
@@ -1179,7 +1178,6 @@ export interface VolumeIdentityData {
 export interface CreateCollectionData extends VolumeIdentityData {
 	name: string;
 	description?: string;
-	collection_type?: string;
 	project_id?: number;
 	parent_collection_id?: number;
 	created_by?: string;
@@ -1192,7 +1190,6 @@ export interface CreateCollectionData extends VolumeIdentityData {
 export interface UpdateCollectionData extends VolumeIdentityData {
 	name?: string;
 	description?: string;
-	collection_type?: string;
 	parent_collection_id?: number;
 	archival_metadata?: { [key: string]: string };
 }

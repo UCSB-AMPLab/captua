@@ -14,7 +14,7 @@ as they read a capture record: the fixity index (app.core.integrity), the
 export bag's capture records (capture_record_lines) and the startup repair
 of a volume's manifest (app.core.volume_layout).
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import hashlib
@@ -93,7 +93,7 @@ def test_a_restored_catalogue_does_not_reuse_the_number_of_a_deleted_upload(
     assert api.delete(f"/records/images/{second['id']}").status_code == 200
     assert not (override_projects_root / STEM / "captures" / second["filename"]).exists()
     # The catalogue restored from a backup taken after the first upload.
-    db_session.execute(text("UPDATE collections SET capture_counter = 1 WHERE id = :i"), {"i": volume.id})
+    db_session.execute(text("UPDATE volumes SET capture_counter = 1 WHERE id = :i"), {"i": volume.id})
     db_session.commit()
 
     third = _upload(api, rec)

@@ -9,7 +9,7 @@ value changes nothing, and n stays within MAX_CAPTURE_NUMBER.
 
     python -m pytest tests/unit/test_raise_capture_counter.py
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import json
@@ -37,7 +37,7 @@ def _counter(db_session, volume):
 
 def _set_counter(db_session, volume, n):
     from sqlalchemy import text
-    db_session.execute(text("UPDATE collections SET capture_counter = :n WHERE id = :i"),
+    db_session.execute(text("UPDATE volumes SET capture_counter = :n WHERE id = :i"),
                        {"n": n, "i": volume.id})
     db_session.commit()
 

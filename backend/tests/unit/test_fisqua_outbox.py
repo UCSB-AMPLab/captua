@@ -9,7 +9,7 @@ handed to the transport, with backoff on errors.
 
     python -m pytest tests/unit/test_fisqua_outbox.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import logging
@@ -51,7 +51,7 @@ def _reference_before_the_rule(db, col, value):
     import sqlalchemy as sa
     # The test client shares this session: drop what a refused request left in it.
     db.rollback()
-    db.execute(sa.text("UPDATE collections SET external_id = :v WHERE id = :id"), {"v": value, "id": col.id})
+    db.execute(sa.text("UPDATE volumes SET external_id = :v WHERE id = :id"), {"v": value, "id": col.id})
     db.commit()
     db.expire_all()
 

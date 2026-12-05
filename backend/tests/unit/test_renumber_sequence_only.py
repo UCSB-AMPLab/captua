@@ -9,7 +9,7 @@ its name, inode, mtime and bytes; no manifest line is written.
 
 Files are real, under the per-test projects root.
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import hashlib
@@ -387,7 +387,7 @@ def test_rewrites_and_moves_lock_records_in_id_order_and_assign_in_listing_order
     def locking_selects():
         return [s for s in statements
                 if s.startswith("SELECT RECORDS.ID") and "RECORDS.TITLE" in s and "FROM RECORDS" in s
-                and "RECORDS.COLLECTION_ID =" in s]  # the row loads; the unlocked id re-read selects only ids
+                and "RECORDS.VOLUME_ID =" in s]  # the row loads; the unlocked id re-read selects only ids
 
     for call in (lambda: api.post(f"/collections/{vid}/images/renumber"),
                  lambda: api.patch(f"/collections/{vid}/records/reorder", json={"ordered_ids": [id2, id1]}),
@@ -419,8 +419,8 @@ def test_rewrites_lock_the_records_before_the_volume_and_additions_read_the_maxi
         assert resp.status_code == 200, resp.text
         assert _first(statements, *first_needles) < _first(statements, *then_needles), statements
 
-    volume_row = ("FROM COLLECTIONS", "COLLECTIONS.ID =")
-    record_rows = ("FROM RECORDS", "RECORDS.COLLECTION_ID =")
+    volume_row = ("FROM VOLUMES", "VOLUMES.ID =")
+    record_rows = ("FROM RECORDS", "RECORDS.VOLUME_ID =")
     highest = ("MAX(RECORDS.SEQUENCE)",)
     check(lambda: api.post(f"/collections/{vid}/images/renumber"), record_rows, volume_row)
     check(lambda: api.patch(f"/collections/{vid}/records/reorder", json={"ordered_ids": [rid]}),
@@ -456,7 +456,7 @@ def test_captures_take_sequences_from_one_and_a_retake_keeps_its_own(
 
     statements.clear()
     assert _capture(api, pname, collection_id=vid).status_code == 200
-    assert _first(statements, "FROM COLLECTIONS", "COLLECTIONS.ID =") < _first(statements, "MAX(RECORDS.SEQUENCE)")
+    assert _first(statements, "FROM VOLUMES", "VOLUMES.ID =") < _first(statements, "MAX(RECORDS.SEQUENCE)")
     assert _capture_dual(api, pname, collection_id=vid).status_code == 200
     first, second = db_session.query(Record).filter(Record.collection_id == vid).order_by(Record.id).all()
     assert (first.sequence, second.sequence) == (1, 2)
@@ -465,7 +465,7 @@ def test_captures_take_sequences_from_one_and_a_retake_keeps_its_own(
     statements.clear()
     resp = _capture(api, pname, collection_id=vid, record_id=rid)
     assert resp.status_code == 200, resp.text
-    assert _first(statements, "FROM RECORDS", "RECORDS.ID =") < _first(statements, "FROM COLLECTIONS", "COLLECTIONS.ID =")
+    assert _first(statements, "FROM RECORDS", "RECORDS.ID =") < _first(statements, "FROM VOLUMES", "VOLUMES.ID =")
     assert not any("MAX(RECORDS.SEQUENCE)" in s for s in statements)
     assert _sequences(db_session, vid) == {first.id: 1, second.id: 2}
 
@@ -501,7 +501,7 @@ def _assert_no_record_lock_while_the_volume_is_held(seen: list) -> int:
     for s in seen:
         if s == "ROLLBACK":
             holding = False
-        elif "FROM COLLECTIONS" in s and s.endswith("FOR UPDATE"):
+        elif "FROM VOLUMES" in s and s.endswith("FOR UPDATE"):
             holding = True
             attempts += 1
         elif "FROM RECORDS" in s and "FOR UPDATE" in s:

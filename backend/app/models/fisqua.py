@@ -33,7 +33,7 @@ collections: the poll writes it without touching the volume's row, which
 PATCH, the stem guards and the handover paths lock, and the Fisqua fields
 stay out of CollectionRead and the volume listings.
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 from datetime import datetime, timezone
@@ -63,7 +63,7 @@ class FisquaOutbox(Base):
     __tablename__ = "fisqua_outbox"
 
     id = Column(Integer, primary_key=True, index=True)
-    collection_id = Column(Integer, ForeignKey("collections.id", ondelete="CASCADE"), nullable=False, index=True)
+    collection_id = Column("volume_id", Integer, ForeignKey("volumes.id", ondelete="CASCADE"), nullable=False, index=True)
     manifest_id = Column(String(36), nullable=False)
     stem = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=_utcnow, nullable=False)
@@ -103,7 +103,7 @@ class FisquaOutbox(Base):
 class FisquaStatus(Base):
     __tablename__ = "fisqua_status"
 
-    collection_id = Column(Integer, ForeignKey("collections.id", ondelete="CASCADE"), primary_key=True)
+    collection_id = Column("volume_id", Integer, ForeignKey("volumes.id", ondelete="CASCADE"), primary_key=True)
     # The delivered manifest this status was asked for.
     manifest_id = Column(String(36), nullable=True)
     # Fisqua's own name for the state, as it gave it.
