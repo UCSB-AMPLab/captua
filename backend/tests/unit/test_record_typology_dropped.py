@@ -8,7 +8,7 @@ The export payload carries `capture_mode`, so a bag still records single vs
 dual, and a schema version that tells a bag carrying `object_typology` from
 one carrying `capture_mode`.
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import json
@@ -38,6 +38,9 @@ def _client_as(client, username, role):
     for dep in (cameras.allow_contributor, records.allow_contributor,
                 records.allow_read_only):
         app.dependency_overrides[dep] = lambda u=user: u
+    # No token is sent, so the camera hold's check (app.core.camera_hold) is left out as well.
+    from app.core import camera_hold
+    app.dependency_overrides[camera_hold.volume_camera_work] = lambda: None
     return client
 
 

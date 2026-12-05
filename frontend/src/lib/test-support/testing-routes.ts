@@ -215,6 +215,8 @@ export const ROUTES: [Method, string, boolean][] = [
 	['GET', '/quick-scan/sessions/{session_id}/download', false],
 	['POST', '/quick-scan/sessions/{session_id}/collected', false],
 	['POST', '/quick-scan/sessions/{session_id}/discard', false],
+	['POST', '/quick-scan/session/finish', false],
+	['POST', '/quick-scan/hold/release', false],
 
 	// Admitted to the testing account and to a quick-scan-only account; not
 	// listed above before NEH-354.
@@ -257,7 +259,8 @@ export const QUICK_SCAN_ACCOUNT_ROUTES = new Set([
 	'DELETE /quick-scan/sessions/{session_id}/images/{seq}',
 	'GET /quick-scan/sessions/{session_id}/download',
 	'POST /quick-scan/sessions/{session_id}/collected',
-	'POST /quick-scan/sessions/{session_id}/discard'
+	'POST /quick-scan/sessions/{session_id}/discard',
+	'POST /quick-scan/session/finish'
 ]);
 
 /** Whether the account is admitted to the route with this `"METHOD /template"` key. */

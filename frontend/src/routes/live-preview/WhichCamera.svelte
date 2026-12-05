@@ -46,6 +46,10 @@
 	// No socket name or USB path is shown. A save refused because a camera
 	// went away reads everything again and asks to choose again.
 	//
+	// A reconnect, a roles save or an ID written to a card, refused because
+	// another person's quick scan holds the cameras (NEH-354), names that
+	// person.
+	//
 	// Version: 0.5.0
 
 	import { onDestroy, onMount } from 'svelte';
@@ -56,6 +60,7 @@
 		type CameraSetup
 	} from '$lib/api';
 	import { m } from '$lib/i18n';
+	import { cameraHoldText } from '$lib/quick-scan';
 	import { identityToAssign, whichScreen } from '$lib/camera-roles';
 	import { dismissible, toBody, trapFocus } from '$lib/dialog';
 	import { PairPanZoom } from '$lib/pair-pan-zoom.svelte';
@@ -173,6 +178,8 @@
 	// fails says so; the set-up is asked for all the same.
 	let rescanning = $state(false);
 	let rescanFailed = $state(false);
+	// The refusal's message when another person's quick scan holds the cameras.
+	let rescanHeld = $state<string | null>(null);
 
 	// Reconnects the cameras. False when the screen has gone meanwhile.
 	async function rescan(): Promise<boolean> {
@@ -187,6 +194,7 @@
 			if (destroyed) return false;
 			console.error('[WhichCamera] Could not reconnect the cameras:', err);
 			rescanFailed = true;
+			rescanHeld = cameraHoldText(err, $m);
 		}
 		return true;
 	}
@@ -195,6 +203,7 @@
 		if (rescanning || reading) return;
 		rescanning = true;
 		rescanFailed = false;
+		rescanHeld = null;
 		if (!(await rescan())) return;
 		try {
 			await onReread?.();
@@ -318,6 +327,11 @@
 	// A camera gone or an identity Captua cannot use: the pick is dropped and
 	// the devices are read again. The unit busy, or any other failure: said so.
 	async function saveRefused(err: unknown) {
+		const held = cameraHoldText(err, $m);
+		if (held !== null) {
+			saveError = held;
+			return;
+		}
 		const status = (err as { status?: number })?.status;
 		const code = status === 409 ? errorCode(err) : null;
 		if (code === 'camera_not_connected' || code === 'camera_identity_unusable') {
@@ -357,6 +371,8 @@
 	// Why the last write was refused: another body holds that ID or parity
 	// (409), or anything else, a body gone (404) included.
 	let assignFailed = $state<'conflict' | 'failed' | null>(null);
+	// The refusal's message when another person's quick scan holds the cameras.
+	let assignHeld = $state<string | null>(null);
 
 	// Another body holds that ID or parity (409), or the write failed: said
 	// so, and the devices are read again.
@@ -364,6 +380,7 @@
 		// The backend's English goes to the console only.
 		console.error('[WhichCamera] The ID was not written:', err);
 		assignFailed = (err as { status?: number })?.status === 409 ? 'conflict' : 'failed';
+		assignHeld = cameraHoldText(err, $m);
 		assigning = false;
 		await readAgain();
 	}
@@ -373,6 +390,7 @@
 		const { index, side } = toAssign;
 		assigning = true;
 		assignFailed = null;
+		assignHeld = null;
 		const seq = ++deviceSeq;
 		try {
 			listed(seq, await camerasApi.assignSide(index, side));
@@ -420,7 +438,7 @@
 	{:else if rescanFailed}
 		<div class="action-notice is-error" role="alert">
 			<span class="material-symbols-outlined" aria-hidden="true">error</span>
-			<span class="action-notice-text">{$m.camwhich_rescan_failed}</span>
+			<span class="action-notice-text">{rescanHeld ?? $m.camwhich_rescan_failed}</span>
 		</div>
 	{/if}
 {/snippet}
@@ -519,9 +537,10 @@
 					<div class="action-notice is-error" role="alert">
 						<span class="material-symbols-outlined" aria-hidden="true">error</span>
 						<span class="action-notice-text"
-							>{assignFailed === 'conflict'
-								? $m.camwhich_identity_err_conflict
-								: $m.camwhich_identity_err_failed}</span
+							>{assignHeld ??
+								(assignFailed === 'conflict'
+									? $m.camwhich_identity_err_conflict
+									: $m.camwhich_identity_err_failed)}</span
 						>
 					</div>
 				{/if}

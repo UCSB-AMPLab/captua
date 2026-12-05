@@ -5,6 +5,11 @@
 	// the backend's capabilities report (picamera2 or a gphoto2 DSLR). The Basic
 	// dropdowns are rendered outside the scrolling panel with `position: fixed`,
 	// at coordinates taken from their trigger button each time one opens.
+	// Every camera write refused because another person's quick scan holds
+	// the cameras (NEH-354) names that person: autofocus and white balance in
+	// their own result line, the reconnect in its line, and the focus and zoom
+	// sliders, the live settings and the DSLR settings, which otherwise fail
+	// silently, in the capture screen's banner (reportHold).
 	//
 	// Version: 0.5.0
 
@@ -22,6 +27,7 @@
 		type DSLRSettingsUpdate
 	} from '$lib/api';
 	import { cameraStatus } from '$lib/stores/cameras';
+	import { cameraHoldOf, cameraHoldText } from '$lib/quick-scan';
 	import { wbSamplingStore } from '$lib/stores/wbSampling';
 	import { histogramStore } from '$lib/stores/histogram';
 	import { describeFocusMode } from '$lib/focus-mode';
@@ -377,8 +383,9 @@
 				cameraStatus.reportFailure(msg);
 				showFocusResult(false, msg);
 			}
-		} catch {
-			const msg = $m.cam_af_error;
+		} catch (e) {
+			// Another person's quick scan holds the cameras (NEH-354): say who.
+			const msg = cameraHoldText(e, $m) ?? $m.cam_af_error;
 			cameraStatus.reportFailure(msg);
 			showFocusResult(false, msg);
 		} finally {
@@ -424,8 +431,8 @@
 				cameraStatus.reportFailure(msg);
 				showWbResult(false, msg);
 			}
-		} catch {
-			const msg = $m.cam_wb_error;
+		} catch (e) {
+			const msg = cameraHoldText(e, $m) ?? $m.cam_wb_error;
 			cameraStatus.reportFailure(msg);
 			showWbResult(false, msg);
 		} finally {
@@ -487,11 +494,20 @@
 			} else {
 				showWbResult(false, result.error ?? $m.cam_wb_save_error);
 			}
-		} catch {
-			showWbResult(false, $m.cam_wb_apply_error);
+		} catch (e) {
+			showWbResult(false, cameraHoldText(e, $m) ?? $m.cam_wb_apply_error);
 		} finally {
 			isWbCalibrating = false;
 		}
+	}
+
+	// A write refused because another person's quick scan holds the cameras
+	// is shown in the banner, with that person's name; true when it was.
+	function reportHold(error: unknown): boolean {
+		const held = cameraHoldText(error, $m);
+		if (held === null) return false;
+		cameraStatus.reportFailure(held, null, cameraHoldOf(error));
+		return true;
 	}
 
 	function handleFocusSlider(value: number) {
@@ -500,8 +516,9 @@
 		focusDebounce = setTimeout(async () => {
 			try {
 				await camerasApi.setFocus(selectedCameraIndex, value);
-			} catch {
-				// Fail silently; the preview shows the actual focus.
+			} catch (e) {
+				// Otherwise silent; the preview shows the actual focus.
+				reportHold(e);
 			}
 		}, 150);
 	}
@@ -512,8 +529,8 @@
 		zoomDebounce = setTimeout(async () => {
 			try {
 				await camerasApi.setCameraControls(selectedCameraIndex, { zoom_factor: value });
-			} catch {
-				// Fail silently.
+			} catch (e) {
+				reportHold(e);
 			}
 		}, 150);
 	}
@@ -571,8 +588,9 @@
 		const controls = pendingControls;
 		const index = pendingCamera;
 		pendingControls = null;
-		camerasApi.setCameraControls(index, controls).catch(() => {
-			// Fail silently; the camera may be unavailable.
+		camerasApi.setCameraControls(index, controls).catch((e) => {
+			// Otherwise silent; the camera may be unavailable.
+			reportHold(e);
 		});
 	}
 
@@ -684,7 +702,7 @@
 			await loadCapabilities();
 		} catch (err) {
 			if (err instanceof AuthError && err.status === 401) return;
-			rescanError = err instanceof Error ? err.message : String(err);
+			rescanError = cameraHoldText(err, $m) ?? (err instanceof Error ? err.message : String(err));
 		} finally {
 			rescanInFlight = false;
 		}
@@ -721,8 +739,9 @@
 	async function applyDSLRSettingsFn(settings: DSLRSettingsUpdate) {
 		try {
 			await camerasApi.applyDSLRSettings(selectedCameraIndex, settings);
-		} catch {
-			// Fail silently; the camera may be unavailable.
+		} catch (e) {
+			// Otherwise silent; the camera may be unavailable.
+			reportHold(e);
 		} finally {
 			onSettingsWritten?.();
 		}

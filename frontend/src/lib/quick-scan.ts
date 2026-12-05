@@ -6,7 +6,12 @@
 // app/api/quick_scan.py in the backend); they are matched on the code and
 // the backend's English text is never shown. `camera_setup_needed` and
 // `storage_reserve` are the page capture's own refusals, given to a quick
-// scan as well.
+// scan as well. The camera hold's two refusals (app/core/camera_hold.py)
+// name a person: `quick_scan_holds_cameras`, while another person's quick
+// scan holds the cameras (the payload's `until`, UTC, is read but not shown:
+// it moves with each of that person's pictures); and `cameras_in_use`, while another person did
+// camera work for a volume in the last few minutes. The capture screen shows
+// the first one too (cameraHoldOf).
 //
 // A camera's confirmed role names the page it photographs: role `right`, the
 // odd/recto page, is the left camera's, and role `left`, the even/verso
@@ -31,15 +36,45 @@ const REFUSALS: { [code: string]: keyof Messages } = {
 	quick_scan_format_unavailable: 'qs_err_format_unavailable'
 };
 
+function detailOf(error: unknown): Record<string, unknown> | null {
+	if (typeof error !== 'object' || error === null) return null;
+	const detail = (error as { detail?: unknown }).detail;
+	return typeof detail === 'object' && detail !== null && !Array.isArray(detail)
+		? (detail as Record<string, unknown>)
+		: null;
+}
+
+/** Who holds the cameras for a quick scan, and until when. */
+export interface CameraHold {
+	username: string;
+	until: Date;
+}
+
+/** The hold a 409 `quick_scan_holds_cameras` names; null for any other error. */
+export function cameraHoldOf(error: unknown): CameraHold | null {
+	if ((error as { status?: unknown } | null)?.status !== 409) return null;
+	const detail = detailOf(error);
+	if (detail?.code !== 'quick_scan_holds_cameras') return null;
+	const until = new Date(String(detail.until));
+	if (typeof detail.username !== 'string' || Number.isNaN(until.getTime())) return null;
+	return { username: detail.username, until };
+}
+
+/** The message for a 409 `quick_scan_holds_cameras`; null for any other error. */
+export function cameraHoldText(error: unknown, msgs: Messages): string | null {
+	const hold = cameraHoldOf(error);
+	return hold ? msgs.qs_err_holds_cameras(hold.username) : null;
+}
+
 /** The message for a quick scan refusal; `qs_err_other` for any other error. */
 export function quickScanErrorText(error: unknown, msgs: Messages): string {
-	if (typeof error === 'object' && error !== null) {
-		const detail = (error as { detail?: unknown }).detail;
-		if (typeof detail === 'object' && detail !== null && !Array.isArray(detail)) {
-			const code = (detail as { code?: unknown }).code;
-			if (typeof code === 'string' && code in REFUSALS) return msgs[REFUSALS[code]] as string;
-		}
-	}
+	const held = cameraHoldText(error, msgs);
+	if (held !== null) return held;
+	const detail = detailOf(error);
+	if (detail?.code === 'cameras_in_use' && typeof detail.username === 'string')
+		return msgs.qs_err_cameras_in_use(detail.username);
+	const code = detail?.code;
+	if (typeof code === 'string' && code in REFUSALS) return msgs[REFUSALS[code]] as string;
 	return msgs.qs_err_other;
 }
 

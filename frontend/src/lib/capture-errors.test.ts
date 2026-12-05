@@ -466,6 +466,19 @@ describe('lvm_retake_error', () => {
 	});
 });
 
+describe('a capture refused while another person quick scans (NEH-354)', () => {
+	it('names the holder, before any other refusal is matched', () => {
+		const until = '2026-12-04T15:10:00+00:00';
+		const error = new ApiError(
+			'ana is using the cameras',
+			{ code: 'quick_scan_holds_cameras', message: 'x', username: 'ana', until },
+			409
+		);
+		expect(captureErrorText(error, en, 'operator')).toBe(en.qs_err_holds_cameras('ana'));
+		expect(captureErrorText(error, es, 'testing')).toBe(es.qs_err_holds_cameras('ana'));
+	});
+});
+
 describe('a camera whose format was not set back after a quick scan', () => {
 	// CaptureFormatNotRestoredError in the backend: the code starts its text,
 	// and a dual capture's error carries it after each camera's prefix.

@@ -32,6 +32,13 @@
 	// after a confirmation. While a capture of this page is pending, the
 	// download, the confirmation and Remove without collecting are disabled.
 	//
+	// While the session is open and not finished, and for ten minutes after
+	// its last picture, it holds the cameras: another person's camera work is
+	// refused meanwhile (app/core/camera_hold.py). Finish gives the cameras
+	// up and keeps the pictures for collection; the next picture takes the
+	// hold again. A start or a capture refused because another person holds
+	// the cameras, or did camera work a few minutes ago, says who.
+	//
 	// Version: 0.5.0
 
 	import { onDestroy, onMount } from 'svelte';
@@ -139,7 +146,15 @@
 		error = '';
 		try {
 			if (!session) {
-				applySession(await quickScanApi.start().catch(() => quickScanApi.session()));
+				try {
+					applySession(await quickScanApi.start());
+				} catch (e) {
+					// A session opened elsewhere (409 quick_scan_session_open) is read;
+					// any other refusal, such as another person's hold, is shown.
+					const current = await quickScanApi.session();
+					if (!current) throw e;
+					applySession(current);
+				}
 			}
 			if (!session) throw new Error('No quick scan session');
 			pendingCaptureId ??= newClientCaptureId();
@@ -165,6 +180,20 @@
 			applySession(await quickScanApi.deleteImage(session.id, seq));
 		} catch (e) {
 			console.error('[QuickScan] Error deleting a picture:', e);
+			error = quickScanErrorText(e, $m);
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function finishScan() {
+		if (!session || busy) return;
+		busy = true;
+		error = '';
+		try {
+			applySession(await quickScanApi.finish());
+		} catch (e) {
+			console.error('[QuickScan] Error finishing:', e);
 			error = quickScanErrorText(e, $m);
 		} finally {
 			busy = false;
@@ -309,7 +338,16 @@
 				>
 					{capturing ? $m.qs_capturing : $m.qs_capture}
 				</button>
+				{#if session && !session.finished_at}
+					<button class="btn btn-ghost qs-finish" onclick={finishScan} disabled={busy || capturing}>
+						{$m.qs_finish}
+					</button>
+				{/if}
 			</div>
+		{/if}
+
+		{#if session?.finished_at}
+			<p class="qs-notice" role="status">{$m.qs_finished}</p>
 		{/if}
 
 		{#if error}

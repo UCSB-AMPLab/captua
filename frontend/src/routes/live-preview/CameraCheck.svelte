@@ -78,6 +78,9 @@
 	// anything else holds it (NEH-381); the Refocus dialog opened from here
 	// gets the same gate.
 	//
+	// A test capture or a zoom step refused because another person's quick
+	// scan holds the cameras (NEH-354) names that person.
+	//
 	// Version: 0.5.0
 
 	import { onDestroy, onMount, untrack } from 'svelte';
@@ -89,6 +92,7 @@
 	} from '$lib/api';
 	import { m } from '$lib/i18n';
 	import { describeCaptureFailure } from '$lib/capture-outcome';
+	import { cameraHoldText } from '$lib/quick-scan';
 	import { ownsEvent, readChords, type CaptureChord } from '$lib/capture-key';
 	import { watchCaptureChords } from '$lib/capture-key-unit';
 	import { focalMismatch } from '$lib/focus-check';
@@ -343,7 +347,7 @@
 		} catch (err) {
 			if (destroyed) return false;
 			console.error('[CameraCheck] Zoom step refused:', cam, err);
-			zoomError = $m.camcheck_zoom_failed(side, zoomFailureDetail(err));
+			zoomError = cameraHoldText(err, $m) ?? $m.camcheck_zoom_failed(side, zoomFailureDetail(err));
 			return false;
 		} finally {
 			onSettingsWritten?.();

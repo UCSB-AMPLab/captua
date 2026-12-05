@@ -28,6 +28,7 @@ from app.core.db_errors import integrity_conflict
 from app.core.record_sequence import VOLUME_CHANGED_MESSAGE, VolumeChangedError, insert_after, lock_volume_records, next_sequences
 from app.core.record_status import change_record_status
 from app.core import recapture_turn
+from app.core import camera_hold
 from app.core import unit_activity
 from app.core import capture_requests
 from app.core import unit_exposure
@@ -43,7 +44,11 @@ allow_contributor = RoleChecker(["admin", "operator"])
 # dependency rather than a parameter: the routes' signatures stay as they are.
 # camera_request marks the request's context as that work, so a camera init
 # that never returns inside it can be told apart (NEH-418).
-_CAMERA_BUSY = [Depends(unit_activity.tracked), Depends(unit_activity.camera_request)]
+# volume_camera_work refuses the request while another person's quick scan
+# holds the cameras, before the handler's first check, and otherwise notes
+# the work, so a quick scan waits for it (app.core.camera_hold, NEH-354).
+_CAMERA_HOLD = Depends(camera_hold.volume_camera_work)
+_CAMERA_BUSY = [Depends(unit_activity.tracked), Depends(unit_activity.camera_request), _CAMERA_HOLD]
 allow_read_only = RoleChecker(["admin", "operator", "reviewer"])
 
 
@@ -1199,7 +1204,7 @@ class CameraRolesResponse(BaseModel):
 	setup: CameraSetupResponse
 
 
-@router.put("/roles", response_model=CameraRolesResponse)
+@router.put("/roles", response_model=CameraRolesResponse, dependencies=[_CAMERA_HOLD])
 def set_camera_roles(
 	request: CameraRolesRequest,
 	current_user: User = Depends(allow_contributor),
@@ -1311,7 +1316,7 @@ class SideRequest(BaseModel):
 	side: Literal["odd", "even"]
 
 
-@router.post("/side/{camera_index}", response_model=List[DeviceInfo])
+@router.post("/side/{camera_index}", response_model=List[DeviceInfo], dependencies=[_CAMERA_HOLD])
 def set_camera_side(
 	camera_index: int,
 	request: SideRequest,
@@ -1602,7 +1607,7 @@ def lock_camera_focus(
 	return {"detail": "Focus locked", "focus_distance": distance}
 
 
-@router.delete("/focus-lock/{camera_index}")
+@router.delete("/focus-lock/{camera_index}", dependencies=[_CAMERA_HOLD])
 def unlock_camera_focus(
 	camera_index: int,
 	current_user: User = Depends(allow_contributor),

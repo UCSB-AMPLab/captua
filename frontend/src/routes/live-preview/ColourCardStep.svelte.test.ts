@@ -7,9 +7,10 @@
 // "Skip" records a skipped request after one confirmation. Each refusal has
 // its own message; a shot that times out re-reads what the unit holds. The
 // shots take the capture screen's one gate. Nothing dismisses the step, and
-// Tab stays in it, the banner's Reload included.
+// Tab stays in it, the banner's Reload included. A request refused because
+// another person's quick scan holds the cameras names that person (NEH-354).
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
@@ -84,6 +85,20 @@ function rawSet(over: Record<string, unknown> = {}) {
 		delivery_reason: null,
 		...over
 	};
+}
+
+// 409 quick_scan_holds_cameras: another person's quick scan holds the cameras (NEH-354).
+function held() {
+	return new ApiError(
+		'English',
+		{
+			code: 'quick_scan_holds_cameras',
+			message: 'English',
+			username: 'vera',
+			until: '2026-12-05T10:10:00+00:00'
+		},
+		409
+	);
 }
 
 function refused(status: number, code?: string) {
@@ -287,7 +302,8 @@ describe('the colour card step', () => {
 			en.camera_kind_refused_backend_restarting
 		],
 		['the storage nearly full', refused(507, 'storage_reserve'), en.lv_err_storage_reserve],
-		['any other failure', refused(500), en.cc_err_failed]
+		['any other failure', refused(500), en.cc_err_failed],
+		["another person's quick scan", held(), en.qs_err_holds_cameras('vera')]
 	] as const) {
 		it(`${what} has its own message`, async () => {
 			vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -436,6 +452,13 @@ describe('the colour card step', () => {
 		await expect.element(skipBtn()).not.toBeInTheDocument();
 		await page.getByRole('button', { name: en.camwhich_leave }).click();
 		expect(onLeave).toHaveBeenCalledTimes(1);
+	});
+
+	it("a set refused because another person's quick scan holds the cameras names that person", async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.spyOn(colourCardApi, 'openSet').mockRejectedValue(held());
+		render(ColourCardStep, props());
+		await expect.element(page.getByText(en.qs_err_holds_cameras('vera'))).toBeVisible();
 	});
 
 	it('a set that could not be opened offers Retry', async () => {

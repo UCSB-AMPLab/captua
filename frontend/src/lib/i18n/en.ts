@@ -657,6 +657,8 @@ export const en: Messages = {
 		`${a} confirmed the download of the quick-scan pictures of ${s}, and Captua removed them from the unit.`,
 	log_event_quick_scan_discarded: (a: string, s: string) =>
 		`${a} removed the quick-scan pictures of ${s} without collecting them.`,
+	log_event_quick_scan_hold_released: (a: string, s: string) =>
+		`${a} released the cameras ${s} held for a quick scan.`,
 	log_detail_suffix: (detail: string) => ` — ${detail}`,
 	log_actor_system: 'system',
 	config_section_maintenance: 'Maintenance',
@@ -748,6 +750,15 @@ export const en: Messages = {
 		'Captua could not set a camera to JPEG and took no picture. Check the cameras, then try again.',
 	qs_err_other: 'Something went wrong. Try again.',
 	qs_err_capture_running: 'Captua is still taking a picture. Wait for it, then try again.',
+	// The camera hold: one person at a time uses the cameras while someone quick scans.
+	qs_err_holds_cameras: (name: string) =>
+		`${name} is using the cameras for a quick scan. You can capture when they finish, or after 10 minutes without a picture from them.`,
+	qs_err_cameras_in_use: (name: string) =>
+		`${name} is capturing a volume. Try again in a few minutes.`,
+	qs_finish: 'Finish',
+	qs_finished:
+		'You finished. Other people can use the cameras now. Your pictures stay on the unit until you collect them.',
+	qs_release_cameras: 'Release the cameras',
 
 	// ── Users ────────────────────────────────────────────────────────────────
 	users_title: 'User Management',

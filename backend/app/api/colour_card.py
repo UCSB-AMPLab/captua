@@ -2,7 +2,11 @@
 
 Administrator and operator for the writes; every role that reads a
 volume's images reads a shot's image. A testing volume answers as not
-enabled. Refusals carry {code, message}.
+enabled. Refusals carry {code, message}. The three POSTs that drive a
+camera are refused while another person's quick scan holds the cameras
+(app.core.camera_hold).
+
+Version: 0.5.0
 """
 
 from typing import Literal, Optional
@@ -15,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.api.auth import RoleChecker
 from app.api.deps import get_db_dependency
 from app.core import colour_card as cc
+from app.core import camera_hold
 from app.core import unit_activity
 from app.models.collection import Collection
 from app.models.user import User
@@ -23,7 +28,8 @@ router = APIRouter()
 
 allow_contributor = RoleChecker(["admin", "operator"])
 allow_read_only = RoleChecker(["admin", "operator", "reviewer"])
-_CAMERA_BUSY = [Depends(unit_activity.tracked)]
+# Refused while another person's quick scan holds the cameras (app.core.camera_hold).
+_CAMERA_BUSY = [Depends(unit_activity.tracked), Depends(camera_hold.volume_camera_work)]
 
 
 class SetRequest(BaseModel):

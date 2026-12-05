@@ -503,6 +503,8 @@ def test_discard_removes_only_the_named_files(client, db_session, people, cams, 
     h = people["operator"][1]
     sid = _start(client, h)["id"]
     assert _capture(client, h, sid).status_code == 200
+    # One quick scan holds the cameras at a time (app.core.camera_hold): the first person finishes.
+    assert client.post("/quick-scan/session/finish", headers=h).status_code == 200
     other = _start(client, people["other"][1])["id"]
     assert _capture(client, people["other"][1], other).status_code == 200
     folder = override_projects_root / ".captua-quick-scan" / sid

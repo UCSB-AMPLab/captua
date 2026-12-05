@@ -1,4 +1,4 @@
-// Version: 0.3.0
+// Version: 0.5.0
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -89,5 +89,23 @@ describe('describeCaptureFailure', () => {
 		]) {
 			expect(describeCaptureFailure(thrown, es)).toEqual({ kind: 'error' });
 		}
+	});
+});
+
+describe("describeCaptureFailure: another person's quick scan (NEH-354)", () => {
+	it('names whoever holds the cameras', () => {
+		const held = Object.assign(new Error('English'), {
+			status: 409,
+			detail: {
+				code: 'quick_scan_holds_cameras',
+				message: 'English',
+				username: 'vera',
+				until: '2026-12-05T10:10:00+00:00'
+			}
+		});
+		expect(describeCaptureFailure(held, en)).toEqual({
+			kind: 'error',
+			detail: en.qs_err_holds_cameras('vera')
+		});
 	});
 });
