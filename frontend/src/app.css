@@ -888,6 +888,71 @@ select.input {
 	gap: 8px;
 }
 
+/* Collecting on another device: the unit's addresses and the steps (CollectElsewhere). */
+.qs-elsewhere {
+	max-width: 36rem;
+}
+
+.qs-elsewhere-steps {
+	margin: 0 0 12px;
+	padding-left: 1.4em;
+}
+
+.qs-elsewhere-steps li + li {
+	margin-top: 6px;
+}
+
+.qs-elsewhere-addresses {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 6px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.qs-elsewhere-address {
+	font-size: var(--text-lead);
+	font-weight: var(--fw-semibold);
+	overflow-wrap: anywhere;
+}
+
+/* The copy to a USB drive, shared by testing volumes and quick scans
+   ($lib/components/UsbCopyDialog.svelte). */
+.usb-drives {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 100%;
+	margin: 6px 0 4px;
+}
+
+.usb-drive {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 12px;
+	border: 1px solid var(--border-color);
+	border-radius: 10px;
+	background: var(--color-surface);
+	color: var(--color-light);
+	cursor: pointer;
+	text-align: left;
+}
+
+.usb-bar {
+	width: 100%;
+	height: 10px;
+	margin: 8px 0 4px;
+}
+
+.usb-bytes,
+.usb-note {
+	margin: 4px 0 0;
+	font-size: var(--text-xs);
+	color: var(--color-light-grey);
+}
+
 /* ============================================================================
    SLIDERS
    ============================================================================ */

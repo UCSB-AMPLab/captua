@@ -19,6 +19,8 @@
 //
 // No static import of api.ts, so the pure helpers can be tested in plain
 // node; the loader imports it when it first runs.
+//
+// Version: 0.5.0
 
 import { get, writable } from 'svelte/store';
 import type { Messages } from './i18n';
@@ -220,6 +222,8 @@ export function kindRefusalText(code: string | null, msgs: Messages): string {
 			return msgs.camera_kind_refused_busy_capturing;
 		case 'offsite_job_running':
 			return msgs.camera_kind_refused_offsite_job_running;
+		case 'usb_copy_running':
+			return msgs.camera_kind_refused_usb_copy_running;
 		case 'backend_restarting':
 			return msgs.camera_kind_refused_backend_restarting;
 		case 'driver_unavailable':

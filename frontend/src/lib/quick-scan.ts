@@ -17,12 +17,21 @@
 // odd/recto page, is the left camera's, and role `left`, the even/verso
 // page, the right camera's.
 //
+// The copy to a USB drive on the unit (slice 4): the message for each way a
+// copy ends (usbCopyFailureText, usbCopyDoneLines), and the addresses at
+// which another device on the unit's network opens Captua
+// (collectAddresses). The USB copy's codes the testing volume's copy shares
+// keep its messages (testing-space.ts); the ones whose meaning differs for
+// quick-scan pictures, which are removed from the unit after the copy, have
+// messages of their own.
+//
 // No import of api.ts, so the tests run in plain node: errors are matched by
 // shape (`status`, `detail`).
 //
 // Version: 0.5.0
 
 import type { Messages } from './i18n';
+import { usbFailureText } from './testing-space';
 
 const REFUSALS: { [code: string]: keyof Messages } = {
 	camera_setup_needed: 'qs_err_setup_needed',
@@ -112,4 +121,79 @@ export function nextCollectStep(
 	if (step === 'removed') return step;
 	if (downloadedAt) return 'confirm';
 	return step === 'confirm' ? 'idle' : step;
+}
+
+// ---------------------------------------------------------------------------
+// The copy to a USB drive (slice 4)
+// ---------------------------------------------------------------------------
+
+const USB_FAILURES: { [code: string]: keyof Messages } = {
+	usb_read: 'qs_usb_err_read',
+	usb_verify: 'qs_usb_err_verify',
+	usb_unmount: 'qs_usb_err_unmount',
+	usb_empty: 'qs_usb_err_empty',
+	backend_restarting: 'qs_usb_err_restarting',
+	quick_scan_removing: 'qs_usb_err_removing',
+	not_found: 'qs_usb_err_removing'
+};
+
+/** The message for a quick scan copy's failure or refused start; null for a code nobody names. */
+export function usbCopyFailureText(code: string | null | undefined, msgs: Messages): string | null {
+	if (typeof code === 'string' && code in USB_FAILURES) return msgs[USB_FAILURES[code]] as string;
+	return usbFailureText(code, msgs);
+}
+
+/** What the screen reads of a finished copy's status (GET .../usb-copy/status/{job_id}). */
+export interface UsbCopyOutcome {
+	total: number;
+	folder: string;
+	error: string | null;
+	unmounted: boolean;
+	removed: number | null;
+	kept: string | null;
+}
+
+/** The lines that describe a copy that ended `done`: what was copied, whether it was removed, and the drive. */
+export function usbCopyDoneLines(status: UsbCopyOutcome, msgs: Messages): string[] {
+	const lines = [msgs.qs_usb_done(status.total, status.folder)];
+	if (status.removed !== null) lines.push(msgs.qs_usb_removed(status.removed));
+	else if (
+		status.kept === 'quick_scan_changed_during_copy' ||
+		status.kept === 'quick_scan_capture_running'
+	)
+		lines.push(msgs.qs_usb_kept_changed);
+	else if (status.kept === 'not_found' || status.kept === 'quick_scan_removing')
+		lines.push(msgs.qs_usb_err_removing);
+	else lines.push(msgs.qs_usb_kept_other);
+	if (status.error === null && status.unmounted) lines.push(msgs.testing_usb_safe);
+	return lines;
+}
+
+/** GET /network/status as collectAddresses reads it. */
+export interface UnitAddresses {
+	hostname?: string | null;
+	interfaces?: readonly { state?: string; ipv4?: readonly string[] }[];
+}
+
+/**
+ * The addresses at which another device on the unit's network opens Captua:
+ * `http://<name>.local`, then `http://<address>` for each IPv4 address of a
+ * connected interface (its prefix dropped; loopback and link-local left out).
+ */
+export function collectAddresses(status: UnitAddresses | null | undefined): string[] {
+	if (!status) return [];
+	const out: string[] = [];
+	const name = (status.hostname ?? '').trim();
+	if (name) out.push(`http://${name.endsWith('.local') ? name : `${name}.local`}`);
+	for (const iface of status.interfaces ?? []) {
+		if (iface.state !== 'connected') continue;
+		for (const cidr of iface.ipv4 ?? []) {
+			const address = cidr.split('/')[0];
+			if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(address)) continue;
+			if (address.startsWith('127.') || address.startsWith('169.254.')) continue;
+			const url = `http://${address}`;
+			if (!out.includes(url)) out.push(url);
+		}
+	}
+	return out;
 }

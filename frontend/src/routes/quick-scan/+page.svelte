@@ -32,6 +32,17 @@
 	// after a confirmation. While a capture of this page is pending, the
 	// download, the confirmation and Remove without collecting are disabled.
 	//
+	// Where the person is decides how the pictures are collected. The screen
+	// asks the backend directly once (isLocalUnit, first-run.ts): on the unit's
+	// own screen it offers Copy to USB drive (the shared UsbCopyDialog) and
+	// Collect on another device (CollectElsewhere, the unit's addresses and
+	// the steps), and no download, which would be saved on the unit itself;
+	// on any other device it offers Download (ZIP) only. Until the answer is
+	// known neither is offered. A confirmation already asked for after a
+	// download is shown on both. After a copy that checked every picture and
+	// released the drive, the backend removes the pictures from the unit; a
+	// copy that removed nothing says why, and the session is read again.
+	//
 	// While the session is open and not finished, and for ten minutes after
 	// its last picture, it holds the cameras: another person's camera work is
 	// refused meanwhile (app/core/camera_hold.py). Finish gives the cameras
@@ -48,6 +59,7 @@
 		hasContinuousPreview,
 		quickScanApi,
 		type QuickScanCameras,
+		type QuickScanUsbStatus,
 		type QuickScanSession
 	} from '$lib/api';
 	import { m } from '$lib/i18n';
@@ -58,15 +70,20 @@
 		cameraIndices,
 		nextCollectStep,
 		quickScanErrorText,
+		usbCopyDoneLines,
+		usbCopyFailureText,
 		type CollectStep
 	} from '$lib/quick-scan';
 	import { newClientCaptureId } from '$lib/capture-check';
 	import { captureChords } from '$lib/capture-key-unit';
 	import { shouldTrigger } from '$lib/capture-key';
 	import { dialogOpen, dismissible, trapFocus } from '$lib/dialog';
+	import { directBackendBase, isLocalUnit } from '$lib/first-run';
+	import UsbCopyDialog from '$lib/components/UsbCopyDialog.svelte';
 	import QuickScanPane from './QuickScanPane.svelte';
 	import QuickScanDownload from './QuickScanDownload.svelte';
 	import QuickScanAccountBar from './QuickScanAccountBar.svelte';
+	import CollectElsewhere from './CollectElsewhere.svelte';
 
 	const POLL_DOWNLOAD_MS = 2000;
 
@@ -85,6 +102,13 @@
 	let confirmDiscard = $state(false);
 	// How many pictures the last removal took off the unit, for its line.
 	let removedCount = $state(0);
+	// Whether this is the unit's own screen; null until the backend has answered.
+	let onUnit = $state<boolean | null>(null);
+	// The session the USB copy dialog copies, while it is open.
+	let usbFor = $state<string | null>(null);
+	let showElsewhere = $state(false);
+	let usbButton = $state<HTMLButtonElement | null>(null);
+	let elsewhereButton = $state<HTMLButtonElement | null>(null);
 
 	// The id of a capture that got no answer, sent again with the next press.
 	let pendingCaptureId: string | null = null;
@@ -111,6 +135,9 @@
 		}
 		allowed = true;
 		ensureUnit();
+		void isLocalUnit(directBackendBase(window.location.hostname)).then((local) => {
+			onUnit = local;
+		});
 		try {
 			const [current, setup, devices, caps] = await Promise.all([
 				quickScanApi.session(),
@@ -238,6 +265,27 @@
 			error = quickScanErrorText(e, $m);
 		} finally {
 			busy = false;
+		}
+	}
+
+	async function listUsbDrives() {
+		const body = await quickScanApi.usbDrives();
+		const mine = body.active && body.active.session_id === usbFor ? body.active.job_id : null;
+		return { drives: body.drives, mine, busy: body.busy && mine === null };
+	}
+
+	// A copy ended: removed pictures end the session here; otherwise it is read again.
+	async function usbEnded(status: QuickScanUsbStatus) {
+		if (status.removed !== null) {
+			removedCount = status.removed;
+			session = null;
+			step = 'removed';
+			return;
+		}
+		try {
+			applySession(await quickScanApi.session());
+		} catch (e) {
+			console.error('[QuickScan] Error reading the session:', e);
 		}
 	}
 
@@ -386,13 +434,33 @@
 			</ol>
 
 			<div class="qs-footer">
-				<QuickScanDownload
-					{session}
-					{step}
-					busy={busy || capturing}
-					onDownload={downloadStarted}
-					onConfirm={() => remove('collected')}
-				/>
+				{#if onUnit === true}
+					<button
+						class="btn btn-primary qs-copy-usb"
+						bind:this={usbButton}
+						onclick={() => (usbFor = session?.id ?? null)}
+						disabled={busy || capturing}
+					>
+						{$m.qs_copy_usb}
+					</button>
+					<button
+						class="btn btn-ghost qs-collect-elsewhere"
+						bind:this={elsewhereButton}
+						onclick={() => (showElsewhere = true)}
+					>
+						{$m.qs_collect_elsewhere}
+					</button>
+				{/if}
+				{#if onUnit === false || (onUnit === true && step === 'confirm')}
+					<QuickScanDownload
+						{session}
+						{step}
+						busy={busy || capturing}
+						offerDownload={onUnit === false}
+						onDownload={downloadStarted}
+						onConfirm={() => remove('collected')}
+					/>
+				{/if}
 				<button
 					class="btn btn-ghost qs-discard"
 					bind:this={discardButton}
@@ -437,6 +505,28 @@
 				</div>
 			</div>
 		</div>
+	{/if}
+
+	{#if usbFor}
+		{@const sid = usbFor}
+		<UsbCopyDialog
+			key={sid}
+			listDrives={listUsbDrives}
+			start={(device) => quickScanApi.startUsbCopy(sid, device)}
+			status={(jobId: string): Promise<QuickScanUsbStatus> =>
+				quickScanApi.usbCopyStatus(sid, jobId)}
+			doneLines={usbCopyDoneLines}
+			failureText={usbCopyFailureText}
+			onEnded={usbEnded}
+			onClose={() => {
+				usbFor = null;
+				usbButton?.focus();
+			}}
+		/>
+	{/if}
+
+	{#if showElsewhere}
+		<CollectElsewhere onClose={() => (showElsewhere = false)} returnTo={() => elsewhereButton} />
 	{/if}
 
 	{#if enlarged !== null && session}
