@@ -769,19 +769,7 @@ def _refuse_a_stem_that_is_a_project_directory(session, flush_context, instances
     hyphenated slug can collide. Two writes in one flush that collide with
     each other (a new project and a new volume) are compared too.
     """
-    from app.core.paths import project_dir_name
-    from app.models.project import Project
-
-    pending = list(session.new) + list(session.dirty)
-    new_stems = {}
-    new_dirs = {}
-    for obj in pending:
-        if isinstance(obj, Collection) and obj.filename_stem is not None:
-            if obj in session.new or sa_inspect(obj).attrs.filename_stem.history.has_changes():
-                new_stems[obj.filename_stem] = obj
-        elif isinstance(obj, Project) and obj.name:
-            if obj in session.new or sa_inspect(obj).attrs.name.history.has_changes():
-                new_dirs[project_dir_name(obj.name)] = obj
+    new_stems, new_dirs = _stems_and_project_dirs_to_check(session)
     for stem, volume in new_stems.items():
         error = stem_directory_conflict(session, stem=stem, collection=volume)
         if error is None and stem in new_dirs:
@@ -792,6 +780,27 @@ def _refuse_a_stem_that_is_a_project_directory(session, flush_context, instances
         error = stem_directory_conflict(session, project_name=project.name)
         if error is not None:
             raise error
+
+
+def _stems_and_project_dirs_to_check(session) -> tuple:
+    """({stem: volume}, {project directory: project}) of the flush's new or changed stems and projects.
+
+    A volume counts when it is new or its stem changed, a project when it is
+    new or renamed.
+    """
+    from app.core.paths import project_dir_name
+    from app.models.project import Project
+
+    new_stems = {}
+    new_dirs = {}
+    for obj in list(session.new) + list(session.dirty):
+        if isinstance(obj, Collection) and obj.filename_stem is not None:
+            if obj in session.new or sa_inspect(obj).attrs.filename_stem.history.has_changes():
+                new_stems[obj.filename_stem] = obj
+        elif isinstance(obj, Project) and obj.name:
+            if obj in session.new or sa_inspect(obj).attrs.name.history.has_changes():
+                new_dirs[project_dir_name(obj.name)] = obj
+    return new_stems, new_dirs
 
 
 def _expected_testing(session, volume, seen=None) -> bool:
@@ -857,28 +866,36 @@ def _a_volume_follows_its_project_or_parent(session, flush_context, instances):
     which goes around this, and refuses the move itself.
     """
     for obj in list(session.new):
-        if not isinstance(obj, Collection):
-            continue
-        expected = _expected_testing(session, obj)
-        if obj.testing is None:
-            obj.testing = expected
-        elif bool(obj.testing) != expected:
-            raise TestingSpaceError(
-                f"A volume's testing is its project's or its parent's: volume {obj.name!r} "
-                f"asked for {bool(obj.testing)}, its {'parent' if obj.parent_collection_id or obj.parent_collection else 'project'} "
-                f"is {expected}")
-        if obj.testing and not obj.kept_on_unit:
-            obj.kept_on_unit = True
+        if isinstance(obj, Collection):
+            _settle_a_new_volumes_testing(session, obj)
     for obj in list(session.dirty):
-        if not isinstance(obj, Collection) or obj in session.new:
-            continue
-        attrs = sa_inspect(obj).attrs
-        if not any(attrs[name].history.has_changes() for name in
-                   ("project_id", "parent_collection_id", "project", "parent_collection")):
-            continue
-        if bool(obj.testing) != _expected_testing(session, obj):
-            raise TestingSpaceError(
-                f"A volume cannot move between testing and real work (volume {obj.id})")
+        if isinstance(obj, Collection) and obj not in session.new:
+            _refuse_a_move_across_spaces(session, obj)
+
+
+def _settle_a_new_volumes_testing(session, obj) -> None:
+    """Give a new volume its expected `testing`, refuse a different one, and keep a testing volume."""
+    expected = _expected_testing(session, obj)
+    if obj.testing is None:
+        obj.testing = expected
+    elif bool(obj.testing) != expected:
+        raise TestingSpaceError(
+            f"A volume's testing is its project's or its parent's: volume {obj.name!r} "
+            f"asked for {bool(obj.testing)}, its {'parent' if obj.parent_collection_id or obj.parent_collection else 'project'} "
+            f"is {expected}")
+    if obj.testing and not obj.kept_on_unit:
+        obj.kept_on_unit = True
+
+
+def _refuse_a_move_across_spaces(session, obj) -> None:
+    """Refuse a stored volume given a parent or project whose `testing` differs from its own."""
+    attrs = sa_inspect(obj).attrs
+    if not any(attrs[name].history.has_changes() for name in
+               ("project_id", "parent_collection_id", "project", "parent_collection")):
+        return
+    if bool(obj.testing) != _expected_testing(session, obj):
+        raise TestingSpaceError(
+            f"A volume cannot move between testing and real work (volume {obj.id})")
 
 
 @event.listens_for(Session, "before_flush")
@@ -893,26 +910,30 @@ def _a_volumes_codes_are_in_its_spaces_namespace(session, flush_context, instanc
     Only a new volume or a changed stem or external_id is checked.
     `query().update()` and raw SQL go around it.
     """
+    for obj in list(session.new) + list(session.dirty):
+        if isinstance(obj, Collection):
+            _refuse_codes_outside_the_namespace(session, obj)
+
+
+def _refuse_codes_outside_the_namespace(session, obj) -> None:
+    """Raise TestingSpaceError for the first new or changed code of `obj` outside its space's namespace."""
     from app.core import testing_space
 
-    for obj in list(session.new) + list(session.dirty):
-        if not isinstance(obj, Collection):
+    attrs = sa_inspect(obj).attrs
+    testing = bool(obj.testing) if obj.testing is not None else _expected_testing(session, obj)
+    # The reference code first, as the list import checks an item. A
+    # real volume's name is checked too: a volume without a stem keeps
+    # its files in a directory named after it, under its project's
+    # (capture.project_manager.collection_capture_root). A testing
+    # volume's name is free: its directory is its stem's, or inside
+    # its testing project's.
+    for field in ("external_id", "filename_stem", "name"):
+        if field == "name" and testing:
             continue
-        attrs = sa_inspect(obj).attrs
-        testing = bool(obj.testing) if obj.testing is not None else _expected_testing(session, obj)
-        # The reference code first, as the list import checks an item. A
-        # real volume's name is checked too: a volume without a stem keeps
-        # its files in a directory named after it, under its project's
-        # (capture.project_manager.collection_capture_root). A testing
-        # volume's name is free: its directory is its stem's, or inside
-        # its testing project's.
-        for field in ("external_id", "filename_stem", "name"):
-            if field == "name" and testing:
-                continue
-            if obj not in session.new and not attrs[field].history.has_changes():
-                continue
-            code = testing_space.namespace_problem(testing, getattr(obj, field))
-            if code is not None:
-                raise TestingSpaceError(
-                    f"{testing_space.NAMESPACE_MESSAGES[code]} (collections.{field})", code=code,
-                    field=f"collections.{field}")
+        if obj not in session.new and not attrs[field].history.has_changes():
+            continue
+        code = testing_space.namespace_problem(testing, getattr(obj, field))
+        if code is not None:
+            raise TestingSpaceError(
+                f"{testing_space.NAMESPACE_MESSAGES[code]} (collections.{field})", code=code,
+                field=f"collections.{field}")

@@ -7,7 +7,7 @@ The maps are synthetic.
 
     python -m pytest tests/unit/test_adopt_map.py
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import copy
@@ -389,3 +389,160 @@ def test_the_adopt_map_command_reports_as_json(masters, db_session, override_pro
     assert main(["adopt-map", str(path)]) == 2
     assert capsys.readouterr().err.startswith("error: ")
     assert main(["adopt-map", str(tmp_path / "missing.json")]) == 2
+
+
+# ---------------------------------------------------------------------------
+# Refusals and states the tests above do not reach
+# ---------------------------------------------------------------------------
+
+@pytest.mark.unit
+@pytest.mark.parametrize("rename_map, message", [
+    ([], "the rename map is not a JSON object"),
+    ("map", "the rename map is not a JSON object"),
+])
+def test_a_map_that_is_not_an_object_is_refused(masters, db_session, rename_map, message):
+    with pytest.raises(ValueError) as exc:
+        _adopt(db_session, rename_map, apply=True)
+    assert str(exc.value) == message
+
+
+@pytest.mark.unit
+def test_a_map_without_volume_destination_or_entry_list_is_refused(masters, db_session, override_projects_root):
+    vol, img, entries = _raw_volume(db_session, override_projects_root, masters)
+    for over, message in (({"volume": None}, "the map has no volume or no destination"),
+                          ({"destination": "x"}, "the map has no volume or no destination"),
+                          ({"entries": {}}, "the map's entries are not a list")):
+        rename_map = _map(vol, entries)
+        rename_map.update(over)
+        with pytest.raises(ValueError) as exc:
+            _adopt(db_session, rename_map, apply=True)
+        assert str(exc.value) == message
+    assert _rows(db_session) == {}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("root", ["", "/", "a//b", "a/../b", None])
+def test_a_root_that_is_not_a_key_prefix_refuses_the_map(masters, db_session, override_projects_root, root):
+    vol, img, entries = _raw_volume(db_session, override_projects_root, masters)
+    with pytest.raises(ValueError) as exc:
+        _adopt(db_session, _map(vol, entries, destination={"bucket": BUCKET, "root": root}), apply=True)
+    assert str(exc.value) == f"the map's destination root {root!r} is not a key prefix"
+
+
+@pytest.mark.unit
+def test_a_unit_without_a_tenant_refuses_the_map(masters, db_session, override_projects_root, monkeypatch):
+    from app.core import config
+
+    vol, img, entries = _raw_volume(db_session, override_projects_root, masters)
+    monkeypatch.setattr(config.settings, "OFFSITE_TENANT", "")
+    with pytest.raises(ValueError) as exc:
+        _adopt(db_session, _map(vol, entries), apply=True)
+    assert str(exc.value) == "CAPTUA_OFFSITE_TENANT is not configured, so nothing can be listed"
+
+
+@pytest.mark.unit
+def test_an_entry_whose_capture_id_differs_records_nothing(masters, db_session, override_projects_root):
+    vol, img, entries = _raw_volume(db_session, override_projects_root, masters)
+    entries[0]["captureId"] = "another-capture"
+    report = _adopt(db_session, _map(vol, entries), apply=True)
+    assert _reasons(report) == {(img.id, "capture", "capture_differs")}
+    assert report["refused"][0]["capture_id"] == img.capture_id
+    assert set(_rows(db_session)) == {(img.id, "preview")}
+
+
+@pytest.mark.unit
+def test_a_key_listed_without_a_sha1_records_nothing(masters, db_session, override_projects_root, monkeypatch):
+    import app.core.offsite_free as of
+
+    vol, img, entries = _raw_volume(db_session, override_projects_root, masters)
+    real = of._listings
+
+    def without_sha1(keys):
+        out = real(keys)
+        capture = f"{TENANT}/{_dest(1)}"
+        out[capture] = of._Listed(True, None, out[capture].size)
+        return out
+
+    monkeypatch.setattr(of, "_listings", without_sha1)
+    report = _adopt(db_session, _map(vol, entries), apply=True)
+    assert _reasons(report) == {(img.id, "capture", "listed_without_sha1")}
+
+
+@pytest.mark.unit
+def test_a_present_file_that_cannot_be_hashed_is_unreadable(masters, db_session, override_projects_root, monkeypatch):
+    import app.core.image_upload as iu
+
+    vol, img, entries = _raw_volume(db_session, override_projects_root, masters)
+    monkeypatch.setattr(iu, "stable_sha1", lambda path: None)
+    report = _adopt(db_session, _map(vol, entries), apply=True)
+    assert _reasons(report) == {(img.id, "capture", "unreadable"), (img.id, "preview", "unreadable")}
+    assert all("local_path" in r for r in report["refused"])
+    assert _rows(db_session) == {}
+
+
+@pytest.mark.unit
+def test_a_row_that_moves_or_is_recorded_meanwhile_is_reported(masters, db_session, override_projects_root,
+                                                               monkeypatch):
+    from sqlalchemy.exc import IntegrityError
+    import app.core.image_upload as iu
+
+    vol, img, entries = _raw_volume(db_session, override_projects_root, masters)
+
+    def refuse(db, row, item, key, state, **fields):
+        if item.kind == "capture":
+            raise iu._ImageMoved()
+        raise IntegrityError("INSERT", {}, Exception("unique constraint failed"))
+
+    monkeypatch.setattr(iu, "_claim", refuse)
+    report = _adopt(db_session, _map(vol, entries), apply=True)
+    assert _reasons(report) == {(img.id, "capture", "changed"), (img.id, "preview", "recorded_meanwhile")}
+    assert [r.get("error") for r in report["refused"]] == [None, "unique constraint failed"]
+    assert report["refused_counts"] == {"changed": 1, "recorded_meanwhile": 1}
+
+
+@pytest.mark.unit
+def test_a_run_cut_short_after_one_row_is_finished_by_the_next(masters, db_session, override_projects_root,
+                                                               monkeypatch):
+    """Each row is committed as it is written, so a run that stops leaves rows a second run reports as recorded."""
+    import app.core.image_upload as iu
+
+    vol, img, entries = _raw_volume(db_session, override_projects_root, masters)
+    real = iu._claim
+
+    def stop_at_the_preview(db, row, item, key, state, **fields):
+        if item.kind == "preview":
+            raise RuntimeError("power lost")
+        return real(db, row, item, key, state, **fields)
+
+    monkeypatch.setattr(iu, "_claim", stop_at_the_preview)
+    with pytest.raises(RuntimeError):
+        _adopt(db_session, _map(vol, entries), apply=True)
+    db_session.rollback()
+    assert set(_rows(db_session)) == {(img.id, "capture")}
+
+    monkeypatch.setattr(iu, "_claim", real)
+    report = _adopt(db_session, _map(vol, entries), apply=True)
+    assert [(a["image_id"], a["kind"]) for a in report["adopted"]] == [(img.id, "preview")]
+    assert [(a["image_id"], a["kind"]) for a in report["already_recorded"]] == [(img.id, "capture")]
+    assert set(_rows(db_session)) == {(img.id, "capture"), (img.id, "preview")}
+
+
+@pytest.mark.unit
+def test_the_report_and_log_of_a_mixed_map(masters, db_session, override_projects_root):
+    from app.models.system_log import SystemLog
+
+    vol, img, entries = _raw_volume(db_session, override_projects_root, masters)
+    entries.append({"imageId": "x"})
+    report = _adopt(db_session, _map(vol, entries), apply=True)
+    assert set(report) == {"map_id", "filename_stem", "collection_id", "key_prefix", "entries", "applied",
+                           "adopted", "adopted_present", "adopted_absent", "already_recorded", "refused",
+                           "refused_counts"}
+    assert report["key_prefix"] == f"{TENANT}/{STEM}/" and report["entries"] == 3
+    assert [a["index"] for a in report["adopted"]] == [0, 1]
+    assert set(report["adopted"][0]) == {"index", "image_id", "kind", "key", "sha1", "bytes", "local", "local_path"}
+    assert report["refused"] == [{"index": 2, "image_id": "x", "kind": None, "key": None,
+                                  "reason": "malformed_entry"}]
+    [log] = db_session.query(SystemLog).filter(SystemLog.action == "image_upload_adopted").all()
+    assert log.level == "WARN"
+    assert log.detail == (f"rename-map {report['map_id']}: adopted=2 absent=0 present=2 already_recorded=0 "
+                          "refused=1 (malformed_entry=1)")

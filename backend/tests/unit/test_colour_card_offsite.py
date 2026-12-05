@@ -224,6 +224,20 @@ def test_an_export_with_a_shot_missing_from_disk_is_refused(exporter, db_session
     assert st["detail"] == {"reason": "missing_colour_card_files", "missing_colour_card_shot_ids": [shots[1].id]}
 
 
+@pytest.mark.unit
+def test_an_export_with_a_shot_that_fails_its_checksum_is_refused(exporter, db_session, override_projects_root):
+    from tests.unit.test_export_integrity import _run_to_completion
+    client, _exports = exporter
+    vol = _bag_volume(db_session, override_projects_root)
+    shots = _shots(db_session, vol, override_projects_root)
+    (override_projects_root / STEM / "calibration" / shots[0].filename).write_bytes(b"other bytes")
+    resp = client.post(f"/collections/{vol.id}/export")
+    st = _run_to_completion(client, vol.id, resp.json()["job_id"])
+    assert st["state"] == "failed"
+    assert st["error"] == "1 colour card shot(s) fail their checksum (possible corruption)."
+    assert st["detail"] == {"reason": "checksum_mismatch", "mismatched_colour_card_shot_ids": [shots[0].id]}
+
+
 # ---------------------------------------------------------------------------
 # A shot's first claim and a keep on the unit take turns, as a page's do
 # ---------------------------------------------------------------------------

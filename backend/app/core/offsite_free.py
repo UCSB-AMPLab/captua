@@ -1014,7 +1014,14 @@ def _make_reduced_previews(objects: list) -> dict:
 
 
 def _free_work(db: Session, collection_id: int, stem: str, actor: Optional[str]) -> dict:
-    """Hash, list again, and free what passes. Runs under the caller's hold."""
+    """Hash, list again, and free what passes. Runs under the caller's hold.
+
+    The volume is checked again (_stem_volume, _require_sent) before
+    anything else; the missing reduced previews are made before any file
+    is removed; each object is hashed (_hash_to_free), the bucket listed,
+    and each object that passes is freed by _free_one, which marks the row
+    under its record's lock and commits before it unlinks the file.
+    """
     collection = _stem_volume(db, collection_id)  # again, in the job: the request's check is a moment old
     # Volume-wide, once: a record captured since the request stops the free too. A record that
     # becomes one to send during the hashing is caught per record, under its lock (_lock_and_recheck).
@@ -1024,25 +1031,11 @@ def _free_work(db: Session, collection_id: int, stem: str, actor: Optional[str])
     refused, hashed = [], []
     index = _fixity_index(db, collection)
     for obj in objects:
-        refusal = _layout_refusal(obj) or _digest_refusal(obj, index)
+        refusal, size = _hash_to_free(obj, index)
         if refusal is not None:
             refused.append(refusal)
-            continue
-        if obj.path is None or not obj.path.is_file():
-            refused.append(obj.entry(reason="local_file_missing"))
-            continue
-        try:
-            size = obj.path.stat().st_size
-        except OSError:
-            size = None
-        local = _stable_sha1(obj.path)
-        if local is None or size is None:
-            refused.append(obj.entry(reason="local_file_unreadable"))
-            continue
-        if local != obj.sha1:
-            refused.append(obj.entry(reason="local_sha1_differs", local_sha1=local, expected_sha1=obj.sha1))
-            continue
-        hashed.append((obj, size))
+        else:
+            hashed.append((obj, size))
 
     # Listed after the hashing, so the check is as fresh as it can be when the file goes.
     listed = _listings(o.key for o, _ in hashed) if hashed else {}
@@ -1054,39 +1047,10 @@ def _free_work(db: Session, collection_id: int, stem: str, actor: Optional[str])
     # journal read under a record's lock, _lock_and_recheck) or an error have their `volume_freed` event.
     try:
         for obj, size in hashed:
-            refusal = _listing_refusal(obj, listed.get(obj.key))
+            refusal, entry = _free_one(db, obj, size, listed.get(obj.key))
             if refusal is not None:
                 refused.append(refusal)
                 continue
-            at = _now()
-            try:
-                marked = _set_freed(db, obj, at=at, size=size, refuse_to_send=True)
-            except _RecordToSend:
-                # Its record became one to send during the hashing; the file stays on the card.
-                refused.append(obj.entry(reason=RECORDS_NOT_SENT))
-                continue
-            if not marked:
-                # Deleted, or its path changed, since the work list was read.
-                refused.append(obj.entry(reason="changed"))
-                continue
-            # The record's lock is released at that commit, so a delete can run
-            # between it and the unlink. The delete removes the row and then the
-            # same file; whichever unlink comes second finds nothing. Either way
-            # the row and the card agree, and only the report has to say which.
-            # A take-back in the same gap finds the file freed, as after a finished
-            # free (see the module docstring); the unlink stays after the commit.
-            try:
-                obj.path.unlink()
-            except FileNotFoundError:
-                if not _image_exists(db, obj.image_id):
-                    refused.append(obj.entry(reason="changed"))
-                    continue
-            except OSError as exc:
-                logger.warning("Freed state set but %s could not be removed; clearing it: %s", obj.path, exc)
-                _set_freed(db, obj, at=None, size=None)
-                refused.append(obj.entry(reason="could_not_remove", error=str(exc)[:200]))
-                continue
-            entry = obj.entry(bytes=size, sha1=obj.sha1, freed_at=at.isoformat())
             freed.append(entry)
             manifest.write(entry)
     except Exception as exc:
@@ -1094,12 +1058,7 @@ def _free_work(db: Session, collection_id: int, stem: str, actor: Optional[str])
         raise
     finally:
         total = sum(f["bytes"] for f in freed)
-        if freed or refused or stopped is not None:
-            _log(db, action=FREED_ACTION, level="WARN" if refused or stopped is not None else "INFO",
-                 actor=actor, stem=stem,
-                 detail=f"files={len(freed)} bytes={total} refused={len(refused)}"
-                        + (f" manifest={manifest.path.name}" if manifest.path else "")
-                        + (f" stopped: {_stop_reason(stopped)}" if stopped is not None else ""))
+        _log_free_summary(db, actor, stem, freed, refused, total, manifest, stopped)
 
     return {"collection_id": collection_id, "filename_stem": stem,
             "freed": {"files": len(freed), "bytes": total},
@@ -1107,6 +1066,80 @@ def _free_work(db: Session, collection_id: int, stem: str, actor: Optional[str])
             "manifest": str(manifest.path) if manifest.path else None,
             "restorable": restore_available(),
             "reduced_previews": reduced}
+
+
+def _log_free_summary(db: Session, actor: Optional[str], stem: str, freed: list, refused: list, total: int,
+                      manifest: _RunManifest, stopped: Optional[BaseException]) -> None:
+    """Log the `volume_freed` event of a run that freed, refused or stopped; WARN unless every file was freed."""
+    if freed or refused or stopped is not None:
+        _log(db, action=FREED_ACTION, level="WARN" if refused or stopped is not None else "INFO",
+             actor=actor, stem=stem,
+             detail=f"files={len(freed)} bytes={total} refused={len(refused)}"
+                    + (f" manifest={manifest.path.name}" if manifest.path else "")
+                    + (f" stopped: {_stop_reason(stopped)}" if stopped is not None else ""))
+
+
+def _hash_to_free(obj: _Object, index) -> tuple:
+    """(refusal, None) for an object that cannot be freed as it is on the card, or (None, its size).
+
+    In this order: the name-based layout and a preview without a sha256
+    (_layout_refusal, _digest_refusal); no local file; a size or SHA1 that
+    cannot be read; a SHA1 that differs from the offsite row's.
+    """
+    refusal = _layout_refusal(obj) or _digest_refusal(obj, index)
+    if refusal is not None:
+        return refusal, None
+    if obj.path is None or not obj.path.is_file():
+        return obj.entry(reason="local_file_missing"), None
+    try:
+        size = obj.path.stat().st_size
+    except OSError:
+        size = None
+    local = _stable_sha1(obj.path)
+    if local is None or size is None:
+        return obj.entry(reason="local_file_unreadable"), None
+    if local != obj.sha1:
+        return obj.entry(reason="local_sha1_differs", local_sha1=local, expected_sha1=obj.sha1), None
+    return None, size
+
+
+def _free_one(db: Session, obj: _Object, size: int, listed: Optional[_Listed]) -> tuple:
+    """Free one hashed object: (refusal, None), or (None, the manifest entry) once its file is gone.
+
+    The listing is checked first. Then, under the record's row lock
+    (_set_freed with refuse_to_send, through _lock_and_recheck), the record
+    is checked again and the row marked freed and committed; only after
+    that commit is the file unlinked. A failed unlink clears the freed
+    state again.
+    """
+    refusal = _listing_refusal(obj, listed)
+    if refusal is not None:
+        return refusal, None
+    at = _now()
+    try:
+        marked = _set_freed(db, obj, at=at, size=size, refuse_to_send=True)
+    except _RecordToSend:
+        # Its record became one to send during the hashing; the file stays on the card.
+        return obj.entry(reason=RECORDS_NOT_SENT), None
+    if not marked:
+        # Deleted, or its path changed, since the work list was read.
+        return obj.entry(reason="changed"), None
+    # The record's lock is released at that commit, so a delete can run
+    # between it and the unlink. The delete removes the row and then the
+    # same file; whichever unlink comes second finds nothing. Either way
+    # the row and the card agree, and only the report has to say which.
+    # A take-back in the same gap finds the file freed, as after a finished
+    # free (see the module docstring); the unlink stays after the commit.
+    try:
+        obj.path.unlink()
+    except FileNotFoundError:
+        if not _image_exists(db, obj.image_id):
+            return obj.entry(reason="changed"), None
+    except OSError as exc:
+        logger.warning("Freed state set but %s could not be removed; clearing it: %s", obj.path, exc)
+        _set_freed(db, obj, at=None, size=None)
+        return obj.entry(reason="could_not_remove", error=str(exc)[:200]), None
+    return None, obj.entry(bytes=size, sha1=obj.sha1, freed_at=at.isoformat())
 
 
 def _stop_reason(exc: BaseException) -> str:
@@ -1337,16 +1370,22 @@ def _restore_work(db: Session, collection_id: int, stem: str, actor: Optional[st
         raise
     finally:
         total = sum(r["bytes"] for r in restored)
-        if restored or refused or stopped is not None:
-            _log(db, action=RESTORED_ACTION, level="WARN" if refused or stopped else "INFO", actor=actor,
-                 stem=stem,
-                 detail=f"files={len(restored)} bytes={total} refused={len(refused)}"
-                        + (f" manifest={manifest.path.name}" if manifest.path else "")
-                        + (f" stopped: {stopped}" if stopped is not None else ""))
+        _log_restore_summary(db, actor, stem, restored, refused, total, manifest, stopped)
     return {"collection_id": collection_id, "filename_stem": stem,
             "restored": {"files": len(restored), "bytes": total},
             "files": restored, "refused": refused,
             "manifest": str(manifest.path) if manifest.path else None}
+
+
+def _log_restore_summary(db: Session, actor: Optional[str], stem: str, restored: list, refused: list, total: int,
+                         manifest: _RunManifest, stopped: Optional[BaseException]) -> None:
+    """Log the `volume_restored` event of a run that restored, refused or stopped; WARN unless every file came back."""
+    if restored or refused or stopped is not None:
+        _log(db, action=RESTORED_ACTION, level="WARN" if refused or stopped else "INFO", actor=actor,
+             stem=stem,
+             detail=f"files={len(restored)} bytes={total} refused={len(refused)}"
+                    + (f" manifest={manifest.path.name}" if manifest.path else "")
+                    + (f" stopped: {stopped}" if stopped is not None else ""))
 
 
 def _prepare_restore(db: Session, collection_id: int):
@@ -1573,79 +1612,18 @@ def mark_freed(db: Session, stem: str, *, apply: bool = False) -> dict:
     listing does not answer, and ValueError in offline mode (app.core.unit_mode)
     and for a volume kept on the unit (app.core.kept_volumes).
     """
-    from app.core.image_upload import local_file
-    from app.models.collection import Collection
-    from app.models.offsite_object import OffsiteObject
-    from app.models.record import Record, RecordImage
-
-    from app.core import unit_mode
-
-    if not unit_mode.offsite_on(db):
-        raise ValueError("the unit is in offline mode, so mark-freed, which lists the bucket, is refused")
-    collection = db.query(Collection).filter(Collection.filename_stem == stem).one_or_none()
-    if collection is None:
-        raise ValueError(f"no volume has the file name stem {stem!r}")
-    if collection.kept_on_unit:
-        raise ValueError(f"Captua keeps the volume {stem!r} on the unit, so none of its files is marked freed")
-    from app.core.adopt_journal import journal_names_volume
-
-    # An early refusal only: each row is marked under its record's lock, where the journal is read again
-    # (_lock_and_recheck).
-    if journal_names_volume(collection.id):
-        raise ValueError(f"an unfinished adoption names the volume {stem!r}, so none of its files is marked freed; "
-                         "restart the backend to finish or undo it")
-
-    absent, unaccounted = [], []
-    rows = (db.query(RecordImage.id, RecordImage.record_id, RecordImage.file_path,
-                     RecordImage.master_freed_at, RecordImage.preview_freed_at)
-            .join(Record, RecordImage.record_id == Record.id)
-            .filter(Record.collection_id == collection.id)
-            .order_by(RecordImage.id).all())
-    objects = {(r.record_image_id, r.kind): r for r in db.query(OffsiteObject).filter(
-        OffsiteObject.record_image_id.in_([r[0] for r in rows] or [-1]))}
-    db.commit()
-    from app.core.paths import is_raw_suffix
-
-    for image_id, record_id, file_path, m_at, p_at in rows:
-        for kind, at in (("capture", m_at), ("preview", p_at)):
-            if at is not None:
-                continue
-            if kind == "preview" and not is_raw_suffix(Path(file_path)):
-                continue
-            path = local_file(kind, file_path)
-            if path is not None and path.is_file():
-                continue
-            row = objects.get((image_id, kind))
-            if kind == "preview" and row is None:
-                continue  # a RAW master without a preview never had one to free
-            if row is None or row.verified_at is None:
-                unaccounted.append({"image_id": image_id, "kind": kind, "path": str(path) if path else file_path,
-                                    "key": row.object_key if row else None, "reason": "no_verified_object"})
-                continue
-            absent.append(_Object(image_id, record_id, kind, file_path, path, row.object_key, row.local_sha1))
+    collection = _mark_freed_volume(db, stem)
+    absent, unaccounted = _absent_files(db, collection)
 
     listed = _listings(o.key for o in absent) if absent else {}
     manifest = _RunManifest(stem, "freed") if apply else None
     marked = []
     for obj in absent:
-        info = listed.get(obj.key)
-        refusal = _listing_refusal(obj, info)
-        if refusal is not None:
-            unaccounted.append(refusal)
-            continue
-        entry = obj.entry(bytes=info.size, sha1=obj.sha1)
-        if apply:
-            if obj.path is not None and obj.path.exists():
-                unaccounted.append(obj.entry(reason="file_reappeared"))
-                continue
-            at = _now()
-            if not _set_freed(db, obj, at=at, size=info.size if info.size is not None else 0):
-                unaccounted.append(obj.entry(reason="changed"))
-                continue
-            entry["freed_at"] = at.isoformat()
-            entry["method"] = "mark-freed"
-            manifest.write(entry)
-        marked.append(entry)
+        problem, entry = _mark_one(db, obj, listed.get(obj.key), manifest)
+        if problem is not None:
+            unaccounted.append(problem)
+        else:
+            marked.append(entry)
 
     report = {"filename_stem": stem, "collection_id": collection.id, "applied": apply,
               "marked": marked, "unaccounted": unaccounted,
@@ -1656,3 +1634,100 @@ def mark_freed(db: Session, stem: str, *, apply: bool = False) -> dict:
              detail=f"mark-freed: files={len(marked)} bytes={report['marked_bytes']} "
                     f"unaccounted={len(unaccounted)}")
     return report
+
+
+def _mark_freed_volume(db: Session, stem: str):
+    """The volume mark-freed may act on, or ValueError: offline mode, an unknown stem, a kept volume, an unfinished adoption."""
+    from app.core import unit_mode
+    from app.core.adopt_journal import journal_names_volume
+    from app.models.collection import Collection
+
+    if not unit_mode.offsite_on(db):
+        raise ValueError("the unit is in offline mode, so mark-freed, which lists the bucket, is refused")
+    collection = db.query(Collection).filter(Collection.filename_stem == stem).one_or_none()
+    if collection is None:
+        raise ValueError(f"no volume has the file name stem {stem!r}")
+    if collection.kept_on_unit:
+        raise ValueError(f"Captua keeps the volume {stem!r} on the unit, so none of its files is marked freed")
+    # An early refusal only: each row is marked under its record's lock, where the journal is read again
+    # (_lock_and_recheck).
+    if journal_names_volume(collection.id):
+        raise ValueError(f"an unfinished adoption names the volume {stem!r}, so none of its files is marked freed; "
+                         "restart the backend to finish or undo it")
+    return collection
+
+
+def _absent_files(db: Session, collection) -> tuple:
+    """([_Object] of the volume's absent files a verified object accounts for, [unaccounted entry]).
+
+    Each image's master and, for a RAW master, its preview are considered
+    unless already freed or on the card. A preview with no offsite row is
+    skipped: a RAW master without a preview never had one to free. An
+    absent file with no verified object is unaccounted
+    (`no_verified_object`). The reads are committed before the listing.
+    """
+    from app.models.offsite_object import OffsiteObject
+    from app.models.record import Record, RecordImage
+
+    rows = (db.query(RecordImage.id, RecordImage.record_id, RecordImage.file_path,
+                     RecordImage.master_freed_at, RecordImage.preview_freed_at)
+            .join(Record, RecordImage.record_id == Record.id)
+            .filter(Record.collection_id == collection.id)
+            .order_by(RecordImage.id).all())
+    objects = {(r.record_image_id, r.kind): r for r in db.query(OffsiteObject).filter(
+        OffsiteObject.record_image_id.in_([r[0] for r in rows] or [-1]))}
+    db.commit()
+
+    absent, unaccounted = [], []
+    for image_id, record_id, file_path, m_at, p_at in rows:
+        for kind, at in (("capture", m_at), ("preview", p_at)):
+            if at is not None:
+                continue
+            obj, problem = _absent_file(image_id, record_id, file_path, kind, objects.get((image_id, kind)))
+            if obj is not None:
+                absent.append(obj)
+            elif problem is not None:
+                unaccounted.append(problem)
+    return absent, unaccounted
+
+
+def _absent_file(image_id: int, record_id: int, file_path: str, kind: str, row) -> tuple:
+    """(_Object, None) for an absent file its verified `row` accounts for, (None, unaccounted entry), or (None, None) to skip it."""
+    from app.core.image_upload import local_file
+    from app.core.paths import is_raw_suffix
+
+    if kind == "preview" and not is_raw_suffix(Path(file_path)):
+        return None, None
+    path = local_file(kind, file_path)
+    if path is not None and path.is_file():
+        return None, None
+    if kind == "preview" and row is None:
+        return None, None  # a RAW master without a preview never had one to free
+    if row is None or row.verified_at is None:
+        return None, {"image_id": image_id, "kind": kind, "path": str(path) if path else file_path,
+                      "key": row.object_key if row else None, "reason": "no_verified_object"}
+    return _Object(image_id, record_id, kind, file_path, path, row.object_key, row.local_sha1), None
+
+
+def _mark_one(db: Session, obj: _Object, info: Optional[_Listed], manifest: Optional[_RunManifest]) -> tuple:
+    """(unaccounted entry, None), or (None, the marked entry); with a manifest (apply), the row is marked and the line written.
+
+    The listing must show the row's key with its SHA1. On apply, the file's
+    absence is checked again right before its row is marked under its
+    record's lock (_set_freed); the size recorded is the listing's.
+    """
+    refusal = _listing_refusal(obj, info)
+    if refusal is not None:
+        return refusal, None
+    entry = obj.entry(bytes=info.size, sha1=obj.sha1)
+    if manifest is None:
+        return None, entry
+    if obj.path is not None and obj.path.exists():
+        return obj.entry(reason="file_reappeared"), None
+    at = _now()
+    if not _set_freed(db, obj, at=at, size=info.size if info.size is not None else 0):
+        return obj.entry(reason="changed"), None
+    entry["freed_at"] = at.isoformat()
+    entry["method"] = "mark-freed"
+    manifest.write(entry)
+    return None, entry

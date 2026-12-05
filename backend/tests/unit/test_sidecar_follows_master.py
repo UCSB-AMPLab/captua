@@ -8,7 +8,7 @@ counts a sidecar as known only while its RAW master is known and on disk.
 
 Files are real, under the per-test projects root from `override_projects_root`.
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import pathlib
@@ -200,6 +200,56 @@ def test_relocate_keeps_the_master_moved_when_the_sidecar_cannot_follow(dirs, mo
 # ---------------------------------------------------------------------------
 # delete_thumbnail (NEH-263)
 # ---------------------------------------------------------------------------
+
+@pytest.mark.unit
+def test_relocate_of_a_missing_or_unstored_master_moves_nothing(dirs):
+    from app.core.storage_ops import relocate_image
+
+    src_dir, dst_dir = dirs
+    img = _row(src_dir / "gone.jpg", thumb=src_dir / "gone.thumb.jpg")
+    moved, thumbs = [], []
+    assert relocate_image(img, dst_dir, moved=moved, old_thumbnails=thumbs) is False
+    assert img.file_path == str(src_dir / "gone.jpg")
+    assert img.thumbnail_path == str(src_dir / "gone.thumb.jpg")
+    assert moved == [] and thumbs == [] and not dst_dir.exists()
+
+
+@pytest.mark.unit
+def test_relocate_into_its_own_directory_moves_nothing(dirs):
+    from app.core.storage_ops import relocate_image
+
+    src_dir, _ = dirs
+    master = src_dir / "a.jpg"
+    master.write_bytes(b"x")
+    thumb = src_dir / "a.thumb.jpg"
+    thumb.write_bytes(b"t")
+    img = _row(master, thumb)
+    moved, thumbs = [], []
+    assert relocate_image(img, src_dir, moved=moved, old_thumbnails=thumbs) is False
+    assert img.file_path == str(master) and img.thumbnail_path == str(thumb)
+    assert moved == [] and thumbs == []
+
+
+@pytest.mark.unit
+def test_relocate_lists_the_master_then_its_preview_and_hands_back_the_old_thumbnail(dirs):
+    from app.core.storage_ops import relocate_image
+
+    src_dir, dst_dir = dirs
+    master = src_dir / "IMG_0002.CR2"
+    master.write_bytes(b"raw")
+    sidecar = src_dir / "IMG_0002_preview.jpg"
+    sidecar.write_bytes(b"preview")
+    thumb = src_dir / "IMG_0002.thumb.jpg"
+    thumb.write_bytes(b"t")
+    img = _row(master, thumb)
+    moved, thumbs, not_moved, relocations = [], [], [], []
+    assert relocate_image(img, dst_dir, not_moved, moved, thumbs, relocations) is True
+    assert moved == [(master.resolve(), dst_dir / "IMG_0002.CR2"),
+                     (sidecar.resolve(), dst_dir / "IMG_0002_preview.jpg")]
+    assert thumbs == [thumb.resolve()] and thumb.exists()
+    assert img.thumbnail_path is None
+    assert not_moved == [] and relocations == []
+
 
 @pytest.mark.unit
 def test_delete_thumbnail_raises_when_the_unlink_fails(tmp_path, monkeypatch):

@@ -2505,7 +2505,8 @@ IMAGE_PATH_WRITERS = {
     ("app/api/cameras.py", "create_image_record"),      # the dual capture's rows
     ("app/core/rebuild_volume.py", "_write_record"),    # a volume rebuilt from its bundle
     ("app/core/storage_ops.py", "relocate_image"),      # a record's files moved with it
-    ("app/core/storage_ops.py", "reconcile_pending_rename"),  # an interrupted project rename completed
+    ("app/core/storage_ops.py", "_drop_the_thumbnail"),  # relocate_image's thumbnail, cleared
+    ("app/core/storage_ops.py", "_rebase_the_renamed_project"),  # an interrupted project rename completed
     # The move into the stem layout (volume_layout._execute): a row pointed at its adopted or moved file,
     # and at its moved thumbnail.
     ("app/core/volume_layout.py", "_settle_adoption"),
