@@ -538,6 +538,31 @@ def _filtered_manifest_blob(db, collection, records):
     return ("\n".join(kept) + "\n").encode("utf-8") if kept else None
 
 
+def exports_of(exports_dir: Path, collection_id: int, created_at) -> list:
+    """The collection's export zips, newest first: those named for its id and made no earlier than it was created.
+
+    A zip's name carries the collection's id and the time it was made
+    (`collection_<id>_<YYYYmmddTHHMMSSZ>.zip`). A database restored from an
+    earlier dump gives the ids taken since to the next collections, and the
+    exports directory keeps the zips of the earlier collection under that id;
+    one made before this collection was created is not its export. The time
+    in the name has whole seconds, so the creation time is compared to the
+    second.
+    """
+    created = created_at if created_at.tzinfo is not None else created_at.replace(tzinfo=timezone.utc)
+    created = created.astimezone(timezone.utc).replace(microsecond=0)
+    prefix = f"collection_{int(collection_id)}_"
+    out = []
+    for path in exports_dir.glob(f"{prefix}*.zip"):
+        try:
+            made = datetime.strptime(path.name[len(prefix):-len(".zip")], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        if made >= created:
+            out.append(path)
+    return sorted(out, reverse=True)
+
+
 def _prune_exports(exports_dir: Path, collection_id: int, keep: int = EXPORT_KEEP) -> None:
     """Keep the newest `keep` zips for this collection; delete older zips and any
     stale .part files left by an interrupted export."""

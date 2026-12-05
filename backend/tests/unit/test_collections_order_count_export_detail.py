@@ -4,7 +4,7 @@ Tests for NEH-121: deterministic collection listing order, GET /collections/coun
 sequence-aware record ordering within a collection, and structured export 422 detail.
 Run with: python -m pytest tests/unit/test_collections_order_count_export_detail.py
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import pytest
@@ -345,3 +345,71 @@ def test_list_collections_reports_last_record_activity(read_client, db_session):
     # in progress needs to tell "never worked on" from "worked on long ago".
     assert by_name["never-captured"]["last_activity_at"] is None
     assert by_name["never-captured"]["record_count"] == 0
+
+
+# ==============================================================================
+# The export download serves only an export made of the collection it names
+# ==============================================================================
+
+@pytest.mark.unit
+def test_export_download_skips_a_zip_older_than_the_collection(read_client, db_session, monkeypatch, tmp_path):
+    """A database restored from an earlier dump gives a collection id taken since to the next collection.
+
+    The exports directory keeps the zips made for the earlier collection under
+    that id; one made before the collection itself existed is not its export.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    from app.core import config
+    from app.models.collection import Collection
+    from app.models.project import Project
+
+    exports = tmp_path / "exp"
+    exports.mkdir()
+    import app.api.collections as collections_api
+    monkeypatch.setattr(config.settings, "EXPORTS_ROOT", str(exports))
+    monkeypatch.setattr(collections_api.settings, "EXPORTS_ROOT", str(exports))
+    proj = Project(name="P")
+    db_session.add(proj)
+    db_session.commit()
+    col = Collection(name="Tomo nuevo", project_id=proj.id)
+    db_session.add(col)
+    db_session.commit()
+    created = col.created_at.replace(tzinfo=timezone.utc) if col.created_at.tzinfo is None else col.created_at
+    earlier = (created - timedelta(hours=2)).strftime("%Y%m%dT%H%M%SZ")
+    (exports / f"collection_{col.id}_{earlier}.zip").write_bytes(b"the earlier collection's bag")
+
+    resp = read_client.get(f"/collections/{col.id}/export/download")
+    assert resp.status_code == 404, resp.text
+
+    later = (created + timedelta(minutes=5)).strftime("%Y%m%dT%H%M%SZ")
+    (exports / f"collection_{col.id}_{later}.zip").write_bytes(b"this collection's bag")
+    resp = read_client.get(f"/collections/{col.id}/export/download")
+    assert resp.status_code == 200 and resp.content == b"this collection's bag"
+
+
+@pytest.mark.unit
+def test_export_download_serves_a_zip_made_in_the_second_the_collection_was_created(
+        read_client, db_session, monkeypatch, tmp_path):
+    from datetime import timezone
+
+    from app.core import config
+    from app.models.collection import Collection
+    from app.models.project import Project
+
+    exports = tmp_path / "exp"
+    exports.mkdir()
+    import app.api.collections as collections_api
+    monkeypatch.setattr(config.settings, "EXPORTS_ROOT", str(exports))
+    monkeypatch.setattr(collections_api.settings, "EXPORTS_ROOT", str(exports))
+    proj = Project(name="P")
+    db_session.add(proj)
+    db_session.commit()
+    col = Collection(name="Tomo", project_id=proj.id)
+    db_session.add(col)
+    db_session.commit()
+    created = col.created_at.replace(tzinfo=timezone.utc) if col.created_at.tzinfo is None else col.created_at
+    (exports / f"collection_{col.id}_{created.strftime('%Y%m%dT%H%M%SZ')}.zip").write_bytes(b"bag")
+
+    resp = read_client.get(f"/collections/{col.id}/export/download")
+    assert resp.status_code == 200 and resp.content == b"bag"
