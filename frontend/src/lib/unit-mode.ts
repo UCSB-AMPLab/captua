@@ -19,7 +19,7 @@
 // No static import of api.ts or the auth store, so the pure helpers can be
 // tested in plain node; the loader imports them when it first runs.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 
 import { get, writable } from 'svelte/store';
 import type { Locale, Messages } from './i18n';
@@ -412,6 +412,16 @@ export function setsVolumeCodes(role: string | null | undefined): boolean {
 /** The capture screen and the volume page's Capture button: admin, operator and the testing account. */
 export function canCapture(role: string | null | undefined): boolean {
 	return role === 'admin' || role === 'operator' || inTestingSpace(role);
+}
+
+/**
+ * Quick scan (NEH-354): an administrator or an operator whose account has it
+ * switched on. The backend refuses every quick scan route to anyone else.
+ */
+export function canQuickScan(
+	user: { role?: string | null; quick_scan?: boolean } | null | undefined
+): boolean {
+	return (user?.role === 'admin' || user?.role === 'operator') && user?.quick_scan === true;
 }
 
 /**

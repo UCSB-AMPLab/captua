@@ -26,6 +26,9 @@ as FastAPI matches it). An entry states:
   parameter asks for.
 * `public`: a route that needs no session. app.api.space.enforce_space
   leaves it alone.
+* `quick_scan`: a quick scan route (app.api.quick_scan). Its RoleChecker
+  needs the caller's quick scan switch (`needs_quick_scan`); no role is
+  admitted by this field yet.
 
 tests/unit/test_testing_space_access.py walks the application's routes and
 fails when a route has no entry, an entry has no route, or a path, query
@@ -73,6 +76,7 @@ class Entry(NamedTuple):
     targets: Tuple[Target, ...] = ()
     lists: Optional[str] = None
     public: bool = False
+    quick_scan: bool = False
 
 
 def _p(name, kind):
@@ -88,6 +92,7 @@ def _b(name, kind):
 
 
 PUBLIC = Entry(public=True)
+QUICK_SCAN = Entry(quick_scan=True)
 
 _REC = _p("rec_id", RECORD)
 _IMG = _p("img_id", IMAGE)
@@ -288,6 +293,8 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("GET", "/auth/users/{user_id}"): Entry(),
     ("PATCH", "/auth/users/{user_id}/role"): Entry(),
     ("PATCH", "/auth/users/{user_id}/active"): Entry(),
+    # An administrator switches quick scan on or off for an administrator or an operator.
+    ("PATCH", "/auth/users/{user_id}/quick-scan"): Entry(),
     # An administrator gives another user a new password. The testing
     # account's is set through /system/testing only, and a user id names
     # no material.
@@ -364,6 +371,19 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("POST", "/network/wifi/join"): Entry(),
     ("DELETE", "/network/wifi/saved/{uuid}"): Entry(),
     ("GET", "/network/tailscale"): Entry(testing=True),
+
+    # Quick scan (app.api.quick_scan). Its pictures are no material of
+    # either space; every handler answers 404 for a session that is not the
+    # caller's.
+    ("GET", "/quick-scan/session"): QUICK_SCAN,
+    ("POST", "/quick-scan/session"): QUICK_SCAN,
+    ("POST", "/quick-scan/sessions/{session_id}/capture"): QUICK_SCAN,
+    ("GET", "/quick-scan/sessions/{session_id}/images/{seq}/thumbnail"): QUICK_SCAN,
+    ("GET", "/quick-scan/sessions/{session_id}/images/{seq}/file"): QUICK_SCAN,
+    ("DELETE", "/quick-scan/sessions/{session_id}/images/{seq}"): QUICK_SCAN,
+    ("GET", "/quick-scan/sessions/{session_id}/download"): QUICK_SCAN,
+    ("POST", "/quick-scan/sessions/{session_id}/collected"): QUICK_SCAN,
+    ("POST", "/quick-scan/sessions/{session_id}/discard"): QUICK_SCAN,
 }
 
 for _entry in ROUTES.values():

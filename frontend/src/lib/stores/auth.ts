@@ -38,6 +38,8 @@ export interface AuthUser {
 	is_active: boolean;
 	/** The person's own language; null until they choose one (NEH-336). */
 	language?: 'es' | 'en' | null;
+	/** Whether the account may take quick-scan pictures (NEH-354). */
+	quick_scan?: boolean;
 }
 
 interface AuthState {

@@ -114,6 +114,7 @@ export const es = {
 	nav_overview: 'Resumen',
 	nav_projects: 'Proyectos',
 	nav_users: 'Usuarios',
+	nav_quick_scan: 'Captura rápida',
 	nav_settings: 'Configuración',
 	nav_collapse_sidebar: 'Contraer el menú lateral',
 	nav_expand_sidebar: 'Expandir el menú lateral',
@@ -686,6 +687,12 @@ export const es = {
 		`Intento fallido de iniciar sesión como ${a}: la cuenta está desactivada.`,
 	log_event_user_role_changed: (a: string, s: string, from?: string, to?: string): string =>
 		from && to ? `${a} cambió el rol de ${s} de ${from} a ${to}.` : `${a} cambió el rol de ${s}.`,
+	log_event_user_quick_scan_changed: (a: string, s: string): string =>
+		`${a} cambió la captura rápida de ${s}.`,
+	log_event_quick_scan_collected: (a: string, s: string): string =>
+		`${a} confirmó la descarga de las fotos de captura rápida de ${s}, y Captua las borró de la unidad.`,
+	log_event_quick_scan_discarded: (a: string, s: string): string =>
+		`${a} borró las fotos de captura rápida de ${s} sin recogerlas.`,
 	log_detail_suffix: (detail: string) => ` — ${detail}`,
 	log_actor_system: 'sistema',
 	config_section_maintenance: 'Mantenimiento',
@@ -730,6 +737,49 @@ export const es = {
 	config_err_session_expired: 'Tu sesión expiró. Vuelve a iniciar sesión para apagar o reiniciar.',
 	config_err_operation: 'No se pudo completar la operación.',
 
+	// ── Captura rápida (NEH-354) ─────────────────────────────────────────────
+	// Las cámaras se nombran como cámaras: la cámara izquierda fotografía la
+	// página impar/recto y la derecha la página par/verso.
+	qs_cameras_legend: 'Cámaras',
+	qs_both_cameras: 'Ambas cámaras',
+	qs_left_camera: 'Cámara izquierda',
+	qs_right_camera: 'Cámara derecha',
+	qs_capture: 'Tomar foto',
+	qs_capturing: 'Tomando la foto…',
+	qs_count: (n: number) => (n === 1 ? '1 foto' : `${formatCount(n, 'es')} fotos`),
+	qs_size: (bytes: number) => formatBytes(bytes, 'es'),
+	qs_empty: 'Todavía no hay fotos.',
+	qs_picture_alt: (n: number) => `Foto ${formatCount(n, 'es')}`,
+	qs_enlarge: (n: number) => `Ampliar la foto ${formatCount(n, 'es')}`,
+	qs_delete_picture: (n: number) => `Borrar la foto ${formatCount(n, 'es')}`,
+	qs_back: 'Volver al resumen',
+	qs_download: 'Descargar (ZIP)',
+	qs_confirm_question: (n: number) =>
+		n === 1
+			? '¿El archivo ZIP se abrió con la foto?'
+			: `¿El archivo ZIP se abrió con las ${formatCount(n, 'es')} fotos?`,
+	qs_confirm_yes: 'Sí, borrarlas de la unidad',
+	qs_download_again: 'Descargar de nuevo',
+	qs_discard: 'Borrar sin recogerlas',
+	qs_discard_question: (n: number) =>
+		n === 1
+			? '¿Borrar esta foto de la unidad sin recogerla? No se puede deshacer.'
+			: `¿Borrar estas ${formatCount(n, 'es')} fotos de la unidad sin recogerlas? No se puede deshacer.`,
+	qs_discard_yes: 'Borrar',
+	qs_removed: 'Las fotos se borraron de la unidad.',
+	qs_err_setup_needed:
+		'Las cámaras no están configuradas. Pídele a un operador o a un administrador que las configure.',
+	qs_err_camera_missing: 'Captua no encuentra esta cámara. Revisa que esté conectada y encendida.',
+	qs_err_not_jpeg:
+		'La cámara no tomó una foto JPEG, así que Captua la borró. Configura la cámara en JPEG y vuelve a tomar la foto.',
+	qs_err_full: `Esta captura rápida tiene ${formatCount(9999, 'es')} fotos, el máximo posible. Recógelas y luego toma más.`,
+	qs_err_reserve:
+		'Captua no tomó la foto: el almacenamiento está casi lleno y Captua necesita lo que queda para seguir funcionando. Recoge o borra fotos, o pídele a un administrador que libere espacio.',
+	qs_err_root_changed:
+		'Captua ahora guarda las capturas en otro disco. Recoge estas fotos y luego toma otras.',
+	qs_err_capture_failed: 'No se pudo tomar la foto. Revisa las cámaras y vuelve a intentarlo.',
+	qs_err_other: 'Algo salió mal. Vuelve a intentarlo.',
+
 	// ── Users ────────────────────────────────────────────────────────────────
 	users_title: 'Gestión de Usuarios',
 	users_subtitle: 'Control de acceso y roles del personal',
@@ -746,6 +796,10 @@ export const es = {
 	// The account's last successful sign-in (NEH-226).
 	users_col_last_sign_in: 'Último inicio de sesión',
 	users_never_signed_in: 'Nunca',
+	// La captura rápida, que se activa por administrador u operario (NEH-354).
+	users_col_quick_scan: 'Captura rápida',
+	users_quick_scan_for: (name: string) => `Captura rápida para ${name}`,
+	users_err_quick_scan: 'No se pudo cambiar la captura rápida de este usuario.',
 	users_modal_edit_title: 'Editar usuario',
 	users_modal_create_title: 'Crear nuevo usuario',
 	users_modal_edit_subtitle: 'Modifica los datos del usuario',

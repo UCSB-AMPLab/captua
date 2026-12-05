@@ -102,6 +102,7 @@ export const en: Messages = {
 	nav_overview: 'Overview',
 	nav_projects: 'Projects',
 	nav_users: 'Users',
+	nav_quick_scan: 'Quick scan',
 	nav_settings: 'Settings',
 	nav_collapse_sidebar: 'Collapse sidebar',
 	nav_expand_sidebar: 'Expand sidebar',
@@ -646,6 +647,11 @@ export const en: Messages = {
 		from && to
 			? `${a} changed the role of ${s} from ${from} to ${to}.`
 			: `${a} changed the role of ${s}.`,
+	log_event_user_quick_scan_changed: (a: string, s: string) => `${a} changed quick scan for ${s}.`,
+	log_event_quick_scan_collected: (a: string, s: string) =>
+		`${a} confirmed the download of the quick-scan pictures of ${s}, and Captua removed them from the unit.`,
+	log_event_quick_scan_discarded: (a: string, s: string) =>
+		`${a} removed the quick-scan pictures of ${s} without collecting them.`,
 	log_detail_suffix: (detail: string) => ` — ${detail}`,
 	log_actor_system: 'system',
 	config_section_maintenance: 'Maintenance',
@@ -686,6 +692,49 @@ export const en: Messages = {
 	config_err_session_expired: 'Your session expired. Log in again to shut down or restart.',
 	config_err_operation: 'The operation could not be completed.',
 
+	// ── Quick scan (NEH-354) ─────────────────────────────────────────────────
+	// The cameras are named as cameras: the left camera photographs the
+	// odd/recto page, the right camera the even/verso page.
+	qs_cameras_legend: 'Cameras',
+	qs_both_cameras: 'Both cameras',
+	qs_left_camera: 'Left camera',
+	qs_right_camera: 'Right camera',
+	qs_capture: 'Take picture',
+	qs_capturing: 'Taking the picture…',
+	qs_count: (n: number) => (n === 1 ? '1 picture' : `${formatCount(n, 'en')} pictures`),
+	qs_size: (bytes: number) => formatBytes(bytes, 'en'),
+	qs_empty: 'No pictures yet.',
+	qs_picture_alt: (n: number) => `Picture ${formatCount(n, 'en')}`,
+	qs_enlarge: (n: number) => `Enlarge picture ${formatCount(n, 'en')}`,
+	qs_delete_picture: (n: number) => `Delete picture ${formatCount(n, 'en')}`,
+	qs_back: 'Back to the overview',
+	qs_download: 'Download (ZIP)',
+	qs_confirm_question: (n: number) =>
+		n === 1
+			? 'Did the ZIP file open with the picture?'
+			: `Did the ZIP file open with all ${formatCount(n, 'en')} pictures?`,
+	qs_confirm_yes: 'Yes, remove them from the unit',
+	qs_download_again: 'Download again',
+	qs_discard: 'Remove without collecting',
+	qs_discard_question: (n: number) =>
+		n === 1
+			? 'Remove this picture from the unit without collecting it? This cannot be undone.'
+			: `Remove these ${formatCount(n, 'en')} pictures from the unit without collecting them? This cannot be undone.`,
+	qs_discard_yes: 'Remove',
+	qs_removed: 'The pictures were removed from the unit.',
+	qs_err_setup_needed:
+		'The cameras are not set up. Ask an operator or an administrator to set them up.',
+	qs_err_camera_missing: 'Captua cannot find this camera. Check that it is connected and on.',
+	qs_err_not_jpeg:
+		'The camera did not take a JPEG picture, so Captua removed it. Set the camera to JPEG, then take the picture again.',
+	qs_err_full: `This quick scan holds ${formatCount(9999, 'en')} pictures, the most it can. Collect them, then take more.`,
+	qs_err_reserve:
+		'Captua took no picture: the storage is nearly full and Captua needs what is left to keep working. Collect or remove pictures, or ask an administrator to free space.',
+	qs_err_root_changed:
+		'Captua now stores captures on another drive. Collect these pictures, then take new ones.',
+	qs_err_capture_failed: 'The picture could not be taken. Check the cameras, then try again.',
+	qs_err_other: 'Something went wrong. Try again.',
+
 	// ── Users ────────────────────────────────────────────────────────────────
 	users_title: 'User Management',
 	users_subtitle: 'Access control and staff roles',
@@ -702,6 +751,10 @@ export const en: Messages = {
 	// The account's last successful sign-in (NEH-226).
 	users_col_last_sign_in: 'Last sign-in',
 	users_never_signed_in: 'Never',
+	// Quick scan, switched on per administrator or operator (NEH-354).
+	users_col_quick_scan: 'Quick scan',
+	users_quick_scan_for: (name: string) => `Quick scan for ${name}`,
+	users_err_quick_scan: 'Could not change quick scan for this user.',
 	users_modal_edit_title: 'Edit user',
 	users_modal_create_title: 'Create new user',
 	users_modal_edit_subtitle: 'Edit the user’s details',

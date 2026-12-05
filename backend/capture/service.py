@@ -633,6 +633,74 @@ def colour_card_capture(camera_config: CameraConfig, output_path: Path) -> tuple
     return paths, metadata
 
 
+def quick_scan_capture(configs: list, output_paths: list, stagger_ms: int = 20) -> list:
+    """Take one quick-scan picture with each camera of `configs`, the n-th into `output_paths[n]`.
+
+    Through the configured backend, as a page is, so each backend's own lock
+    on its camera is taken, and with the rotation of the body that takes the
+    picture (_capture_with_body_rotation), as a colour card shot is. Two
+    cameras are triggered in parallel, the second `stagger_ms` after the
+    first, each in a copy of the request's context
+    (app.core.unit_activity.camera_request). No manifest line is written and
+    no filename index is taken: the caller names the files
+    (app.core.quick_scan).
+
+    A name some file already carries, under any suffix, is never written
+    over (FileExistsError for that camera). When any camera fails, every
+    file carrying the stem of a camera that did not fail for that reason is
+    removed, and RuntimeError is raised naming each failure.
+
+    Returns the path each backend reported for its picture, in the order of
+    `configs`: the master of a multi-format capture.
+    """
+    if len(configs) != len(output_paths) or not configs:
+        raise ValueError("quick_scan_capture needs one output path for each camera")
+    output_paths = [Path(p) for p in output_paths]
+
+    def one(config, output_path):
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        if capture_name_taken(output_path.parent, output_path.stem):
+            raise FileExistsError(f"A file named {output_path.stem} already exists in {output_path.parent}")
+        result = _capture_with_body_rotation(get_backend(), output_path, config, False)
+        actual_path = result[0] if isinstance(result, tuple) and len(result) == 2 else result
+        paths = _capture_paths(actual_path)
+        _rotate_capture_files(paths, getattr(config, "rotate_deg", 0))
+        return paths[0]
+
+    results, errors = {}, {}
+    started = time.time()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(configs)) as executor:
+        futures = []
+        for n, (config, output_path) in enumerate(zip(configs, output_paths)):
+            if n and stagger_ms > 0:
+                time.sleep(stagger_ms / 1000.0)
+            futures.append(executor.submit(contextvars.copy_context().run, one, config, output_path))
+        for n, future in enumerate(futures):
+            try:
+                results[n] = future.result()
+            except Exception as e:
+                errors[n] = e
+
+    if errors:
+        for n, output_path in enumerate(output_paths):
+            if isinstance(errors.get(n), FileExistsError):
+                continue
+            for target in files_carrying(output_path.parent, output_path.stem):
+                try:
+                    target.unlink(missing_ok=True)
+                except OSError:
+                    subprocess_logger.warning(f"Could not remove {target} after a failed quick scan capture")
+        raise RuntimeError(
+            "Quick scan capture failed on camera(s) "
+            + "; ".join(f"cam{configs[n].camera_index}: {e}" for n, e in sorted(errors.items()))
+        )
+
+    subprocess_logger.info(
+        f"Quick scan capture: cameras {[c.camera_index for c in configs]}, {time.time() - started:.3f}s"
+    )
+    return [results[n] for n in range(len(configs))]
+
+
 def _unlink_capture_output(path) -> None:
     """Remove image file(s) from a capture that was never written to the manifest.
 

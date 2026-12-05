@@ -1,0 +1,401 @@
+<script lang="ts">
+	// Quick scan (NEH-354): JPEG pictures taken with the unit's cameras
+	// outside every project and volume, collected by download and then
+	// removed from the unit.
+	//
+	// Full screen, like the capture screen, outside the (dashboard) group, so
+	// it checks the session itself, asking the backend again so that a quick
+	// scan switched off since sign-in is seen: anyone but an administrator or
+	// an operator with quick scan switched on (canQuickScan) is sent to the
+	// overview.
+	//
+	// The person chooses Both cameras, Left camera or Right camera; the
+	// backend decides which body is which from the roles confirmed in the
+	// camera set-up. While the set-up is needed the screen says so and offers
+	// no capture button. The first picture starts the session. Each press of
+	// Take picture, or of the capture key, sends one capture with an id of its
+	// own; a capture that got no answer is sent again with the same id, so the
+	// backend answers it from what it stored instead of taking it twice.
+	//
+	// The pictures are shown in the order they were taken, each with Enlarge
+	// and Delete, with their count and the space they take. Download (ZIP)
+	// downloads them all; the screen then reads the session every
+	// POLL_DOWNLOAD_MS until the backend has recorded the whole download, and
+	// asks whether the ZIP opened with every picture. Only that confirmation
+	// removes them from the unit. Remove without collecting removes them
+	// after a confirmation.
+	//
+	// Version: 0.5.0
+
+	import { onDestroy, onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import {
+		camerasApi,
+		hasContinuousPreview,
+		quickScanApi,
+		type QuickScanCameras,
+		type QuickScanSession
+	} from '$lib/api';
+	import { m } from '$lib/i18n';
+	import { authStore } from '$lib/stores/auth';
+	import { requireSession } from '$lib/stores/session';
+	import { canQuickScan } from '$lib/unit-mode';
+	import {
+		cameraIndices,
+		nextCollectStep,
+		quickScanErrorText,
+		type CollectStep
+	} from '$lib/quick-scan';
+	import { newClientCaptureId } from '$lib/capture-check';
+	import { captureChords } from '$lib/capture-key-unit';
+	import { shouldTrigger } from '$lib/capture-key';
+	import { dialogOpen, dismissible, trapFocus } from '$lib/dialog';
+	import QuickScanPane from './QuickScanPane.svelte';
+	import QuickScanDownload from './QuickScanDownload.svelte';
+
+	const POLL_DOWNLOAD_MS = 2000;
+
+	let allowed = $state(false);
+	let loading = $state(true);
+	let session = $state<QuickScanSession | null>(null);
+	let needsSetup = $state(false);
+	let indices = $state<{ left: number | null; right: number | null }>({ left: null, right: null });
+	let continuous = $state(true);
+	let cameras = $state<QuickScanCameras>('both');
+	let capturing = $state(false);
+	let busy = $state(false);
+	let error = $state('');
+	let step = $state<CollectStep>('idle');
+	let enlarged = $state<number | null>(null);
+	let confirmDiscard = $state(false);
+
+	// The id of a capture that got no answer, sent again with the next press.
+	let pendingCaptureId: string | null = null;
+	let keyHeld = false;
+	let pollTimer: ReturnType<typeof setTimeout> | null = null;
+	let discardButton = $state<HTMLButtonElement | null>(null);
+	let enlargeOpener: HTMLElement | null = null;
+	const sessionCheck = new AbortController();
+
+	let ready = $derived(allowed && !loading && !needsSetup);
+	let images = $derived(session?.images ?? []);
+
+	function applySession(next: QuickScanSession | null) {
+		session = next;
+		step = next ? nextCollectStep(step, next.downloaded_at) : step;
+	}
+
+	onMount(async () => {
+		if (!(await requireSession({ revalidate: true, signal: sessionCheck.signal }))) return;
+		if (!canQuickScan(authStore.getUser())) {
+			goto('/dashboard');
+			return;
+		}
+		allowed = true;
+		try {
+			const [current, setup, devices, caps] = await Promise.all([
+				quickScanApi.session(),
+				camerasApi.getSetup().catch(() => null),
+				camerasApi.listDevices().catch(() => []),
+				camerasApi.getCapabilities().catch(() => null)
+			]);
+			applySession(current);
+			needsSetup = setup?.needs_setup === true;
+			indices = cameraIndices(devices);
+			continuous = hasContinuousPreview(caps);
+		} catch (e) {
+			console.error('[QuickScan] Error loading the screen:', e);
+			error = quickScanErrorText(e, $m);
+		} finally {
+			loading = false;
+		}
+	});
+
+	onDestroy(() => {
+		sessionCheck.abort();
+		if (pollTimer) clearTimeout(pollTimer);
+	});
+
+	function hasCode(e: unknown): boolean {
+		const detail = (e as { detail?: unknown } | null)?.detail;
+		return typeof detail === 'object' && detail !== null && 'code' in detail;
+	}
+
+	async function takePicture() {
+		if (capturing || !ready) return;
+		capturing = true;
+		error = '';
+		try {
+			if (!session) {
+				applySession(await quickScanApi.start().catch(() => quickScanApi.session()));
+			}
+			if (!session) throw new Error('No quick scan session');
+			pendingCaptureId ??= newClientCaptureId();
+			const answer = await quickScanApi.capture(session.id, cameras, pendingCaptureId);
+			pendingCaptureId = null;
+			if (step === 'removed') step = 'idle';
+			applySession(answer.session);
+		} catch (e) {
+			console.error('[QuickScan] Error taking the picture:', e);
+			// A refusal is final: the next press is a new capture.
+			if (hasCode(e)) pendingCaptureId = null;
+			error = quickScanErrorText(e, $m);
+		} finally {
+			capturing = false;
+		}
+	}
+
+	async function deletePicture(seq: number) {
+		if (!session || busy) return;
+		busy = true;
+		error = '';
+		try {
+			applySession(await quickScanApi.deleteImage(session.id, seq));
+		} catch (e) {
+			console.error('[QuickScan] Error deleting a picture:', e);
+			error = quickScanErrorText(e, $m);
+		} finally {
+			busy = false;
+		}
+	}
+
+	function pollDownload() {
+		if (pollTimer) clearTimeout(pollTimer);
+		pollTimer = setTimeout(async () => {
+			pollTimer = null;
+			if (step !== 'waiting' || !session) return;
+			try {
+				applySession(await quickScanApi.session());
+			} catch (e) {
+				console.error('[QuickScan] Error reading the session:', e);
+			}
+			if (step === 'waiting') pollDownload();
+		}, POLL_DOWNLOAD_MS);
+	}
+
+	function downloadStarted() {
+		error = '';
+		step = 'waiting';
+		pollDownload();
+	}
+
+	async function remove(how: 'collected' | 'discard') {
+		if (!session || busy) return;
+		busy = true;
+		error = '';
+		try {
+			if (how === 'collected') await quickScanApi.collected(session.id);
+			else await quickScanApi.discard(session.id);
+			session = null;
+			step = 'removed';
+			confirmDiscard = false;
+		} catch (e) {
+			console.error('[QuickScan] Error removing the pictures:', e);
+			error = quickScanErrorText(e, $m);
+		} finally {
+			busy = false;
+		}
+	}
+
+	function openEnlarged(seq: number, opener: HTMLElement) {
+		enlargeOpener = opener;
+		enlarged = seq;
+	}
+
+	function onKeydown(event: KeyboardEvent) {
+		const trigger = shouldTrigger(event, {
+			chords: $captureChords,
+			modalOpen: $dialogOpen,
+			activeElement: document.activeElement,
+			keyHeld,
+			capturing,
+			ready
+		});
+		if (trigger) {
+			event.preventDefault();
+			keyHeld = true;
+			void takePicture();
+		}
+	}
+
+	function onKeyup() {
+		keyHeld = false;
+	}
+
+	const CAMERA_CHOICES: {
+		value: QuickScanCameras;
+		key: 'qs_both_cameras' | 'qs_left_camera' | 'qs_right_camera';
+	}[] = [
+		{ value: 'both', key: 'qs_both_cameras' },
+		{ value: 'left', key: 'qs_left_camera' },
+		{ value: 'right', key: 'qs_right_camera' }
+	];
+</script>
+
+<svelte:window onkeydown={onKeydown} onkeyup={onKeyup} />
+
+{#if allowed}
+	<div class="qs-screen">
+		<header class="qs-header">
+			<a class="btn btn-ghost" href="/dashboard">{$m.qs_back}</a>
+			<h1 class="qs-title">{$m.nav_quick_scan}</h1>
+			<p class="qs-summary" role="status">
+				{$m.qs_count(session?.count ?? 0)} · {$m.qs_size(session?.bytes ?? 0)}
+			</p>
+		</header>
+
+		{#if needsSetup}
+			<p class="qs-message" role="alert">{$m.qs_err_setup_needed}</p>
+		{:else if !loading}
+			<div class="qs-panes">
+				{#if cameras !== 'right'}
+					<QuickScanPane
+						cameraIndex={indices.left}
+						label={$m.qs_left_camera}
+						{continuous}
+						paused={capturing}
+					/>
+				{/if}
+				{#if cameras !== 'left'}
+					<QuickScanPane
+						cameraIndex={indices.right}
+						label={$m.qs_right_camera}
+						{continuous}
+						paused={capturing}
+					/>
+				{/if}
+			</div>
+
+			<div class="qs-controls">
+				<fieldset class="qs-cameras">
+					<legend class="visually-hidden">{$m.qs_cameras_legend}</legend>
+					{#each CAMERA_CHOICES as choice (choice.value)}
+						<label class="qs-camera-choice">
+							<input
+								type="radio"
+								name="qs-cameras"
+								value={choice.value}
+								bind:group={cameras}
+								disabled={capturing}
+							/>
+							<span>{$m[choice.key]}</span>
+						</label>
+					{/each}
+				</fieldset>
+				<button
+					class="btn btn-primary qs-capture"
+					onclick={takePicture}
+					disabled={!ready || capturing}
+				>
+					{capturing ? $m.qs_capturing : $m.qs_capture}
+				</button>
+			</div>
+		{/if}
+
+		{#if error}
+			<p class="qs-message" role="alert">{error}</p>
+		{/if}
+		{#if step === 'removed'}
+			<p class="qs-notice" role="status">{$m.qs_removed}</p>
+		{/if}
+
+		{#if session && images.length > 0}
+			<ol class="qs-strip">
+				{#each images as image, n (image.seq)}
+					<li class="qs-thumb">
+						<button
+							class="qs-thumb-open"
+							aria-label={$m.qs_enlarge(n + 1)}
+							onclick={(e) => openEnlarged(image.seq, e.currentTarget)}
+						>
+							{#if image.has_thumbnail}
+								<img
+									src={quickScanApi.thumbnailUrl(session.id, image.seq)}
+									alt={$m.qs_picture_alt(n + 1)}
+								/>
+							{:else}
+								<span>{$m.qs_picture_alt(n + 1)}</span>
+							{/if}
+						</button>
+						<button
+							class="btn btn-ghost qs-thumb-delete"
+							aria-label={$m.qs_delete_picture(n + 1)}
+							onclick={() => deletePicture(image.seq)}
+							disabled={busy || capturing}>×</button
+						>
+					</li>
+				{/each}
+			</ol>
+
+			<div class="qs-footer">
+				<QuickScanDownload
+					{session}
+					{step}
+					{busy}
+					onDownload={downloadStarted}
+					onConfirm={() => remove('collected')}
+				/>
+				<button
+					class="btn btn-ghost qs-discard"
+					bind:this={discardButton}
+					onclick={() => (confirmDiscard = true)}
+					disabled={busy || capturing}
+				>
+					{$m.qs_discard}
+				</button>
+			</div>
+		{:else if !loading && !needsSetup && step !== 'removed'}
+			<p class="qs-empty">{$m.qs_empty}</p>
+		{/if}
+	</div>
+
+	{#if confirmDiscard && session}
+		<div
+			class="qs-backdrop"
+			use:dismissible={{ onDismiss: () => (confirmDiscard = false), escape: !busy }}
+		>
+			<div
+				class="qs-dialog dialog-fit"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="qs-discard-question"
+				tabindex="-1"
+				use:trapFocus={{ returnTo: () => discardButton }}
+			>
+				<p class="qs-dialog-text" id="qs-discard-question">
+					{$m.qs_discard_question(session.count)}
+				</p>
+				<div class="qs-dialog-actions">
+					<button class="btn btn-ghost" onclick={() => (confirmDiscard = false)} disabled={busy}>
+						{$m.common_cancel}
+					</button>
+					<button class="btn btn-primary" onclick={() => remove('discard')} disabled={busy}>
+						{$m.qs_discard_yes}
+					</button>
+				</div>
+			</div>
+		</div>
+	{/if}
+
+	{#if enlarged !== null && session}
+		<div class="qs-backdrop" use:dismissible={{ onDismiss: () => (enlarged = null), escape: true }}>
+			<div
+				class="qs-dialog qs-dialog-picture dialog-fit"
+				role="dialog"
+				aria-modal="true"
+				aria-label={$m.qs_picture_alt(images.findIndex((i) => i.seq === enlarged) + 1)}
+				tabindex="-1"
+				use:trapFocus={{ returnTo: () => enlargeOpener }}
+			>
+				<img
+					class="qs-picture"
+					src={quickScanApi.fileUrl(session.id, enlarged)}
+					alt={$m.qs_picture_alt(images.findIndex((i) => i.seq === enlarged) + 1)}
+				/>
+				<div class="qs-dialog-actions">
+					<button class="btn btn-ghost" onclick={() => (enlarged = null)}>{$m.common_close}</button>
+				</div>
+			</div>
+		</div>
+	{/if}
+{/if}

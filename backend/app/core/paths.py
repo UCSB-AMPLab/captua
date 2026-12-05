@@ -72,6 +72,14 @@ ADOPTION_REPAIR_STAGING_DIR = ".captua-adoption-repair"
 # freed state. Named with a leading dot for the reason given above.
 FULL_SIZE_TEMP_DIR = ".captua-full-size"
 
+# Directly under the projects root: one folder per quick scan session,
+# `<session id>/` holding `<nnnn>.jpg` and `thumbnails/<nnnn>.jpg`
+# (app.core.quick_scan). No database row of a volume, record or image names
+# these files, so the offsite upload, freeing and the volume figures never
+# read them, and the integrity check skips the folder. Named with a leading
+# dot for the reason given above.
+QUICK_SCAN_DIR = ".captua-quick-scan"
+
 # The reduced preview of an image (app.core.reduced_preview): a JPEG whose
 # longer side is REDUCED_PREVIEW_PX, kept in the volume's `thumbnails/` with
 # the other derivatives that a free leaves on the card, and named after the

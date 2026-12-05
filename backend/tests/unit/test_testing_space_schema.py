@@ -20,7 +20,7 @@ This file covers what holds whatever routes later reach them:
 
     python -m pytest tests/unit/test_testing_space_schema.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import importlib.util
@@ -272,6 +272,17 @@ def test_the_migration_upgrades_and_downgrades_on_postgresql(backend_root, migra
         admin.dispose()
 
 
+def _quick_scan_role_check():
+    import importlib.util
+    from pathlib import Path
+    [path] = (Path(__file__).resolve().parents[2] / "alembic" / "versions").glob("a9c3e5f7b2d4_*.py")
+    spec = importlib.util.spec_from_file_location("quick_scan_migration_for_schema", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert "'testing'" in mod.NEW_ROLE_CHECK
+    return mod.NEW_ROLE_CHECK
+
+
 @pytest.mark.unit
 def test_the_models_match_the_migration():
     from app.core.db import Base
@@ -297,7 +308,9 @@ def test_the_models_match_the_migration():
 
     mod_checks = _load_migration_from_package()
     assert checks("collections")["check_collection_testing_kept"] == mod_checks.TESTING_KEPT_CHECK
-    assert checks("users")["check_user_role"] == mod_checks.NEW_ROLE_CHECK
+    # The quick scan revision (a9c3e5f7b2d4) widens the role check again; testing stays in it.
+    assert "'testing'" in mod_checks.NEW_ROLE_CHECK
+    assert checks("users")["check_user_role"] == _quick_scan_role_check()
     assert checks("unit_settings")["check_unit_settings_testing_expiry_days"] == mod_checks.EXPIRY_CHECK
     [index] = [i for i in tables["users"].indexes if i.name == mod_checks.ONE_TESTING_ACCOUNT_INDEX]
     assert index.unique and [c.name for c in index.columns] == ["role"]
