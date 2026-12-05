@@ -3,13 +3,13 @@
 //
 // The backend (capture/alignment_card.py) returns codes and numbers only:
 // the rotation of the camera about its lens axis, its tilt (about the gutter
-// edge and along the gutter), where the card's gutter edge falls against the
+// side and along the gutter), where the card's gutter side falls against the
 // picture's edge, the DPI on the card, and a band for each (good, acceptable,
 // adjust; the limits are the backend's). `alignmentAdvice` turns a reading
 // into the lines a person reads, in order, each a catalogue message: what to
 // do with the camera in plain words, and the numbers only under "Details"
 // (`alignmentDetails`). The signs are the backend's:
-// - rotation_deg > 0: the card's gutter edge is turned clockwise on screen,
+// - rotation_deg > 0: the card's gutter side is turned clockwise on screen,
 //   so the camera is turned counterclockwise as seen from behind it, and is
 //   to be turned clockwise;
 // - tilt_about_gutter_deg > 0: the lens points toward the card's outer edge,
