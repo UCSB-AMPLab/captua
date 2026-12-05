@@ -218,6 +218,7 @@ USB_VOLUME_EMPTY = "usb_volume_empty"
 USB_REAL_VOLUME = "usb_real_volume"
 USB_VERIFY = "usb_verify"
 USB_EMPTY = "usb_empty"
+USB_UNVERIFIABLE = "usb_unverifiable"
 
 MESSAGES = {
     USB_NOT_ELIGIBLE: "This drive cannot take a copy. Use a USB drive formatted FAT32 or exFAT.",
@@ -234,6 +235,7 @@ MESSAGES = {
     USB_REAL_VOLUME: "Only testing volumes are copied to a USB drive.",
     USB_VERIFY: "A picture read back from the drive does not match the one on the unit.",
     USB_EMPTY: "There are no pictures to copy.",
+    USB_UNVERIFIABLE: "This drive is mounted in a way that does not let Captua check the copy on this unit.",
 }
 
 
@@ -358,6 +360,9 @@ def _drop_cache(fd: int) -> None:
       read-back can come from memory there.
     * The drive's own controller can answer a read from its internal
       cache; no call from the unit reaches that.
+    A copy that verifies is therefore refused before anything is written
+    unless the kernel's mount table gives the job's mountpoint the type
+    `vfat` or `exfat` (_mounted_file_system, `usb_unverifiable`).
     So the read-back proves that the drive's driver holds the bytes and
     gave them back, and that nothing on the unit changed them; on a bench
     it must be checked that the bytes come from the device (the plan's
@@ -542,6 +547,29 @@ def _mounted_as_the_job(job) -> bool:
         return (_disk_may_take_a_copy(disk, override, allowed={job.device: {job.mountpoint}})
                 and _fat(part) and _same_drive(job.drive, _entry(part)))
     return False
+
+
+# The file systems whose kernel drivers keep a file's pages in the page cache, which _drop_cache drops.
+KERNEL_FILE_SYSTEMS = frozenset({"vfat", "exfat"})
+
+
+def _mounted_file_system(device: str, mountpoint: str) -> Optional[str]:
+    """The type the kernel's mount table gives `/dev/<device>` at `mountpoint`; None when there is no such line.
+
+    lsblk's FSTYPE names the format on the drive (`exfat` also for a drive
+    exfat-fuse mounted); the mount table names the driver that mounted it
+    (`fuseblk` for a FUSE driver).
+    """
+    try:
+        text = _read_mount_table()
+    except OSError:
+        return None
+    where = os.path.normpath(mountpoint)
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) >= 3 and fields[0] == f"/dev/{device}" and os.path.normpath(_unescape(fields[1])) == where:
+            return fields[2]
+    return None
 
 
 def _find(device: str) -> Optional[dict]:
@@ -946,6 +974,10 @@ def _work(job: UsbCopyJob) -> None:
             mounted = True
             if not _mounted_as_the_job(job):
                 raise _Failed(USB_NOT_ELIGIBLE)
+            # A read-back proves the copy only from a kernel driver's page cache (_drop_cache): a drive
+            # mounted through FUSE is refused before anything is written.
+            if source.verify and _mounted_file_system(job.device, mountpoint) not in KERNEL_FILE_SYSTEMS:
+                raise _Failed(USB_UNVERIFIABLE)
             if not _inside(os.path.join(mountpoint, job.folder), mountpoint):
                 raise _Failed(USB_WRITE)
             try:

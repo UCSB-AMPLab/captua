@@ -27,7 +27,10 @@ describe('usbCopyFailureText', () => {
 			expect(usbCopyFailureText('usb_unmount', msgs)).toBe(msgs.qs_usb_err_unmount);
 			expect(usbCopyFailureText('usb_empty', msgs)).toBe(msgs.qs_usb_err_empty);
 			expect(usbCopyFailureText('backend_restarting', msgs)).toBe(msgs.qs_usb_err_restarting);
-			expect(usbCopyFailureText('quick_scan_removing', msgs)).toBe(msgs.qs_usb_err_removing);
+			expect(usbCopyFailureText('quick_scan_removing', msgs)).toBe(msgs.qs_usb_err_being_removed);
+			expect(usbCopyFailureText('usb_exists', msgs)).toBe(msgs.qs_usb_err_exists);
+			expect(usbCopyFailureText('usb_full', msgs)).toBe(msgs.qs_usb_err_full);
+			expect(usbCopyFailureText('usb_unverifiable', msgs)).toBe(msgs.qs_usb_err_unverifiable);
 			expect(usbCopyFailureText('not_found', msgs)).toBe(msgs.qs_usb_err_removing);
 			expect(usbCopyFailureText('quick_scan_usb_unit_only', msgs)).toBe(msgs.qs_usb_err_unit_only);
 		}
@@ -35,7 +38,6 @@ describe('usbCopyFailureText', () => {
 
 	it("keeps the drive's own messages of the testing volume's copy", () => {
 		for (const msgs of [en, es]) {
-			expect(usbCopyFailureText('usb_full', msgs)).toBe(msgs.testing_usb_err_full);
 			expect(usbCopyFailureText('usb_mount', msgs)).toBe(msgs.testing_usb_err_mount);
 			expect(usbCopyFailureText('usb_copy_busy', msgs)).toBe(msgs.testing_usb_err_copy_busy);
 			expect(usbCopyFailureText('usb_not_eligible', msgs)).toBe(msgs.testing_usb_err_not_eligible);
@@ -74,6 +76,9 @@ describe('usbCopyDoneLines', () => {
 		expect(usbCopyDoneLines({ ...DONE, removed: null, kept: 'not_found' }, en)[1]).toBe(
 			en.qs_usb_err_removing
 		);
+		expect(usbCopyDoneLines({ ...DONE, removed: null, kept: 'quick_scan_removing' }, es)[1]).toBe(
+			es.qs_usb_err_being_removed
+		);
 	});
 });
 
@@ -98,6 +103,20 @@ describe('collectAddresses', () => {
 		]);
 		expect(collectAddresses(null)).toEqual([]);
 		expect(collectAddresses({ hostname: '', interfaces: [] })).toEqual([]);
+	});
+});
+
+describe("the user delete dialog's line about quick-scan pictures", () => {
+	it('has singular forms for one picture and for one quick scan', () => {
+		expect(es.users_delete_quick_scan(1, 1)).toContain('1 foto sin recoger, de 1 captura rápida');
+		expect(es.users_delete_quick_scan(7, 1)).toContain('7 fotos sin recoger, de 1 captura rápida');
+		expect(es.users_delete_quick_scan(7, 3)).toContain('de 3 capturas rápidas');
+		expect(en.users_delete_quick_scan(1, 1)).toContain(
+			'1 uncollected picture on the unit, from 1 quick scan.'
+		);
+		expect(en.users_delete_quick_scan(7, 3)).toContain(
+			'7 uncollected pictures on the unit, from 3 quick scans.'
+		);
 	});
 });
 

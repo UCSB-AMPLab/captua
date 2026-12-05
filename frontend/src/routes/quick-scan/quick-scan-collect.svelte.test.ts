@@ -38,7 +38,6 @@ function session(count: number, downloaded_at: string | null = null) {
 		last_activity_at: '2026-12-04T15:00:00',
 		downloaded_at,
 		finished_at: '2026-12-04T15:06:00' as string | null,
-		hold_until: null as string | null,
 		folder: FOLDER,
 		count,
 		bytes: count * 1000,
@@ -238,7 +237,9 @@ describe('the copy to a USB drive', () => {
 		['usb_unmount', en.qs_usb_err_unmount],
 		['usb_verify', en.qs_usb_err_verify],
 		['usb_read', en.qs_usb_err_read],
-		['usb_full', en.testing_usb_err_full]
+		['usb_full', en.qs_usb_err_full],
+		['usb_exists', en.qs_usb_err_exists],
+		['usb_unverifiable', en.qs_usb_err_unverifiable]
 	])('shows the message for a copy that failed with %s', async (code, text) => {
 		serve({
 			user: OPERATOR,

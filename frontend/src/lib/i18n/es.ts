@@ -500,7 +500,7 @@ export const es = {
 	camera_kind_refused_offsite_job_running:
 		'Se está liberando o restaurando un volumen. Vuelve a intentarlo cuando termine.',
 	camera_kind_refused_usb_copy_running:
-		'Se están copiando fotos a una memoria USB. Vuelve a intentarlo cuando termine la copia.',
+		'Captua está copiando fotos a una memoria USB. Vuelve a intentarlo cuando termine.',
 	camera_kind_refused_backend_restarting:
 		'Hay un reinicio de Captua en curso. Vuelve a intentarlo en un minuto.',
 	camera_kind_refused_driver_unavailable: 'Este equipo no tiene el controlador para estas cámaras.',
@@ -719,9 +719,9 @@ export const es = {
 	log_event_quick_scan_downloaded_by_admin: (a: string, s: string): string =>
 		`${a} descargó las fotos de la captura rápida de ${s}.`,
 	log_event_quick_scan_expiry_root_unavailable: (_a: string, s: string): string =>
-		`Captua no borró las fotos de la captura rápida de ${s} en su fecha: están en un disco que el equipo no está usando.`,
+		`Captua no borró en la fecha prevista las fotos de la captura rápida de ${s}: están en un disco distinto del que usa ahora para guardar las capturas.`,
 	log_event_quick_scan_unnamed_removed:
-		'Captua borró fotos antiguas de captura rápida de una carpeta que no corresponde a ninguna captura rápida del equipo.',
+		'Captua borró unas fotos antiguas de captura rápida guardadas en una carpeta que no corresponde a ninguna captura rápida del equipo.',
 	log_event_quick_scan_remove_refused: (_a: string, s: string): string =>
 		`Captua no borró las fotos de la captura rápida de ${s}: la carpeta no es la que Captua espera.`,
 	log_event_quick_scan_expiry_failed:
@@ -836,49 +836,56 @@ export const es = {
 	qs_collect_elsewhere: 'Recoger en otro dispositivo',
 	qs_usb_done: (n: number, folder: string): string =>
 		n === 1
-			? `Captua copió la foto en la carpeta ${folder} de la memoria USB y la revisó.`
-			: `Captua copió las ${formatCount(n, 'es')} fotos en la carpeta ${folder} de la memoria USB y revisó cada una.`,
+			? `Captua copió la foto en la carpeta ${folder} de la memoria USB y comprobó que coincide con la del equipo.`
+			: `Captua copió las ${formatCount(n, 'es')} fotos en la carpeta ${folder} de la memoria USB y comprobó que cada una coincide con la del equipo.`,
 	qs_usb_removed: (n: number): string =>
 		n === 1 ? 'Captua la borró del equipo.' : 'Captua las borró del equipo.',
 	qs_usb_kept_changed:
 		'Durante la copia se tomaron o se borraron fotos, así que Captua no borró nada del equipo. Vuelve a copiarlas para recogerlas todas.',
 	qs_usb_kept_other:
-		'Captua no pudo borrar las fotos del equipo, así que siguen aquí. Vuelve a copiarlas o bórralas sin recogerlas.',
+		'Captua no pudo borrar las fotos del equipo, así que siguen ahí. Vuelve a copiarlas, o bórralas con "Borrar sin recoger".',
 	qs_usb_err_read:
 		'Captua no pudo leer una de las fotos del equipo, así que no borró nada. Vuelve a intentarlo.',
 	qs_usb_err_verify:
-		'Una foto de la memoria USB no coincide con la del equipo, así que Captua no borró nada. Vuelve a intentarlo o usa otra memoria.',
+		'Una de las fotos copiadas a la memoria USB no coincide con la del equipo, así que Captua no borró nada. Vuelve a intentarlo o usa otra memoria.',
 	qs_usb_err_unmount:
-		'Captua copió las fotos, pero no pudo desmontar la memoria USB, así que no borró nada del equipo. No saques la memoria: un administrador tiene que desmontarla.',
+		'Captua copió las fotos, pero no pudo desmontar la memoria USB, así que no borró nada del equipo. No saques la memoria hasta que un administrador la desmonte en Configuración › Almacenamiento.',
 	qs_usb_err_empty: 'No hay fotos para copiar.',
 	qs_usb_err_restarting: 'Captua se está reiniciando. Vuelve a intentarlo en un minuto.',
 	qs_usb_err_removing: 'Estas fotos ya se borraron del equipo.',
+	qs_usb_err_being_removed: 'Captua está borrando estas fotos del equipo.',
+	qs_usb_err_exists:
+		'Esta memoria USB ya tiene 20 copias de estas fotos. Usa otra memoria o borra de ella las copias anteriores.',
+	qs_usb_err_full:
+		'La memoria USB no tiene espacio para estas fotos. Libera espacio en ella o usa otra memoria.',
+	qs_usb_err_unverifiable:
+		'En este equipo, Captua no puede comprobar una copia en una memoria con este formato, así que no copió nada. Usa una memoria USB con formato FAT32.',
 	qs_usb_err_unit_only:
-		'Las fotos se copian a una memoria USB solo desde la pantalla del equipo, con la memoria conectada al equipo.',
+		'Solo puedes copiar las fotos a una memoria USB desde la pantalla del equipo, con la memoria conectada a él.',
 	qs_elsewhere_loading: 'Buscando la dirección del equipo…',
 	qs_elsewhere_unavailable:
-		'Captua no pudo leer la dirección del equipo. Cierra esto y presiona "Recoger en otro dispositivo" para intentarlo de nuevo.',
-	qs_elsewhere_step_network: 'Conecta tu celular o tu computador a la misma red de este equipo.',
-	qs_elsewhere_step_open: 'En su navegador, abre una de estas direcciones:',
-	qs_elsewhere_step_sign_in: 'Inicia sesión con esta cuenta.',
+		'Captua no pudo encontrar la dirección del equipo. Cierra esta ventana y vuelve a presionar "Recoger en otro dispositivo".',
+	qs_elsewhere_step_network: 'Conecta tu celular o tu computador a la misma red que este equipo.',
+	qs_elsewhere_step_open: 'Abre en el navegador una de estas direcciones:',
+	qs_elsewhere_step_sign_in: 'Inicia sesión con la cuenta que usas en este equipo.',
 	qs_elsewhere_step_download: 'Abre Captura rápida y presiona "Descargar (ZIP)".',
 	// Cuánto tiempo guarda Captua las fotos que nadie recoge; {date} va en la zona horaria del equipo.
 	qs_expires: (date: string): string =>
-		`Si no las recoges, Captua las guarda por lo menos hasta el ${date}.`,
+		`Si no las recoges, Captua las guarda por lo menos hasta el ${date} y después las borra del equipo.`,
 	qs_expires_note:
-		'Después de una descarga, se guardan 24 horas para que confirmes que las tienes.',
+		'Cuando las descargas, Captua las guarda 24 horas para que confirmes que las tienes.',
 	qs_expires_download: (date: string): string =>
-		`Si no confirmas que las tienes, Captua las guarda por lo menos hasta el ${date}.`,
+		`Si no confirmas que las tienes, Captua las guarda por lo menos hasta el ${date} y después las borra del equipo.`,
 	// Configuración › Almacenamiento: las fotos de captura rápida sin recoger de todas las personas.
 	qs_admin_title: 'Capturas rápidas en este equipo',
 	qs_admin_intro:
-		'Fotos de captura rápida que nadie ha recogido. Captua las borra 7 días después de la última foto, o 24 horas después de una descarga que no se confirmó. Una persona con la cuenta desactivada, o que ahora tiene el rol Revisor, no puede ver sus fotos: puedes abrirlas aquí y descargarlas, o borrarlas. Cada vez que abres las fotos de otra persona, queda anotado en el registro del sistema.',
+		'Fotos de captura rápida que nadie ha recogido. Captua las borra 7 días después de la última foto, o 24 horas después de una descarga sin confirmar. Una persona con la cuenta desactivada, o que ahora tiene el rol Revisor, no puede ver sus fotos: puedes abrirlas aquí y descargarlas, o borrarlas. Cada vez que abres o descargas las fotos de otra persona, Captua lo registra en Actividad del sistema.',
 	qs_admin_empty: 'No hay fotos de captura rápida pendientes en este equipo.',
 	qs_admin_error: 'Captua no pudo leer la lista de capturas rápidas. Vuelve a intentarlo.',
 	qs_admin_owner_deleted: (name: string): string => `${name} (cuenta eliminada)`,
-	qs_admin_kept_until: (date: string): string => `Se guardan por lo menos hasta el ${date}`,
+	qs_admin_kept_until: (date: string): string => `Captua las guarda por lo menos hasta el ${date}`,
 	qs_admin_downloaded: 'Descargadas, sin confirmar',
-	qs_admin_removing: 'Se están borrando',
+	qs_admin_removing: 'Borrando…',
 	qs_admin_open: 'Abrir',
 	qs_admin_pictures_of: (name: string): string => `Fotos de la captura rápida de ${name}`,
 	qs_admin_open_picture: (n: number): string =>
@@ -938,7 +945,9 @@ export const es = {
 	users_delete_btn: 'Sí, eliminar',
 	// Las fotos de captura rápida sin recoger de la persona (NEH-354), contadas en el diálogo de eliminar.
 	users_delete_quick_scan: (pictures: number, sessions: number): string =>
-		`Esta persona tiene en el equipo ${pictures === 1 ? '1 foto de captura rápida' : `${formatCount(pictures, 'es')} fotos de captura rápida`} que nadie ha recogido (${sessions === 1 ? '1 captura rápida' : `${formatCount(sessions, 'es')} capturas rápidas`}). No se borran con la cuenta: quedan en Configuración › Almacenamiento hasta que Captua las borre o hasta que tú las borres.`,
+		pictures === 1
+			? 'Esta persona tiene en el equipo 1 foto sin recoger, de 1 captura rápida. Si eliminas la cuenta, Captua no la borra: sigue en el equipo, y puedes verla en Configuración › Almacenamiento hasta que Captua la borre o la borres tú.'
+			: `Esta persona tiene en el equipo ${formatCount(pictures, 'es')} fotos sin recoger, de ${sessions === 1 ? '1 captura rápida' : `${formatCount(sessions, 'es')} capturas rápidas`}. Si eliminas la cuenta, Captua no las borra: siguen en el equipo, y puedes verlas en Configuración › Almacenamiento hasta que Captua las borre o las borres tú.`,
 	// Refusals of the edit, create and delete forms (NEH-451), by the backend's code.
 	users_err_delete: 'Captua no pudo eliminar al usuario. Intenta de nuevo.',
 	users_err_exists: 'Ya existe un usuario con ese nombre de usuario o ese correo.',

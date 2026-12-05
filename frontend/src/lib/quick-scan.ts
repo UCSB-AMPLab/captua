@@ -168,8 +168,11 @@ const USB_FAILURES: { [code: string]: keyof Messages } = {
 	usb_unmount: 'qs_usb_err_unmount',
 	usb_empty: 'qs_usb_err_empty',
 	backend_restarting: 'qs_usb_err_restarting',
-	quick_scan_removing: 'qs_usb_err_removing',
+	quick_scan_removing: 'qs_usb_err_being_removed',
 	not_found: 'qs_usb_err_removing',
+	usb_exists: 'qs_usb_err_exists',
+	usb_full: 'qs_usb_err_full',
+	usb_unverifiable: 'qs_usb_err_unverifiable',
 	quick_scan_usb_unit_only: 'qs_usb_err_unit_only'
 };
 
@@ -198,8 +201,8 @@ export function usbCopyDoneLines(status: UsbCopyOutcome, msgs: Messages): string
 		status.kept === 'quick_scan_capture_running'
 	)
 		lines.push(msgs.qs_usb_kept_changed);
-	else if (status.kept === 'not_found' || status.kept === 'quick_scan_removing')
-		lines.push(msgs.qs_usb_err_removing);
+	else if (status.kept === 'not_found') lines.push(msgs.qs_usb_err_removing);
+	else if (status.kept === 'quick_scan_removing') lines.push(msgs.qs_usb_err_being_removed);
 	else lines.push(msgs.qs_usb_kept_other);
 	if (status.error === null && status.unmounted) lines.push(msgs.testing_usb_safe);
 	return lines;
