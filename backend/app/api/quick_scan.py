@@ -170,16 +170,20 @@ def capture(
     client_capture_id is answered from its pictures; the active root is the
     session's (409 `quick_scan_root_changed`); the camera set-up is done
     (409 `camera_setup_needed`, as for a page) and the sides asked for have
-    a camera (409 `quick_scan_camera_missing`); the numbers are reserved in
-    a commit of their own (409 `quick_scan_full`), so a capture that fails or
-    stops after the shutter leaves them used; the storage reserve holds
+    a camera (409 `quick_scan_camera_missing`); the session's folder opens
+    through the descriptor chain (409 `quick_scan_root_unknown`,
+    `quick_scan_folder_refused`); the session is marked as having a capture
+    in flight, so collection and discard wait for it; the numbers are
+    reserved in a commit of their own (409 `quick_scan_full`, or
+    `quick_scan_removing` for a session being removed), so a capture that
+    fails or stops after the shutter leaves them used; the storage reserve holds
     (507 `storage_reserve`). Then the shutter. A camera that fails leaves no
     file (500 `quick_scan_capture_failed`); a file that is not the one JPEG
-    asked for refuses the capture and is removed (409 `quick_scan_not_jpeg`).
+    asked for refuses the capture and is removed (409 `quick_scan_not_jpeg`);
+    a picture whose file is gone before its row is stored fails the capture
+    (500 `quick_scan_capture_failed`).
     """
     from app.api.cameras import _refuse_a_capture_while_camera_setup_is_needed
-    from app.core.storage_override import refuse_below_storage_reserve
-    from capture.service import quick_scan_capture
 
     with _refusals():
         session = qs.owned_session(db, current_user, session_id)
@@ -189,11 +193,28 @@ def capture(
         qs.refuse_a_changed_root(session, _active_root())
         raw_devices = _refuse_a_capture_while_camera_setup_is_needed()
         sides = _sides_and_indices(raw_devices, body.cameras)
+    # In flight from before the reservation until the pictures are stored
+    # or the capture's files removed: a removal refuses the session meanwhile.
+    qs.capture_started(session_id)
+    try:
+        with _refusals():
+            folder = qs.capture_folder(session)
+        with folder:
+            return _take(db, current_user, session_id, session, sides, folder, body)
+    finally:
+        qs.capture_ended(session_id)
+
+
+def _take(db: Session, current_user: User, session_id: str, session, sides: list, folder, body: CaptureBody):
+    """The capture from the reservation on, with the session's folder opened (capture's own steps, in order)."""
+    from app.core.storage_override import refuse_below_storage_reserve
+    from capture.service import quick_scan_capture
+
+    with _refusals():
         seqs, capture_no = qs.reserve_numbers(db, session, len(sides))
-    folder = qs.session_dir(session)
-    folder.mkdir(parents=True, exist_ok=True)
-    refuse_below_storage_reserve(folder)
-    outputs = [folder / qs.picture_name(seq) for seq in seqs]
+    directory = qs.session_dir(session)
+    refuse_below_storage_reserve(directory)
+    outputs = [directory / qs.picture_name(seq) for seq in seqs]
     try:
         masters = quick_scan_capture([_config(index) for _, index in sides], outputs)
     except Exception as exc:
@@ -201,16 +222,23 @@ def capture(
         logger.exception(f"Quick scan capture failed in {session_id}: {exc}")
         raise HTTPException(status_code=500, detail={"code": qs.CAPTURE_FAILED, "message": qs.CAPTURE_FAILED_MESSAGE})
     with _refusals():
-        qs.refuse_what_is_not_jpeg(masters, outputs)
-    images = [qs.store_picture(db, session, seq, capture_no, side, master, body.client_capture_id)
-              for seq, (side, _), master in zip(seqs, sides, masters)]
+        qs.refuse_what_is_not_jpeg(folder, masters, outputs)
+    try:
+        images = [qs.store_picture(db, session, seq, capture_no, side, master, body.client_capture_id)
+                  for seq, (side, _), master in zip(seqs, sides, masters)]
+    except OSError as exc:
+        # A picture's file was gone, or could not be read, before its row was stored.
+        db.rollback()
+        qs.unlink_capture(folder, outputs)
+        logger.warning(f"Quick scan capture in {session_id}: a picture could not be stored: {exc!r}")
+        raise HTTPException(status_code=500, detail={"code": qs.CAPTURE_FAILED, "message": qs.CAPTURE_FAILED_MESSAGE})
     qs.touch(db, session)
     try:
         db.commit()
     except IntegrityError:
         # Another request with the same client_capture_id stored its pictures first.
         db.rollback()
-        qs.unlink_capture(outputs + [folder / "thumbnails" / qs.picture_name(seq) for seq in seqs])
+        qs.unlink_capture(folder, outputs)
         with _refusals():
             session = qs.owned_session(db, current_user, session_id)
         stored = qs.stored_for_request(db, session, body.client_capture_id)
