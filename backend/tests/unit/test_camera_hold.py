@@ -32,6 +32,10 @@ G. What counts as camera work: only a request its route admitted (a 403 or
    for at most ten minutes while it runs.
 H. A replay of a stored capture is not camera work, whatever the case of
    its id; a handler that carries the hold must be a plain function.
+I. Only a picture takes the hold, not a start; an owner who can no longer
+   quick scan (deactivated, made a reviewer) holds nothing; a session
+   marked for removal holds nothing, even when the removal stops.
+J. The table and the running-work list stay whole under threads.
 
     python -m pytest tests/unit/test_camera_hold.py
 
@@ -133,7 +137,11 @@ def unit(client, db_session, people, cams, clock, monkeypatch):  # noqa: F811
 
 
 def _hold(client, people, who="operator"):
-    return _start(client, people[who][1])
+    """A session started and one picture taken in it: the picture takes the hold, the start does not."""
+    session = _start(client, people[who][1])
+    resp = _capture(client, people[who][1], session["id"])
+    assert resp.status_code == 200, resp.text
+    return resp.json()["session"]
 
 
 def _test_capture(client, headers):
@@ -263,7 +271,8 @@ def test_a_capture_in_a_session_is_refused_after_another_persons_camera_work(cli
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"] == {"code": "cameras_in_use", "username": "beto",
                                      "message": "beto is using the cameras. Try again in a few minutes."}
-    assert db_session.get(qs.QuickScanSession, sid).next_seq == 1
+    # Only the picture that took the hold (both cameras: two numbers) has a number.
+    assert db_session.get(qs.QuickScanSession, sid).next_seq == 3
 
 
 @pytest.mark.unit
@@ -347,7 +356,7 @@ def test_an_administrator_releases_the_hold_and_the_pictures_stay(client, unit, 
     assert resp.json() == {"released": ["ana"]}
     assert _test_capture(client, unit["admin"][1]).status_code == 500
     assert _test_capture(client, unit["plain"][1]).status_code == 500
-    assert client.get("/quick-scan/session", headers=unit["operator"][1]).json()["session"]["count"] == 2
+    assert client.get("/quick-scan/session", headers=unit["operator"][1]).json()["session"]["count"] == 4
     assert _logs(db_session, "quick_scan_hold_released") == [("jefa", "ana", None)]
     assert client.post("/quick-scan/hold/release", headers=unit["admin"][1]).json() == {"released": []}
 
@@ -545,7 +554,7 @@ def _store_row(db, cid, space="real"):
 def test_a_replay_during_a_hold_is_not_camera_work_and_the_holders_next_picture_is_taken(client, unit, db_session):
     import uuid
 
-    sid = _start(client, unit["operator"][1])["id"]
+    sid = _hold(client, unit)["id"]
     cid = str(uuid.uuid4())
     _store_row(db_session, cid)
 
@@ -562,7 +571,7 @@ def test_a_replay_during_a_hold_is_not_camera_work_and_the_holders_next_picture_
 def test_an_upper_case_id_of_a_stored_capture_is_a_replay_too(client, unit, db_session):
     import uuid
 
-    _start(client, unit["operator"][1])
+    _hold(client, unit)
     cid = str(uuid.uuid4())
     _store_row(db_session, cid)
 
@@ -606,3 +615,131 @@ def test_a_quick_scan_only_account_holds_the_cameras_and_finishes(client, unit):
     assert resp.status_code == 200, resp.text
     assert resp.json()["finished_at"] is not None
     assert _test_capture(client, unit["plain"][1]).status_code == 500
+
+
+# ---------------------------------------------------------------------------
+# I. Who and what can hold (round 4)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.unit
+def test_starting_a_session_takes_no_hold(client, unit):
+    _start(client, unit["operator"][1])
+
+    assert _test_capture(client, unit["plain"][1]).status_code == 500
+    assert camera_hold._holds == {}
+
+
+@pytest.mark.unit
+def test_a_start_is_still_refused_while_another_person_holds_or_worked_lately(client, unit):
+    _hold(client, unit)
+    _held_by(client.post("/quick-scan/session", headers=unit["other"][1]), "ana")
+
+
+@pytest.mark.unit
+def test_a_person_stopped_by_the_camera_set_up_holds_nothing_and_the_operator_who_fixes_it_is_admitted(
+        client, unit, monkeypatch):
+    from fastapi import HTTPException
+    import app.api.cameras as cameras_api
+
+    def needed():
+        raise HTTPException(status_code=409, detail={"code": "camera_setup_needed", "message": "set up"})
+
+    monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_camera_setup_is_needed", needed)
+    visitor = unit["visitor"][1]
+    sid = _start(client, visitor)["id"]
+    resp = _capture(client, visitor, sid)
+    assert resp.status_code == 409 and resp.json()["detail"]["code"] == "camera_setup_needed", resp.text
+
+    resp = client.post("/cameras/rescan", headers=unit["plain"][1])
+    _not_held(resp)
+    assert camera_hold._holds == {}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("change", [{"is_active": False}, {"role": "reviewer"}])
+def test_an_owner_who_can_no_longer_quick_scan_holds_nothing(client, unit, db_session, change):
+    _hold(client, unit, who="other")
+    _held_by(_test_capture(client, unit["plain"][1]), "otto")
+    user = unit["other"][0]
+    for field, value in change.items():
+        setattr(user, field, value)
+    db_session.commit()
+
+    assert _test_capture(client, unit["plain"][1]).status_code == 500
+
+
+@pytest.mark.unit
+def test_a_quick_scan_only_account_still_holds(client, unit):
+    _hold(client, unit, who="visitor")
+    _held_by(_test_capture(client, unit["plain"][1]), "vera")
+
+
+@pytest.mark.unit
+def test_a_session_marked_removing_holds_nothing_even_if_the_removal_stops_part_way(client, unit, db_session,
+                                                                                    monkeypatch):
+    sid = _hold(client, unit, who="other")["id"]
+
+    def fail(*args, **kwargs):
+        raise OSError("the drive went away")
+
+    monkeypatch.setattr(qs, "_remove_files", fail)
+    resp = client.post(f"/quick-scan/sessions/{sid}/discard", headers=unit["other"][1])
+    assert resp.status_code >= 400, resp.text
+    assert sid not in camera_hold._holds
+    # The session is open again at the next start; until its next picture it holds nothing.
+    db_session.query(qs.QuickScanSession).filter_by(id=sid).update({"state": "open"})
+    db_session.commit()
+    assert _test_capture(client, unit["plain"][1]).status_code == 500
+
+
+# ---------------------------------------------------------------------------
+# J. The table and the running-work list under threads (round 4)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.unit
+def test_the_table_and_the_running_work_stay_whole_under_concurrent_writers_and_readers(monkeypatch):
+    """Writers take and forget holds and begin and end work while readers look; without the lock a reader
+    meets a dictionary changed during its iteration, or an end loses a begin."""
+    import threading
+    import types
+
+    monkeypatch.setattr(camera_hold, "_confirmed", lambda db, sid, owner: None)
+    camera_hold._reset_for_tests()
+    errors, stop = [], threading.Event()
+    me = types.SimpleNamespace(id=-1, username="r", role="operator")
+
+    def writer(n):
+        try:
+            i = 0
+            while not stop.is_set():
+                session = types.SimpleNamespace(id=f"s{n}-{i % 50}", owner_id=1000 + n, owner_username="w",
+                                                finished_at=None)
+                camera_hold.take(None, session)
+                camera_hold.forget(f"s{n}-{(i + 25) % 50}")
+                user = types.SimpleNamespace(id=2000 + (i % 3), username="w", role="operator")
+                began = camera_hold.begin_camera_work(user)
+                camera_hold.end_camera_work(user, began)
+                i += 1
+        except Exception as exc:  # noqa: BLE001
+            errors.append(repr(exc))
+
+    def reader():
+        try:
+            while not stop.is_set():
+                camera_hold.holder(None, me)
+                camera_hold.other_camera_work(me)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(repr(exc))
+
+    threads = ([threading.Thread(target=writer, args=(n,)) for n in range(4)]
+               + [threading.Thread(target=reader) for _ in range(2)])
+    for t in threads:
+        t.start()
+    stop.wait(2)
+    stop.set()
+    for t in threads:
+        t.join()
+
+    assert errors == []
+    assert camera_hold._running == {}
+    camera_hold._reset_for_tests()

@@ -17,8 +17,8 @@ writes a project, volume, record, image or manifest.
   `quick_scan_session_open` while the caller has one, and the camera hold's
   refusals (app.core.camera_hold): `quick_scan_holds_cameras` while another
   person's session holds the cameras, `cameras_in_use` while another person
-  did camera work in the last few minutes. A session holds the cameras for
-  its owner from its start.
+  did camera work in the last few minutes. Starting a session takes no
+  hold: its first picture does.
 * POST /session/finish: the caller finished taking pictures; their session
   no longer holds the cameras, and the pictures stay. Their next capture
   takes the hold again.
@@ -143,8 +143,6 @@ def start_session(current_user: User = Depends(allow_quick_scan), db: Session = 
     camera_hold.refuse_a_quick_scan(db, current_user)
     with _refusals():
         session = qs.start_session(db, current_user, _active_root())
-    # A session holds the cameras from its start (app.core.camera_hold).
-    camera_hold.take(db, session)
     return qs.session_summary(db, session)
 
 
