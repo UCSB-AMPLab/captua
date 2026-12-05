@@ -23,7 +23,8 @@
 	// POLL_DOWNLOAD_MS until the backend has recorded the whole download, and
 	// asks whether the ZIP opened with every picture. Only that confirmation
 	// removes them from the unit. Remove without collecting removes them
-	// after a confirmation.
+	// after a confirmation. While a capture of this page is pending, the
+	// download, the confirmation and Remove without collecting are disabled.
 	//
 	// Version: 0.5.0
 
@@ -336,7 +337,7 @@
 				<QuickScanDownload
 					{session}
 					{step}
-					{busy}
+					busy={busy || capturing}
 					onDownload={downloadStarted}
 					onConfirm={() => remove('collected')}
 				/>
@@ -374,7 +375,11 @@
 					<button class="btn btn-ghost" onclick={() => (confirmDiscard = false)} disabled={busy}>
 						{$m.common_cancel}
 					</button>
-					<button class="btn btn-primary" onclick={() => remove('discard')} disabled={busy}>
+					<button
+						class="btn btn-primary"
+						onclick={() => remove('discard')}
+						disabled={busy || capturing}
+					>
 						{$m.qs_discard_yes}
 					</button>
 				</div>

@@ -7,6 +7,9 @@
 	// browser saved the file, so the pictures are removed only on that
 	// confirmation. The screen reads the session again after a click on the
 	// link (`onDownload`) until the download is recorded.
+	// While `busy` (a removal or a capture of this page is pending) the
+	// download, Download again and the confirmation are disabled buttons, so
+	// no removal is asked for while a picture is being taken.
 	//
 	// Version: 0.5.0
 
@@ -38,11 +41,15 @@
 			<button class="btn btn-primary" onclick={onConfirm} disabled={busy}>
 				{$m.qs_confirm_yes(session.count)}
 			</button>
-			<a class="btn btn-ghost" {href} download onclick={onDownload}>{$m.qs_download_again}</a>
+			{#if busy}
+				<button class="btn btn-ghost" disabled>{$m.qs_download_again}</button>
+			{:else}
+				<a class="btn btn-ghost" {href} download onclick={onDownload}>{$m.qs_download_again}</a>
+			{/if}
 		</div>
+	{:else if busy}
+		<button class="btn btn-primary" disabled>{$m.qs_download}</button>
 	{:else}
-		<a class="btn btn-primary" {href} download onclick={onDownload} aria-disabled={busy}>
-			{$m.qs_download}
-		</a>
+		<a class="btn btn-primary" {href} download onclick={onDownload}>{$m.qs_download}</a>
 	{/if}
 </div>

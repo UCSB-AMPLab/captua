@@ -739,6 +739,7 @@ export const en: Messages = {
 		'Captua now stores captures on another drive. Collect these pictures, then take new ones.',
 	qs_err_capture_failed: 'The picture could not be taken. Check the cameras, then try again.',
 	qs_err_other: 'Something went wrong. Try again.',
+	qs_err_capture_running: 'Captua is still taking a picture. Wait for it, then try again.',
 
 	// ── Users ────────────────────────────────────────────────────────────────
 	users_title: 'User Management',

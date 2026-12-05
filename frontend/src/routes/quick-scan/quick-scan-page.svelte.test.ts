@@ -199,4 +199,26 @@ describe('the quick scan screen', () => {
 			backend.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/collected'))
 		).toHaveLength(1);
 	});
+
+	it('disables the download, the confirmation and Remove without collecting while a capture is pending', async () => {
+		let release: (r: Response) => void = () => {};
+		const backend: Backend = {
+			user: OPERATOR,
+			session: session(2, '2026-12-04T15:05:00'),
+			calls: [],
+			capture: () => new Promise<Response>((resolve) => (release = resolve))
+		};
+		serve(backend);
+		const screen = render(QuickScanPage);
+		const yes = screen.getByRole('button', { name: en.qs_confirm_yes(2) });
+		await expect.element(yes).toBeEnabled();
+		await screen.getByRole('button', { name: en.qs_capture }).click();
+		await expect.element(yes).toBeDisabled();
+		await expect.element(screen.getByRole('button', { name: en.qs_discard })).toBeDisabled();
+		await expect.element(screen.getByRole('button', { name: en.qs_download_again })).toBeDisabled();
+		backend.session = session(4);
+		release(json({ images: backend.session.images, session: backend.session }));
+		await expect.element(screen.getByRole('link', { name: en.qs_download })).toBeVisible();
+		await expect.element(screen.getByRole('button', { name: en.qs_discard })).toBeEnabled();
+	});
 });
