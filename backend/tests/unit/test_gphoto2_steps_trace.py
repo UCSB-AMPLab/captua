@@ -918,6 +918,58 @@ def test_hold_unit_exposure_leaves_a_setting_never_confirmed_to_apply_dslr_confi
     assert found.changed == {} and found.held == {"iso": "800", "aperture": "8"}
 
 
+def test_hold_unit_exposure_counts_no_change_for_a_setting_unconfirmed_and_confirms_it_once_held(monkeypatch):
+    events = []
+    # apply_dslr_config wrote 100 and the write was accepted, but no read has shown it.
+    session = _holding(monkeypatch, events, [
+        {"iso": "800", "aperture": "8"},
+        {"iso": "100", "aperture": "8"},
+    ])
+    session.exposure_unconfirmed = ["iso"]
+
+    found = session.hold_unit_exposure(_cfg())
+    assert found.changed == {} and session.exposure_unconfirmed == ["iso"]
+    assert events == [("wait", "usb:001,004", "exposure check"), ("get_config",)]
+
+    found = session.hold_unit_exposure(_cfg())
+    assert found.changed == {} and session.exposure_unconfirmed == []
+    assert session.exposure_set == {"iso": "100", "aperture": "8"}
+
+
+def test_hold_unit_exposure_counts_only_a_value_it_had_read_on_the_camera(monkeypatch):
+    """A value written but never read there (exposure_read shows another) is not a change on the camera."""
+    events = []
+    session = _holding(monkeypatch, events, [{"iso": "800", "aperture": "8"}])
+    session.exposure_read = {"iso": "400", "aperture": "8"}
+
+    assert session.hold_unit_exposure(_cfg()).changed == {}
+    assert [e for e in events if e[0] == "set"] == []
+
+
+def test_hold_unit_exposure_records_nothing_known_when_the_read_back_fails(monkeypatch):
+    events = []
+    session = _holding(monkeypatch, events, [{"iso": "800", "aperture": "8"}])
+    fetches = []
+
+    class Cam:
+        def get_config(self):
+            fetches.append(1)
+            events.append(("get_config",))
+            if len(fetches) > 1:
+                raise RuntimeError("busy")
+            return "cfg"
+
+    session._cam = Cam()
+    found = session.hold_unit_exposure(_cfg())
+
+    assert found.not_set_back == {"iso": ("100", "it could not be read back")}
+    # What the camera holds after the write is not known.
+    assert found.held == {"iso": None, "aperture": "8"}
+    config = types.SimpleNamespace(iso=100, aperture="8")
+    gb._record_held_exposure(config, found.held)
+    assert config.iso is None and config.aperture == "8"
+
+
 def test_hold_unit_exposure_when_the_camera_cannot_be_read(monkeypatch, caplog):
     caplog.set_level(logging.DEBUG, logger=LOGGER)
     events = []

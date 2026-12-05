@@ -302,14 +302,14 @@ class _HeldExposure:
 def _record_held_exposure(camera_config, held) -> None:
     """Put on a capture's configuration the exposure the camera held at the shutter.
 
-    For each setting in `held` (a value read, not None), so the image's
-    camera_settings row and the manifest record what the picture was taken
-    with rather than what was asked for. The ISO goes in as the number
-    CameraConfig.iso carries, None for a value that names none ("Auto").
+    For each setting in `held`, so the image's camera_settings row and the
+    manifest record what the picture was taken with rather than what was
+    asked for. None, for a setting whose value on the camera is not known
+    (its read-back failed after a write), goes in as None. The ISO goes in
+    as the number CameraConfig.iso carries, None for a value that names none
+    ("Auto").
     """
     for key, value in held.items():
-        if value is None:
-            continue
         setattr(camera_config, key, iso_number(value) if key == "iso" else value)
 
 
@@ -1547,17 +1547,27 @@ class _PTPSession:
         capture, per body, than a capture with nothing chosen makes, and the
         only one when nothing was changed.
 
-        A setting the session last set at its target (exposure_set) that the
-        camera now holds with another value was changed on the camera while
-        the session was open: it is written again, then the tree is fetched
-        once more and each is read back, as settle_exposure does. One that is
-        refused, reads back another value or cannot be read back is handled
-        as one not confirmed at open: dropped from exposure_set, named in
-        exposure_unconfirmed, logged, and the capture goes on with what the
-        camera holds. A setting never confirmed is not written here
-        (apply_dslr_config writes it, as before). When the first fetch fails
-        nothing is compared, a warning is logged, and the result holds
-        nothing.
+        A setting was changed on the camera while the session was open when
+        Captua set it at its target (exposure_set), the last read of the
+        camera showed it holding the target (exposure_read before this
+        fetch), it is not unconfirmed, and the camera now holds another
+        value. A value Captua only wrote, and never read on the camera, is
+        not such a change. A changed setting is written again, then the tree
+        is fetched once more and each is read back, as settle_exposure does.
+        One that is refused, reads back another value or cannot be read back
+        is handled as one not confirmed at open: dropped from exposure_set,
+        named in exposure_unconfirmed, logged, and the capture goes on with
+        what the camera holds; its value in the result is None when the
+        read-back failed, since what the camera holds is then not known.
+
+        A setting unconfirmed when the check starts is never counted as
+        changed and is not written here (apply_dslr_config writes it, as
+        before), so a camera that accepts a write and keeps its own value
+        gives one row, not one per capture. When the fetch shows the camera
+        holding its target, it is confirmed: removed from
+        exposure_unconfirmed and recorded in exposure_set. When the first
+        fetch fails nothing is compared, a warning is logged, and the result
+        holds nothing.
         """
         found = _HeldExposure()
         targets = {}
@@ -1569,6 +1579,8 @@ class _PTPSession:
                 targets[key] = str(value)
         if not targets:
             return found
+        read_before = dict(self.exposure_read)
+        unconfirmed = set(self.exposure_unconfirmed)
         if self._read_back_exposure("exposure check") is None:
             self._logger.warning(
                 f"[gphoto2] {self._label}: the exposure could not be read before the "
@@ -1577,15 +1589,24 @@ class _PTPSession:
             return found
         found.changed = {
             k: self.exposure_read.get(k) for k, v in targets.items()
-            if self.exposure_read.get(k) != v and self.exposure_set.get(k) == v
+            if k not in unconfirmed and self.exposure_set.get(k) == v
+            and read_before.get(k) == v and self.exposure_read.get(k) != v
         }
-        if found.changed:
-            self._set_exposure_back(found, targets)
-        found.held = {k: self.exposure_read.get(k) for k in targets}
+        for key in unconfirmed & set(targets):
+            if self.exposure_read.get(key) == targets[key]:
+                self.exposure_unconfirmed.remove(key)
+                self.exposure_set[key] = targets[key]
+        unknown = set()
+        if found.changed and self._set_exposure_back(found, targets) is None:
+            unknown = set(found.changed)
+        found.held = {k: None if k in unknown else self.exposure_read.get(k) for k in targets}
         return found
 
-    def _set_exposure_back(self, found, targets) -> None:
-        """Write back each setting in found.changed, read them back, and fill found.set_back and not_set_back."""
+    def _set_exposure_back(self, found, targets):
+        """Write back each setting in found.changed, read them back, and fill found.set_back and not_set_back.
+
+        Returns the config tree read back, or None when the read-back failed.
+        """
         wanted = {k: targets[k] for k in found.changed}
         refused = {k for k, v in wanted.items() if not self._set_config(GPHOTO2_WIDGETS[k], v)}
         cfg = self._read_back_exposure()
@@ -1607,6 +1628,7 @@ class _PTPSession:
                 f"{found.changed[key]!r} and was not set back to {value!r}: {problem}; "
                 "captures go on with the camera's own setting"
             )
+        return cfg
 
     def _read_back_exposure(self, reason: str = "exposure read-back"):
         """Fetch the config tree once and keep the exposure read from it; return the tree, or None when it cannot be read."""

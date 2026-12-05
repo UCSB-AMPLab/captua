@@ -484,6 +484,58 @@ def test_a_value_the_camera_will_not_take_back_is_reported_and_the_capture_goes_
 
 
 @pytest.mark.unit
+def test_a_value_the_camera_never_held_is_not_reported_as_changed_on_it(
+        monkeypatch, rig, backend, registry, tmp_path):
+    # The camera accepts the write of 1/125 and keeps its own value (a body
+    # whose mode dial is not on M): settle_exposure leaves it unconfirmed.
+    rig.add(PORT_A, SERIAL_A, auto=True)
+    rig.ignored.add((PORT_A, "shutterspeed", "1/125"))
+    registry.set_exposure(CHOSEN, "admin")
+    rows = []
+    backend._system_log = lambda **row: rows.append(row)
+
+    for n in range(4):
+        backend.capture_image(tmp_path / f"a{n}.jpg", types.SimpleNamespace(camera_index=0, **TAKEN))
+
+    assert rows == []
+    assert _row(backend, 0)["exposure"]["unconfirmed"] == ["shutter_speed"]
+
+
+@pytest.mark.unit
+def test_a_change_on_the_camera_that_cannot_be_set_back_is_reported_once(
+        monkeypatch, rig, backend, registry, tmp_path):
+    rig.add(PORT_A, SERIAL_A, auto=True)
+    registry.set_exposure(CHOSEN, "admin")
+    rows = []
+    backend._system_log = lambda **row: rows.append(row)
+    _capture(backend, tmp_path, 0, **TAKEN)
+
+    # Turned on the body, and from now on the camera keeps its own value.
+    rig.bodies[PORT_A]["shutterspeed"] = "1/60"
+    rig.ignored.add((PORT_A, "shutterspeed", "1/125"))
+    configs = [types.SimpleNamespace(camera_index=0, **TAKEN) for _ in range(4)]
+    for n, config in enumerate(configs):
+        backend.capture_image(tmp_path / f"b{n}.jpg", config)
+
+    assert [r["action"] for r in rows] == ["capture_exposure_not_set_back"]
+    assert _row(backend, 0)["exposure"]["unconfirmed"] == ["shutter_speed"]
+    assert [c.shutter_speed for c in configs] == ["1/60"] * 4
+
+    # Once the camera holds the chosen value again, it is confirmed, with no row.
+    rig.ignored.clear()
+    rig.bodies[PORT_A]["shutterspeed"] = "1/125"
+    backend.capture_image(tmp_path / "c.jpg", types.SimpleNamespace(camera_index=0, **TAKEN))
+    assert len(rows) == 1
+    assert _row(backend, 0)["exposure"]["unconfirmed"] == []
+
+    # And a later change on the camera is reported and set back again.
+    rig.bodies[PORT_A]["shutterspeed"] = "1/60"
+    backend.capture_image(tmp_path / "d.jpg", types.SimpleNamespace(camera_index=0, **TAKEN))
+    assert [r["action"] for r in rows] == ["capture_exposure_not_set_back", "capture_exposure_set_back"]
+    assert rig.bodies[PORT_A]["shutterspeed"] == "1/125"
+
+
+@pytest.mark.unit
 def test_with_a_chosen_exposure_a_capture_fetches_the_settings_once_more(
         monkeypatch, rig, backend, registry, tmp_path):
     rig.add(PORT_A, SERIAL_A, auto=False)
