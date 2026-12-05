@@ -149,7 +149,7 @@ describe('alignmentAdvice', () => {
 	it("writes the Spanish with a decimal comma and the card's words for the gutter", () => {
 		const g = { ...GUTTER_INSIDE, distance_mm: 4.25 };
 		expect(alignmentAdvice(reading({ gutter: g }), es).at(-1)).toContain(
-			'El borde del pliegue queda 4,3 mm'
+			'El lado del pliegue está 4,3 mm'
 		);
 		expect(
 			alignmentAdvice(reading({ tilt_deg: 2, tilt_band: 'adjust', tilt_about_gutter_deg: 2 }), es)
