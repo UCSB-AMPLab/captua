@@ -51,6 +51,12 @@ describe('quickScanErrorText', () => {
 		expect(quickScanErrorText(refusal(409, 'quick_scan_root_changed'), en)).toBe(
 			en.qs_err_root_changed
 		);
+		expect(quickScanErrorText(refusal(409, 'quick_scan_capture_running'), en)).toBe(
+			'Captua is still taking a picture. Wait for it, then try again.'
+		);
+		expect(quickScanErrorText(refusal(409, 'quick_scan_capture_running'), es)).toBe(
+			es.qs_err_capture_running
+		);
 		expect(quickScanErrorText(refusal(409, 'quick_scan_format_unavailable'), es)).toBe(
 			es.qs_err_format_unavailable
 		);

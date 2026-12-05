@@ -790,6 +790,8 @@ export const es = {
 	qs_err_format_unavailable:
 		'Captua no pudo configurar una cámara en JPEG y no tomó ninguna foto. Revisa las cámaras y vuelve a intentarlo.',
 	qs_err_other: 'Algo salió mal. Vuelve a intentarlo.',
+	qs_err_capture_running:
+		'Captua todavía está tomando una foto. Espera a que termine y vuelve a intentarlo.',
 
 	// ── Users ────────────────────────────────────────────────────────────────
 	users_title: 'Gestión de Usuarios',

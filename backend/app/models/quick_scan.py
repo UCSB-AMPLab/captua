@@ -23,6 +23,9 @@ manifest names its files.
   reused within a session.
 - `next_capture_no`: the number the next capture takes, from 1; reserved
   with its pictures' numbers, so two captures never share one.
+- `revision`: raised by every capture and deletion (app.core.quick_scan.touch),
+  from 0. A download is recorded only while the revision is still the one
+  read when its ZIP began.
 - `state`: `open`, or `removing` while the files are being removed
   (`check_quick_scan_session_state`). At most one open session per owner
   (`uq_quick_scan_one_open_per_owner`).
@@ -79,6 +82,7 @@ class QuickScanSession(Base):
     downloaded_at = Column(DateTime, nullable=True)
     next_seq = Column(Integer, nullable=False, default=1, server_default=text("1"))
     next_capture_no = Column(Integer, nullable=False, default=1, server_default=text("1"))
+    revision = Column(Integer, nullable=False, default=0, server_default=text("0"))
     state = Column(String(16), nullable=False, default="open", server_default=text("'open'"))
 
     images = relationship("QuickScanImage", back_populates="session", cascade="all, delete-orphan",

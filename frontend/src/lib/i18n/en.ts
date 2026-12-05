@@ -747,6 +747,7 @@ export const en: Messages = {
 	qs_err_format_unavailable:
 		'Captua could not set a camera to JPEG and took no picture. Check the cameras, then try again.',
 	qs_err_other: 'Something went wrong. Try again.',
+	qs_err_capture_running: 'Captua is still taking a picture. Wait for it, then try again.',
 
 	// ── Users ────────────────────────────────────────────────────────────────
 	users_title: 'User Management',
