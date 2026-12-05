@@ -681,6 +681,8 @@ export const en: Messages = {
 		`Captua did not remove the quick-scan pictures of ${s} on their date: they are on a drive the unit is not using now.`,
 	log_event_quick_scan_unnamed_removed:
 		'Captua removed old quick-scan pictures from a folder that no quick scan on the unit names.',
+	log_event_quick_scan_remove_refused: (_a: string, s: string) =>
+		`Captua did not remove ${s}'s quick scan pictures: their folder is not what Captua expects.`,
 	log_event_quick_scan_expiry_failed:
 		'Captua could not remove the quick-scan pictures nobody collected in time.',
 	log_detail_suffix: (detail: string) => ` — ${detail}`,
@@ -836,6 +838,8 @@ export const en: Messages = {
 	qs_admin_open: 'Open',
 	qs_admin_pictures_of: (name: string) => `Quick-scan pictures of ${name}`,
 	qs_admin_open_picture: (n: number) => `Open picture ${formatCount(n, 'en')} in a new tab`,
+	qs_admin_log_failed:
+		'Captua could not record this in the system log, so it showed nothing. Try again.',
 	qs_admin_open_error: 'Captua could not open these pictures. Try again.',
 	qs_admin_delete_question: (name: string, n: number) =>
 		n === 1

@@ -52,6 +52,7 @@ function json(body: unknown, status = 200) {
 
 let lists: unknown[];
 let deleteAnswer: () => Response;
+let openAnswer: (() => Response) | null;
 let calls: string[];
 
 beforeEach(() => {
@@ -73,6 +74,7 @@ beforeEach(() => {
 		}
 	];
 	deleteAnswer = () => json({ removed: 2 });
+	openAnswer = null;
 	vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
 		const url = new URL(String(input instanceof Request ? input.url : input), 'http://localhost');
 		const method = (init?.method ?? 'GET').toUpperCase();
@@ -80,6 +82,8 @@ beforeEach(() => {
 		calls.push(`${method} ${path}`);
 		if (method === 'GET' && path === '/quick-scan/sessions')
 			return json(lists.length > 1 ? lists.shift() : lists[0]);
+		if (method === 'GET' && path === `/quick-scan/sessions/${A}/admin` && openAnswer)
+			return openAnswer();
 		if (method === 'GET' && path === `/quick-scan/sessions/${A}/admin`)
 			return json({
 				id: A,
@@ -139,6 +143,26 @@ describe('the list', () => {
 });
 
 describe('Open', () => {
+	for (const [lang, msgs] of [
+		['en', en],
+		['es', es]
+	] as const) {
+		it(`says that nothing was shown when the reading could not be logged (${lang})`, async () => {
+			locale.set(lang);
+			openAnswer = () =>
+				json(
+					{ detail: { code: 'quick_scan_log_failed', message: 'backend text, never shown' } },
+					500
+				);
+			render(QuickScanSessionsCard, { onRemoved: () => {} });
+			await expect.element(page.getByText('ana', { exact: true })).toBeVisible();
+			await page.getByRole('button', { name: msgs.qs_admin_open }).first().click();
+			await expect.element(page.getByText(msgs.qs_admin_log_failed)).toBeVisible();
+			expect(document.body.textContent).not.toContain('backend text, never shown');
+			expect(document.querySelector('[role="dialog"]')).toBeNull();
+		});
+	}
+
 	it('reads the session once and links each thumbnail to its picture', async () => {
 		render(QuickScanSessionsCard, { onRemoved: () => {} });
 		await expect.element(page.getByText('ana', { exact: true })).toBeVisible();

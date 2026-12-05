@@ -198,6 +198,16 @@ describe('System activity', () => {
 		expect(text).toMatch(/^Captua /);
 	});
 
+	it('says why Captua did not remove a quick scan, in both languages (NEH-354)', () => {
+		const refused = entry('quick_scan_remove_refused', { actor: null, subject: 'ana' });
+		expect(describeLogEntry(refused, en).text).toBe(
+			"Captua did not remove ana's quick scan pictures: their folder is not what Captua expects."
+		);
+		expect(describeLogEntry(refused, es).text).toBe(
+			'Captua no borró las fotos de la captura rápida de ana: la carpeta no es la que Captua espera.'
+		);
+	});
+
 	it('keeps the detail of an event whose wording does not hold it', () => {
 		const tz = entry('unit_timezone_changed', { detail: 'UTC -> America/Bogota' });
 		expect(describeLogEntry(tz, en)).toEqual({

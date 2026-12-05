@@ -722,6 +722,8 @@ export const es = {
 		`Captua no borró las fotos de la captura rápida de ${s} en su fecha: están en un disco que el equipo no está usando.`,
 	log_event_quick_scan_unnamed_removed:
 		'Captua borró fotos antiguas de captura rápida de una carpeta que no corresponde a ninguna captura rápida del equipo.',
+	log_event_quick_scan_remove_refused: (_a: string, s: string): string =>
+		`Captua no borró las fotos de la captura rápida de ${s}: la carpeta no es la que Captua espera.`,
 	log_event_quick_scan_expiry_failed:
 		'Captua no pudo borrar las fotos de captura rápida que nadie recogió a tiempo.',
 	log_detail_suffix: (detail: string) => ` — ${detail}`,
@@ -881,6 +883,8 @@ export const es = {
 	qs_admin_pictures_of: (name: string): string => `Fotos de la captura rápida de ${name}`,
 	qs_admin_open_picture: (n: number): string =>
 		`Abrir la foto ${formatCount(n, 'es')} en una pestaña nueva`,
+	qs_admin_log_failed:
+		'Captua no pudo anotarlo en el registro del sistema, así que no mostró nada. Vuelve a intentarlo.',
 	qs_admin_open_error: 'Captua no pudo abrir estas fotos. Vuelve a intentarlo.',
 	qs_admin_delete_question: (name: string, n: number): string =>
 		n === 1

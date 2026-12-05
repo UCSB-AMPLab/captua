@@ -18,6 +18,10 @@
 	// cannot reach their own pictures; the intro says this is where they are
 	// recovered or removed. After a deletion the list is read again and
 	// `onRemoved` asks the section to read the usage figure again.
+	// When the backend refuses Open because it could not write the reading to
+	// the system log (500 `quick_scan_log_failed`), the card says so. The ZIP
+	// and the full pictures are plain links opened by the browser, so such a
+	// refusal shows there as the backend's error body.
 	//
 	// Version: 0.5.0
 
@@ -77,7 +81,9 @@
 			opened = await quickScanAdminApi.open(row.id);
 		} catch (e) {
 			console.error('[QuickScanSessions] Error opening a session:', e);
-			openError = $m.qs_admin_open_error;
+			// A reading whose log line could not be written says so; any other failure, the generic line.
+			const text = quickScanErrorText(e, $m);
+			openError = text === $m.qs_err_other ? $m.qs_admin_open_error : text;
 		} finally {
 			busy = false;
 		}
