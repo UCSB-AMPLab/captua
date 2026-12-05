@@ -48,6 +48,40 @@ capture.service.quick_scan_capture).
   logged with the owner, the number of pictures, their size and how they
   left the unit.
 
+What protects each path. A new path that reads or changes a session, its
+rows or its files must rest on one of these, or say what it rests on
+instead:
+
+* The session's row lock. Numbers and capture numbers are reserved, a
+  session's state is read and set, and a picture's row is deleted under
+  it (reserve_numbers, owned_session with `lock`), so two of these never
+  decide on the same row at once.
+* The in-flight mark. A capture is marked from before its reservation
+  until its pictures are stored or its files removed; a removal refuses a
+  marked session, and a reservation refuses a session a removal has set
+  `removing` or deleted. A capture and a removal never overlap.
+* The revision counter. Every capture and deletion raises it (touch); the
+  download is recorded only while it is the value read when the ZIP
+  began, so a recorded download holds every picture the session has.
+* The descriptor chain (_Folder). Removal, the reading of a picture or a
+  thumbnail, the ZIP, and the cleanup of a refused capture open the
+  session's folder level by level with O_NOFOLLOW and name every file
+  through its folder's descriptor, so no request makes Captua delete or
+  serve a file outside the session's folder.
+* The orphan sweep (_remove_orphans) removes a file named like a picture
+  only when no row names it and no capture is running: it runs after
+  every row's files are removed, in a removal that refused a session with
+  a capture in flight.
+
+The stated limit. The camera backend and the thumbnail maker write into
+the session's folder by path, after the descriptor chain has been opened
+and checked. A local process that can write on the projects drive, and
+that replaces the session's folder with a symlink at that moment, can make
+the camera write a file named `NNNN.jpg` somewhere else. Such a process
+can already write any file on that drive itself, so this gives it nothing
+it does not have. The chain is there so that a request cannot make Captua
+delete or serve outside the folder, and that holds.
+
 Version: 0.5.0
 """
 
@@ -270,10 +304,15 @@ def reserve_numbers(db: Session, session: QuickScanSession, count: int) -> tuple
     twice. A session that is not open (a removal has set it `removing`) is
     refused 409 `quick_scan_removing`: the state is read under the same
     lock under which a removal sets it, so a capture that marked itself in
-    flight either sees the removal here or is seen by it.
+    flight either sees the removal here or is seen by it. A session a
+    removal has already deleted is answered 404 `not_found`, as a session
+    that is not the caller's is.
     """
     locked = (db.query(QuickScanSession).filter(QuickScanSession.id == session.id)
-                .with_for_update().populate_existing().one())
+                .with_for_update().populate_existing().first())
+    if locked is None:
+        db.rollback()
+        raise QuickScanRefused(404, NOT_FOUND, NOT_FOUND_MESSAGE)
     if locked.state != "open":
         db.rollback()
         raise QuickScanRefused(409, REMOVING, REMOVING_MESSAGE)
