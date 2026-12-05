@@ -37,7 +37,7 @@
 // No import of api.ts, so the tests run in plain node: errors are matched by
 // shape (`status`, `name`, `detail`), as capture-errors.ts does.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import { CaptureNotSaved, CaptureOutcomeUnknown } from './capture-errors';
 
@@ -488,6 +488,135 @@ export interface PageCaptureOptions<A extends CaptureAnswer> {
 }
 
 /**
+ * Runs `precheck`, if any, with the gate held: true when the capture may be
+ * sent. A precheck that throws releases the gate and its error is thrown on;
+ * one that leaves `current()` false releases the gate and gives false.
+ */
+async function precheckInGate<A extends CaptureAnswer>(
+	o: PageCaptureOptions<A>,
+	release: () => void
+): Promise<boolean> {
+	if (!o.precheck) return true;
+	try {
+		await o.precheck();
+	} catch (error) {
+		release();
+		throw error;
+	}
+	if (o.current()) return true;
+	release();
+	return false;
+}
+
+/**
+ * Sends the request; whatever it ends in, the still-working timer is
+ * stopped and, while `current()`, the notice cleared.
+ */
+async function sendRequest<A extends CaptureAnswer>(
+	o: PageCaptureOptions<A>,
+	id: string,
+	stopSlow: () => void
+): Promise<A> {
+	try {
+		return await o.send(id);
+	} finally {
+		stopSlow();
+		o.onSlowTimer?.(null);
+		if (o.current()) o.notice(null);
+	}
+}
+
+/**
+ * The end of a check that could not learn the outcome: the records are read
+ * again with the gate still held, and, while asking again can still learn
+ * it, `reconciler` goes on asking once the gate is free, handing a stored
+ * answer to `onReconciled` and removing this attempt's message wherever it
+ * is shown. Throws CaptureOutcomeUnknown, or resolves null when the screen
+ * has left during the re-read.
+ */
+async function unknownOutcome<A extends CaptureAnswer>(
+	o: PageCaptureOptions<A>,
+	id: string,
+	ticket: number,
+	retry: boolean
+): Promise<null> {
+	o.notice(null);
+	try {
+		await o.reread?.();
+	} catch (error) {
+		console.error('[capture-check] The records could not be read again:', error);
+	}
+	if (!o.current()) return null;
+	const unknown = new CaptureOutcomeUnknown(o.attempt, o.single);
+	if (retry && o.reconciler) {
+		o.reconciler.start<A>({
+			id,
+			lookup: o.lookup,
+			onStored: (answer) => {
+				if (!o.current()) return;
+				o.known.confirmed(answer.record_id);
+				o.onReconciled?.(answer, () => mayReport(o.gate, ticket, o.current));
+				// Each place showing this attempt's message removes it.
+				unknown.markFound();
+			}
+		});
+	}
+	throw unknown;
+}
+
+/** What the check after an unanswered request ended in, as the capture's result. */
+async function settleCheck<A extends CaptureAnswer>(
+	o: PageCaptureOptions<A>,
+	id: string,
+	ticket: number,
+	outcome: CheckOutcome<A>
+): Promise<{ result: A } | null> {
+	if (outcome.kind === 'stopped') return null;
+	if (outcome.kind === 'not-saved') {
+		o.notice(null);
+		throw new CaptureNotSaved();
+	}
+	if (outcome.kind === 'unknown') return unknownOutcome(o, id, ticket, outcome.retry);
+	o.known.confirmed(outcome.answer.record_id);
+	o.notice('found');
+	return { result: outcome.answer };
+}
+
+/**
+ * A request that failed. While `current()`: CaptureNotSaved for a 409
+ * `capture_abandoned`, the error itself for anything but a timeout or a 409
+ * `capture_in_progress`, and for those the check of the id, with its
+ * controller handed to `onCheck` while it runs. Null once the screen has
+ * left.
+ */
+async function afterFailedRequest<A extends CaptureAnswer>(
+	o: PageCaptureOptions<A>,
+	id: string,
+	ticket: number,
+	error: unknown
+): Promise<{ result: A } | null> {
+	if (!o.current()) return null;
+	// The id was closed before this request reached the backend: nothing
+	// was saved for this attempt, and the next one takes a new id.
+	if (isCaptureAbandoned(error)) throw new CaptureNotSaved();
+	if (!isCaptureTimeout(error) && !isCaptureInProgress(error)) throw error;
+	console.error('[capture-check] Capture request ended unanswered; asking for its id:', error);
+	const controller = new AbortController();
+	o.onCheck(controller);
+	o.notice('maybe_saved');
+	try {
+		const outcome = await checkCaptureRequest<A>({
+			id,
+			lookup: o.lookup,
+			signal: controller.signal
+		});
+		return await settleCheck(o, id, ticket, outcome);
+	} finally {
+		o.onCheck(null);
+	}
+}
+
+/**
  * A capture made by the page (a retake, a fill, "Capture another here").
  * Sends nothing, and resolves null, when a record it names is not among the
  * known records, or the gate refuses (held, or no successful read of the
@@ -512,18 +641,7 @@ export async function runPageCapture<A extends CaptureAnswer>(
 	const release = o.gate.acquire();
 	if (!release) return null;
 	const ticket = o.gate.serial();
-	if (o.precheck) {
-		try {
-			await o.precheck();
-		} catch (error) {
-			release();
-			throw error;
-		}
-		if (!o.current()) {
-			release();
-			return null;
-		}
-	}
+	if (!(await precheckInGate(o, release))) return null;
 	const id = newClientCaptureId();
 	o.onCapturing(true);
 	o.notice(null);
@@ -532,68 +650,12 @@ export async function runPageCapture<A extends CaptureAnswer>(
 	});
 	o.onSlowTimer?.(stopSlow);
 	try {
-		let result: A;
-		try {
-			result = await o.send(id);
-		} finally {
-			stopSlow();
-			o.onSlowTimer?.(null);
-			if (o.current()) o.notice(null);
-		}
+		const result = await sendRequest(o, id, stopSlow);
 		if (!o.current()) return null;
 		if (result.success) o.known.confirmed(result.record_id);
 		return { result };
 	} catch (error) {
-		if (!o.current()) return null;
-		// The id was closed before this request reached the backend: nothing
-		// was saved for this attempt, and the next one takes a new id.
-		if (isCaptureAbandoned(error)) throw new CaptureNotSaved();
-		if (!isCaptureTimeout(error) && !isCaptureInProgress(error)) throw error;
-		console.error('[capture-check] Capture request ended unanswered; asking for its id:', error);
-		const controller = new AbortController();
-		o.onCheck(controller);
-		o.notice('maybe_saved');
-		try {
-			const outcome = await checkCaptureRequest<A>({
-				id,
-				lookup: o.lookup,
-				signal: controller.signal
-			});
-			if (outcome.kind === 'stopped') return null;
-			if (outcome.kind === 'not-saved') {
-				o.notice(null);
-				throw new CaptureNotSaved();
-			}
-			if (outcome.kind === 'unknown') {
-				o.notice(null);
-				try {
-					await o.reread?.();
-				} catch (error) {
-					console.error('[capture-check] The records could not be read again:', error);
-				}
-				if (!o.current()) return null;
-				const unknown = new CaptureOutcomeUnknown(o.attempt, o.single);
-				if (outcome.retry && o.reconciler) {
-					o.reconciler.start<A>({
-						id,
-						lookup: o.lookup,
-						onStored: (answer) => {
-							if (!o.current()) return;
-							o.known.confirmed(answer.record_id);
-							o.onReconciled?.(answer, () => mayReport(o.gate, ticket, o.current));
-							// Each place showing this attempt's message removes it.
-							unknown.markFound();
-						}
-					});
-				}
-				throw unknown;
-			}
-			o.known.confirmed(outcome.answer.record_id);
-			o.notice('found');
-			return { result: outcome.answer };
-		} finally {
-			o.onCheck(null);
-		}
+		return await afterFailedRequest(o, id, ticket, error);
 	} finally {
 		o.onCapturing(false);
 		release();
