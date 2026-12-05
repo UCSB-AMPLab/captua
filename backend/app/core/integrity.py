@@ -956,9 +956,13 @@ def _colour_card_files(db: Session) -> Tuple[Set[str], List[dict], int]:
                 missing.append({"colour_card_shot_id": shot.id, "collection_id": collection_id, "kind": kind,
                                 "file_path": stored})
                 continue
-            known.add(str(path))
-            if kind == "shot" and not is_raw_suffix(path):
-                buffer = raw_sidecar_of(path)
-                if buffer.is_file():
-                    known.add(str(buffer))
+            known.update(_shot_file_known(kind, path))
     return known, missing, len(rows)
+
+
+def _shot_file_known(kind: str, path: Path) -> List[str]:
+    """A shot's file on disk and, for a JPEG master, its `.raw` buffer when one is beside it (NEH-261)."""
+    if kind != "shot" or is_raw_suffix(path):
+        return [str(path)]
+    buffer = raw_sidecar_of(path)
+    return [str(path), str(buffer)] if buffer.is_file() else [str(path)]
