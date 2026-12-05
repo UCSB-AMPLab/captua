@@ -182,6 +182,29 @@ describe('captureErrorText', () => {
 			expect(captureErrorText(error, es)).toBe(es.lv_capture_error);
 		}
 	});
+
+	it('reads capture_abandoned on an object that is not an Error, and nothing else on one', () => {
+		expect(captureErrorText({ status: 409, detail: { code: 'capture_abandoned' } }, es)).toBe(
+			es.lv_capture_not_saved
+		);
+		for (const error of [
+			{ status: 409, detail: { code: 'colour_card_pending' } },
+			{ status: 507, detail: { code: 'storage_reserve' } },
+			{ status: 409, message: NO_VOLUME },
+			{ status: 404, message: 'Record 12 not found' }
+		]) {
+			expect(captureErrorText(error, es)).toBe(es.lv_capture_error);
+		}
+	});
+
+	it('takes the camera number of a camera not connected only from the whole text', () => {
+		expect(captureErrorText(new CaptureFailed('Camera 12 is not connected'), en)).toBe(
+			en.lv_err_camera_not_connected(12)
+		);
+		expect(captureErrorText(new CaptureFailed('Camera 1 is not connected.'), en)).toBe(
+			en.lv_capture_error
+		);
+	});
 });
 
 describe('the recapture turn refusal (0.2.0)', () => {

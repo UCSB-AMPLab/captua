@@ -1,4 +1,4 @@
-// Version: 0.4.0
+// Version: 0.5.0
 
 import { describe, it, expect } from 'vitest';
 
@@ -200,5 +200,22 @@ describe('moveFocus', () => {
 		expect(moveFocus(99, 'ArrowDown', 100)).toBe(99);
 		expect(moveFocus(3, 'ArrowLeft', 100)).toBe(3);
 		expect(moveFocus(95, 'ArrowRight', 100)).toBe(95);
+	});
+	it('ignores any other key', () => {
+		expect(moveFocus(50, 'Enter', 100)).toBe(50);
+		expect(moveFocus(50, 'PageDown', 100)).toBe(50);
+		expect(moveFocus(50, 'arrowup', 100)).toBe(50);
+	});
+	it('keeps the index when there are no days to move to', () => {
+		expect(moveFocus(0, 'Home', 0)).toBe(0);
+		expect(moveFocus(0, 'End', 0)).toBe(0);
+		expect(moveFocus(3, 'Home', 0)).toBe(3);
+	});
+	it('takes the row of the lead for up and down at the end of a week', () => {
+		// With lead 6 day 0 is a Sunday: ArrowDown stays, ArrowUp goes to Saturday's index.
+		expect(moveFocus(0, 'ArrowDown', 100, 6)).toBe(0);
+		expect(moveFocus(1, 'ArrowUp', 100, 6)).toBe(1);
+		expect(moveFocus(2, 'ArrowUp', 100, 6)).toBe(1);
+		expect(moveFocus(99, 'ArrowDown', 100, 3)).toBe(99);
 	});
 });

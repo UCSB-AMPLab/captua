@@ -60,6 +60,50 @@ function reading(extra: Partial<AlignmentReadingFields> = {}): AlignmentReadingF
 }
 
 describe('alignmentAdvice', () => {
+	it('gives every line in order for a bare reading, and no_markers when no reason is given', () => {
+		expect(alignmentAdvice({ read: false }, en)).toEqual([en.align_not_read('no_markers')]);
+		expect(alignmentAdvice({ read: true }, en)).toEqual([en.align_rotation_ok, en.align_tilt_ok]);
+		expect(
+			alignmentAdvice(
+				{
+					read: true,
+					rotation_band: 'adjust',
+					tilt_band: 'adjust',
+					tilt_about_gutter_deg: 0.09,
+					tilt_along_gutter_deg: -0.09,
+					gutter: null,
+					markers_missing: []
+				},
+				en
+			)
+		).toEqual([en.align_turn(false, false)]);
+		expect(
+			alignmentAdvice(
+				{
+					read: true,
+					card_too_small: true,
+					markers_missing: [{ id: 1, outside_picture: false }],
+					rotation_band: 'acceptable',
+					rotation_deg: 0.5,
+					tilt_band: 'acceptable',
+					tilt_about_gutter_deg: -0.1,
+					tilt_along_gutter_deg: 0.1,
+					gutter: { ...GUTTER_INSIDE, distance_mm: 2 },
+					focal_assumed: true
+				},
+				en
+			)
+		).toEqual([
+			en.align_too_small,
+			en.align_marker_unread,
+			en.align_turn(true, true),
+			en.align_tip_gutter(false, true),
+			en.align_tip_end('A', true),
+			en.align_gutter_inside(2),
+			en.align_focal_assumed
+		]);
+	});
+
 	it('says nothing needs changing in the band good, and where the gutter edge falls', () => {
 		expect(alignmentAdvice(reading(), en)).toEqual([
 			'Rotation: no change needed.',

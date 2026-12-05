@@ -3,7 +3,7 @@
 // `colour_card` summary, and how a refusal of the colour card routes is told
 // apart (app/api/colour_card.py, app/core/colour_card.py in the backend).
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, expect, it } from 'vitest';
 import {
 	cameraOrder,
@@ -80,6 +80,99 @@ describe('readColourCardState', () => {
 		expect(readColourCardState(null)).toBeNull();
 		expect(readColourCardState({ needed: true })).toBeNull();
 		expect(readColourCardState([])).toBeNull();
+	});
+});
+
+describe('readColourCardSet', () => {
+	it('reads every field of a set, with the automatic settings of each camera that lists some', () => {
+		expect(
+			readColourCardSet(
+				set({
+					number: 2,
+					outcome: 'taken',
+					capture_mode: 'single',
+					cameras: [
+						{ camera_index: 0, automatic: ['iso', 3, 'shutter_speed'] },
+						{ camera_index: 1, automatic: [] },
+						{ camera_index: 2, automatic: 'iso' },
+						{ camera_index: '3', automatic: ['iso'] },
+						null
+					],
+					completed_at: '2026-11-22T10:01:00',
+					completed_by: 'admin',
+					shots: [shot(0), { id: 'x', camera_index: 1 }, null],
+					delivery: 'undeliverable',
+					delivery_reason: 'file_missing'
+				})
+			)
+		).toEqual({
+			id: 5,
+			number: 2,
+			outcome: 'taken',
+			capture_mode: 'single',
+			cameras: [0, 1, 2],
+			automatic: { 0: ['iso', 'shutter_speed'] },
+			opened_at: '2026-11-22T09:59:00',
+			opened_by: 'operator',
+			completed_at: '2026-11-22T10:01:00',
+			completed_by: 'admin',
+			shots: [
+				{
+					id: 10,
+					camera_index: 0,
+					capture_id: 'c-0',
+					filename: 'co-x-cal_01_c0.jpg',
+					preview: true,
+					captured_at: '2026-11-22T10:00:00',
+					captured_by: 'operator',
+					url: '/collections/9/colour-card/shots/10/preview'
+				}
+			],
+			delivery: 'undeliverable',
+			delivery_reason: 'file_missing'
+		});
+	});
+
+	it('leaves out automatic when no camera lists a setting, and reads unknown values as defaults', () => {
+		expect(
+			readColourCardSet({
+				id: 5,
+				number: '1',
+				outcome: 'lost',
+				capture_mode: 'triple',
+				cameras: 'all',
+				shots: {},
+				delivery: 'later',
+				opened_at: 7
+			})
+		).toEqual({
+			id: 5,
+			number: 0,
+			outcome: null,
+			capture_mode: 'dual',
+			cameras: [],
+			opened_at: null,
+			opened_by: null,
+			completed_at: null,
+			completed_by: null,
+			shots: [],
+			delivery: null,
+			delivery_reason: null
+		});
+	});
+
+	it('reads the outcome skipped and the deliveries sent and waiting', () => {
+		expect(readColourCardSet(set({ outcome: 'skipped', delivery: 'sent' }))).toMatchObject({
+			outcome: 'skipped',
+			delivery: 'sent'
+		});
+		expect(readColourCardSet(set({ delivery: 'waiting' }))?.delivery).toBe('waiting');
+	});
+
+	it('refuses a set with no numeric id', () => {
+		expect(readColourCardSet(set({ id: '5' }))).toBeNull();
+		expect(readColourCardSet(null)).toBeNull();
+		expect(readColourCardSet([set()])).toBeNull();
 	});
 });
 

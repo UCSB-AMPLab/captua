@@ -1,6 +1,6 @@
 // NEH-219: an unreachable backend must never count as a rejected session.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, expect, it, vi } from 'vitest';
 import {
 	abortableSleep,
@@ -133,6 +133,117 @@ describe('waitForSession', () => {
 
 		expect(outcome).toEqual({ kind: 'cancelled' });
 		expect(check).toHaveBeenCalledTimes(1);
+	});
+});
+
+// The order of the checks, the waits between them and what ends the loop,
+// with the default delay and sleep under fake timers.
+describe('waitForSession, timing and cancellation', () => {
+	const user = { id: 1, username: 'operator1' };
+
+	it('asks at 0, 2, 6, 14, 24 and 34 s while the backend cannot be asked', async () => {
+		vi.useFakeTimers();
+		try {
+			const asked: number[] = [];
+			const start = Date.now();
+			const check = vi.fn(async () => {
+				asked.push(Date.now() - start);
+				if (asked.length < 6) throw new ApiError('HTTP 502', 502);
+				return user;
+			});
+			const done = waitForSession(check);
+			await vi.advanceTimersByTimeAsync(34000);
+			await expect(done).resolves.toEqual({ kind: 'valid', user });
+			expect(asked).toEqual([0, 2000, 6000, 14000, 24000, 34000]);
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('hands the delay the number of the retry and the sleep the signal', async () => {
+		const { signal } = new AbortController();
+		const delay = vi.fn((attempt: number) => 100 + attempt);
+		const sleep = vi.fn(async () => {});
+		const check = vi
+			.fn<() => Promise<typeof user>>()
+			.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+			.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+			.mockResolvedValueOnce(user);
+		const outcome = await waitForSession(check, { signal, delay, sleep });
+		expect(outcome).toEqual({ kind: 'valid', user });
+		expect(delay.mock.calls).toEqual([[0], [1]]);
+		expect(sleep.mock.calls).toEqual([
+			[100, signal],
+			[101, signal]
+		]);
+	});
+
+	it('asks nothing on a signal that is already aborted', async () => {
+		const controller = new AbortController();
+		controller.abort();
+		const check = vi.fn(async () => user);
+		const onWaiting = vi.fn();
+		const outcome = await waitForSession(check, { signal: controller.signal, onWaiting });
+		expect(outcome).toEqual({ kind: 'cancelled' });
+		expect(check).not.toHaveBeenCalled();
+		expect(onWaiting).not.toHaveBeenCalled();
+	});
+
+	it('is cancelled when the signal aborts during a check that then succeeds', async () => {
+		const controller = new AbortController();
+		const onWaiting = vi.fn();
+		const check = vi
+			.fn<() => Promise<typeof user>>()
+			.mockRejectedValueOnce(new ApiError('HTTP 502', 502))
+			.mockImplementationOnce(async () => {
+				controller.abort();
+				return user;
+			});
+		const outcome = await waitForSession(check, {
+			signal: controller.signal,
+			onWaiting,
+			sleep: async () => {}
+		});
+		expect(outcome).toEqual({ kind: 'cancelled' });
+		// The waiting is not reported over.
+		expect(onWaiting.mock.calls).toEqual([[true]]);
+	});
+
+	it('is cancelled, not invalid, when the signal aborts during a check that is refused', async () => {
+		const controller = new AbortController();
+		const onWaiting = vi.fn();
+		const sleep = vi.fn(async () => {});
+		const check = vi.fn(async () => {
+			controller.abort();
+			throw new AuthError(401, 'Invalid or expired token');
+		});
+		const outcome = await waitForSession(check, { signal: controller.signal, onWaiting, sleep });
+		expect(outcome).toEqual({ kind: 'cancelled' });
+		expect(onWaiting).not.toHaveBeenCalled();
+		expect(sleep).not.toHaveBeenCalled();
+	});
+
+	it('reports no waiting for a 401 at once', async () => {
+		const onWaiting = vi.fn();
+		const outcome = await waitForSession(
+			async () => {
+				throw new AuthError(401, 'Invalid or expired token');
+			},
+			{ onWaiting }
+		);
+		expect(outcome).toEqual({ kind: 'invalid' });
+		expect(onWaiting).not.toHaveBeenCalled();
+	});
+
+	it('works without an onWaiting callback', async () => {
+		const check = vi
+			.fn<() => Promise<typeof user>>()
+			.mockRejectedValueOnce(new ApiError('HTTP 502', 502))
+			.mockRejectedValueOnce(new AuthError(403, 'Forbidden'));
+		await expect(waitForSession(check, { sleep: async () => {} })).resolves.toEqual({
+			kind: 'invalid'
+		});
 	});
 });
 
