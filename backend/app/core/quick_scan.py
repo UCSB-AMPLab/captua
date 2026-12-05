@@ -94,6 +94,14 @@ CAMERA_MISSING = "quick_scan_camera_missing"
 CAMERA_MISSING_MESSAGE = "This camera is not connected, or Captua does not know which side it is."
 REMOVE_FAILED = "quick_scan_remove_failed"
 REMOVE_FAILED_MESSAGE = "Captua could not remove every picture from the unit. Try again."
+ROOT_UNKNOWN = "quick_scan_root_unknown"
+ROOT_UNKNOWN_MESSAGE = ("These pictures are on a drive the unit does not use for captures now. Captua removed "
+                        "nothing; ask an administrator.")
+FOLDER_REFUSED = "quick_scan_folder_refused"
+FOLDER_REFUSED_MESSAGE = ("The folder of these pictures is not where Captua keeps it, or cannot be read. Captua "
+                          "removed nothing; ask an administrator.")
+PICTURE_UNREADABLE = "quick_scan_picture_unreadable"
+PICTURE_UNREADABLE_MESSAGE = "A picture of this quick scan cannot be read, so Captua cannot download them all."
 
 
 class QuickScanRefused(Exception):
@@ -195,19 +203,25 @@ def refuse_a_changed_root(session: QuickScanSession, root: Path) -> None:
         raise QuickScanRefused(409, ROOT_CHANGED, ROOT_CHANGED_MESSAGE)
 
 
-def take_numbers(db: Session, session: QuickScanSession, count: int) -> tuple[list[int], int]:
-    """The next `count` numbers and the capture's number, raised on the (locked) session; 409 `quick_scan_full`.
+def reserve_numbers(db: Session, session: QuickScanSession, count: int) -> tuple[list[int], int]:
+    """The next `count` numbers and the capture's number, reserved in a commit of their own; 409 `quick_scan_full`.
 
-    Nothing is committed here: a capture that fails is rolled back with
-    its numbers.
+    The session's row is locked and next_seq raised past the numbers, then
+    committed before the shutter, so next_seq is always past every file a
+    capture can have written: a capture that fails, or a process that stops
+    after the shutter, leaves its numbers used and never blocks the next
+    capture. Numbers are never given twice.
     """
-    first = session.next_seq
+    locked = (db.query(QuickScanSession).filter(QuickScanSession.id == session.id)
+                .with_for_update().populate_existing().one())
+    first = locked.next_seq
     if first + count - 1 > MAX_PICTURES:
+        db.rollback()
         raise QuickScanRefused(409, FULL, FULL_MESSAGE)
     last_capture = (db.query(func.max(QuickScanImage.capture_no))
                       .filter(QuickScanImage.session_id == session.id).scalar())
-    session.next_seq = first + count
-    db.flush()
+    locked.next_seq = first + count
+    db.commit()
     return list(range(first, first + count)), (last_capture or 0) + 1
 
 
@@ -291,14 +305,23 @@ def store_picture(db: Session, session: QuickScanSession, seq: int, capture_no: 
     return image
 
 
-def touch(session: QuickScanSession) -> None:
-    """A capture or a deletion: the session's last activity is now, and downloaded_at is cleared.
+def touch(db: Session, session: QuickScanSession) -> None:
+    """A capture or a deletion: an UPDATE that sets the last activity to now and clears downloaded_at.
 
-    A download made before holds other pictures than the session now does,
-    so it cannot be confirmed.
+    Written as an explicit UPDATE, in the transaction that stores or removes
+    the pictures, so it is sent whatever the row held when it was loaded.
+    The collected guard rests on two statements and no lock: this UPDATE,
+    and the download's mark (_mark_downloaded), which sets downloaded_at
+    only while last_activity_at is still the value read when the ZIP
+    started. A capture or deletion that commits before the mark changes
+    last_activity_at, so the mark sets nothing; one that commits after the
+    mark clears it. Either way a recorded download holds every picture the
+    session has.
     """
-    session.last_activity_at = utcnow()
-    session.downloaded_at = None
+    (db.query(QuickScanSession).filter(QuickScanSession.id == session.id)
+       .update({QuickScanSession.last_activity_at: utcnow(), QuickScanSession.downloaded_at: None},
+               synchronize_session=False))
+    db.expire(session)
 
 
 # ---------------------------------------------------------------------------
@@ -330,13 +353,114 @@ def session_summary(db: Session, session: QuickScanSession) -> dict:
     }
 
 
-def picture_path(session: QuickScanSession, image: QuickScanImage, thumbnail: bool = False) -> Optional[Path]:
-    """The file of a picture or its thumbnail in the session's folder; None when the row names none."""
+def picture_name_of(image: QuickScanImage, thumbnail: bool = False) -> Optional[str]:
+    """The file name a row gives its picture or its thumbnail; None when it names none, or a name of no picture."""
     name = image.thumbnail if thumbnail else image.filename
-    if not name or not _PICTURE_NAME.fullmatch(name):
+    return name if name and _PICTURE_NAME.fullmatch(name) else None
+
+
+# ---------------------------------------------------------------------------
+# The session's folder, opened once and read or changed through it
+# ---------------------------------------------------------------------------
+
+_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY
+_NOFOLLOW_DIR = _DIR_FLAGS | os.O_NOFOLLOW
+
+
+def _known_root(session: QuickScanSession) -> Optional[str]:
+    """The configured projects root the session's stored root is, resolved; None when it is none of them.
+
+    The roots are those the unit knows now (app.core.testing_space's
+    _known_roots: the default root, and the storage override's when it is
+    set and usable).
+    """
+    from app.core.testing_space import _known_roots
+
+    stored = os.path.realpath(session.root)
+    for root, problem in _known_roots():
+        if problem is None and os.path.realpath(str(root)) == stored:
+            return stored
+    return None
+
+
+class _Folder:
+    """Descriptors of the session's folder and its thumbnails folder, each opened through the one before it.
+
+    The stored root must be a configured root (409 `quick_scan_root_unknown`).
+    It is opened as a directory; `.captua-quick-scan`, the session's folder
+    and `thumbnails` are each opened relative to the one before with
+    O_NOFOLLOW, so a symlink in their place is never followed (409
+    `quick_scan_folder_refused`). A folder that does not exist reads as
+    holding nothing: `session` or `thumbnails` is None. Every read and
+    unlink then names a file by its descriptor, never by a path checked
+    earlier.
+    """
+
+    def __init__(self, session: QuickScanSession):
+        root = _known_root(session)
+        if root is None:
+            raise QuickScanRefused(409, ROOT_UNKNOWN, ROOT_UNKNOWN_MESSAGE)
+        self.root = self.base = self.session = self.thumbnails = None
+        try:
+            self.root = os.open(root, _DIR_FLAGS)
+            self.base = self._open(QUICK_SCAN_DIR, self.root)
+            self.session = self._open(session.id, self.base)
+            self.thumbnails = self._open(THUMBNAILS_DIR, self.session)
+        except OSError as exc:
+            self.close()
+            logger.warning(f"Quick scan {session.id}: its folder is refused ({exc!r})")
+            raise QuickScanRefused(409, FOLDER_REFUSED, FOLDER_REFUSED_MESSAGE) from None
+
+    @staticmethod
+    def _open(name: str, parent: Optional[int]) -> Optional[int]:
+        if parent is None:
+            return None
+        try:
+            return os.open(name, _NOFOLLOW_DIR, dir_fd=parent)
+        except FileNotFoundError:
+            return None
+
+    def dir_of(self, thumbnail: bool) -> Optional[int]:
+        return self.thumbnails if thumbnail else self.session
+
+    def close(self) -> None:
+        for fd in (self.thumbnails, self.session, self.base, self.root):
+            if fd is not None:
+                os.close(fd)
+        self.root = self.base = self.session = self.thumbnails = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+def _open_file(folder: _Folder, name: Optional[str], thumbnail: bool) -> Optional[int]:
+    """A descriptor of a regular file of the folder, opened with O_NOFOLLOW; None for anything else or nothing."""
+    parent = folder.dir_of(thumbnail)
+    if name is None or parent is None:
         return None
-    folder = session_dir(session)
-    return folder / THUMBNAILS_DIR / name if thumbnail else folder / name
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=parent)
+    except OSError:
+        return None
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        return None
+    return fd
+
+
+def open_picture(session: QuickScanSession, image: QuickScanImage, thumbnail: bool = False):
+    """The picture's or thumbnail's file, opened for reading, with its size; None when it cannot be read safely."""
+    try:
+        with _Folder(session) as folder:
+            fd = _open_file(folder, picture_name_of(image, thumbnail), thumbnail)
+    except QuickScanRefused:
+        return None
+    if fd is None:
+        return None
+    return os.fdopen(fd, "rb"), os.fstat(fd).st_size
 
 
 # ---------------------------------------------------------------------------
@@ -389,29 +513,43 @@ def zip_stream(session: QuickScanSession, chunk_size: int = ZIP_CHUNK) -> Iterat
     """The session's pictures as a ZIP with no compression, in chunks; downloaded_at is set after the last one.
 
     The pictures, their names and the session's last activity are read
-    here, from the session's database session, before the stream starts.
-    Each picture is read from its file as it is written into the ZIP;
-    nothing is staged. When the stream is closed before its end (the
-    connection dropped, the unit restarted), downloaded_at is left as it was.
+    here, from the session's database session, and each picture is checked
+    to open as a regular file (open_picture), before the stream starts:
+    409 `quick_scan_picture_unreadable` when one does not, so a ZIP that
+    lacks a picture is never recorded as a download. Each picture is opened
+    again in the same way as it is written into the ZIP; nothing is staged.
+    When the stream is closed before its end (the connection dropped, the
+    unit restarted), or a picture cannot be opened then, downloaded_at is
+    left as it was.
     """
     from sqlalchemy.orm import object_session
 
     db = object_session(session)
     images = (db.query(QuickScanImage).filter(QuickScanImage.session_id == session.id)
                 .order_by(QuickScanImage.seq).all())
+    for image in images:
+        opened = open_picture(session, image)
+        if opened is None:
+            raise QuickScanRefused(409, PICTURE_UNREADABLE, PICTURE_UNREADABLE_MESSAGE)
+        opened[0].close()
     folder = folder_name(session)
-    files = [(picture_path(session, image), f"{folder}/{folder}_{n:04d}.jpg")
-             for n, image in enumerate(images, start=1)]
-    return _zip_chunks(files, session.id, session.last_activity_at, chunk_size)
+    pictures = [(image, f"{folder}/{folder}_{n:04d}.jpg") for n, image in enumerate(images, start=1)]
+    return _zip_chunks(session, pictures, session.last_activity_at, chunk_size)
 
 
-def _zip_chunks(files: list, session_id: str, as_of: datetime, chunk_size: int) -> Iterator[bytes]:
+def _zip_chunks(session: QuickScanSession, pictures: list, as_of: datetime, chunk_size: int) -> Iterator[bytes]:
+    session_id = session.id
     sink = _Sink()
     with zipfile.ZipFile(sink, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
-        for path, arcname in files:
-            info = zipfile.ZipInfo.from_file(path, arcname)
+        for image, arcname in pictures:
+            opened = open_picture(session, image)
+            if opened is None:
+                raise QuickScanRefused(409, PICTURE_UNREADABLE, PICTURE_UNREADABLE_MESSAGE)
+            source, size = opened
+            info = zipfile.ZipInfo(arcname, date_time=image.created_at.timetuple()[:6])
             info.compress_type = zipfile.ZIP_STORED
-            with open(path, "rb") as source, archive.open(info, "w") as target:
+            info.file_size = size
+            with source, archive.open(info, "w") as target:
                 for chunk in iter(lambda: source.read(chunk_size), b""):
                     target.write(chunk)
                     data = sink.take()
@@ -432,46 +570,67 @@ def download_name(session: QuickScanSession) -> str:
 # Removal
 # ---------------------------------------------------------------------------
 
-def _unlink_named(path: Path, expected_parent: str, left: list) -> None:
-    """Unlink one picture or thumbnail when it is a regular file whose folder, resolved, is `expected_parent`."""
-    norm = os.path.normpath(os.path.abspath(str(path)))
+def _unlink_in(parent: Optional[int], name: Optional[str], left: list, where: str) -> str:
+    """Unlink one named regular file through its folder's descriptor: `removed`, `missing` or `left`."""
+    if parent is None or name is None:
+        return "missing"
     try:
-        st = os.lstat(norm)
+        st = os.stat(name, dir_fd=parent, follow_symlinks=False)
     except FileNotFoundError:
-        return
-    if os.path.realpath(os.path.dirname(norm)) != expected_parent:
-        left.append(f"{norm}: outside the session's folder")
-        return
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
-        left.append(f"{norm}: not a regular file")
-        return
-    os.unlink(norm)
+        return "missing"
+    if not stat.S_ISREG(st.st_mode):
+        left.append(f"{where}/{name}: not a regular file")
+        return "left"
+    os.unlink(name, dir_fd=parent)
+    return "removed"
 
 
-def _expected_folder(session: QuickScanSession) -> str:
-    """The session's folder as it must resolve: the stored root, resolved, joined with the two fixed names."""
-    return os.path.join(os.path.realpath(session.root), QUICK_SCAN_DIR, session.id)
+def _remove_files(folder: _Folder, image: QuickScanImage, left: list) -> str:
+    """Unlink a picture and its thumbnail; the master's outcome (`removed`, `missing` or `left`)."""
+    outcome = _unlink_in(folder.session, picture_name_of(image), left, "")
+    _unlink_in(folder.thumbnails, picture_name_of(image, thumbnail=True), left, THUMBNAILS_DIR)
+    return outcome
 
 
-def _remove_files(session: QuickScanSession, image: QuickScanImage, left: list) -> None:
-    folder = _expected_folder(session)
-    for thumbnail, parent in ((False, folder), (True, os.path.join(folder, THUMBNAILS_DIR))):
-        path = picture_path(session, image, thumbnail=thumbnail)
-        if path is not None:
-            _unlink_named(path, parent, left)
+def _remove_orphans(folder: _Folder, left: list) -> int:
+    """Unlink, in the session's folder and its thumbnails folder, the regular files named like a picture.
+
+    Called once every row's files are removed, so no row names them: they
+    are files a capture wrote before its process stopped. Anything else is
+    appended to `left` and kept, and so is its folder.
+    """
+    removed = 0
+    for parent, where in ((folder.session, ""), (folder.thumbnails, THUMBNAILS_DIR)):
+        if parent is None:
+            continue
+        for name in sorted(os.listdir(parent)):
+            if where == "" and name == THUMBNAILS_DIR:
+                continue
+            if _PICTURE_NAME.fullmatch(name) and _unlink_in(parent, name, left, where) == "removed":
+                removed += 1
+            elif not _PICTURE_NAME.fullmatch(name):
+                left.append(f"{where}/{name}: not a file of the session's")
+    return removed
 
 
-def _remove_empty_folders(session: QuickScanSession) -> None:
-    folder = session_dir(session)
-    for target in (folder / THUMBNAILS_DIR, folder):
+def _remove_empty_folders(folder: _Folder, session: QuickScanSession) -> None:
+    """rmdir the thumbnails folder and the session's folder, each through its parent's descriptor, if empty."""
+    for parent, name in ((folder.session, THUMBNAILS_DIR), (folder.base, session.id)):
+        if parent is None:
+            continue
         try:
-            if not target.is_symlink():
-                target.rmdir()
+            os.rmdir(name, dir_fd=parent)
         except OSError:
             pass
 
 
-def remove_picture(db: Session, session: QuickScanSession, seq: int) -> None:
+def _refused(db: Session, session: QuickScanSession, refused: QuickScanRefused, actor: str) -> None:
+    logger.warning(f"Quick scan {session.id}: removal refused ({refused.code})")
+    log_event(db, level="WARN", category="capture", action="quick_scan_remove_refused", actor=actor,
+              subject=session.owner_username, detail=refused.code)
+
+
+def remove_picture(db: Session, session: QuickScanSession, seq: int, actor: str) -> None:
     """Remove one picture's files and row; 404 when the session has no picture of this number. Commits."""
     image = (db.query(QuickScanImage)
                .filter(QuickScanImage.session_id == session.id, QuickScanImage.seq == seq).first())
@@ -479,52 +638,100 @@ def remove_picture(db: Session, session: QuickScanSession, seq: int) -> None:
         raise QuickScanRefused(404, NOT_FOUND, "This quick scan has no picture with this number.")
     left: list = []
     try:
-        _remove_files(session, image, left)
+        with _Folder(session) as folder:
+            _remove_files(folder, image, left)
+    except QuickScanRefused as refused:
+        db.rollback()
+        _refused(db, session, refused, actor)
+        raise
     except OSError as exc:
         db.rollback()
         logger.warning(f"Could not remove quick scan picture {seq} of {session.id}: {exc}")
         raise QuickScanRefused(500, REMOVE_FAILED, REMOVE_FAILED_MESSAGE)
     for entry in left:
-        logger.warning(f"Quick scan picture left on the unit: {entry}")
+        logger.warning(f"Quick scan {session.id}: left on the unit: {entry}")
     db.delete(image)
-    touch(session)
+    touch(db, session)
     db.commit()
 
 
 def remove_session(db: Session, session: QuickScanSession, how: str, actor: str) -> int:
-    """Remove every picture of the session and its rows, log it, and return how many pictures there were.
+    """Remove every picture of the session and its rows, log it, and return how many pictures were removed.
 
-    The session is marked `removing` first, so no capture or deletion runs
-    beside the removal. A file that cannot be removed stops the removal:
-    the pictures still there keep their rows, the session is open again,
-    and 500 `quick_scan_remove_failed` is raised. `how` is `download` (a
-    confirmed download, `quick_scan_collected`) or `discard`
-    (`quick_scan_discarded`).
+    The folder is opened first (_Folder): a stored root that is not a
+    configured root, or a folder that is not where Captua keeps it, refuses
+    the removal with nothing unlinked, the session open and the refusal
+    logged (`quick_scan_remove_refused`). Then the session is marked
+    `removing`, so no capture or deletion runs beside the removal, and each
+    picture's files are unlinked through the folder's descriptors. A file
+    that cannot be removed stops the removal: the pictures still there keep
+    their rows, the session is open again, and 500
+    `quick_scan_remove_failed` is raised. Once every row's files are gone,
+    the files named like a picture that no row names are removed too
+    (_remove_orphans). The log line counts the pictures removed, those whose
+    file was already missing, the orphans, and the files left; anything
+    left keeps the folder. `how` is `download` (a confirmed download,
+    `quick_scan_collected`) or `discard` (`quick_scan_discarded`).
     """
-    session.state = "removing"
-    db.commit()
-    images = (db.query(QuickScanImage).filter(QuickScanImage.session_id == session.id)
-                .order_by(QuickScanImage.seq).all())
-    count, size, left = len(images), sum(i.size for i in images), []
-    for image in images:
+    try:
+        folder = _Folder(session)
+    except QuickScanRefused as refused:
+        db.rollback()
+        _refused(db, session, refused, actor)
+        raise
+    with folder:
+        session.state = "removing"
+        db.commit()
+        images = (db.query(QuickScanImage).filter(QuickScanImage.session_id == session.id)
+                    .order_by(QuickScanImage.seq).all())
+        size, left = 0, []
+        counts = {"removed": 0, "missing": 0, "left": 0}
+        for image in images:
+            try:
+                outcome = _remove_files(folder, image, left)
+            except OSError as exc:
+                logger.warning(f"Could not remove quick scan picture {image.seq} of {session.id}: {exc}")
+                session.state = "open"
+                db.commit()
+                raise QuickScanRefused(500, REMOVE_FAILED, REMOVE_FAILED_MESSAGE)
+            counts[outcome] += 1
+            if outcome == "removed":
+                size += image.size
+            db.delete(image)
+            db.flush()
         try:
-            _remove_files(session, image, left)
+            orphans = _remove_orphans(folder, left)
         except OSError as exc:
-            logger.warning(f"Could not remove quick scan picture {image.seq} of {session.id}: {exc}")
-            session.state = "open"
-            db.commit()
-            raise QuickScanRefused(500, REMOVE_FAILED, REMOVE_FAILED_MESSAGE)
-        db.delete(image)
-        db.flush()
-    for entry in left:
-        logger.warning(f"Quick scan file left on the unit: {entry}")
-    _remove_empty_folders(session)
+            logger.warning(f"Quick scan {session.id}: could not remove the files no row names: {exc}")
+            orphans = 0
+        for entry in left:
+            logger.warning(f"Quick scan {session.id}: left on the unit: {entry}")
+        _remove_empty_folders(folder, session)
     owner = session.owner_username
     db.delete(session)
     db.commit()
     action = "quick_scan_collected" if how == "download" else "quick_scan_discarded"
-    detail = f"{count} pictures, {size} bytes, {how}"
+    detail = f"{counts['removed']} pictures, {size} bytes, {how}"
+    if counts["missing"]:
+        detail += f"; {counts['missing']} missing"
+    if orphans:
+        detail += f"; {orphans} orphan file(s) removed"
     if left:
         detail += f"; {len(left)} file(s) left on the unit"
     log_event(db, level="INFO", category="capture", action=action, actor=actor, subject=owner, detail=detail)
-    return count
+    return counts["removed"]
+
+
+def reopen_interrupted_removals(db: Session) -> int:
+    """At start: every session left `removing` by a stop is open again; how many there were.
+
+    No removal can be running when the application starts, so a session in
+    `removing` is one whose removal stopped part-way; its pictures still
+    there keep their rows, and the person collects or removes them again.
+    """
+    reopened = (db.query(QuickScanSession).filter(QuickScanSession.state == "removing")
+                  .update({QuickScanSession.state: "open"}, synchronize_session=False))
+    db.commit()
+    if reopened:
+        logger.warning(f"Quick scan: {reopened} session(s) whose removal stopped part-way are open again")
+    return reopened

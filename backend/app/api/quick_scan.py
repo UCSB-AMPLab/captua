@@ -1,9 +1,14 @@
 """The quick scan routes, mounted at /quick-scan: a person's own session, its capture, its pictures and their collection.
 
-Every route is an administrator's or an operator's whose account has
-quick scan switched on (RoleChecker with needs_quick_scan), and every
-route that names a session answers 404 unless the session is the
-caller's own (app.core.quick_scan.owned_session). Nothing here reads or
+Every route is an administrator's or an operator's. Starting a session,
+a capture and the deletion of one picture also need the account's quick
+scan switch (RoleChecker with needs_quick_scan); the owner reads,
+downloads, collects and discards the pictures they took whether or not
+the switch is on now. Every route that names a session answers 404
+unless the session is the caller's own (app.core.quick_scan.owned_session).
+Pictures are read and removed through the session's folder opened once
+with O_NOFOLLOW (app.core.quick_scan._Folder), never by a path checked
+beforehand. Nothing here reads or
 writes a project, volume, record, image or manifest.
 
 * GET /session: the caller's open session, or {"session": null}.
@@ -33,7 +38,7 @@ from contextlib import contextmanager
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -48,7 +53,12 @@ from app.models.user import User
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+# Starting a session, a capture and the deletion of one picture need the
+# account's quick scan switch. Reading, downloading, collecting and discarding
+# the pictures one already took need the role only (and the session to be
+# one's own), so a switch turned off never strands them.
 allow_quick_scan = RoleChecker(["admin", "operator"], needs_quick_scan=True)
+allow_own_quick_scan = RoleChecker(["admin", "operator"])
 # As on the camera routes (app.api.cameras): the capture is counted as camera
 # work, so a restart waits for it, and its context is marked as a camera request.
 _CAMERA_BUSY = [Depends(unit_activity.tracked), Depends(unit_activity.camera_request)]
@@ -81,7 +91,7 @@ def _active_root():
 
 
 @router.get("/session")
-def get_session(current_user: User = Depends(allow_quick_scan), db: Session = Depends(get_db_dependency)):
+def get_session(current_user: User = Depends(allow_own_quick_scan), db: Session = Depends(get_db_dependency)):
     session = qs.open_session_of(db, current_user)
     return {"session": qs.session_summary(db, session) if session is not None else None}
 
@@ -161,12 +171,12 @@ def capture(
     client_capture_id is answered from its pictures; the active root is the
     session's (409 `quick_scan_root_changed`); the camera set-up is done
     (409 `camera_setup_needed`, as for a page) and the sides asked for have
-    a camera (409 `quick_scan_camera_missing`); the numbers are taken under
-    the session's lock (409 `quick_scan_full`); the storage reserve holds
+    a camera (409 `quick_scan_camera_missing`); the numbers are reserved in
+    a commit of their own (409 `quick_scan_full`), so a capture that fails or
+    stops after the shutter leaves them used; the storage reserve holds
     (507 `storage_reserve`). Then the shutter. A camera that fails leaves no
-    file and no number taken (500 `quick_scan_capture_failed`); a file that
-    is not the one JPEG asked for refuses the capture and is removed (409
-    `quick_scan_not_jpeg`).
+    file (500 `quick_scan_capture_failed`); a file that is not the one JPEG
+    asked for refuses the capture and is removed (409 `quick_scan_not_jpeg`).
     """
     from app.api.cameras import _refuse_a_capture_while_camera_setup_is_needed
     from app.core.storage_override import refuse_below_storage_reserve
@@ -180,15 +190,10 @@ def capture(
         qs.refuse_a_changed_root(session, _active_root())
         raw_devices = _refuse_a_capture_while_camera_setup_is_needed()
         sides = _sides_and_indices(raw_devices, body.cameras)
-        session = qs.owned_session(db, current_user, session_id, lock=True)
-        seqs, capture_no = qs.take_numbers(db, session, len(sides))
+        seqs, capture_no = qs.reserve_numbers(db, session, len(sides))
     folder = qs.session_dir(session)
     folder.mkdir(parents=True, exist_ok=True)
-    try:
-        refuse_below_storage_reserve(folder)
-    except HTTPException:
-        db.rollback()
-        raise
+    refuse_below_storage_reserve(folder)
     outputs = [folder / qs.picture_name(seq) for seq in seqs]
     try:
         masters = quick_scan_capture([_config(index) for _, index in sides], outputs)
@@ -197,14 +202,10 @@ def capture(
         logger.exception(f"Quick scan capture failed in {session_id}: {exc}")
         raise HTTPException(status_code=500, detail={"code": qs.CAPTURE_FAILED, "message": qs.CAPTURE_FAILED_MESSAGE})
     with _refusals():
-        try:
-            qs.refuse_what_is_not_jpeg(masters, outputs)
-        except qs.QuickScanRefused:
-            db.rollback()
-            raise
+        qs.refuse_what_is_not_jpeg(masters, outputs)
     images = [qs.store_picture(db, session, seq, capture_no, side, master, body.client_capture_id)
               for seq, (side, _), master in zip(seqs, sides, masters)]
-    qs.touch(session)
+    qs.touch(db, session)
     try:
         db.commit()
     except IntegrityError:
@@ -232,24 +233,34 @@ def _image(db: Session, user: User, session_id: str, seq: int):
     return session, image
 
 
-def _file(path) -> FileResponse:
-    if path is None or not path.is_file():
+def _file(session, image, thumbnail: bool = False) -> StreamingResponse:
+    """The picture or its thumbnail, opened through the session's folder with O_NOFOLLOW (qs.open_picture); 404 otherwise."""
+    opened = qs.open_picture(session, image, thumbnail=thumbnail)
+    if opened is None:
         raise HTTPException(status_code=404, detail={"code": qs.NOT_FOUND, "message": qs.NOT_FOUND_MESSAGE})
-    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+    source, size = opened
+
+    def chunks():
+        with source:
+            for chunk in iter(lambda: source.read(qs.ZIP_CHUNK), b""):
+                yield chunk
+
+    return StreamingResponse(chunks(), media_type="image/jpeg",
+                             headers={"Content-Length": str(size), "Cache-Control": "no-store"})
 
 
 @router.get("/sessions/{session_id}/images/{seq}/thumbnail")
-def get_thumbnail(session_id: str, seq: int, current_user: User = Depends(allow_quick_scan),
+def get_thumbnail(session_id: str, seq: int, current_user: User = Depends(allow_own_quick_scan),
                   db: Session = Depends(get_db_dependency)):
     session, image = _image(db, current_user, session_id, seq)
-    return _file(qs.picture_path(session, image, thumbnail=True))
+    return _file(session, image, thumbnail=True)
 
 
 @router.get("/sessions/{session_id}/images/{seq}/file")
-def get_file(session_id: str, seq: int, current_user: User = Depends(allow_quick_scan),
+def get_file(session_id: str, seq: int, current_user: User = Depends(allow_own_quick_scan),
              db: Session = Depends(get_db_dependency)):
     session, image = _image(db, current_user, session_id, seq)
-    return _file(qs.picture_path(session, image))
+    return _file(session, image)
 
 
 @router.delete("/sessions/{session_id}/images/{seq}")
@@ -257,24 +268,25 @@ def delete_image(session_id: str, seq: int, current_user: User = Depends(allow_q
                  db: Session = Depends(get_db_dependency)):
     with _refusals():
         session = qs.owned_session(db, current_user, session_id, lock=True)
-        qs.remove_picture(db, session, seq)
+        qs.remove_picture(db, session, seq, current_user.username)
     return qs.session_summary(db, session)
 
 
 @router.get("/sessions/{session_id}/download")
-def download(session_id: str, current_user: User = Depends(allow_quick_scan),
+def download(session_id: str, current_user: User = Depends(allow_own_quick_scan),
              db: Session = Depends(get_db_dependency)):
     """The session's pictures as a ZIP, streamed; downloaded_at is set once the last byte has been handed on."""
     with _refusals():
         session = qs.owned_session(db, current_user, session_id)
+        chunks = qs.zip_stream(session)
     name = qs.download_name(session)
-    return StreamingResponse(qs.zip_stream(session), media_type="application/zip",
+    return StreamingResponse(chunks, media_type="application/zip",
                              headers={"Content-Disposition": f'attachment; filename="{name}"',
                                       "Cache-Control": "no-store"})
 
 
 @router.post("/sessions/{session_id}/collected")
-def collected(session_id: str, current_user: User = Depends(allow_quick_scan),
+def collected(session_id: str, current_user: User = Depends(allow_own_quick_scan),
               db: Session = Depends(get_db_dependency)):
     """The person confirms that the downloaded ZIP holds every picture: they are removed from the unit."""
     with _refusals():
@@ -286,7 +298,7 @@ def collected(session_id: str, current_user: User = Depends(allow_quick_scan),
 
 
 @router.post("/sessions/{session_id}/discard")
-def discard(session_id: str, current_user: User = Depends(allow_quick_scan),
+def discard(session_id: str, current_user: User = Depends(allow_own_quick_scan),
             db: Session = Depends(get_db_dependency)):
     """The pictures are removed from the unit without being collected."""
     with _refusals():

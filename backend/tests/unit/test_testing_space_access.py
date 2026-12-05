@@ -559,9 +559,16 @@ def test_the_role_checker_admits_the_testing_account_where_the_table_does():
                     assert checker.admits(user, (method, path)) is expected, (method, path, role, flag)
 
 
+QUICK_SCAN_NEEDS_SWITCH = {
+    ("POST", "/quick-scan/session"),
+    ("POST", "/quick-scan/sessions/{session_id}/capture"),
+    ("DELETE", "/quick-scan/sessions/{session_id}/images/{seq}"),
+}
+
+
 @pytest.mark.unit
 def test_the_quick_scan_routes_need_the_switch_and_their_entries_say_so():
-    """Every /quick-scan route is checked with needs_quick_scan, and its entry has quick_scan=True; no other."""
+    """The routes that add to or change a session need the switch; every /quick-scan entry has quick_scan=True."""
     from app.core.space_routes import ROUTES
     for method, path, context in _route_contexts():
         dependant = _dependant(context)
@@ -569,7 +576,10 @@ def test_the_quick_scan_routes_need_the_switch_and_their_entries_say_so():
             continue
         needs = [c.needs_quick_scan for c in _role_checkers(dependant)]
         on_quick_scan = path.startswith("/quick-scan/")
-        assert needs == ([True] if on_quick_scan else [False] * len(needs)), (method, path)
+        # Starting a session, a capture and the deletion of one picture need the switch; the owner's
+        # reading, download, collection and discard of their pictures need the role and ownership only.
+        switch = (method, path) in QUICK_SCAN_NEEDS_SWITCH
+        assert needs == ([switch] if on_quick_scan else [False] * len(needs)), (method, path)
         assert ROUTES[(method, path)].quick_scan is on_quick_scan, (method, path)
         assert not ROUTES[(method, path)].testing or not on_quick_scan, (method, path)
 

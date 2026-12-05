@@ -209,12 +209,16 @@ def test_operators_body_carries_no_flag(db_session, people):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.unit
-def test_without_the_flag_and_for_a_reviewer_every_route_is_refused(client, db_session, people, cams):
-    for who in ("plain", "reviewer"):
-        h = people[who][1]
-        assert client.get("/quick-scan/session", headers=h).status_code == 403
-        assert client.post("/quick-scan/session", headers=h).status_code == 403
-        assert _capture(client, h, "a" * 32).status_code == 403
+def test_without_the_flag_no_session_is_started_and_a_reviewer_reaches_nothing(client, db_session, people, cams):
+    h = people["plain"][1]
+    assert client.get("/quick-scan/session", headers=h).json() == {"session": None}
+    assert client.post("/quick-scan/session", headers=h).status_code == 403
+    assert _capture(client, h, "a" * 32).status_code == 403
+    h = people["reviewer"][1]
+    assert client.get("/quick-scan/session", headers=h).status_code == 403
+    assert client.post("/quick-scan/session", headers=h).status_code == 403
+    assert _capture(client, h, "a" * 32).status_code == 403
+    assert client.get(f"/quick-scan/sessions/{'a' * 32}/download", headers=h).status_code == 403
 
 
 @pytest.mark.unit
@@ -316,7 +320,8 @@ def test_a_failed_camera_leaves_no_file_and_no_row(client, db_session, people, c
     folder = override_projects_root / ".captua-quick-scan" / sid
     assert [p for p in folder.rglob("*") if p.is_file()] == []
     cams.fail = set()
-    assert [i["seq"] for i in _capture(client, h, sid).json()["images"]] == [1, 2]
+    # The refused capture reserved 1 and 2 before the shutter; numbers are never given twice.
+    assert [i["seq"] for i in _capture(client, h, sid).json()["images"]] == [3, 4]
 
 
 @pytest.mark.unit
@@ -332,7 +337,8 @@ def test_the_storage_reserve_refuses_before_the_shutter(client, db_session, peop
     assert resp.json()["detail"]["code"] == "storage_reserve"
     assert cams.configs == []
     monkeypatch.setattr(settings, "STORAGE_RESERVE_GB", 0)
-    assert [i["seq"] for i in _capture(client, h, sid).json()["images"]] == [1, 2]
+    # The refused capture reserved 1 and 2 before the shutter; numbers are never given twice.
+    assert [i["seq"] for i in _capture(client, h, sid).json()["images"]] == [3, 4]
 
 
 @pytest.mark.unit
@@ -573,3 +579,281 @@ def test_quick_scan_capture_writes_no_manifest_and_unlinks_a_failed_members_file
     with pytest.raises(RuntimeError):
         quick_scan_capture([a, b], [tmp_path / "0003.jpg", tmp_path / "0004.jpg"])
     assert sorted(p.name for p in tmp_path.iterdir()) == ["0001.jpg", "0002.jpg"]
+
+
+# ---------------------------------------------------------------------------
+# G. The independent verification of slice 1 (round 1)
+# ---------------------------------------------------------------------------
+
+def _folder(root, sid):
+    return root / ".captua-quick-scan" / sid
+
+
+def _decoys(where: Path):
+    (where / "thumbnails").mkdir(parents=True, exist_ok=True)
+    for p in (where / "0001.jpg", where / "0002.jpg", where / "thumbnails" / "0001.jpg",
+              where / "thumbnails" / "0002.jpg"):
+        p.write_bytes(b"ARCHIVAL")
+
+
+def _intact(where: Path):
+    return all((where / n).read_bytes() == b"ARCHIVAL"
+               for n in ("0001.jpg", "0002.jpg", "thumbnails/0001.jpg", "thumbnails/0002.jpg"))
+
+
+def _session_row(db, sid):
+    from app.models.quick_scan import QuickScanSession
+    db.expire_all()
+    return db.get(QuickScanSession, sid)
+
+
+# Item 1: the collected guard rests on the UPDATEs, not on the row lock.
+
+@pytest.mark.unit
+def test_a_capture_after_a_download_needs_another_download(client, db_session, people, cams):
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    assert _capture(client, h, sid).status_code == 200
+    assert client.get(f"/quick-scan/sessions/{sid}/download", headers=h).status_code == 200
+    assert _capture(client, h, sid).status_code == 200
+    resp = client.post(f"/quick-scan/sessions/{sid}/collected", headers=h)
+    assert resp.status_code == 409 and resp.json()["detail"]["code"] == "quick_scan_not_downloaded"
+
+
+@pytest.mark.unit
+def test_a_deletion_after_a_download_needs_another_download(client, db_session, people, cams):
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    assert _capture(client, h, sid).status_code == 200
+    assert client.get(f"/quick-scan/sessions/{sid}/download", headers=h).status_code == 200
+    assert client.delete(f"/quick-scan/sessions/{sid}/images/1", headers=h).status_code == 200
+    assert client.post(f"/quick-scan/sessions/{sid}/collected", headers=h).status_code == 409
+
+
+@pytest.mark.unit
+def test_a_capture_while_a_stream_is_open_leaves_the_download_unrecorded(client, db_session, people, cams):
+    from app.core import quick_scan as qs
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    assert _capture(client, h, sid).status_code == 200
+    stream = qs.zip_stream(_session_row(db_session, sid), chunk_size=16)
+    next(stream)
+    assert _capture(client, h, sid).status_code == 200
+    for _ in stream:
+        pass
+    assert _session_row(db_session, sid).downloaded_at is None
+    assert client.post(f"/quick-scan/sessions/{sid}/collected", headers=h).status_code == 409
+
+
+@pytest.mark.unit
+def test_a_capture_that_began_before_a_download_and_commits_after_it_clears_it(
+        client, db_session, people, cams, override_projects_root):
+    """The verifier's interleaving on SQLite: the capture loads the row, a whole download completes, the capture
+    commits. The capture's UPDATE clears downloaded_at, so collected answers 409 and removes nothing."""
+    from app.core import quick_scan as qs
+    from app.core.db import SessionLocal
+    from app.models.user import User
+    h = people["operator"][1]
+    ana = people["operator"][0]
+    sid = _start(client, h)["id"]
+    assert _capture(client, h, sid).status_code == 200
+    x = SessionLocal()
+    sess = qs.owned_session(x, x.get(User, ana.id), sid)
+    assert client.get(f"/quick-scan/sessions/{sid}/download", headers=h).status_code == 200
+    assert _session_row(db_session, sid).downloaded_at is not None
+    seqs, capture_no = qs.reserve_numbers(x, sess, 1)
+    out = qs.session_dir(sess) / qs.picture_name(seqs[0])
+    out.write_bytes(_jpeg_bytes())
+    qs.store_picture(x, sess, seqs[0], capture_no, "left", out, None)
+    qs.touch(x, sess)
+    x.commit()
+    x.close()
+    assert _session_row(db_session, sid).downloaded_at is None
+    assert client.post(f"/quick-scan/sessions/{sid}/collected", headers=h).status_code == 409
+    assert sorted(p.name for p in _folder(override_projects_root, sid).glob("*.jpg")) == [
+        "0001.jpg", "0002.jpg", "0003.jpg"]
+
+
+# Item 2: an orphan file never blocks a session.
+
+@pytest.mark.unit
+def test_a_crash_after_the_shutter_leaves_the_number_used_and_the_next_capture_goes_on(
+        client, db_session, people, cams, override_projects_root, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.core import quick_scan as qs
+    from app.main import app
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+
+    def crash(*args, **kwargs):
+        raise RuntimeError("the process stopped here")
+
+    with monkeypatch.context() as m:
+        m.setattr(qs, "store_picture", crash)
+        resp = TestClient(app, raise_server_exceptions=False).post(
+            f"/quick-scan/sessions/{sid}/capture", headers=h, json={"cameras": "left"})
+        assert resp.status_code == 500
+    # The tests share one database session; a crashed process keeps nothing it had not committed.
+    db_session.rollback()
+    folder = _folder(override_projects_root, sid)
+    assert (folder / "0001.jpg").is_file()
+    resp = _capture(client, h, sid, cameras="left")
+    assert resp.status_code == 200, resp.text
+    assert [i["seq"] for i in resp.json()["images"]] == [2]
+
+
+@pytest.mark.unit
+def test_removal_also_takes_orphans_matching_the_names_and_keeps_anything_else(
+        client, db_session, people, cams, override_projects_root):
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    assert _capture(client, h, sid).status_code == 200
+    folder = _folder(override_projects_root, sid)
+    (folder / "0007.jpg").write_bytes(b"orphan")
+    (folder / "thumbnails" / "0007.jpg").write_bytes(b"orphan thumbnail")
+    (folder / "0008.cr2").write_bytes(b"not a name of the session's")
+    resp = client.post(f"/quick-scan/sessions/{sid}/discard", headers=h)
+    assert resp.status_code == 200 and resp.json()["removed"] == 2
+    assert sorted(p.name for p in folder.rglob("*") if p.is_file()) == ["0008.cr2"]
+    [(_, _, detail)] = _logs(db_session, "quick_scan_discarded")
+    assert "2 pictures" in detail and "2 orphan file(s)" in detail and "1 file(s) left" in detail
+
+
+# Item 3: removal refuses a root the unit does not know; a missing file is reported as missing.
+
+@pytest.mark.unit
+def test_removal_refuses_a_session_whose_root_is_not_a_configured_root(
+        client, db_session, people, cams, tmp_path):
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    assert _capture(client, h, sid).status_code == 200
+    other_root = tmp_path / "not-a-configured-root"
+    _decoys(other_root / ".captua-quick-scan" / sid)
+    row = _session_row(db_session, sid)
+    row.root = str(other_root)
+    db_session.commit()
+    resp = client.post(f"/quick-scan/sessions/{sid}/discard", headers=h)
+    assert resp.status_code == 409 and resp.json()["detail"]["code"] == "quick_scan_root_unknown"
+    assert _intact(other_root / ".captua-quick-scan" / sid)
+    assert _session_row(db_session, sid).state == "open"
+    assert len(_logs(db_session, "quick_scan_remove_refused")) == 1
+
+
+@pytest.mark.unit
+def test_a_missing_file_is_reported_as_missing_not_as_removed(client, db_session, people, cams,
+                                                             override_projects_root):
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    assert _capture(client, h, sid).status_code == 200
+    (_folder(override_projects_root, sid) / "0001.jpg").unlink()
+    resp = client.post(f"/quick-scan/sessions/{sid}/discard", headers=h)
+    assert resp.status_code == 200 and resp.json()["removed"] == 1
+    [(_, _, detail)] = _logs(db_session, "quick_scan_discarded")
+    assert "1 pictures" in detail and "1 missing" in detail
+
+
+# Item 4: no check-then-use on paths.
+
+@pytest.mark.unit
+@pytest.mark.parametrize("swapped", ["session", "thumbnails", "quick_scan_dir"])
+def test_a_folder_replaced_by_a_symlink_is_never_followed(client, db_session, people, cams,
+                                                          override_projects_root, tmp_path, swapped):
+    import shutil
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    assert _capture(client, h, sid).status_code == 200
+    folder = _folder(override_projects_root, sid)
+    outside = tmp_path / "archive"
+    if swapped == "session":
+        shutil.rmtree(folder)
+        _decoys(outside / "vol1")
+        folder.symlink_to(outside / "vol1", target_is_directory=True)
+        decoys = outside / "vol1"
+    elif swapped == "thumbnails":
+        shutil.rmtree(folder / "thumbnails")
+        _decoys(outside / "thumbs")
+        (folder / "thumbnails").symlink_to(outside / "thumbs" / "thumbnails", target_is_directory=True)
+        decoys = outside / "thumbs"
+    else:
+        qs_dir = override_projects_root / ".captua-quick-scan"
+        shutil.rmtree(qs_dir)
+        _decoys(outside / sid)
+        qs_dir.symlink_to(outside, target_is_directory=True)
+        decoys = outside / sid
+    assert client.get(f"/quick-scan/sessions/{sid}/images/1/file", headers=h).status_code == 404
+    assert client.get(f"/quick-scan/sessions/{sid}/images/1/thumbnail", headers=h).status_code == 404
+    resp = client.post(f"/quick-scan/sessions/{sid}/discard", headers=h)
+    assert resp.status_code == 409 and resp.json()["detail"]["code"] == "quick_scan_folder_refused"
+    assert _intact(decoys)
+    assert _session_row(db_session, sid).state == "open"
+
+
+@pytest.mark.unit
+def test_a_picture_replaced_by_a_symlink_is_neither_served_nor_zipped(client, db_session, people, cams,
+                                                                     override_projects_root, tmp_path):
+    from app.core import quick_scan as qs
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    assert _capture(client, h, sid).status_code == 200
+    outside = tmp_path / "secret.jpg"
+    outside.write_bytes(b"NOT A QUICK SCAN PICTURE")
+    master = _folder(override_projects_root, sid) / "0001.jpg"
+    master.unlink()
+    master.symlink_to(outside)
+    assert client.get(f"/quick-scan/sessions/{sid}/images/1/file", headers=h).status_code == 404
+    resp = client.get(f"/quick-scan/sessions/{sid}/download", headers=h)
+    assert resp.status_code == 409 and resp.json()["detail"]["code"] == "quick_scan_picture_unreadable"
+    assert b"NOT A QUICK SCAN PICTURE" not in resp.content
+    with pytest.raises(qs.QuickScanRefused):
+        qs.zip_stream(_session_row(db_session, sid))
+    assert _session_row(db_session, sid).downloaded_at is None
+
+
+# Item 5: the layout scan does not read the quick scan folder as a project.
+
+@pytest.mark.unit
+def test_the_layout_scan_skips_the_quick_scan_folder(client, db_session, people, cams, override_projects_root):
+    from app.core.volume_layout import _unreferenced_in_collection_dirs
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    assert _capture(client, h, sid).status_code == 200
+    assert _unreferenced_in_collection_dirs(db_session, override_projects_root, {}, set()) == []
+
+
+# Item 6: a removal a crash interrupted is open again at start.
+
+@pytest.mark.unit
+def test_a_session_left_removing_is_open_again_at_start(client, db_session, people, cams):
+    import inspect
+    import app.main as main
+    from app.core import quick_scan as qs
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    row = _session_row(db_session, sid)
+    row.state = "removing"
+    db_session.commit()
+    assert client.get("/quick-scan/session", headers=h).json() == {"session": None}
+    assert qs.reopen_interrupted_removals(db_session) == 1
+    assert client.get("/quick-scan/session", headers=h).json()["session"]["id"] == sid
+    assert "reopen_interrupted_removals" in inspect.getsource(main.lifespan)
+
+
+# Item 7: the owner keeps reaching their pictures with the switch off.
+
+@pytest.mark.unit
+def test_with_the_switch_off_the_owner_still_collects_but_takes_no_picture(client, db_session, people, cams):
+    h = people["operator"][1]
+    ana = people["operator"][0]
+    sid = _start(client, h)["id"]
+    assert _capture(client, h, sid).status_code == 200
+    resp = client.patch(f"/auth/users/{ana.id}/quick-scan", headers=people["admin"][1], json={"enabled": False})
+    assert resp.status_code == 200
+    assert client.get("/quick-scan/session", headers=h).json()["session"]["id"] == sid
+    assert client.get(f"/quick-scan/sessions/{sid}/images/1/file", headers=h).status_code == 200
+    assert client.get(f"/quick-scan/sessions/{sid}/images/1/thumbnail", headers=h).status_code == 200
+    assert _capture(client, h, sid).status_code == 403
+    assert client.post("/quick-scan/session", headers=h).status_code == 403
+    assert client.get(f"/quick-scan/sessions/{sid}/download", headers=h).status_code == 200
+    assert client.post(f"/quick-scan/sessions/{sid}/collected", headers=h).status_code == 200
+    sid = _start(client, people["other"][1])["id"]
+    assert client.post(f"/quick-scan/sessions/{sid}/discard", headers=h).status_code == 404

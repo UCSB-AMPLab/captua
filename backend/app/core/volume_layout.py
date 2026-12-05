@@ -139,7 +139,7 @@ from sqlalchemy.orm import Session
 
 from app.core import config
 from app.core.paths import (
-    CAPTURES_DIR, PREVIEW_SIDECAR_SUFFIX, PREVIEWS_DIR, RAW_SIDECAR_SUFFIX, THUMBNAILS_DIR, is_raw_suffix,
+    CAPTURES_DIR, PREVIEW_SIDECAR_SUFFIX, PREVIEWS_DIR, QUICK_SCAN_DIR, RAW_SIDECAR_SUFFIX, THUMBNAILS_DIR, is_raw_suffix,
     FileIdentities, preview_sidecar_of, raw_buffer_of, raw_sidecar_of, resolve_within_storage,
 )
 from app.core.storage_override import StorageUnavailableError
@@ -958,14 +958,15 @@ def _unreferenced_in_collection_dirs(db: Session, root: Path, owners: Dict[Path,
     A name-based directory is any directory directly under a project's that
     is not one of the project's own (images, metadata, packages). A
     directory directly under the root named by a volume's stem is a stem
-    layout, not a project's, and is not walked. The directories files move
-    out of are scanned whatever their name.
+    layout, not a project's, and is not walked; nor is the quick scan
+    folder (app.core.paths.QUICK_SCAN_DIR), which holds no volume. The
+    directories files move out of are scanned whatever their name.
     """
     stems = {stem for (stem,) in db.query(Collection.filename_stem).filter(Collection.filename_stem.isnot(None)).all()}
     tops: Set[Path] = set()
     # A directory that cannot be listed (a drive's lost+found, say) is passed over.
     for project_dir in _listdir(root):
-        if not project_dir.is_dir() or project_dir.name in stems:
+        if not project_dir.is_dir() or project_dir.name in stems or project_dir.name == QUICK_SCAN_DIR:
             continue
         for top in _listdir(project_dir):
             if top.is_dir() and top.name not in PROJECT_SUBDIRS:

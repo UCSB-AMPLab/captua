@@ -4,6 +4,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
+import logging
 import threading
 
 from app.core.db import init_db
@@ -118,6 +119,15 @@ async def lifespan(app: FastAPI):
         # (app.core.volume_layout).
         from app.core.volume_layout import migrate_volume_layout_at_startup
         migrate_volume_layout_at_startup(db)
+        # A quick scan whose removal a stop cut short is open again, so its
+        # owner can collect or remove what is left (app.core.quick_scan). A
+        # failure is logged and the start goes on: the session then waits in
+        # `removing` until the next start.
+        from app.core.quick_scan import reopen_interrupted_removals
+        try:
+            reopen_interrupted_removals(db)
+        except Exception as exc:
+            logging.getLogger(__name__).warning(f"Quick scan: interrupted removals not reopened at start: {exc!r}")
     finally:
         db.close()
     # Remove the temporary full-size files whose day is over, and the staging
