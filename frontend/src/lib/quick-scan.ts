@@ -27,7 +27,8 @@ const REFUSALS: { [code: string]: keyof Messages } = {
 	storage_reserve: 'qs_err_reserve',
 	quick_scan_root_changed: 'qs_err_root_changed',
 	quick_scan_capture_failed: 'qs_err_capture_failed',
-	quick_scan_capture_running: 'qs_err_capture_running'
+	quick_scan_capture_running: 'qs_err_capture_running',
+	quick_scan_format_unavailable: 'qs_err_format_unavailable'
 };
 
 /** The message for a quick scan refusal; `qs_err_other` for any other error. */

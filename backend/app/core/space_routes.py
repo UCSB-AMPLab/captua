@@ -26,13 +26,35 @@ as FastAPI matches it). An entry states:
   parameter asks for.
 * `public`: a route that needs no session. app.api.space.enforce_space
   leaves it alone.
-* `quick_scan`: a quick scan route (app.api.quick_scan). The switch is
-  the RoleChecker's own check (`needs_quick_scan`, on starting a session
-  and on a capture); no role is admitted by this field yet.
+* `quick_scan`: whether a quick-scan-only account (role `quick_scan`,
+  NEH-354) is admitted to the route. As for the testing account, the one
+  RoleChecker admits it where this is True and nowhere else, and
+  enforce_space refuses it with a 403 on every other route, a route with
+  no entry included. Its role is the capability: the account's quick scan
+  switch is never read for it. For an administrator or an operator the
+  switch is the RoleChecker's own check (`needs_quick_scan`, on starting a
+  session and on a capture), whatever this field says.
+
+How a reader sees that no route admits the quick-scan-only account by
+default: the field defaults to False, and the only entries that set it are
+QUICK_SCAN, the quick scan routes at the end of the table, and the few
+reads its screen needs, each marked where it stands with a comment that
+begins "Quick-scan-only account:". Where such a read carries more than
+the account should see, its handler gives the account a reduced answer
+(GET /system/unit, GET /network/status). Nothing else admits it: it is in
+no RoleChecker's list, and a route outside this table cannot be reached
+without a session check that refuses it. No route is served outside the
+table: the backend mounts no static files and serves no websocket, and
+nginx serves the backend under /api/ only (its update page holds no
+material).
 
 tests/unit/test_testing_space_access.py walks the application's routes and
 fails when a route has no entry, an entry has no route, or a path, query
-or body field named like material is not declared as a target.
+or body field named like material is not declared as a target. Its section
+H lists the routes the quick-scan-only account is admitted to, sends that
+account's request to every other route of the table (a route added later
+included) and expects a 403, and fails when an object of app.routes is
+neither a route of the table nor listed as served outside it.
 
 Version: 0.5.0
 """
@@ -55,6 +77,9 @@ CAMERA_SETTINGS = "camera_settings"
 PROJECT_NAME = "project_name"
 RECORD_LIST = "record_list"
 CAPTURE = "capture"
+
+# The role of a quick-scan-only account (NEH-354): admitted where an entry has quick_scan=True only.
+QUICK_SCAN_ROLE = "quick_scan"
 
 KINDS = frozenset({PROJECT, COLLECTION, RECORD, IMAGE, ANNOTATION, CAMERA_SETTINGS, PROJECT_NAME,
                    RECORD_LIST, CAPTURE})
@@ -92,6 +117,7 @@ def _b(name, kind):
 
 
 PUBLIC = Entry(public=True)
+# A quick scan route the quick-scan-only account is admitted to.
 QUICK_SCAN = Entry(quick_scan=True)
 
 _REC = _p("rec_id", RECORD)
@@ -150,13 +176,14 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
 
     # Cameras. The testing account reads them and captures with them; it
     # changes nothing of their configuration.
-    ("GET", "/cameras/devices"): Entry(testing=True),
-    ("GET", "/cameras/setup"): Entry(testing=True),
+    # Quick-scan-only account: the live panes and the set-up check of its screen read these four.
+    ("GET", "/cameras/devices"): Entry(testing=True, quick_scan=True),
+    ("GET", "/cameras/setup"): Entry(testing=True, quick_scan=True),
     ("PUT", "/cameras/roles"): Entry(),
     ("POST", "/cameras/rescan"): Entry(),
     ("POST", "/cameras/side/{camera_index}"): Entry(),
-    ("GET", "/cameras/capabilities"): Entry(testing=True),
-    ("GET", "/cameras/preview/{camera_index}"): Entry(testing=True),
+    ("GET", "/cameras/capabilities"): Entry(testing=True, quick_scan=True),
+    ("GET", "/cameras/preview/{camera_index}"): Entry(testing=True, quick_scan=True),
     ("DELETE", "/cameras/preview/tmp"): Entry(),
     ("GET", "/cameras/focus/{camera_index}"): Entry(testing=True),
     ("POST", "/cameras/focus/{camera_index}"): Entry(),
@@ -300,21 +327,24 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     # no material.
     ("PUT", "/auth/users/{user_id}/password"): Entry(),
     ("DELETE", "/auth/users/{user_id}"): Entry(),
-    ("GET", "/users/me"): Entry(testing=True),
+    # Quick-scan-only account: its own profile and its own language.
+    ("GET", "/users/me"): Entry(testing=True, quick_scan=True),
     # The user's own language: a personal preference that names no material.
-    ("PUT", "/users/me/language"): Entry(testing=True),
+    ("PUT", "/users/me/language"): Entry(testing=True, quick_scan=True),
 
     # The unit.
     ("GET", "/system/logs"): Entry(),
     ("GET", "/system/integrity"): Entry(),
     ("GET", "/system/temperature"): Entry(testing=True),
     ("GET", "/system/catalogue-backup"): Entry(),
-    ("GET", "/system/unit"): Entry(testing=True),
+    # Quick-scan-only account: the capture key, in a reduced answer (app.api.system.get_unit).
+    ("GET", "/system/unit"): Entry(testing=True, quick_scan=True),
     ("PUT", "/system/unit"): Entry(),
     # Admin and operator; not the testing account.
     ("PUT", "/system/unit/capture-key"): Entry(),
     # Read by every role and the testing account; set by an admin.
-    ("GET", "/system/timezone"): Entry(testing=True),
+    # Quick-scan-only account: the dates on its screen.
+    ("GET", "/system/timezone"): Entry(testing=True, quick_scan=True),
     ("PUT", "/system/timezone"): Entry(),
     ("GET", "/system/testing"): Entry(),
     ("PUT", "/system/testing"): Entry(),
@@ -365,7 +395,8 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("GET", "/fisqua/descriptions"): Entry(),
 
     # The network.
-    ("GET", "/network/status"): Entry(testing=True),
+    # Quick-scan-only account: the unit's name and addresses, in a reduced answer (app.api.network.get_status).
+    ("GET", "/network/status"): Entry(testing=True, quick_scan=True),
     ("GET", "/network/wifi"): Entry(testing=True),
     ("GET", "/network/wifi/join"): Entry(testing=True),
     ("POST", "/network/wifi/join"): Entry(),
@@ -374,7 +405,7 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
 
     # Quick scan (app.api.quick_scan). Its pictures are no material of
     # either space; every handler answers 404 for a session that is not the
-    # caller's.
+    # caller's. Quick-scan-only account: every route here (QUICK_SCAN).
     ("GET", "/quick-scan/session"): QUICK_SCAN,
     ("POST", "/quick-scan/session"): QUICK_SCAN,
     ("POST", "/quick-scan/sessions/{session_id}/capture"): QUICK_SCAN,

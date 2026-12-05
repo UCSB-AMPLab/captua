@@ -1,8 +1,10 @@
 """The quick scan routes, mounted at /quick-scan: a person's own session, its capture, its pictures and their collection.
 
-Every route is an administrator's or an operator's. Starting a session
-and a capture also need the account's quick scan switch (RoleChecker with
-needs_quick_scan); the owner reads, deletes, downloads, collects and
+Every route is an administrator's or an operator's, and a quick-scan-only
+account's (role `quick_scan`, admitted by app.core.space_routes). Starting
+a session and a capture also need an administrator's or operator's quick
+scan switch (RoleChecker with needs_quick_scan); a quick-scan-only account
+needs none, its role being the capability; the owner reads, deletes, downloads, collects and
 discards the pictures they took whether or not the switch is on now. Every route that names a session answers 404
 unless the session is the caller's own (app.core.quick_scan.owned_session).
 Pictures are read and removed through the session's folder opened once
@@ -177,11 +179,14 @@ def capture(
     reserved in a commit of their own (409 `quick_scan_full`, or
     `quick_scan_removing` for a session being removed), so a capture that
     fails or stops after the shutter leaves them used; the storage reserve holds
-    (507 `storage_reserve`). Then the shutter. A camera that fails leaves no
-    file (500 `quick_scan_capture_failed`); a file that is not the one JPEG
+    (507 `storage_reserve`). Then the shutter. A camera that could not be
+    set to JPEG before its shutter refuses the capture (409
+    `quick_scan_format_unavailable`); a camera that fails leaves no file
+    (500 `quick_scan_capture_failed`); a file that is not the one JPEG
     asked for refuses the capture and is removed (409 `quick_scan_not_jpeg`);
     a picture whose file is gone before its row is stored fails the capture
-    (500 `quick_scan_capture_failed`).
+    (500 `quick_scan_capture_failed`). Every refusal from the reservation on
+    clears the in-flight mark.
     """
     from app.api.cameras import _refuse_a_capture_while_camera_setup_is_needed
 
@@ -208,6 +213,7 @@ def capture(
 def _take(db: Session, current_user: User, session_id: str, session, sides: list, folder, body: CaptureBody):
     """The capture from the reservation on, with the session's folder opened (capture's own steps, in order)."""
     from app.core.storage_override import refuse_below_storage_reserve
+    from capture.backends.errors import CaptureFormatUnavailableError
     from capture.service import quick_scan_capture
 
     with _refusals():
@@ -217,6 +223,11 @@ def _take(db: Session, current_user: User, session_id: str, session, sides: list
     outputs = [directory / qs.picture_name(seq) for seq in seqs]
     try:
         masters = quick_scan_capture([_config(index) for _, index in sides], outputs)
+    except CaptureFormatUnavailableError as exc:
+        db.rollback()
+        logger.warning(f"Quick scan capture refused in {session_id}: {exc}")
+        raise HTTPException(status_code=409, detail={"code": qs.FORMAT_UNAVAILABLE,
+                                                     "message": qs.FORMAT_UNAVAILABLE_MESSAGE})
     except Exception as exc:
         db.rollback()
         logger.exception(f"Quick scan capture failed in {session_id}: {exc}")

@@ -57,6 +57,9 @@ describe('quickScanErrorText', () => {
 		expect(quickScanErrorText(refusal(409, 'quick_scan_capture_running'), es)).toBe(
 			es.qs_err_capture_running
 		);
+		expect(quickScanErrorText(refusal(409, 'quick_scan_format_unavailable'), es)).toBe(
+			es.qs_err_format_unavailable
+		);
 		expect(quickScanErrorText(refusal(409, 'something_else'), en)).toBe(en.qs_err_other);
 		expect(quickScanErrorText(new Error('offline'), en)).toBe(en.qs_err_other);
 	});

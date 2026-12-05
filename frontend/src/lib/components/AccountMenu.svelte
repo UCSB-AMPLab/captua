@@ -10,6 +10,9 @@
 	// for a desktop keyboard, and it returns focus to the trigger.
 	//
 	// The testing account has no tour (NEH-391), so it gets no Help entry.
+	// Nor has a quick-scan-only account (NEH-354), whose screen the tour does
+	// not cover; it has no Shut down or Restart either (hasPowerControl): a
+	// visitor does not stop the unit while someone else may be capturing.
 	//
 	// Change password (NEH-395) opens ChangePasswordDialog, for every role but
 	// the testing account (changesOwnPassword), whose password an administrator
@@ -23,7 +26,12 @@
 	import { m } from '$lib/i18n';
 	import { tour } from '$lib/tour';
 	import { authStore } from '$lib/stores/auth';
-	import { changesOwnPassword, inTestingSpace } from '$lib/unit-mode';
+	import {
+		changesOwnPassword,
+		hasPowerControl,
+		inTestingSpace,
+		quickScanOnly
+	} from '$lib/unit-mode';
 	import { authApi, type PowerAction } from '$lib/api';
 	import PowerControl from './PowerControl.svelte';
 	import ChangePasswordDialog from './ChangePasswordDialog.svelte';
@@ -128,7 +136,7 @@
 
 			<!-- On the capture and volume screens, which have no sidebar, this is
            the only place to reopen the tour (NEH-95). -->
-			{#if !inTestingSpace($authStore.user?.role)}
+			{#if !inTestingSpace($authStore.user?.role) && !quickScanOnly($authStore.user?.role)}
 				<button
 					class="menu-item"
 					role="menuitem"
@@ -178,39 +186,41 @@
 
 			<!-- One entry per action: each goes straight to its own confirmation.
            Same icons as the buttons in Settings. -->
-			<button class="menu-item" role="menuitem" onclick={() => askPower('poweroff')}>
-				<svg
-					width="15"
-					height="15"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					aria-hidden="true"
-				>
-					<path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
-					<line x1="12" y1="2" x2="12" y2="12" />
-				</svg>
-				<span>{$m.config_shutdown_label}</span>
-			</button>
+			{#if hasPowerControl($authStore.user?.role)}
+				<button class="menu-item" role="menuitem" onclick={() => askPower('poweroff')}>
+					<svg
+						width="15"
+						height="15"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						aria-hidden="true"
+					>
+						<path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+						<line x1="12" y1="2" x2="12" y2="12" />
+					</svg>
+					<span>{$m.config_shutdown_label}</span>
+				</button>
 
-			<button class="menu-item" role="menuitem" onclick={() => askPower('reboot')}>
-				<svg
-					width="15"
-					height="15"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					aria-hidden="true"
-				>
-					<polyline points="23 4 23 10 17 10" />
-					<path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-				</svg>
-				<span>{$m.config_reboot_label}</span>
-			</button>
+				<button class="menu-item" role="menuitem" onclick={() => askPower('reboot')}>
+					<svg
+						width="15"
+						height="15"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						aria-hidden="true"
+					>
+						<polyline points="23 4 23 10 17 10" />
+						<path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+					</svg>
+					<span>{$m.config_reboot_label}</span>
+				</button>
 
-			<div class="menu-sep"></div>
+				<div class="menu-sep"></div>
+			{/if}
 
 			<button class="menu-item menu-logout" role="menuitem" onclick={handleLogout}>
 				<svg

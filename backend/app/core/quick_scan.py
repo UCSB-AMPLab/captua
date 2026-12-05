@@ -95,6 +95,9 @@ FULL_MESSAGE = f"A quick scan holds at most {MAX_PICTURES} pictures. Collect the
 NOT_JPEG = "quick_scan_not_jpeg"
 NOT_JPEG_MESSAGE = ("The camera did not take a JPEG picture, so the picture was removed. Set the camera to JPEG, "
                     "then take the picture again.")
+FORMAT_UNAVAILABLE = "quick_scan_format_unavailable"
+FORMAT_UNAVAILABLE_MESSAGE = ("Captua could not set the camera to JPEG, so no picture was taken. Check the camera, "
+                              "then take the picture again.")
 NOT_DOWNLOADED = "quick_scan_not_downloaded"
 NOT_DOWNLOADED_MESSAGE = "Download the pictures before you confirm that you have them."
 CAPTURE_FAILED = "quick_scan_capture_failed"

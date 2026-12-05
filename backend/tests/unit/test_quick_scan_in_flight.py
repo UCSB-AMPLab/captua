@@ -121,6 +121,25 @@ def test_the_mark_is_cleared_after_a_failed_and_after_a_refused_capture(client, 
 
 
 @pytest.mark.unit
+def test_the_mark_is_cleared_after_a_capture_refused_for_its_format(client, db_session, people, cams, monkeypatch):
+    import capture.service as capture_service
+    from app.core import quick_scan as qs
+    from capture.backends.errors import CaptureFormatUnavailableError
+
+    def refused(configs, output_paths, stagger_ms=20):
+        raise CaptureFormatUnavailableError("the camera's format could not be set to JPEG")
+
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    monkeypatch.setattr(capture_service, "quick_scan_capture", refused)
+    resp = _capture(client, h, sid)
+    assert resp.status_code == 409
+    assert resp.json()["detail"]["code"] == "quick_scan_format_unavailable"
+    assert qs.capture_running(sid) is False
+    assert client.post(f"/quick-scan/sessions/{sid}/discard", headers=h).status_code == 200
+
+
+@pytest.mark.unit
 def test_two_captures_in_flight_keep_the_mark_until_both_end(client, db_session, people, cams):
     from app.core import quick_scan as qs
     h = people["operator"][1]
