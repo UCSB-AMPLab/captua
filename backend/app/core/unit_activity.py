@@ -22,7 +22,9 @@ Three kinds are counted, under one lock:
   the unit's copy slot until its thread ends, the removal of the copied
   pictures included. A restart in the middle would leave the drive
   mounted and the pictures on the unit with a copy that was never
-  verified. It drives no camera and is not camera work. A testing
+  verified. POST /system/power (restart and shut down) and a change of
+  the camera kind refuse while it is counted (409 `usb_copy_running`). It
+  drives no camera and is not camera work. A testing
   volume's copy is not counted (it never was): a restart cuts it, as
   app.core.usb_copy's header says.
 

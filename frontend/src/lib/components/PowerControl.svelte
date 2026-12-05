@@ -98,9 +98,12 @@
 	}
 
 	// A power order the unit refused: unavailable here (501), the session
-	// over (401), or the error's own message.
+	// over (401), a copy to a USB drive running (409 usb_copy_running), or
+	// the error's own message.
 	function powerErrorText(e: unknown): string {
 		if (e instanceof PowerControlError && e.status === 501) return $m.config_err_power_unavailable;
+		if (e instanceof PowerControlError && e.code === 'usb_copy_running')
+			return $m.camera_kind_refused_usb_copy_running;
 		if (e instanceof PowerControlError && e.status === 401) return $m.config_err_session_expired;
 		return (e instanceof Error ? e.message : null) || $m.config_err_operation;
 	}

@@ -3921,10 +3921,13 @@ export type PowerAction = 'poweroff' | 'reboot';
  */
 export class PowerControlError extends Error {
 	status: number;
-	constructor(status: number, message: string) {
+	/** The refusal's code when the backend sent one (409 `usb_copy_running`). */
+	code?: string;
+	constructor(status: number, message: string, code?: string) {
 		super(message);
 		this.name = 'PowerControlError';
 		this.status = status;
+		this.code = code;
 	}
 }
 
@@ -4322,6 +4325,7 @@ export const systemApi = {
 	 *   200 → { message } (the backend shuts down or restarts seconds later)
 	 *   501 → power control unavailable (e.g. a development environment)
 	 *   401 → session expired
+	 *   409 → refused while a quick scan's copy to a USB drive runs (code usb_copy_running)
 	 * Throws PowerControlError with the status so the UI can show the right
 	 * message. Calls fetch directly, not through apiRequest(), with
 	 * POWER_REQUEST_TIMEOUT_MS: no answer by then rejects with the
@@ -4342,14 +4346,20 @@ export const systemApi = {
 				);
 				// The body may be empty or not JSON (e.g. from a proxy); that must not
 				// break the declared return type.
-				const data: { message?: string; detail?: string } = await response.json().catch(() => ({}));
+				const data: {
+					message?: string;
+					detail?: string | { code?: string; message?: string };
+				} = await response.json().catch(() => ({}));
 				return { response, data };
 			}
 		);
 		if (!response.ok) {
+			const detail = data.detail;
+			const text = typeof detail === 'string' ? detail : detail?.message;
 			throw new PowerControlError(
 				response.status,
-				data.detail || data.message || `HTTP ${response.status}`
+				text || data.message || `HTTP ${response.status}`,
+				typeof detail === 'object' && detail ? detail.code : undefined
 			);
 		}
 		return {

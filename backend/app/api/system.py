@@ -1385,6 +1385,9 @@ def power_control(
 ):
     """Power off or reboot the appliance. Any authenticated user may call this.
 
+    Refused with 409 `usb_copy_running` while a quick scan's pictures are
+    copied to a USB drive, as a change of the camera kind is.
+
     This is intentionally NOT admin-only: the operators who run the toolkit are
     often non-technical staff, and anyone with physical access can already pull
     the plug - a graceful shutdown from the UI is strictly safer than that.
@@ -1400,6 +1403,11 @@ def power_control(
             status_code=501,
             detail="Power control is not available on this device.",
         )
+    # A quick scan's copy to a USB drive (app.core.unit_activity.FILE_COPY):
+    # cut, it leaves the drive mounted and the pictures with an unchecked copy.
+    from app.core import unit_activity
+    if unit_activity.in_progress(unit_activity.FILE_COPY):
+        raise _camera_kind_refused("usb_copy_running")
 
     from app.core.audit import log_event
     log_event(db, level="INFO", category="system", action="power_" + body.action,

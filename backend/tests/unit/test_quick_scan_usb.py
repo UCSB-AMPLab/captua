@@ -766,3 +766,114 @@ def test_the_kiosk_page_may_send_the_two_requests_with_its_session_cookie(client
     for origin in ("http://captua.local", "http://evil.example"):
         other = k.options("/quick-scan/usb-drives", headers={"Origin": origin, "Access-Control-Request-Method": "GET"})
         assert other.headers.get("access-control-allow-origin") != origin
+
+
+# ---------------------------------------------------------------------------
+# G. Round 2: the drive's mount, every restart path, the revision guard
+# ---------------------------------------------------------------------------
+
+@pytest.mark.unit
+def test_a_drive_mounted_through_fuse_is_not_written_and_nothing_is_removed(client, drives, cams, people, db_session,
+                                                                         monkeypatch):
+    """lsblk says exfat for a drive exfat-fuse mounted; the kernel's mount table says fuseblk: refused before writing."""
+    from app.core import usb_copy
+    real = usb_copy._read_mount_table
+
+    def fuse_table():
+        return "\n".join(line.replace(" vfat ", " fuseblk ") if line.startswith("/dev/sda1 ") else line
+                         for line in real().splitlines()) + "\n"
+
+    monkeypatch.setattr(usb_copy, "_read_mount_table", fuse_table)
+    h = people["operator"][1]
+    sid = _session_with(client, h)
+    before = _pictures(db_session, sid)
+    status = _run(client, h, sid)
+    _failed(status, "usb_unverifiable")
+    assert status["unmounted"] is True and status["done"] == 0
+    assert _on_drive(drives) == {}
+    assert [c[0] for c in drives.calls] == ["mount", "umount"]
+    assert _pictures(db_session, sid) == before
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("fstype", ["vfat", "exfat"])
+def test_a_drive_mounted_by_the_kernel_driver_is_written(client, drives, cams, people, monkeypatch, fstype):
+    from app.core import usb_copy
+    real = usb_copy._read_mount_table
+    monkeypatch.setattr(usb_copy, "_read_mount_table", lambda: real().replace(" vfat ", f" {fstype} "))
+    h = people["operator"][1]
+    sid = _session_with(client, h)
+    assert _run(client, h, sid)["removed"] == 2
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("action", ["reboot", "poweroff"])
+def test_power_is_refused_while_a_quick_scan_copy_runs(client, drives, cams, people, monkeypatch, action):
+    import app.api.system as system
+    monkeypatch.setattr(system.shutil, "which", lambda name: "/usr/bin/sudo")
+    monkeypatch.setattr(system.os.path, "exists", lambda p: True)
+    ran = []
+    monkeypatch.setattr(system, "_run_power_action", lambda a: ran.append(a))
+    h = people["operator"][1]
+    sid = _session_with(client, h)
+    job_id = _held(client, drives, h, sid)
+    resp = client.post("/system/power", headers=h, json={"action": action})
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["detail"] == {"code": "usb_copy_running",
+                                     "message": system._CAMERA_KIND_REFUSALS["usb_copy_running"]}
+    assert ran == []
+    drives.gate.set()
+    _wait(job_id)
+    resp = client.post("/system/power", headers=h, json={"action": action})
+    assert resp.status_code == 200 and ran == [action], resp.text
+
+
+@pytest.mark.unit
+def test_the_restart_after_pairing_is_not_made_while_a_quick_scan_copy_runs(client, drives, cams, people,
+                                                                          monkeypatch):
+    from app.core import fisqua_pairing_policy, system_helper
+    runs = []
+    monkeypatch.setattr(system_helper, "supports", lambda verb: True)
+    monkeypatch.setattr(system_helper, "run", lambda verb: runs.append(verb) or True)
+    h = people["operator"][1]
+    sid = _session_with(client, h)
+    job_id = _held(client, drives, h, sid)
+    assert fisqua_pairing_policy.restart_after_link() == "restart_needed"
+    assert runs == []
+    drives.gate.set()
+    _wait(job_id)
+
+
+@pytest.mark.unit
+def test_a_picture_taken_and_deleted_during_the_copy_keeps_the_others_though_the_rows_are_as_copied(
+        client, drives, cams, people, db_session):
+    """The rows are the ones copied again, with their digests; only the revision tells that the session changed."""
+    h = people["operator"][1]
+    sid = _session_with(client, h)
+    job_id = _held(client, drives, h, sid)
+    assert _capture(client, h, sid).status_code == 200
+    for seq in (3, 4):
+        assert client.delete(f"/quick-scan/sessions/{sid}/images/{seq}", headers=h).status_code == 200
+    assert sorted(_pictures(db_session, sid)) == [1, 2]
+    drives.gate.set()
+    _wait(job_id)
+    status = client.get(f"/quick-scan/sessions/{sid}/usb-copy/status/{job_id}", headers=h).json()
+    _kept(status, "quick_scan_changed_during_copy")
+    assert sorted(_pictures(db_session, sid)) == [1, 2]
+
+
+@pytest.mark.unit
+def test_remove_after_usb_copy_refuses_another_revision_with_the_same_rows(client, cams, people, db_session):
+    from app.core import quick_scan as qs
+    from app.models.quick_scan import QuickScanImage, QuickScanSession
+    user, h = people["operator"]
+    sid = _session_with(client, h)
+    db_session.expire_all()
+    row = db_session.get(QuickScanSession, sid)
+    copied = {i.seq: i.sha256 for i in db_session.query(QuickScanImage).filter(QuickScanImage.session_id == sid)}
+    assert qs.remove_after_usb_copy(db_session, sid, user.id, row.revision - 1, copied, "ana") == \
+        (None, "quick_scan_changed_during_copy")
+    assert sorted(_pictures(db_session, sid)) == [1, 2]
+    db_session.expire_all()
+    row = db_session.get(QuickScanSession, sid)
+    assert qs.remove_after_usb_copy(db_session, sid, user.id, row.revision, copied, "ana") == (2, None)

@@ -1319,7 +1319,9 @@ def remove_after_usb_copy(db: Session, session_id: str, owner_id: int, as_of: Op
     `quick_scan_changed_during_copy` (or `not_found`, `quick_scan_removing`).
     The revision is raised by every capture and deletion (touch), so a
     picture taken or deleted during the copy, even one that commits after
-    the copy read its list, prevents the removal. remove_session then
+    the copy read its list, prevents the removal. Both checks are needed:
+    a picture taken and deleted again during the copy leaves the rows as
+    they were copied, and only the revision shows that the session changed. remove_session then
     refuses a session with a capture in flight (`quick_scan_capture_running`)
     before it changes anything, and any other refusal of its own is
     answered with its code; it logs the removal as `quick_scan_collected_usb`.
