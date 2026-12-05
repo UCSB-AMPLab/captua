@@ -51,9 +51,12 @@ stored one; a named format is written only while a stored one is held
 the one the session last set, and a capture whose file is of the other type
 clears that memory, so the next capture writes it again. A capture whose
 configuration sets image_format_required (a quick scan, in JPEG) is the
-exception: the camera's value is read, the required one written, and the value
-read written back before the lock is released, whether or not a format is
-stored; nothing is stored (GPhoto2Backend._require_format_locked). When nothing
+exception: the camera's value is read, and unless it is the required one the
+body must have a stored format (one it holds is adopted first when the
+adoption accepts it); the required one is written, and the value read written
+back before the lock is released. A write-back that does not succeed leaves
+the session closed and dropped, so the next open sets the stored format
+(GPhoto2Backend.capture_image, _require_format_locked). When nothing
 is stored for a body whose identity is known, a format the camera holds at open
 is adopted (see GPhoto2Backend._adopt_format).
 
@@ -3281,15 +3284,39 @@ class GPhoto2Backend(CameraBackend):
         checked (_check_produced_format gets no intended format).
 
         A configuration with image_format_required set (a quick scan) is
-        taken in its named format whether or not one is stored: after the
-        body is identified, the camera's imageformat is read and the
-        required value written (_require_format_locked), and once the
-        capture is over, a failed one included, the value read is written
-        back (_set_format_back_locked). CaptureFormatUnavailableError is
-        raised before the shutter when the value cannot be read or the
-        camera refuses the required one. A write-back that fails closes the
-        session, and a capture_format_restore_failed row is written to the
-        system log once the lock is released.
+        taken in its named format: after the body is identified, the
+        camera's imageformat is read. When the camera holds the required
+        value nothing is written. Otherwise the body must have an identity
+        and a stored format, the camera's value adopted first when
+        _adopt_format accepts it (_require_stored_format_locked); then the
+        required value is written (_require_format_locked) and, once the
+        capture is over, on every path, the value read is written back
+        (_set_format_back_locked). CaptureFormatUnavailableError is raised
+        before the shutter, with nothing written, when the value cannot be
+        read or the body has no stored format to return to, and after
+        writing the value read back when the camera refuses the required
+        one. A capture without the flag runs none of this.
+
+        Why a volume capture cannot silently come out in the required
+        format: the camera holds it where the registry stores another only
+        between a write-back that did not succeed and the next session open.
+        Every such write-back, a shutter whose session closed itself
+        included, leaves the session closed and dropped, so the next capture
+        opens a new one, and every open sets the stored format
+        (_set_stored_format_at_open), which the precondition guarantees
+        exists. The row capture_format_restore_failed is written to the
+        system log once the lock is released. Nothing is kept in the
+        process, so a restart changes none of this. The remaining risk is
+        the camera refusing the stored value at that open:
+        _set_stored_format_at_open then logs a warning ("could not be set at
+        session open; the next record capture sets it") and leaves
+        imageformat_set at None, so the next capture writes the stored
+        format again through apply_dslr_config, whose failed write is not
+        reported; the capture then goes ahead in what the camera holds, and
+        _check_produced_format logs the other file type as a
+        capture_format_mismatch and keeps the file. That is the same path as
+        for a body whose format was changed on its own menu, before quick
+        scan existed.
 
         Args:
             output_path: Destination path for the captured JPEG.
@@ -3312,7 +3339,8 @@ class GPhoto2Backend(CameraBackend):
         Raises:
             RuntimeError: If the capture fails, a timeout included.
             CaptureFormatUnavailableError: For a required format that could
-                not be set; nothing was captured.
+                not be set, or with no stored format to return to (its
+                `reason`); nothing was captured.
         """
         camera_index = getattr(camera_config, "camera_index", 0)
         lock = self._get_camera_lock(camera_index)
@@ -3336,7 +3364,7 @@ class GPhoto2Backend(CameraBackend):
                 set_back = None
                 if getattr(camera_config, "image_format_required", False) is True:
                     set_back = self._require_format_locked(
-                        camera_index, session, intended, stored, not_set_back
+                        camera_index, session, intended, not_set_back
                     )
                 try:
                     if stored is None:
@@ -3365,8 +3393,9 @@ class GPhoto2Backend(CameraBackend):
                     if isinstance(exc, Exception):
                         self._write_camera_log_lines(camera_index, session, exc)
                     if set_back is not None:
+                        # Never raises: the capture's own error is the one raised.
                         self._set_format_back_locked(
-                            camera_index, session, set_back, stored, not_set_back, close=False
+                            camera_index, session, set_back, not_set_back, close=False
                         )
                     try:
                         self._close_session(camera_index)
@@ -3376,9 +3405,11 @@ class GPhoto2Backend(CameraBackend):
                         self._raise_capture_failure(camera_index, exc)
                     raise
                 if set_back is not None:
-                    self._set_format_back_locked(
-                        camera_index, session, set_back, stored, not_set_back
+                    interrupted = self._set_format_back_locked(
+                        camera_index, session, set_back, not_set_back
                     )
+                    if interrupted is not None:
+                        raise interrupted
         finally:
             for row in not_set_back:
                 self._record_format_not_set_back(camera_index, row)
@@ -3433,22 +3464,25 @@ class GPhoto2Backend(CameraBackend):
             return camera_config, None, None
         return camera_config, intended, stored
 
-    def _require_format_locked(self, camera_index: int, session, intended, stored, not_set_back):
+    def _require_format_locked(self, camera_index: int, session, intended, not_set_back):
         """Set the camera to a capture's required format before the shutter; return the value to set back, or None.
 
         Called with the camera lock held, for a configuration with
         image_format_required set (a quick scan, in JPEG). The camera's
         imageformat widget is read; when it already holds the required
-        value nothing is written and None is returned. Otherwise the
-        required value is written and the value read is returned, for
-        _set_format_back_locked to write once the capture is over. Nothing
-        is written to the stored format.
+        value nothing is written and None is returned. Otherwise, before
+        anything is written, the body must have a stored format to return
+        to (_require_stored_format_locked); then the required value is
+        written and the value read is returned, for _set_format_back_locked
+        to write once the capture is over. Nothing is written to the stored
+        format here.
 
         CaptureFormatUnavailableError is raised, before the shutter, when
-        the widget cannot be read, and when the camera refuses the required
-        value; in the second case the value read is written back first
-        (_set_format_back_locked, which closes the session when that write
-        fails too).
+        the widget cannot be read (UNAVAILABLE), when the body has no stored
+        format to return to (NOT_CHOSEN), and when the camera refuses the
+        required value (UNAVAILABLE); in the last case the value read is
+        written back first (_set_format_back_locked, which closes and drops
+        the session when that write does not succeed).
         """
         widget = _ptp_image_format(intended)
         name = normalise_image_format(intended) or intended
@@ -3459,12 +3493,11 @@ class GPhoto2Backend(CameraBackend):
             # The camera holds it, so apply_dslr_config need not write it.
             session.imageformat_set = widget
             return None
+        self._require_stored_format_locked(camera_index, session, name, held)
         if not _set_imageformat(session, widget):
             self._refuse_format(
                 camera_index, name, f"the camera refused imageformat={widget!r}",
-                lambda: self._set_format_back_locked(
-                    camera_index, session, held, stored, not_set_back
-                ),
+                lambda: self._set_format_back_locked(camera_index, session, held, not_set_back),
             )
         self.logger.info(
             f"[gphoto2] Camera {camera_index}: imageformat set to {widget!r} for a capture "
@@ -3472,7 +3505,43 @@ class GPhoto2Backend(CameraBackend):
         )
         return held
 
-    def _refuse_format(self, camera_index: int, name, problem: str, before_raising=None):
+    def _require_stored_format_locked(self, camera_index: int, session, name, held) -> None:
+        """Make sure the body has a stored format before a required one is written; refuse otherwise.
+
+        Called with the camera lock held, with `held` the imageformat value
+        just read. The stored format is what every session open sets on the
+        camera (_set_stored_format_at_open), so it is what puts the camera
+        back when a write-back after the capture does not succeed. A body
+        with an identity and nothing stored has the value it holds adopted
+        first, through _adopt_format, as its next open would have done.
+        CaptureFormatUnavailableError (NOT_CHOSEN) is raised for a body with
+        no identity, and for one whose value is not adopted.
+        """
+        hardware_id = self._body_hardware_id(camera_index, session)
+        if hardware_id is None:
+            self._refuse_format(
+                camera_index, name,
+                "the body has no identity, so no capture format can be stored for it",
+                reason=CaptureFormatUnavailableError.NOT_CHOSEN,
+            )
+        if getattr(session, "stored_format", None) is not None:
+            return
+        # _adopt_format adopts the value read at open; the value now is the one to adopt.
+        session.opened_imageformat = held
+        adopted = self._adopt_format(camera_index, session, hardware_id)
+        if adopted is None:
+            self._refuse_format(
+                camera_index, name,
+                f"no capture format is stored for the body and the camera's imageformat={held!r} "
+                "is not one Captua adopts",
+                reason=CaptureFormatUnavailableError.NOT_CHOSEN,
+            )
+        session.stored_format = adopted
+        if _ptp_image_format(adopted) == held:
+            session.imageformat_set = held
+
+    def _refuse_format(self, camera_index: int, name, problem: str, before_raising=None,
+                       reason=CaptureFormatUnavailableError.UNAVAILABLE):
         """Log and raise CaptureFormatUnavailableError for a required format; before_raising runs between the two."""
         self.logger.warning(
             f"[gphoto2] Camera {camera_index}: a capture that must be {name} was refused "
@@ -3480,31 +3549,43 @@ class GPhoto2Backend(CameraBackend):
         )
         if before_raising is not None:
             before_raising()
-        raise CaptureFormatUnavailableError(f"Camera {camera_index}: {problem}")
+        raise CaptureFormatUnavailableError(f"Camera {camera_index}: {problem}", reason=reason)
 
-    def _set_format_back_locked(
-        self, camera_index: int, session, held, stored, not_set_back, close: bool = True
-    ) -> None:
+    def _set_format_back_locked(self, camera_index: int, session, held, not_set_back, close: bool = True):
         """Write back the imageformat value the camera held before a capture that required another.
 
-        Called with the camera lock held. When the write fails, the session
-        is closed (unless `close` is False, for a caller that closes it
-        itself), so that the next open reads the camera again and sets the
-        stored format when one is stored; an error is logged and the system
-        log row is added to `not_set_back`, for the caller to write once the
-        lock is released.
+        Called with the camera lock held, on every path once the required
+        value was written. Never raises. The write is tried only on a live
+        session (one that _close_failed_capture has not closed). When it
+        does not succeed, for whatever reason, the session is closed and
+        dropped from the cache with its port claim released
+        (_close_session; a caller passing close=False does that itself), so
+        that the next open sets the stored format, an error is logged, and
+        the system log row is added to `not_set_back`, for the caller to
+        write once the lock is released.
+
+        Returns a BaseException that is not an Exception (an interrupt)
+        raised by the write, for a caller with no error of its own to raise
+        it once the session is closed; otherwise None.
         """
-        if _set_imageformat(session, held):
+        done, interrupted = False, None
+        if getattr(session, "_cam", None) is not None:
+            try:
+                done = _set_imageformat(session, held)
+            except Exception as exc:
+                self.logger.warning(
+                    f"[gphoto2] Camera {camera_index}: writing imageformat={held!r} back raised {exc!r}"
+                )
+            except BaseException as exc:
+                interrupted = exc
+        if done:
             self.logger.info(f"[gphoto2] Camera {camera_index}: imageformat set back to {held!r}")
-            return
-        if stored is not None:
-            after = f"the next session open sets the stored format {stored}"
-        else:
-            after = ("no format is stored for the body, so the camera can hold JPEG "
-                     "until its format is set again")
+            return None
+        stored = getattr(session, "stored_format", None)
         detail = (
-            f"camera {camera_index} held imageformat={held!r} before a capture that had "
-            f"to be JPEG and could not be set back to it; the session was closed, and {after}"
+            f"camera {camera_index} held imageformat={held!r} before a capture that had to be "
+            "JPEG and could not be set back to it; the session was closed and dropped, so the "
+            f"next session open sets the stored format {stored}"
         )
         if close:
             try:
@@ -3518,6 +3599,7 @@ class GPhoto2Backend(CameraBackend):
             "subject": f"camera {camera_index}",
             "detail": detail,
         })
+        return interrupted
 
     def _record_format_not_set_back(self, camera_index: int, row) -> None:
         """Write the system log row for a format that was not set back; called after the camera lock is released.

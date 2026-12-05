@@ -746,6 +746,8 @@ export const en: Messages = {
 	qs_err_capture_failed: 'The picture could not be taken. Check the cameras, then try again.',
 	qs_err_format_unavailable:
 		'Captua could not set a camera to JPEG and took no picture. Check the cameras, then try again.',
+	qs_err_format_not_chosen:
+		'Captua cannot take quick scan pictures with this camera until a capture format is chosen for it. Only an operator or an administrator can choose it, under Format in the camera controls of the capture screen.',
 	qs_err_other: 'Something went wrong. Try again.',
 
 	// ── Users ────────────────────────────────────────────────────────────────

@@ -789,6 +789,8 @@ export const es = {
 	qs_err_capture_failed: 'No se pudo tomar la foto. Revisa las cámaras y vuelve a intentarlo.',
 	qs_err_format_unavailable:
 		'Captua no pudo configurar una cámara en JPEG y no tomó ninguna foto. Revisa las cámaras y vuelve a intentarlo.',
+	qs_err_format_not_chosen:
+		'Captua no puede tomar fotos de captura rápida con esta cámara hasta que se elija su formato de captura. Solo un operario o un administrador puede elegirlo, en Formato, en los controles de cámara de la pantalla de captura.',
 	qs_err_other: 'Algo salió mal. Vuelve a intentarlo.',
 
 	// ── Users ────────────────────────────────────────────────────────────────

@@ -88,6 +88,21 @@ NOT_JPEG_MESSAGE = ("The camera did not take a JPEG picture, so the picture was 
 FORMAT_UNAVAILABLE = "quick_scan_format_unavailable"
 FORMAT_UNAVAILABLE_MESSAGE = ("Captua could not set the camera to JPEG, so no picture was taken. Check the camera, "
                               "then take the picture again.")
+FORMAT_NOT_CHOSEN = "quick_scan_format_not_chosen"
+FORMAT_NOT_CHOSEN_MESSAGE = ("Captua cannot take quick scan pictures with this camera until a capture format is "
+                             "chosen for it. Only an operator or an administrator can choose it, under Format in "
+                             "the camera controls of the capture screen.")
+
+
+def format_refusal(reason: str) -> dict:
+    """The 409 detail for a quick scan refused before the shutter for its format (CaptureFormatUnavailableError.reason)."""
+    from capture.backends.errors import CaptureFormatUnavailableError
+
+    if reason == CaptureFormatUnavailableError.NOT_CHOSEN:
+        return {"code": FORMAT_NOT_CHOSEN, "message": FORMAT_NOT_CHOSEN_MESSAGE}
+    return {"code": FORMAT_UNAVAILABLE, "message": FORMAT_UNAVAILABLE_MESSAGE}
+
+
 NOT_DOWNLOADED = "quick_scan_not_downloaded"
 NOT_DOWNLOADED_MESSAGE = "Download the pictures before you confirm that you have them."
 CAPTURE_FAILED = "quick_scan_capture_failed"

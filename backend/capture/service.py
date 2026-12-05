@@ -650,8 +650,8 @@ def quick_scan_capture(configs: list, output_paths: list, stagger_ms: int = 20) 
     file carrying the stem of a camera that did not fail for that reason is
     removed, and RuntimeError is raised naming each failure:
     CaptureFormatUnavailableError when every failure is one (a camera that
-    could not be set to the required format before its shutter), so the
-    route can say so.
+    could not be set to the required format before its shutter), with the
+    reason NOT_CHOSEN when any camera's was that, so the route can say so.
 
     Returns the path each backend reported for its picture, in the order of
     `configs`: the master of a multi-format capture.
@@ -696,7 +696,14 @@ def quick_scan_capture(configs: list, output_paths: list, stagger_ms: int = 20) 
         message = ("Quick scan capture failed on camera(s) "
                    + "; ".join(f"cam{configs[n].camera_index}: {e}" for n, e in sorted(errors.items())))
         if all(isinstance(e, CaptureFormatUnavailableError) for e in errors.values()):
-            raise CaptureFormatUnavailableError(message)
+            # NOT_CHOSEN when any camera needs its format chosen: that is what
+            # the person has to have done before a quick scan can go on.
+            not_chosen = any(e.reason == CaptureFormatUnavailableError.NOT_CHOSEN for e in errors.values())
+            raise CaptureFormatUnavailableError(
+                message,
+                reason=(CaptureFormatUnavailableError.NOT_CHOSEN if not_chosen
+                        else CaptureFormatUnavailableError.UNAVAILABLE),
+            )
         raise RuntimeError(message)
 
     subprocess_logger.info(
