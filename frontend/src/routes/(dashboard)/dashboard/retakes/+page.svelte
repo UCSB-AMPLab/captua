@@ -47,6 +47,7 @@
 	import { parseApiDate } from '$lib/pipeline';
 	import { rejectionReasonText } from '$lib/rejectionReasons';
 	import { retakeUrl } from '$lib/queue';
+	import { volumeIdParam } from '$lib/old-volume-addresses';
 
 	// A retake fires the camera, so only admin and operator may start one, as
 	// in the volume view (LeftSidebar.svelte).
@@ -65,9 +66,10 @@
 		}
 	});
 
-	// The volume to show, from ?volumeId=; null shows every volume.
+	// The volume to show, from ?volumeId= or the 0.4.x ?collectionId=
+	// (volumeIdParam; to be removed in 0.6.0); null shows every volume.
 	let volumeId = $derived.by(() => {
-		const raw = $page.url.searchParams.get('volumeId');
+		const raw = volumeIdParam($page.url.searchParams);
 		return raw && Number.isInteger(Number(raw)) ? Number(raw) : null;
 	});
 

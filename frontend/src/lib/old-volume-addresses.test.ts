@@ -1,11 +1,13 @@
-// This suite pins the addresses 0.4.x gave a volume's pages, which 0.5.0
-// still accepts for one release: an old volume address is mapped to its
-// /volumes/ counterpart with the rest of the path, the query string and the
-// hash unchanged, and a path that only resembles one is left alone.
+// This suite pins the addresses 0.4.x gave a volume's pages and the query
+// parameter it gave the capture screen and the records to retake, which
+// 0.5.0 still accepts for one release: an old volume address is mapped to
+// its /volumes/ counterpart with the rest of the path, the query string and
+// the hash unchanged, a path that only resembles one is left alone, and
+// ?collectionId= is read when there is no ?volumeId=.
 //
 // Version: 0.5.0
 import { describe, expect, it } from 'vitest';
-import { newVolumeAddress } from './old-volume-addresses';
+import { newVolumeAddress, volumeIdParam } from './old-volume-addresses';
 
 const at = (path: string) => new URL(path, 'http://captua.local');
 
@@ -47,5 +49,26 @@ describe('newVolumeAddress', () => {
 		'/x/dashboard/projects/2/collections/17'
 	])('leaves %s alone', (path) => {
 		expect(newVolumeAddress(at(path))).toBeNull();
+	});
+});
+
+describe('volumeIdParam', () => {
+	const params = (q: string) => new URLSearchParams(q);
+
+	it('reads ?volumeId=', () => {
+		expect(volumeIdParam(params('projectId=2&volumeId=17'))).toBe('17');
+	});
+
+	it('reads ?collectionId= when there is no ?volumeId=', () => {
+		expect(volumeIdParam(params('projectId=2&collectionId=17'))).toBe('17');
+	});
+
+	it('takes ?volumeId= when both are given', () => {
+		expect(volumeIdParam(params('collectionId=3&volumeId=17'))).toBe('17');
+		expect(volumeIdParam(params('volumeId=17&collectionId=3'))).toBe('17');
+	});
+
+	it('is null when neither is given', () => {
+		expect(volumeIdParam(params('projectId=2'))).toBeNull();
 	});
 });

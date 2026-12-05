@@ -347,9 +347,11 @@
 	import { focalLengthWarnings, type FocalLengthNotice } from '$lib/focal-length';
 	import { lensAfCameras, lensAfSide, type LensAfSide } from '$lib/lens-af';
 	import { ColourCardCheck } from './colour-card-check.svelte';
+	import { volumeIdParam } from '$lib/old-volume-addresses';
 
 	let projectId = $derived(Number($page.url.searchParams.get('projectId')) || 0);
-	let volumeId = $derived(Number($page.url.searchParams.get('volumeId')) || 0);
+	// ?volumeId=, or the 0.4.x ?collectionId= (volumeIdParam; to be removed in 0.6.0).
+	let volumeId = $derived(Number(volumeIdParam($page.url.searchParams)) || 0);
 	// Set when the operator arrives from Book view's "Recapture image" button
 	// (NEH-209) for one record. The page opens that record's retake modal
 	// directly, so the operator does not have to find it again in the
