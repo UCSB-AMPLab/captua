@@ -331,6 +331,7 @@ describe('capture screen: a capture refused while a camera needs adjusting (NEH-
 		await vi.waitFor(() => expect(alignDialog()).not.toBeNull());
 		expect(words(alignDialog()!)).toContain(en.lv_align_title(false));
 		expect(words(alignDialog()!)).toContain(en.lv_align_body('right'));
+		expect(words(alignDialog()!)).toContain(en.lv_align_fix(false));
 		expect(words(alignDialog()!)).toContain(en.lv_align_admin);
 		expect(document.body.textContent).not.toContain('English');
 		buttonIn(alignDialog(), en.lv_af_capture_anyway)!.click();
@@ -354,6 +355,9 @@ describe('capture screen: a capture refused while a camera needs adjusting (NEH-
 		captureButton().click();
 		await vi.waitFor(() => expect(alignDialog()).not.toBeNull());
 		expect(words(alignDialog()!)).toContain(en.lv_align_title(true));
+		expect(words(alignDialog()!)).toContain(en.lv_align_body('both'));
+		expect(words(alignDialog()!)).toContain(en.lv_align_fix(true));
+		expect(words(alignDialog()!)).not.toContain(en.lv_align_fix(false));
 		expect(words(alignDialog()!)).toContain(en.lv_align_ask_admin);
 		expect(buttonIn(alignDialog(), en.lv_af_capture_anyway)).toBeUndefined();
 		buttonIn(alignDialog(), en.common_close)!.click();

@@ -1662,7 +1662,10 @@ export const es = {
 		side === 'both'
 			? 'La alineación de las dos cámaras, registrada con la tarjeta de alineación, está por fuera de los límites.'
 			: `La alineación de ${side === 'left' ? 'la cámara derecha' : side === 'right' ? 'la cámara izquierda' : 'la cámara'}, registrada con la tarjeta de alineación, está por fuera de los límites.`,
-	lv_align_fix: 'Ajusta la cámara y vuelve a fotografiar con ella la tarjeta de alineación.',
+	lv_align_fix: (both: boolean): string =>
+		both
+			? 'Ajusta las dos cámaras y vuelve a fotografiar con cada una la tarjeta de alineación.'
+			: 'Ajusta la cámara y vuelve a fotografiar con ella la tarjeta de alineación.',
 	lv_align_admin: 'Como administrador, puedes capturar de todos modos.',
 	lv_align_ask_admin: 'Mientras tanto, solo un administrador puede capturar.',
 	lv_err_alignment: (side: 'left' | 'right' | 'both' | 'single'): string =>

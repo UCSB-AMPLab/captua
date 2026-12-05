@@ -1566,7 +1566,10 @@ export const en: Messages = {
 		side === 'both'
 			? 'The alignment of both cameras, recorded with the alignment card, is outside the limits.'
 			: `The alignment of ${side === 'left' ? 'the right camera' : side === 'right' ? 'the left camera' : 'the camera'}, recorded with the alignment card, is outside the limits.`,
-	lv_align_fix: 'Adjust the camera, then photograph the alignment card with it again.',
+	lv_align_fix: (both: boolean) =>
+		both
+			? 'Adjust both cameras and photograph the alignment card again with each.'
+			: 'Adjust the camera, then photograph the alignment card with it again.',
 	lv_align_admin: 'As an administrator, you can capture anyway.',
 	lv_align_ask_admin: 'Until then, only an administrator can capture.',
 	lv_err_alignment: (side: 'left' | 'right' | 'both' | 'single') =>
