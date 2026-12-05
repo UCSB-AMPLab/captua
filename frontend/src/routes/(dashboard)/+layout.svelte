@@ -23,8 +23,11 @@
 	// entry in `NAV_ITEMS` listing the roles allowed to open it.
 	// The network status above the user button (NetworkIndicator, NEH-253)
 	// is every role's and links to Settings > Network.
+	// Quick scan (NEH-354) is shown to an administrator or an operator whose
+	// account has it switched on (canQuickScan); it opens /quick-scan, a
+	// full-screen route outside this group that checks the session itself.
 	//
-	// Version: 0.4.0
+	// Version: 0.5.0
 
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -42,6 +45,7 @@
 	import NetworkIndicator from './dashboard/config/NetworkIndicator.svelte';
 	import {
 		canManageOffsite,
+		canQuickScan,
 		ensureUnit,
 		inTestingSpace,
 		projectsShownIn,
@@ -184,6 +188,13 @@
 					roles: ['admin', 'operator', 'reviewer']
 				},
 				{
+					id: 'quick-scan',
+					labelKey: 'nav_quick_scan',
+					icon: 'camera',
+					path: '/quick-scan',
+					roles: ['admin', 'operator']
+				},
+				{
 					id: 'users',
 					labelKey: 'nav_users',
 					icon: 'users',
@@ -247,6 +258,7 @@
 				.filter((item) =>
 					item.id === 'projects' ? showProjects : item.id === 'volumes' ? !showProjects : true
 				)
+				.filter((item) => item.id !== 'quick-scan' || canQuickScan(currentUser))
 				.map((item) => (item.id === 'retakes' ? { ...item, badge: retakeCount } : item))
 		})).filter((section) => section.items.length > 0)
 	);
@@ -417,6 +429,20 @@
 									>
 										<path d="M3 12a9 9 0 1 0 3-6.7" />
 										<polyline points="3 3 3 9 9 9" />
+									</svg>
+								{:else if item.icon === 'camera'}
+									<svg
+										width="18"
+										height="18"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2"
+									>
+										<path
+											d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
+										/>
+										<circle cx="12" cy="13" r="4" />
 									</svg>
 								{:else if item.icon === 'users'}
 									<svg

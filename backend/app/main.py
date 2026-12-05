@@ -4,6 +4,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
+import logging
 import threading
 
 from app.core.db import init_db
@@ -27,6 +28,7 @@ from app.api.activity import router as activity_router
 from app.api.imports import router as imports_router
 from app.api.fisqua import router as fisqua_router
 from app.api.network import router as network_router
+from app.api.quick_scan import router as quick_scan_router
 from app.api.space import enforce_space
 
 # How long the shutdown waits for the CHDK start-up scan to end before it
@@ -117,6 +119,15 @@ async def lifespan(app: FastAPI):
         # (app.core.volume_layout).
         from app.core.volume_layout import migrate_volume_layout_at_startup
         migrate_volume_layout_at_startup(db)
+        # A quick scan whose removal a stop cut short is open again, so its
+        # owner can collect or remove what is left (app.core.quick_scan). A
+        # failure is logged and the start goes on: the session then waits in
+        # `removing` until the next start.
+        from app.core.quick_scan import reopen_interrupted_removals
+        try:
+            reopen_interrupted_removals(db)
+        except Exception as exc:
+            logging.getLogger(__name__).warning(f"Quick scan: interrupted removals not reopened at start: {exc!r}")
     finally:
         db.close()
     # Remove the temporary full-size files whose day is over, and the staging
@@ -236,6 +247,7 @@ app.include_router(activity_router, prefix="/activity", tags=["activity"], depen
 app.include_router(imports_router, prefix="/imports", tags=["imports"], dependencies=_SPACE)
 app.include_router(fisqua_router, prefix="/fisqua", tags=["fisqua"], dependencies=_SPACE)
 app.include_router(network_router, prefix="/network", tags=["network"], dependencies=_SPACE)
+app.include_router(quick_scan_router, prefix="/quick-scan", tags=["quick-scan"], dependencies=_SPACE)
 
 
 from app.core.storage_override import StorageUnavailableError

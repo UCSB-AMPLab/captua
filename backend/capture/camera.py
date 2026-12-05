@@ -88,6 +88,15 @@ class CameraConfig:
     body_reported = False
     body_id = None
 
+    # Not a dataclass field either, so never in to_dict() or a manifest. True
+    # for a quick scan (capture.service.quick_scan_capture): the capture must
+    # be taken in image_format ("JPEG") whatever the unit stores for the body,
+    # and nothing is written to the stored format. A volume capture leaves it
+    # False. CHDK and picamera2 take the format from the config on every
+    # capture already; a file in another format is refused afterwards
+    # (app.core.quick_scan.refuse_what_is_not_jpeg).
+    image_format_required = False
+
     def to_dict(self):
         """Convert to dictionary for logging/serialization.
 

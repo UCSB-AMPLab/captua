@@ -171,6 +171,7 @@ ROLE_LISTS_BEFORE = {
     ('GET', '/auth/users/{user_id}'): (('admin',),),
     ('PATCH', '/auth/users/{user_id}/role'): (('admin',),),
     ('PATCH', '/auth/users/{user_id}/active'): (('admin',),),
+    ('PATCH', '/auth/users/{user_id}/quick-scan'): (('admin',),),
     ('PUT', '/auth/users/{user_id}/password'): (('admin',),),
     ('DELETE', '/auth/users/{user_id}'): (('admin',),),
     ('GET', '/users/me'): (),
@@ -226,6 +227,16 @@ ROLE_LISTS_BEFORE = {
     ('POST', '/network/wifi/join'): (('admin', 'operator'),),
     ('DELETE', '/network/wifi/saved/{uuid}'): (('admin', 'operator'),),
     ('GET', '/network/tailscale'): (('admin', 'operator', 'reviewer'),),
+    # Quick scan: an administrator or an operator with quick scan switched on (RoleChecker's needs_quick_scan).
+    ('GET', '/quick-scan/session'): (('admin', 'operator'),),
+    ('POST', '/quick-scan/session'): (('admin', 'operator'),),
+    ('POST', '/quick-scan/sessions/{session_id}/capture'): (('admin', 'operator'),),
+    ('GET', '/quick-scan/sessions/{session_id}/images/{seq}/thumbnail'): (('admin', 'operator'),),
+    ('GET', '/quick-scan/sessions/{session_id}/images/{seq}/file'): (('admin', 'operator'),),
+    ('DELETE', '/quick-scan/sessions/{session_id}/images/{seq}'): (('admin', 'operator'),),
+    ('GET', '/quick-scan/sessions/{session_id}/download'): (('admin', 'operator'),),
+    ('POST', '/quick-scan/sessions/{session_id}/collected'): (('admin', 'operator'),),
+    ('POST', '/quick-scan/sessions/{session_id}/discard'): (('admin', 'operator'),),
     ('GET', '/health'): (),
 }
 
@@ -347,6 +358,8 @@ PATH_NOT_MATERIAL = {
     "client_capture_id": "a client's id for one capture request; the lookup answers only a stored capture whose "
                          "record is in the caller's space, and 404 for any other",
     "request_id": "a client's id for one adoption request; adoptions are an administrator's and real work only",
+    "session_id": "a quick scan session; the handler answers 404 unless it is the caller's",
+    "seq": "a picture's number within a quick scan session, read only within the caller's own session",
 }
 # Query and body fields that name material, and the kind each names.
 FIELD_MATERIAL = {
@@ -540,8 +553,34 @@ def test_the_role_checker_admits_the_testing_account_where_the_table_does():
         for checker in _role_checkers(dependant):
             assert checker.admits(tester, (method, path)) is ROUTES[(method, path)].testing, (method, path)
             for role in ("admin", "operator", "reviewer"):
-                user = User(username=role, role=role, is_active=True)
-                assert checker.admits(user, (method, path)) is (role in checker.allowed_roles), (method, path)
+                for flag in (False, True):
+                    user = User(username=role, role=role, is_active=True, quick_scan=flag)
+                    expected = role in checker.allowed_roles and (flag or not checker.needs_quick_scan)
+                    assert checker.admits(user, (method, path)) is expected, (method, path, role, flag)
+
+
+QUICK_SCAN_NEEDS_SWITCH = {
+    ("POST", "/quick-scan/session"),
+    ("POST", "/quick-scan/sessions/{session_id}/capture"),
+}
+
+
+@pytest.mark.unit
+def test_the_quick_scan_routes_need_the_switch_and_their_entries_say_so():
+    """Starting a session and a capture need the switch; every /quick-scan entry has quick_scan=True."""
+    from app.core.space_routes import ROUTES
+    for method, path, context in _route_contexts():
+        dependant = _dependant(context)
+        if dependant is None:
+            continue
+        needs = [c.needs_quick_scan for c in _role_checkers(dependant)]
+        on_quick_scan = path.startswith("/quick-scan/")
+        # Starting a session and a capture need the switch; the owner's reading, deletion, download,
+        # collection and discard of their own pictures need the role and ownership only.
+        switch = (method, path) in QUICK_SCAN_NEEDS_SWITCH
+        assert needs == ([switch] if on_quick_scan else [False] * len(needs)), (method, path)
+        assert ROUTES[(method, path)].quick_scan is on_quick_scan, (method, path)
+        assert not ROUTES[(method, path)].testing or not on_quick_scan, (method, path)
 
 
 # ---------------------------------------------------------------------------
@@ -673,7 +712,8 @@ def _role_admitted(caller, key, entry):
 _DUMMY_PATH = {"camera_index": "0", "job_id": "no-such-job", "list_id": "0", "position": "0", "uuid": "x",
                "set_id": "999999", "shot_id": "999999",
                "client_capture_id": "00000000-0000-4000-8000-000000000000",
-               "request_id": "00000000-0000-4000-8000-000000000000"}
+               "request_id": "00000000-0000-4000-8000-000000000000",
+               "session_id": "0" * 32, "seq": "1"}
 
 
 def _body_base(world, key, space, caller):

@@ -14,8 +14,8 @@ from typing import List, Optional
 
 from app.api.deps import get_db_dependency
 from app.models.user import User
-from app.schemas.user import (LanguageUpdate, UserCreate, UserLogin, UserRead, UserRoleUpdate, PasswordReset,
-                              PasswordResetRequest, PasswordSet, TokenRefresh)
+from app.schemas.user import (LanguageUpdate, QuickScanUpdate, UserCreate, UserLogin, UserRead, UserRoleUpdate,
+                              PasswordReset, PasswordResetRequest, PasswordSet, TokenRefresh)
 from app.core.security import hash_password, verify_password, create_access_token, verify_access_token, needs_rehash
 from app.core.config import settings, is_dev_env
 from app.core.login_throttle import Attempt, login_throttle
@@ -758,10 +758,13 @@ class RoleChecker:
     in no list, passes exactly on the routes app.core.space_routes admits
     it to (`testing=True`), found by the route that matched the request;
     on every other route, and on a route with no entry, it is refused.
+    With `needs_quick_scan`, a caller in `allowed_roles` passes only when
+    their account has quick scan switched on (User.quick_scan).
     """
 
-    def __init__(self, allowed_roles: list[str]):
+    def __init__(self, allowed_roles: list[str], *, needs_quick_scan: bool = False):
         self.allowed_roles = allowed_roles
+        self.needs_quick_scan = needs_quick_scan
 
     def admits(self, user: User, route_key) -> bool:
         """Whether `user` passes this check on the route keyed (method, full path)."""
@@ -771,6 +774,8 @@ class RoleChecker:
         if user.role == TESTING_ROLE:
             entry = space_routes.entry_for(route_key)
             return entry is not None and entry.testing
+        if self.needs_quick_scan and not user.quick_scan:
+            return False
         return user.role in self.allowed_roles
 
     def __call__(self, request: Request, user: User = Depends(get_current_user)):
@@ -856,6 +861,7 @@ def update_user_role(
 
     The testing role is never given (UserRoleUpdate does not accept it) and
     the testing account's role is never changed (409 `testing_account`).
+    A change to reviewer switches quick scan off (User.quick_scan).
     A change logs `user_role_changed` with the administrator as actor, the
     user as subject and "old -> new" as detail; the role the user already
     has logs nothing.
@@ -868,6 +874,9 @@ def update_user_role(
         raise HTTPException(status_code=400, detail=_refusal(OWN_ROLE_CHANGE))
     old_role = user.role
     user.role = payload.role
+    # Quick scan is an administrator's or an operator's; a reviewer has none.
+    if payload.role not in QUICK_SCAN_ROLES:
+        user.quick_scan = False
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -916,6 +925,46 @@ def set_user_active(
                   action="user_activated" if is_active else "user_deactivated",
                   actor=current_user.username, subject=user.username)
     _operators_changed(background_tasks)
+    return UserRead.model_validate(user)
+
+
+QUICK_SCAN_ROLES = ("admin", "operator")
+QUICK_SCAN_NOT_FOR_ROLE = "quick_scan_not_for_role"
+QUICK_SCAN_NOT_FOR_ROLE_MESSAGE = "Quick scan can be switched on for an administrator or an operator only."
+
+
+@router.patch("/users/{user_id}/quick-scan", response_model=UserRead)
+def set_user_quick_scan(
+    user_id: int,
+    payload: QuickScanUpdate,
+    current_user: User = Depends(allow_admin),
+    db: Session = Depends(get_db_dependency),
+):
+    """Switch quick scan on or off for an administrator or an operator. Admin only.
+
+    An administrator may switch their own. Refused with {code, message} and
+    nothing written: 404 `user_not_found`; the testing account, 409
+    `testing_account`; any other role, 422 `quick_scan_not_for_role`. A
+    change logs `user_quick_scan_changed` with the administrator as actor,
+    the user as subject and "on" or "off" as detail; a value set to what it
+    is logs nothing. Fisqua's operator list carries no such field, so
+    nothing is sent to Fisqua.
+    """
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail=_refusal(USER_NOT_FOUND, "User not found"))
+    _refuse_testing_account(user)
+    if user.role not in QUICK_SCAN_ROLES:
+        raise HTTPException(status_code=422, detail={"code": QUICK_SCAN_NOT_FOR_ROLE,
+                                                     "message": QUICK_SCAN_NOT_FOR_ROLE_MESSAGE})
+    changed = (db.query(User)
+                 .filter(User.id == user.id, User.quick_scan == (not payload.enabled))
+                 .update({User.quick_scan: payload.enabled}, synchronize_session=False))
+    db.commit()
+    db.refresh(user)
+    if changed:
+        log_event(db, level="INFO", category="access", action="user_quick_scan_changed",
+                  actor=current_user.username, subject=user.username, detail="on" if payload.enabled else "off")
     return UserRead.model_validate(user)
 
 

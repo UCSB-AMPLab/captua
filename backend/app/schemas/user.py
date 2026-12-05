@@ -110,6 +110,8 @@ class UserRead(BaseModel):
     language: Optional[str] = None
     # Read-only: the account's last successful sign-in; null if it has never signed in.
     last_login_at: Optional[datetime] = None
+    # Whether the account may take quick-scan pictures (app.core.quick_scan).
+    quick_scan: bool = False
 
     class Config:
         from_attributes = True
@@ -124,6 +126,13 @@ class LanguageUpdate(BaseModel):
 
 class UserRoleUpdate(BaseModel):
     role: Literal["admin", "operator", "reviewer"]
+
+
+class QuickScanUpdate(BaseModel):
+    """The body of PATCH /auth/users/{user_id}/quick-scan."""
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
 
 
 class PasswordReset(BaseModel):

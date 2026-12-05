@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.core import config
 from app.core.paths import (
-    ADOPTION_REPAIR_STAGING_DIR, FULL_SIZE_TEMP_DIR, OFFSITE_STAGING_DIR, RAW_SUFFIXES, FileIdentities, is_raw_suffix,
+    ADOPTION_REPAIR_STAGING_DIR, FULL_SIZE_TEMP_DIR, OFFSITE_STAGING_DIR, QUICK_SCAN_DIR, RAW_SUFFIXES, FileIdentities, is_raw_suffix,
     preview_sidecar_of, raw_buffer_of, raw_sidecar_of,
     resolve_within_storage,
 )
@@ -70,7 +70,7 @@ def _iter_image_files(root: Path):
         if "thumbnails" in p.parts:
             continue
         if p.relative_to(root).parts[:1] in ((OFFSITE_STAGING_DIR,), (ADOPTION_REPAIR_STAGING_DIR,),
-                                             (FULL_SIZE_TEMP_DIR,)):
+                                             (FULL_SIZE_TEMP_DIR,), (QUICK_SCAN_DIR,)):
             continue
         if p.is_file() and p.suffix.lower() in IMAGE_EXTS:
             yield p

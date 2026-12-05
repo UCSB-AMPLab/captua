@@ -22,6 +22,10 @@
 	// Cancel for one's own account. Edit and Delete are chosen in a row's
 	// menu, which closes as they open, so they give the focus back to that
 	// row's actions button.
+	// The Quick scan column (NEH-354) holds a switch on each administrator's
+	// and operator's row, the administrator's own included, and nothing on a
+	// reviewer's or the testing account's: quick scan is theirs only. A
+	// change is sent at once; one the backend refuses is undone and said.
 	//
 	// Version: 0.5.0
 
@@ -105,6 +109,36 @@
 	// The user whose password the dialog sets, and the one whose was set last.
 	let passwordUser = $state<UserRead | null>(null);
 	let passwordSetFor = $state<string | null>(null);
+
+	// Quick scan's switch: the user whose change is being sent, and a refused change.
+	let quickScanSending = $state<number | null>(null);
+	let quickScanError = $state('');
+
+	function takesQuickScan(user: UserRead): boolean {
+		return user.role === 'admin' || user.role === 'operator';
+	}
+
+	async function setQuickScan(user: UserRead, input: HTMLInputElement) {
+		const enabled = input.checked;
+		if (quickScanSending !== null) return;
+		quickScanSending = user.id;
+		quickScanError = '';
+		try {
+			const updated = await usersApi.setQuickScan(user.id, enabled);
+			users = users.map((u) => (u.id === updated.id ? updated : u));
+			// One's own switch shows or hides the Quick scan item at once.
+			const own = authStore.getUser();
+			if (own && own.id === updated.id) {
+				authStore.setSession({ ...own, quick_scan: updated.quick_scan === true });
+			}
+		} catch (e) {
+			console.error('[Users] Error changing quick scan:', e);
+			quickScanError = $m.users_err_quick_scan;
+			input.checked = !enabled;
+		} finally {
+			quickScanSending = null;
+		}
+	}
 
 	function canSetPasswordOf(user: UserRead): boolean {
 		const me = $authStore.user;
@@ -330,6 +364,9 @@
 	{#if passwordSetFor}
 		<p class="page-notice" role="status">{$m.users_password_done(passwordSetFor)}</p>
 	{/if}
+	{#if quickScanError}
+		<p class="users-qs-error" role="alert">{quickScanError}</p>
+	{/if}
 
 	<div class="toolbar">
 		<div class="search-wrapper">
@@ -443,6 +480,7 @@
 						<th>{$m.common_status}</th>
 						<th>{$m.users_col_registered}</th>
 						<th>{$m.users_col_last_sign_in}</th>
+						<th>{$m.users_col_quick_scan}</th>
 						<th class="col-actions">{$m.common_actions}</th>
 					</tr>
 				</thead>
@@ -482,6 +520,22 @@
 
 							<td class="meta-cell last-sign-in">
 								{user.last_login_at ? formatSignIn(user.last_login_at) : $m.users_never_signed_in}
+							</td>
+
+							<td class="users-qs-cell">
+								{#if takesQuickScan(user)}
+									<label class="toggle">
+										<input
+											type="checkbox"
+											role="switch"
+											aria-label={$m.users_quick_scan_for(user.username)}
+											checked={user.quick_scan === true}
+											disabled={quickScanSending !== null}
+											onchange={(e) => setQuickScan(user, e.currentTarget)}
+										/>
+										<span class="toggle-slider"></span>
+									</label>
+								{/if}
 							</td>
 
 							<td class="col-actions">

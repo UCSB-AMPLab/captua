@@ -1,4 +1,4 @@
-# Version: 0.3.0
+# Version: 0.5.0
 
 from logging.config import fileConfig
 import os
@@ -30,6 +30,7 @@ import app.models.unit_settings  # noqa: F401
 import app.models.capture_request  # noqa: F401
 import app.models.adoption_request  # noqa: F401
 import app.models.colour_card  # noqa: F401
+import app.models.quick_scan  # noqa: F401
 
 config = context.config
 

@@ -1,0 +1,100 @@
+// Quick scan (NEH-354): who may use it, which body is the left camera and
+// which the right, the message for each refusal, the steps of the collection,
+// and the catalogue keys of the screen in both languages.
+//
+// Version: 0.5.0
+import { describe, expect, it } from 'vitest';
+import { cameraIndices, nextCollectStep, quickScanErrorText } from './quick-scan';
+import { canQuickScan } from './unit-mode';
+import { en } from './i18n/en';
+import { es } from './i18n/es';
+
+describe('canQuickScan', () => {
+	it('admits an administrator or an operator with quick scan switched on, and no one else', () => {
+		expect(canQuickScan({ role: 'admin', quick_scan: true })).toBe(true);
+		expect(canQuickScan({ role: 'operator', quick_scan: true })).toBe(true);
+		expect(canQuickScan({ role: 'operator', quick_scan: false })).toBe(false);
+		expect(canQuickScan({ role: 'operator' })).toBe(false);
+		expect(canQuickScan({ role: 'reviewer', quick_scan: true })).toBe(false);
+		expect(canQuickScan({ role: 'testing', quick_scan: true })).toBe(false);
+		expect(canQuickScan(null)).toBe(false);
+	});
+});
+
+describe('cameraIndices', () => {
+	it('names the body that photographs the odd/recto page (role right) the left camera', () => {
+		const devices = [
+			{ index: 0, role: 'left', role_confirmed: true },
+			{ index: 1, role: 'right', role_confirmed: true }
+		];
+		expect(cameraIndices(devices)).toEqual({ left: 1, right: 0 });
+	});
+
+	it('names no camera whose role is not confirmed', () => {
+		expect(cameraIndices([{ index: 0, role: 'right', role_confirmed: false }])).toEqual({
+			left: null,
+			right: null
+		});
+	});
+});
+
+describe('quickScanErrorText', () => {
+	const refusal = (status: number, code: string) => ({ status, detail: { code, message: 'x' } });
+
+	it('words each refusal from the catalogue, never from the backend', () => {
+		expect(quickScanErrorText(refusal(409, 'quick_scan_not_jpeg'), en)).toBe(en.qs_err_not_jpeg);
+		expect(quickScanErrorText(refusal(409, 'quick_scan_full'), es)).toBe(es.qs_err_full);
+		expect(quickScanErrorText(refusal(507, 'storage_reserve'), en)).toBe(en.qs_err_reserve);
+		expect(quickScanErrorText(refusal(409, 'camera_setup_needed'), es)).toBe(
+			es.qs_err_setup_needed
+		);
+		expect(quickScanErrorText(refusal(409, 'quick_scan_root_changed'), en)).toBe(
+			en.qs_err_root_changed
+		);
+		expect(quickScanErrorText(refusal(409, 'something_else'), en)).toBe(en.qs_err_other);
+		expect(quickScanErrorText(new Error('offline'), en)).toBe(en.qs_err_other);
+	});
+});
+
+describe('nextCollectStep', () => {
+	it('asks for the confirmation once the backend records the download', () => {
+		expect(nextCollectStep('waiting', null)).toBe('waiting');
+		expect(nextCollectStep('waiting', '2026-12-04T15:00:00')).toBe('confirm');
+		expect(nextCollectStep('idle', '2026-12-04T15:00:00')).toBe('confirm');
+	});
+
+	it('goes back to the download when a picture taken since clears it, and stays removed', () => {
+		expect(nextCollectStep('confirm', null)).toBe('idle');
+		expect(nextCollectStep('removed', '2026-12-04T15:00:00')).toBe('removed');
+	});
+});
+
+describe('the quick scan catalogue keys', () => {
+	it('are the same in both catalogues', () => {
+		const keys = (c: object) =>
+			Object.keys(c)
+				.filter((k) => k.startsWith('qs_') || k.includes('quick_scan'))
+				.sort();
+		expect(keys(en)).toEqual(keys(es));
+		expect(keys(en)).toContain('nav_quick_scan');
+		expect(keys(en)).toContain('users_col_quick_scan');
+	});
+
+	it('count pictures and their size in each language', () => {
+		expect(en.qs_count(1)).toBe('1 picture');
+		expect(en.qs_count(1200)).toBe('1,200 pictures');
+		expect(es.qs_count(1200)).toBe('1200 fotos');
+		expect(en.qs_confirm_question(1)).toBe('Can you open the ZIP file and see the picture?');
+		expect(en.qs_confirm_question(3)).toBe('Can you open the ZIP file and see all 3 pictures?');
+		expect(es.qs_confirm_question(1)).toBe('¿Pudiste abrir el archivo ZIP y ver la foto?');
+		expect(es.qs_confirm_question(3)).toBe('¿Pudiste abrir el archivo ZIP y ver las 3 fotos?');
+		expect(en.qs_confirm_yes(1)).toBe('Yes, remove it from the unit');
+		expect(en.qs_confirm_yes(2)).toBe('Yes, remove them from the unit');
+		expect(es.qs_confirm_yes(1)).toBe('Sí, borrarla del equipo');
+		expect(es.qs_confirm_yes(2)).toBe('Sí, borrarlas del equipo');
+		expect(en.qs_removed(1)).toBe('Captua removed the picture from the unit.');
+		expect(es.qs_removed(2)).toBe('Captua borró las fotos del equipo.');
+		expect(es.qs_err_full).toContain('9999');
+		expect(en.qs_err_full).toContain('9,999');
+	});
+});

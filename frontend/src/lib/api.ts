@@ -512,6 +512,8 @@ export interface User {
 	language?: 'es' | 'en' | null;
 	/** The account's last successful sign-in (NEH-226); null if it has never signed in. */
 	last_login_at?: string | null;
+	/** Whether the account may take quick-scan pictures (NEH-354); off by default. */
+	quick_scan?: boolean;
 }
 
 /**
@@ -712,6 +714,113 @@ export const usersApi = {
 	/** Delete a user permanently. Requires an admin session. */
 	async delete(id: number): Promise<void> {
 		await apiRequest(`/auth/users/${id}`, { method: 'DELETE' });
+	},
+
+	/**
+	 * Switch quick scan on or off for an administrator or an operator
+	 * (NEH-354). Requires an admin session. The backend refuses any other role
+	 * (422 quick_scan_not_for_role) and the testing account.
+	 */
+	async setQuickScan(id: number, enabled: boolean): Promise<UserRead> {
+		return apiRequest<UserRead>(`/auth/users/${id}/quick-scan`, {
+			method: 'PATCH',
+			body: JSON.stringify({ enabled })
+		});
+	}
+};
+
+// ============================================================================
+// QUICK SCAN API (NEH-354)
+// ============================================================================
+
+/** One quick-scan picture: its number in the session and the camera that took it. */
+export interface QuickScanImage {
+	seq: number;
+	capture_no: number;
+	side: 'left' | 'right';
+	size: number;
+	has_thumbnail: boolean;
+	created_at: string;
+}
+
+/** The signed-in person's open quick-scan session, as GET /quick-scan/session gives it. */
+export interface QuickScanSession {
+	id: string;
+	started_at: string;
+	last_activity_at: string;
+	/** When a download of every picture was sent to the end; null until then. */
+	downloaded_at: string | null;
+	/** The folder the ZIP holds, `quick-scan_<YYYYMMDD-HHMMSS>`. */
+	folder: string;
+	count: number;
+	bytes: number;
+	images: QuickScanImage[];
+}
+
+/** Which cameras a quick-scan capture uses. */
+export type QuickScanCameras = 'both' | 'left' | 'right';
+
+export const quickScanApi = {
+	/** The signed-in person's open session, or null. */
+	async session(): Promise<QuickScanSession | null> {
+		const body = await apiRequest<{ session: QuickScanSession | null }>('/quick-scan/session');
+		return body.session;
+	},
+
+	/** Start a session; 409 quick_scan_session_open while one is open. */
+	async start(): Promise<QuickScanSession> {
+		return apiRequest<QuickScanSession>('/quick-scan/session', { method: 'POST' });
+	},
+
+	/**
+	 * Take one picture with each camera asked for. A repeated `clientCaptureId`
+	 * is answered from the pictures it stored. As slow as a page capture, so
+	 * it waits as long (CAMERA_REQUEST_TIMEOUT_MS).
+	 */
+	async capture(
+		sessionId: string,
+		cameras: QuickScanCameras,
+		clientCaptureId: string
+	): Promise<{ images: QuickScanImage[]; session: QuickScanSession }> {
+		return apiRequest(`/quick-scan/sessions/${sessionId}/capture`, {
+			timeoutMs: CAMERA_REQUEST_TIMEOUT_MS,
+			method: 'POST',
+			body: JSON.stringify({ cameras, client_capture_id: clientCaptureId })
+		});
+	},
+
+	/** Remove one picture; returns the session as it is after. */
+	async deleteImage(sessionId: string, seq: number): Promise<QuickScanSession> {
+		return apiRequest<QuickScanSession>(`/quick-scan/sessions/${sessionId}/images/${seq}`, {
+			method: 'DELETE'
+		});
+	},
+
+	thumbnailUrl(sessionId: string, seq: number): string {
+		return `${getApiBase()}/quick-scan/sessions/${sessionId}/images/${seq}/thumbnail`;
+	},
+
+	fileUrl(sessionId: string, seq: number): string {
+		return `${getApiBase()}/quick-scan/sessions/${sessionId}/images/${seq}/file`;
+	},
+
+	/** The ZIP of every picture, for a download link; the session cookie goes with it. */
+	downloadUrl(sessionId: string): string {
+		return `${getApiBase()}/quick-scan/sessions/${sessionId}/download`;
+	},
+
+	/** After a complete download: the pictures are removed from the unit. */
+	async collected(sessionId: string): Promise<{ removed: number }> {
+		return apiRequest<{ removed: number }>(`/quick-scan/sessions/${sessionId}/collected`, {
+			method: 'POST'
+		});
+	},
+
+	/** The pictures are removed from the unit without being collected. */
+	async discard(sessionId: string): Promise<{ removed: number }> {
+		return apiRequest<{ removed: number }>(`/quick-scan/sessions/${sessionId}/discard`, {
+			method: 'POST'
+		});
 	}
 };
 
