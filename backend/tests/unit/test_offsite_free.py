@@ -8,7 +8,7 @@ _received sends its records to review, since a volume with a record still
 
     python -m pytest tests/unit/test_offsite_free.py
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 import hashlib
@@ -1202,3 +1202,219 @@ def test_reading_the_objects_leaves_no_transaction_open(remote, db_session, over
     objects = _objects(db_session, vol.id, freed=freed)
     assert not db_session.in_transaction()
     assert all(o.old_layout is False for o in objects)
+
+
+# ---------------------------------------------------------------------------
+# The free's and mark-freed's outcomes not reached above
+# ---------------------------------------------------------------------------
+
+def _refusals(result, key="refused"):
+    return [(r["image_id"], r["kind"], r["reason"]) for r in result[key]]
+
+
+@pytest.mark.unit
+def test_each_file_is_unlinked_only_after_its_freed_state_is_committed(remote, db_session, override_projects_root,
+                                                                     monkeypatch):
+    """Read on another connection at the moment of each unlink, the row already says freed."""
+    from sqlalchemy import text
+
+    vol, raw, jpg = _received(db_session, override_projects_root)
+    masters = {_paths(override_projects_root, "f1.CR2")[0].resolve(): (raw.id, "master_freed_at"),
+               _paths(override_projects_root, "f1.CR2")[1].resolve(): (raw.id, "preview_freed_at"),
+               _paths(override_projects_root, "f2.jpg")[0].resolve(): (jpg.id, "master_freed_at")}
+    seen = []
+    real_unlink = Path.unlink
+
+    def checking_unlink(self, *a, **kw):
+        if self.resolve() in masters:
+            image_id, column = masters[self.resolve()]
+            with db_session.get_bind().connect() as conn:
+                at = conn.execute(text(f"SELECT {column} FROM record_images WHERE id = :id"),
+                                  {"id": image_id}).scalar()
+            seen.append((image_id, column, at is not None))
+        return real_unlink(self, *a, **kw)
+
+    monkeypatch.setattr(Path, "unlink", checking_unlink)
+    result = _free(db_session, vol)
+    assert result["freed"]["files"] == 3
+    assert sorted(seen) == sorted([(raw.id, "master_freed_at", True), (raw.id, "preview_freed_at", True),
+                                   (jpg.id, "master_freed_at", True)])
+
+
+@pytest.mark.unit
+def test_a_master_missing_from_the_card_is_refused_as_missing(remote, db_session, override_projects_root):
+    vol, raw, jpg = _received(db_session, override_projects_root)
+    _paths(override_projects_root, "f2.jpg")[0].unlink()
+    result = _free(db_session, vol)
+    assert _refusals(result) == [(jpg.id, "capture", "local_file_missing")]
+    assert _image_row(db_session, jpg.id).master_freed_at is None
+    assert result["freed"]["files"] == 2
+
+
+@pytest.mark.unit
+def test_a_file_that_changes_while_hashed_is_refused_as_unreadable(remote, db_session, override_projects_root,
+                                                                   monkeypatch):
+    import app.core.offsite_free as of
+
+    vol, raw, jpg = _received(db_session, override_projects_root)
+    jpg_master = _paths(override_projects_root, "f2.jpg")[0].resolve()
+    real = of._stable_sha1
+    monkeypatch.setattr(of, "_stable_sha1", lambda path: None if path.resolve() == jpg_master else real(path))
+    result = _free(db_session, vol)
+    assert _refusals(result) == [(jpg.id, "capture", "local_file_unreadable")]
+    assert jpg_master.read_bytes() == b"jpeg two"
+
+
+@pytest.mark.unit
+def test_a_row_changed_after_the_listing_is_refused_as_changed(remote, db_session, override_projects_root,
+                                                               monkeypatch):
+    from sqlalchemy import text
+    import app.core.offsite_free as of
+
+    vol, raw, jpg = _received(db_session, override_projects_root)
+    real = of._listings
+    calls = []
+
+    def list_then_move(keys):
+        out = real(keys)
+        calls.append(1)
+        if len(calls) < 2:
+            return out  # the request's listing; the job lists again after hashing
+        with db_session.get_bind().begin() as conn:
+            conn.execute(text("UPDATE record_images SET file_path = 'elsewhere.jpg' WHERE id = :id"), {"id": jpg.id})
+        return out
+
+    monkeypatch.setattr(of, "_listings", list_then_move)
+    result = _free(db_session, vol)
+    assert _refusals(result) == [(jpg.id, "capture", "changed")], result["refused"]
+    assert _paths(override_projects_root, "f2.jpg")[0].read_bytes() == b"jpeg two"
+
+
+@pytest.mark.unit
+def test_a_file_gone_at_the_unlink_is_freed_while_its_image_exists_and_changed_once_deleted(
+        remote, db_session, override_projects_root, monkeypatch):
+    from sqlalchemy import text
+    import app.core.offsite_free as of
+
+    vol, raw, jpg = _received(db_session, override_projects_root)
+    raw_id, jpg_id = raw.id, jpg.id
+    jpg_master = _paths(override_projects_root, "f2.jpg")[0]
+    raw_master = _paths(override_projects_root, "f1.CR2")[0]
+    real = of._set_freed
+
+    def mark_then_lose(db, obj, **kw):
+        marked = real(db, obj, **kw)
+        if kw.get("at") is not None and obj.kind == "capture":
+            if obj.image_id == jpg_id:
+                jpg_master.unlink()
+            elif obj.image_id == raw_id:
+                raw_master.unlink()
+                with db_session.get_bind().begin() as conn:
+                    conn.execute(text("DELETE FROM offsite_objects WHERE record_image_id = :id"), {"id": raw_id})
+                    conn.execute(text("DELETE FROM record_images WHERE id = :id"), {"id": raw_id})
+        return marked
+
+    monkeypatch.setattr(of, "_set_freed", mark_then_lose)
+    result = _free(db_session, vol)
+    assert (raw_id, "capture", "changed") in _refusals(result)
+    assert (jpg_id, "capture") in [(f["image_id"], f["kind"]) for f in result["files"]]
+    assert _image_row(db_session, jpg_id).master_freed_at is not None
+
+
+@pytest.mark.unit
+def test_a_file_that_cannot_be_removed_has_its_freed_state_cleared(remote, db_session, override_projects_root,
+                                                                   monkeypatch):
+    vol, raw, jpg = _received(db_session, override_projects_root)
+    jpg_master = _paths(override_projects_root, "f2.jpg")[0].resolve()
+    real_unlink = Path.unlink
+
+    def refuse(self, *a, **kw):
+        if self.resolve() == jpg_master:
+            raise PermissionError(13, "Permission denied")
+        return real_unlink(self, *a, **kw)
+
+    monkeypatch.setattr(Path, "unlink", refuse)
+    result = _free(db_session, vol)
+    assert _refusals(result) == [(jpg.id, "capture", "could_not_remove")]
+    assert result["refused"][0]["error"] == "[Errno 13] Permission denied"
+    row = _image_row(db_session, jpg.id)
+    assert row.master_freed_at is None and row.master_freed_bytes is None
+    assert jpg_master.read_bytes() == b"jpeg two"
+    [event] = _logs(db_session, "volume_freed")
+    assert event.level == "WARN" and "files=2" in event.detail and "refused=1" in event.detail
+
+
+@pytest.mark.unit
+def test_a_free_stopped_part_way_logs_what_it_freed_and_why_it_stopped(remote, db_session, override_projects_root,
+                                                                       monkeypatch):
+    import app.core.offsite_free as of
+
+    vol, raw, jpg = _received(db_session, override_projects_root)
+    real = of._RunManifest.write
+    calls = []
+
+    def write_then_fail(self, line):
+        real(self, line)
+        calls.append(line)
+        if len(calls) == 2:
+            raise RuntimeError("stop here")
+
+    monkeypatch.setattr(of._RunManifest, "write", write_then_fail)
+    with pytest.raises(RuntimeError):
+        _free(db_session, vol)
+    [event] = _logs(db_session, "volume_freed")
+    assert event.level == "WARN"
+    assert event.detail.startswith("files=2 ")
+    assert event.detail.endswith(" stopped: RuntimeError")
+
+
+@pytest.mark.unit
+def test_mark_freed_marks_a_hand_removed_preview_and_skips_what_is_already_freed(
+        remote, db_session, override_projects_root):
+    from app.core.offsite_free import mark_freed
+
+    vol, raw, jpg = _received(db_session, override_projects_root)
+    _paths(override_projects_root, "f1.CR2")[1].unlink()
+    report = mark_freed(db_session, STEM, apply=True)
+    assert [(m["image_id"], m["kind"], m["method"]) for m in report["marked"]] == [(raw.id, "preview", "mark-freed")]
+    assert report["unaccounted"] == [] and report["marked_bytes"] == len(b"preview one")
+    again = mark_freed(db_session, STEM, apply=True)
+    assert again["marked"] == [] and again["unaccounted"] == [] and again["manifest"] is None
+    assert len(_logs(db_session, "volume_freed")) == 1
+
+
+@pytest.mark.unit
+def test_mark_freed_leaves_a_file_that_reappears_and_a_row_that_changed(remote, db_session, override_projects_root,
+                                                                        monkeypatch):
+    from sqlalchemy import text
+    import app.core.offsite_free as of
+
+    vol, raw, jpg = _received(db_session, override_projects_root)
+    raw_master = _paths(override_projects_root, "f1.CR2")[0]
+    jpg_master = _paths(override_projects_root, "f2.jpg")[0]
+    raw_master.unlink()
+    jpg_master.unlink()
+    real = of._listings
+
+    def list_then_change(keys):
+        out = real(keys)
+        raw_master.write_bytes(b"raw one")
+        with db_session.get_bind().begin() as conn:
+            conn.execute(text("UPDATE record_images SET file_path = 'elsewhere.jpg' WHERE id = :id"), {"id": jpg.id})
+        return out
+
+    monkeypatch.setattr(of, "_listings", list_then_change)
+    report = of.mark_freed(db_session, STEM, apply=True)
+    assert report["marked"] == []
+    assert _refusals(report, "unaccounted") == [(raw.id, "capture", "file_reappeared"),
+                                                (jpg.id, "capture", "changed")]
+    [event] = _logs(db_session, "volume_freed")
+    assert event.level == "WARN" and event.detail == "mark-freed: files=0 bytes=0 unaccounted=2"
+
+
+@pytest.mark.unit
+def test_mark_freed_refuses_an_unknown_stem(remote, db_session):
+    from app.core.offsite_free import mark_freed
+
+    with pytest.raises(ValueError, match="no volume has the file name stem 'xx-no-such'"):
+        mark_freed(db_session, "xx-no-such")
