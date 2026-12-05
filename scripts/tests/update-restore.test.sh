@@ -48,7 +48,11 @@ set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(dirname "$HERE")"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/update-restore-test.XXXXXX")"
+# TMPDIR without the trailing slash it has on macOS, so the paths built
+# under WORK are the paths the scripts under test print.
+TMP_ROOT="${TMPDIR:-/tmp}"
+TMP_ROOT="${TMP_ROOT%/}"
+WORK="$(mktemp -d "$TMP_ROOT/update-restore-test.XXXXXX")"
 trap '[ -n "${KEEP_WORK:-}" ] || rm -rf "$WORK"' EXIT
 
 PASS=0

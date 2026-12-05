@@ -34,14 +34,18 @@
 #   sudo, flock, chown, sleep, ss, pkill, pgrep, journalctl  as in
 #              update-restore.test.sh.
 #
-# Version: 0.4.0
+# Version: 0.5.0
 
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(dirname "$HERE")"
 REPO="$(dirname "$SCRIPTS")"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}"/update-rename-test.XXXXXX)"
+# TMPDIR without the trailing slash it has on macOS, so the paths built
+# under WORK are the paths the scripts under test print.
+TMP_ROOT="${TMPDIR:-/tmp}"
+TMP_ROOT="${TMP_ROOT%/}"
+WORK="$(mktemp -d "$TMP_ROOT"/update-rename-test.XXXXXX)"
 WORK="$(cd "$WORK" && pwd)"
 trap '[ -n "${KEEP_WORK:-}" ] || rm -rf "$WORK"' EXIT
 

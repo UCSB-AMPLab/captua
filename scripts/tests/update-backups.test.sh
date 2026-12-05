@@ -17,7 +17,7 @@
 # written through write_dump (by take_dump), and that setup.sh creates the directory as
 # root:root 0700.
 #
-# Version: 0.3.1
+# Version: 0.5.0
 
 set -u
 
@@ -26,7 +26,11 @@ SCRIPTS="$(dirname "$HERE")"
 UPDATE="$SCRIPTS/update.sh"
 ROLLBACK="$SCRIPTS/rollback-update.sh"
 SETUP="$SCRIPTS/setup.sh"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/update-backups-test.XXXXXX")"
+# TMPDIR without the trailing slash it has on macOS, so the paths built
+# under WORK are the paths the scripts under test print.
+TMP_ROOT="${TMPDIR:-/tmp}"
+TMP_ROOT="${TMP_ROOT%/}"
+WORK="$(mktemp -d "$TMP_ROOT/update-backups-test.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 PASS=0
