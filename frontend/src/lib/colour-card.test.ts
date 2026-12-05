@@ -9,6 +9,8 @@ import {
 	cameraOrder,
 	colourCardFlag,
 	colourCardRefusal,
+	colourCardRefusalText,
+	colourCardRereads,
 	deliveryText,
 	readColourCardState,
 	readColourCardSet,
@@ -17,6 +19,7 @@ import {
 	stepOpens
 } from './colour-card';
 import { en } from './i18n/en';
+import { es } from './i18n/es';
 
 const shot = (camera_index: number, over: Record<string, unknown> = {}) => ({
 	id: 10 + camera_index,
@@ -305,5 +308,45 @@ describe('deliveryText', () => {
 
 	it('says nothing for a set that is open or skipped', () => {
 		expect(deliveryText(readColourCardSet(set())!, en)).toBeNull();
+	});
+});
+
+describe('colourCardRefusalText', () => {
+	it('names the camera for one not connected and a shot that failed', () => {
+		expect(colourCardRefusalText('not_connected', en, 'camera 2', false)).toBe(
+			en.cc_err_not_connected('camera 2')
+		);
+		expect(colourCardRefusalText('capture_failed', es, 'la cámara 1', false)).toBe(
+			es.cc_err_capture_failed('la cámara 1')
+		);
+	});
+
+	it('the reserve, with the hint to free space for a role that may', () => {
+		expect(colourCardRefusalText('storage', en, '', true)).toBe(en.lv_err_storage_reserve_free);
+		expect(colourCardRefusalText('storage', en, '', false)).toBe(en.lv_err_storage_reserve);
+	});
+
+	it('each other refusal its own line, and the generic one for a failure', () => {
+		const cases: [Parameters<typeof colourCardRefusalText>[0], string][] = [
+			['volume_gone', en.cc_err_volume_gone],
+			['adopted_away', en.adopt_closed_refusal],
+			['set_gone', en.cc_err_set_gone],
+			['shots_missing', en.cc_err_shots_missing],
+			['timeout', en.cc_err_timeout],
+			['camera_busy', en.cc_err_camera_busy],
+			['stem', en.lv_needs_stem],
+			['restarting', en.camera_kind_refused_backend_restarting],
+			['failed', en.cc_err_failed]
+		];
+		for (const [kind, text] of cases)
+			expect(colourCardRefusalText(kind, en, 'camera 2', true)).toBe(text);
+	});
+
+	it('the volume is read again after a set gone, shots missing or a timeout only', () => {
+		expect(
+			['set_gone', 'shots_missing', 'timeout'].every((k) => colourCardRereads(k as never))
+		).toBe(true);
+		for (const kind of ['volume_gone', 'adopted_away', 'camera_busy', 'stem', 'failed'] as const)
+			expect(colourCardRereads(kind)).toBe(false);
 	});
 });

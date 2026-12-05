@@ -255,6 +255,44 @@ export function colourCardRefusal(error: unknown): ColourCardRefusal {
 	return 'failed';
 }
 
+// The refusals whose text names no camera and needs nothing else.
+const REFUSAL_KEYS: Partial<Record<ColourCardRefusal, keyof Messages>> = {
+	volume_gone: 'cc_err_volume_gone',
+	adopted_away: 'adopt_closed_refusal',
+	set_gone: 'cc_err_set_gone',
+	shots_missing: 'cc_err_shots_missing',
+	timeout: 'cc_err_timeout',
+	camera_busy: 'cc_err_camera_busy',
+	stem: 'lv_needs_stem',
+	restarting: 'camera_kind_refused_backend_restarting'
+};
+
+/**
+ * What the colour card step says of a refusal or a failure: the camera's
+ * name, `cameraName`, for a camera not connected or a shot that failed; the
+ * reserve kept for real work, with the hint to free space when `canFree`;
+ * the generic line for anything else. A colour card that is not enabled
+ * shows no text: the step closes.
+ */
+export function colourCardRefusalText(
+	kind: ColourCardRefusal,
+	msgs: Messages,
+	cameraName: string,
+	canFree: boolean
+): string {
+	if (kind === 'not_connected') return msgs.cc_err_not_connected(cameraName);
+	if (kind === 'capture_failed') return msgs.cc_err_capture_failed(cameraName);
+	if (kind === 'storage')
+		return canFree ? msgs.lv_err_storage_reserve_free : msgs.lv_err_storage_reserve;
+	const key = REFUSAL_KEYS[kind];
+	return key ? (msgs[key] as string) : msgs.cc_err_failed;
+}
+
+/** Whether the step reads the volume again after this refusal. */
+export function colourCardRereads(kind: ColourCardRefusal): boolean {
+	return kind === 'set_gone' || kind === 'shots_missing' || kind === 'timeout';
+}
+
 function reasonText(reason: string | null, msgs: Messages): string | null {
 	switch (reason) {
 		case 'staging_failed':

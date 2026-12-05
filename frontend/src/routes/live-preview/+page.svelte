@@ -1634,16 +1634,9 @@
 			return;
 		}
 
-		if (checkOnArrival) openCameraCheck();
-		if (alignmentOnArrival && authStore.getUser()?.role === 'admin') alignmentStepOpen = true;
-
+		openArrivalDialogs();
 		// Not one of `tasks`: nothing waits for the focus check.
-		camerasApi
-			.getCapabilities()
-			.then((caps) => {
-				dslrUnit = caps?.dslr_settings === true;
-			})
-			.catch((e) => console.error('[LivePreview] Error loading camera capabilities:', e));
+		readDslrUnit();
 
 		// The reads below are this visit's: an answer after another volume applies nothing (NEH-440).
 		const at = visit;
@@ -1669,6 +1662,22 @@
 		await summaryLoad;
 		screenSettled = true;
 	});
+
+	// The camera check, or the alignment step for an administrator, when the
+	// link that opened the screen asks for one.
+	function openArrivalDialogs() {
+		if (checkOnArrival) openCameraCheck();
+		if (alignmentOnArrival && authStore.getUser()?.role === 'admin') alignmentStepOpen = true;
+	}
+
+	function readDslrUnit() {
+		camerasApi
+			.getCapabilities()
+			.then((caps) => {
+				dslrUnit = caps?.dslr_settings === true;
+			})
+			.catch((e) => console.error('[LivePreview] Error loading camera capabilities:', e));
+	}
 
 	/**
 	 * The volume's reads on arrival (onMount), in this order: the project, the

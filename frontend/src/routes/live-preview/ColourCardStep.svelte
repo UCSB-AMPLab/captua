@@ -54,11 +54,13 @@
 	import { userRole } from '$lib/stores/auth';
 	import { canFreeVolumes } from '$lib/unit-mode';
 	import { dismissible, toBody, trapFocus } from '$lib/dialog';
-	import { pageLife } from '$lib/page-life';
+	import { pageLife, type Operation } from '$lib/page-life';
 	import { createCaptureGate, type CaptureGate } from '$lib/capture-check';
 	import {
 		cameraOrder,
 		colourCardRefusal,
+		colourCardRefusalText,
+		colourCardRereads,
 		setComplete,
 		type ColourCardReason,
 		type ColourCardState,
@@ -166,53 +168,13 @@
 		// The backend's English goes to the console only.
 		console.error('[ColourCard] Request refused or failed:', err);
 		const name = cam === null ? '' : cameraName(cam);
-		switch (kind) {
-			case 'not_enabled':
-				onEvidence({ at: stamp(), need: false });
-				return;
-			case 'volume_gone':
-				gone = true;
-				error = $m.cc_err_volume_gone;
-				return;
-			case 'adopted_away':
-				gone = true;
-				error = $m.adopt_closed_refusal;
-				return;
-			case 'set_gone':
-				error = $m.cc_err_set_gone;
-				void readAgain();
-				return;
-			case 'shots_missing':
-				error = $m.cc_err_shots_missing;
-				void readAgain();
-				return;
-			case 'timeout':
-				error = $m.cc_err_timeout;
-				void readAgain();
-				return;
-			case 'camera_busy':
-				error = $m.cc_err_camera_busy;
-				return;
-			case 'not_connected':
-				error = $m.cc_err_not_connected(name);
-				return;
-			case 'capture_failed':
-				error = $m.cc_err_capture_failed(name);
-				return;
-			case 'stem':
-				error = $m.lv_needs_stem;
-				return;
-			case 'storage':
-				error = canFreeVolumes($userRole)
-					? $m.lv_err_storage_reserve_free
-					: $m.lv_err_storage_reserve;
-				return;
-			case 'restarting':
-				error = $m.camera_kind_refused_backend_restarting;
-				return;
-			default:
-				error = $m.cc_err_failed;
+		if (kind === 'not_enabled') {
+			onEvidence({ at: stamp(), need: false });
+			return;
 		}
+		if (kind === 'volume_gone' || kind === 'adopted_away') gone = true;
+		error = colourCardRefusalText(kind, $m, name, canFreeVolumes($userRole));
+		if (colourCardRereads(kind)) void readAgain();
 	}
 
 	async function openSet() {
@@ -272,6 +234,12 @@
 		}
 	}
 
+	// A shot's answer is shown while its request is the newest and the set it
+	// was taken for is the one shown.
+	function shotStillWanted(op: Operation, setId: number): boolean {
+		return op.current() && set?.id === setId;
+	}
+
 	async function take(cam: number) {
 		if (!set || busy || gone) return;
 		const release = gate.acquire('test');
@@ -285,7 +253,7 @@
 		error = null;
 		try {
 			const shot = await colourCardApi.takeShot(collectionId, setId, cam, op.signal);
-			if (!op.current() || set?.id !== setId) return;
+			if (!shotStillWanted(op, setId)) return;
 			set = {
 				...set,
 				shots: [...set.shots.filter((s) => s.camera_index !== cam), shot]
