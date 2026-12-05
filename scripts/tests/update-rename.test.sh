@@ -366,6 +366,7 @@ if [ "$1" = compose ]; then
                             echo "restored a dump owned by ${owner:-nobody}" >> "$CASE_DIR/log"
                             exit 0 ;;
                         *"FROM pg_database WHERE datname"*) echo 1; exit 0 ;;
+                        *"to_regclass('public.alembic_version')"*) echo; exit 0 ;;
                         *"to_regclass('public.collections')"*) echo; exit 0 ;;
                     esac
                     # The stored paths: "<table>|<column>|<value>" lines in $D/paths.

@@ -275,7 +275,9 @@ if [ "$1" = compose ]; then
                     # The tables the stem guard reads, in pg_dump's order. Rows
                     # may name @STATE@ for the case's state directory.
                     rows() { [ -z "$1" ] || printf '%b\n' "$1" | sed "s#@STATE@#$CAPTUA_TEST_STATE#g"; }
-                    printf 'COPY public.collections (id, name, description, filename_stem, created_at) FROM stdin;\n'
+                    # FAKE_DUMP_VOLUMES: a dump taken from revision 600735f4205d on.
+                    if [ -n "${FAKE_DUMP_VOLUMES:-}" ]; then vt=volumes; vc=volume_id; else vt=collections; vc=collection_id; fi
+                    printf 'COPY public.%s (id, name, description, filename_stem, created_at) FROM stdin;\n' "$vt"
                     rows "${FAKE_DUMP_COLLECTIONS:-}"
                     printf '\\.\n'
                     if [ -z "${FAKE_DUMP_NO_IMAGES:-}" ]; then
@@ -287,11 +289,15 @@ if [ "$1" = compose ]; then
                         rows "${FAKE_DUMP_RECORD_IMAGES:-}"
                         printf '\\.\n'
                     fi
-                    printf 'COPY public.records (id, title, collection_id, capture_mode) FROM stdin;\n'
+                    printf 'COPY public.records (id, title, %s, capture_mode) FROM stdin;\n' "$vc"
                     rows "${FAKE_DUMP_RECORDS:-}"
                     printf '\\.\n'
                     seq 1 300 ;;
                 psql)
+                    # Whether the schema has a version table (the stem guard asks when it
+                    # finds neither volumes table); FAKE_NO_ALEMBIC_VERSION: it has none.
+                    case "$*" in *"to_regclass('public.alembic_version')"*)
+                        [ -n "${FAKE_NO_ALEMBIC_VERSION:-}" ] || echo alembic_version; exit 0 ;; esac
                     case "$*" in *alembic_version*) echo "${FAKE_DB_REV:-rev-B}"; exit 0 ;; esac
                     case "$*" in
                         *"FROM pg_database WHERE datname"*)
@@ -300,15 +306,18 @@ if [ "$1" = compose ]; then
                             exit 0 ;;
                         *"information_schema.columns"*)
                             [ -z "${FAKE_DB_UNREACHABLE:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                            # The guard asks about the table it found: FAKE_LIVE_TABLE, or collections.
+                            case "$*" in *"table_name = '${FAKE_LIVE_TABLE:-collections}'"*) ;; *) echo "psql: wrong table" >&2; exit 1 ;; esac
                             [ -n "${FAKE_NO_STEM_COLUMN:-}" ] || echo 1
                             exit 0 ;;
                         *to_regclass*)
                             [ -z "${FAKE_DB_UNREACHABLE:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
                             [ -z "${FAKE_DB_ABSENT:-}" ] || { echo "psql: database does not exist" >&2; exit 2; }
-                            [ -n "${FAKE_NO_COLLECTIONS_TABLE:-}" ] || echo "collections"
+                            [ -n "${FAKE_NO_COLLECTIONS_TABLE:-}" ] || echo "${FAKE_LIVE_TABLE:-collections}"
                             exit 0 ;;
                         *"filename_stem IS NOT NULL"*)
                             [ -z "${FAKE_DB_UNREACHABLE:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                            case "$*" in *"FROM ${FAKE_LIVE_TABLE:-collections} "*) ;; *) echo "psql: wrong table" >&2; exit 1 ;; esac
                             [ -z "${FAKE_NO_STEM_COLUMN:-}" ] || { echo "psql: column \"filename_stem\" does not exist" >&2; exit 1; }
                             [ -z "${FAKE_DB_ABSENT:-}" ] || { echo "psql: database does not exist" >&2; exit 2; }
                             [ -z "${FAKE_STEMMED:-}" ] || printf '%b\n' "$FAKE_STEMMED"
@@ -2010,12 +2019,58 @@ has "✗ Could not check the current database for volumes with a stem directory"
 has "A check that cannot answer is not a clean result"
 stems_untouched
 
-stem_case "no collections table in the current database"
-CASE="no collections table in the current database: the rollback"
-FAKE_STEMMED="$STEMMED_7" FAKE_NO_COLLECTIONS_TABLE=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+stem_case "no volumes table and no schema version in the current database"
+CASE="no volumes table and no schema version in the current database: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_NO_COLLECTIONS_TABLE=1 FAKE_NO_ALEMBIC_VERSION=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
 eq "$RC" 0 "exit status"
 has "no volumes table, so no volume can lose its files"
 db_is restored
+
+# A database with a schema version and neither `volumes` nor `collections` is
+# one the guard cannot read: refused, never passed over.
+stem_case "neither volumes table in a database with a schema version"
+CASE="neither volumes table in a database with a schema version: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_NO_COLLECTIONS_TABLE=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 1 "exit status"
+has "✗ The current database has a schema version (alembic_version) but neither"
+hasnt "no volumes table, so no volume can lose its files"
+stems_untouched
+CASE="neither volumes table in a database with a schema version: accepted is still refused"
+FAKE_STEMMED="$STEMMED_7" FAKE_NO_COLLECTIONS_TABLE=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes --accept-lost-stems "$(dump_name)"
+eq "$RC" 1 "exit status"
+stems_untouched
+
+# Revision 600735f4205d renamed collections to volumes: the unit's database
+# has `volumes` while a backup taken before the update has `collections`, and
+# a backup taken after it has `volumes` and records.volume_id. The guard reads
+# either.
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$OLD_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "volumes in the current database, collections in the backup"
+CASE="volumes in the current database, collections in the backup: the rollback"
+FAKE_LIVE_TABLE=volumes FAKE_STEMMED="$STEMMED_7" run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 1 "exit status"
+has "id 7  \"Libro 7\"  stem libro-7: 1 of 1 images not on disk"
+stems_untouched
+
+FAKE_DUMP_VOLUMES=1 FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$OLD_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "volumes in the current database and in the backup"
+CASE="volumes in the current database and in the backup: the rollback"
+FAKE_LIVE_TABLE=volumes FAKE_STEMMED="$STEMMED_7" run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 1 "exit status"
+has "id 7  \"Libro 7\"  stem libro-7: 1 of 1 images not on disk"
+hasnt "some of them may be safe"
+list_has "7\tLibro 7\tlibro-7\t1\t1\t$CAPTUA_TEST_STATE/projects/rionegro/libro-7/images/main/libro-7-img_0001.jpg"
+stems_untouched
+
+# A volume the backup lacks is found through the current database's volumes table.
+FAKE_DUMP_VOLUMES=1 stem_case "volumes table: a volume the backup does not have"
+CASE="volumes table: a volume the backup does not have: the rollback"
+FAKE_LIVE_TABLE=volumes FAKE_STEMMED="$STEMMED_7" run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 1 "exit status"
+has "id 7  \"Libro 7\"  stem libro-7: not in the backup; its files are in $CAPTUA_TEST_STATE/projects/libro-7"
+stems_untouched
 
 stem_case "db container not running"
 rm -f "$CASE_DIR/docker/db_running" "$CASE_DIR/sys/active"
