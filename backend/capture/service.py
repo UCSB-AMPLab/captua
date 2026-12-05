@@ -826,6 +826,80 @@ def test_capture_bytes(
         shutil.rmtree(tmpdir, ignore_errors=True)
 
 
+def _check_pair_connected(cam1_config: CameraConfig, cam2_config: CameraConfig) -> None:
+    """Refuse a pair whose camera is not connected: camera 1's config first, stopping at the first."""
+    for config in (cam1_config, cam2_config):
+        if not is_camera_connected(config.camera_index):
+            raise RuntimeError(f"Camera {config.camera_index} is not connected.")
+
+
+def _pair_filename(config: CameraConfig, filename_index: str, include_resolution: bool) -> str:
+    """One camera's file name in a pair: the pair's filename index and `_c<n>`."""
+    return image_filename(
+        camera_index=config.camera_index,
+        index=filename_index,
+        img_size=config.img_size if include_resolution else None,
+        image_encoding=config.encoding
+    )
+
+
+def _run_pair(capture_one, cam1_config: CameraConfig, filename1: str,
+              cam2_config: CameraConfig, filename2: str, stagger_ms: int) -> tuple:
+    """Run capture_one for both cameras in parallel; return (results, errors) by camera index.
+
+    Camera 1's config is started first, then, after stagger_ms, camera 2's.
+    Both outcomes are collected, so one camera's failure never hides the
+    other's: results holds what capture_one returned, errors the exception
+    it raised. Each camera's thread runs in a copy of the caller's context,
+    so the backend sees what the request is
+    (app.core.unit_activity.camera_request).
+    """
+    results = {}
+    errors = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+        future1 = executor.submit(contextvars.copy_context().run, capture_one, cam1_config, filename1)
+        # Stagger second camera start (like bash script)
+        if stagger_ms > 0:
+            time.sleep(stagger_ms / 1000.0)
+        future2 = executor.submit(contextvars.copy_context().run, capture_one, cam2_config, filename2)
+
+        for cfg, fut in ((cam1_config, future1), (cam2_config, future2)):
+            try:
+                results[cfg.camera_index] = fut.result()
+            except Exception as e:
+                errors[cfg.camera_index] = e
+    return results, errors
+
+
+def _remove_failed_pair_files(output_dir: Path, filename_index: str,
+                              camera_indices: tuple, errors: dict) -> None:
+    """Remove every file of a failed pair that carries a camera's name.
+
+    A camera that failed may have written its file (or its RAW sidecar)
+    before failing, and returned no path. The event's name was free when it
+    was taken (take_filename_index), so every file now carrying it was
+    written by this capture; each camera's are removed, except for a camera
+    refused because its name was already taken (FileExistsError), whose file
+    is not this capture's. A file that cannot be removed is logged.
+    """
+    for idx in camera_indices:
+        if isinstance(errors.get(idx), FileExistsError):
+            continue
+        for target in files_carrying(output_dir, f"{filename_index}_c{idx}"):
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                subprocess_logger.warning(f"Could not remove {target} after a failed dual capture")
+
+
+def _dual_capture_error(errors: dict) -> RuntimeError:
+    """The one error a failed pair raises, naming each camera's failure in camera order."""
+    return RuntimeError(
+        "Dual capture failed on camera(s) "
+        + "; ".join(f"cam{i}: {e}" for i, e in sorted(errors.items()))
+    )
+
+
 def dual_capture_image(
         project_name: str,
         cam1_config: CameraConfig,
@@ -870,26 +944,12 @@ def dual_capture_image(
         raise ValueError("dual_capture_image needs a filename_index; there is no timestamp fallback")
 
     if check_camera:
-        if not is_camera_connected(cam1_config.camera_index):
-            raise RuntimeError(f"Camera {cam1_config.camera_index} is not connected.")
-        if not is_camera_connected(cam2_config.camera_index):
-            raise RuntimeError(f"Camera {cam2_config.camera_index} is not connected.")
-        
+        _check_pair_connected(cam1_config, cam2_config)
+
     # One filename index for the pair; `_c<n>` tells the two images apart.
-    filename1 = image_filename(
-        camera_index=cam1_config.camera_index,
-        index=filename_index,
-        img_size=cam1_config.img_size if include_resolution else None,
-        image_encoding=cam1_config.encoding
-    )
-    filename2 = image_filename(
-        camera_index=cam2_config.camera_index,
-        index=filename_index,
-        img_size=cam2_config.img_size if include_resolution else None,
-        image_encoding=cam2_config.encoding
-    )
-    
-    timing = {}
+    filename1 = _pair_filename(cam1_config, filename_index, include_resolution)
+    filename2 = _pair_filename(cam2_config, filename_index, include_resolution)
+
     # Read once for both cameras and the manifest record (see single_capture_image).
     if root is None:
         root = projects_root()
@@ -909,29 +969,13 @@ def dual_capture_image(
         )
         elapsed = time.time() - start
         return path, elapsed, metadata
-    
-    results = {}
-    errors = {}
+
     # Wall time for the pair, not the sum of the two captures: the comparison
     # that matters to the bench is how long the operator waits between pages
     # (NEH-173), and the two shutters overlap.
     pair_started = time.time()
-    # Each camera's thread runs in a copy of the request's context, so the
-    # backend sees what the request is (app.core.unit_activity.camera_request).
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
-        future1 = executor.submit(contextvars.copy_context().run, capture_with_timing, cam1_config, filename1)
-        # Stagger second camera start (like bash script)
-        if stagger_ms > 0:
-            time.sleep(stagger_ms / 1000.0)
-        future2 = executor.submit(contextvars.copy_context().run, capture_with_timing, cam2_config, filename2)
-
-        # Collect both results so one camera's failure never hides the other
-        for cfg, fut in ((cam1_config, future1), (cam2_config, future2)):
-            try:
-                results[cfg.camera_index] = fut.result()
-            except Exception as e:
-                errors[cfg.camera_index] = e
-
+    results, errors = _run_pair(
+        capture_with_timing, cam1_config, filename1, cam2_config, filename2, stagger_ms)
     pair_wall = time.time() - pair_started
 
     if errors:
@@ -939,25 +983,10 @@ def dual_capture_image(
         # unlink it rather than leave a manifest-less orphan that looks like a page.
         for path, _elapsed, _meta in results.values():
             _unlink_capture_output(path)
-        # A camera that failed may have written its file (or its RAW sidecar)
-        # before failing, and returned no path. The event's name was free when
-        # it was taken (take_filename_index), so every file now carrying it was
-        # written by this capture; each camera's are removed, except for a
-        # camera refused because its name was already taken, whose file is
-        # not this capture's.
         output_dir = image_output_dir(project_name, collection_name, stem, root)
-        for idx in (cam1_config.camera_index, cam2_config.camera_index):
-            if isinstance(errors.get(idx), FileExistsError):
-                continue
-            for target in files_carrying(output_dir, f"{filename_index}_c{idx}"):
-                try:
-                    target.unlink(missing_ok=True)
-                except OSError:
-                    subprocess_logger.warning(f"Could not remove {target} after a failed dual capture")
-        raise RuntimeError(
-            "Dual capture failed on camera(s) "
-            + "; ".join(f"cam{i}: {e}" for i, e in sorted(errors.items()))
-        )
+        _remove_failed_pair_files(
+            output_dir, filename_index, (cam1_config.camera_index, cam2_config.camera_index), errors)
+        raise _dual_capture_error(errors)
 
     img1_path, time1, metadata1 = results[cam1_config.camera_index]
     img2_path, time2, metadata2 = results[cam2_config.camera_index]
@@ -985,6 +1014,67 @@ def dual_capture_image(
     
     return _image_of(img1_path), _image_of(img2_path), record.capture_id, record.pair_id
     
+def _small_preview_config(camera_index: int) -> CameraConfig:
+    """The standalone capture a preview falls back to on a backend with
+    neither a native preview nor a lores stream (rpicam subprocess)."""
+    return CameraConfig(
+        camera_index=camera_index,
+        img_size=(1280, 720),
+        autofocus_on_capture=False,  # Skip AF cycle for live preview
+        timeout=0,                   # No AE stabilisation wait
+        denoise_frames=0,            # No temporal denoise warmup
+        quality=75,                  # Smaller payload for polling
+        encoding="jpg",
+        raw=False,
+    )
+
+
+def _preview_attempt_failed(backend, camera_index: int, attempt: int, exc: Exception) -> None:
+    """Log a failed preview attempt and reset the backend's camera; raise on the second.
+
+    Called while `exc` is being handled, so the RuntimeError raised for the
+    second attempt is chained to it.
+    """
+    subprocess_logger.warning(
+        f"Preview capture failed for camera {camera_index} "
+        f"(attempt {attempt + 1}/2): {exc}"
+    )
+    # Evict the cached camera instance so the next attempt (or the
+    # next polling cycle) gets a clean Picamera2 object.
+    if hasattr(backend, "reset_camera"):
+        backend.reset_camera(camera_index)
+    if attempt == 1:
+        raise RuntimeError(
+            f"Preview capture failed for camera {camera_index}: {exc}"
+        ) from exc
+
+
+def _take_preview_frame(backend, camera_index: int, is_picamera2: bool, img_size: tuple,
+                        tmp_path: Path, preview_config: CameraConfig) -> bytes:
+    """Take a preview frame through tmp_path, twice at most; the caller holds the camera's lock.
+
+    picamera2 saves the lores stream of the still's configuration at
+    img_size; any other backend takes preview_config's small capture. The
+    file at tmp_path is removed after every attempt.
+    """
+    for attempt in range(2):
+        try:
+            if is_picamera2:
+                return backend.capture_preview(
+                    camera_index, img_size=img_size, tmp_path=tmp_path
+                )
+            backend.capture_image(tmp_path, preview_config)
+            data = tmp_path.read_bytes()
+            return data
+        except Exception as exc:
+            _preview_attempt_failed(backend, camera_index, attempt, exc)
+        finally:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except Exception:
+                pass
+
+
 @preview_request()
 def capture_preview_frame(camera_index: int, resolution: str = "medium") -> bytes:
     """
@@ -1045,48 +1135,11 @@ def capture_preview_frame(camera_index: int, resolution: str = "medium") -> byte
     # race on the same path.
     tmp_path = _PREVIEW_TMP_DIR / f"{_PREVIEW_PREFIX}{camera_index}.jpg"
     lock = _get_preview_lock(camera_index)
-
-    # Fallback for backends with neither a native preview nor a lores stream
-    # (rpicam subprocess): a small standalone capture.
-    preview_config = CameraConfig(
-        camera_index=camera_index,
-        img_size=(1280, 720),
-        autofocus_on_capture=False,  # Skip AF cycle for live preview
-        timeout=0,                   # No AE stabilisation wait
-        denoise_frames=0,            # No temporal denoise warmup
-        quality=75,                  # Smaller payload for polling
-        encoding="jpg",
-        raw=False,
-    )
+    preview_config = _small_preview_config(camera_index)
 
     with lock:
-        for attempt in range(2):
-            try:
-                if is_picamera2:
-                    return backend.capture_preview(
-                        camera_index, img_size=img_size, tmp_path=tmp_path
-                    )
-                backend.capture_image(tmp_path, preview_config)
-                data = tmp_path.read_bytes()
-                return data
-            except Exception as exc:
-                subprocess_logger.warning(
-                    f"Preview capture failed for camera {camera_index} "
-                    f"(attempt {attempt + 1}/2): {exc}"
-                )
-                # Evict the cached camera instance so the next attempt (or the
-                # next polling cycle) gets a clean Picamera2 object.
-                if hasattr(backend, "reset_camera"):
-                    backend.reset_camera(camera_index)
-                if attempt == 1:
-                    raise RuntimeError(
-                        f"Preview capture failed for camera {camera_index}: {exc}"
-                    ) from exc
-            finally:
-                try:
-                    tmp_path.unlink(missing_ok=True)
-                except Exception:
-                    pass
+        return _take_preview_frame(
+            backend, camera_index, is_picamera2, img_size, tmp_path, preview_config)
 
 
 def flush_preview_tmp() -> int:
