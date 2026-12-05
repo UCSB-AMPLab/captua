@@ -5,13 +5,16 @@
   they take, and the models' names, which a fresh install gets;
 - on SQLite: the upgrade renames the table, columns, constraints and
   indexes to what the models create, keeps every row, folds
-  `collection_type` into `archival_metadata` or refuses; the downgrade
-  restores the names and the column;
+  `collection_type` into `archival_metadata` (a JSON null counts as no
+  metadata) or refuses; the downgrade restores the names and an empty
+  column and leaves `archival_metadata` as it is, so a database whose
+  `collection_type` is NULL everywhere comes back unchanged;
 - on PostgreSQL (opt-in: DATABASE_* set to a server; CI selects these with
   `-k on_postgresql`): the released migrations build the previous head in a
   private schema; the upgrade, the downgrade and the upgrade again keep the
   rows, the sequence and a content fingerprint, the drift check finds
-  nothing, the preflight refuses an unexpected object and changes nothing,
+  nothing, a JSON null is folded as no metadata, the preflight refuses an
+  unexpected object and changes nothing,
   and a duplicate stem is refused under the constraint name the frontend
   maps.
 
@@ -316,8 +319,12 @@ def test_upgrade_on_sqlite_reaches_the_models_and_keeps_every_row(tmp_path):
         _run(engine, _load_migration().downgrade)
         assert _sqlite_names(engine) == before_names
         assert _fingerprint(engine, upgraded=False) == before
+        # The folded values stay in archival_metadata; the column comes back empty.
         assert _type_and_metadata(engine, upgraded=False) == {
-            1: (None, None), 2: ("box", {"shelf": "A-3"}), 3: ("legajo", None)}
+            1: (None, None),
+            2: (None, {"shelf": "A-3", "collection_type": "box"}),
+            3: (None, {"collection_type": "legajo"}),
+        }
 
         _run(engine, _load_migration().upgrade)
         assert _shape(engine) == _shape(fresh)
@@ -330,7 +337,7 @@ def test_upgrade_on_sqlite_reaches_the_models_and_keeps_every_row(tmp_path):
 @pytest.mark.parametrize("metadata, problem", [
     ("'[1, 2]'", "neither NULL nor a JSON object in volumes 2"),
     ("'\"text\"'", "neither NULL nor a JSON object in volumes 2"),
-    ("'{\"collection_type\": \"fonds\"}'", 'already has a "collection_type" key in volumes 2'),
+    ("'{\"collection_type\": \"fonds\"}'", 'already has a different "collection_type" in volumes 2'),
 ])
 def test_upgrade_refuses_a_collection_type_it_cannot_keep(tmp_path, metadata, problem):
     engine = _sqlite_at_parent(tmp_path)
@@ -354,19 +361,89 @@ def test_upgrade_refuses_a_collection_type_it_cannot_keep(tmp_path, metadata, pr
 
 
 @pytest.mark.unit
-def test_downgrade_moves_back_only_a_string_that_fits_the_column(tmp_path):
+def test_upgrade_folds_a_collection_type_whose_metadata_is_json_null(tmp_path):
+    # 0.4.0's create handler passes archival_metadata=None to a JSON column,
+    # which stores the JSON value null, not SQL NULL.
+    engine = _sqlite_at_parent(tmp_path)
+    try:
+        with engine.begin() as conn:
+            conn.execute(sa.text(ROWS[0]))
+            for vid, ctype in ((2, "'box'"), (3, "NULL")):
+                conn.execute(sa.text("INSERT INTO collections (id, name, project_id, created_at, collection_type, "
+                                     f"archival_metadata) VALUES ({vid}, 'Tomo', 1, {TS}, {ctype}, 'null')"))
+        _run(engine, _load_migration().upgrade)
+        with engine.connect() as conn:
+            rows = conn.execute(sa.text("SELECT id, archival_metadata FROM volumes ORDER BY id")).all()
+        assert [(r[0], r[1]) for r in rows] == [(2, '{"collection_type": "box"}'), (3, "null")]
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.unit
+def test_upgrade_accepts_metadata_that_already_holds_the_same_collection_type(tmp_path):
+    engine = _sqlite_at_parent(tmp_path)
+    try:
+        with engine.begin() as conn:
+            conn.execute(sa.text(ROWS[0]))
+            conn.execute(sa.text("INSERT INTO collections (id, name, project_id, created_at, collection_type, "
+                                 f"archival_metadata) VALUES (2, 'Tomo', 1, {TS}, 'box', "
+                                 "'{\"collection_type\": \"box\", \"shelf\": \"A\"}')"))
+        _run(engine, _load_migration().upgrade)
+        assert _type_and_metadata(engine, upgraded=True)[2] == (None, {"collection_type": "box", "shelf": "A"})
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.unit
+def test_downgrade_leaves_archival_metadata_as_it_is(tmp_path):
     engine = _sqlite_at_parent(tmp_path)
     try:
         _run(engine, _load_migration().upgrade)
-        long_value = "x" * 51
         with engine.begin() as conn:
             conn.execute(sa.text(ROWS[0]))
-            for vid, meta in ((1, '{"collection_type": 7}'), (2, f'{{"collection_type": "{long_value}"}}')):
+            for vid, meta in ((1, '{"collection_type": "series", "shelf": "A"}'), (2, '{"collection_type": 7}')):
                 conn.execute(sa.text("INSERT INTO volumes (id, name, project_id, created_at, archival_metadata) "
                                      f"VALUES ({vid}, 'Tomo', 1, {TS}, '{meta}')"))
         _run(engine, _load_migration().downgrade)
         assert _type_and_metadata(engine, upgraded=False) == {
-            1: (None, {"collection_type": 7}), 2: (None, {"collection_type": long_value})}
+            1: (None, {"collection_type": "series", "shelf": "A"}), 2: (None, {"collection_type": 7})}
+    finally:
+        engine.dispose()
+
+
+# The volumes of a unit as they are: collection_type NULL everywhere, and
+# archival_metadata SQL NULL, JSON null, or an object, one of them holding a
+# "collection_type" key of its own.
+UNTYPED_METADATA = ("NULL", "'null'", "'{\"shelf\": \"A-3\"}'", "'{\"collection_type\": \"series\", \"shelf\": \"A\"}'",
+                    "'{ \"b\" : 1,\"a\" :[2, 3] }'")
+
+
+def _insert_untyped_volumes(engine):
+    with engine.begin() as conn:
+        conn.execute(sa.text(ROWS[0]))
+        for vid, meta in enumerate(UNTYPED_METADATA, start=1):
+            conn.execute(sa.text("INSERT INTO collections (id, name, project_id, created_at, collection_type, "
+                                 f"archival_metadata) VALUES ({vid}, 'Tomo {vid}', 1, {TS}, NULL, {meta})"))
+
+
+def _collections_as_text(engine, metadata_text):
+    """Every row of collections, each column by name as text, archival_metadata as stored."""
+    with engine.connect() as conn:
+        rows = conn.execute(sa.text(
+            f"SELECT *, {metadata_text} AS metadata_text, archival_metadata IS NULL AS sql_null "
+            "FROM collections ORDER BY id")).mappings().all()
+    return [{k: (None if v is None else str(v)) for k, v in row.items() if k != "archival_metadata"} for row in rows]
+
+
+@pytest.mark.unit
+def test_a_round_trip_with_no_collection_type_keeps_every_volume_as_it_was_on_sqlite(tmp_path):
+    engine = _sqlite_at_parent(tmp_path)
+    try:
+        _insert_untyped_volumes(engine)
+        before = _collections_as_text(engine, "CAST(archival_metadata AS TEXT)")
+        _run(engine, _load_migration().upgrade)
+        _run(engine, _load_migration().downgrade)
+        assert _collections_as_text(engine, "CAST(archival_metadata AS TEXT)") == before
     finally:
         engine.dispose()
 
@@ -486,8 +563,12 @@ def test_upgrade_downgrade_and_upgrade_on_postgresql_keep_every_row():
         _run(engine, mod.downgrade)
         assert _pg_names(engine) == before_names
         assert _fingerprint(engine, upgraded=False) == before
+        # The folded values stay in archival_metadata; the column comes back empty.
         assert _type_and_metadata(engine, upgraded=False) == {
-            1: (None, None), 2: ("box", {"shelf": "A-3"}), 3: ("legajo", None)}
+            1: (None, None),
+            2: (None, {"shelf": "A-3", "collection_type": "box"}),
+            3: (None, {"collection_type": "legajo"}),
+        }
 
         _run(engine, mod.upgrade)
         assert _pg_names(engine) == names
@@ -540,6 +621,37 @@ def test_the_fold_on_postgresql_refuses_metadata_that_is_not_an_object():
             _run(engine, mod.upgrade)
         assert _pg_names(engine) == before
 
+
+
+@pytest.mark.unit
+def test_the_fold_on_postgresql_keeps_a_collection_type_whose_metadata_is_json_null():
+    mod = _load_migration()
+    with _postgresql_schema() as engine:
+        _released_migrations_to(engine, PARENT)
+        with engine.begin() as conn:
+            conn.execute(sa.text(ROWS[0]))
+            for vid, ctype in ((5, "'box'"), (6, "NULL")):
+                conn.execute(sa.text("INSERT INTO collections (id, name, project_id, created_at, collection_type, "
+                                     f"archival_metadata) VALUES ({vid}, 'Tomo', 1, {TS}, {ctype}, 'null')"))
+            assert conn.execute(sa.text(
+                "SELECT count(*) FROM collections WHERE archival_metadata IS NULL")).scalar() == 0
+        _run(engine, mod.upgrade)
+        with engine.connect() as conn:
+            rows = conn.execute(sa.text(
+                "SELECT id, archival_metadata::text, archival_metadata IS NULL FROM volumes ORDER BY id")).all()
+        assert [tuple(r) for r in rows] == [(5, '{"collection_type": "box"}', False), (6, "null", False)]
+
+
+@pytest.mark.unit
+def test_a_round_trip_with_no_collection_type_keeps_every_volume_as_it_was_on_postgresql():
+    mod = _load_migration()
+    with _postgresql_schema() as engine:
+        _released_migrations_to(engine, PARENT)
+        _insert_untyped_volumes(engine)
+        before = _collections_as_text(engine, "archival_metadata::text")
+        _run(engine, mod.upgrade)
+        _run(engine, mod.downgrade)
+        assert _collections_as_text(engine, "archival_metadata::text") == before
 
 def _frontend_constant(file, name):
     return re.search(rf"const {name} = '([^']+)'", (FRONTEND_LIB / file).read_text()).group(1)
