@@ -1,9 +1,11 @@
-"""Quick scan, slice 6: the pictures nobody collected are removed after 7 days of kept time, or 24 hours after a download.
+"""Quick scan, slice 6: the pictures nobody collected are removed after 7 days of running time, or 24 hours after a download.
 
-Captua counts how long it has kept each session's pictures, not the
-difference of two readings of the unit's clock: a unit has no battery
-clock, starts as many days behind as it was switched off, and steps
-forward when it reaches a time server.
+Captua counts how long it has been running while it kept each session's
+pictures, on the monotonic clock, never the unit's clock: a unit has no
+battery clock, starts as many days behind as it was switched off, and
+steps forward when it reaches a time server. The time the backend was
+not running is not counted, so pictures are kept longer, never removed
+sooner.
 
 A. The date shown: now plus the time left, the earliest date the pictures
    can be removed; 7 days from the last capture, which a deletion and a
@@ -18,17 +20,16 @@ B. The hourly run removes a session whose kept time has reached its term,
    on past a session whose removal raised (logged once).
 C. The clock: steps of the wall clock inside one life of the backend
    change nothing; a capture stamped days behind and a clock corrected
-   afterwards remove nothing; at a start the time the backend was not
-   running is credited once, never more than 7 days less one hour, so a
-   clock years ahead at a start removes nothing just taken.
+   afterwards remove nothing; a restart credits nothing, whatever the
+   unit's clock reads then; running time adds up across lives.
 D. Folders no row names: their pictures are removed once a record of
    them has accumulated 7 days of kept time, through the descriptor
    chain; the age of their files is not read. Anything else, a symlink, a
    folder not named like a session, a session's own folder, is left.
 E. The scheduler starts and stops beside the testing material's, and the
-   application credits the time it was not running at start.
-F. The migrations: `last_capture_at`, and the counters, the floor, the
-   accounting row and the records of unnamed folders.
+   application takes the starting point of its accounting at start.
+F. The migrations: `last_capture_at`, and the counters, the floor and the
+   records of unnamed folders.
 G. A ZIP being sent holds the session for the run; its count returns to
    zero however the stream ends.
 
@@ -102,16 +103,22 @@ def _with_db(fn):
 
 
 def _boot():
-    """The backend starts: the time it was not running is credited (account_at_start); the credit."""
+    """The backend starts: it takes the starting point of its accounting on the monotonic clock, and credits nothing."""
     from app.core import quick_scan_expiry as qe
-    return _with_db(qe.account_at_start)
+    qe.start_accounting()
 
 
-def _restart():
-    """The backend process ends and a new one starts: nothing in memory survives."""
+def _restart(clocks, off_seconds=0, wall=None):
+    """The backend process ends, the unit is off `off_seconds`, and a new process starts with its own monotonic clock.
+
+    `wall` is what the unit's clock reads at the start (default: the time
+    that really passed). Nothing in memory survives.
+    """
     from app.core import quick_scan_expiry as qe
     qe._reset_for_tests()
-    return _boot()
+    clocks.mono = 50.0
+    clocks.wall = wall if wall is not None else clocks.wall + timedelta(seconds=off_seconds)
+    _boot()
 
 
 def _run():
@@ -432,10 +439,10 @@ def test_a_capture_stamped_days_behind_and_a_clock_corrected_afterwards_remove_n
     assert _run()["expired"] == 0
     assert _row(db_session, sid) is not None
     assert (_folder(override_projects_root, sid) / "0001.jpg").exists()
-    # And a restart afterwards credits only the time the backend was not running.
+    # And a restart afterwards credits nothing.
     clocks.advance(HOUR)
     _run()
-    assert _restart() == 0
+    _restart(clocks, off_seconds=DAY)
     assert _run()["expired"] == 0
 
 
@@ -453,41 +460,19 @@ def test_steps_of_the_wall_clock_inside_one_life_change_nothing(client, db_sessi
 
 
 @pytest.mark.unit
-def test_a_restart_credits_the_time_the_backend_was_not_running_once(client, db_session, people, cams, clocks):
+@pytest.mark.parametrize("wall", ["behind", "correct", "years ahead"])
+def test_a_restart_credits_nothing_whatever_the_clock_reads(client, db_session, people, cams, clocks, wall):
+    """A session at 6 days 23 hours of running time before a restart is not due after it."""
     _boot()
     h, sid = _session_with_pictures(client, people)
-    clocks.advance(HOUR)
-    _run()
-    clocks.wall += timedelta(days=3)
-    assert _restart() == pytest.approx(3 * DAY)
-    assert _row(db_session, sid).kept_since_capture == pytest.approx(3 * DAY + HOUR)
-    # The credit is given once: the next run adds the monotonic time only.
-    clocks.advance(HOUR)
-    _run()
-    assert _row(db_session, sid).kept_since_capture == pytest.approx(3 * DAY + 2 * HOUR)
-
-
-@pytest.mark.unit
-def test_a_restart_with_the_clock_restored_stale_credits_nothing(client, db_session, people, cams, clocks):
-    """fake-hwclock: the clock at start reads the last saved time, behind the last accounting."""
-    _boot()
-    h, sid = _session_with_pictures(client, people)
-    clocks.advance(HOUR)
-    _run()
-    clocks.wall -= timedelta(minutes=30)
-    assert _restart() == 0
-    assert _row(db_session, sid).kept_since_capture == pytest.approx(HOUR)
-
-
-@pytest.mark.unit
-def test_a_clock_years_ahead_at_a_start_is_capped_and_removes_nothing_just_taken(client, db_session, people, cams,
-                                                                                 clocks):
-    from app.core import quick_scan_expiry as qe
-    _boot()
-    h, sid = _session_with_pictures(client, people)
-    clocks.wall += timedelta(days=3 * 365)
-    assert _restart() == qe.START_CREDIT_CAP == 7 * DAY - HOUR
+    clocks.advance(6 * DAY + 23 * HOUR)
     assert _run()["expired"] == 0
+    at_stop = clocks.wall
+    start_wall = {"behind": at_stop - timedelta(days=10), "correct": at_stop + timedelta(days=3),
+                  "years ahead": at_stop + timedelta(days=3 * 365)}[wall]
+    _restart(clocks, wall=start_wall)
+    assert _run()["expired"] == 0
+    assert _row(db_session, sid).kept_since_capture == pytest.approx(6 * DAY + 23 * HOUR)
     clocks.advance(HOUR - 1)
     assert _run()["expired"] == 0
     clocks.advance(1)
@@ -495,17 +480,58 @@ def test_a_clock_years_ahead_at_a_start_is_capped_and_removes_nothing_just_taken
 
 
 @pytest.mark.unit
-def test_without_the_start_accounting_the_first_run_credits_nothing(client, db_session, people, cams, clocks):
-    """A start whose accounting failed: the first run only takes its baseline, so no downtime is credited."""
-    from app.core.db import SessionLocal
-    from app.models.quick_scan import QuickScanAccounting
-    db = SessionLocal()
-    db.add(QuickScanAccounting(id=1, wall_at=NOW - timedelta(days=30)))
-    db.commit()
-    db.close()
+def test_a_life_with_a_stale_clock_then_a_start_with_the_right_time_removes_nothing(client, db_session, people,
+                                                                                   cams, clocks):
+    """A unit offline for a whole life with its clock ten days behind, then started with the right time."""
+    _restart(clocks, wall=NOW - timedelta(days=10))
     h, sid = _session_with_pictures(client, people)
+    clocks.advance(5 * HOUR)
+    assert _run()["expired"] == 0
+    _restart(clocks, off_seconds=12 * HOUR, wall=NOW + timedelta(days=1))
+    assert _run()["expired"] == 0
+    assert _row(db_session, sid).kept_since_capture == pytest.approx(5 * HOUR)
+    clocks.advance(HOUR)
+    assert _run()["expired"] == 0
+
+
+@pytest.mark.unit
+def test_seven_days_of_running_time_across_several_lives_removes(client, db_session, people, cams, clocks):
+    """The counter persists; each life of the backend adds its own running time, and nothing for the time off."""
+    _boot()
+    h, sid = _session_with_pictures(client, people)
+    for _ in range(6):
+        clocks.advance(DAY)
+        assert _run()["expired"] == 0
+        _restart(clocks, off_seconds=2 * DAY)
+    clocks.advance(DAY - 1)
+    assert _run()["expired"] == 0
+    assert _row(db_session, sid).kept_since_capture == pytest.approx(7 * DAY - 1)
+    clocks.advance(1)
+    assert _run()["expired"] == 1
+
+
+@pytest.mark.unit
+def test_without_the_start_the_first_run_only_takes_its_starting_point(client, db_session, people, cams, clocks):
+    """A start whose accounting step did not run: the first run adds nothing, the next adds its running time."""
+    h, sid = _session_with_pictures(client, people)
+    clocks.advance(HOUR)
     assert _run()["expired"] == 0
     assert _row(db_session, sid).kept_since_capture == 0
+    clocks.advance(HOUR)
+    _run()
+    assert _row(db_session, sid).kept_since_capture == pytest.approx(HOUR)
+
+
+@pytest.mark.unit
+def test_expiry_writes_and_reads_nothing_about_the_units_clock():
+    """No accounting row of the unit's clock: the model and the module have none."""
+    import inspect
+    from app.core import quick_scan_expiry as qe
+    from app.models import quick_scan as models
+    assert not hasattr(models, "QuickScanAccounting")
+    assert not hasattr(qe, "START_CREDIT_CAP") and not hasattr(qe, "account_at_start")
+    source = inspect.getsource(qe.account) + inspect.getsource(qe.start_accounting) + inspect.getsource(qe.due)
+    assert "_now(" not in source
 
 
 # ---------------------------------------------------------------------------
@@ -705,14 +731,14 @@ def test_a_failed_run_is_logged(db_session, monkeypatch):
 
 
 @pytest.mark.unit
-def test_the_application_credits_the_time_it_was_not_running_at_start():
-    """Before the scheduler and before any request, so no picture taken in this life gets the credit."""
+def test_the_application_takes_the_starting_point_of_its_accounting_at_start():
+    """Before the scheduler and before any request, so the running time before the first run counts."""
     import inspect
     from app import main
     src = inspect.getsource(main.lifespan)
-    assert "account_at_start(" in src
-    assert src.index("account_at_start(") < src.index("quick_scan_expiry_scheduler.start()")
-    assert src.index("account_at_start(") < src.index("yield")
+    assert "start_accounting()" in src
+    assert src.index("start_accounting()") < src.index("quick_scan_expiry_scheduler.start()")
+    assert src.index("start_accounting()") < src.index("yield")
 
 
 # ---------------------------------------------------------------------------
@@ -810,9 +836,8 @@ def test_the_kept_time_migration_follows_the_last_capture_one_and_is_the_head():
 
 
 @pytest.mark.unit
-def test_the_kept_time_migration_starts_existing_counters_from_the_clock_capped(tmp_path, monkeypatch):
+def test_the_kept_time_migration_starts_existing_counters_at_zero_and_adds_no_clock_table(tmp_path):
     mod = _migration(KEPT_REVISION)
-    monkeypatch.setattr(mod, "_utcnow", lambda: NOW)
     engine = _kept_engine(tmp_path)
     row = ("INSERT INTO quick_scan_sessions (id, owner_id, owner_username, root, started_at, last_activity_at, "
            "last_capture_at, downloaded_at, next_seq, state) VALUES (:id, NULL, 'ana', '/r', :started, :started, "
@@ -822,22 +847,17 @@ def test_the_kept_time_migration_starts_existing_counters_from_the_clock_capped(
                                     "captured": NOW - timedelta(days=2), "downloaded": NOW - timedelta(hours=5)})
         conn.execute(sa.text(row), {"id": "b" * 32, "started": NOW - timedelta(days=40), "captured": None,
                                     "downloaded": None})
-        conn.execute(sa.text(row), {"id": "c" * 32, "started": NOW + timedelta(days=4),
-                                    "captured": NOW + timedelta(days=4), "downloaded": None})
     _apply(engine, mod.upgrade)
     with engine.begin() as conn:
         got = {r[0]: r[1:] for r in conn.execute(sa.text(
             "SELECT id, kept_since_capture, kept_since_download, keep_floor FROM quick_scan_sessions")).all()}
-        clock = conn.execute(sa.text("SELECT id, wall_at FROM quick_scan_accounting")).all()
-    assert got["a" * 32] == (pytest.approx(2 * DAY), pytest.approx(5 * HOUR), 0)
-    assert got["b" * 32] == (pytest.approx(7 * DAY - HOUR), 0, 0)
-    assert got["c" * 32] == (0, 0, 0)
-    assert len(clock) == 1 and str(clock[0][1]).startswith("2026-12-05 12:00:00")
-    assert "quick_scan_unnamed_folders" in sa.inspect(engine).get_table_names()
+    assert got == {"a" * 32: (0, 0, 0), "b" * 32: (0, 0, 0)}
+    tables = set(sa.inspect(engine).get_table_names())
+    assert "quick_scan_unnamed_folders" in tables and "quick_scan_accounting" not in tables
     _apply(engine, mod.downgrade)
     columns = {c["name"] for c in sa.inspect(engine).get_columns("quick_scan_sessions")}
     assert not {"kept_since_capture", "kept_since_download", "keep_floor"} & columns
-    assert not {"quick_scan_accounting", "quick_scan_unnamed_folders"} & set(sa.inspect(engine).get_table_names())
+    assert "quick_scan_unnamed_folders" not in set(sa.inspect(engine).get_table_names())
 
 
 # ---------------------------------------------------------------------------

@@ -49,7 +49,9 @@ const REFUSALS: { [code: string]: keyof Messages } = {
 	quick_scan_capture_failed: 'qs_err_capture_failed',
 	quick_scan_capture_running: 'qs_err_capture_running',
 	quick_scan_format_unavailable: 'qs_err_format_unavailable',
-	quick_scan_format_not_chosen: 'qs_err_format_not_chosen'
+	quick_scan_format_not_chosen: 'qs_err_format_not_chosen',
+	// An administrator's reading of another person's pictures whose system log line could not be written.
+	quick_scan_log_failed: 'qs_admin_log_failed'
 };
 
 function detailOf(error: unknown): Record<string, unknown> | null {
