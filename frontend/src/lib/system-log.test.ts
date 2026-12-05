@@ -19,6 +19,8 @@ const ACTIONS = [
 	'camera_kind_changed',
 	'camera_kind_cleared',
 	'capture_counter_raised',
+	'capture_exposure_not_set_back',
+	'capture_exposure_set_back',
 	'capture_format_mismatch',
 	'capture_format_restore_failed',
 	'capture_manifest_exported',

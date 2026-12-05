@@ -105,8 +105,13 @@ def camera_settings_columns(camera_config) -> dict:
 
     The values the capture was taken with by the unit's choice, as its
     CameraConfig carried them (capture.exposure.config_fields): None where
-    the unit chose none and the camera kept its own. White balance falls back
-    to the Pi cameras' mode (`awb`) when the unit chose none, as before.
+    the unit chose none and the camera kept its own. A gphoto2 capture has
+    put on the configuration the values its camera held at the shutter, as
+    read just before it, None where they are not known
+    (GPhoto2Backend.capture_image), so the row holds those. White balance
+    falls back to the Pi cameras' mode (`awb`) when the unit chose none, as
+    before, except on a configuration a backend marked awb_ignored (gphoto2
+    marks every capture's), whose awb is a default the camera never took.
     """
     from capture.exposure import aperture_number, iso_number
 
@@ -115,5 +120,8 @@ def camera_settings_columns(camera_config) -> dict:
         "iso": iso_number(getattr(camera_config, "iso", None)),
         "aperture": aperture_number(getattr(camera_config, "aperture", None)),
         "shutter_speed": shutter[:50] if isinstance(shutter, str) else None,
-        "white_balance": getattr(camera_config, "white_balance", None) or getattr(camera_config, "awb", None),
+        "white_balance": getattr(camera_config, "white_balance", None) or (
+            None if getattr(camera_config, "awb_ignored", False) is True
+            else getattr(camera_config, "awb", None)
+        ),
     }

@@ -16,8 +16,10 @@ How each driver takes the values:
 
 - gphoto2 (a DSLR over PTP): the session sets them when it opens, through
   the `whitebalance`, `iso`, `shutterspeed` and `aperture` widgets, and reads
-  them back; a capture writes a value again only when it differs from the one
-  the session last set (_PTPSession.apply_dslr_config).
+  them back; a capture writes a value again when it differs from the one the
+  session last set (_PTPSession.apply_dslr_config), and, before the shutter,
+  reads the camera's exposure once and sets back a value someone changed on
+  the camera while the session was open (_PTPSession.hold_unit_exposure).
 - chdk: ISO and shutter speed go with each capture, as pychdk's shoot()
   takes them (CameraConfig.iso, shutter_speed). Nothing is set when the body
   opens until the backend's table of opening settings holds entries for
@@ -27,7 +29,8 @@ How each driver takes the values:
 
 A capture's CameraConfig carries the values chosen at the time
 (config_fields), so the manifest record and the image's camera_settings row
-hold them.
+hold them. On a gphoto2 body the values the camera held at the shutter
+replace them there, as read before the shutter, when they could be read.
 
 Version: 0.5.0
 """

@@ -44,7 +44,9 @@ camera, and what is compared:
   asked for at the start only.
 
 A shot records more (shot_settings): the camera settings above, read just
-before it is taken; the backend's capture metadata (picamera2's exposure
+before it is taken, with a gphoto2 body's exposure replaced by what the
+capture read on the camera just before its shutter, None for a value it
+could not read (_held_at_the_shutter); the backend's capture metadata (picamera2's exposure
 time, analogue gain, colour gains, colour temperature, lens position); and
 the EXIF of the JPEG written (exposure time, f-number, ISO, focal length,
 white balance), where the file carries it.
@@ -233,6 +235,22 @@ def read_settings(camera_index: int, *, read_camera: bool) -> Optional[dict]:
     except Exception as exc:  # a camera that does not answer is unknown, never a failure of the request
         logger.warning(f"Colour card: the settings of camera {camera_index} could not be read: {exc!r}")
         return None
+
+
+def _held_at_the_shutter(read: Optional[dict], camera_config) -> Optional[dict]:
+    """The settings a shot records: those read before it, with the exposure the capture read before its shutter.
+
+    A gphoto2 capture reads the exposure again under the camera lock and
+    may set a value back (GPhoto2Backend.capture_image); it leaves what the
+    camera then held on the configuration as exposure_held, None for a value
+    it could not read. Those replace the values read before the shot. A
+    capture that leaves none (nothing chosen for the unit, another driver)
+    changes nothing.
+    """
+    held = getattr(camera_config, "exposure_held", None)
+    if not isinstance(held, dict) or not held:
+        return read
+    return {**(read or {}), **held}
 
 
 def driver_name() -> Optional[str]:
@@ -794,6 +812,7 @@ def take_shot(db: Session, collection_id: int, set_id: int, camera_index: int, u
             written = [temp, preview_sidecar_of(temp), raw_sidecar_of(temp)]
             db.rollback()
             raise refusal(502, CAPTURE_FAILED, CAPTURE_FAILED_MESSAGE)
+        camera_settings = _held_at_the_shutter(camera_settings, camera_config)
         master_tmp = paths[0]
         preview_tmp = preview_sidecar_of(master_tmp)
         written = list(paths) + [preview_tmp]

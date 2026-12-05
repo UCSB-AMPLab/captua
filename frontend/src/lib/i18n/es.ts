@@ -603,6 +603,10 @@ export const es = {
 		`Una cámara capturó en un formato distinto del configurado (${s}).`,
 	log_event_capture_format_restore_failed: (a: string, s: string): string =>
 		`Captua no pudo volver a poner una cámara en el formato que tenía antes de una foto de captura rápida (${s}).`,
+	log_event_capture_exposure_set_back: (a: string, s: string): string =>
+		`La exposición se cambió en una cámara y Captua volvió a fijar en ella los valores elegidos para el equipo (${s}).`,
+	log_event_capture_exposure_not_set_back: (a: string, s: string): string =>
+		`La exposición se cambió en una cámara y Captua no pudo volver a fijar en ella los valores elegidos para el equipo (${s}).`,
 	log_event_volume_rebuilt: (a: string, s: string): string =>
 		`Captua reconstruyó los registros de ${s} a partir de sus archivos.`,
 	log_event_preview_digests_backfilled: (a: string, s: string): string =>
