@@ -1464,6 +1464,9 @@ class _PTPSession:
                 cfg = self._cam.get_config()
         except Exception:
             return None
+        if cfg is None:
+            # No tree is not a read: what was read at open stands.
+            return None
         read, choices = _exposure_of(cfg)
         self.exposure_read = read
         self.exposure_choices = {**self.exposure_choices, **choices}
