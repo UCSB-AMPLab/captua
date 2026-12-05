@@ -11,8 +11,10 @@ capture.service.quick_scan_capture).
   refused once the active root differs (`quick_scan_root_changed`), and the
   pictures are still read from the stored root.
 * Numbers. Each capture takes the session's next number, or two for a
-  capture with both cameras (left first, then right), under a lock on the
-  session's row, in the transaction that stores the pictures. A number is
+  capture with both cameras (in reading order: the right camera's picture
+  of the even/verso page, then the left camera's of the odd/recto page),
+  under a lock on the session's row, in the transaction that stores the
+  pictures. A number is
   never given twice; a session holds at most MAX_PICTURES
   (`quick_scan_full`).
 * What is checked after the shutter. Every file the camera wrote must be

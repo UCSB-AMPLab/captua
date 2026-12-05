@@ -30,7 +30,9 @@ manifest names its files.
 - `seq`: its number in the session, unique there; the files are
   `<nnnn>.jpg` and `thumbnails/<nnnn>.jpg`.
 - `capture_no`: the capture it came from; the two pictures of one capture
-  with both cameras share it, left first.
+  with both cameras share it, numbered in reading order: the right
+  camera's picture (even/verso page) first, then the left camera's
+  (odd/recto page).
 - `side`: `left` or `right`, the camera that took it.
 - `filename`, `thumbnail`: the two file names, in the session's folder and
   its `thumbnails/`.

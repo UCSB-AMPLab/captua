@@ -8,7 +8,8 @@ A. The switch: off by default, set by an administrator for an
    administrator or an operator only, logged, and never sent to Fisqua.
 B. Who may use it: the flag is needed, a reviewer is refused, and another
    person's session answers 404.
-C. Capture: JPEG files numbered in order, left before right; a repeated
+C. Capture: JPEG files numbered in reading order, the even/verso page (the
+   right camera's picture) before the odd/recto page (the left camera's); a repeated
    client_capture_id is answered from the stored pictures; a RAW product is
    refused and removed; the reserve refuses; a changed root refuses.
 D. Nothing reaches the volume side: no record, image, volume or manifest;
@@ -254,18 +255,20 @@ def test_another_persons_session_is_not_found_on_every_route(client, db_session,
 # ---------------------------------------------------------------------------
 
 @pytest.mark.unit
-def test_a_dual_capture_numbers_left_before_right_and_writes_jpeg(client, db_session, people, cams,
-                                                                  override_projects_root):
+def test_a_dual_capture_numbers_in_reading_order_and_writes_jpeg(client, db_session, people, cams,
+                                                                 override_projects_root):
     h = people["operator"][1]
     sid = _start(client, h)["id"]
     resp = _capture(client, h, sid)
     assert resp.status_code == 200, resp.text
     images = resp.json()["images"]
-    assert [(i["seq"], i["side"], i["capture_no"]) for i in images] == [(1, "left", 1), (2, "right", 1)]
+    assert [(i["seq"], i["side"], i["capture_no"]) for i in images] == [(1, "right", 1), (2, "left", 1)]
     folder = override_projects_root / ".captua-quick-scan" / sid
     assert sorted(p.name for p in folder.iterdir() if p.is_file()) == ["0001.jpg", "0002.jpg"]
-    # The left camera is index 1 on this unit, so 0001 is index 1's picture.
-    assert (folder / "0001.jpg").read_bytes() == _jpeg_bytes((100, 10, 10))
+    # Reading order: 0001 is the even/verso page, the right camera's, index 0 on this unit;
+    # 0002 the odd/recto page, the left camera's, index 1.
+    assert (folder / "0001.jpg").read_bytes() == _jpeg_bytes((0, 10, 10))
+    assert (folder / "0002.jpg").read_bytes() == _jpeg_bytes((100, 10, 10))
     assert sorted(p.name for p in (folder / "thumbnails").iterdir()) == ["0001.jpg", "0002.jpg"]
     resp = _capture(client, h, sid, cameras="right")
     assert [(i["seq"], i["side"], i["capture_no"]) for i in resp.json()["images"]] == [(3, "right", 2)]

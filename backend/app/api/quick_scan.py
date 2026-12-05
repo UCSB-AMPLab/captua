@@ -10,9 +10,10 @@ writes a project, volume, record, image or manifest.
 * POST /session: start one on the active projects root; 409
   `quick_scan_session_open` while the caller has one.
 * POST /sessions/{session_id}/capture: one picture with the left or the
-  right camera, or one with each ("both": the left camera's first, then
-  the right camera's). Which body is which camera is read from the roles
-  confirmed in the camera set-up, never from the client. A repeated client_capture_id is answered from the
+  right camera, or one with each ("both": numbered in reading order, the
+  right camera's picture of the even/verso page first, then the left
+  camera's of the odd/recto page). Which body is which camera is read from
+  the roles confirmed in the camera set-up, never from the client. A repeated client_capture_id is answered from the
   pictures it stored. Carries the camera routes' activity dependencies,
   so a restart waits for it.
 * GET /sessions/{session_id}/images/{seq}/thumbnail and /file.
@@ -99,7 +100,11 @@ _ROLE_OF_CAMERA = {"left": "right", "right": "left"}
 
 
 def _sides_and_indices(raw_devices: list, cameras: str) -> list:
-    """[(camera, camera index)], the left camera before the right, from the roles confirmed in the camera set-up.
+    """[(camera, camera index)] in reading order, from the roles confirmed in the camera set-up.
+
+    For both cameras the right camera comes first: it photographs the
+    even/verso page, which is read before the odd/recto page the left
+    camera photographs.
 
     409 `quick_scan_camera_missing` when a camera asked for has no connected
     body holding its confirmed role, or is not connected.
@@ -116,7 +121,7 @@ def _sides_and_indices(raw_devices: list, cameras: str) -> list:
         role = confirmed_role(records.get(device["hardware_id"]))
         if role is not None:
             index_of[role] = device.get("index")
-    wanted = ("left", "right") if cameras == "both" else (cameras,)
+    wanted = ("right", "left") if cameras == "both" else (cameras,)
     out = []
     for side in wanted:
         index = index_of.get(_ROLE_OF_CAMERA[side])
