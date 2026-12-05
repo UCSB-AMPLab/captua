@@ -41,20 +41,20 @@
    "failed": [],
    "freed_paths_moved": [
     {
-     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/M.CR2",
      "image_id": 11,
      "kind": "capture",
      "record_id": 11,
-     "to": "<root>/xx-test-j1/captures/M_img11.CR2"
+     "to": "<root>/xx-test-j1/captures/M_img11.CR2",
+     "volume_id": 1
     },
     {
-     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/N.CR2",
      "image_id": 12,
      "kind": "capture",
      "record_id": 12,
-     "to": "<root>/xx-test-j1/captures/N.CR2"
+     "to": "<root>/xx-test-j1/captures/N.CR2",
+     "volume_id": 1
     }
    ],
    "left_unreferenced": [
@@ -69,39 +69,39 @@
    "manifests_repaired": {},
    "moved": [
     {
-     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/E.CR2",
      "image_id": 5,
      "record_id": 5,
-     "to": "<root>/xx-test-j1/captures/E.CR2"
+     "to": "<root>/xx-test-j1/captures/E.CR2",
+     "volume_id": 1
     },
     {
-     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/G.jpg",
      "image_id": 7,
      "record_id": 7,
-     "to": "<root>/xx-test-j1/captures/G.jpg"
+     "to": "<root>/xx-test-j1/captures/G.jpg",
+     "volume_id": 1
     },
     {
-     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/H.jpg",
      "image_id": 8,
      "record_id": 8,
-     "to": "<root>/xx-test-j1/captures/H.jpg"
+     "to": "<root>/xx-test-j1/captures/H.jpg",
+     "volume_id": 1
     },
     {
-     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/I.jpg",
      "image_id": 9,
      "record_id": 9,
-     "to": "<root>/xx-test-j1/captures/I.jpg"
+     "to": "<root>/xx-test-j1/captures/I.jpg",
+     "volume_id": 1
     },
     {
-     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/K.jpg",
      "image_id": 10,
      "record_id": 10,
-     "to": "<root>/xx-test-j1/captures/K_img10.jpg"
+     "to": "<root>/xx-test-j1/captures/K_img10.jpg",
+     "volume_id": 1
     }
    ],
    "orphan_thumbnails_left": [],
@@ -381,36 +381,36 @@
    ],
    "freed_paths_moved": [
     {
-     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/M.CR2",
      "image_id": 11,
      "kind": "capture",
      "record_id": 11,
-     "to": "<root>/xx-test-j1/captures/M_img11.CR2"
+     "to": "<root>/xx-test-j1/captures/M_img11.CR2",
+     "volume_id": 1
     },
     {
-     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/M_preview.jpg",
      "image_id": 11,
      "kind": "preview",
      "record_id": 11,
-     "to": "<root>/xx-test-j1/previews/M_img11_preview.jpg"
+     "to": "<root>/xx-test-j1/previews/M_img11_preview.jpg",
+     "volume_id": 1
     },
     {
-     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/N.CR2",
      "image_id": 12,
      "kind": "capture",
      "record_id": 12,
-     "to": "<root>/xx-test-j1/captures/N.CR2"
+     "to": "<root>/xx-test-j1/captures/N.CR2",
+     "volume_id": 1
     },
     {
-     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/N_preview.jpg",
      "image_id": 12,
      "kind": "preview",
      "record_id": 12,
-     "to": "<root>/xx-test-j1/previews/N_preview.jpg"
+     "to": "<root>/xx-test-j1/previews/N_preview.jpg",
+     "volume_id": 1
     }
    ],
    "left_unreferenced": [
@@ -423,25 +423,25 @@
    "manifests_repaired": {},
    "moved": [
     {
-     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/H.jpg",
      "image_id": 8,
      "record_id": 8,
-     "to": "<root>/xx-test-j1/captures/H.jpg"
+     "to": "<root>/xx-test-j1/captures/H.jpg",
+     "volume_id": 1
     },
     {
-     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/I.jpg",
      "image_id": 9,
      "record_id": 9,
-     "to": "<root>/xx-test-j1/captures/I.jpg"
+     "to": "<root>/xx-test-j1/captures/I.jpg",
+     "volume_id": 1
     },
     {
-     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/K.jpg",
      "image_id": 10,
      "record_id": 10,
-     "to": "<root>/xx-test-j1/captures/K_img10.jpg"
+     "to": "<root>/xx-test-j1/captures/K_img10.jpg",
+     "volume_id": 1
     }
    ],
    "orphan_thumbnails_left": [],

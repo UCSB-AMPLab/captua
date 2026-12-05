@@ -39,20 +39,20 @@
    "failed": [],
    "freed_paths_moved": [
     {
-     "volume_id": 1,
      "from": "<root>/proj/fondo_a/images/main/F1.CR2",
      "image_id": 9,
      "kind": "capture",
      "record_id": 8,
-     "to": "<root>/xx-test-a1/captures/F1.CR2"
+     "to": "<root>/xx-test-a1/captures/F1.CR2",
+     "volume_id": 1
     },
     {
-     "volume_id": 1,
      "from": "<root>/proj/fondo_a/images/main/F2.CR2",
      "image_id": 10,
      "kind": "capture",
      "record_id": 9,
-     "to": "<root>/xx-test-a1/captures/F2.CR2"
+     "to": "<root>/xx-test-a1/captures/F2.CR2",
+     "volume_id": 1
     }
    ],
    "left_unreferenced": [
@@ -64,46 +64,46 @@
    "manifests_repaired": {},
    "moved": [
     {
-     "volume_id": 1,
      "from": "<root>/proj/fondo_a/images/main/IMG_0001.CR2",
      "image_id": 1,
      "record_id": 1,
-     "to": "<root>/xx-test-a1/captures/IMG_0001.CR2"
+     "to": "<root>/xx-test-a1/captures/IMG_0001.CR2",
+     "volume_id": 1
     },
     {
-     "volume_id": 1,
      "from": "<root>/proj/fondo_a/images/main/J1.jpg",
      "image_id": 8,
      "record_id": 7,
-     "to": "<root>/xx-test-a1/captures/J1.jpg"
+     "to": "<root>/xx-test-a1/captures/J1.jpg",
+     "volume_id": 1
     },
     {
-     "volume_id": 2,
      "from": "<root>/proj/fondo_a/images/main/IMG_0002.jpg",
      "image_id": 2,
      "record_id": 2,
-     "to": "<root>/xx-test-a2/captures/IMG_0002_img2.jpg"
+     "to": "<root>/xx-test-a2/captures/IMG_0002_img2.jpg",
+     "volume_id": 2
     },
     {
-     "volume_id": 2,
      "from": "<root>/proj/fondo_a/images/main/IMG_0003.CR2",
      "image_id": 3,
      "record_id": 3,
-     "to": "<root>/xx-test-a2/captures/IMG_0003.CR2"
+     "to": "<root>/xx-test-a2/captures/IMG_0003.CR2",
+     "volume_id": 2
     },
     {
-     "volume_id": 2,
      "from": "<root>/proj/fondo_a/images/main/IMG_0003.jpg",
      "image_id": 4,
      "record_id": 3,
-     "to": "<root>/xx-test-a2/captures/IMG_0003.jpg"
+     "to": "<root>/xx-test-a2/captures/IMG_0003.jpg",
+     "volume_id": 2
     },
     {
-     "volume_id": 4,
      "from": "<root>/proj/tomo_1/images/main/0001.jpg",
      "image_id": 5,
      "record_id": 4,
-     "to": "<root>/xx-test-tomo1/captures/0001.jpg"
+     "to": "<root>/xx-test-tomo1/captures/0001.jpg",
+     "volume_id": 4
     }
    ],
    "orphan_thumbnails_left": [],
@@ -235,28 +235,28 @@
    "failed": [],
    "freed_paths_moved": [
     {
-     "volume_id": 1,
      "from": "<root>/proj/fondo_a/images/main/F1.CR2",
      "image_id": 9,
      "kind": "capture",
      "record_id": 8,
-     "to": "<root>/xx-test-a1/captures/F1.CR2"
+     "to": "<root>/xx-test-a1/captures/F1.CR2",
+     "volume_id": 1
     },
     {
-     "volume_id": 1,
      "from": "<root>/proj/fondo_a/images/main/F2.CR2",
      "image_id": 10,
      "kind": "capture",
      "record_id": 9,
-     "to": "<root>/xx-test-a1/captures/F2.CR2"
+     "to": "<root>/xx-test-a1/captures/F2.CR2",
+     "volume_id": 1
     },
     {
-     "volume_id": 1,
      "from": "<root>/proj/fondo_a/images/main/F2_preview.jpg",
      "image_id": 10,
      "kind": "preview",
      "record_id": 9,
-     "to": "<root>/xx-test-a1/previews/F2_preview.jpg"
+     "to": "<root>/xx-test-a1/previews/F2_preview.jpg",
+     "volume_id": 1
     }
    ],
    "left_unreferenced": [
@@ -268,46 +268,46 @@
    "manifests_repaired": {},
    "moved": [
     {
-     "volume_id": 1,
      "from": "<root>/proj/fondo_a/images/main/IMG_0001.CR2",
      "image_id": 1,
      "record_id": 1,
-     "to": "<root>/xx-test-a1/captures/IMG_0001.CR2"
+     "to": "<root>/xx-test-a1/captures/IMG_0001.CR2",
+     "volume_id": 1
     },
     {
-     "volume_id": 1,
      "from": "<root>/proj/fondo_a/images/main/J1.jpg",
      "image_id": 8,
      "record_id": 7,
-     "to": "<root>/xx-test-a1/captures/J1.jpg"
+     "to": "<root>/xx-test-a1/captures/J1.jpg",
+     "volume_id": 1
     },
     {
-     "volume_id": 2,
      "from": "<root>/proj/fondo_a/images/main/IMG_0002.jpg",
      "image_id": 2,
      "record_id": 2,
-     "to": "<root>/xx-test-a2/captures/IMG_0002_img2.jpg"
+     "to": "<root>/xx-test-a2/captures/IMG_0002_img2.jpg",
+     "volume_id": 2
     },
     {
-     "volume_id": 2,
      "from": "<root>/proj/fondo_a/images/main/IMG_0003.CR2",
      "image_id": 3,
      "record_id": 3,
-     "to": "<root>/xx-test-a2/captures/IMG_0003.CR2"
+     "to": "<root>/xx-test-a2/captures/IMG_0003.CR2",
+     "volume_id": 2
     },
     {
-     "volume_id": 2,
      "from": "<root>/proj/fondo_a/images/main/IMG_0003.jpg",
      "image_id": 4,
      "record_id": 3,
-     "to": "<root>/xx-test-a2/captures/IMG_0003.jpg"
+     "to": "<root>/xx-test-a2/captures/IMG_0003.jpg",
+     "volume_id": 2
     },
     {
-     "volume_id": 4,
      "from": "<root>/proj/tomo_1/images/main/0001.jpg",
      "image_id": 5,
      "record_id": 4,
-     "to": "<root>/xx-test-tomo1/captures/0001.jpg"
+     "to": "<root>/xx-test-tomo1/captures/0001.jpg",
+     "volume_id": 4
     }
    ],
    "orphan_thumbnails_left": [],
