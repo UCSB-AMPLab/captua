@@ -10,7 +10,7 @@
 	// refusal, no target, and no move. The backend's English goes to the console
 	// only. `onChanged` reloads the page's list; `onClose` closes the dialog.
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 	import { onMount, untrack } from 'svelte';
 	import { m } from '$lib/i18n';
 	import { authStore } from '$lib/stores/auth';
@@ -66,63 +66,79 @@
 		isDeletingCol = true;
 		deleteColError = '';
 		try {
-			if (deleteMoveColTarget !== '') {
-				// The list may be older than the volume's last capture. Moving the
-				// records out of a volume the backend then refuses to delete would
-				// leave them moved and the volume still there, so the volume is read
-				// again first and the move is skipped once it reserves its stem.
-				const fresh = await collectionsApi.get(deletingCol.id);
-				if (deleteRefused(fresh)) {
-					deletingCol = fresh;
-					isDeletingCol = false;
-					await onChanged();
-					return;
-				}
-				await collectionsApi.moveRecords(deletingCol.id, Number(deleteMoveColTarget));
-			}
+			if (deleteMoveColTarget !== '' && !(await moveRecordsFirst())) return;
 			await collectionsApi.delete(deletingCol.id);
 			await onChanged();
 			onClose();
 		} catch (err) {
-			const conflict = testing ? null : stemConflict(err);
-			if (testing) {
-				deleteColError = volumeDeleteErrorText(err, $m, $authStore.user?.role);
-				console.error('[VolumeDelete] Error deleting volume:', err);
-			} else if (conflict === 'stem_reserved') {
-				// The backend refused: the modal switches to the reserved notice,
-				// which says why, and the delete stays disabled.
-				deletingCol = { ...deletingCol, stem_reserved: true };
-				await onChanged();
-			} else if (isNotEmptyRefusal(err)) {
-				console.error('[VolumeDelete] Error deleting volume:', err);
-				const counts = notEmptyCounts(err);
-				if (counts && counts.subVolumes > 0) {
-					// Sub-volumes block the delete, with or without records: moving
-					// the records would not be enough, so no target is offered.
-					deleteBlockedBySubvolumes = true;
-					deleteMoveColTarget = '';
-					deleteColError = $m.pd_err_delete_has_subvolumes;
-				} else if (deleteMoveColTarget === '') {
-					// The modal opened believing the volume was empty, and it is not.
-					// The count is read again so the target select appears here.
-					try {
-						deleteColRecordCount = await recordsApi.count({ collection_id: deletingCol.id });
-					} catch (countErr) {
-						console.error('[VolumeDelete] Error fetching collection info:', countErr);
-					}
-					if (deleteColRecordCount === 0) {
-						// The count could not be read, or the records left meanwhile.
-						deleteColError = volumeDeleteErrorText(err, $m, $authStore.user?.role);
-					}
-				} else {
-					deleteColError = volumeDeleteErrorText(err, $m, $authStore.user?.role);
-				}
-			} else {
-				// The backend's English text goes to the console only.
-				deleteColError = volumeDeleteErrorText(err, $m, $authStore.user?.role);
-				console.error('[VolumeDelete] Error deleting volume:', err);
-			}
+			await showDeleteFailure(err);
 			isDeletingCol = false;
+		}
+	}
+
+	/**
+	 * Moves the records to the chosen volume before the delete. The list may
+	 * be older than the volume's last capture. Moving the records out of a
+	 * volume the backend then refuses to delete would leave them moved and the
+	 * volume still there, so the volume is read again first and the move is
+	 * skipped once it reserves its stem: false, and nothing is deleted.
+	 */
+	async function moveRecordsFirst(): Promise<boolean> {
+		const fresh = await collectionsApi.get(deletingCol.id);
+		if (deleteRefused(fresh)) {
+			deletingCol = fresh;
+			isDeletingCol = false;
+			await onChanged();
+			return false;
+		}
+		await collectionsApi.moveRecords(deletingCol.id, Number(deleteMoveColTarget));
+		return true;
+	}
+
+	// The backend's English text goes to the console only.
+	function deleteErrorText(err: unknown): string {
+		return volumeDeleteErrorText(err, $m, $authStore.user?.role);
+	}
+
+	async function showDeleteFailure(err: unknown) {
+		if (testing) {
+			deleteColError = deleteErrorText(err);
+			console.error('[VolumeDelete] Error deleting volume:', err);
+		} else if (stemConflict(err) === 'stem_reserved') {
+			// The backend refused: the modal switches to the reserved notice,
+			// which says why, and the delete stays disabled.
+			deletingCol = { ...deletingCol, stem_reserved: true };
+			await onChanged();
+		} else if (isNotEmptyRefusal(err)) {
+			console.error('[VolumeDelete] Error deleting volume:', err);
+			await showNotEmpty(err);
+		} else {
+			deleteColError = deleteErrorText(err);
+			console.error('[VolumeDelete] Error deleting volume:', err);
+		}
+	}
+
+	// The backend refused to delete a volume that still holds something.
+	async function showNotEmpty(err: unknown) {
+		const counts = notEmptyCounts(err);
+		if (counts && counts.subVolumes > 0) {
+			// Sub-volumes block the delete, with or without records: moving
+			// the records would not be enough, so no target is offered.
+			deleteBlockedBySubvolumes = true;
+			deleteMoveColTarget = '';
+			deleteColError = $m.pd_err_delete_has_subvolumes;
+		} else if (deleteMoveColTarget === '') {
+			// The modal opened believing the volume was empty, and it is not.
+			// The count is read again so the target select appears here.
+			try {
+				deleteColRecordCount = await recordsApi.count({ collection_id: deletingCol.id });
+			} catch (countErr) {
+				console.error('[VolumeDelete] Error fetching collection info:', countErr);
+			}
+			// The count could not be read, or the records left meanwhile.
+			if (deleteColRecordCount === 0) deleteColError = deleteErrorText(err);
+		} else {
+			deleteColError = deleteErrorText(err);
 		}
 	}
 </script>
