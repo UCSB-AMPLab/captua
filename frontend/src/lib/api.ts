@@ -2111,7 +2111,7 @@ export type AlignmentBand = 'good' | 'acceptable' | 'adjust';
 
 export interface AlignmentGutter {
 	picture_edge: 'top' | 'bottom' | 'left' | 'right';
-	// True when the gutter edge is inside the picture (part of the facing page shows).
+	// True when the gutter side is inside the picture (part of the facing page shows).
 	inside: boolean;
 	distance_mm: number;
 	signed_mm: number;

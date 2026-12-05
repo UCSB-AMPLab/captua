@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The alignment card (NEH-462): each camera photographs the printed card
 	// lying on its page, and the backend reads the camera's rotation, its
-	// tilt, where the card's gutter edge falls against the picture's edge and
+	// tilt, where the card's gutter side falls against the picture's edge and
 	// the DPI on the card (capture/alignment_card.py). One dialog, two uses:
 	//
 	// - `check`: the camera check's "Check alignment with the card", for

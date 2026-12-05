@@ -216,7 +216,7 @@ export const es = {
 		'Las cámaras conectadas ya no son el mismo par que cuando se registró su alineación. Vuelve a fotografiar la tarjeta de alineación con cada cámara.',
 	dash_align_adjust_title: 'Hay que ajustar una cámara',
 	dash_align_adjust:
-		'La alineación registrada de una cámara está por fuera de los límites, y Captua no permite capturar en los volúmenes hasta que se vuelva a registrar dentro de ellos. Ajusta la cámara y vuelve a fotografiar la tarjeta de alineación con ella.',
+		'La alineación registrada de una cámara está por fuera de los límites. Mientras no se registre una alineación dentro de los límites, Captua solo permite capturar a un administrador. Ajusta la cámara y vuelve a fotografiar con ella la tarjeta de alineación.',
 	dash_align_go: 'Registrar la alineación',
 	// "Por resolver": volumes sent to review before with new records not
 	// sent (NEH-457). The row's button is col_handover_confirm_submit.
@@ -238,10 +238,11 @@ export const es = {
 	// not chosen, or a camera did not take a chosen value.
 	dash_exposure_not_set_title: 'La exposición no está fijada',
 	dash_exposure_not_set_body:
-		'Cada cámara elige su propio balance de blancos, ISO y velocidad de obturación, así que las dos cámaras pueden dar colores distintos. Elige los valores en Configuración.',
+		'Cada cámara ajusta por su cuenta el balance de blancos, el ISO y la velocidad de obturación, así que las dos pueden dar colores distintos. Elige los valores en Configuración › Cámaras.',
 	dash_exposure_unconfirmed_title: 'No se pudo fijar la exposición',
 	dash_exposure_unconfirmed_camera: (camera: string, settings: string) => `${camera}: ${settings}.`,
-	dash_exposure_unconfirmed_body: 'Las capturas siguen con la configuración propia de cada cámara.',
+	dash_exposure_unconfirmed_body:
+		'Mientras tanto, las capturas se hacen con la configuración propia de cada cámara.',
 	dash_exposure_link: 'Abrir la configuración de las cámaras',
 	// Storage alert: fragments around the <strong> and the link to Settings
 	// (the link text reuses nav_settings).
@@ -1247,12 +1248,12 @@ export const es = {
 	image_level_reduced: 'Vista previa reducida (1.600 px)',
 	image_level_thumbnail: 'Miniatura (600 px)',
 	image_level_reduced_hint:
-		'El archivo en tamaño completo no está en la tarjeta. Esta es una copia de 1.600 píxeles por el lado más largo, que Captua conserva en el equipo.',
+		'El archivo en tamaño completo no está en la tarjeta. Esta es una copia de 1.600 píxeles en su lado más largo, que Captua conserva en el equipo.',
 	image_level_temporary_hint: (when: string) =>
-		`Se descargó otra vez de la copia externa. Captua la borra del equipo el ${when}.`,
+		`Esta imagen en tamaño completo se volvió a descargar de la copia externa. Captua la borra del equipo el ${when}.`,
 	freed_reduced_note: 'Lo que ves es la vista previa reducida, que Captua conserva en el equipo.',
 	freed_temporary_note: (when: string) =>
-		`Lo que ves es una copia en tamaño completo descargada de la copia externa. Captua la borra del equipo el ${when}.`,
+		`Lo que ves es la imagen en tamaño completo, que se volvió a descargar de la copia externa. Captua la borra del equipo el ${when}.`,
 	full_size_fetch: 'Volver a descargar en tamaño completo',
 	full_size_fetching: 'Descargando en tamaño completo…',
 	full_size_failed:
@@ -1659,9 +1660,12 @@ export const es = {
 		both ? 'Hay que ajustar las dos cámaras' : 'Hay que ajustar una cámara',
 	lv_align_body: (side: 'left' | 'right' | 'both' | 'single'): string =>
 		side === 'both'
-			? 'La alineación de las cámaras, registrada con la tarjeta de alineación, está por fuera de los límites.'
+			? 'La alineación de las dos cámaras, registrada con la tarjeta de alineación, está por fuera de los límites.'
 			: `La alineación de ${side === 'left' ? 'la cámara derecha' : side === 'right' ? 'la cámara izquierda' : 'la cámara'}, registrada con la tarjeta de alineación, está por fuera de los límites.`,
-	lv_align_fix: 'Ajusta la cámara y vuelve a registrar su alineación con la tarjeta de alineación.',
+	lv_align_fix: (both: boolean): string =>
+		both
+			? 'Ajusta las dos cámaras y vuelve a fotografiar con cada una la tarjeta de alineación.'
+			: 'Ajusta la cámara y vuelve a fotografiar con ella la tarjeta de alineación.',
 	lv_align_admin: 'Como administrador, puedes capturar de todos modos.',
 	lv_align_ask_admin: 'Mientras tanto, solo un administrador puede capturar.',
 	lv_err_alignment: (side: 'left' | 'right' | 'both' | 'single'): string =>
@@ -1818,30 +1822,31 @@ export const es = {
 	camcheck_model: 'Modelo',
 	// The camera details' exposure rows (NEH-346): a value that is not the
 	// unit's choice, or that Captua could not set, is marked.
-	camcheck_exposure_differs: 'distinto de lo elegido para el equipo',
+	camcheck_exposure_differs: 'no coincide con lo elegido para el equipo',
 	camcheck_exposure_unconfirmed: 'no se pudo fijar',
-	camcheck_exposure_not_set: 'Captua todavía no fija la exposición en este tipo de cámara.',
+	camcheck_exposure_not_set: 'Captua todavía no puede fijar la exposición en este tipo de cámara.',
 	camcheck_turn_aria: (side: 'left' | 'right') =>
 		`Girar la captura de la página ${side === 'left' ? 'par/verso' : 'impar/recto'} 90° en el sentido de las manecillas del reloj`,
 	camcheck_turn_title: 'Girar 90° en el sentido de las manecillas del reloj',
 	// ── The alignment card (NEH-462) ──────────────────────────────────────────
 	// "Revisar la alineación con la tarjeta" in the camera check (no record),
 	// and the alignment step (an administrator's, recorded). The gutter is
-	// "pliegue central" and the card's gutter edge "borde del pliegue", as
+	// "pliegue central" and the card's gutter side "lado del pliegue", as
 	// printed on the card.
 	align_check_open: 'Revisar la alineación con la tarjeta',
 	align_step_open: 'Registrar la alineación de las cámaras',
 	align_step_title: 'Alineación de las cámaras',
 	align_intro:
-		'Pon la tarjeta de alineación plana sobre una página, con el borde del pliegue en el pliegue central, donde se juntan las dos páginas. Tómale una foto con la cámara de esa página. Después pasa la tarjeta a la página de enfrente y tómale una foto con la otra cámara.',
+		'Pon la tarjeta de alineación plana sobre una página, con el lado del pliegue contra el pliegue central, donde se juntan las dos páginas. Tómale una foto con la cámara que fotografía esa página. Después pasa la tarjeta a la página de enfrente y tómale una foto con la otra cámara.',
 	align_check_note:
-		'Captua no registra esta revisión. No cambia nada de lo que está registrado para las cámaras.',
+		'Captua no registra el resultado de esta revisión, así que lo que está registrado para las cámaras no cambia.',
 	align_step_note:
-		'Captua registra la lectura de cada cámara. Mientras haya que ajustar una cámara, Captua no permite capturar en los volúmenes.',
+		'Captua registra la lectura de cada cámara. Mientras haya que ajustar una cámara, Captua solo permite capturar a un administrador.',
 	align_print: 'Imprimir la tarjeta',
 	align_print_letter: 'Carta',
 	align_print_a4: 'A4',
-	align_print_hint: 'Imprímela al 100 % y mide con una regla su línea de 200 mm.',
+	align_print_hint:
+		'Imprímela al 100 % y comprueba con una regla que la línea de 200 mm mida 200 mm.',
 	align_take: 'Fotografiar la tarjeta',
 	align_take_again: 'Volver a fotografiar la tarjeta',
 	align_taking: 'Captua está fotografiando la tarjeta y leyéndola…',
@@ -1849,15 +1854,15 @@ export const es = {
 		band === 'good' ? 'Bien' : band === 'acceptable' ? 'Aceptable' : 'Ajustar',
 	align_not_read: (why: string): string =>
 		why === 'one_marker'
-			? 'Captua leyó solo uno de los cuatro cuadros de la tarjeta y necesita al menos dos. Revisa si hay reflejos o sombras sobre la tarjeta y si sale completa en la foto.'
+			? 'Captua leyó solo uno de los cuatro cuadros de la tarjeta y necesita al menos dos. Revisa si hay reflejos o sombras sobre la tarjeta y si toda la tarjeta está dentro de la foto.'
 			: why === 'unreadable'
 				? 'Captua no pudo leer la foto. Vuelve a fotografiar la tarjeta.'
-				: 'Captua no encontró la tarjeta en la foto. Revisa que la tarjeta salga completa, enfocada y con luz pareja, sin reflejos.',
+				: 'Captua no encontró la tarjeta en la foto. Revisa que toda la tarjeta esté dentro de la foto, enfocada y con luz pareja, sin reflejos.',
 	align_too_small:
-		'La tarjeta sale demasiado pequeña en la foto para que la lectura sea confiable. Acerca la cámara a la página o usa más zoom.',
-	align_marker_outside: 'Parte de la tarjeta queda fuera de la foto.',
+		'La tarjeta ocupa una parte demasiado pequeña de la foto para que la lectura sea confiable. Acerca la cámara a la página o usa más zoom.',
+	align_marker_outside: 'Parte de la tarjeta está fuera de la foto.',
 	align_marker_unread:
-		'Uno de los cuadros de la tarjeta sale en la foto, pero Captua no lo pudo leer. Revisa si tiene reflejos, una sombra o algo que lo tape.',
+		'Uno de los cuadros de la tarjeta está en la foto, pero Captua no pudo leerlo. Revisa si tiene reflejos, una sombra o algo que lo tape.',
 	align_rotation_ok: 'Giro: no hay que cambiar nada.',
 	align_turn: (clockwise: boolean, little: boolean): string =>
 		`Gira la cámara ${little ? 'un poco ' : ''}en el sentido ${clockwise ? 'de las manecillas del reloj' : 'contrario a las manecillas del reloj'}, mirándola desde atrás.`,
@@ -1867,20 +1872,20 @@ export const es = {
 	align_tip_end: (end: 'A' | 'B', little: boolean): string =>
 		`Inclina la cámara ${little ? 'un poco ' : ''}para que apunte más hacia el extremo de la tarjeta marcado con ${end}.`,
 	align_gutter_inside: (mm: number): string =>
-		`El borde del pliegue queda ${formatDecimal(mm, 'es', 1)} mm dentro de la foto: en la foto se ven ${formatDecimal(mm, 'es', 1)} mm de la página de enfrente.`,
+		`El lado del pliegue está ${formatDecimal(mm, 'es', 1)} mm dentro de la foto: la foto incluye ${formatDecimal(mm, 'es', 1)} mm de la página de enfrente.`,
 	align_gutter_outside: (mm: number, move: boolean): string =>
 		move
-			? `El borde del pliegue queda ${formatDecimal(mm, 'es', 1)} mm fuera de la foto: a la foto le faltan ${formatDecimal(mm, 'es', 1)} mm de esta página junto al pliegue central. Mueve la cámara hacia el pliegue central.`
-			: `El borde del pliegue queda ${formatDecimal(mm, 'es', 1)} mm fuera de la foto.`,
+			? `El lado del pliegue está ${formatDecimal(mm, 'es', 1)} mm fuera de la foto: a la foto le faltan ${formatDecimal(mm, 'es', 1)} mm de esta página junto al pliegue central. Mueve la cámara hacia el pliegue central.`
+			: `El lado del pliegue está ${formatDecimal(mm, 'es', 1)} mm fuera de la foto.`,
 	align_focal_assumed:
-		'La foto no indica la distancia focal, así que Captua supuso una: la inclinación puede tener un error de una quinta parte o más.',
+		'Los datos de la foto no incluyen la distancia focal, así que Captua supuso una: la inclinación calculada puede tener un error del 20 % o más.',
 	align_details: 'Detalles',
 	align_d_rotation: 'Giro',
 	align_d_tilt: 'Inclinación',
-	align_d_tilt_gutter: 'Inclinación respecto al borde del pliegue',
+	align_d_tilt_gutter: 'Inclinación respecto al lado del pliegue',
 	align_d_tilt_along: 'Inclinación a lo largo del pliegue central',
 	align_d_degrees: (deg: number): string => `${formatDecimal(deg, 'es', 2, 2)}°`,
-	align_d_gutter: 'Borde del pliegue (positivo: dentro de la foto)',
+	align_d_gutter: 'Lado del pliegue (positivo: dentro de la foto)',
 	align_d_gutter_value: (middle: number, endA: number, endB: number): string =>
 		`${formatDecimal(middle, 'es', 1, 1)} mm (extremo A: ${formatDecimal(endA, 'es', 1, 1)} mm; extremo B: ${formatDecimal(endB, 'es', 1, 1)} mm)`,
 	align_d_dpi: 'Resolución en la tarjeta',
@@ -1896,13 +1901,13 @@ export const es = {
 	align_failed:
 		'Captua no pudo fotografiar la tarjeta. Revisa que la cámara esté encendida y conectada, y vuelve a intentarlo.',
 	align_unavailable:
-		'Este equipo no puede leer la tarjeta de alineación: le falta una parte del software. Avisa al administrador.',
+		'En este equipo, Captua no puede leer la tarjeta de alineación porque falta una parte del software. Avisa a quien instaló Captua en este equipo.',
 	align_role_unknown:
 		'Captua no sabe qué página fotografía esta cámara. Indica la página de cada cámara y vuelve a intentarlo.',
 	align_done: 'Listo',
 	align_later: 'Más tarde',
 	align_overlay_alt: (camera: string): string =>
-		`La foto que tomó ${camera}, con el contorno de la tarjeta en verde y su borde del pliegue en rojo`,
+		`La foto que tomó ${camera}, con el contorno de la tarjeta en verde y el lado del pliegue en rojo`,
 	// ── "¿Qué cámara es cuál?" (NEH-343) ──────────────────────────────────────
 	camwhich_open: 'Cambiar la página de cada cámara',
 	camwhich_ask_title: '¿Cuál de las dos imágenes es la página impar/recto?',
@@ -2064,7 +2069,7 @@ export const es = {
 	pgx_action: 'Intercambiar páginas pares e impares',
 	pgx_title: 'Intercambiar las páginas pares e impares de este volumen',
 	pgx_when:
-		'Úsalo cuando el volumen se capturó con las cámaras asignadas a las páginas equivocadas, de modo que en cada par de páginas la impar y la par quedaron intercambiadas.',
+		'Usa esta opción si el volumen se capturó con las cámaras asignadas a las páginas equivocadas, de modo que en cada par de páginas la impar y la par están intercambiadas.',
 	pgx_what:
 		'Captua intercambia las páginas impar/recto y par/verso de todos los registros del volumen: las dos páginas de cada par, los pares con una sola página, las versiones anteriores que se conservan después de una recaptura, las páginas faltantes y las fotos de la tarjeta de color. No se cambia el nombre de ningún archivo.',
 	pgx_continue: 'Continuar',
@@ -2088,9 +2093,9 @@ export const es = {
 	pgx_cameras_note:
 		'Es posible que las cámaras sigan asignadas a las páginas equivocadas. Antes de la próxima captura, revisa qué página fotografía cada cámara.',
 	pgx_manifest_failed: (reason: string): string =>
-		`Captua no pudo agregar una nota del intercambio al archivo de manifiesto del volumen (${reason}). Las páginas quedaron intercambiadas. Esto quedó registrado en Actividad del sistema.`,
+		`Captua no pudo agregar una nota del intercambio al manifiesto de captura del volumen (${reason}). Las páginas sí se intercambiaron, y el problema se registró en Actividad del sistema.`,
 	pgx_manifest_none:
-		'Este volumen no tiene un archivo de manifiesto propio, así que Captua no le agregó una nota del intercambio.',
+		'Este volumen no tiene su propio manifiesto de captura, así que Captua no le agregó una nota del intercambio.',
 	pgx_err_title: 'Captua no puede intercambiar las páginas',
 	pgx_err_in_review:
 		'Este volumen está en revisión. Primero retíralo con "Retirar de revisión"; luego intercambia sus páginas y vuelve a enviarlo a revisión.',
@@ -2101,7 +2106,8 @@ export const es = {
 		'Captua está moviendo capturas entre volúmenes o no terminó un movimiento anterior. Vuelve a intentarlo cuando el movimiento esté terminado.',
 	pgx_err_held:
 		'Captua está exportando este volumen, copiándolo o copiando sus archivos a la copia externa. Vuelve a intentarlo cuando termine.',
-	pgx_err_changed: 'Mientras tanto se agregaron registros al volumen. Vuelve a intentarlo.',
+	pgx_err_changed:
+		'Mientras se preparaba el intercambio, se agregaron registros al volumen. Vuelve a intentarlo.',
 	pgx_err_other: 'Captua no pudo intercambiar las páginas. Vuelve a intentarlo.',
 	pd_kept_on_unit: 'Guardar solo en este equipo',
 	pd_kept_on_unit_offline:
@@ -3337,7 +3343,7 @@ export const es = {
 	// A camera on automatic exposure (NEH-412): named, with what is automatic;
 	// the shots are not refused.
 	cc_exposure_automatic: (camera: string, settings: string, n: number) =>
-		`${camera}: ${settings} ${n === 1 ? 'está' : 'están'} en automático, así que la exposición puede cambiar entre esta foto y las páginas.`,
+		`${camera}: ${settings} ${n === 1 ? 'está' : 'están'} en automático, así que la cámara puede usar una exposición distinta para esta foto y para las páginas.`,
 	cc_shot_raw: 'La foto quedó guardada. Es un archivo RAW y no se puede mostrar aquí.',
 	cc_shot_unshown: 'La foto quedó guardada, pero Captua no pudo mostrarla aquí.',
 	cc_shot_alt: (camera: string) => `Foto de la tarjeta de color tomada con ${camera}`,
@@ -3401,7 +3407,7 @@ export const es = {
 	// settings inside a sentence.
 	exposure_setting_title: 'Exposición',
 	exposure_setting_desc:
-		'El balance de blancos, el ISO, la velocidad de obturación y la apertura que Captua fija en las dos cámaras al abrirlas. Lo que se deja a la cámara no se cambia.',
+		'El balance de blancos, el ISO, la velocidad de obturación y la apertura que Captua fija en las dos cámaras al abrirlas. Si eliges "Lo decide la cámara", Captua no cambia ese valor.',
 	exposure_setting_not_set:
 		'Todavía no se ha elegido una exposición: cada cámara conserva su propia configuración.',
 	exposure_white_balance: 'Balance de blancos',
@@ -3410,22 +3416,24 @@ export const es = {
 	exposure_aperture: 'Apertura',
 	exposure_left_to_camera: 'Lo decide la cámara',
 	exposure_save: 'Guardar',
-	exposure_saved: 'Guardado. Captua fijó estos valores en las cámaras que están abiertas.',
-	exposure_save_failed: 'No se guardó la exposición. Vuelve a intentarlo.',
+	exposure_saved:
+		'Exposición guardada. Captua fijó estos valores en las cámaras que están abiertas.',
+	exposure_save_failed: 'No se pudo guardar la exposición. Vuelve a intentarlo.',
 	exposure_read_failed: 'Captua no pudo leer la configuración de exposición.',
 	exposure_refused:
-		'Uno de los valores no está entre las opciones de las cámaras. Vuelve a elegir de las listas.',
+		'Uno de los valores no está entre las opciones de las cámaras. Vuelve a elegir los valores en las listas.',
 	exposure_no_choices:
 		'Captua todavía no ha leído las opciones de las cámaras. Abre la pantalla de captura y vuelve aquí.',
 	exposure_unsupported:
-		'Captua todavía no fija la exposición de estas cámaras: cada cámara conserva su propia configuración.',
+		'Captua todavía no puede fijar la exposición de estas cámaras: cada cámara conserva su propia configuración.',
 	exposure_camera_left: 'Cámara izquierda',
 	exposure_camera_right: 'Cámara derecha',
 	exposure_camera_n: (n: number) => `Cámara ${n}`,
-	exposure_camera_not_read: 'Todavía no se ha leído.',
+	exposure_camera_not_read: 'Captua todavía no ha leído la configuración de esta cámara.',
 	exposure_camera_differs: (settings: string) =>
-		`Distinto de lo elegido para el equipo: ${settings}.`,
-	exposure_camera_unconfirmed: (settings: string) => `Captua no pudo fijar: ${settings}.`,
+		`No coincide con lo elegido para el equipo: ${settings}.`,
+	exposure_camera_unconfirmed: (settings: string) =>
+		`Captua no pudo fijar estos valores: ${settings}.`,
 	exposure_names: (keys: string[]) => {
 		const names = keys.map(
 			(k) =>

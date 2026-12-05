@@ -43,7 +43,7 @@
 		<h3 class="fl-title" id="alignment-refusal-title">{$m.lv_align_title(both)}</h3>
 		<div id="alignment-refusal-body">
 			<p class="fl-body">{$m.lv_align_body(side)}</p>
-			<p class="fl-body">{$m.lv_align_fix}</p>
+			<p class="fl-body">{$m.lv_align_fix(both)}</p>
 			<p class="fl-body">{mayOverride ? $m.lv_align_admin : $m.lv_align_ask_admin}</p>
 		</div>
 		<div class="fl-actions">
