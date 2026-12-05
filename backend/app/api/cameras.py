@@ -1692,31 +1692,9 @@ def apply_camera_settings(
 	except ImportError as e:
 		raise HTTPException(status_code=503, detail=f"Capture system not available: {e}")
 
-	# Map request fields to picamera2 control names
-	controls: dict = {}
-	if request.ae_enable is not None:
-		controls["AeEnable"] = request.ae_enable
-	if request.awb_enable is not None:
-		controls["AwbEnable"] = request.awb_enable
-	if request.exposure_value is not None:
-		controls["ExposureValue"] = float(request.exposure_value)
-	if request.exposure_time_us is not None:
-		controls["ExposureTime"] = int(request.exposure_time_us)
-	if request.analogue_gain is not None:
-		controls["AnalogueGain"] = float(request.analogue_gain)
-	if request.colour_gains is not None and len(request.colour_gains) == 2:
-		controls["ColourGains"] = (float(request.colour_gains[0]), float(request.colour_gains[1]))
-
-	# Zoom is handled separately: requires picam2 instance to compute ScalerCrop
+	controls = _picamera2_controls(request)
 	if request.zoom_factor is not None:
-		try:
-			from capture.service import apply_zoom
-			apply_zoom(camera_index, float(request.zoom_factor))
-		except RuntimeError as e:
-			raise HTTPException(status_code=404, detail=str(e))
-		except Exception as e:
-			logger.exception(f"apply_zoom failed for camera {camera_index}: {e}")
-			raise HTTPException(status_code=500, detail="Failed to apply zoom")
+		_apply_zoom_factor(camera_index, request.zoom_factor)
 
 	# Stepped optical zoom is a CHDK body's own lens, set by step number; it
 	# is not the ScalerCrop zoom above.
@@ -1737,6 +1715,36 @@ def apply_camera_settings(
 	except Exception as e:
 		logger.exception(f"apply_camera_settings failed for camera {camera_index}: {e}")
 		raise HTTPException(status_code=500, detail="Failed to apply camera settings")
+
+
+def _picamera2_controls(request: CameraSettingsRequest) -> dict:
+	"""The request's fields under their picamera2 control names, in a fixed order; colour gains only as a pair."""
+	controls: dict = {}
+	if request.ae_enable is not None:
+		controls["AeEnable"] = request.ae_enable
+	if request.awb_enable is not None:
+		controls["AwbEnable"] = request.awb_enable
+	if request.exposure_value is not None:
+		controls["ExposureValue"] = float(request.exposure_value)
+	if request.exposure_time_us is not None:
+		controls["ExposureTime"] = int(request.exposure_time_us)
+	if request.analogue_gain is not None:
+		controls["AnalogueGain"] = float(request.analogue_gain)
+	if request.colour_gains is not None and len(request.colour_gains) == 2:
+		controls["ColourGains"] = (float(request.colour_gains[0]), float(request.colour_gains[1]))
+	return controls
+
+
+def _apply_zoom_factor(camera_index: int, zoom_factor: float) -> None:
+	"""Apply a digital (ScalerCrop) zoom, which needs the camera's picamera2 instance: 404 for a camera not connected, 500 otherwise."""
+	try:
+		from capture.service import apply_zoom
+		apply_zoom(camera_index, float(zoom_factor))
+	except RuntimeError as e:
+		raise HTTPException(status_code=404, detail=str(e))
+	except Exception as e:
+		logger.exception(f"apply_zoom failed for camera {camera_index}: {e}")
+		raise HTTPException(status_code=500, detail="Failed to apply zoom")
 
 
 def _apply_zoom_step(camera_index: int, step: int) -> int:
@@ -2179,6 +2187,272 @@ def record_alignment(camera_index: int, current_user: User = Depends(allow_admin
 	return reading
 
 
+def _refuse_a_single_retake_of(retake_record: Optional[Record]) -> None:
+	"""A single capture's refusals of the record it retakes: 409 for a placeholder, 422 for a record of another mode.
+
+	The placeholder is refused first. Called after the retake refusals,
+	before the cameras are checked.
+	"""
+	if retake_record is None:
+		return
+	# A placeholder (contract 1.9 §10) is a whole opening: only a dual capture fills it.
+	if retake_record.missing_side == "both":
+		raise HTTPException(status_code=409, detail=PLACEHOLDER_NEEDS_DUAL_DETAIL)
+	# A retake is redone only in the mode the record was captured in.
+	if retake_record.capture_mode != "single":
+		raise HTTPException(
+			status_code=422,
+			detail=f"Record {retake_record.id} was captured in '{retake_record.capture_mode}' mode; use the dual-capture endpoint to recapture it."
+		)
+
+
+def _refuse_a_dual_retake_of(retake_record: Optional[Record]) -> None:
+	"""422 for a dual capture that retakes a record captured in another mode: a retake is redone only in its record's mode."""
+	if retake_record is not None and retake_record.capture_mode != "dual":
+		raise HTTPException(
+			status_code=422,
+			detail=f"Record {retake_record.id} was captured in '{retake_record.capture_mode}' mode; use the single-capture endpoint to recapture it."
+		)
+
+
+def _refuse_an_insert_that_retakes(after_record_id: Optional[int], record_id: Optional[int]) -> None:
+	"""422 for a dual capture that names both afterRecordId and record_id: one inserts a new record, the other recaptures one."""
+	if after_record_id is not None and record_id:
+		raise HTTPException(
+			status_code=422,
+			detail="afterRecordId inserts a new record; it cannot be combined with record_id, which recaptures one.",
+		)
+
+
+def _lock_the_volume_for_an_insert(db: Session, after_record_id: Optional[int], collection_id: Optional[int]) -> None:
+	"""Lock the volume's records for an insert; 409 when records keep being added meanwhile.
+
+	Inserting rewrites the volume's order, so the volume's records are
+	locked and then its row (app.core.record_sequence), in the place a
+	retake takes its record's lock: before the volume's row, which
+	_refuse_capture_without_volume_or_stem takes next. A capture that
+	inserts nothing, or names no volume, locks nothing here.
+	"""
+	if after_record_id is None or not collection_id:
+		return
+	try:
+		lock_volume_records(db, collection_id)
+	except VolumeChangedError:
+		db.rollback()
+		raise HTTPException(status_code=409, detail=VOLUME_CHANGED_MESSAGE)
+
+
+def _refuse_an_insert_after_a_record_elsewhere(db: Session, after_record_id: Optional[int],
+                                               collection_id: Optional[int]) -> None:
+	"""404 for an afterRecordId that names no record, 422 for one in another volume; called after the volume refusals."""
+	if after_record_id is None:
+		return
+	after = db.get(Record, after_record_id)
+	if after is None:
+		raise HTTPException(status_code=404, detail=f"Record {after_record_id} not found")
+	if after.collection_id != collection_id:
+		raise HTTPException(
+			status_code=422,
+			detail=f"Record {after_record_id} is not in volume {collection_id}.",
+		)
+
+
+def _refuse_a_capture_the_cameras_are_not_ready_for(db: Session, collection_id: Optional[int],
+                                                    retake_record: Optional[Record], camera_indices: List[int],
+                                                    allow_misaligned_camera: bool, allow_lens_af: bool,
+                                                    user: User) -> None:
+	"""The capture routes' refusals on the cameras and the volume's state, in this order.
+
+	The cameras' pages not set or the camera list unreadable (409
+	camera_setup_needed), the volume's colour card shots due (409
+	colour_card_pending), an open focal length notice (409
+	focal_length_notice_open), a camera whose recorded alignment needs
+	adjusting (409 camera_alignment_adjust, or 403
+	alignment_override_admin_only) and a lens on AF (409 lens_on_af). The
+	first that refuses answers; the later ones are not run. The bodies are
+	listed once, by the set-up refusal, and its rows name the cameras for
+	the alignment refusal. Called after the volume and retake refusals,
+	before the unit's turn is checked, any number taken or any shutter
+	fired.
+	"""
+	raw_devices = _refuse_a_capture_while_camera_setup_is_needed()
+	_refuse_a_page_before_its_colour_card_shots(db, collection_id, retake_record)
+	_refuse_a_capture_while_a_focal_length_notice_is_open(db, collection_id, retake_record)
+	_refuse_a_capture_with_a_camera_to_adjust(db, collection_id, retake_record, raw_devices,
+	                                          camera_indices, allow_misaligned_camera, user)
+	_refuse_a_capture_while_a_lens_reads_af(camera_indices, allow_lens_af)
+
+
+def _capture_configs(db: Session, cameras: list, resolution, collection_id: Optional[int]) -> list:
+	"""The CameraConfig of each (camera_index, rotate_deg) in *cameras*, in their order, for a capture into collection_id.
+
+	Each starts from the registry's configuration for its camera, with its
+	calibration (default_camera_config_from_registry), every camera's read
+	before any is changed. NEH-71: an explicit rotate_deg, including 0, is
+	applied as given. Omitted (None), the body's effective orientation
+	applies: on a backend that identifies bodies at capture, that of the
+	body that takes the picture, read under the camera lock
+	(rotation_from_body, NEH-404); on any other, the one the registry
+	resolved. The capture format is then put on each (_put_capture_format).
+	"""
+	from capture.camera import CameraConfig
+	from capture.project_manager import default_camera_config_from_registry
+
+	config_dicts = [default_camera_config_from_registry(index, resolution)[0] for index, _ in cameras]
+	for config_dict, (_, rotate_deg) in zip(config_dicts, cameras):
+		if rotate_deg is not None:
+			config_dict["rotate_deg"] = rotate_deg
+	for config_dict, (index, _) in zip(config_dicts, cameras):
+		_put_capture_format(db, config_dict, index, collection_id)
+	configs = [CameraConfig(**config_dict) for config_dict in config_dicts]
+	for config, (_, rotate_deg) in zip(configs, cameras):
+		config.rotation_from_body = rotate_deg is None
+	return configs
+
+
+def _capture_project_id(db: Session, project_name: str, collection_id: Optional[int]) -> Optional[int]:
+	"""The project_id a new capture's record takes: its project's, by the resolved name, or none in a volume.
+
+	The resolved project name is the one the files were written under, so
+	the record matches the on-disk tree. A record has a project_id or a
+	collection_id, not both (a database constraint): in a volume the
+	project is implicit through it. The project is read in both cases.
+	"""
+	project = db.query(Project).filter(Project.name == project_name).first()
+	project_id = project.id if project else None
+	return None if collection_id else project_id
+
+
+def _retaken(record: Record) -> Record:
+	"""The record a capture retakes, loaded and locked before the camera was touched, with its current images superseded."""
+	from app.api.records import _supersede_current_images
+	_supersede_current_images(record)
+	return record
+
+
+def _added(db: Session, record: Record) -> Record:
+	"""A new capture's record, added and flushed so it has its id."""
+	db.add(record)
+	db.flush()
+	return record
+
+
+def _new_dual_record_sequence(db: Session, collection_id: int, after_record_id: Optional[int]) -> int:
+	"""A new dual record's sequence: after a given record (contract 1.9 §10.2), under the locks taken first; otherwise after the highest."""
+	if after_record_id is not None:
+		return insert_after(db, collection_id, after_record_id, 1)[0]
+	return _next_record_sequence(db, collection_id)
+
+
+def _capture_thumbnail(file_path) -> Optional[str]:
+	"""The thumbnail of a captured master, in the thumbnails directory beside its images; None, logged, when it cannot be made.
+
+	For a RAW master, the _preview.jpg sidecar the backend extracted is
+	used when it exists.
+	"""
+	try:
+		thumbnails_dir = file_path.parent.parent / "thumbnails"
+		thumb_source = file_path
+		if is_raw_suffix(file_path):
+			preview = preview_sidecar_of(file_path)
+			if preview.exists():
+				thumb_source = preview
+		return generate_thumbnail(thumb_source, thumbnails_dir)
+	except Exception as e:
+		logger.warning(f"Failed to generate thumbnail for {file_path.name}: {e}")
+		return None
+
+
+def _add_capture_settings(db: Session, img: RecordImage, camera_config, exif_dict: dict, file_path) -> None:
+	"""Add a captured image's CameraSettings, and its ExifData when the master has EXIF, with the focal length on both.
+
+	The camera model is read from the backend's cached state for the camera
+	that took the image; None when it holds none (NEH-329), and it never
+	fails the capture. The exposure is the unit's the capture was taken
+	with (NEH-346).
+	"""
+	from capture.service import camera_model
+	from app.models.record import ExifData
+
+	cs = CameraSettings(
+		record_image_id=img.id,
+		camera_model=camera_model(camera_config.camera_index),
+		focal_length=None,
+		**camera_settings_columns(camera_config),
+	)
+	db.add(cs)
+	ex = None
+	if exif_dict:
+		ex = ExifData(
+			record_image_id=img.id,
+			raw_exif=str(exif_dict),
+		)
+		db.add(ex)
+	_store_focal_length(cs, ex, file_path)
+
+
+def create_image_record(db: Session, record: Record, file_path_str: str, role: str, camera_config,
+                        capture_id, pair_id, sequence: Optional[int], user: User) -> RecordImage:
+	"""Add one image of a dual capture to its record, with its thumbnail, camera settings and EXIF.
+
+	Both images of the pair share the capture event's capture_id and
+	pair_id. camera_config is the configuration of the camera that took
+	this image, whichever page it is.
+	"""
+	from pathlib import Path
+	from capture.camera import recorded_rotation
+
+	file_path = Path(file_path_str)
+	file_size = file_path.stat().st_size if file_path.exists() else 0
+	resolution_width, resolution_height, exif_dict = _image_size_and_exif(file_path)
+	thumbnail_path = _capture_thumbnail(file_path)
+	file_format = file_path.suffix.lower().lstrip(".")
+
+	img = RecordImage(
+		record_id=record.id,
+		filename=file_path.name,
+		file_path=str(file_path_str),
+		thumbnail_path=thumbnail_path,
+		file_size=file_size,
+		format=file_format,
+		resolution_width=resolution_width,
+		resolution_height=resolution_height,
+		capture_id=capture_id,
+		pair_id=pair_id,
+		sequence=sequence,
+		role=role,
+		uploaded_by=user.username,
+		rotate_deg=recorded_rotation(camera_config),
+	)
+	db.add(img)
+	db.flush()
+	_add_capture_settings(db, img, camera_config, exif_dict, file_path)
+	return img
+
+
+def _first_camera_not_connected(camera_indices: List[int]) -> Optional[int]:
+	"""The first of *camera_indices* that is not connected, asked in their order and no further; None when all are."""
+	from capture.service import is_camera_connected
+	return next((idx for idx in camera_indices if not is_camera_connected(idx)), None)
+
+
+def _clear_the_missing_side(record: Record) -> None:
+	"""Make a retaken missing record an ordinary dual record.
+
+	A missing record (contract 1.9 §10: a page or a whole opening never
+	captured, a placeholder included) has both pages now: any lone image is
+	superseded, it keeps its sequence, and it is an ordinary dual record,
+	sent with its volume's next handover. What it was expected to hold and
+	its closing go with its missing side; the Fisqua request it came from
+	stays, so the manifest still names it (app.core.capture_manifest).
+	"""
+	record.missing_side = None
+	record.missing_expected = None
+	record.missing_note = None
+	record.closed_reason = None
+	record.closed_note = None
+
+
 def _commit_capture(db: Session, request, kind: str, user: User) -> Optional[dict]:
 	"""Commit a capture; None when it committed.
 
@@ -2238,33 +2512,24 @@ def trigger_capture(
 	_refuse_capture_without_volume_or_stem(db, request.collection_id, retake_record)
 	_refuse_retake_out_of_the_operators_hands(retake_record)
 	_refuse_a_retake_of_other_images(retake_record, request.expected_image_ids)
-	# A placeholder (contract 1.9 §10) is a whole opening: only a dual capture fills it.
-	if retake_record is not None and retake_record.missing_side == "both":
-		raise HTTPException(status_code=409, detail=PLACEHOLDER_NEEDS_DUAL_DETAIL)
-	# A retake is redone only in the mode the record was captured in.
-	if retake_record is not None and retake_record.capture_mode != "single":
-		raise HTTPException(
-			status_code=422,
-			detail=f"Record {retake_record.id} was captured in '{retake_record.capture_mode}' mode; use the dual-capture endpoint to recapture it."
-		)
-	raw_devices = _refuse_a_capture_while_camera_setup_is_needed()
-	_refuse_a_page_before_its_colour_card_shots(db, request.collection_id, retake_record)
-	_refuse_a_capture_while_a_focal_length_notice_is_open(db, request.collection_id, retake_record)
-	_refuse_a_capture_with_a_camera_to_adjust(db, request.collection_id, retake_record, raw_devices,
-	                                          [request.camera_index], request.allow_misaligned_camera,
-	                                          current_user)
-	_refuse_a_capture_while_a_lens_reads_af([request.camera_index], request.allow_lens_af)
+	_refuse_a_single_retake_of(retake_record)
+	_refuse_a_capture_the_cameras_are_not_ready_for(db, request.collection_id, retake_record, [request.camera_index],
+	                                                request.allow_misaligned_camera, request.allow_lens_af,
+	                                                current_user)
 	starts_volume = _refuse_a_new_volume_out_of_turn(db, request.collection_id, retake_record, current_user)
 	retook_pending = retake_record is not None and recapture_turn.record_is_pending(retake_record)
+	# Every module the capture uses is imported here, the helpers' included,
+	# so a capture system that cannot be loaded is answered before any camera
+	# is asked.
 	try:
-		from capture.service import single_capture_image, is_camera_connected, camera_model
+		from capture.service import single_capture_image, is_camera_connected, camera_model  # noqa: F401
 		from capture.project_manager import projects_root
-		from capture.camera import CameraConfig, IMG_SIZES, recorded_rotation
-		from capture.project_manager import default_camera_config_from_registry
-		from PIL import Image
-		from PIL.ExifTags import TAGS
-		from app.models.project import Project
-		from app.models.record import ExifData
+		from capture.camera import CameraConfig, IMG_SIZES, recorded_rotation  # noqa: F401
+		from capture.project_manager import default_camera_config_from_registry  # noqa: F401
+		from PIL import Image  # noqa: F401
+		from PIL.ExifTags import TAGS  # noqa: F401
+		from app.models.project import Project  # noqa: F401
+		from app.models.record import ExifData  # noqa: F401
 	except ImportError as e:
 		return CaptureResponse(success=False, error=f"Capture system not available: {e}")
 	
@@ -2276,23 +2541,9 @@ def trigger_capture(
 	
 	try:
 		# Get camera config from registry (with calibration if available)
-		config_dict, hw_id = default_camera_config_from_registry(
-			request.camera_index,
-			request.resolution
-		)
-		# NEH-71: an explicit value, including 0, is applied as given. Omitted
-		# (None), the body's effective orientation applies: on a backend that
-		# identifies bodies at capture, that of the body that takes the
-		# picture, read under the camera lock (rotation_from_body below);
-		# on any other, the one default_camera_config_from_registry resolved.
-		if request.rotate_deg is not None:
-			config_dict["rotate_deg"] = request.rotate_deg
-		_put_capture_format(db, config_dict, request.camera_index, request.collection_id)
-		camera_config = CameraConfig(**config_dict)
-		# A rotation the request does not name is decided under the camera
-		# lock, for the body that takes the picture (NEH-404).
-		camera_config.rotation_from_body = request.rotate_deg is None
-		
+		camera_config, = _capture_configs(db, [(request.camera_index, request.rotate_deg)],
+		                                  request.resolution, request.collection_id)
+
 		# Resolve the path from collection_id via the DB
 		project_name, collection_name, stem = _resolve_capture_target(db, request.project_name, request.collection_id, current_user)
 
@@ -2320,19 +2571,11 @@ def trigger_capture(
 		file_size = file_path.stat().st_size if file_path.exists() else 0
 		resolution_width, resolution_height, exif_dict = _image_size_and_exif(file_path)
 		
-		# Reuse the resolved project name so the DB record matches the on-disk tree
-		project = db.query(Project).filter(Project.name == project_name).first()
-		project_id = project.id if project else None
-
-		# Records can have either project_id OR collection_id, not both (DB constraint).
-		# When a collection is provided, the project association is implicit through it.
-		effective_project_id = None if request.collection_id else project_id
+		effective_project_id = _capture_project_id(db, project_name, request.collection_id)
 
 		# Get or create Record
-		is_recapture = False
-		if retake_record is not None:
-			# Loaded and locked before the camera was touched; see the top.
-			record = retake_record
+		is_recapture = retake_record is not None
+		if is_recapture:
 			# Retake (NEH-208, NEH-260). A captured record can be retaken as well
 			# as a rejected one, so an operator can redo a frame she can see is
 			# bad instead of waiting for a reviewer to reject it and pick one of
@@ -2342,11 +2585,9 @@ def trigger_capture(
 			# the path is reviewer undoes, reviewer rejects, operator retakes.
 			# The record can only be redone in the capture mode it was taken
 			# with, also checked at the top, before the camera was touched.
-			is_recapture = True
-			from app.api.records import _supersede_current_images
-			_supersede_current_images(record)
+			record = _retaken(retake_record)
 		else:
-			record = Record(
+			record = _added(db, Record(
 				# A record's title is read by callers: the project's display name.
 				title=request.record_title or f"{display_project_name(project_name)} - {file_path.stem}",
 				description=f"Captured at {request.resolution} resolution",
@@ -2355,24 +2596,9 @@ def trigger_capture(
 				sequence=_next_record_sequence(db, request.collection_id),
 				created_by=current_user.username,
 				capture_mode="single",
-			)
-			db.add(record)
-			db.flush()  # Get the ID
-		
-		# Generate thumbnail alongside the captured images
-		# For a RAW master, use the _preview.jpg sidecar the backend extracted, if it exists
-		thumbnail_path = None
-		try:
-			thumbnails_dir = file_path.parent.parent / "thumbnails"
-			thumb_source = file_path
-			if is_raw_suffix(file_path):
-				preview = preview_sidecar_of(file_path)
-				if preview.exists():
-					thumb_source = preview
-			thumbnail_path = generate_thumbnail(thumb_source, thumbnails_dir)
-		except Exception as e:
-			logger.warning(f"Failed to generate thumbnail for {file_path.name}: {e}")
+			))
 
+		thumbnail_path = _capture_thumbnail(file_path)
 		file_format = file_path.suffix.lower().lstrip(".")
 
 		img = RecordImage(
@@ -2393,26 +2619,7 @@ def trigger_capture(
 		
 		db.add(img)
 		db.flush()  # Get the ID
-		
-		cs = CameraSettings(
-			record_image_id=img.id,
-			# From the backend's cached state for this index; None when it
-			# holds none (NEH-329). Never fails the capture.
-			camera_model=camera_model(camera_config.camera_index),
-			focal_length=None,
-			# The unit's exposure the capture was taken with (NEH-346).
-			**camera_settings_columns(camera_config),
-		)
-		db.add(cs)
-		
-		ex = None
-		if exif_dict:
-			ex = ExifData(
-				record_image_id=img.id,
-				raw_exif=str(exif_dict),
-			)
-			db.add(ex)
-		_store_focal_length(cs, ex, file_path)
+		_add_capture_settings(db, img, camera_config, exif_dict, file_path)
 		_flag_focal_lengths(db, record, {"single": img})
 
 		if is_recapture:
@@ -2475,92 +2682,51 @@ def trigger_dual_capture(
 	_refuse_a_project_name_outside_the_testing_space(db, request.project_name, current_user)
 	_refuse_a_testing_capture_below_the_reserve(db, current_user)
 	_refuse_expected_images_without_a_record(request.expected_image_ids, request.record_id)
-	if request.after_record_id is not None and request.record_id:
-		raise HTTPException(
-			status_code=422,
-			detail="afterRecordId inserts a new record; it cannot be combined with record_id, which recaptures one.",
-		)
+	_refuse_an_insert_that_retakes(request.after_record_id, request.record_id)
 	retake_record = None
 	if request.record_id:
 		from app.api.records import _locked_record
 		retake_record = _locked_record(db, request.record_id)
 		if not retake_record:
 			raise HTTPException(status_code=404, detail=f"Record {request.record_id} not found")
-	if request.after_record_id is not None and request.collection_id:
-		# Inserting rewrites the volume's order, so the volume's records are
-		# locked and then its row (app.core.record_sequence), in the place a
-		# retake takes its record's lock: before the volume's row below.
-		try:
-			lock_volume_records(db, request.collection_id)
-		except VolumeChangedError:
-			db.rollback()
-			raise HTTPException(status_code=409, detail=VOLUME_CHANGED_MESSAGE)
+	_lock_the_volume_for_an_insert(db, request.after_record_id, request.collection_id)
 	_refuse_capture_without_volume_or_stem(db, request.collection_id, retake_record)
-	if request.after_record_id is not None:
-		after = db.get(Record, request.after_record_id)
-		if after is None:
-			raise HTTPException(status_code=404, detail=f"Record {request.after_record_id} not found")
-		if after.collection_id != request.collection_id:
-			raise HTTPException(
-				status_code=422,
-				detail=f"Record {request.after_record_id} is not in volume {request.collection_id}.",
-			)
+	_refuse_an_insert_after_a_record_elsewhere(db, request.after_record_id, request.collection_id)
 	_refuse_retake_out_of_the_operators_hands(retake_record)
 	_refuse_a_retake_of_other_images(retake_record, request.expected_image_ids)
-	# A retake is redone only in the mode the record was captured in.
-	if retake_record is not None and retake_record.capture_mode != "dual":
-		raise HTTPException(
-			status_code=422,
-			detail=f"Record {retake_record.id} was captured in '{retake_record.capture_mode}' mode; use the single-capture endpoint to recapture it."
-		)
-	raw_devices = _refuse_a_capture_while_camera_setup_is_needed()
-	_refuse_a_page_before_its_colour_card_shots(db, request.collection_id, retake_record)
-	_refuse_a_capture_while_a_focal_length_notice_is_open(db, request.collection_id, retake_record)
-	_refuse_a_capture_with_a_camera_to_adjust(db, request.collection_id, retake_record, raw_devices,
-	                                          [0, 1], request.allow_misaligned_camera, current_user)
-	_refuse_a_capture_while_a_lens_reads_af([0, 1], request.allow_lens_af)
+	_refuse_a_dual_retake_of(retake_record)
+	_refuse_a_capture_the_cameras_are_not_ready_for(db, request.collection_id, retake_record, [0, 1],
+	                                                request.allow_misaligned_camera, request.allow_lens_af,
+	                                                current_user)
 	starts_volume = _refuse_a_new_volume_out_of_turn(db, request.collection_id, retake_record, current_user)
 	retook_pending = retake_record is not None and recapture_turn.record_is_pending(retake_record)
+	# Imported here as in trigger_capture.
 	try:
-		from capture.service import dual_capture_image, is_camera_connected, camera_model
+		from capture.service import dual_capture_image, is_camera_connected, camera_model  # noqa: F401
 		from capture.project_manager import projects_root
-		from capture.camera import CameraConfig, recorded_rotation
-		from capture.project_manager import default_camera_config_from_registry
-		from PIL import Image
-		from PIL.ExifTags import TAGS
-		from pathlib import Path
-		from app.models.project import Project
-		from app.models.record import ExifData
+		from capture.camera import CameraConfig, recorded_rotation  # noqa: F401
+		from capture.project_manager import default_camera_config_from_registry  # noqa: F401
+		from PIL import Image  # noqa: F401
+		from PIL.ExifTags import TAGS  # noqa: F401
+		from pathlib import Path  # noqa: F401
+		from app.models.project import Project  # noqa: F401
+		from app.models.record import ExifData  # noqa: F401
 	except ImportError as e:
 		return CaptureResponse(success=False, error=f"Capture system not available: {e}")
 	
-	for idx in [0, 1]:
-		if not is_camera_connected(idx):
-			return CaptureResponse(
-				success=False,
-				error=f"Camera {idx} is not connected"
-			)
+	idx = _first_camera_not_connected([0, 1])
+	if idx is not None:
+		return CaptureResponse(
+			success=False,
+			error=f"Camera {idx} is not connected"
+		)
 	
 	try:
 		# Get configs from registry with calibration
-		config0_dict, _ = default_camera_config_from_registry(0, request.resolution)
-		config1_dict, _ = default_camera_config_from_registry(1, request.resolution)
+		cam0_config, cam1_config = _capture_configs(
+			db, [(0, request.rotate_deg_cam0), (1, request.rotate_deg_cam1)],
+			request.resolution, request.collection_id)
 
-		# NEH-71: see trigger_capture - an explicit value, including 0, is
-		# applied as given; omitted (None), the body's effective orientation.
-		if request.rotate_deg_cam0 is not None:
-			config0_dict["rotate_deg"] = request.rotate_deg_cam0
-		if request.rotate_deg_cam1 is not None:
-			config1_dict["rotate_deg"] = request.rotate_deg_cam1
-
-		_put_capture_format(db, config0_dict, 0, request.collection_id)
-		_put_capture_format(db, config1_dict, 1, request.collection_id)
-		cam0_config = CameraConfig(**config0_dict)
-		cam1_config = CameraConfig(**config1_dict)
-		# See trigger_capture: decided under each camera's lock (NEH-404).
-		cam0_config.rotation_from_body = request.rotate_deg_cam0 is None
-		cam1_config.rotation_from_body = request.rotate_deg_cam1 is None
-		
 		# Resolve the path from collection_id via the DB
 		project_name, collection_name, stem = _resolve_capture_target(db, request.project_name, request.collection_id, current_user)
 
@@ -2590,129 +2756,37 @@ def trigger_dual_capture(
 			roles=[role0, role1]
 		)
 
-		# Reuse the resolved project name so the DB record matches the on-disk tree
-		project = db.query(Project).filter(Project.name == project_name).first()
-		project_id = project.id if project else None
-		
-		# Records can have either project_id OR collection_id, not both (DB constraint).
-		# When a collection is provided, the project association is implicit through it.
-		effective_project_id = None if request.collection_id else project_id
-		
+		effective_project_id = _capture_project_id(db, project_name, request.collection_id)
+
 		# Get or create Record
-		is_recapture = False
-		if retake_record is not None:
-			# Loaded and locked before the camera was touched; see the top.
-			record = retake_record
+		is_recapture = retake_record is not None
+		if is_recapture:
 			# Retake, on the same terms as the single-capture endpoint above
 			# (NEH-208, NEH-260). A dual pair can only
 			# be redone as a pair, and can't turn a single-mode record into two
 			# images; status and mode were checked before the camera was touched.
-			is_recapture = True
-			from app.api.records import _supersede_current_images
-			_supersede_current_images(record)
+			record = _retaken(retake_record)
 		else:
-			# After a given record (contract 1.9 §10.2), under the locks taken
-			# at the top; otherwise after the highest.
-			if request.after_record_id is not None:
-				sequence = insert_after(db, request.collection_id, request.after_record_id, 1)[0]
-			else:
-				sequence = _next_record_sequence(db, request.collection_id)
-			record = Record(
+			record = _added(db, Record(
 				title=request.record_title or f"{display_project_name(project_name)} - Dual capture",
 				description=f"Dual camera capture at {request.resolution} resolution",
 				project_id=effective_project_id,
 				collection_id=request.collection_id,
-				sequence=sequence,
+				sequence=_new_dual_record_sequence(db, request.collection_id, request.after_record_id),
 				created_by=current_user.username,
 				capture_mode="dual",
-			)
-			db.add(record)
-			db.flush()  # Get the ID
-		
-		def create_image_record(file_path_str: str, camera_idx: int, role: str, camera_config):
-			file_path = Path(file_path_str)
-			file_size = file_path.stat().st_size if file_path.exists() else 0
-			
-			resolution_width, resolution_height, exif_dict = _image_size_and_exif(file_path)
-			
-			# Generate thumbnail alongside the captured images
-			# For a RAW master, use the _preview.jpg sidecar the backend extracted, if it exists
-			thumbnail_path = None
-			try:
-				thumbnails_dir = file_path.parent.parent / "thumbnails"
-				thumb_source = file_path
-				if is_raw_suffix(file_path):
-					preview = preview_sidecar_of(file_path)
-					if preview.exists():
-						thumb_source = preview
-				thumbnail_path = generate_thumbnail(thumb_source, thumbnails_dir)
-			except Exception as e:
-				logger.warning(f"Failed to generate thumbnail for {file_path.name}: {e}")
+			))
 
-			file_format = file_path.suffix.lower().lstrip(".")
-
-			img = RecordImage(
-				record_id=record.id,
-				filename=file_path.name,
-				file_path=str(file_path_str),
-				thumbnail_path=thumbnail_path,
-				file_size=file_size,
-				format=file_format,
-				resolution_width=resolution_width,
-				resolution_height=resolution_height,
-				capture_id=capture_id,  # Both images share same capture event
-				pair_id=pair_id,  # Both images share same pair_id
-				sequence=request.sequence,
-				role=role,
-				uploaded_by=current_user.username,
-				rotate_deg=recorded_rotation(camera_config),
-			)
-			
-			db.add(img)
-			db.flush()
-			
-			cam_config = cam0_config if camera_idx == 0 else cam1_config
-			cs = CameraSettings(
-				record_image_id=img.id,
-				# The camera that took this image: path0 is cam0_config's
-				# capture and path1 cam1_config's, whichever page each is.
-				camera_model=camera_model(cam_config.camera_index),
-				focal_length=None,
-				# The unit's exposure the capture was taken with (NEH-346).
-				**camera_settings_columns(cam_config),
-			)
-			db.add(cs)
-			
-			ex = None
-			if exif_dict:
-				ex = ExifData(
-					record_image_id=img.id,
-					raw_exif=str(exif_dict),
-				)
-				db.add(ex)
-			_store_focal_length(cs, ex, file_path)
-			
-			return img
-		
-		img0 = create_image_record(str(path0), 0, role0, cam0_config)
-		img1 = create_image_record(str(path1), 1, role1, cam1_config)
+		img0 = create_image_record(db, record, str(path0), role0, cam0_config, capture_id, pair_id,
+		                           request.sequence, current_user)
+		img1 = create_image_record(db, record, str(path1), role1, cam1_config, capture_id, pair_id,
+		                           request.sequence, current_user)
 		_flag_focal_lengths(db, record, {role0: img0, role1: img1})
 
 		if is_recapture:
 			# As in trigger_capture: a rejected record returns to captured.
 			change_record_status(db, record, "captured", current_user.username)
-			# A missing record (contract 1.9 §10: a page or a whole opening
-			# never captured, a placeholder included) has both pages now: any
-			# lone image is superseded above, it keeps its sequence, and it is
-			# an ordinary dual record, sent with its volume's next handover.
-			# What it was expected to hold and its closing go with its missing
-			# side; the Fisqua request it came from stays, so the manifest
-			# still names it (app.core.capture_manifest).
-			record.missing_side = None
-			record.missing_expected = None
-			record.missing_note = None
-			record.closed_reason = None
-			record.closed_note = None
+			_clear_the_missing_side(record)
 		_record_turn_events(db, record, starts_volume, retook_pending, current_user)
 		capture_requests.store(db, request, "dual", current_user, record.id, [img0.id, img1.id])
 
