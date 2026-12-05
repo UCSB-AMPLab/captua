@@ -2,7 +2,7 @@
 // and the join dialog. Every code the backend sends is translated here; the
 // backend's English is never shown.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 
 import type { Messages } from '$lib/i18n';
 import type { WifiNetwork, WifiSecurity } from '$lib/api';
@@ -201,6 +201,42 @@ export function refusalCodes(error: unknown): string[] | null {
 	return problems.map((p) =>
 		p && typeof p === 'object' && typeof p.code === 'string' ? p.code : ''
 	);
+}
+
+/**
+ * What Settings > Network does after a refused or failed forget of a saved
+ * network: 'reread' when no HTTP answer came (the unit may have forgotten
+ * it), 'confirm' for the network in use when the forget was not forced,
+ * otherwise the refusal to show: not permitted, gone (404), Wi-Fi not
+ * available (501), the service not answering (503), or a failure.
+ */
+export type ForgetOutcome =
+	| 'reread'
+	| 'confirm'
+	| 'not_permitted'
+	| 'gone'
+	| 'not_available'
+	| 'service_unavailable'
+	| 'failed';
+
+export function forgetOutcome(error: unknown, force: boolean): ForgetOutcome {
+	const status = (error as { status?: unknown } | null)?.status;
+	if (typeof status !== 'number') return 'reread';
+	return forgetRefusalByCode(refusalCodes(error), force) ?? forgetRefusalByStatus(status);
+}
+
+// The problem codes of a 409 that decide a forget's outcome, or null.
+function forgetRefusalByCode(codes: string[] | null, force: boolean): ForgetOutcome | null {
+	if (!codes) return null;
+	if (codes.includes('connection_active') && !force) return 'confirm';
+	return codes.includes('not_permitted') ? 'not_permitted' : null;
+}
+
+function forgetRefusalByStatus(status: number): ForgetOutcome {
+	if (status === 404) return 'gone';
+	if (status === 501) return 'not_available';
+	if (status === 503) return 'service_unavailable';
+	return 'failed';
 }
 
 // The backend's _LINE_BREAKS: a value with one would end its passwd-file line early.
