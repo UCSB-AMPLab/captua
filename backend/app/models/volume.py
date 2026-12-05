@@ -245,7 +245,7 @@ class Volume(Base):
     
     # Parent relationships - either under a project OR another volume
     project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=True)
-    parent_volume_id = Column("parent_volume_id", Integer, ForeignKey("volumes.id", ondelete="CASCADE"), nullable=True)
+    parent_volume_id = Column(Integer, ForeignKey("volumes.id", ondelete="CASCADE"), nullable=True)
     
     # Metadata for archival-specific fields (flexible JSON)
     archival_metadata = Column(JSON, nullable=True)

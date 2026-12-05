@@ -63,7 +63,7 @@ class FisquaOutbox(Base):
     __tablename__ = "fisqua_outbox"
 
     id = Column(Integer, primary_key=True, index=True)
-    volume_id = Column("volume_id", Integer, ForeignKey("volumes.id", ondelete="CASCADE"), nullable=False, index=True)
+    volume_id = Column(Integer, ForeignKey("volumes.id", ondelete="CASCADE"), nullable=False, index=True)
     manifest_id = Column(String(36), nullable=False)
     stem = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=_utcnow, nullable=False)
@@ -103,7 +103,7 @@ class FisquaOutbox(Base):
 class FisquaStatus(Base):
     __tablename__ = "fisqua_status"
 
-    volume_id = Column("volume_id", Integer, ForeignKey("volumes.id", ondelete="CASCADE"), primary_key=True)
+    volume_id = Column(Integer, ForeignKey("volumes.id", ondelete="CASCADE"), primary_key=True)
     # The delivered manifest this status was asked for.
     manifest_id = Column(String(36), nullable=True)
     # Fisqua's own name for the state, as it gave it.

@@ -60,7 +60,7 @@ class StoredCaptureRequest(Base):
     space = Column(String(10), nullable=False)
     kind = Column(String(10), nullable=False)
     volume_id = Column(
-        "volume_id", Integer, ForeignKey("volumes.id", ondelete="SET NULL", name="capture_requests_volume_id_fkey"),
+        Integer, ForeignKey("volumes.id", ondelete="SET NULL", name="capture_requests_volume_id_fkey"),
         nullable=True)
     record_id = Column(
         Integer, ForeignKey("records.id", ondelete="SET NULL", name="capture_requests_record_id_fkey"),

@@ -230,7 +230,7 @@ def test_the_models_name_every_object_as_the_migration_leaves_it():
     assert "collections" not in md.tables
     for table in tables.values():
         assert not [c.name for c in table.c if "collection" in c.name]
-    # Python names stay: the attributes keep the word collection.
+    # The models' attributes have the columns' new names.
     from app.models.volume import Volume
     from app.models.record import Record
     assert Volume.parent_volume_id.property.columns[0].name == "parent_volume_id"

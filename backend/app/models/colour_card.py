@@ -114,7 +114,7 @@ class ColourCardSet(Base):
     __tablename__ = "colour_card_sets"
 
     id = Column(Integer, primary_key=True)
-    volume_id = Column("volume_id", Integer, ForeignKey("volumes.id", ondelete="CASCADE",
+    volume_id = Column(Integer, ForeignKey("volumes.id", ondelete="CASCADE",
                                                            name="colour_card_sets_volume_id_fkey"),
                            nullable=False, index=True)
     number = Column(Integer, nullable=False)

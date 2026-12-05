@@ -54,7 +54,7 @@ class Record(Base):
 
 	# Organizational hierarchy
 	project_id = Column(Integer, ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True)
-	volume_id = Column("volume_id", Integer, ForeignKey("volumes.id", ondelete="SET NULL"), nullable=True, index=True)
+	volume_id = Column(Integer, ForeignKey("volumes.id", ondelete="SET NULL"), nullable=True, index=True)
 	
 	# QA workflow. A record is born "captured" and stays there until the
 	# operator promotes the volume it belongs to (NEH-260); "in_review"
@@ -358,7 +358,7 @@ class RecordStatusChange(Base):
 	# The volume the record was in when the change was made. Read only
 	# once the record is deleted: a live record's history follows the record
 	# to its current volume.
-	volume_id = Column("volume_id", Integer, ForeignKey("volumes.id", ondelete="SET NULL"), nullable=True, index=True)
+	volume_id = Column(Integer, ForeignKey("volumes.id", ondelete="SET NULL"), nullable=True, index=True)
 
 	from_status = Column(String(20), nullable=False)
 	to_status = Column(String(20), nullable=False)
