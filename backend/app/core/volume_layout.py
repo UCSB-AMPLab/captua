@@ -1238,6 +1238,17 @@ def _record_relocation(root: Path, e: dict, src: Path, dst: Path) -> None:
                              image_id=e["image_id"], sha256=sha)
 
 
+@dataclass
+class _Settled:
+    """What a batch's moves have done so far (_execute): the files' original paths, and the directories touched."""
+    originals: List[Path] = field(default_factory=list)
+    touched: Set[Path] = field(default_factory=set)
+
+    def add(self, src: Path, dst: Path) -> None:
+        self.originals.append(src)
+        self.touched.update({src.parent, dst.parent})
+
+
 def _execute(db: Session, root: Path, batch: dict, report: dict, pending_sidecars: List[dict]) -> Tuple[List[Path], Set[Path]]:
     """Carry out a batch's moves and set its rows. Does not commit.
 
@@ -1249,177 +1260,227 @@ def _execute(db: Session, root: Path, batch: dict, report: dict, pending_sidecar
     moves. A move that raises an OSError leaves that image's files and row
     as they were and is reported under "failed"; the other entries go on. A
     sidecar that cannot follow is added to `pending_sidecars`.
+
+    Each entry is settled by _execute_entry, in the batch's order.
     """
-    originals: List[Path] = []
-    touched: Set[Path] = set()
+    done = _Settled()
     cache: Dict[str, Set[str]] = {}
-
-    def reserved_now(db: Session, report: dict) -> Set[str]:
-        """Freed names, casefolded: the committed rows', and those this run has pointed rows at."""
-        if "db" not in cache:
-            cache["db"] = {str(p).casefold() for p in _freed_paths(db)}
-        out = set(cache["db"])
-        for m in report["freed_paths_moved"]:
-            out.add(str(Path(m["to"])).casefold())
-            if is_raw_suffix(Path(m["to"])):
-                out.add(str(preview_sidecar_of(Path(m["to"]))).casefold())
-        return out
-
     for e in batch["entries"]:
-        src, dst = Path(e["from"]), Path(e["to"])
-        img = db.get(RecordImage, e["image_id"])
-        if img is None or img.file_path not in (e["file_path"], str(dst)):
-            report["skipped"].append({"image_id": e["image_id"], "path": e["from"], "reason": "row_changed"})
+        _execute_entry(db, root, batch, e, report, pending_sidecars, done, cache)
+    return done.originals, done.touched
+
+
+def _execute_entry(db: Session, root: Path, batch: dict, e: dict, report: dict, pending_sidecars: List[dict],
+                   done: _Settled, cache: Dict[str, Set[str]]) -> None:
+    """Settle one entry: its master (or adoption), then its preview, its raw buffer and its thumbnail."""
+    src, dst = Path(e["from"]), Path(e["to"])
+    img = db.get(RecordImage, e["image_id"])
+    if img is None or img.file_path not in (e["file_path"], str(dst)):
+        report["skipped"].append({"image_id": e["image_id"], "path": e["from"], "reason": "row_changed"})
+        return
+
+    # A version-1 journal has no "adopt" and no "capture_id": its entries
+    # are all moves.
+    if e.get("adopt", False):
+        _settle_adoption(img, e, src, dst, report)
+        return
+    dst = _settle_master(db, root, batch, e, img, src, dst, report, done, cache)
+    if dst is None:
+        return
+    if e.get("preview_freed", False):
+        report["freed_paths_moved"].append({**_summary(e), "kind": "preview",
+                                            "from": str(preview_sidecar_of(src)),
+                                            "to": str(preview_sidecar_of(dst))})
+    if e["sidecar_from"]:
+        _settle_follower(e, ("sidecar_from", "sidecar_to"), "sidecar", None, src, dst, report, pending_sidecars, done)
+    # A version-1 or -2 journal written before NEH-261 has no "raw_from".
+    if e.get("raw_from"):
+        _settle_follower(e, ("raw_from", "raw_to"), "raw buffer", "raw", src, dst, report, pending_sidecars, done)
+    _settle_thumbnail(img, e, report, done)
+
+
+def _settle_adoption(img, e: dict, src: Path, dst: Path, report: dict) -> None:
+    """Point a row at the file already in its `captures/`, and its thumbnail at the planned one or nothing."""
+    if not dst.is_file():
+        report["skipped"].append({"image_id": e["image_id"], "path": e["from"], "reason": "missing"})
+        return
+    img.file_path = str(dst)
+    if img.filename == src.name:
+        img.filename = dst.name
+    report["adopted"].append({"image_id": e["image_id"], "from": e["from"], "to": e["to"]})
+    if e["thumb_to"] and Path(e["thumb_to"]).is_file():
+        img.thumbnail_path = e["thumb_to"]
+    elif e["thumb_clear"]:
+        img.thumbnail_path = None
+        report["thumbnails_cleared"].append({"image_id": e["image_id"], "reason": e["thumb_clear"]})
+
+
+def _settle_master(db: Session, root: Path, batch: dict, e: dict, img, src: Path, dst: Path, report: dict,
+                   done: _Settled, cache: Dict[str, Set[str]]) -> Optional[Path]:
+    """Move an entry's master, or point a freed one's row; where it now is, or None when the entry goes no further.
+
+    A name taken after planning is given up for the next free one first
+    (_rename_taken).
+    """
+    freed = e.get("freed", False)
+    if freed and src.exists():
+        # Freed, yet a file is at its path again: not this run's to decide.
+        report["skipped"].append({"image_id": e["image_id"], "path": e["from"], "reason": "freed_but_present"})
+        return None
+    if freed and img.file_path == str(dst):
+        # A journal replayed after its batch committed: the row already
+        # names the destination, which is this image's own reservation,
+        # not another's, and its preview and thumbnail moved with that
+        # commit (a preview that could not follow is in the pending list,
+        # written before it). Nothing is left to do, as for a moved file
+        # found at its destination.
+        return None
+    if (src.exists() and dst.exists()) or (freed and _taken_late(e, dst, _reserved_now(db, report, cache))):
+        dst = _rename_taken(db, root, batch, e, src, dst, freed, report, cache)
+    if freed:
+        return dst if _point_freed(root, e, img, src, dst, report) else None
+    return dst if _move_master(root, e, img, src, dst, report, done) else None
+
+
+def _reserved_now(db: Session, report: dict, cache: Dict[str, Set[str]]) -> Set[str]:
+    """Freed names, casefolded: the committed rows', and those this run has pointed rows at."""
+    if "db" not in cache:
+        cache["db"] = {str(p).casefold() for p in _freed_paths(db)}
+    out = set(cache["db"])
+    for m in report["freed_paths_moved"]:
+        out.add(str(Path(m["to"])).casefold())
+        if is_raw_suffix(Path(m["to"])):
+            out.add(str(preview_sidecar_of(Path(m["to"]))).casefold())
+    return out
+
+
+def _rename_taken(db: Session, root: Path, batch: dict, e: dict, src: Path, dst: Path, freed: bool, report: dict,
+                  cache: Dict[str, Set[str]]) -> Path:
+    """Give an entry whose planned name was taken the next free name (_free_name), and journal it before it moves.
+
+    The files no row references found at the names passed over are logged
+    and reported under "left_unreferenced".
+    """
+    new_dst, taken = _free_name(e, src, dst, _reserved_now(db, report, cache))
+    logger.warning(f"Volume layout: {dst} was taken after planning; "
+                   f"{'pointing freed' if freed else 'moving'} {src} to {new_dst}")
+    # Only files no row references are strays: one a row names (a
+    # master written since the plan, or a pending journal's) is that
+    # row's, and so is every file this run has already put in place.
+    # Those rows are not in the database yet: the batch commits at
+    # its end and the session does not autoflush.
+    owned = (set(_owners(db)) | _placed_this_run(report)) if taken else set()
+    for f in taken:
+        if f in owned or str(f) in report["left_unreferenced"]:
             continue
+        logger.warning(f"Volume layout: {f} took a name image {e['image_id']}'s master was planned to "
+                       "take, after planning, and is left where it is")
+        report["left_unreferenced"].append(str(f))
+    e["to"] = str(new_dst)
+    if e["sidecar_from"]:
+        e["sidecar_to"] = str(preview_sidecar_of(new_dst))
+    if e.get("raw_from"):
+        e["raw_to"] = str(raw_sidecar_of(new_dst))
+    write_layout_journal({"version": JOURNAL_VERSION, "root": str(root),
+                          "collection_id": batch["collection_id"], "entries": batch["entries"]})
+    return new_dst
 
-        # A version-1 journal has no "adopt" and no "capture_id": its entries
-        # are all moves.
-        if e.get("adopt", False):
-            if not dst.is_file():
-                report["skipped"].append({"image_id": e["image_id"], "path": e["from"], "reason": "missing"})
-                continue
-            img.file_path = str(dst)
-            if img.filename == src.name:
-                img.filename = dst.name
-            report["adopted"].append({"image_id": e["image_id"], "from": e["from"], "to": e["to"]})
-            if e["thumb_to"] and Path(e["thumb_to"]).is_file():
-                img.thumbnail_path = e["thumb_to"]
-            elif e["thumb_clear"]:
-                img.thumbnail_path = None
-                report["thumbnails_cleared"].append({"image_id": e["image_id"], "reason": e["thumb_clear"]})
-            continue
 
-        freed = e.get("freed", False)
-        if freed and src.exists():
-            # Freed, yet a file is at its path again: not this run's to decide.
-            report["skipped"].append({"image_id": e["image_id"], "path": e["from"], "reason": "freed_but_present"})
-            continue
-        if freed and img.file_path == str(dst):
-            # A journal replayed after its batch committed: the row already
-            # names the destination, which is this image's own reservation,
-            # not another's, and its preview and thumbnail moved with that
-            # commit (a preview that could not follow is in the pending list,
-            # written before it). Nothing is left to do, as for a moved file
-            # found at its destination.
-            continue
-        if (src.exists() and dst.exists()) or (freed and _taken_late(e, dst, reserved_now(db, report))):
-            new_dst, taken = _free_name(e, src, dst, reserved_now(db, report))
-            logger.warning(f"Volume layout: {dst} was taken after planning; "
-                           f"{'pointing freed' if freed else 'moving'} {src} to {new_dst}")
-            # Only files no row references are strays: one a row names (a
-            # master written since the plan, or a pending journal's) is that
-            # row's, and so is every file this run has already put in place.
-            # Those rows are not in the database yet: the batch commits at
-            # its end and the session does not autoflush.
-            owned = (set(_owners(db)) | _placed_this_run(report)) if taken else set()
-            for f in taken:
-                if f in owned or str(f) in report["left_unreferenced"]:
-                    continue
-                logger.warning(f"Volume layout: {f} took a name image {e['image_id']}'s master was planned to "
-                               "take, after planning, and is left where it is")
-                report["left_unreferenced"].append(str(f))
-            e["to"] = str(new_dst)
-            if e["sidecar_from"]:
-                e["sidecar_to"] = str(preview_sidecar_of(new_dst))
-            if e.get("raw_from"):
-                e["raw_to"] = str(raw_sidecar_of(new_dst))
-            write_layout_journal({"version": JOURNAL_VERSION, "root": str(root),
-                                  "collection_id": batch["collection_id"], "entries": batch["entries"]})
-            dst = new_dst
-        if freed:
-            # No master to move: the row is pointed at the reserved name, and
-            # the capture checksum follows a renamed one (_record_relocation).
-            try:
-                _record_relocation(root, e, src, dst)
-            except OSError as err:
-                logger.error(f"Volume layout: could not record the relocation of freed {src} to {dst}: {err}")
-                report["failed"].append({"image_id": e["image_id"], "path": e["from"], "error": str(err)})
-                continue
-            if img.file_path != str(dst):
-                img.file_path = str(dst)
-                if img.filename == src.name:
-                    img.filename = dst.name
-            report["freed_paths_moved"].append({**_summary(e), "kind": "capture"})
-        else:
-            try:
-                if src.exists() and not dst.exists():
-                    _record_relocation(root, e, src, dst)
-                at = _settle(src, dst)
-            except OSError as err:
-                logger.error(f"Volume layout: could not move {src} to {dst}; left at {src}: {err}")
-                report["failed"].append({"image_id": e["image_id"], "path": e["from"], "error": str(err)})
-                continue
-            if at != dst:
-                report["skipped"].append({"image_id": e["image_id"], "path": e["from"], "reason": "missing"})
-                continue
-            if img.file_path != str(dst):
-                img.file_path = str(dst)
-                if img.filename == src.name:
-                    img.filename = dst.name
-            originals.append(src)
-            touched.update({src.parent, dst.parent})
-            report["moved"].append({"image_id": e["image_id"], "record_id": e["record_id"],
-                                    "collection_id": e["collection_id"], "from": e["from"], "to": e["to"]})
-        if e.get("preview_freed", False):
-            report["freed_paths_moved"].append({**_summary(e), "kind": "preview",
-                                                "from": str(preview_sidecar_of(src)),
-                                                "to": str(preview_sidecar_of(dst))})
+def _point_row(img, src: Path, dst: Path) -> None:
+    """Point a row at `dst`; its filename follows when it held the stored file's name."""
+    if img.file_path != str(dst):
+        img.file_path = str(dst)
+        if img.filename == src.name:
+            img.filename = dst.name
 
-        if e["sidecar_from"]:
-            s_src, s_dst = Path(e["sidecar_from"]), Path(e["sidecar_to"])
-            try:
-                s_at = _settle(s_src, s_dst)
-            except OSError as err:
-                logger.warning(f"Volume layout: moved {src} to {dst} but its sidecar could not follow, left at {s_src}: {err}")
-                s_at = s_src
-            if s_at == s_dst:
-                originals.append(s_src)
-                touched.update({s_src.parent, s_dst.parent})
-                report["sidecars_moved"].append({"from": e["sidecar_from"], "to": e["sidecar_to"]})
-            elif s_at == s_src:
-                pending_sidecars.append({"image_id": e["image_id"], "master": str(dst),
-                                         "from": e["sidecar_from"], "to": e["sidecar_to"]})
-                report["sidecars_not_moved"].append({"image_id": e["image_id"], "path": e["sidecar_from"]})
 
-        # A version-1 or -2 journal written before NEH-261 has no "raw_from".
-        if e.get("raw_from"):
-            r_src, r_dst = Path(e["raw_from"]), Path(e["raw_to"])
-            try:
-                r_at = _settle(r_src, r_dst)
-            except OSError as err:
-                logger.warning(f"Volume layout: moved {src} to {dst} but its raw buffer could not follow, left at {r_src}: {err}")
-                r_at = r_src
-            if r_at == r_dst:
-                originals.append(r_src)
-                touched.update({r_src.parent, r_dst.parent})
-                report["sidecars_moved"].append({"from": e["raw_from"], "to": e["raw_to"]})
-            elif r_at == r_src:
-                pending_sidecars.append({"image_id": e["image_id"], "master": str(dst), "kind": "raw",
-                                         "from": e["raw_from"], "to": e["raw_to"]})
-                report["sidecars_not_moved"].append({"image_id": e["image_id"], "path": e["raw_from"]})
+def _point_freed(root: Path, e: dict, img, src: Path, dst: Path, report: dict) -> bool:
+    """Point a freed master's row at its reserved name; False, reported under "failed", when its relocation cannot be recorded.
 
-        if e["thumb_clear"]:
-            img.thumbnail_path = None
-            report["thumbnails_cleared"].append({"image_id": e["image_id"], "reason": e["thumb_clear"]})
-        elif e["thumb_from"]:
-            t_src, t_dst = Path(e["thumb_from"]), Path(e["thumb_to"])
-            try:
-                t_at = _settle(t_src, t_dst)
-            except OSError as err:
-                logger.warning(f"Volume layout: thumbnail {t_src} could not be moved to {t_dst}: {err}")
-                t_at = t_src
-            if t_at == t_dst:
-                img.thumbnail_path = str(t_dst)
-                originals.append(t_src)
-                touched.update({t_src.parent, t_dst.parent})
-                report["thumbnails_moved"].append({"from": e["thumb_from"], "to": e["thumb_to"]})
-            elif t_at is None:
-                img.thumbnail_path = None
-                report["thumbnails_cleared"].append({"image_id": e["image_id"], "reason": "missing"})
-            else:
-                # Left where it is; the row keeps naming it, and it still exists.
-                report["thumbnails_not_moved"].append({"image_id": e["image_id"], "path": e["thumb_from"]})
-    return originals, touched
+    No master moves: the capture checksum follows a renamed one
+    (_record_relocation).
+    """
+    try:
+        _record_relocation(root, e, src, dst)
+    except OSError as err:
+        logger.error(f"Volume layout: could not record the relocation of freed {src} to {dst}: {err}")
+        report["failed"].append({"image_id": e["image_id"], "path": e["from"], "error": str(err)})
+        return False
+    _point_row(img, src, dst)
+    report["freed_paths_moved"].append({**_summary(e), "kind": "capture"})
+    return True
+
+
+def _move_master(root: Path, e: dict, img, src: Path, dst: Path, report: dict, done: _Settled) -> bool:
+    """Move a master to `dst` and point its row there; False when it failed ("failed") or is at neither path ("missing")."""
+    try:
+        if src.exists() and not dst.exists():
+            _record_relocation(root, e, src, dst)
+        at = _settle(src, dst)
+    except OSError as err:
+        logger.error(f"Volume layout: could not move {src} to {dst}; left at {src}: {err}")
+        report["failed"].append({"image_id": e["image_id"], "path": e["from"], "error": str(err)})
+        return False
+    if at != dst:
+        report["skipped"].append({"image_id": e["image_id"], "path": e["from"], "reason": "missing"})
+        return False
+    _point_row(img, src, dst)
+    done.add(src, dst)
+    report["moved"].append({"image_id": e["image_id"], "record_id": e["record_id"],
+                            "collection_id": e["collection_id"], "from": e["from"], "to": e["to"]})
+    return True
+
+
+def _settle_follower(e: dict, keys: Tuple[str, str], what: str, kind: Optional[str], src: Path, dst: Path,
+                     report: dict, pending_sidecars: List[dict], done: _Settled) -> None:
+    """Move a master's preview or raw buffer after it; one that cannot follow is added to `pending_sidecars`.
+
+    `keys` name the entry's from and to paths of the file, `what` names it
+    in the log, and `kind` ("raw" for a buffer) goes into its pending entry.
+    """
+    frm_key, to_key = keys
+    f_src, f_dst = Path(e[frm_key]), Path(e[to_key])
+    try:
+        f_at = _settle(f_src, f_dst)
+    except OSError as err:
+        logger.warning(f"Volume layout: moved {src} to {dst} but its {what} could not follow, left at {f_src}: {err}")
+        f_at = f_src
+    if f_at == f_dst:
+        done.add(f_src, f_dst)
+        report["sidecars_moved"].append({"from": e[frm_key], "to": e[to_key]})
+    elif f_at == f_src:
+        entry = {"image_id": e["image_id"], "master": str(dst)}
+        if kind is not None:
+            entry["kind"] = kind
+        entry.update({"from": e[frm_key], "to": e[to_key]})
+        pending_sidecars.append(entry)
+        report["sidecars_not_moved"].append({"image_id": e["image_id"], "path": e[frm_key]})
+
+
+def _settle_thumbnail(img, e: dict, report: dict, done: _Settled) -> None:
+    """Clear a row's thumbnail as planned, or move it and point the row at where it is."""
+    if e["thumb_clear"]:
+        img.thumbnail_path = None
+        report["thumbnails_cleared"].append({"image_id": e["image_id"], "reason": e["thumb_clear"]})
+        return
+    if not e["thumb_from"]:
+        return
+    t_src, t_dst = Path(e["thumb_from"]), Path(e["thumb_to"])
+    try:
+        t_at = _settle(t_src, t_dst)
+    except OSError as err:
+        logger.warning(f"Volume layout: thumbnail {t_src} could not be moved to {t_dst}: {err}")
+        t_at = t_src
+    if t_at == t_dst:
+        img.thumbnail_path = str(t_dst)
+        done.add(t_src, t_dst)
+        report["thumbnails_moved"].append({"from": e["thumb_from"], "to": e["thumb_to"]})
+    elif t_at is None:
+        img.thumbnail_path = None
+        report["thumbnails_cleared"].append({"image_id": e["image_id"], "reason": "missing"})
+    else:
+        # Left where it is; the row keeps naming it, and it still exists.
+        report["thumbnails_not_moved"].append({"image_id": e["image_id"], "path": e["thumb_from"]})
 
 
 def _remove_emptied_dirs(paths: Iterable[Path], root: Path) -> None:
