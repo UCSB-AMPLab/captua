@@ -811,21 +811,7 @@ def create_volume(db: Session, list_id: str, position: int, project_id: int, act
     # the id afterwards is a query that can fail for a volume already
     # committed, which a rollback could no longer remove.
     try:
-        if expected_mode is not None:
-            from app.core import unit_mode
-
-            if unit_mode.mode_for_insert(db) != expected_mode:
-                db.rollback()
-                return None, "mode_changed"
-        if db.query(Collection.id).filter(Collection.external_id == values["external_id"]).first():
-            return None, "reference_code_on_unit"
-        if db.query(Collection.id).filter(Collection.filename_stem == values["filename_stem"]).first():
-            return None, "filename_stem_on_unit"
-        volume = Collection(project_id=project_id, created_by=actor, **values)
-        db.add(volume)
-        db.flush()
-        volume_id = volume.id
-        db.commit()
+        return _insert_volume(db, project_id, actor, values, expected_mode)
     except IntegrityError as exc:
         db.rollback()
         return None, _CONSTRAINT_REASONS.get(constraint_name(exc), "refused_by_database")
@@ -857,6 +843,31 @@ def create_volume(db: Session, list_id: str, position: int, project_id: int, act
         logger.exception("Import of list %s: item %d refused by the database", list_id, position)
         db.rollback()
         return None, "refused_by_database"
+
+
+def _insert_volume(db: Session, project_id: int, actor: Optional[str], values: dict,
+                   expected_mode: Optional[str]) -> tuple[Optional[int], Optional[str]]:
+    """The body of create_volume that its database failures roll back: the mode, the lookups, the insert.
+
+    (the new id, None) once committed, or (None, the reason) for a volume
+    the mode or a volume on the unit refuses; a mode refusal is rolled back
+    here, and the lookups' read transaction is left to the caller.
+    """
+    if expected_mode is not None:
+        from app.core import unit_mode
+
+        if unit_mode.mode_for_insert(db) != expected_mode:
+            db.rollback()
+            return None, "mode_changed"
+    if db.query(Collection.id).filter(Collection.external_id == values["external_id"]).first():
+        return None, "reference_code_on_unit"
+    if db.query(Collection.id).filter(Collection.filename_stem == values["filename_stem"]).first():
+        return None, "filename_stem_on_unit"
+    volume = Collection(project_id=project_id, created_by=actor, **values)
+    db.add(volume)
+    db.flush()
+    volume_id = volume.id
+    db.commit()
     return volume_id, None
 
 
@@ -1023,22 +1034,8 @@ def import_list(db: Session, document: Any, actor: Optional[str], may_create_pro
             else:
                 project, project_created = _project_for(db, list_name, actor, may_create_project, notes)
         except BaseException:
-            # A refusal the check above could not see (the project deleted
-            # since, a concurrent create): no volume exists yet, so the
-            # first hash this run wrote goes with it, but only under the
-            # lock. Without it another run of the same file may already have
-            # passed the check against this hash and be importing, and
-            # removing it would let a different file in under the same id.
-            # One an earlier import recorded stays.
             if wrote_hash:
-                if lock.held:
-                    _remove_hash_file(reports_dir() / list_id, list_id)
-                else:
-                    logger.warning(
-                        "List %s was refused after recording its first hash, without the list lock, so "
-                        "the hash %s is kept: another import of the same file may be using it. A corrected "
-                        "file under this id is refused until it is removed.",
-                        list_id, reports_dir() / list_id / HASH_FILE_NAME)
+                _drop_refused_hash(list_id, lock)
             raise
         # The default project is the unit's, not the list's: the list's
         # notes are never its description.
@@ -1049,21 +1046,51 @@ def import_list(db: Session, document: Any, actor: Optional[str], may_create_pro
         if use_default:
             report["projectNotesSkipped"] = "default_project"
         report["fileSha256"] = file_sha256
-        list_stored = False
-        if raw is not None:
-            try:
-                store_list_file(list_id, raw)
-                list_stored = True
-            except OSError:
-                logger.exception("Could not keep the file of list %s", list_id)
-        report["listStored"] = list_stored
-        try:
-            store_report(report)
-            stored = True
-        except OSError:
-            logger.exception("Could not store the import report for list %s", list_id)
-            stored = False
+        report["listStored"] = _keep_list_file(list_id, raw)
+        stored = _keep_report(list_id, report)
     return {**report, "reportStored": stored}
+
+
+def _drop_refused_hash(list_id: str, lock: "_list_lock") -> None:
+    """Remove the first hash this run wrote for a list then refused whole, when the run holds the list lock.
+
+    A refusal the check before the hash could not see (the project deleted
+    since, a concurrent create): no volume exists yet, so the first hash
+    this run wrote goes with it, but only under the lock. Without it
+    another run of the same file may already have passed the check against
+    this hash and be importing, and removing it would let a different file
+    in under the same id. One an earlier import recorded stays.
+    """
+    if lock.held:
+        _remove_hash_file(reports_dir() / list_id, list_id)
+        return
+    logger.warning(
+        "List %s was refused after recording its first hash, without the list lock, so "
+        "the hash %s is kept: another import of the same file may be using it. A corrected "
+        "file under this id is refused until it is removed.",
+        list_id, reports_dir() / list_id / HASH_FILE_NAME)
+
+
+def _keep_list_file(list_id: str, raw: Optional[bytes]) -> bool:
+    """Keep the uploaded file as the list's list.json (store_list_file); whether it was kept. A failure is logged."""
+    if raw is None:
+        return False
+    try:
+        store_list_file(list_id, raw)
+    except OSError:
+        logger.exception("Could not keep the file of list %s", list_id)
+        return False
+    return True
+
+
+def _keep_report(list_id: str, report: dict) -> bool:
+    """Store the report as the list's next run (store_report); whether it was stored. A failure is logged."""
+    try:
+        store_report(report)
+    except OSError:
+        logger.exception("Could not store the import report for list %s", list_id)
+        return False
+    return True
 
 
 # A temporary file older than this was left by a run that crashed between
@@ -1368,44 +1395,56 @@ def stored_lists() -> list[dict]:
         directories = [p for p in root.iterdir() if p.is_dir()]
     except OSError:
         return []
-    lists = []
-    for directory in directories:
-        try:
-            list_id = str(uuid.UUID(directory.name))
-        except ValueError:
-            continue
-        if list_id != directory.name:
-            continue
-        items = None
-        file_name = None
-        try:
-            document = parse_list_file((directory / LIST_FILE_NAME).read_bytes())
-            items = _list_items(document, list_id)
-            if items is not None:
-                file_name = document["list"]["name"]
-        except (OSError, ListUnreadable):
-            pass
-        found = latest_report(list_id)
-        if found is not None:
-            report = json.loads(found[1].decode("utf-8"))
-        elif items is not None:
-            report = {"listName": file_name}
-        else:
-            continue
-        lists.append({
-            "listId": list_id,
-            "source": QUEUE_SOURCE if report.get("source") == QUEUE_SOURCE else "file",
-            "listName": report.get("listName"),
-            "projectId": report.get("projectId"),
-            "importedAt": report.get("importedAt"),
-            "listFileMissing": items is None,
-            "doneMarks": read_done_marks(list_id) if items else {},
-            "items": items or [],
-        })
+    lists = [entry for entry in map(_stored_list, directories) if entry is not None]
     dated = sorted((e for e in lists if e["importedAt"] is not None),
                    key=lambda e: (str(e["importedAt"]), e["listId"]), reverse=True)
     undated = sorted((e for e in lists if e["importedAt"] is None), key=lambda e: e["listId"])
     return dated + undated
+
+
+def _stored_list(directory: Path) -> Optional[dict]:
+    """stored_lists' entry for one directory under reports_dir(), or None when it holds no list.
+
+    A list's directory is named by its id in canonical UUID form, and holds
+    a report latest_report can read, a list.json readable as that list, or
+    both.
+    """
+    try:
+        list_id = str(uuid.UUID(directory.name))
+    except ValueError:
+        return None
+    if list_id != directory.name:
+        return None
+    items, file_name = _stored_items(directory, list_id)
+    found = latest_report(list_id)
+    if found is not None:
+        report = json.loads(found[1].decode("utf-8"))
+    elif items is not None:
+        report = {"listName": file_name}
+    else:
+        return None
+    return {
+        "listId": list_id,
+        "source": QUEUE_SOURCE if report.get("source") == QUEUE_SOURCE else "file",
+        "listName": report.get("listName"),
+        "projectId": report.get("projectId"),
+        "importedAt": report.get("importedAt"),
+        "listFileMissing": items is None,
+        "doneMarks": read_done_marks(list_id) if items else {},
+        "items": items or [],
+    }
+
+
+def _stored_items(directory: Path, list_id: str) -> tuple[Optional[list[dict]], Optional[str]]:
+    """The items of the list.json in `directory` (_list_items) and its list name; (None, None) when it is not this list's."""
+    try:
+        document = parse_list_file((directory / LIST_FILE_NAME).read_bytes())
+        items = _list_items(document, list_id)
+        if items is not None:
+            return items, document["list"]["name"]
+    except (OSError, ListUnreadable):
+        pass
+    return None, None
 
 
 DONE_FILE_NAME = "done.json"
