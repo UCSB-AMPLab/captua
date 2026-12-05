@@ -361,3 +361,28 @@ def test_an_administrator_with_a_deleted_owners_username_is_still_logged(client,
     _, new_otto = _user(db_session, "otto", "admin")
     assert client.get(f"/quick-scan/sessions/{otto_sid}/admin", headers=new_otto).status_code == 200
     assert _logs(db_session, "quick_scan_opened_by_admin") == [("otto", "otto", "1 pictures")]
+
+
+@pytest.mark.unit
+def test_the_opening_is_remembered_only_once_its_line_is_committed(client, db_session, people, cams, monkeypatch):
+    """The verifier's probe: every read refused while the log fails; the next read writes the opening line."""
+    from app.models.system_log import SystemLog
+    ana_sid, _ = _two_sessions(client, people)
+    a = people["admin"][1]
+    real_init = SystemLog.__init__
+    state = {"fail": True}
+
+    def boom(self, *args, **kwargs):
+        if state["fail"] and str(kwargs.get("action", "")).startswith("quick_scan_"):
+            raise RuntimeError("db write failed")
+        return real_init(self, *args, **kwargs)
+
+    monkeypatch.setattr(SystemLog, "__init__", boom)
+    codes = [client.get(f"/quick-scan/sessions/{ana_sid}/admin/images/1/{kind}", headers=a).status_code
+             for kind in ("thumbnail", "file")]
+    codes.append(client.get(f"/quick-scan/sessions/{ana_sid}/admin/download", headers=a).status_code)
+    codes.append(client.get(f"/quick-scan/sessions/{ana_sid}/admin", headers=a).status_code)
+    assert codes == [500, 500, 500, 500]
+    state["fail"] = False
+    assert client.get(f"/quick-scan/sessions/{ana_sid}/admin/images/1/thumbnail", headers=a).status_code == 200
+    assert _logs(db_session, "quick_scan_opened_by_admin") == [("jefa", "ana", "2 pictures")]

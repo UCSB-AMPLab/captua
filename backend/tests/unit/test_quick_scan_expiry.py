@@ -971,3 +971,159 @@ def test_a_client_that_disconnects_mid_download_leaves_no_stream_counted(client,
     assert seen and seen[0] is True
     assert not qs.streaming(sid)
     assert _row(db_session, sid).downloaded_at is None
+
+
+# ---------------------------------------------------------------------------
+# H. Verification, round 2: a root not in use is not credited; the date
+#    shown never moves earlier during a run; a capture's and a start's
+#    counter starts at minus the time already passed
+# ---------------------------------------------------------------------------
+
+@pytest.mark.unit
+def test_time_with_the_drive_away_is_not_counted(client, db_session, people, cams, clocks, tmp_path):
+    """The verifier's probe turned around: 8 days with the drive away, then back: not due; due after 7 counted days."""
+    _boot()
+    h, sid = _session_with_pictures(client, people)
+    real_root = _row(db_session, sid).root
+    _set(db_session, sid, root=str(tmp_path / "unmounted"))
+    for _ in range(8):
+        clocks.advance(DAY)
+        assert _run()["expired"] == 0
+    assert _row(db_session, sid).kept_since_capture == 0
+    _set(db_session, sid, root=real_root)
+    clocks.advance(60)
+    assert _run()["expired"] == 0
+    clocks.advance(7 * DAY - 61)
+    assert _run()["expired"] == 0
+    clocks.advance(1)
+    assert _run()["expired"] == 1
+
+
+@pytest.mark.unit
+def test_only_the_sessions_on_a_root_in_use_are_credited(client, db_session, people, cams, clocks, tmp_path):
+    _boot()
+    ana_h, ana = _session_with_pictures(client, people)
+    assert client.post("/quick-scan/session/finish", headers=ana_h).status_code == 200
+    otto_h = people["other"][1]
+    otto = _start(client, otto_h)["id"]
+    _set(db_session, otto, root=str(tmp_path / "unmounted"))
+    clocks.advance(HOUR)
+    _run()
+    assert _row(db_session, ana).kept_since_capture == pytest.approx(HOUR)
+    assert _row(db_session, otto).kept_since_capture == 0
+
+
+@pytest.mark.unit
+def test_a_capture_starts_its_counter_at_minus_the_time_already_passed(client, db_session, people, cams, clocks):
+    """A capture 30 minutes after the last accounting: an hour later the counter holds the hour, not 90 minutes."""
+    _boot()
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    _run()
+    clocks.advance(30 * 60)
+    assert _capture(client, h, sid).status_code == 200
+    clocks.advance(HOUR)
+    _run()
+    assert _row(db_session, sid).kept_since_capture == pytest.approx(HOUR)
+
+
+@pytest.mark.unit
+def test_a_start_starts_its_counter_at_minus_the_time_already_passed(client, db_session, people, cams, clocks):
+    _boot()
+    _run()
+    clocks.advance(30 * 60)
+    sid = _start(client, people["operator"][1])["id"]
+    clocks.advance(HOUR)
+    _run()
+    assert _row(db_session, sid).kept_since_capture == pytest.approx(HOUR)
+
+
+@pytest.mark.unit
+def test_a_capture_that_read_its_time_before_an_accounting_committed_is_not_overcounted(
+        client, db_session, people, cams, clocks, monkeypatch):
+    """The verifier's R2-1 as an assertion: the capture reads the time passed, an accounting commits, the capture writes."""
+    from app.core import quick_scan_expiry as qe
+    _boot()
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    clocks.advance(30 * 60)
+    real = qe.pending
+    fired = []
+
+    def pending_then_account():
+        value = real()
+        if not fired:
+            fired.append(value)
+            clocks.advance(5)
+            _with_db(qe.account)
+        return value
+
+    monkeypatch.setattr(qe, "pending", pending_then_account)
+    assert _capture(client, h, sid).status_code == 200
+    monkeypatch.setattr(qe, "pending", real)
+    capture_mono = clocks.mono - 5
+    clocks.advance(HOUR)
+    _run()
+    assert _row(db_session, sid).kept_since_capture <= clocks.mono - capture_mono + 1
+
+
+def _in_the_window(clocks, monkeypatch, reader):
+    """Run an accounting in a thread and call `reader` while it has committed and not yet moved its starting point.
+
+    The reader starts once the commit is done and is given time to read
+    the counters before the accounting goes on; its answer is returned.
+    """
+    import threading
+    import time
+    from app.core import quick_scan_expiry as qe
+    committed, reading = threading.Event(), threading.Event()
+    real_commit = qe._commit
+    out = {}
+
+    def commit_then_wait(db):
+        real_commit(db)
+        committed.set()
+        reading.wait(5)
+        time.sleep(0.3)
+
+    monkeypatch.setattr(qe, "_commit", commit_then_wait)
+    run = threading.Thread(target=lambda: _with_db(qe.account))
+
+    def read():
+        committed.wait(5)
+        reading.set()
+        out["value"] = reader()
+
+    reader_thread = threading.Thread(target=read)
+    run.start()
+    reader_thread.start()
+    run.join(10)
+    reader_thread.join(10)
+    monkeypatch.setattr(qe, "_commit", real_commit)
+    return out["value"]
+
+
+@pytest.mark.unit
+def test_the_date_shown_never_moves_earlier_during_a_run(client, db_session, people, cams, clocks, monkeypatch):
+    """The verifier's R2-2: between the accounting's commit and its new starting point."""
+    _boot()
+    h, sid = _session_with_pictures(client, people)
+    clocks.advance(50 * 60)
+    before, _ = _shown(client, h)
+    during, _ = _in_the_window(clocks, monkeypatch, lambda: _shown(client, h))
+    after, _ = _shown(client, h)
+    assert during >= before - timedelta(seconds=1)
+    assert after >= before - timedelta(seconds=1)
+
+
+@pytest.mark.unit
+def test_a_capture_during_a_run_is_not_overcounted(client, db_session, people, cams, clocks, monkeypatch):
+    """The verifier's R2-2, the capture: taken between the accounting's commit and its new starting point."""
+    _boot()
+    h, sid = _session_with_pictures(client, people)
+    clocks.advance(50 * 60)
+    assert _in_the_window(clocks, monkeypatch, lambda: _capture(client, h, sid).status_code) == 200
+    capture_mono = clocks.mono
+    clocks.advance(HOUR)
+    _run()
+    assert _row(db_session, sid).kept_since_capture <= clocks.mono - capture_mono + 1
