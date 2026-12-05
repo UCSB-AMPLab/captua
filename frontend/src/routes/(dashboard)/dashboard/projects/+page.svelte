@@ -34,6 +34,12 @@
 	import TestingFormatChoice from './TestingFormatChoice.svelte';
 	import { fileHoldText } from '$lib/volume-refusals';
 	import {
+		nameOnlyCreateBody,
+		projectCreateBody,
+		projectFields,
+		projectSaveErrorText
+	} from '$lib/project-form';
+	import {
 		canCreateProjects,
 		canDeleteProjects,
 		ensureUnit,
@@ -43,8 +49,7 @@
 	import {
 		offersFormatChoice,
 		projectDeleteRefusalText,
-		testingProjectDeleteText,
-		testingRefusalText
+		testingProjectDeleteText
 	} from '$lib/testing-space';
 	import { dismissible, trapFocus } from '$lib/dialog';
 
@@ -151,49 +156,34 @@
 		createError = '';
 
 		try {
-			if (nameOnly) {
-				if (editingProject) await projectsApi.update(editingProject.id, { name: formName.trim() });
-				else
-					await projectsApi.create({
-						name: formName.trim(),
-						...(formatChoice ? { capture_format: formFormat } : {})
-					});
-			} else if (editingProject) {
-				await projectsApi.update(editingProject.id, {
-					name: formName.trim(),
-					description: formDesc.trim() || undefined,
-					fondo: formFondo.trim() || undefined,
-					serie: formSerie.trim() || undefined,
-					signatura: formSignatura.trim() || undefined
-				});
-			} else {
-				await projectsApi.create({
-					name: formName.trim(),
-					description: formDesc.trim() || undefined,
-					fondo: formFondo.trim() || undefined,
-					serie: formSerie.trim() || undefined,
-					signatura: formSignatura.trim() || undefined,
-					created_by: $authStore.user?.username
-				});
-			}
+			await saveProject();
 			await loadProjects();
 			showCreateModal = false;
 			resetForm();
 		} catch (err) {
-			// A rename refused while an export or the offsite upload reads the
-			// project's files has its own message.
-			const hold = fileHoldText(err, $m, 'project');
-			const msg = err instanceof Error ? err.message : String(err);
-			if (nameOnly) {
-				console.error('[Projects] Error saving the project:', err);
-				createError =
-					testingRefusalText(err, $m, $authStore.user?.role) ?? hold ?? $m.testing_err_other;
-			} else {
-				createError = hold ?? $m.proj_err_create(msg);
-			}
+			if (nameOnly) console.error('[Projects] Error saving the project:', err);
+			createError = projectSaveErrorText(err, $m, nameOnly, $authStore.user?.role);
 		} finally {
 			isCreating = false;
 		}
+	}
+
+	// The form's request: a rename or a new project; the testing account's
+	// form has the name (and the capture format) only.
+	async function saveProject() {
+		const values = {
+			name: formName,
+			description: formDesc,
+			fondo: formFondo,
+			serie: formSerie,
+			signatura: formSignatura
+		};
+		if (nameOnly && editingProject)
+			await projectsApi.update(editingProject.id, { name: formName.trim() });
+		else if (nameOnly)
+			await projectsApi.create(nameOnlyCreateBody(formName, formatChoice ? formFormat : null));
+		else if (editingProject) await projectsApi.update(editingProject.id, projectFields(values));
+		else await projectsApi.create(projectCreateBody(values, $authStore.user?.username));
 	}
 
 	function resetForm() {

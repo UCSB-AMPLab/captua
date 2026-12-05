@@ -127,16 +127,20 @@
 			return;
 		}
 		if (left) return;
+		openRequestedForm();
+	});
+
+	// ?editVolume=<id> opens that volume's form, for an administrator or an operator.
+	function openRequestedForm() {
 		const role = $authStore.user?.role;
 		const editId = Number($page.url.searchParams.get('editVolume')) || 0;
-		if (editId && (role === 'admin' || role === 'operator')) {
-			const target = volumes.find((v) => v.id === editId);
-			if (target) {
-				editingVolume = target;
-				showCreateModal = true;
-			}
+		if (!editId || (role !== 'admin' && role !== 'operator')) return;
+		const target = volumes.find((v) => v.id === editId);
+		if (target) {
+			editingVolume = target;
+			showCreateModal = true;
 		}
-	});
+	}
 
 	function closeForm() {
 		showCreateModal = false;

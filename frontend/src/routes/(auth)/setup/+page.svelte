@@ -75,8 +75,9 @@
 		directBackendBase,
 		isLocalUnit,
 		registerAtUnit,
-		FirstRunTimeout,
-		REGISTER_TIMEOUT_MS
+		isFieldRefusal,
+		REGISTER_TIMEOUT_MS,
+		type FirstAccount
 	} from '$lib/first-run';
 	import {
 		PASSWORD_MIN_LENGTH,
@@ -209,16 +210,7 @@
 		const op = life.begin('account');
 		busy = true;
 		try {
-			try {
-				if (local && directBase)
-					await registerAtUnit(directBase, account, fetch, REGISTER_TIMEOUT_MS);
-				else await authApi.register(account, bootstrapToken.trim() || undefined);
-			} catch (err) {
-				if (!op.current()) return;
-				if (isFieldRefusal(err)) errorMessage = refusalMessage(err);
-				else await settleUncertain(account.username, op);
-				return;
-			}
+			if (!(await registerAccount(account, op))) return;
 			if (!op.current()) return;
 			try {
 				if (!(await signIn(account.username, op))) return;
@@ -232,18 +224,21 @@
 		}
 	}
 
-	// A refusal the backend made about what was entered, or the token's or
-	// set-up's refusal: the account was not created. A 401 or 403 that is not
-	// the token's means an account now exists (only an administrator creates
-	// accounts then); anything else with no such answer is uncertain.
-	function isFieldRefusal(err: unknown): boolean {
-		if (err instanceof FirstRunTimeout) return false;
-		const status = (err as { status?: unknown } | null)?.status;
-		if (typeof status !== 'number') return false;
-		const detail = String((err as { message?: string } | null)?.message ?? '').toLowerCase();
-		if (detail.includes('bootstrap token') || detail.includes('setup is unavailable')) return true;
-		if (status === 401 || status === 403) return false;
-		return status >= 400 && status < 500;
+	// Creates the account, directly at the unit when this is its own screen.
+	// A refusal shows its message; an uncertain answer asks the status
+	// (settleUncertain). Resolves whether the account was created.
+	async function registerAccount(account: FirstAccount, op: Operation): Promise<boolean> {
+		try {
+			if (local && directBase)
+				await registerAtUnit(directBase, account, fetch, REGISTER_TIMEOUT_MS);
+			else await authApi.register(account, bootstrapToken.trim() || undefined);
+			return true;
+		} catch (err) {
+			if (!op.current()) return false;
+			if (isFieldRefusal(err)) errorMessage = refusalMessage(err);
+			else await settleUncertain(account.username, op);
+			return false;
+		}
 	}
 
 	// After an uncertain registration (see the header): the status decides.
@@ -266,6 +261,12 @@
 		noAnswer = false;
 		checkFailed = false;
 		if (needsSetup) return;
+		await signInExisting(name, op);
+	}
+
+	// The account exists: signed in with what was entered. A 401 means the
+	// account is another one; any other failure leaves the answer missing.
+	async function signInExisting(name: string, op: Operation) {
 		try {
 			if (!(await signIn(name, op))) return;
 			step = 'network';

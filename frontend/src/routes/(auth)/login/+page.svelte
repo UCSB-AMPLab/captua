@@ -34,14 +34,14 @@
 
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { authApi, healthApi, usersApi } from '$lib/api';
+	import { authApi, healthApi, usersApi, type User } from '$lib/api';
 	import { classifyLoginError, describeLockout } from '$lib/login-error';
 	import { authStore } from '$lib/stores/auth';
 	import { checkSession, savedUser } from '$lib/stores/session';
 	import { get } from 'svelte/store';
 	import { m, locale, storeLanguage, isLocale, type Locale } from '$lib/i18n';
 	import { switchLanguage } from '$lib/language-switch';
-	import { pageLife } from '$lib/page-life';
+	import { pageLife, type Operation } from '$lib/page-life';
 	import { dismissible, trapFocus } from '$lib/dialog';
 	import { loginNotice } from '$lib/stores/login-notice';
 	// The logo's descriptor follows the locale inside CaptuaLogo.
@@ -159,6 +159,47 @@
 		}
 	}
 
+	// authStore.setSession checks the role before it opens a session, on
+	// this path and every other (NEH-434). Without the check, a role the
+	// frontend does not know gets in anyway and ends up deciding
+	// navigation and camera permissions (NEH-117).
+	//
+	// A refused session has to be closed: the backend has already set the
+	// cookie, and leaving it means a half-open session with a role the
+	// app does not handle. `authApi.logout()` asks the backend to clear
+	// the cookie and also removes any `auth_user` left over from an
+	// earlier session. Resolves whether the session was opened.
+	async function openSession(userData: User, op: Operation): Promise<boolean> {
+		if (authStore.setSession(userData, { signIn: true })) return true;
+		await authApi.logout();
+		if (!op.current()) return false;
+		console.error('[Login] Unrecognized role:', userData.role);
+		errorMessage = $m.login_error_unknown_role;
+		return false;
+	}
+
+	// Bad credentials, a lockout, a deactivated account and an unreachable
+	// backend each get their own message. The credentials message stays
+	// generic, and it does not cover connection failures.
+	async function showLoginFailure(error: unknown, credentialsChecked: boolean) {
+		const failure = classifyLoginError(error, { credentialsChecked });
+		if (failure === 'credentials') {
+			errorMessage = $m.login_error_bad_credentials;
+		} else if (failure === 'throttled') {
+			// The backend locks the account or this device after repeated
+			// failures, says which in the detail code, and says for how long
+			// in Retry-After (seconds).
+			errorMessage = describeLockout(error, $m).text;
+		} else if (failure === 'inactive') {
+			// The right password of an account an administrator set to Inactive.
+			errorMessage = $m.login_error_account_inactive;
+		} else {
+			errorMessage = $m.login_error_backend_unavailable;
+			// Keep the footer's connection dot consistent with the message.
+			await checkConnection();
+		}
+	}
+
 	async function handleLogin() {
 		errorMessage = '';
 
@@ -191,47 +232,13 @@
 			const userData = await usersApi.me();
 			if (!op.current()) return;
 
-			// authStore.setSession checks the role before it opens a session, on
-			// this path and every other (NEH-434). Without the check, a role the
-			// frontend does not know gets in anyway and ends up deciding
-			// navigation and camera permissions (NEH-117).
-			//
-			// A refused session has to be closed: the backend has already set the
-			// cookie, and leaving it means a half-open session with a role the
-			// app does not handle. `authApi.logout()` asks the backend to clear
-			// the cookie and also removes any `auth_user` left over from an
-			// earlier session.
-			if (!authStore.setSession(userData, { signIn: true })) {
-				await authApi.logout();
-				if (!op.current()) return;
-				console.error('[Login] Unrecognized role:', userData.role);
-				errorMessage = $m.login_error_unknown_role;
-				return;
-			}
+			if (!(await openSession(userData, op))) return;
 
 			if (isLocale(userData.language)) enterIn(userData.language);
 			else askLanguage = true;
 		} catch (error) {
 			if (!op.current()) return;
-			// Bad credentials, a lockout, a deactivated account and an unreachable
-			// backend each get their own message. The credentials message stays
-			// generic, and it does not cover connection failures.
-			const failure = classifyLoginError(error, { credentialsChecked });
-			if (failure === 'credentials') {
-				errorMessage = $m.login_error_bad_credentials;
-			} else if (failure === 'throttled') {
-				// The backend locks the account or this device after repeated
-				// failures, says which in the detail code, and says for how long
-				// in Retry-After (seconds).
-				errorMessage = describeLockout(error, $m).text;
-			} else if (failure === 'inactive') {
-				// The right password of an account an administrator set to Inactive.
-				errorMessage = $m.login_error_account_inactive;
-			} else {
-				errorMessage = $m.login_error_backend_unavailable;
-				// Keep the footer's connection dot consistent with the message.
-				await checkConnection();
-			}
+			await showLoginFailure(error, credentialsChecked);
 			console.error('[Login] Error:', error);
 		} finally {
 			if (op.current()) isLoading = false;

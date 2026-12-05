@@ -90,17 +90,19 @@
 			phase = action;
 			if (action === 'reboot') pollForRecovery();
 		} catch (e: unknown) {
-			if (e instanceof PowerControlError && e.status === 501) {
-				report($m.config_err_power_unavailable);
-			} else if (e instanceof PowerControlError && e.status === 401) {
-				report($m.config_err_session_expired);
-			} else {
-				report((e instanceof Error ? e.message : null) || $m.config_err_operation);
-			}
+			report(powerErrorText(e));
 		} finally {
 			sending = false;
 			pendingAction = null;
 		}
+	}
+
+	// A power order the unit refused: unavailable here (501), the session
+	// over (401), or the error's own message.
+	function powerErrorText(e: unknown): string {
+		if (e instanceof PowerControlError && e.status === 501) return $m.config_err_power_unavailable;
+		if (e instanceof PowerControlError && e.status === 401) return $m.config_err_session_expired;
+		return (e instanceof Error ? e.message : null) || $m.config_err_operation;
 	}
 
 	// A restart another request started (the camera kind's PUT or DELETE

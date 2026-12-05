@@ -69,7 +69,7 @@
 	// goes to `focusAfter` (the layout's back button).
 	// ============================================================================
 	//
-	// Version: 0.4.0
+	// Version: 0.5.0
 
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -97,6 +97,7 @@
 		reportReadError,
 		requestStateOf,
 		type ReportRead,
+		type AdoptFailure,
 		type AppliedSummary,
 		type RequestState
 	} from '$lib/adoption';
@@ -384,17 +385,21 @@
 			// The backend's English goes to the console only.
 			console.error('[VolumeAdopt] The move failed:', err);
 			if (!still(forId) || pending !== mine) return;
-			const failure = adoptFailureOf(err);
-			if (failure.kind === 'refused') {
-				settled(forId);
-				step = { kind: 'refused', target, codes: failure.codes };
-			} else if (failure.kind === 'failed' && failure.restored) {
-				settled(forId);
-				step = { kind: 'failed', restored: true };
-			} else {
-				// Left half done, or an answer the page cannot read: the id is kept and the unit is asked.
-				ask(plan);
-			}
+			showMoveFailure(adoptFailureOf(err), forId, target, plan);
+		}
+	}
+
+	/** What the dialog says of a move whose request failed (`run`). */
+	function showMoveFailure(failure: AdoptFailure, forId: number, target: Target, plan: AdoptPlan) {
+		if (failure.kind === 'refused') {
+			settled(forId);
+			step = { kind: 'refused', target, codes: failure.codes };
+		} else if (failure.kind === 'failed' && failure.restored) {
+			settled(forId);
+			step = { kind: 'failed', restored: true };
+		} else {
+			// Left half done, or an answer the page cannot read: the id is kept and the unit is asked.
+			ask(plan);
 		}
 	}
 
@@ -419,6 +424,11 @@
 		again.now();
 	}
 
+	/** The dialog's working state for the move `p` sent; `retry` offers Retry. */
+	function showChecking(p: Pending, retry: boolean) {
+		step = { kind: 'checking', target: p.target, plan: shownPlan, retry };
+	}
+
 	/**
 	 * What became of the move `p` sent, asked of the unit by its id
 	 * (requestStateOf); the reader's read. The outcome goes to the dialog
@@ -429,65 +439,115 @@
 	async function lookup(p: Pending) {
 		const current = () => still(p.forId) && pending === p;
 		refusedLookup = false;
-		let state: RequestState;
-		try {
-			state = requestStateOf(await systemApi.getAdoptionRequest(p.requestId));
-		} catch (err) {
-			state = requestStateOf(err);
-		}
+		const state = await readRequestState(p);
 		if (!current()) return;
 		const open = showing();
 		switch (state.kind) {
 			case 'working':
-				if (open) step = { kind: 'checking', target: p.target, plan: shownPlan, retry: false };
-				return;
 			case 'lookup_failed':
-				console.error('[VolumeAdopt] Could not ask the unit what the move did');
-				if (open) step = { kind: 'checking', target: p.target, plan: shownPlan, retry: true };
-				return;
 			case 'session':
 			case 'forbidden':
-				// Not this role's to ask now: stop, keep the id, offer Retry.
-				refusedLookup = true;
-				if (open) step = { kind: 'checking', target: p.target, plan: shownPlan, retry: true };
-				return HALT;
-			case 'applied':
-				unavailable = true;
-				settled(p.forId);
-				if (open) step = { kind: 'done', target: p.target, summary: state.summary };
-				onAdopted(p.forId, p.target.name);
-				return;
-			case 'refused':
-				settled(p.forId);
-				if (open) step = { kind: 'refused', target: p.target, codes: state.codes };
-				return;
+				return unknownOutcome(p, state.kind, open);
 			case 'failed':
-			case 'interrupted': {
-				if (state.kind === 'failed' && state.restored) {
-					settled(p.forId);
-					if (open) step = { kind: 'failed', restored: true };
-					return;
-				}
-				const advice = await adviceNow();
-				if (!current()) return;
-				// Running now, or (for `interrupted`, whose row the unit settles) settled since: asked again.
-				if (advice === 'working' || (advice === 'settled' && state.kind === 'interrupted')) {
-					if (showing())
-						step = { kind: 'checking', target: p.target, plan: shownPlan, retry: false };
-					return;
-				}
-				if (advice === 'settled') return settledWhichWay(p, current);
-				settled(p.forId);
-				if (showing()) step = { kind: 'failed', restored: false, blocked: advice === 'blocked' };
-				onUnfinished?.(p.forId);
-				return;
-			}
+			case 'interrupted':
+				return unsettledMove(p, state, current, open);
 			default:
-				// reverted; an id the unit never saw (closed); or one it calls malformed (invalid): nothing
-				// moved under it. The id is dropped and the action is offered again.
-				settled(p.forId);
-				if (open) step = { kind: 'failed', restored: true };
+				knownOutcome(p, state, open);
 		}
+	}
+
+	/**
+	 * A lookup that does not say what the move did (`lookup`): still working,
+	 * the lookup failed, or refused 401 or 403, which is not this role's to
+	 * ask now: the reader stops (HALT), the id is kept, and Retry is offered.
+	 */
+	function unknownOutcome(
+		p: Pending,
+		kind: 'working' | 'lookup_failed' | 'session' | 'forbidden',
+		open: boolean
+	) {
+		if (kind === 'lookup_failed')
+			console.error('[VolumeAdopt] Could not ask the unit what the move did');
+		const refused = kind === 'session' || kind === 'forbidden';
+		if (refused) refusedLookup = true;
+		if (open) showChecking(p, kind !== 'working');
+		return refused ? HALT : undefined;
+	}
+
+	/**
+	 * A move the unit has settled (`lookup`): applied, refused, or nothing
+	 * moved under it (reverted; an id the unit never saw, closed; or one it
+	 * calls malformed, invalid). The id is dropped; after anything but an
+	 * applied move the action is offered again.
+	 */
+	function knownOutcome(
+		p: Pending,
+		state: Extract<
+			RequestState,
+			{ kind: 'applied' | 'refused' | 'reverted' | 'closed' | 'invalid' }
+		>,
+		open: boolean
+	) {
+		if (state.kind === 'applied') {
+			unavailable = true;
+			settled(p.forId);
+			if (open) step = { kind: 'done', target: p.target, summary: state.summary };
+			onAdopted(p.forId, p.target.name);
+			return;
+		}
+		settled(p.forId);
+		if (!open) return;
+		step =
+			state.kind === 'refused'
+				? { kind: 'refused', target: p.target, codes: state.codes }
+				: { kind: 'failed', restored: true };
+	}
+
+	/** The state of the move `p` sent, as the unit answers it, or as the error says. */
+	async function readRequestState(p: Pending): Promise<RequestState> {
+		try {
+			return requestStateOf(await systemApi.getAdoptionRequest(p.requestId));
+		} catch (err) {
+			return requestStateOf(err);
+		}
+	}
+
+	/**
+	 * A move the unit records as failed or interrupted (`lookup`): restored, it
+	 * is settled; otherwise the report of a move left half done is read
+	 * (`followReport`).
+	 */
+	async function unsettledMove(
+		p: Pending,
+		state: Extract<RequestState, { kind: 'failed' | 'interrupted' }>,
+		current: () => boolean,
+		open: boolean
+	) {
+		if (state.kind === 'failed' && state.restored) {
+			settled(p.forId);
+			if (open) step = { kind: 'failed', restored: true };
+			return;
+		}
+		return followReport(p, state.kind === 'interrupted', current);
+	}
+
+	/**
+	 * A failed or interrupted move, after one read of the report of a move
+	 * left half done: asked again while it runs (or, `interrupted`, once the
+	 * unit has settled its row), settled one way or the other, or unfinished.
+	 */
+	async function followReport(p: Pending, interrupted: boolean, current: () => boolean) {
+		const advice = await adviceNow();
+		if (!current()) return;
+		// Running now, or (for `interrupted`, whose row the unit settles) settled since: asked again.
+		if (advice === 'working' || (advice === 'settled' && interrupted)) {
+			if (showing()) showChecking(p, false);
+			return;
+		}
+		if (advice === 'settled') return settledWhichWay(p, current);
+		settled(p.forId);
+		if (showing()) step = { kind: 'failed', restored: false, blocked: advice === 'blocked' };
+		onUnfinished?.(p.forId);
 	}
 
 	/** What the dialog says of a move left half done, from one read of the report. */

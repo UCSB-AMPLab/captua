@@ -3,6 +3,8 @@
 	// and its confirming read. A press captures the displayed run; a POST never
 	// chooses a run from a later report. Answers stay unpublished until a report
 	// confirms they belong here. Authorization failures require manual Retry.
+	//
+	// Version: 0.5.0
 
 	import { onDestroy, untrack } from 'svelte';
 	import { systemApi } from '$lib/api';
@@ -80,27 +82,57 @@
 		const checking = repairState?.phase === 'checking' ? repairState : null;
 		const result = await fetchReport();
 		if (!alive || !isAdmin) return;
-		readError = result.kind === 'failed' ? (result.refused ? 'refused' : 'failed') : null;
-		if (result.kind !== 'failed') {
-			const next = result.kind === 'report' ? result.u : null;
-			if (outcome && (outcome.result.done || next?.runId !== outcome.for.runId)) outcome = null;
-			unfinished = next;
-			running = result.running;
-			if (repairState?.phase === 'confirming') {
-				if (repairOutcomeFitsReport(repairState.result, repairState.for, result))
-					outcome = { result: repairState.result, for: repairState.for };
-				repairState = null;
-			} else if (repairState?.phase === 'lost' && !running && next?.state !== 'recovering') {
-				repairState = null;
-			}
-		}
+		const error = readErrorOf(result);
+		readError = error;
+		applyReport(result);
 		onRead?.(result);
-		if (checking && repairState === checking) {
-			if (result.kind === 'report' && repairStillOffered(checking.for, result))
-				return sendRepair(result.u);
+		const sending = endCheck(checking, result);
+		if (sending) return sending;
+		if (error === 'refused') return HALT;
+	}
+
+	/**
+	 * The check a press started (`repair`), still the current one, ends with
+	 * this read: the repair is sent when the report still offers it for the
+	 * run the press saw, and is dropped otherwise. Null when nothing is sent.
+	 */
+	function endCheck(checking: Repair | null, result: ReportRead) {
+		if (!checking || repairState !== checking) return null;
+		if (result.kind === 'report' && repairStillOffered(checking.for, result))
+			return sendRepair(result.u);
+		repairState = null;
+		return null;
+	}
+
+	/** Whether a read failed, and whether it was refused (401 or 403), which stops the reader. */
+	function readErrorOf(result: ReportRead): 'failed' | 'refused' | null {
+		if (result.kind !== 'failed') return null;
+		return result.refused ? 'refused' : 'failed';
+	}
+
+	/** What a report that was read (`read`) changes: the move it shows, the lock, the repair. A failed read changes none of them. */
+	function applyReport(result: ReportRead) {
+		if (result.kind === 'failed') return;
+		const next = result.kind === 'report' ? result.u : null;
+		if (outcome && (outcome.result.done || next?.runId !== outcome.for.runId)) outcome = null;
+		unfinished = next;
+		running = result.running;
+		settleRepair(result, next);
+	}
+
+	/**
+	 * A repair waiting for this report: one being confirmed publishes its
+	 * outcome when the report shows it belongs here, and ends; one whose
+	 * answer was lost ends once nothing holds the lock and nothing recovers.
+	 */
+	function settleRepair(result: ReportRead, next: UnfinishedAdoption | null) {
+		if (repairState?.phase === 'confirming') {
+			if (repairOutcomeFitsReport(repairState.result, repairState.for, result))
+				outcome = { result: repairState.result, for: repairState.for };
+			repairState = null;
+		} else if (repairState?.phase === 'lost' && !running && next?.state !== 'recovering') {
 			repairState = null;
 		}
-		if (result.kind === 'failed' && result.refused) return HALT;
 	}
 
 	async function sendRepair(before: UnfinishedAdoption) {

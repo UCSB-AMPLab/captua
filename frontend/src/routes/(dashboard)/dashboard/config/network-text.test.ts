@@ -4,11 +4,13 @@
 // breaks; a WPA2/WPA3 password by any ASCII control character and by its
 // UTF-8 length; an institutional password, username and outer identity by
 // line breaks only; the sign-in server name by the backend's host-name rule.
+// Also what a refused or failed forget of a saved network leads to
+// (forgetOutcome).
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import { describe, expect, it } from 'vitest';
-import { joinFormProblems, type JoinForm } from './network-text';
+import { forgetOutcome, joinFormProblems, type JoinForm } from './network-text';
 
 function form(over: Partial<JoinForm>): JoinForm {
 	return {
@@ -133,5 +135,42 @@ describe('joinFormProblems: an institutional network', () => {
 		['radius.example.edu\n', ['server_name_invalid']]
 	])('server name %j: %j', (serverName, codes) => {
 		expect(joinFormProblems(form({ ...ENTERPRISE, serverName }))).toEqual(codes);
+	});
+});
+
+describe('forgetOutcome', () => {
+	const refused = (status: number, codes?: string[]) => ({
+		status,
+		detail: codes ? { message: 'x', problems: codes.map((code) => ({ code })) } : 'x'
+	});
+
+	it('no HTTP answer: the outcome is read again', () => {
+		expect(forgetOutcome(new TypeError('Failed to fetch'), false)).toBe('reread');
+		expect(forgetOutcome(new DOMException('Aborted', 'AbortError'), true)).toBe('reread');
+		expect(forgetOutcome(null, false)).toBe('reread');
+		expect(forgetOutcome({ status: '404' }, false)).toBe('reread');
+	});
+
+	it('the network in use: confirmed first, and a failure once forced', () => {
+		expect(forgetOutcome(refused(409, ['connection_active']), false)).toBe('confirm');
+		expect(forgetOutcome(refused(409, ['connection_active']), true)).toBe('failed');
+		expect(forgetOutcome(refused(409, ['other', 'connection_active']), false)).toBe('confirm');
+	});
+
+	it('not_permitted, with or without force, before what the status says', () => {
+		expect(forgetOutcome(refused(409, ['not_permitted']), false)).toBe('not_permitted');
+		expect(forgetOutcome(refused(409, ['connection_active', 'not_permitted']), true)).toBe(
+			'not_permitted'
+		);
+	});
+
+	it('by status: 404 gone, 501 not available, 503 not answering, anything else a failure', () => {
+		expect(forgetOutcome(refused(404), false)).toBe('gone');
+		expect(forgetOutcome(refused(501), false)).toBe('not_available');
+		expect(forgetOutcome(refused(503), true)).toBe('service_unavailable');
+		expect(forgetOutcome(refused(500), false)).toBe('failed');
+		expect(forgetOutcome(refused(409, ['unknown_code']), false)).toBe('failed');
+		// Problem codes count only on a 409.
+		expect(forgetOutcome(refused(404, ['not_permitted']), false)).toBe('gone');
 	});
 });

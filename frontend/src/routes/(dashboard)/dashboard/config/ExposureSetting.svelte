@@ -27,6 +27,8 @@
 	import {
 		cameraName,
 		readExposureReport,
+		exposureChoiceBody,
+		exposureSaveFailure,
 		readValues,
 		settingName,
 		settingNames,
@@ -95,26 +97,13 @@
 		saving = true;
 		outcome = null;
 		try {
-			const next = readExposureReport(
-				await camerasApi.setExposure({
-					white_balance: chosen.white_balance || null,
-					iso: chosen.iso || null,
-					shutter_speed: chosen.shutter_speed || null,
-					aperture: chosen.aperture || null
-				})
-			);
+			const next = readExposureReport(await camerasApi.setExposure(exposureChoiceBody(chosen)));
 			if (!op.current()) return;
 			take(next);
 			outcome = 'saved';
 		} catch (error) {
 			if (!op.current()) return;
-			const code = (error as { detail?: { code?: string } })?.detail?.code;
-			outcome =
-				code === 'exposure_choice_refused'
-					? 'refused'
-					: code === 'exposure_choices_unknown'
-						? 'no_choices'
-						: 'failed';
+			outcome = exposureSaveFailure(error);
 			console.error('[Settings] The exposure was not saved:', error);
 		}
 		saving = false;

@@ -104,8 +104,8 @@ export function toBody(node: HTMLElement) {
 	};
 }
 
-// Keeps the keyboard in a modal dialog, the way HandoverControls does by
-// hand. Apply it to the card of every modal dialog. aria-modal tells
+// Keeps the keyboard in a modal dialog, the way HandoverControls does with
+// keepTabInButtons. Apply it to the card of every modal dialog. aria-modal tells
 // assistive technology the rest is inert, but does not stop Tab leaving.
 //
 // On mount the focus moves into the dialog (NEH-433): to the enabled control
@@ -241,6 +241,25 @@ function pastEdge(
 ): HTMLElement | null {
 	if (!atEdge && !outside) return null;
 	return extraStop && !outside ? extraStop : own;
+}
+
+/**
+ * Tab and Shift+Tab in a dialog that keeps the keyboard with a keydown
+ * handler of its own on the window instead of `trapFocus`, and whose Tab
+ * stops are its enabled buttons (HandoverControls, VolumeOffsiteActions).
+ * The caller calls it only while its dialog is open; the focus moves as in
+ * `trapFocus`, with the controls always reachable outside the card in the
+ * Tab order. Keys other than Tab, and a Tab the browser can take, are left
+ * alone.
+ */
+export function keepTabInButtons(event: KeyboardEvent, card: HTMLElement) {
+	if (event.key !== 'Tab') return;
+	const buttons = [...card.querySelectorAll<HTMLElement>('button:not(:disabled)')];
+	const extra = alwaysReachable().filter((el) => !card.contains(el));
+	const target = tabTarget(card, buttons, extra, document.activeElement, event.shiftKey);
+	if (target === null) return;
+	event.preventDefault();
+	target.focus();
 }
 
 export function trapFocus(node: HTMLElement, initial: TrapOptions = {}) {

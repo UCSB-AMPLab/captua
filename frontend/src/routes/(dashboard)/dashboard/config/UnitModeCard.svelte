@@ -29,7 +29,7 @@
 	// (neither). The testing account's answer never names who chose it, so
 	// that role gets no line rather than "Captua chose it".
 	//
-	// Version: 0.4.0
+	// Version: 0.5.0
 
 	import { onMount, tick } from 'svelte';
 	import { locale, m } from '$lib/i18n';
@@ -136,33 +136,41 @@
 			await writeUnit(() => systemApi.setUnit(body));
 		} catch (err) {
 			console.error('[UnitMode] Change refused:', err);
-			const codes = modeRefusal(err);
-			if (codes?.includes('kept_volumes_decision')) {
-				// Captua kept a volume since the state was read: read the list as it is now.
-				const fresh = await reloadUnit();
-				// The read resets the form to the stored mode; the admin's pick stands.
-				await tick();
-				selected = target;
-				const alone = codes.every((c) => c === 'kept_volumes_decision');
-				if (alone && fresh && keptDecisionNeeded(fresh, target)) keptOpen = true;
-				// With other problems the refusal is shown; Reintentar asks the
-				// kept volumes' question first (retry), so it never resends without a choice.
-				else refusal = { target, codes };
-			} else if (codes?.includes('mode_changed')) {
-				const fresh = await reloadUnit();
-				if (fresh) {
-					selected = fresh.mode;
-					projectsEnabled = fresh.projectsEnabled;
-				}
-				changedElsewhere = true;
-			} else if (codes) {
-				refusal = { target, codes };
-			} else {
-				saveError = true;
-			}
+			await showRefusal(modeRefusal(err), target);
 		} finally {
 			saving = false;
 		}
+	}
+
+	// A change the unit refused (its problem codes), or that failed (null).
+	async function showRefusal(codes: string[] | null, target: UnitMode) {
+		if (codes?.includes('kept_volumes_decision')) await keptVolumesChanged(codes, target);
+		else if (codes?.includes('mode_changed')) await modeChangedElsewhere();
+		else if (codes) refusal = { target, codes };
+		else saveError = true;
+	}
+
+	// Captua kept a volume since the state was read: read the list as it is now.
+	async function keptVolumesChanged(codes: string[], target: UnitMode) {
+		const fresh = await reloadUnit();
+		// The read resets the form to the stored mode; the admin's pick stands.
+		await tick();
+		selected = target;
+		const alone = codes.every((c) => c === 'kept_volumes_decision');
+		if (alone && fresh && keptDecisionNeeded(fresh, target)) keptOpen = true;
+		// With other problems the refusal is shown; Reintentar asks the
+		// kept volumes' question first (retry), so it never resends without a choice.
+		else refusal = { target, codes };
+	}
+
+	// Someone changed the mode meanwhile: the form shows the mode stored now.
+	async function modeChangedElsewhere() {
+		const fresh = await reloadUnit();
+		if (fresh) {
+			selected = fresh.mode;
+			projectsEnabled = fresh.projectsEnabled;
+		}
+		changedElsewhere = true;
 	}
 
 	// Reintentar: the same decision again, or, when the switch needs one and

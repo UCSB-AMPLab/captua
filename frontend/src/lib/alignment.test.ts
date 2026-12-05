@@ -10,6 +10,7 @@ import { es } from './i18n/es';
 import {
 	alignmentAdvice,
 	alignmentDetails,
+	alignmentReadErrorText,
 	alignmentReadRefusal,
 	alignmentRefusal,
 	isAlignmentOverrideRefused,
@@ -245,6 +246,19 @@ describe('alignmentRefusal', () => {
 			'alignment_role_unknown'
 		);
 		expect(alignmentReadRefusal(new ApiError('x', 'Camera 0 is not connected', 404))).toBeNull();
+	});
+
+	it('words a failed read: unavailable, a role not known, or failed', () => {
+		expect(
+			alignmentReadErrorText(new ApiError('x', { code: 'alignment_unavailable' }, 503), es)
+		).toBe(es.align_unavailable);
+		expect(
+			alignmentReadErrorText(new ApiError('x', { code: 'alignment_role_unknown' }, 409), en)
+		).toBe(en.align_role_unknown);
+		expect(alignmentReadErrorText(new ApiError('x', 'Camera 0 is not connected', 404), en)).toBe(
+			en.align_failed
+		);
+		expect(alignmentReadErrorText(new TypeError('Failed to fetch'), en)).toBe(en.align_failed);
 	});
 });
 

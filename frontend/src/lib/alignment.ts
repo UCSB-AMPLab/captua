@@ -197,6 +197,14 @@ export function alignmentReadRefusal(
 	return code === 'alignment_unavailable' || code === 'alignment_role_unknown' ? code : null;
 }
 
+/** What the alignment card dialog says of a read of the card that failed or was refused. */
+export function alignmentReadErrorText(error: unknown, msgs: Messages): string {
+	const refusal = alignmentReadRefusal(error);
+	if (refusal === 'alignment_unavailable') return msgs.align_unavailable;
+	if (refusal === 'alignment_role_unknown') return msgs.align_role_unknown;
+	return msgs.align_failed;
+}
+
 // The card's PDFs, served from the unit (frontend/static/alignment-card/).
 export const CARD_PDF = {
 	letter: '/alignment-card/captua-alignment-card-letter.pdf',
