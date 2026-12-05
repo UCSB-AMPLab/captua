@@ -758,8 +758,11 @@ class RoleChecker:
     in no list, passes exactly on the routes app.core.space_routes admits
     it to (`testing=True`), found by the route that matched the request;
     on every other route, and on a route with no entry, it is refused.
-    With `needs_quick_scan`, a caller in `allowed_roles` passes only when
-    their account has quick scan switched on (User.quick_scan).
+    A quick-scan-only account (role `quick_scan`, NEH-354), also in no
+    list, passes in the same way exactly where the table has
+    `quick_scan=True`; its role is the capability, so its switch is never
+    read. With `needs_quick_scan`, a caller in `allowed_roles` passes only
+    when their account has quick scan switched on (User.quick_scan).
     """
 
     def __init__(self, allowed_roles: list[str], *, needs_quick_scan: bool = False):
@@ -774,6 +777,9 @@ class RoleChecker:
         if user.role == TESTING_ROLE:
             entry = space_routes.entry_for(route_key)
             return entry is not None and entry.testing
+        if user.role == space_routes.QUICK_SCAN_ROLE:
+            entry = space_routes.entry_for(route_key)
+            return entry is not None and entry.quick_scan
         if self.needs_quick_scan and not user.quick_scan:
             return False
         return user.role in self.allowed_roles
@@ -861,7 +867,15 @@ def update_user_role(
 
     The testing role is never given (UserRoleUpdate does not accept it) and
     the testing account's role is never changed (409 `testing_account`).
-    A change to reviewer switches quick scan off (User.quick_scan).
+    A change to reviewer or to a quick-scan-only account (`quick_scan`)
+    switches quick scan off (User.quick_scan): a reviewer has none, and a
+    quick-scan-only account has it by its role. A change back to operator
+    or administrator leaves it off until an administrator switches it on.
+    Every call sends the operators list to Fisqua after the response, so a
+    change to or from `quick_scan` takes the person out of the list or
+    puts them back (fisqua_queue.operators_body lists administrators and
+    operators only). The person's sessions are not ended: the role is read
+    on every request, so the new role applies from their next one.
     A change logs `user_role_changed` with the administrator as actor, the
     user as subject and "old -> new" as detail; the role the user already
     has logs nothing.
@@ -874,7 +888,8 @@ def update_user_role(
         raise HTTPException(status_code=400, detail=_refusal(OWN_ROLE_CHANGE))
     old_role = user.role
     user.role = payload.role
-    # Quick scan is an administrator's or an operator's; a reviewer has none.
+    # The switch is an administrator's or an operator's; a reviewer has no
+    # quick scan, and a quick-scan-only account has it by its role.
     if payload.role not in QUICK_SCAN_ROLES:
         user.quick_scan = False
     db.add(user)
@@ -944,7 +959,8 @@ def set_user_quick_scan(
 
     An administrator may switch their own. Refused with {code, message} and
     nothing written: 404 `user_not_found`; the testing account, 409
-    `testing_account`; any other role, 422 `quick_scan_not_for_role`. A
+    `testing_account`; any other role, a quick-scan-only account included
+    (whose role is the capability), 422 `quick_scan_not_for_role`. A
     change logs `user_quick_scan_changed` with the administrator as actor,
     the user as subject and "on" or "off" as detail; a value set to what it
     is logs nothing. Fisqua's operator list carries no such field, so

@@ -18,7 +18,8 @@ import { signedOutHere } from './signed-out';
 // The array is the source and the type derives from it, not the other way
 // round: the list is needed at runtime to validate the backend's response
 // (isUserRole, below), and two written copies would drift apart.
-export const USER_ROLES = ['admin', 'operator', 'reviewer', 'testing'] as const;
+// `quick_scan` is a quick-scan-only account (NEH-354).
+export const USER_ROLES = ['admin', 'operator', 'reviewer', 'testing', 'quick_scan'] as const;
 
 export type UserRole = (typeof USER_ROLES)[number];
 

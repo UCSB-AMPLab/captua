@@ -269,13 +269,22 @@ def get_unit(
     the default project, `defaultProjectId` is null and `prerequisites`
     and `keptVolumes` are empty, since they name or count real work, and
     `modeSetBy` is null, since it names an account of the unit.
+
+    A quick-scan-only account (NEH-354) reads the unit for its capture key.
+    It receives the same keys, reduced as the testing account's are, with
+    `projectsShown` false, since it sees no projects, and `modeSetAt` null
+    as well.
     """
+    from app.core.space_routes import QUICK_SCAN_ROLE
     from app.core.testing_space import TESTING_ROLE
 
     body = _unit_body(db)
     if current_user.role == TESTING_ROLE:
         body = {**body, "projectsShown": True, "defaultProjectId": None, "prerequisites": [], "keptVolumes": [],
                 "modeSetBy": None}
+    elif current_user.role == QUICK_SCAN_ROLE:
+        body = {**body, "projectsShown": False, "defaultProjectId": None, "prerequisites": [], "keptVolumes": [],
+                "modeSetBy": None, "modeSetAt": None}
     return body
 
 

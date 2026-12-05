@@ -1,8 +1,10 @@
 """The quick scan routes, mounted at /quick-scan: a person's own session, its capture, its pictures and their collection.
 
-Every route is an administrator's or an operator's. Starting a session
-and a capture also need the account's quick scan switch (RoleChecker with
-needs_quick_scan); the owner reads, deletes, downloads, collects and
+Every route is an administrator's or an operator's, and a quick-scan-only
+account's (role `quick_scan`, admitted by app.core.space_routes). Starting
+a session and a capture also need an administrator's or operator's quick
+scan switch (RoleChecker with needs_quick_scan); a quick-scan-only account
+needs none, its role being the capability; the owner reads, deletes, downloads, collects and
 discards the pictures they took whether or not the switch is on now. Every route that names a session answers 404
 unless the session is the caller's own (app.core.quick_scan.owned_session).
 Pictures are read and removed through the session's folder opened once

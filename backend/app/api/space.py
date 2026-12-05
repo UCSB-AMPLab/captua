@@ -8,7 +8,9 @@ It reads the matched route's entry in app.core.space_routes and:
   itself: it authenticates nobody, and a 401 or the CSRF 403 stays the
   route's own answer;
 * refuses the testing account with 403 on a route the table does not admit
-  it to, and on a route the table has no entry for;
+  it to, and on a route the table has no entry for; and a quick-scan-only
+  account (role `quick_scan`, NEH-354) in the same way, on every route
+  without `quick_scan=True`;
 * resolves each target the request names (path, query or JSON body) to its
   space with app.core.testing_space.spaces_of, and answers 404 `not_found`
   for material in a space the caller does not reach: the testing account
@@ -34,7 +36,7 @@ that name of the validated model (or the body parameter of that name):
 aliases, defaults and coercions are the handler's. A body target is
 declared by its field name, never by an alias.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 from __future__ import annotations
@@ -205,11 +207,13 @@ def _refused_by_role(request: Request, user, key) -> bool:
 
 
 def _caller(request: Request, db: Session, entry):
-    """The caller with a valid session, or None; a 403 for the testing account where the table does not admit it."""
+    """The caller with a valid session, or None; a 403 for the testing or quick-scan-only account where not admitted."""
     user = session_user_or_none(request, db)
     if user is None:
         return None
     if user.role == testing_space.TESTING_ROLE and (entry is None or not entry.testing):
+        raise HTTPException(status_code=403, detail="Operation not permitted")
+    if user.role == space_routes.QUICK_SCAN_ROLE and (entry is None or not entry.quick_scan):
         raise HTTPException(status_code=403, detail="Operation not permitted")
     return user
 

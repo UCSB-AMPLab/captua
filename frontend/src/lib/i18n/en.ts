@@ -185,6 +185,8 @@ export const en: Messages = {
 	role_admin_desc: 'Full system management',
 	role_operator_desc: 'Document digitization',
 	role_reviewer_desc: 'Quality control',
+	role_quick_scan: 'Quick scan only',
+	role_quick_scan_desc: 'Takes pictures, no volumes',
 
 	// ── Camera statuses (shared) ─────────────────────────────────────────────
 	camera_not_detected: 'Not detected',
@@ -709,6 +711,8 @@ export const en: Messages = {
 	qs_enlarge: (n: number) => `Enlarge picture ${formatCount(n, 'en')}`,
 	qs_delete_picture: (n: number) => `Delete picture ${formatCount(n, 'en')}`,
 	qs_back: 'Back to the overview',
+	qs_language: 'Language',
+	qs_account: 'Your account',
 	qs_download: 'Download (ZIP)',
 	qs_confirm_question: (n: number) =>
 		n === 1
@@ -758,6 +762,7 @@ export const en: Messages = {
 	users_never_signed_in: 'Never',
 	// Quick scan, switched on per administrator or operator (NEH-354).
 	users_col_quick_scan: 'Quick scan',
+	users_quick_scan_only_not_operator: 'This person will no longer be an operator in Fisqua.',
 	users_quick_scan_for: (name: string) => `Quick scan for ${name}`,
 	users_err_quick_scan: "Captua could not change this user's access to quick scan.",
 	users_modal_edit_title: 'Edit user',
