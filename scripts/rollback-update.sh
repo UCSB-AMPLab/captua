@@ -102,6 +102,19 @@
 #
 # WARNING: restoring a dump DISCARDS any data written since that dump was taken.
 #
+# Files are not restored: apart from those step 4a removes (reduced previews,
+# fetched full-size files, export zips), the files on disk are left as they
+# are. Work done after the backup (pictures, colour card shots, retakes) is
+# no longer in the database, and its pictures and shots remain on disk. In a
+# volume where a colour card set was photographed or retaken after the
+# backup, a file in the calibration folder can have no row in the restored
+# database, or a row made for an earlier shot, and a version before 0.5.0
+# numbers the next set from the database and can replace a file already on
+# disk. This script does not reconcile them; its closing output says so and
+# tells the operator to look at that folder before the next set is
+# photographed there, naming the version put back when its VERSION file
+# gives a release before 0.5.0.
+#
 # Version: 0.5.0
 
 set -e
@@ -2834,6 +2847,28 @@ else
     echo "  Service:   ✗ did NOT come back up"
     echo ""
     echo "  Check logs:  journalctl -u $UNIT -n 50"
+fi
+# The files of work done after the backup (header). The version put back is
+# named only when its VERSION file gives a release before 0.5.0, whose
+# colour card sets are numbered from the database alone.
+RESTORED_VERSION=""
+if [ "$CODE_ROLLED_BACK" -eq 1 ]; then
+    RESTORED_VERSION="$(run_as_repo_owner git -C "$PROJECT_ROOT" show "$TARGET_SHA:VERSION" 2>/dev/null \
+        | head -n 1 | tr -d '[:space:]')" || RESTORED_VERSION=""
+fi
+echo ""
+echo "  Work done after the backup (pictures, colour card shots, retakes) is no"
+echo "  longer in the database; its pictures and shots remain on disk."
+echo "  In a volume where a colour card set was photographed or retaken after"
+echo "  the backup, look at the volume's calibration folder before photographing"
+if [[ "$RESTORED_VERSION" =~ ^0\.([0-4])\.[0-9]+$ ]]; then
+    echo "  the next set there: the version put back ($RESTORED_VERSION) numbers the next set"
+    echo "  from the database and can replace a file already on disk."
+else
+    echo "  the next set there: a file in it can have no row in the restored"
+    echo "  database, or a row made for an earlier shot, and a version before 0.5.0"
+    echo "  numbers the next set from the database and can replace a file already"
+    echo "  on disk."
 fi
 echo ""
 # The unit is back on the dtk names: the record goes last, so that an update
