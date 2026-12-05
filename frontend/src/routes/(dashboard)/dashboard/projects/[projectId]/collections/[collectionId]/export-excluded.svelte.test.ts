@@ -2,8 +2,10 @@
 // excluded (contract 1.6), as the backend's exported_records() does: a volume
 // of approved records plus excluded ones goes to the backend, and one with a
 // record still in review shows that record as the blocker and asks nothing.
+// Also what the export dialog shows once the job is done or failed, and when
+// the backend refuses the start, blockers included.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
@@ -20,7 +22,7 @@ vi.mock('$app/stores', () => ({
 }));
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
-import { collectionsApi, recordsApi, type Record as ApiRecord } from '$lib/api';
+import { ApiError, collectionsApi, recordsApi, type Record as ApiRecord } from '$lib/api';
 import { authStore, type AuthUser } from '$lib/stores/auth';
 import { locale } from '$lib/i18n';
 import { es } from '$lib/i18n/es';
@@ -93,5 +95,61 @@ describe('BagIt export with excluded records', () => {
 		await expect.element(dialog.getByRole('button', { name: 'Folio 3' })).toBeInTheDocument();
 		await expect.element(dialog.getByRole('button', { name: 'Folio 2' })).not.toBeInTheDocument();
 		expect(exportSpy).not.toHaveBeenCalled();
+	});
+});
+
+describe('the export job', () => {
+	const job = (over: object) => ({ state: 'running', done: 0, total: 3, ...over });
+
+	it('done: the dialog names the ZIP, after the state is read until it is done', async () => {
+		exportSpy.mockResolvedValue({ job_id: 'j1' });
+		const statusSpy = vi
+			.spyOn(collectionsApi, 'getExportStatus')
+			.mockResolvedValueOnce(job({ done: 1 }) as never)
+			.mockResolvedValue(job({ state: 'done', done: 3, zip_filename: 'co-x.zip' }) as never);
+		await startExport([rec(1, 'approved'), rec(2, 'approved')]);
+		await expect.element(page.getByText(es.col_export_done)).toBeInTheDocument();
+		await expect.element(page.getByText('co-x.zip')).toBeInTheDocument();
+		expect(statusSpy).toHaveBeenCalledTimes(2);
+		expect(statusSpy).toHaveBeenCalledWith(7, 'j1');
+	});
+
+	it('failed: the dialog shows the job error', async () => {
+		exportSpy.mockResolvedValue({ job_id: 'j1' });
+		vi.spyOn(collectionsApi, 'getExportStatus').mockResolvedValue(
+			job({ state: 'failed', error: 'Disk full' }) as never
+		);
+		await startExport([rec(1, 'approved'), rec(2, 'approved')]);
+		await expect.element(page.getByText(es.col_err_export)).toBeInTheDocument();
+		await expect.element(page.getByText('Disk full')).toBeInTheDocument();
+	});
+
+	it('failed with no error: the generic line', async () => {
+		exportSpy.mockResolvedValue({ job_id: 'j1' });
+		vi.spyOn(collectionsApi, 'getExportStatus').mockResolvedValue(
+			job({ state: 'failed', error: null }) as never
+		);
+		await startExport([rec(1, 'approved'), rec(2, 'approved')]);
+		// The title, and the same line as the message.
+		await expect
+			.poll(() => page.getByText(es.col_err_export, { exact: true }).elements())
+			.toHaveLength(2);
+	});
+
+	it('a start refused with blocking records: the records are read again and the blockers shown', async () => {
+		exportSpy.mockRejectedValue(
+			new ApiError('blocked', { blocking_record_ids: [2] }, 422) as never
+		);
+		await startExport([rec(1, 'approved'), rec(2, 'approved')]);
+		await expect.element(page.getByText(es.col_export_blocked_title)).toBeInTheDocument();
+		expect(vi.mocked(recordsApi.listAll).mock.calls.length).toBeGreaterThanOrEqual(2);
+		await expect.element(page.getByText(es.col_export_done)).not.toBeInTheDocument();
+	});
+
+	it('a start that fails otherwise: its message', async () => {
+		exportSpy.mockRejectedValue(new ApiError('Export busy', 'Export busy', 409) as never);
+		await startExport([rec(1, 'approved'), rec(2, 'approved')]);
+		await expect.element(page.getByText(es.col_err_export)).toBeInTheDocument();
+		await expect.element(page.getByText('Export busy')).toBeInTheDocument();
 	});
 });
