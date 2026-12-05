@@ -6,7 +6,7 @@ number. collections.capture_counter is that count, and next_capture_number
 is the one place a capture raises it. raise_capture_counter is the
 operator's way to raise it past numbers taken outside this unit.
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 from typing import Optional
 
@@ -16,6 +16,7 @@ from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.orm.util import identity_key
 
 from app.core.volume_stem import locked_volume_query
+from app.core.stored_names import DETAIL_VOLUME_ID
 from app.models.collection import Collection
 
 CATEGORY = "system"
@@ -106,5 +107,5 @@ def raise_capture_counter(db: Session, stem: str, n: int, *, apply: bool = False
     volume.capture_counter = n
     db.commit()
     audit.log_event(db, level="INFO", category=CATEGORY, action=RAISE_ACTION, actor=None,
-                    subject=stem, detail=f"collection_id={volume.id} from={before} to={n}")
+                    subject=stem, detail=f"{DETAIL_VOLUME_ID}{volume.id} from={before} to={n}")
     return report

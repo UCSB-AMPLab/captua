@@ -69,7 +69,7 @@ and takes no turn lock (app.api.cameras), closing a testing record writes
 no completion (app.api.records.close_missing_record), and no testing
 volume is a full rescan for the turn (lock_rescan_volumes).
 
-Version: 0.3.0
+Version: 0.5.0
 """
 from datetime import datetime, timezone
 import json
@@ -79,6 +79,7 @@ from typing import Optional
 from sqlalchemy import and_, case, exists, func, or_, text
 from sqlalchemy.orm import Session
 
+from app.core.stored_names import DETAIL_VOLUME_ID
 from app.models.collection import Collection
 from app.models.record import Record, RecordImage
 from app.models.system_log import SystemLog
@@ -103,7 +104,9 @@ RECAPTURE_TURN_DETAIL = {
 	),
 }
 
-_DETAIL_COLLECTION = re.compile(r"collection_id=(\d+)")
+# The volume id in a turn event's detail (record_event), as LIKE and regex patterns.
+_DETAIL_LIKE_PREFIX = DETAIL_VOLUME_ID.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+_DETAIL_COLLECTION = re.compile(re.escape(DETAIL_VOLUME_ID) + r"(\d+)")
 
 
 def lock_turn(db: Session) -> None:
@@ -246,7 +249,7 @@ def has_event(db: Session, action: str, collection_id: int) -> bool:
 	"""
 	return db.query(SystemLog.id).filter(
 		SystemLog.action == action,
-		SystemLog.detail.like(f"collection\\_id={collection_id} %", escape="\\"),
+		SystemLog.detail.like(f"{_DETAIL_LIKE_PREFIX}{collection_id} %", escape="\\"),
 	).first() is not None
 
 
@@ -352,6 +355,6 @@ def record_event(db: Session, action: str, volume: Collection, actor: Optional[s
 		action=action,
 		actor=actor[:150] if actor else None,
 		subject=volume.name[:300] if volume.name else None,
-		detail=f"collection_id={volume.id} filename_stem={volume.filename_stem}",
+		detail=f"{DETAIL_VOLUME_ID}{volume.id} filename_stem={volume.filename_stem}",
 		created_at=datetime.now(timezone.utc),
 	))
