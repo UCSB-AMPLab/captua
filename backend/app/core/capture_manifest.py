@@ -315,6 +315,7 @@ def build_capture_manifest(db: Session, collection, *, now: Optional[datetime] =
     checked last, and every problem found is raised at once.
     """
     from app.core.storage_ops import resolve_project
+    from app.core.version import system_version
 
     tenant, problems = _tenant()
     stem = collection.filename_stem
@@ -351,7 +352,7 @@ def build_capture_manifest(db: Session, collection, *, now: Optional[datetime] =
     problems.extend(calibration_problems)
     _refuse_if_any(problems)
     return _document(collection, tenant, project, out_records, calibration_status, calibration,
-                     now=now, new_id=new_id)
+                     system=system_version(), now=now, new_id=new_id)
 
 
 def _tenant():
@@ -566,10 +567,8 @@ def _refuse_if_any(problems: List[Problem]) -> None:
 
 
 def _document(collection, tenant: str, project, out_records: list, calibration_status: str, calibration: list,
-              *, now: Optional[datetime], new_id: Callable[[], uuid.UUID]) -> dict:
-    """The manifest itself, once no problem was found."""
-    from app.core.version import system_version
-
+              *, system: str, now: Optional[datetime], new_id: Callable[[], uuid.UUID]) -> dict:
+    """The manifest itself, once no problem was found; `system` is the unit's system version."""
     stamp = (now or _now()).astimezone(timezone.utc)
     return {
         "contract": CONTRACT,
@@ -578,7 +577,7 @@ def _document(collection, tenant: str, project, out_records: list, calibration_s
         "id": str(new_id()),
         "generatedAt": stamp.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "generatedBy": {"system": "captua", "instance": tenant,
-                        "systemVersion": system_version()},
+                        "systemVersion": system},
         # The unit does not record which digitisation list a volume came
         # from, so there is no list id to reply to.
         "inReplyTo": None,
