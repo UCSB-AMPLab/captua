@@ -412,8 +412,10 @@ def test_a_map_without_volume_destination_or_entry_list_is_refused(masters, db_s
     for over, message in (({"volume": None}, "the map has no volume or no destination"),
                           ({"destination": "x"}, "the map has no volume or no destination"),
                           ({"entries": {}}, "the map's entries are not a list")):
+        rename_map = _map(vol, entries)
+        rename_map.update(over)
         with pytest.raises(ValueError) as exc:
-            _adopt(db_session, _map(vol, entries, **over), apply=True)
+            _adopt(db_session, rename_map, apply=True)
         assert str(exc.value) == message
     assert _rows(db_session) == {}
 
