@@ -723,7 +723,7 @@ export const es = {
 	log_event_quick_scan_unnamed_removed:
 		'Captua borró unas fotos antiguas de captura rápida guardadas en una carpeta que no corresponde a ninguna captura rápida del equipo.',
 	log_event_quick_scan_remove_refused: (_a: string, s: string): string =>
-		`Captua no borró las fotos de la captura rápida de ${s}: la carpeta no es la que Captua espera.`,
+		`Captua no borró las fotos de la captura rápida de ${s}: la carpeta donde deberían estar no es la que Captua espera encontrar.`,
 	log_event_quick_scan_expiry_failed:
 		'Captua no pudo borrar las fotos de captura rápida que nadie recogió a tiempo.',
 	log_detail_suffix: (detail: string) => ` — ${detail}`,
@@ -855,11 +855,11 @@ export const es = {
 	qs_usb_err_removing: 'Estas fotos ya se borraron del equipo.',
 	qs_usb_err_being_removed: 'Captua está borrando estas fotos del equipo.',
 	qs_usb_err_exists:
-		'Esta memoria USB ya tiene 20 copias de estas fotos. Usa otra memoria o borra de ella las copias anteriores.',
+		'Esta memoria USB ya tiene 20 copias de estas fotos, el máximo. Usa otra memoria o borra de esta memoria las copias anteriores.',
 	qs_usb_err_full:
-		'La memoria USB no tiene espacio para estas fotos. Libera espacio en ella o usa otra memoria.',
+		'La memoria USB no tiene espacio para estas fotos. Libera espacio en la memoria o usa otra.',
 	qs_usb_err_unverifiable:
-		'En este equipo, Captua no puede comprobar una copia en una memoria con este formato, así que no copió nada. Usa una memoria USB con formato FAT32.',
+		'En este equipo, Captua no puede comprobar las copias en una memoria USB con este formato, así que no copió nada. Usa una memoria con formato FAT32.',
 	qs_usb_err_unit_only:
 		'Solo puedes copiar las fotos a una memoria USB desde la pantalla del equipo, con la memoria conectada a él.',
 	qs_elsewhere_loading: 'Buscando la dirección del equipo…',
@@ -873,13 +873,13 @@ export const es = {
 	qs_expires: (date: string): string =>
 		`Si no las recoges, Captua las guarda por lo menos hasta el ${date} y después las borra del equipo.`,
 	qs_expires_note:
-		'Cuando las descargas, Captua las guarda 24 horas para que confirmes que las tienes.',
+		'Cuando las descargas, Captua las guarda por lo menos 24 horas para que confirmes que las tienes. Las horas con el equipo apagado no se cuentan.',
 	qs_expires_download: (date: string): string =>
 		`Si no confirmas que las tienes, Captua las guarda por lo menos hasta el ${date} y después las borra del equipo.`,
 	// Configuración › Almacenamiento: las fotos de captura rápida sin recoger de todas las personas.
 	qs_admin_title: 'Capturas rápidas en este equipo',
 	qs_admin_intro:
-		'Fotos de captura rápida que nadie ha recogido. Captua las borra 7 días después de la última foto, o 24 horas después de una descarga sin confirmar. Una persona con la cuenta desactivada, o que ahora tiene el rol Revisor, no puede ver sus fotos: puedes abrirlas aquí y descargarlas, o borrarlas. Cada vez que abres o descargas las fotos de otra persona, Captua lo registra en Actividad del sistema.',
+		'Fotos de captura rápida que nadie ha recogido. Captua las borra cuando el equipo lleva 7 días encendido desde la última foto, o 24 horas encendido desde una descarga sin confirmar. Una persona con la cuenta desactivada, o que ahora tiene el rol Revisor, no puede ver sus fotos: puedes abrirlas aquí y descargarlas, o borrarlas. Cada vez que abres o descargas las fotos de otra persona, Captua lo registra en Actividad del sistema.',
 	qs_admin_empty: 'No hay fotos de captura rápida pendientes en este equipo.',
 	qs_admin_error: 'Captua no pudo leer la lista de capturas rápidas. Vuelve a intentarlo.',
 	qs_admin_owner_deleted: (name: string): string => `${name} (cuenta eliminada)`,
@@ -891,7 +891,7 @@ export const es = {
 	qs_admin_open_picture: (n: number): string =>
 		`Abrir la foto ${formatCount(n, 'es')} en una pestaña nueva`,
 	qs_admin_log_failed:
-		'Captua no pudo anotarlo en el registro del sistema, así que no mostró nada. Vuelve a intentarlo.',
+		'Captua no pudo registrar en Actividad del sistema que pediste abrir estas fotos, así que no las mostró. Vuelve a intentarlo.',
 	qs_admin_open_error: 'Captua no pudo abrir estas fotos. Vuelve a intentarlo.',
 	qs_admin_delete_question: (name: string, n: number): string =>
 		n === 1

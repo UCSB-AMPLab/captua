@@ -25,6 +25,11 @@ that no session's row names.
   each start (start_accounting) and credits nothing, so a unit that is
   off at night keeps its pictures longer than 7 calendar days. If the
   start's step does not run, the first run only takes its starting point.
+  Only the sessions and unnamed folders on a root the unit uses at that
+  run are credited: while an external drive is not mounted, its owner
+  cannot reach the pictures, and that time does not count. The commit of
+  the counters and the new starting point move together under the state
+  lock that pending() takes, so no date shown counts a stretch twice.
 * Events between two accountings. A capture sets `kept_since_capture`,
   and a recorded download `kept_since_download`, to minus the time
   already passed since the last accounting (pending), so the next
@@ -79,7 +84,15 @@ running time only through a defect in this accounting itself: nothing
 outside it moves a counter forward. What a crash or a power cut loses is
 the running time since the last accounting, at most one interval (an
 hour): the counters then hold less than the time that passed, which makes
-a removal later, never earlier.
+a removal later, never earlier. One overcount is known and accepted: if
+the database commits an accounting and the acknowledgement of that commit
+is lost, the starting point is not moved, and the next run adds that
+interval again, at most one interval (about an hour) more than passed.
+
+A restore of the database from a dump older than a session's newest
+pictures leaves those pictures with no rows: they are removed with the
+session, as files no row names (app.core.quick_scan._remove_orphans, run by
+remove_session), when the session is collected, discarded or expires.
 
 The clocks are `_monotonic` (time.monotonic), which the accounting reads,
 and `_now` (the unit's clock, naive UTC, as the tables store), which only
@@ -169,18 +182,40 @@ def pending() -> float:
 # The accounting
 # ---------------------------------------------------------------------------
 
+def _roots_in_use(db: Session) -> list:
+    """The stored roots of the sessions and unnamed folders that are a root the unit uses now, as stored."""
+    from app.core.testing_space import _known_roots
+
+    in_use = {os.path.realpath(str(root)) for root, problem in _known_roots() if problem is None}
+    stored = {r for (r,) in db.query(QuickScanSession.root).distinct().all()}
+    stored |= {r for (r,) in db.query(QuickScanUnnamedFolder.root).distinct().all()}
+    return sorted(r for r in stored if os.path.realpath(r) in in_use)
+
+
 def _add(db: Session, seconds: float) -> None:
-    """Add `seconds` of kept time to every session's counters and every unnamed folder's record; lower the floors."""
+    """Add `seconds` of kept time to the counters of the sessions and unnamed folders on a root in use; lower their floors.
+
+    A session whose root the unit does not use now (an external drive that
+    is not mounted) is not credited: its owner cannot reach the pictures
+    meanwhile, so that time does not count toward their removal.
+    """
     if seconds <= 0:
         return
-    (db.query(QuickScanSession)
+    roots = _roots_in_use(db)
+    if not roots:
+        return
+    (db.query(QuickScanSession).filter(QuickScanSession.root.in_(roots))
        .update({QuickScanSession.kept_since_capture: QuickScanSession.kept_since_capture + seconds,
                 QuickScanSession.kept_since_download: QuickScanSession.kept_since_download + seconds,
                 QuickScanSession.keep_floor: case((QuickScanSession.keep_floor > seconds,
                                                    QuickScanSession.keep_floor - seconds), else_=0.0)},
                synchronize_session=False))
-    (db.query(QuickScanUnnamedFolder)
+    (db.query(QuickScanUnnamedFolder).filter(QuickScanUnnamedFolder.root.in_(roots))
        .update({QuickScanUnnamedFolder.kept: QuickScanUnnamedFolder.kept + seconds}, synchronize_session=False))
+
+
+def _commit(db: Session) -> None:
+    db.commit()
 
 
 def start_accounting() -> None:
@@ -206,8 +241,12 @@ def account(db: Session) -> float:
         previous = _last_mono
     elapsed = 0.0 if previous is None else max(0.0, mono - previous)
     _add(db, elapsed)
-    db.commit()
+    # The commit and the new starting point move together under the state
+    # lock, which pending() takes too: no reader adds the time passed since
+    # the old starting point to counters that already hold it. Only the
+    # commit is done under the lock; the UPDATE took its row locks before.
     with _state_lock:
+        _commit(db)
         _last_mono = mono
     return elapsed
 

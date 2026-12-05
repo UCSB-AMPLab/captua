@@ -65,3 +65,24 @@ describe('QuickScanExpiry', () => {
 		});
 	}
 });
+
+describe('the date inside the Spanish sentence', () => {
+	it('reads with no capital on the weekday and no article of its own after "hasta el"', () => {
+		const date = unitDate('2026-12-12T15:05:00', 'America/Bogota', 'es');
+		expect(date).toMatch(/^[a-záéíóú]/);
+		expect(date).not.toMatch(/^(el|la) /);
+		const text = es.qs_expires(date);
+		expect(text).toContain(`hasta el ${date}`);
+		expect(text).not.toMatch(/hasta el (el|la) /);
+		expect(text).toContain('sábado');
+	});
+
+	it('says in both languages that the hours while the unit is off do not count', () => {
+		expect(en.qs_expires_note).toBe(
+			'When you download them, Captua keeps them for at least 24 hours so you can confirm that you have them. Hours while the unit is off do not count.'
+		);
+		expect(es.qs_expires_note).toBe(
+			'Cuando las descargas, Captua las guarda por lo menos 24 horas para que confirmes que las tienes. Las horas con el equipo apagado no se cuentan.'
+		);
+	});
+});
