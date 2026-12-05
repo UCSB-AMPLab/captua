@@ -515,21 +515,24 @@ def _commit_project(db: Session, p: Project, tree: Optional[_TreeMove]) -> None:
     """Commit the project's update, then clear a rename's journal.
 
     A commit that fails is rolled back, the tree moved back so the
-    filesystem matches the rolled-back database (a failure of that is
-    logged, and startup reconciliation repairs it), the journal cleared,
-    and the error raised.
+    filesystem matches the rolled-back database, the journal cleared, and
+    the error raised. When the tree cannot be moved back, the failure is
+    logged and the journal is kept, so that startup reconciliation
+    completes the rename in the database.
     """
     db.add(p)
     try:
         db.commit()
     except Exception:
         db.rollback()
+        moved_back = True
         if tree is not None and tree.moved:
             try:
                 move_project_tree(tree.new_root, tree.old_root)
             except OSError:
+                moved_back = False
                 logger.exception("Failed to roll back project directory move; startup reconciliation will repair")
-        if tree is not None:
+        if tree is not None and moved_back:
             from app.core.storage_ops import clear_rename_journal
             clear_rename_journal()
         raise

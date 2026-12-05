@@ -8,8 +8,8 @@ move a 500 logged at ERROR; both clear the journal. A commit that fails
 moves the tree back and clears the journal, and the error is raised; a
 move back that fails as well is logged at ERROR with its traceback, the
 tree stays at the new name while the database keeps the old one, and the
-journal is cleared all the same, so startup reconciliation has nothing to
-repair (pinned as an expected failure). A rename that keeps the directory
+journal is kept, so that startup reconciliation completes the rename in
+the database. A rename that keeps the directory
 name moves nothing and writes no journal.
 
 The tree is real, the layout of test_relocation_rollback.py: project
@@ -193,14 +193,11 @@ def test_a_move_back_that_fails_after_a_failed_commit_is_logged_and_the_commit_e
     assert db_session.get(type(layout["proj"]), layout["proj"].id).name == "proj"
     assert _paths(db_session) == before
     assert new_root.is_dir() and not old_root.exists()
-    # The journal is cleared, as after any failed commit.
-    assert _journal() is None
+    # The journal is kept: the tree and the database disagree, and only the journal says so.
+    assert _journal() is not None
 
 
 @pytest.mark.unit
-@pytest.mark.xfail(strict=True, reason=(
-    "The journal is cleared even when the tree could not be moved back, so startup reconciliation "
-    "finds nothing to repair, though the log line says it will."))
 def test_a_move_back_that_fails_leaves_the_journal_for_startup_reconciliation(api, db_session, layout,
                                                                                monkeypatch):
     from capture.project_manager import project_capture_root
