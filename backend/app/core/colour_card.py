@@ -25,11 +25,14 @@ camera, and what is compared:
 
 - gphoto2 (a DSLR over PTP): `iso`, `shutter_speed`, `aperture`,
   `white_balance` and `image_format`, as GET /cameras/dslr/{i}/settings
-  reads them from the camera. Compared: `iso`, `shutter_speed`, `aperture`.
-  A Canon body on automatic exposure reports "Auto" for these, so a change
-  of exposure is not seen; a set's answer then names, for each camera, the
-  settings it read as automatic (`automatic`, NEH-412), and the step says so
-  without refusing the shots. Without reading the
+  reads them from the camera. Compared: `iso`, `shutter_speed`, `aperture`,
+  `white_balance`, since a card shot under one white balance does not
+  describe pages taken under another. A set recorded before white balance
+  was read has none stored, and is not asked again for it. A Canon body on
+  automatic exposure or white balance reports "Auto" for these, so a change
+  is not seen; a set's answer then names, for each camera, the settings it
+  read as automatic (`automatic`, NEH-412), and the step says so without
+  refusing the shots. Without reading the
   camera they are unknown, so a stored-only answer for a volume that has a
   set is None.
 - chdk (a compact): `zoom_step`, the step the body last confirmed, held by
@@ -96,7 +99,7 @@ TAKEN = "taken"
 
 # What is compared for "settings changed", per driver (module header).
 COMPARED: Dict[str, Tuple[str, ...]] = {
-    "gphoto2": ("iso", "shutter_speed", "aperture"),
+    "gphoto2": ("iso", "shutter_speed", "aperture", "white_balance"),
     "chdk": ("zoom_step",),
 }
 
