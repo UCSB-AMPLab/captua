@@ -87,12 +87,14 @@ describe('PowerControl', () => {
 
 	it("reads the refusal's code and message from the backend's detail", async () => {
 		powerSpy.mockRestore();
-		const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-			new Response(
-				JSON.stringify({ detail: { code: 'usb_copy_running', message: 'English text' } }),
-				{ status: 409, headers: { 'Content-Type': 'application/json' } }
-			)
-		);
+		const fetchSpy = vi
+			.spyOn(globalThis, 'fetch')
+			.mockResolvedValue(
+				new Response(
+					JSON.stringify({ detail: { code: 'usb_copy_running', message: 'English text' } }),
+					{ status: 409, headers: { 'Content-Type': 'application/json' } }
+				)
+			);
 		const refused = await systemApi.powerControl('reboot').catch((e: unknown) => e);
 		expect(refused).toBeInstanceOf(PowerControlError);
 		expect((refused as PowerControlError).code).toBe('usb_copy_running');
