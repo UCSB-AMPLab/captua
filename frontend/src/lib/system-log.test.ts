@@ -208,6 +208,37 @@ describe('System activity', () => {
 		);
 	});
 
+	// Guards the rename of collection to volume: units hold rows with these
+	// seven actions, stored under the old name, and the screen words them by
+	// the catalogue keys log_event_<action>, which keep the old name too.
+	it('words the seven volume actions stored under the old name collection, in both languages', () => {
+		const stored = [
+			'collection_created',
+			'collection_promoted',
+			'collection_renamed',
+			'collection_taken_back',
+			'collection_deleted',
+			'collection_moved',
+			'collections_moved'
+		];
+		expect(stored.filter((action) => !ACTIONS.includes(action))).toEqual([]);
+		for (const msgs of [en, es]) {
+			const keys = Object.keys(msgs);
+			expect(stored.filter((action) => !keys.includes(`log_event_${action}`))).toEqual([]);
+			for (const action of stored) {
+				const { text } = describeLogEntry(entry(action, { subject: 'Tomo 7' }), msgs);
+				expect(text).toContain('Tomo 7');
+				expect(text).not.toContain(action.replace(/_/g, ' '));
+			}
+		}
+		expect(describeLogEntry(entry('collection_created', { subject: 'Tomo 7' }), en).text).toBe(
+			'jefa created the volume Tomo 7.'
+		);
+		expect(describeLogEntry(entry('collection_created', { subject: 'Tomo 7' }), es).text).toBe(
+			'jefa creó el volumen Tomo 7.'
+		);
+	});
+
 	it('keeps the detail of an event whose wording does not hold it', () => {
 		const tz = entry('unit_timezone_changed', { detail: 'UTC -> America/Bogota' });
 		expect(describeLogEntry(tz, en)).toEqual({
