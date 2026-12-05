@@ -359,7 +359,7 @@ def download(session_id: str, current_user: User = Depends(allow_own_quick_scan)
         session = qs.owned_session(db, current_user, session_id)
         chunks = qs.zip_stream(session)
     name = qs.download_name(session)
-    return StreamingResponse(chunks, media_type="application/zip",
+    return StreamingResponse(qs.counted_stream(session_id, chunks), media_type="application/zip",
                              headers={"Content-Disposition": f'attachment; filename="{name}"',
                                       "Cache-Control": "no-store"})
 

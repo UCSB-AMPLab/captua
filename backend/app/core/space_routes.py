@@ -420,6 +420,15 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("POST", "/quick-scan/session/finish"): QUICK_SCAN,
     # An administrator releases the cameras a quick scan holds (app.core.camera_hold).
     ("POST", "/quick-scan/hold/release"): Entry(),
+    # An administrator's view of everyone's quick scans (app.api.quick_scan_admin): the list, one
+    # session's pictures, read only, and its deletion. Neither the quick-scan-only account nor
+    # the testing account is admitted.
+    ("GET", "/quick-scan/sessions"): Entry(),
+    ("GET", "/quick-scan/sessions/{session_id}/admin"): Entry(),
+    ("GET", "/quick-scan/sessions/{session_id}/admin/images/{seq}/thumbnail"): Entry(),
+    ("GET", "/quick-scan/sessions/{session_id}/admin/images/{seq}/file"): Entry(),
+    ("GET", "/quick-scan/sessions/{session_id}/admin/download"): Entry(),
+    ("DELETE", "/quick-scan/sessions/{session_id}/admin"): Entry(),
 }
 
 for _entry in ROUTES.values():

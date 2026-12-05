@@ -16,6 +16,10 @@ manifest names its files.
   read from there; a capture is refused once the active root differs.
 - `started_at`, `last_activity_at`: naive UTC; the last activity is the
   last capture or deletion.
+- `last_capture_at`: naive UTC, the time the last picture was stored; null
+  until the first. Expiry counts its days from it, or from `started_at`
+  while it is null (app.core.quick_scan_expiry); a deletion or a download
+  does not move it.
 - `finished_at`: when the person finished taking pictures; null until then.
 - `hold_activity_at`: when the session was started or a capture in it
   passed the camera hold's checks; what the hold reads
@@ -85,6 +89,7 @@ class QuickScanSession(Base):
     finished_at = Column(DateTime, nullable=True)
     hold_activity_at = Column(DateTime, nullable=True)
     downloaded_at = Column(DateTime, nullable=True)
+    last_capture_at = Column(DateTime, nullable=True)
     next_seq = Column(Integer, nullable=False, default=1, server_default=text("1"))
     next_capture_no = Column(Integer, nullable=False, default=1, server_default=text("1"))
     revision = Column(Integer, nullable=False, default=0, server_default=text("0"))

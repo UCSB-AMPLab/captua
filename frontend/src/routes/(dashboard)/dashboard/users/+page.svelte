@@ -34,11 +34,17 @@
 	// operator in Fisqua; an unpaired unit sends Fisqua no list of operators.
 	// Whether the unit is paired is read from the unit's state (ensureUnit,
 	// once per session), when the dialog first makes such a change.
+	// The delete dialog says how many quick-scan pictures nobody collected the
+	// person has on the unit, and in how many quick scans, read from the
+	// administrator's list (GET /quick-scan/sessions) when the dialog opens:
+	// they stay, under the person's username, until Captua removes them or an
+	// administrator deletes them in Settings › Storage. When the list cannot
+	// be read, the dialog shows no line about them.
 	//
 	// Version: 0.5.0
 
 	import { onMount } from 'svelte';
-	import { usersApi, type UserRead } from '$lib/api';
+	import { quickScanAdminApi, usersApi, type UserRead } from '$lib/api';
 	import { m, locale, roleLabel } from '$lib/i18n';
 	import { newUserBody, newUserFormError } from '$lib/user-form';
 	import { dismissible, trapFocus } from '$lib/dialog';
@@ -105,6 +111,8 @@
 	let deletingUser = $state<UserRead | null>(null);
 	let isDeleting = $state(false);
 	let deleteError = $state('');
+	// The person's uncollected quick-scan pictures, for the delete dialog; null while unknown or none.
+	let deleteQuickScan = $state<{ pictures: number; sessions: number } | null>(null);
 
 	function isOwnAccount(user: Pick<UserRead, 'id'> | null | undefined): boolean {
 		return !!user && user.id === $authStore.user?.id;
@@ -279,6 +287,21 @@
 		deletingUser = user;
 		deleteError = '';
 		showDeleteModal = true;
+		deleteQuickScan = null;
+		void countQuickScan(user.id);
+	}
+
+	async function countQuickScan(userId: number) {
+		try {
+			const listed = await quickScanAdminApi.list();
+			const own = listed.sessions.filter((s) => s.owner_id === userId);
+			if (deletingUser?.id !== userId) return;
+			deleteQuickScan = own.length
+				? { pictures: own.reduce((n, s) => n + s.count, 0), sessions: own.length }
+				: null;
+		} catch (e) {
+			console.error('[Users] Error reading the quick scans:', e);
+		}
 	}
 
 	async function handleConfirmDelete() {
@@ -1014,6 +1037,12 @@
 					({deletingUser.email}){/if}?
 				{$m.common_irreversible}
 			</p>
+
+			{#if deleteQuickScan}
+				<p class="confirm-desc" data-delete-quick-scan>
+					{$m.users_delete_quick_scan(deleteQuickScan.pictures, deleteQuickScan.sessions)}
+				</p>
+			{/if}
 
 			{#if deleteError}
 				<p class="form-error" role="alert">{deleteError}</p>

@@ -762,10 +762,85 @@ export interface QuickScanSession {
 	count: number;
 	bytes: number;
 	images: QuickScanImage[];
+	/** When the last picture was stored; null before the first. */
+	last_capture_at: string | null;
+	/** When the pictures are removed if nobody collects them (UTC). */
+	expires_at: string;
+	/** Which term applies: 7 days after the last capture, or 24 hours after an unconfirmed download. */
+	expires_after: 'capture' | 'download';
+	/** The unit's time zone (IANA name), to show the dates in. */
+	time_zone: string;
 }
 
 /** Which cameras a quick-scan capture uses. */
 export type QuickScanCameras = 'both' | 'left' | 'right';
+
+/** One session in the administrator's list (GET /quick-scan/sessions): no picture is named. */
+export interface QuickScanSessionRow {
+	id: string;
+	/** Null once the owner's account was deleted; the username stays. */
+	owner_id: number | null;
+	owner_username: string;
+	started_at: string;
+	last_capture_at: string | null;
+	downloaded_at: string | null;
+	state: 'open' | 'removing';
+	count: number;
+	bytes: number;
+	expires_at: string;
+	expires_after: 'capture' | 'download';
+	time_zone: string;
+}
+
+/** Every person's uncollected quick-scan sessions, with the totals. */
+export interface QuickScanSessionList {
+	sessions: QuickScanSessionRow[];
+	count: number;
+	bytes: number;
+	time_zone: string;
+}
+
+/** A session an administrator opened (GET /quick-scan/sessions/{id}/admin), with its owner. */
+export type QuickScanAdminSession = QuickScanSession & {
+	owner_id: number | null;
+	owner_username: string;
+};
+
+/**
+ * The administrator's routes for everyone's quick-scan pictures (NEH-354):
+ * the list, one session's pictures (read only; each opening is written to
+ * the system log), and deleting a session.
+ */
+export const quickScanAdminApi = {
+	async list(): Promise<QuickScanSessionList> {
+		return apiRequest<QuickScanSessionList>('/quick-scan/sessions');
+	},
+
+	/** One session and its pictures; the backend writes the opening to the system log. */
+	async open(sessionId: string): Promise<QuickScanAdminSession> {
+		return apiRequest<QuickScanAdminSession>(`/quick-scan/sessions/${sessionId}/admin`);
+	},
+
+	thumbnailUrl(sessionId: string, seq: number): string {
+		return `${getApiBase()}/quick-scan/sessions/${sessionId}/admin/images/${seq}/thumbnail`;
+	},
+
+	fileUrl(sessionId: string, seq: number): string {
+		return `${getApiBase()}/quick-scan/sessions/${sessionId}/admin/images/${seq}/file`;
+	},
+
+	/** A ZIP of the session's pictures, a copy for recovery: the backend changes nothing on the session. */
+	downloadUrl(sessionId: string): string {
+		return `${getApiBase()}/quick-scan/sessions/${sessionId}/admin/download`;
+	},
+
+	/** The session's pictures are removed from the unit. */
+	async remove(sessionId: string): Promise<{ removed: number }> {
+		return apiRequest<{ removed: number }>(`/quick-scan/sessions/${sessionId}/admin`, {
+			method: 'DELETE'
+		});
+	}
+};
 
 export const quickScanApi = {
 	/** The signed-in person's open session, or null. */

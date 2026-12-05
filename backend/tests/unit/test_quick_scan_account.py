@@ -109,6 +109,19 @@ def test_the_account_manages_no_users(client, staff):
                        json={"username": "otra", "password": "12345678"}).status_code == 403
 
 
+@pytest.mark.unit
+def test_the_account_reaches_nobody_elses_quick_scans(client, staff):
+    """The administrator's view of everyone's sessions is refused (test_testing_space_access, section H)."""
+    vera, h = staff["visitor"]
+    sid = "a" * 32
+    assert client.get("/quick-scan/sessions", headers=h).status_code == 403
+    assert client.get(f"/quick-scan/sessions/{sid}/admin", headers=h).status_code == 403
+    assert client.get(f"/quick-scan/sessions/{sid}/admin/images/1/file", headers=h).status_code == 403
+    assert client.get(f"/quick-scan/sessions/{sid}/admin/images/1/thumbnail", headers=h).status_code == 403
+    assert client.get(f"/quick-scan/sessions/{sid}/admin/download", headers=h).status_code == 403
+    assert client.delete(f"/quick-scan/sessions/{sid}/admin", headers=h).status_code == 403
+
+
 # ---------------------------------------------------------------------------
 # B. Fisqua
 # ---------------------------------------------------------------------------
