@@ -1135,7 +1135,6 @@
 		const record = lastRecord;
 		if (!record) return;
 		const kept = lastImageIds;
-		const single = record.capture_mode !== 'dual';
 		// The capture's number once the gate let it in; before that, the
 		// number of the latest capture, for a refusal made before the gate.
 		let ticket = captureGate.serial();
@@ -1161,19 +1160,41 @@
 		} catch (error) {
 			// An attempt of an earlier visit: nothing to report.
 			if (error instanceof AttemptEnded) return;
-			if (error instanceof LastRecordChanged || isRecordChanged(error)) {
-				if (lastRecordId === record.id) setLastRecord(null);
-				if (isRecordChanged(error)) await loadRecords();
-				if (mayReport(captureGate, ticket, current))
-					cameraStatus.reportFailure($m.lv_retake_last_changed(single));
-			} else if (error instanceof LastRecordUnread) {
-				if (mayReport(captureGate, ticket, current))
-					cameraStatus.reportFailure($m.lv_records_unread);
-			} else if (mayReport(captureGate, ticket, current)) {
-				const unknown = unknownOutcomeOf(error);
-				cameraStatus.reportFailure(error instanceof Error ? error.message : String(error), unknown);
-				unknown?.whenFound(() => cameraStatus.clearFailure(unknown));
-			}
+			await reportRetakeLastFailure(error, record, () => mayReport(captureGate, ticket, current));
+		}
+	}
+
+	async function reportLastRecordChanged(
+		error: unknown,
+		record: ApiRecord,
+		mayReportNow: () => boolean
+	) {
+		if (lastRecordId === record.id) setLastRecord(null);
+		if (isRecordChanged(error)) await loadRecords();
+		if (mayReportNow())
+			cameraStatus.reportFailure($m.lv_retake_last_changed(record.capture_mode !== 'dual'));
+	}
+
+	/**
+	 * What the viewport's banner says of a failed "Retake the last opening",
+	 * written only while `mayReportNow` says so: a record changed (on another
+	 * screen, or as the 409 record_changed says, after which the records are
+	 * read again) takes the button away; records that could not be read again,
+	 * or any other failure, in its own words.
+	 */
+	async function reportRetakeLastFailure(
+		error: unknown,
+		record: ApiRecord,
+		mayReportNow: () => boolean
+	) {
+		if (error instanceof LastRecordChanged || isRecordChanged(error)) {
+			await reportLastRecordChanged(error, record, mayReportNow);
+		} else if (error instanceof LastRecordUnread) {
+			if (mayReportNow()) cameraStatus.reportFailure($m.lv_records_unread);
+		} else if (mayReportNow()) {
+			const unknown = unknownOutcomeOf(error);
+			cameraStatus.reportFailure(error instanceof Error ? error.message : String(error), unknown);
+			unknown?.whenFound(() => cameraStatus.clearFailure(unknown));
 		}
 	}
 
@@ -1473,20 +1494,9 @@
 	async function captureAnother() {
 		const start = filled;
 		if (!start || anotherBusy || leaving || refreshFailed || refreshing || captureLocked) return;
-		if (volumeNeedsStem) {
-			showAnotherError($m.lv_needs_stem);
-			return;
-		}
-		if (captureHeld) {
-			showAnotherError($m.camwhich_needed);
-			return;
-		}
-		if (colourCardHeld) {
-			showAnotherError($m.cc_needed);
-			return;
-		}
-		if (focalHeld) {
-			showAnotherError($m.fl_needed);
+		const held = heldReason();
+		if (held) {
+			showAnotherError(held);
 			return;
 		}
 		anotherBusy = true;
@@ -1635,44 +1645,9 @@
 			})
 			.catch((e) => console.error('[LivePreview] Error loading camera capabilities:', e));
 
-		const tasks: Promise<void>[] = [];
 		// The reads below are this visit's: an answer after another volume applies nothing (NEH-440).
 		const at = visit;
-
-		if (volumeChosen) {
-			tasks.push(
-				projectsApi
-					.get(projectId)
-					.then((p) => {
-						if (visit !== at) return;
-						projectName = p.name;
-					})
-					.catch((e) => console.error('[LivePreview] Error loading project:', e))
-			);
-		}
-
-		if (volumeChosen) {
-			tasks.push(loadRecords().then(() => {}));
-			// Not one of `tasks`: the notice opens over the screen when it comes.
-			void readFocalNotice();
-			tasks.push(readVolume());
-			// Not one of `tasks`: the band can arrive late, and the retake modal
-			// below (NEH-209) must never wait for the lists.
-			// The digitisation lists: not for the testing account, whose band
-			// reads the volume's own notes.
-			if (!takesPartInWorkflow($userRole)) listsSettled = true;
-			else
-				importsApi
-					.lists()
-					.then((lists) => {
-						listInstruction = instructionForVolume(lists, collectionId);
-						queueItems = lists.flatMap((l) => l.items);
-					})
-					.catch((e) => console.error('[LivePreview] Error loading digitisation lists:', e))
-					.finally(() => {
-						listsSettled = true;
-					});
-		}
+		const tasks = volumeChosen ? startVolumeReads(at) : [];
 
 		// Not one of `tasks` either: the retake modal must not wait for it.
 		const summaryLoad = volumeChosen ? loadRetakeSummary() : Promise.resolve(false);
@@ -1686,27 +1661,7 @@
 		// in cameras.py.
 		if (recordId && visit === at) {
 			const target = records.find((r) => r.id === recordId);
-			if (target) {
-				openRecord(target);
-				cameFromRecapture = true;
-				arrivalSettled = true;
-				// A record the summary lists as pending starts the guide through the
-				// volume's others, in the summary's order. Without the summary the
-				// modal opens as a single retake.
-				const summarised = await summaryLoad;
-				if (
-					summarised &&
-					visit === at &&
-					isPending(target.id) &&
-					inspectedRecord?.id === target.id
-				) {
-					const order = guideOrder(
-						pendingIds.filter((id) => records.some((r) => r.id === id)),
-						target.id
-					);
-					guide = { order, retaken: 0, total: order.length };
-				}
-			}
+			if (target) await openArrivalRecord(target, at, summaryLoad);
 		}
 		// An arrival record not among the records sets no mode.
 		arrivalSettled = true;
@@ -1714,6 +1669,62 @@
 		await summaryLoad;
 		screenSettled = true;
 	});
+
+	/**
+	 * The volume's reads on arrival (onMount), in this order: the project, the
+	 * records, the focal-length notice, the volume, and the digitisation
+	 * lists. Returns the ones the arrival waits for; the notice opens over the
+	 * screen when it comes, and the lists' band can arrive late.
+	 */
+	function startVolumeReads(at: number): Promise<void>[] {
+		const tasks: Promise<void>[] = [
+			projectsApi
+				.get(projectId)
+				.then((p) => {
+					if (visit !== at) return;
+					projectName = p.name;
+				})
+				.catch((e) => console.error('[LivePreview] Error loading project:', e)),
+			loadRecords().then(() => {})
+		];
+		void readFocalNotice();
+		tasks.push(readVolume());
+		// The retake modal below (NEH-209) must never wait for the lists.
+		// The digitisation lists: not for the testing account, whose band
+		// reads the volume's own notes.
+		if (!takesPartInWorkflow($userRole)) listsSettled = true;
+		else
+			importsApi
+				.lists()
+				.then((lists) => {
+					listInstruction = instructionForVolume(lists, collectionId);
+					queueItems = lists.flatMap((l) => l.items);
+				})
+				.catch((e) => console.error('[LivePreview] Error loading digitisation lists:', e))
+				.finally(() => {
+					listsSettled = true;
+				});
+		return tasks;
+	}
+
+	/**
+	 * Opens the retake modal of the arrival's record. A record the summary
+	 * lists as pending starts the guide through the volume's others, in the
+	 * summary's order. Without the summary the modal opens as a single retake.
+	 */
+	async function openArrivalRecord(target: ApiRecord, at: number, summaryLoad: Promise<boolean>) {
+		openRecord(target);
+		cameFromRecapture = true;
+		arrivalSettled = true;
+		const summarised = await summaryLoad;
+		if (summarised && visit === at && isPending(target.id) && inspectedRecord?.id === target.id) {
+			const order = guideOrder(
+				pendingIds.filter((id) => records.some((r) => r.id === id)),
+				target.id
+			);
+			guide = { order, retaken: 0, total: order.length };
+		}
+	}
 
 	// Resolves whether the records on screen come from a read started no
 	// earlier than this call. Of overlapping reads (after a capture, a retry,
@@ -1949,57 +1960,101 @@
 		expectedImageIds?: () => number[] | undefined
 	) {
 		// The modal shows a thrown error's message; this one is the catalogue's.
-		if (volumeNeedsStem) throw new Error($m.lv_needs_stem);
-		if (captureHeld) throw new Error($m.camwhich_needed);
-		if (colourCardHeld) throw new Error($m.cc_needed);
-		if (focalHeld) throw new Error($m.fl_needed);
+		const held = heldReason();
+		if (held) throw new Error(held);
 		// The retake is sent in the record's mode (retake).
 		const single = !(record.capture_mode === 'dual' || record.missing_side === 'both');
 		const at = visit;
 		try {
-			// A lens on AF or a camera to adjust: "Capture anyway" sends the same
-			// retake again, allowed. Each answer adds an allowance, so this ends.
-			let allowed: CaptureAllowance = {};
-			for (;;) {
-				try {
-					await retake(record, fromViewport, precheck, expectedImageIds, allowed);
-					break;
-				} catch (error) {
-					const anyway = await askCaptureAnyway(error, single, at, allowed);
-					if (visit !== at) throw new AttemptEnded();
-					if (!anyway) throw error;
-					allowed = anyway;
-				}
-			}
+			await retakeAllowingAnyway(
+				(allowed) => retake(record, fromViewport, precheck, expectedImageIds, allowed),
+				single,
+				at
+			);
 		} catch (error) {
-			if (error instanceof AttemptEnded) throw error;
-			if (
-				error instanceof LastRecordChanged ||
-				error instanceof LastRecordUnread ||
-				(fromViewport && isRecordChanged(error))
-			)
-				throw error;
-			// The window's retake named the images it showed, and another screen
-			// had replaced them (NEH-406): the records are read again, the window
-			// is given the record as it is now, and says why nothing was captured.
-			if (isRecordChanged(error)) {
-				const read = await loadRecords();
-				if (visit !== at) throw new AttemptEnded();
-				const fresh = read ? records.find((r) => r.id === record.id) : undefined;
-				if (fresh && inspectedRecord?.id === record.id) inspectedRecord = fresh;
-				throw new Error($m.lvm_retake_changed(single), { cause: error });
-			}
-			console.error('[LivePreview] Error during retake:', error);
-			const noStem = isConflict(error) && (await recheckStem());
-			if (visit !== at) throw new AttemptEnded();
-			if (noStem) throw new Error($m.lv_needs_stem, { cause: error });
-			rereadAfterRefusal(error);
-			// The backend's text is English; the modal shows the catalogue's.
-			// The cause lets the window remove the message once the capture is found.
-			throw new Error(captureErrorText(error, $m, $userRole, single, leftCameraIndex), {
-				cause: error
-			});
+			throw await retakeError(error, record, fromViewport, single, at);
 		}
+	}
+
+	// What holds every capture now, in the words the screen shows; null when nothing does.
+	function heldReason(): string | null {
+		if (volumeNeedsStem) return $m.lv_needs_stem;
+		if (captureHeld) return $m.camwhich_needed;
+		if (colourCardHeld) return $m.cc_needed;
+		if (focalHeld) return $m.fl_needed;
+		return null;
+	}
+
+	// A lens on AF or a camera to adjust: "Capture anyway" sends the same
+	// retake again, allowed. Each answer adds an allowance, so this ends.
+	async function retakeAllowingAnyway(
+		send: (allowed: CaptureAllowance) => Promise<void>,
+		single: boolean,
+		at: number
+	) {
+		let allowed: CaptureAllowance = {};
+		for (;;) {
+			try {
+				await send(allowed);
+				return;
+			} catch (error) {
+				const anyway = await askCaptureAnyway(error, single, at, allowed);
+				if (visit !== at) throw new AttemptEnded();
+				if (!anyway) throw error;
+				allowed = anyway;
+			}
+		}
+	}
+
+	/**
+	 * The error a failed retake (handleRetake) is thrown on with. Ended
+	 * attempts, and a changed or unread last record, go on as they are, as
+	 * does a record changed for "Retake the last opening". A record the
+	 * window's retake found changed is read again first. Otherwise the error
+	 * carries the catalogue's text, after the volume and what the unit
+	 * refused are read again.
+	 */
+	async function retakeError(
+		error: unknown,
+		record: ApiRecord,
+		fromViewport: boolean,
+		single: boolean,
+		at: number
+	): Promise<unknown> {
+		if (error instanceof AttemptEnded) return error;
+		if (
+			error instanceof LastRecordChanged ||
+			error instanceof LastRecordUnread ||
+			(fromViewport && isRecordChanged(error))
+		)
+			return error;
+		// The window's retake named the images it showed, and another screen
+		// had replaced them (NEH-406): the records are read again, the window
+		// is given the record as it is now, and says why nothing was captured.
+		if (isRecordChanged(error)) return recordChangedError(error, record, single, at);
+		console.error('[LivePreview] Error during retake:', error);
+		const noStem = isConflict(error) && (await recheckStem());
+		if (visit !== at) return new AttemptEnded();
+		if (noStem) return new Error($m.lv_needs_stem, { cause: error });
+		rereadAfterRefusal(error);
+		// The backend's text is English; the modal shows the catalogue's.
+		// The cause lets the window remove the message once the capture is found.
+		return new Error(captureErrorText(error, $m, $userRole, single, leftCameraIndex), {
+			cause: error
+		});
+	}
+
+	async function recordChangedError(
+		error: unknown,
+		record: ApiRecord,
+		single: boolean,
+		at: number
+	): Promise<Error> {
+		const read = await loadRecords();
+		if (visit !== at) return new AttemptEnded();
+		const fresh = read ? records.find((r) => r.id === record.id) : undefined;
+		if (fresh && inspectedRecord?.id === record.id) inspectedRecord = fresh;
+		return new Error($m.lvm_retake_changed(single), { cause: error });
 	}
 
 	// The image window's retake (NEH-406) names the current images the window
