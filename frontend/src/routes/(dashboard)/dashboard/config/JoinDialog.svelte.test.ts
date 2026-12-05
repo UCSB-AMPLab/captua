@@ -3,7 +3,8 @@
 // beside its field or in the dialog, and the polling of GET
 // /network/wifi/join to joined, to each failure, through failed requests
 // while the unit changes network, giving up at 240 s and polling quietly
-// after that. No password or user name goes into a URL or a console call.
+// after that, and answers that arrive once the dialog has closed. No password
+// or user name goes into a URL or a console call.
 //
 // Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1155,4 +1156,112 @@ describe('join dialog: the keyboard focus', () => {
 		await expect.element(dialog()).toBeVisible();
 		await expect.poll(() => dialog().element().contains(document.activeElement)).toBe(true);
 	});
+});
+
+// Answers that arrive after the dialog has moved on: the dialog closed while
+// the POST was pending, and Close pressed while a quiet poll was pending.
+describe('join dialog: answers that come late', () => {
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+		vi.setSystemTime(Date.parse(STARTED));
+	});
+
+	type Held = { promise: Promise<Response>; resolve: (r: Response) => void };
+	function hold(): Held {
+		let resolve!: (r: Response) => void;
+		const promise = new Promise<Response>((r) => (resolve = r));
+		return { promise, resolve };
+	}
+
+	/**
+	 * Records every request. The read before the POST answers idle; the POST
+	 * answers `post()`, and each poll `poll()`; a held answer arrives when the
+	 * test resolves it. GET /network/status answers 500.
+	 */
+	function recorder(post: () => Response | Promise<Response>, poll: () => Response | Held) {
+		const calls: Call[] = [];
+		let posted = false;
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+			const url = String(input instanceof Request ? input.url : input);
+			const method = (init?.method ?? 'GET').toUpperCase();
+			calls.push({ method, url, body: null, afterPost: posted });
+			if (url.endsWith('/network/wifi/join') && method === 'POST') {
+				posted = true;
+				return post();
+			}
+			if (url.endsWith('/network/wifi/join')) {
+				if (!posted) return json(200, IDLE);
+				const next = poll();
+				if (next instanceof Response) return pollAnswer(next);
+				return next.promise.then(pollAnswer);
+			}
+			return json(500, { detail: 'not in this test' });
+		});
+		return calls;
+	}
+
+	it('closed while the POST is pending: its answer starts no polling', async () => {
+		const post = hold();
+		const calls = recorder(
+			() => post.promise,
+			() => json(200, joinState('joined'))
+		);
+		const onJoining = vi.fn();
+		const screen = render(JoinDialog, {
+			network: { ssid: 'Reading-Room-2', security: 'password' },
+			onClose: vi.fn(),
+			onJoining
+		});
+		await userEvent.fill(passwordInput(), PASSWORD);
+		await joinButton().click();
+		await expect.poll(() => posts(calls)).toHaveLength(1);
+		screen.unmount();
+		expect(onJoining.mock.calls).toEqual([[true], [false]]);
+		post.resolve(json(202, joinState('joining')));
+		await settle();
+		await vi.advanceTimersByTimeAsync(5000);
+		await settle();
+		expect(polls(calls)).toHaveLength(0);
+		expect(vi.getTimerCount()).toBe(0);
+		expect(onJoining.mock.calls).toEqual([[true], [false]]);
+	});
+
+	it('Close pressed while a quiet poll is pending: its answer does not replace "cannot tell"', async () => {
+		let late: Held | null = null;
+		const calls = recorder(
+			() => json(202, joinState('joining')),
+			() => late ?? json(200, joinState('joining'))
+		);
+		const onClose = vi.fn();
+		const onChanged = vi.fn();
+		render(JoinDialog, {
+			network: { ssid: 'Reading-Room-2', security: 'password' },
+			onClose,
+			onChanged
+		});
+		await userEvent.fill(passwordInput(), PASSWORD);
+		await joinButton().click();
+		await expect
+			.element(dialog().getByText(en.network_joining_title('Reading-Room-2')))
+			.toBeVisible();
+		await run(241_000);
+		await expect.element(dialog().getByText(en.network_unknown_title)).toBeVisible();
+		expect(onChanged).toHaveBeenCalledTimes(1);
+		// The next quiet poll is held; Close is pressed while it is pending.
+		const held = hold();
+		late = held;
+		const made = polls(calls).length;
+		await vi.advanceTimersByTimeAsync(1000);
+		await expect.poll(() => polls(calls).length).toBe(made + 1);
+		// onClose leaves the dialog mounted, as in the closing tests.
+		await dialog().getByRole('button', { name: en.common_close }).click();
+		expect(onClose).toHaveBeenCalledTimes(1);
+		held.resolve(json(200, joinState('joined')));
+		await answered();
+		await run(5000);
+		expect(dialog().element().textContent).not.toContain(en.network_joined_title('Reading-Room-2'));
+		expect(onChanged).toHaveBeenCalledTimes(1);
+		await expect.element(dialog().getByText(en.network_unknown_title)).toBeVisible();
+		expect(polls(calls)).toHaveLength(made + 1);
+	}, 60_000);
 });
