@@ -12,12 +12,7 @@ import { render } from 'vitest-browser-svelte';
 
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
-import {
-	volumesApi,
-	recordsApi,
-	type Record as ApiRecord,
-	type RecordRejection
-} from '$lib/api';
+import { volumesApi, recordsApi, type Record as ApiRecord, type RecordRejection } from '$lib/api';
 import { es } from '$lib/i18n/es';
 import { locale } from '$lib/i18n';
 import ImageViewerModal from './ImageViewerModal.svelte';

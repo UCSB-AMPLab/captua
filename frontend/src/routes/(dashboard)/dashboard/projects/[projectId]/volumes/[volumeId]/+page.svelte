@@ -564,16 +564,13 @@
 	// Whether this unit can restore freed files, from the volume's offsite state
 	// the layout reads (NEH-380); unset until read and from an older backend.
 	let volumeRestorable = $derived(
-		topbar?.offsite && topbar.offsite.volumeId === volumeId
-			? topbar.offsite.restorable
-			: undefined
+		topbar?.offsite && topbar.offsite.volumeId === volumeId ? topbar.offsite.restorable : undefined
 	);
 	let canHandOver = $derived(followsWorkflow && handsOver($userRole));
 
 	$effect(() => {
 		if (!topbar) return;
-		topbar.actions =
-			canHandOver && hasLoaded && loadedFor === volumeId ? handoverActions : null;
+		topbar.actions = canHandOver && hasLoaded && loadedFor === volumeId ? handoverActions : null;
 		return () => {
 			topbar.actions = null;
 		};

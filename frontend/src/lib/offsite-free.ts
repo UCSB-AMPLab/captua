@@ -519,8 +519,7 @@ export function freedCountsChanged(
 	next: FreedCounts,
 	currentId: number
 ): boolean {
-	if (prev === null || next.volumeId !== currentId || prev.volumeId !== next.volumeId)
-		return false;
+	if (prev === null || next.volumeId !== currentId || prev.volumeId !== next.volumeId) return false;
 	return prev.files !== next.files || prev.bytes !== next.bytes;
 }
 

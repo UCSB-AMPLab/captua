@@ -70,8 +70,7 @@
 						{#if canRetake}
 							<a
 								class="btn btn-recapture-outline rb-row-cta"
-								href={retakeUrl(v.projectId, v.volumeId, v.firstPendingRecordId)}
-								>{$m.retake_cta}</a
+								href={retakeUrl(v.projectId, v.volumeId, v.firstPendingRecordId)}>{$m.retake_cta}</a
 							>
 						{/if}
 					</li>

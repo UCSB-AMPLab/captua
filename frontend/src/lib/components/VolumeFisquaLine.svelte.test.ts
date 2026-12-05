@@ -10,12 +10,7 @@ import { userEvent } from 'vitest/browser';
 
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
-import {
-	volumesApi,
-	systemApi,
-	type VolumeFisquaState,
-	type VolumeOffsiteState
-} from '$lib/api';
+import { volumesApi, systemApi, type VolumeFisquaState, type VolumeOffsiteState } from '$lib/api';
 import { es } from '$lib/i18n/es';
 import VolumeOffsiteIndicator from './VolumeOffsiteIndicator.svelte';
 // The panel's height cap and scroll live in the design system's stylesheet.

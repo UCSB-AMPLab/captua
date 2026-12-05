@@ -556,9 +556,7 @@
 	// Whether this unit can restore freed files, from the volume's offsite state
 	// (NEH-380), for the inspected record's image screen. Read when a record is
 	// inspected, for the roles the backend gives that state to; unset otherwise.
-	let volumeRestorable = $state<{ volumeId: number; restorable: boolean | undefined } | null>(
-		null
-	);
+	let volumeRestorable = $state<{ volumeId: number; restorable: boolean | undefined } | null>(null);
 	$effect(() => {
 		const id = volumeId;
 		if (!inspectedRecord || !id || !takesPartInWorkflow($userRole)) return;
@@ -2629,9 +2627,7 @@
 			busy={anotherBusy || leaving}
 			{captureLocked}
 			captureNote={noticeText($cameraStatus.notice)}
-			restorable={volumeRestorable?.volumeId === volumeId
-				? volumeRestorable.restorable
-				: undefined}
+			restorable={volumeRestorable?.volumeId === volumeId ? volumeRestorable.restorable : undefined}
 		/>
 	{/key}
 {/if}

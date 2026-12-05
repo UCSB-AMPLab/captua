@@ -187,9 +187,7 @@ describe('volume page, operator, unchanged', () => {
 		rec = recordRequests(handlers());
 		const screen = render(Layout, { children });
 		await expect.element(page.getByRole('button', { name: en.col_live_preview })).toBeVisible();
-		await expect
-			.poll(() => rec.to('GET /volumes/{volume_id}/offsite').length)
-			.toBeGreaterThan(0);
+		await expect.poll(() => rec.to('GET /volumes/{volume_id}/offsite').length).toBeGreaterThan(0);
 		await expect.poll(() => screen.container.querySelector('.offsite-indicator')).not.toBeNull();
 		expect(screen.container.querySelector('.testing-expiry')).toBeNull();
 	});

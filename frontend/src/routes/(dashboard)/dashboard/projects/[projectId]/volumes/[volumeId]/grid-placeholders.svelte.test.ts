@@ -246,9 +246,7 @@ describe('grid: marking an opening missing (NEH-317)', () => {
 	});
 
 	it('marks it and reloads the grid', async () => {
-		const spy = vi
-			.spyOn(volumesApi, 'markMissingOpenings')
-			.mockResolvedValue([placeholder(9, 96)]);
+		const spy = vi.spyOn(volumesApi, 'markMissingOpenings').mockResolvedValue([placeholder(9, 96)]);
 		const onRecordsUpdate = vi.fn();
 		const screen = mount([pair(1, 95), pair(2, 96)], onRecordsUpdate);
 		(

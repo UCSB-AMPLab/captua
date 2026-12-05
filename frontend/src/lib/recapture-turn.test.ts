@@ -34,11 +34,7 @@ function counts(c: Partial<StatusCounts> = {}): StatusCounts {
 	return { captured: 0, in_review: 0, rejected: 0, approved: 0, excluded: 0, ...c };
 }
 
-function item(
-	position: number,
-	volumeId: number | null,
-	projectId: number | null = 1
-): QueueItem {
+function item(position: number, volumeId: number | null, projectId: number | null = 1): QueueItem {
 	return {
 		position,
 		sequence: position,

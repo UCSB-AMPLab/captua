@@ -107,12 +107,12 @@
 {#if enabled}
 	{#if canOpen}
 		<button type="button" class="vcc-open" onclick={show}>
-			{#if flag}<ColourCardFlag {summary} volumeId={volumeId} />{:else}<span class="vcc-plain"
+			{#if flag}<ColourCardFlag {summary} {volumeId} />{:else}<span class="vcc-plain"
 					>{$m.cc_sets_open}</span
 				>{/if}
 		</button>
 	{:else}
-		<ColourCardFlag {summary} volumeId={volumeId} />
+		<ColourCardFlag {summary} {volumeId} />
 	{/if}
 {/if}
 

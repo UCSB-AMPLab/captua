@@ -522,9 +522,9 @@ describe("Cola's sections (0.3.1)", () => {
 	it('puts a full digitisation, and anything else not done, in new material', () => {
 		expect(sectionOf(item(1, { action: 'full-digitisation' }))).toBe('new');
 		expect(sectionOf(item(1))).toBe('new');
-		expect(
-			sectionOf(item(1, { action: 'full-digitisation', volumeId: null, status: null }))
-		).toBe('new');
+		expect(sectionOf(item(1, { action: 'full-digitisation', volumeId: null, status: null }))).toBe(
+			'new'
+		);
 	});
 
 	it('puts done items in no section, and lists them apart in list order', () => {

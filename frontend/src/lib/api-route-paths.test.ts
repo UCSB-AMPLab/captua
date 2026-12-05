@@ -16,11 +16,7 @@ const SLASH_ROUTES: [string, string, string][] = [
 		'/records/',
 		'app/api/records.py: @router.post("/") under prefix /records (app/main.py)'
 	],
-	[
-		'GET',
-		'/volumes/',
-		'app/api/volumes.py: @router.get("/") under prefix /volumes (app/main.py)'
-	],
+	['GET', '/volumes/', 'app/api/volumes.py: @router.get("/") under prefix /volumes (app/main.py)'],
 	[
 		'POST',
 		'/volumes/',

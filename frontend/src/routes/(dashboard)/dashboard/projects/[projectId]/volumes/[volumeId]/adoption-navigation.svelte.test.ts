@@ -176,9 +176,7 @@ describe('moving between volumes', () => {
 		await expect.poll(() => buttonNamed(es.adopt_plan_confirm)?.disabled).toBe(false);
 		buttonNamed(es.adopt_plan_confirm)!.click();
 		await expect
-			.poll(() =>
-				asked.some((a) => a.startsWith('POST') && a.endsWith('/volumes/7/adopt-into/20'))
-			)
+			.poll(() => asked.some((a) => a.startsWith('POST') && a.endsWith('/volumes/7/adopt-into/20')))
 			.toBe(true);
 		nav.set({ volumeId: '9', data: { volumeName: 'B', volumeAdoption: fields() } });
 		await expect.poll(() => asked.some((a) => a.endsWith('/volumes/9/offsite'))).toBe(true);

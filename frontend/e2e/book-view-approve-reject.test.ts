@@ -274,13 +274,7 @@ test.describe('Book view — approve/reject (NEH-209)', () => {
 			data: { name: `Approve ${Date.now()}`, project_id: ctx.projectId, filename_stem: testStem() }
 		});
 		const volume = await colResp.json();
-		await createRecordWithImages(
-			request,
-			ctx.token,
-			volume.id,
-			'Approve-me document',
-			'single'
-		);
+		await createRecordWithImages(request, ctx.token, volume.id, 'Approve-me document', 'single');
 
 		await openBookView(page, ctx, volume.id);
 

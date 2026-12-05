@@ -171,8 +171,7 @@ describe('volumeDeleteErrorText', () => {
 	});
 
 	it('maps the 409s of a move refused while files are read', () => {
-		const running =
-			'An export of this volume is running. Wait for it to finish, then try again.';
+		const running = 'An export of this volume is running. Wait for it to finish, then try again.';
 		expect(volumeDeleteErrorText(new ApiError(running, running, 409), es)).toBe(
 			es.vol_err_export_running
 		);

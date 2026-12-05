@@ -208,9 +208,7 @@ describe('project page, testing account', () => {
 	}
 
 	it('offers Delete and not Edit in a row, and shows a refusal of the delete translated', async () => {
-		rec = recordRequests(
-			handlers({ 'DELETE /volumes/{volume_id}': refusal(404, 'not_found') })
-		);
+		rec = recordRequests(handlers({ 'DELETE /volumes/{volume_id}': refusal(404, 'not_found') }));
 		const screen = render(ProjectPage);
 		await shown();
 		(screen.container.querySelectorAll('.btn-menu')[1] as HTMLElement).click();
@@ -219,9 +217,7 @@ describe('project page, testing account', () => {
 		await page.getByRole('button', { name: en.common_delete }).click();
 		await page.getByRole('button', { name: en.pd_delete_volume_title }).click();
 		await expect.element(page.getByText(en.testing_err_not_found)).toBeVisible();
-		expect(rec.to('DELETE /volumes/{volume_id}').map((r) => r.path)).toEqual([
-			'/volumes/12'
-		]);
+		expect(rec.to('DELETE /volumes/{volume_id}').map((r) => r.path)).toEqual(['/volumes/12']);
 		expect(rec.refusedList()).toEqual([]);
 		expect(screen.container.textContent).not.toContain('Backend text');
 	});

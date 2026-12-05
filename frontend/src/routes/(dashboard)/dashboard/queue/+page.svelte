@@ -143,8 +143,7 @@
 			const rows = await recordsApi.toRetake();
 			const counts = new Map<number, number>();
 			for (const row of rows) {
-				if (row.volumeId != null)
-					counts.set(row.volumeId, (counts.get(row.volumeId) ?? 0) + 1);
+				if (row.volumeId != null) counts.set(row.volumeId, (counts.get(row.volumeId) ?? 0) + 1);
 			}
 			retakeCounts = counts;
 			retakeRows = rows;

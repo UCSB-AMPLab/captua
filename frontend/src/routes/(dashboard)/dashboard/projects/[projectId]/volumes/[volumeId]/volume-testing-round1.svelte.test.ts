@@ -194,9 +194,7 @@ describe('before the signed-in role is known', () => {
 		await new Promise((r) => setTimeout(r, 150));
 		expect(rec.to('GET /volumes/{volume_id}/offsite')).toHaveLength(0);
 		authStore.setSession(OPERATOR);
-		await expect
-			.poll(() => rec.to('GET /volumes/{volume_id}/offsite').length)
-			.toBeGreaterThan(0);
+		await expect.poll(() => rec.to('GET /volumes/{volume_id}/offsite').length).toBeGreaterThan(0);
 		await expect.poll(() => rec.to('GET /records/to-retake/summary').length).toBeGreaterThan(0);
 		await expect.poll(() => screen.container.querySelector('.offsite-indicator')).not.toBeNull();
 	});

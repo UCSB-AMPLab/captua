@@ -660,9 +660,7 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 			const dialog = screen.getByRole('dialog');
 			await dialog.getByRole('button', { name: 'Volver a capturar' }).click();
 			await dialog.getByRole('button', { name: 'Confirmar' }).click();
-			await vi.waitFor(() =>
-				expect(goto).toHaveBeenCalledWith('/dashboard/projects/2/volumes/9')
-			);
+			await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/dashboard/projects/2/volumes/9'));
 			await expect.element(screen.getByRole('dialog')).toBeVisible();
 			arrive();
 			await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();

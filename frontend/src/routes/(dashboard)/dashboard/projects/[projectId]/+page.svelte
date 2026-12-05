@@ -505,8 +505,7 @@
 															type="button"
 															class="no-stem-badge"
 															title={$m.pd_no_stem_title}
-															onclick={(e) => startEditVolume(e, col)}
-															>{$m.pd_no_stem_badge}</button
+															onclick={(e) => startEditVolume(e, col)}>{$m.pd_no_stem_badge}</button
 														>
 													{:else}
 														<span class="no-stem-badge" title={$m.pd_no_stem_title}

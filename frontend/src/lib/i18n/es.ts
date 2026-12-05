@@ -1042,8 +1042,7 @@ export const es = {
 	proj_checking_contents: 'Verificando contenido…',
 	proj_not_empty: 'Este proyecto no está vacío',
 	proj_contains_pre: 'Contiene ',
-	proj_volumes_count: (n: number) =>
-		n === 1 ? '1 volumen' : `${formatCount(n, 'es')} volúmenes`,
+	proj_volumes_count: (n: number) => (n === 1 ? '1 volumen' : `${formatCount(n, 'es')} volúmenes`),
 	proj_contains_mid: ' con ',
 	proj_images_count: (n: number) => (n === 1 ? '1 imagen' : `${formatCount(n, 'es')} imágenes`),
 	proj_delete_warning:

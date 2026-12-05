@@ -80,9 +80,7 @@ export function barSegments(counts: StatusCounts): BarSegment[] {
  * in it). Within a stage, the volume whose status changed most recently comes
  * first; volumes with no status change at all go last, in id order.
  */
-export function groupByStage<T extends VolumeActivity>(
-	rows: T[]
-): { [K in PipelineStage]: T[] } {
+export function groupByStage<T extends VolumeActivity>(rows: T[]): { [K in PipelineStage]: T[] } {
 	const groups = { capture: [], recapture: [], review: [], approved: [] } as {
 		[K in PipelineStage]: T[];
 	};

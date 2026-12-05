@@ -211,9 +211,7 @@ describe('Volúmenes', () => {
 	it('gives an operator Nuevo volumen outside Fisqua mode only', async () => {
 		signIn('operator');
 		const screen = render(Volumes);
-		await expect
-			.element(page.getByRole('button', { name: es.pd_new_volume }))
-			.toBeInTheDocument();
+		await expect.element(page.getByRole('button', { name: es.pd_new_volume })).toBeInTheDocument();
 		await vi.waitFor(() => expect(get(unitState)?.mode).toBe('backup'));
 		screen.unmount();
 		resetUnit();
@@ -401,9 +399,7 @@ describe('Volúmenes', () => {
 	});
 
 	it('gives a volume without a stem the shortcut to its form', async () => {
-		vi.mocked(volumesApi.listAll).mockResolvedValue([
-			vol(98, 'Tomo 098', { filename_stem: null })
-		]);
+		vi.mocked(volumesApi.listAll).mockResolvedValue([vol(98, 'Tomo 098', { filename_stem: null })]);
 		render(Volumes);
 		await userEvent.click(page.getByRole('button', { name: es.pd_no_stem_badge }));
 		await expect

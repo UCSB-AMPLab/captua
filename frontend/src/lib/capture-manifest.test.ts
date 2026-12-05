@@ -213,9 +213,9 @@ describe('col_manifest_records', () => {
 
 describe('captureManifestErrorText', () => {
 	it('names a missing volume on 404', () => {
-		expect(
-			captureManifestErrorText(new ApiError('Volume 9 not found', undefined, 404), es)
-		).toBe(es.col_manifest_err_not_found);
+		expect(captureManifestErrorText(new ApiError('Volume 9 not found', undefined, 404), es)).toBe(
+			es.col_manifest_err_not_found
+		);
 	});
 
 	it('uses the generic text for anything else, never the backend English', () => {

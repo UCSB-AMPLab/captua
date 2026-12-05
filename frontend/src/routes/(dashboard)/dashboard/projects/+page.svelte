@@ -657,9 +657,7 @@
 					<div>
 						<p class="delete-warning-title">{$m.proj_not_empty}</p>
 						<p class="delete-warning-body">
-							{$m.proj_contains_pre}<strong
-								>{$m.proj_volumes_count(deleteVolumeCount)}</strong
-							>
+							{$m.proj_contains_pre}<strong>{$m.proj_volumes_count(deleteVolumeCount)}</strong>
 							{#if deleteImageCount > 0}
 								{$m.proj_contains_mid}<strong>{$m.proj_images_count(deleteImageCount)}</strong>
 							{/if}.

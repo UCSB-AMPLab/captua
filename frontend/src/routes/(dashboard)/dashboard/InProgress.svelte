@@ -28,13 +28,7 @@
 	import { onMount } from 'svelte';
 	import { browser } from '$app/environment';
 	import { goto } from '$app/navigation';
-	import {
-		activityApi,
-		AuthError,
-		type Volume,
-		type VolumeActivity,
-		type Project
-	} from '$lib/api';
+	import { activityApi, AuthError, type Volume, type VolumeActivity, type Project } from '$lib/api';
 	import { m, locale } from '$lib/i18n';
 	import { STORAGE_KEYS, readStored, writeStored } from '$lib/storage-keys';
 	import { formatCount } from '$lib/format-count';

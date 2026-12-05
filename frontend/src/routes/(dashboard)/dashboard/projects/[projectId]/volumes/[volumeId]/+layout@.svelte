@@ -217,9 +217,7 @@
 					     its text (read by assistive technology), its `title` (pointer), and is shown
 					     whole while it has keyboard focus. -->
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-					<span class="bc-item bc-volume" title={volumeName} tabindex="0"
-						>{volumeName}</span
-					>
+					<span class="bc-item bc-volume" title={volumeName} tabindex="0">{volumeName}</span>
 					<!-- The volume's colour card shots (NEH-340): its flag, and for
 					     admin and operator the list of its sets. -->
 					{#key volumeId}
@@ -297,12 +295,7 @@
 			     report on every volume page: an unfinished move that names this volume, or a move of
 			     it that is running, shows. Other roles get one line on an affected volume. -->
 			{#key volumeId}
-				<AdoptionNotice
-					onVolume
-					volumeId={volumeId}
-					named={unfinishedHere}
-					quietRunning={pendingHere}
-				/>
+				<AdoptionNotice onVolume {volumeId} named={unfinishedHere} quietRunning={pendingHere} />
 			{/key}
 		{/if}
 		{#if closed}

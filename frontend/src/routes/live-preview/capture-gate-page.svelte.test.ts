@@ -205,9 +205,7 @@ function serve() {
 			served.recordReads++;
 			const next = served.recordsNext.shift();
 			if (next) return next();
-			return json(
-				url.searchParams.get('volume_id') === '10' ? served.records10 : served.records
-			);
+			return json(url.searchParams.get('volume_id') === '10' ? served.records10 : served.records);
 		}
 		if (path.endsWith('/cameras/capture') || path.endsWith('/cameras/capture/dual')) {
 			const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;

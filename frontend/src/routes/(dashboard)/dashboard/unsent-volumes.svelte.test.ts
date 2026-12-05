@@ -381,9 +381,7 @@ describe('Volumes with records to send', () => {
 			return { volume_id: id, promoted: 348 };
 		});
 		served.toSend.mockImplementation(async () =>
-			TO_SEND.filter(
-				(v) => !(v.volumeId === 41 && promote.mock.calls.some(([id]) => id === 41))
-			)
+			TO_SEND.filter((v) => !(v.volumeId === 41 && promote.mock.calls.some(([id]) => id === 41)))
 		);
 		render(Overview);
 		await expect.poll(() => entry().getByRole('listitem').all().length).toBe(2);

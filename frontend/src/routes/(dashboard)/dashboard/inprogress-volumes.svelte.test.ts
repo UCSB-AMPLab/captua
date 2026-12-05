@@ -64,9 +64,7 @@ describe('InProgress and hidden projects', () => {
 		await expect.element(page.getByText('Tomo 1').first()).toBeInTheDocument();
 		expect(screen.container.textContent).not.toContain('Fondo Rionegro');
 		expect(
-			screen.container.querySelector(
-				'a[href^="/dashboard/projects/1"]:not([href*="/volumes/"])'
-			)
+			screen.container.querySelector('a[href^="/dashboard/projects/1"]:not([href*="/volumes/"])')
 		).toBeNull();
 		expect(page.getByText(es.dash_col_project, { exact: true }).elements()).toHaveLength(0);
 		await userEvent.click(page.getByRole('button', { name: es.dash_view_board }));

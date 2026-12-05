@@ -488,8 +488,7 @@
 				{#if projectName || volumeName}
 					<nav class="breadcrumb" aria-label={$m.tb_breadcrumb_nav}>
 						{#if projectName}<span class="bc-item">{projectName}</span>{/if}
-						{#if projectName && volumeName}<span class="bc-item bc-sep" aria-hidden="true"
-								>/</span
+						{#if projectName && volumeName}<span class="bc-item bc-sep" aria-hidden="true">/</span
 							>{/if}
 						{#if volumeName}<span class="bc-item bc-volume">{volumeName}</span>{/if}
 					</nav>

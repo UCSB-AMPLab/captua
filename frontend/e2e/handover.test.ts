@@ -201,10 +201,7 @@ test.describe('Volume top bar — send for review and take back (NEH-260)', () =
 		await takeBack.getByRole('button', { name: 'Retirar', exact: true }).click();
 
 		await expect(page.getByRole('status')).toHaveText('Se retiraron 2 registros de revisión.');
-		expect(await statuses(request, ctx.token, ctx.readyVolumeId)).toEqual([
-			'captured',
-			'captured'
-		]);
+		expect(await statuses(request, ctx.token, ctx.readyVolumeId)).toEqual(['captured', 'captured']);
 		await expect(page.getByRole('button', { name: 'Enviar a revisión' })).toBeVisible();
 	});
 

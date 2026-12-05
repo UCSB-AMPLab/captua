@@ -1274,9 +1274,7 @@ export const volumesApi = {
 		if (params?.parent_volume_id !== undefined)
 			queryParams.set('parent_volume_id', params.parent_volume_id.toString());
 		const query = queryParams.toString();
-		const result = await apiRequest<{ count: number }>(
-			`/volumes/count${query ? '?' + query : ''}`
-		);
+		const result = await apiRequest<{ count: number }>(`/volumes/count${query ? '?' + query : ''}`);
 		return result.count;
 	},
 
@@ -1309,10 +1307,7 @@ export const volumesApi = {
 	 * page size (NEH-121). Pages through skip/limit until a short page arrives.
 	 * Stable pagination relies on the backend's ORDER BY id.
 	 */
-	async listAll(params?: {
-		project_id?: number;
-		parent_volume_id?: number;
-	}): Promise<Volume[]> {
+	async listAll(params?: { project_id?: number; parent_volume_id?: number }): Promise<Volume[]> {
 		const PAGE = 1000; // backend's maximum page size
 		const all: Volume[] = [];
 		for (let skip = 0; ; skip += PAGE) {
@@ -1387,10 +1382,7 @@ export const volumesApi = {
 	 * order; the backend sets their sequence to 1..N. A list that leaves a
 	 * record out, repeats one or names one from another volume is refused (422).
 	 */
-	async reorderRecords(
-		volumeId: number,
-		ordered_ids: number[]
-	): Promise<{ reordered: number }> {
+	async reorderRecords(volumeId: number, ordered_ids: number[]): Promise<{ reordered: number }> {
 		return apiRequest(`/volumes/${volumeId}/records/reorder`, {
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS,
 			method: 'PATCH',
@@ -1539,12 +1531,9 @@ export const volumesApi = {
 	async downloadCaptureManifest(
 		volumeId: number
 	): Promise<{ blob: Blob; contentDisposition: string | null }> {
-		const { blob, headers } = await apiRequestBlob(
-			`/volumes/${volumeId}/capture-manifest`,
-			{
-				timeoutMs: SLOW_REQUEST_TIMEOUT_MS
-			}
-		);
+		const { blob, headers } = await apiRequestBlob(`/volumes/${volumeId}/capture-manifest`, {
+			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
+		});
 		return { blob, contentDisposition: headers.get('Content-Disposition') };
 	},
 
@@ -1555,10 +1544,10 @@ export const volumesApi = {
 	 * than stopping at the first — nothing is changed when it refuses.
 	 */
 	async promote(volumeId: number): Promise<{ volume_id: number; promoted: number }> {
-		return apiRequest<{ volume_id: number; promoted: number }>(
-			`/volumes/${volumeId}/promote`,
-			{ method: 'POST', timeoutMs: SLOW_REQUEST_TIMEOUT_MS }
-		);
+		return apiRequest<{ volume_id: number; promoted: number }>(`/volumes/${volumeId}/promote`, {
+			method: 'POST',
+			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
+		});
 	},
 
 	/**
@@ -1585,10 +1574,10 @@ export const volumesApi = {
 	 * Records a reviewer has already approved or rejected are left alone.
 	 */
 	async takeBack(volumeId: number): Promise<{ volume_id: number; taken_back: number }> {
-		return apiRequest<{ volume_id: number; taken_back: number }>(
-			`/volumes/${volumeId}/take-back`,
-			{ method: 'POST', timeoutMs: SLOW_REQUEST_TIMEOUT_MS }
-		);
+		return apiRequest<{ volume_id: number; taken_back: number }>(`/volumes/${volumeId}/take-back`, {
+			method: 'POST',
+			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
+		});
 	},
 
 	/**
@@ -1906,8 +1895,7 @@ export const recordsApi = {
 		const queryParams = new URLSearchParams();
 		if (params?.project_id !== undefined)
 			queryParams.set('project_id', params.project_id.toString());
-		if (params?.volume_id !== undefined)
-			queryParams.set('volume_id', params.volume_id.toString());
+		if (params?.volume_id !== undefined) queryParams.set('volume_id', params.volume_id.toString());
 		const query = queryParams.toString();
 		const result = await apiRequest<{ count: number }>(`/records/count${query ? '?' + query : ''}`);
 		return result.count;
@@ -4698,25 +4686,18 @@ export const colourCardApi = {
 		cameraIndex: number,
 		signal?: AbortSignal
 	): Promise<ColourCardShot> {
-		const raw = await apiRequest<unknown>(
-			`/volumes/${volumeId}/colour-card/sets/${setId}/shots`,
-			{
-				method: 'POST',
-				body: JSON.stringify({ camera_index: cameraIndex }),
-				signal,
-				timeoutMs: CAMERA_REQUEST_TIMEOUT_MS
-			}
-		);
+		const raw = await apiRequest<unknown>(`/volumes/${volumeId}/colour-card/sets/${setId}/shots`, {
+			method: 'POST',
+			body: JSON.stringify({ camera_index: cameraIndex }),
+			signal,
+			timeoutMs: CAMERA_REQUEST_TIMEOUT_MS
+		});
 		const set = readColourCardSet({ id: setId, shots: [raw] });
 		return colourCardAnswer(set?.shots[0] ?? null);
 	},
 
 	/** Mark the set taken; refused until every camera of its mode has a shot. */
-	async complete(
-		volumeId: number,
-		setId: number,
-		signal?: AbortSignal
-	): Promise<ColourCardSet> {
+	async complete(volumeId: number, setId: number, signal?: AbortSignal): Promise<ColourCardSet> {
 		const raw = await apiRequest<unknown>(
 			`/volumes/${volumeId}/colour-card/sets/${setId}/complete`,
 			{ method: 'POST', signal }
