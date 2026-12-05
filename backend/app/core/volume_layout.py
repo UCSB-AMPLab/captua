@@ -1002,8 +1002,23 @@ def _unreferenced_in_collection_dirs(db: Session, root: Path, owners: Dict[Path,
     is not one of the project's own (images, metadata, packages). A
     directory directly under the root named by a volume's stem is a stem
     layout, not a project's, and is not walked. The directories files move
-    out of are scanned whatever their name.
+    out of are scanned whatever their name (_directories_to_scan).
     """
+    left: List[str] = []
+    for top in sorted(_directories_to_scan(db, root, sources)):
+        try:
+            found = sorted(top.rglob("*"))
+        except OSError as e:
+            logger.warning(f"Volume layout: could not list {top}: {e}")
+            continue
+        for p in found:
+            if p.is_file() and p.resolve() not in owners:
+                left.append(str(p.resolve()))
+    return left
+
+
+def _directories_to_scan(db: Session, root: Path, sources: Set[Path]) -> Set[Path]:
+    """The name-based volume directories under the root, and the ones files move out of (_unreferenced_in_collection_dirs)."""
     stems = {stem for (stem,) in db.query(Collection.filename_stem).filter(Collection.filename_stem.isnot(None)).all()}
     tops: Set[Path] = set()
     # A directory that cannot be listed (a drive's lost+found, say) is passed over.
@@ -1017,17 +1032,7 @@ def _unreferenced_in_collection_dirs(db: Session, root: Path, owners: Dict[Path,
         top = _collection_top(p, root)
         if top is not None:
             tops.add(top)
-    left: List[str] = []
-    for top in sorted(tops):
-        try:
-            found = sorted(top.rglob("*"))
-        except OSError as e:
-            logger.warning(f"Volume layout: could not list {top}: {e}")
-            continue
-        for p in found:
-            if p.is_file() and p.resolve() not in owners:
-                left.append(str(p.resolve()))
-    return left
+    return tops
 
 
 # ---------------------------------------------------------------------------
