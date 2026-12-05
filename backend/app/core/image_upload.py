@@ -79,6 +79,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from app.core import config, offsite_hold
+from app.core.fisqua_contract import F_CAPTUA_VOLUME_ID
 from app.core.catalogue_backup import (
     BackupError,
     VerificationUnavailable,
@@ -1468,9 +1469,9 @@ def _read_rename_map_header(db: Session, rename_map) -> tuple:
     destination bucket against CAPTUA_OFFSITE_REMOTE, its destination root
     (_rename_map_root), and that root's tenant against this unit's.
     """
-    volume, destination = _check_rename_map_shape(rename_map)
-    stem = volume.get("stem")
-    collection = _rename_map_volume(db, volume)
+    map_volume, destination = _check_rename_map_shape(rename_map)
+    stem = map_volume.get("stem")
+    collection = _rename_map_volume(db, map_volume)
 
     bucket = _remote_bucket()
     if destination.get("bucket") != bucket:
@@ -1512,11 +1513,11 @@ def _check_rename_map_shape(rename_map) -> tuple:
     return volume, destination
 
 
-def _rename_map_volume(db: Session, volume: dict):
+def _rename_map_volume(db: Session, map_volume: dict):
     """The volume on this unit with the map's captuaCollectionId and stem. Raises ValueError, rolling back the read."""
     from app.models.collection import Collection
 
-    stem, collection_id = volume.get("stem"), volume.get("captuaCollectionId")
+    stem, collection_id = map_volume.get("stem"), map_volume.get(F_CAPTUA_VOLUME_ID)
     collection = None
     if isinstance(collection_id, int) and not isinstance(collection_id, bool):
         collection = db.query(Collection).filter(Collection.id == collection_id).one_or_none()

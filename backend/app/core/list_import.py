@@ -79,6 +79,7 @@ from sqlalchemy.orm import Session
 # The module, not the settings object, so that a reloaded config is seen.
 from app.core import config
 from app.core import project_names
+from app.core.fisqua_contract import F_CAPTUA_VOLUME_ID
 from app.core.paths import project_dir_name
 from app.core.project_names import ProjectDirectoryTaken
 from app.core.db_errors import constraint_name
@@ -909,7 +910,7 @@ def _import_items(db: Session, list_id: str, list_name: str, project: Project, p
             "position": position,
             "referenceCode": values["external_id"],
             "filenameStem": values["filename_stem"],
-            "captuaCollectionId": volume_id,
+            F_CAPTUA_VOLUME_ID: volume_id,
         })
 
     return {
