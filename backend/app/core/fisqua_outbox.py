@@ -953,67 +953,29 @@ def _promote(db: Session, row, result: _Run) -> None:
     the row waiting.
     """
     from app.core import capture_manifest
-    from app.core.adopt_journal import journal_names_volume
-    from app.core.export_jobs import FilesChanging, export_jobs
-    from app.core.image_upload import volume_upload_state
     from app.models.collection import Collection
 
     collection = db.get(Collection, row.collection_id)
     if collection is None:
         return
-    if collection.kept_on_unit:
-        # Kept on the unit (app.core.kept_volumes): the row waits, whatever the volume's state.
-        result.waiting += 1
-        return
-    state = volume_upload_state(db, collection)
-    if state["uploadable"] and not state["received"]:
+    if _waits_for_its_files(db, collection):
         result.waiting += 1
         return
     problem = _reference_problem(collection)
     if problem is not None:
         db.rollback()
-        if _kept_now(db, row.collection_id):
-            db.rollback()
-            result.waiting += 1
-            return
-        if _move(db, row.id, "waiting_for_upload", state="refused", refusal="not_exportable",
-                 problems=[problem], last_error=problem["message"]):
-            result.not_exportable += 1
-            logger.warning("Fisqua manifest %s for volume %s is not exportable: reference_code_differs",
-                           row.manifest_id, collection.id)
+        _refuse_not_exportable(db, row, collection, [problem], problem["message"],
+                               "reference_code_differs", result)
         return
-    manifest_uuid = uuid.UUID(row.manifest_id)
     try:
-        with export_jobs.hold_for_reading([collection.id]):
-            # Under the hold an adoption's own hold excludes: while an adoption runs this read is refused
-            # (FilesChanging), and one that returned with its journal kept is seen here, so no manifest is
-            # built from rows and files its startup recovery has still to finish or undo.
-            if journal_names_volume(collection.id):
-                db.rollback()
-                result.waiting += 1
-                return
-            doc = capture_manifest.build_capture_manifest(db, collection, new_id=lambda: manifest_uuid)
-    except FilesChanging:
-        db.rollback()
-        result.waiting += 1
-        return
-    except capture_manifest.CalibrationWaiting:
-        # Its colour card shots are still being uploaded: the evaluation that
-        # builds the manifest is the one that holds it (colour_card.evaluate).
-        db.rollback()
-        result.waiting += 1
-        return
+        doc = _build_under_hold(db, row, collection)
     except capture_manifest.ManifestRefused as exc:
         db.rollback()
-        if _kept_now(db, row.collection_id):
-            db.rollback()
-            result.waiting += 1
-            return
-        if _move(db, row.id, "waiting_for_upload", state="refused", refusal="not_exportable",
-                 problems=[p.as_dict() for p in exc.problems], last_error=scrub(exc.message)):
-            result.not_exportable += 1
-            logger.warning("Fisqua manifest %s for volume %s is not exportable: %s",
-                           row.manifest_id, collection.id, ", ".join(p.rule for p in exc.problems))
+        _refuse_not_exportable(db, row, collection, [p.as_dict() for p in exc.problems], scrub(exc.message),
+                               ", ".join(p.rule for p in exc.problems), result)
+        return
+    if doc is None:
+        result.waiting += 1
         return
     db.rollback()  # end the build's read transaction
     if _kept_now(db, row.collection_id):
@@ -1024,6 +986,63 @@ def _promote(db: Session, row, result: _Run) -> None:
     if _move(db, row.id, "waiting_for_upload", state="ready", manifest=doc,
              reference_code=sent_ref[:255] if isinstance(sent_ref, str) and sent_ref else None):
         result.promoted += 1
+
+
+def _waits_for_its_files(db: Session, collection) -> bool:
+    """Whether the volume's row waits: kept on the unit, or with objects not yet verified in the bucket."""
+    from app.core.image_upload import volume_upload_state
+
+    if collection.kept_on_unit:
+        # Kept on the unit (app.core.kept_volumes): the row waits, whatever the volume's state.
+        return True
+    state = volume_upload_state(db, collection)
+    return state["uploadable"] and not state["received"]
+
+
+def _build_under_hold(db: Session, row, collection) -> Optional[dict]:
+    """The volume's manifest under the row's id, built under export_jobs.hold_for_reading; None when it waits.
+
+    It waits while an adoption holds the volume or its journal names it,
+    and while its colour card shots are still being uploaded; each is
+    rolled back first. ManifestRefused, for a volume the builder refuses,
+    is raised once the hold is let go.
+    """
+    from app.core import capture_manifest
+    from app.core.adopt_journal import journal_names_volume
+    from app.core.export_jobs import FilesChanging, export_jobs
+
+    manifest_uuid = uuid.UUID(row.manifest_id)
+    try:
+        with export_jobs.hold_for_reading([collection.id]):
+            # Under the hold an adoption's own hold excludes: while an adoption runs this read is refused
+            # (FilesChanging), and one that returned with its journal kept is seen here, so no manifest is
+            # built from rows and files its startup recovery has still to finish or undo.
+            if journal_names_volume(collection.id):
+                db.rollback()
+                return None
+            return capture_manifest.build_capture_manifest(db, collection, new_id=lambda: manifest_uuid)
+    except FilesChanging:
+        db.rollback()
+        return None
+    except capture_manifest.CalibrationWaiting:
+        # Its colour card shots are still being uploaded: the evaluation that
+        # builds the manifest is the one that holds it (colour_card.evaluate).
+        db.rollback()
+        return None
+
+
+def _refuse_not_exportable(db: Session, row, collection, problems: list, last_error: str, rules: str,
+                           result: _Run) -> None:
+    """Refuse a waiting row as not_exportable, with `problems`, unless the volume was kept meanwhile (_kept_now)."""
+    if _kept_now(db, row.collection_id):
+        db.rollback()
+        result.waiting += 1
+        return
+    if _move(db, row.id, "waiting_for_upload", state="refused", refusal="not_exportable",
+             problems=problems, last_error=last_error):
+        result.not_exportable += 1
+        logger.warning("Fisqua manifest %s for volume %s is not exportable: %s",
+                       row.manifest_id, collection.id, rules)
 
 
 def _redacted(answer: TransportResult) -> TransportResult:
@@ -1351,7 +1370,7 @@ def _send(db: Session, row, transport, clock: Callable[[], datetime], result: _R
     """Send one row. False when sending is to stop.
 
     Sending stops when Fisqua refuses the unit's configuration, or refuses the
-    manifest for version.
+    manifest for version, or the transport refuses it for the unit's mode.
 
     Times are read from `clock` when each thing happens: the attempt when the
     row is claimed, and every deadline from when the answer came, so a long
@@ -1364,28 +1383,21 @@ def _send(db: Session, row, transport, clock: Callable[[], datetime], result: _R
                  last_attempt_at=clock(), next_attempt_at=None):
         return True
     manifest = db.query(FisquaOutbox.manifest).filter(FisquaOutbox.id == row.id).scalar()
-    try:
-        answer = transport.send_manifest(manifest)
-    except Exception as exc:  # the transport is not trusted to classify every failure
-        answer = TransportResult(outcome="error", error=f"{type(exc).__name__}: {exc}")
+    answer = _ask(lambda: transport.send_manifest(manifest))
     now = _naive(clock())
     answer = _redacted(answer)
 
     if answer.outcome == "delivered":
-        if _move(db, row.id, "sending", state="delivered", delivered_at=now, response=answer.response,
-                 external_id=answer.external_id, last_error=None, cancel_requested=None):
-            _keep_status(db, row.collection_id, row.manifest_id, answer.status, None, None, now)
-            logger.info("Fisqua accepted manifest %s of volume %s: %s",
-                        row.manifest_id, row.collection_id, answer.status or "no state given")
-        result.delivered += 1
-    elif answer.outcome == "off_in_this_mode":
+        _record_delivered(db, row, answer, now, result)
+        return True
+    if answer.outcome == "off_in_this_mode":
         # The transport refused it for the unit's mode, and sent nothing: it
         # goes back to ready, without an attempt counted, and is sent once
         # the unit is back in fisqua mode.
         _end_send(db, row.id, state="ready", attempts=attempts - 1)
         result.status = "off_in_this_mode"
         return False
-    elif answer.outcome == "config_error":
+    if answer.outcome == "config_error":
         # Not this manifest's fault: it goes back to ready, to be sent as it
         # is once the configuration is changed.
         _end_send(db, row.id, state="ready", attempts=attempts - 1,
@@ -1393,37 +1405,65 @@ def _send(db: Session, row, transport, clock: Callable[[], datetime], result: _R
         record_config_error(answer.status_code, answer.reason, now)
         result.status = "config_error"
         return False
-    elif answer.outcome == "refused":
-        _move(db, row.id, "sending", state="refused", refusal="fisqua", response=answer.response,
-              problems=answer.problems, last_error=scrub(answer.error) if answer.error else None,
-              cancel_requested=None)
-        result.refused += 1
-        logger.warning("Fisqua refused manifest %s of volume %s", row.manifest_id, row.collection_id)
-        _log_object_missing(db, row, answer.problems)
-        if answer.status_code == 400 and _version_refusal(answer.problems):
-            # Fisqua cannot read what this software writes: final for this
-            # manifest, as the contract has it, and a stop for the unit, so
-            # later handovers wait for an update instead of each being sent
-            # and refused (_rebuild_unsent rebuilds those already built).
-            record_config_error(400, fc.VERSION_REASON, now)
-            _rebuild_unsent(db)
-            result.status = "config_error"
-            return False
-    else:
-        error = scrub(answer.error or f"unexpected outcome {answer.outcome!r}")
-        wait = retry_delay(attempts)
-        if answer.retry_after is not None:
-            wait = max(wait, timedelta(seconds=answer.retry_after))
-        ended = _end_send(db, row.id, state="failed", last_error=error, response=answer.response,
-                          next_attempt_at=now + wait)
-        if ended == "failed":
-            result.failed += 1
-            logger.warning("Sending manifest %s of volume %s to Fisqua failed (attempt %s): %s",
-                           row.manifest_id, row.collection_id, attempts, error)
-        else:
-            logger.info("Sending manifest %s of volume %s to Fisqua failed after it was %s; not retried",
-                        row.manifest_id, row.collection_id, ended)
+    if answer.outcome == "refused":
+        return _record_refused(db, row, answer, now, result)
+    _record_failed(db, row, answer, attempts, now, result)
     return True
+
+
+def _ask(call: Callable[[], TransportResult]) -> TransportResult:
+    """The transport's answer to `call`, or an `error` result naming what it raised."""
+    try:
+        return call()
+    except Exception as exc:  # the transport is not trusted to classify every failure
+        return TransportResult(outcome="error", error=f"{type(exc).__name__}: {exc}")
+
+
+def _record_delivered(db: Session, row, answer: TransportResult, now: datetime, result: _Run) -> None:
+    """A row Fisqua accepted: delivered, with Fisqua's word on the volume kept, unless it is no longer sending."""
+    if _move(db, row.id, "sending", state="delivered", delivered_at=now, response=answer.response,
+             external_id=answer.external_id, last_error=None, cancel_requested=None):
+        _keep_status(db, row.collection_id, row.manifest_id, answer.status, None, None, now)
+        logger.info("Fisqua accepted manifest %s of volume %s: %s",
+                    row.manifest_id, row.collection_id, answer.status or "no state given")
+    result.delivered += 1
+
+
+def _record_refused(db: Session, row, answer: TransportResult, now: datetime, result: _Run) -> bool:
+    """A row Fisqua refused: refused for good. False when the refusal was for version, which stops the unit."""
+    _move(db, row.id, "sending", state="refused", refusal="fisqua", response=answer.response,
+          problems=answer.problems, last_error=scrub(answer.error) if answer.error else None,
+          cancel_requested=None)
+    result.refused += 1
+    logger.warning("Fisqua refused manifest %s of volume %s", row.manifest_id, row.collection_id)
+    _log_object_missing(db, row, answer.problems)
+    if answer.status_code == 400 and _version_refusal(answer.problems):
+        # Fisqua cannot read what this software writes: final for this
+        # manifest, as the contract has it, and a stop for the unit, so
+        # later handovers wait for an update instead of each being sent
+        # and refused (_rebuild_unsent rebuilds those already built).
+        record_config_error(400, fc.VERSION_REASON, now)
+        _rebuild_unsent(db)
+        result.status = "config_error"
+        return False
+    return True
+
+
+def _record_failed(db: Session, row, answer: TransportResult, attempts: int, now: datetime, result: _Run) -> None:
+    """A row whose send failed in transit: failed, to be tried again after retry_delay or Fisqua's Retry-After."""
+    error = scrub(answer.error or f"unexpected outcome {answer.outcome!r}")
+    wait = retry_delay(attempts)
+    if answer.retry_after is not None:
+        wait = max(wait, timedelta(seconds=answer.retry_after))
+    ended = _end_send(db, row.id, state="failed", last_error=error, response=answer.response,
+                      next_attempt_at=now + wait)
+    if ended == "failed":
+        result.failed += 1
+        logger.warning("Sending manifest %s of volume %s to Fisqua failed (attempt %s): %s",
+                       row.manifest_id, row.collection_id, attempts, error)
+    else:
+        logger.info("Sending manifest %s of volume %s to Fisqua failed after it was %s; not retried",
+                    row.manifest_id, row.collection_id, ended)
 
 
 def run_fisqua_outbox(db: Session, *, transport: Optional[FisquaTransport] = None,
