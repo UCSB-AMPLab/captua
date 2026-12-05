@@ -64,8 +64,21 @@ because the unit's clock cannot be relied on after a power cut.
 it there, since the folder is not `captures/`). The backend writes under a
 temporary name in the same folder, which is renamed to the shot's name once
 the photograph is on disk, replacing the camera's earlier shot in the set.
+A file already at one of the shot's names that is not the earlier shot's
+(no row holds it: a set number given again after a database rollback) is
+kept under a backup name (`<name>.old-<hex>`) instead of being replaced.
 Each shot appends a `calibration` line to the volume's manifest
 (capture.manifestHandler.append_calibration_record).
+
+**Set numbers.** A new set (open_set, skip) is numbered one above the
+highest number in the volume's rows, in the names in its `calibration/`
+folder (shot_set_number) and in the `set_number` of its manifest's
+`calibration` lines. When a rollback restores a database dump, the rows no
+longer name sets whose files and lines stay on the drive; their numbers are
+not given again. A folder or manifest that does not exist holds no number
+(a new volume has neither). When one exists and cannot be read, or the
+projects drive cannot be used, the new set is refused instead of being
+numbered from the rows alone.
 
 **The body.** A shot's `hardware_id`, in its row and its manifest line, is
 the body that took it: on the gphoto2 and CHDK backends the one the backend
@@ -129,6 +142,9 @@ NO_PREVIEW = "colour_card_no_preview"
 NO_PREVIEW_MESSAGE = "This colour card shot has no image a browser can show."
 PENDING = "colour_card_pending"
 PENDING_MESSAGE = "This volume's colour card shots come before its pages. Take them or skip them, then capture."
+FOLDER_UNREADABLE = "colour_card_folder_unreadable"
+FOLDER_UNREADABLE_MESSAGE = ("This volume's calibration folder or manifest could not be read, so the next set's number "
+                             "is not known. Check the projects drive and try again.")
 
 
 def refusal(status: int, code: str, message: str, **extra) -> HTTPException:
@@ -618,11 +634,68 @@ def _open_set(db: Session, collection_id: int):
             .order_by(ColourCardSet.number.desc()).first())
 
 
-def _next_number(db: Session, collection_id: int) -> int:
-    from app.models.colour_card import ColourCardSet
+def _numbers_on_disk(stem: str) -> List[int]:
+    """Set numbers in the names of the volume's `calibration/` folder and in its manifest's `calibration` lines.
 
-    top = db.query(func.max(ColourCardSet.number)).filter(ColourCardSet.collection_id == collection_id).scalar()
-    return (top or 0) + 1
+    A folder or manifest that does not exist gives none. One that exists
+    and cannot be read raises OSError; a projects drive that cannot be used
+    raises StorageUnavailableError (capture.project_manager.projects_root).
+    """
+    import json
+
+    from app.core.paths import CALIBRATION_DIR
+    from capture.manifestHandler import CALIBRATION_RECORD_TYPE
+    from capture.project_manager import projects_root, volume_root
+
+    root = volume_root(stem, projects_root())
+    numbers: List[int] = []
+    try:
+        with os.scandir(root / CALIBRATION_DIR) as entries:
+            for entry in entries:
+                number = shot_set_number(stem, entry.name)
+                if number is not None:
+                    numbers.append(number)
+    except FileNotFoundError:
+        pass
+    try:
+        with open(root / "metadata" / "manifest.jsonl", "rb") as manifest:
+            for raw in manifest:
+                if CALIBRATION_RECORD_TYPE.encode() not in raw:
+                    continue
+                try:
+                    line = json.loads(raw)
+                except ValueError:
+                    continue
+                if not (isinstance(line, dict) and line.get("record_type") == CALIBRATION_RECORD_TYPE):
+                    continue
+                if type(line.get("set_number")) is int:
+                    numbers.append(line["set_number"])
+    except FileNotFoundError:
+        pass
+    return numbers
+
+
+def _next_number(db: Session, volume) -> int:
+    """One above every set number of the volume's rows, its calibration folder and its manifest (module header).
+
+    Refuses 503 `colour_card_folder_unreadable` when the folder or the
+    manifest exists and cannot be read; the rollback of the caller's
+    transaction releases the volume's lock.
+    """
+    from app.models.colour_card import ColourCardSet
+    from app.core.storage_override import StorageUnavailableError
+
+    top = db.query(func.max(ColourCardSet.number)).filter(ColourCardSet.collection_id == volume.id).scalar()
+    try:
+        on_disk = _numbers_on_disk(volume.filename_stem)
+    except StorageUnavailableError:
+        db.rollback()
+        raise
+    except OSError as exc:
+        db.rollback()
+        logger.error(f"Colour card: volume {volume.id}'s calibration folder or manifest could not be read: {exc}")
+        raise refusal(503, FOLDER_UNREADABLE, FOLDER_UNREADABLE_MESSAGE)
+    return max([top or 0, *on_disk]) + 1
 
 
 def _last_image_id(db: Session) -> int:
@@ -643,7 +716,7 @@ def open_set(db: Session, collection_id: int, user, capture_mode: Optional[str] 
         db.commit()
         return existing
     mode = _capture_mode(db, volume, capture_mode)
-    card_set = ColourCardSet(collection_id=collection_id, number=_next_number(db, collection_id),
+    card_set = ColourCardSet(collection_id=collection_id, number=_next_number(db, volume),
                              capture_mode=mode, cameras=_camera_entries(mode, camera_index),
                              opened_at=_now(), opened_by=user.username)
     db.add(card_set)
@@ -686,7 +759,7 @@ def skip(db: Session, collection_id: int, user, capture_mode: Optional[str] = No
     removed = []
     if card_set is None:
         mode = _capture_mode(db, volume, capture_mode)
-        card_set = ColourCardSet(collection_id=collection_id, number=_next_number(db, collection_id),
+        card_set = ColourCardSet(collection_id=collection_id, number=_next_number(db, volume),
                                  capture_mode=mode, cameras=_camera_entries(mode, camera_index),
                                  opened_at=_now(), opened_by=user.username)
         db.add(card_set)
@@ -750,8 +823,31 @@ def _camera_guard(camera_index: int) -> threading.Lock:
         return _camera_guards.setdefault(camera_index, threading.Lock())
 
 
+# A shot's name: `<stem>{SHOT_MARK}<nn>{CAMERA_MARK}<n>`, then its suffix (module header).
+SHOT_MARK, CAMERA_MARK = "-cal_", "_c"
+
+
 def shot_stem(stem: str, number: int, camera_index: int) -> str:
-    return f"{stem}-cal_{number:02d}_c{camera_index}"
+    return f"{stem}{SHOT_MARK}{number:02d}{CAMERA_MARK}{camera_index}"
+
+
+def shot_set_number(stem: str, name: str) -> Optional[int]:
+    """The set number in `name` when it begins with a shot_stem of `stem`, whatever follows; else None.
+
+    What follows may be a suffix, `_preview.jpg`, or a temporary or backup
+    name's `.part-<hex>` or `.old-<hex>`, so every file a shot leaves keeps
+    its number.
+    """
+    head = f"{stem}{SHOT_MARK}"
+    if not name.startswith(head):
+        return None
+    digits, mark, rest = name[len(head):].partition(CAMERA_MARK)
+    if not mark or len(digits) < 2 or not (digits.isascii() and digits.isdigit()):
+        return None
+    camera = rest[:len(rest) - len(rest.lstrip("0123456789"))]
+    if not camera or rest[len(camera):][:1] not in ("", ".", "_"):
+        return None
+    return int(digits)
 
 
 def take_shot(db: Session, collection_id: int, set_id: int, camera_index: int, user,
@@ -857,11 +953,14 @@ def _save_shot(db, shot, card_set, camera_index, entry, hw_id, user, camera_conf
 
     1. the new files are hashed under their temporary names;
     2. each file of the earlier shot is renamed to a backup name
-       (`<name>.old-<hex>`) in the same folder;
+       (`<name>.old-<hex>`) in the same folder, and so is any other file
+       still at one of the new files' names, which no row holds (module
+       header) and which is kept;
     3. the new files are renamed to the shot's names;
     4. the shot's manifest line is appended and the row updated (new
        capture id, names, digests) in one transaction, which is committed;
-    5. the backups are removed.
+    5. the backups of the earlier shot are removed; a kept file stays under
+       its backup name, where integrity reports it as an orphan file.
 
     A failure in 1 to 4 rolls the row back, removes the new files placed in
     3, renames the backups back and removes the temporary files. The line of
@@ -886,6 +985,7 @@ def _save_shot(db, shot, card_set, camera_index, entry, hw_id, user, camera_conf
     sha = compute_sha256(str(master_tmp))
     preview_sha = compute_sha256(str(preview_tmp)) if has_preview else None
     backups: List[Tuple[Path, Path]] = []
+    kept: List[Path] = []
     placed: List[Path] = []
     try:
         if shot is not None:
@@ -896,6 +996,14 @@ def _save_shot(db, shot, card_set, camera_index, entry, hw_id, user, camera_conf
                     backup = _backup_name(old)
                     os.replace(old, backup)
                     backups.append((old, backup))
+        for _src, dst in moves:
+            if dst.is_file():
+                backup = _backup_name(dst)
+                os.replace(dst, backup)
+                backups.append((dst, backup))
+                kept.append(backup)
+                logger.warning(f"Colour card: {dst.name} was at the name of a shot and no row held it; "
+                               f"kept as {backup.name}")
         for src, dst in moves:
             os.replace(src, dst)
             placed.append(dst)
@@ -953,6 +1061,8 @@ def _save_shot(db, shot, card_set, camera_index, entry, hw_id, user, camera_conf
                 logger.error(f"Colour card: the earlier shot {old} could not be put back from {backup}: {exc}")
         raise
     for _old, backup in backups:
+        if backup in kept:
+            continue
         try:
             backup.unlink(missing_ok=True)
         except OSError as exc:
