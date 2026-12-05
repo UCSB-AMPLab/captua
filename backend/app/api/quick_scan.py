@@ -12,14 +12,24 @@ writes a project, volume, record, image or manifest.
 
 * GET /session: the caller's open session, or {"session": null}.
 * POST /session: start one on the active projects root; 409
-  `quick_scan_session_open` while the caller has one.
+  `quick_scan_session_open` while the caller has one, and the camera hold's
+  refusals (app.core.camera_hold): `quick_scan_holds_cameras` while another
+  person's session holds the cameras, `cameras_in_use` while another person
+  did camera work in the last few minutes. A session holds the cameras for
+  its owner from its start.
+* POST /session/finish: the caller finished taking pictures; their session
+  no longer holds the cameras, and the pictures stay. Their next capture
+  takes the hold again.
+* POST /hold/release: an administrator releases whoever holds the cameras;
+  the pictures stay. Answers the usernames released.
 * POST /sessions/{session_id}/capture: one picture with the left or the
   right camera, or one with each ("both": numbered in reading order, the
   right camera's picture of the even/verso page first, then the left
   camera's of the odd/recto page). Which body is which camera is read from
   the roles confirmed in the camera set-up, never from the client. A repeated client_capture_id is answered from the
   pictures it stored. Carries the camera routes' activity dependencies,
-  so a restart waits for it.
+  so Captua does not restart during it. Refused as a start is while
+  another person holds the cameras or did camera work lately.
 * GET /sessions/{session_id}/images/{seq}/thumbnail and /file.
 * DELETE /sessions/{session_id}/images/{seq}: one picture.
 * GET /sessions/{session_id}/download: the pictures as a ZIP, streamed.
@@ -44,6 +54,7 @@ from sqlalchemy.orm import Session
 
 from app.api.auth import RoleChecker
 from app.api.deps import get_db_dependency
+from app.core import camera_hold
 from app.core import quick_scan as qs
 from app.core import unit_activity
 from app.models.quick_scan import QuickScanImage
@@ -58,6 +69,7 @@ logger = logging.getLogger(__name__)
 # switch turned off never strands them.
 allow_quick_scan = RoleChecker(["admin", "operator"], needs_quick_scan=True)
 allow_own_quick_scan = RoleChecker(["admin", "operator"])
+allow_admin = RoleChecker(["admin"])
 # As on the camera routes (app.api.cameras): the capture is counted as camera
 # work, so a restart waits for it, and its context is marked as a camera request.
 _CAMERA_BUSY = [Depends(unit_activity.tracked), Depends(unit_activity.camera_request)]
@@ -97,9 +109,26 @@ def get_session(current_user: User = Depends(allow_own_quick_scan), db: Session 
 
 @router.post("/session", status_code=201)
 def start_session(current_user: User = Depends(allow_quick_scan), db: Session = Depends(get_db_dependency)):
+    camera_hold.refuse_a_quick_scan(db, current_user)
     with _refusals():
         session = qs.start_session(db, current_user, _active_root())
     return qs.session_summary(db, session)
+
+
+@router.post("/session/finish")
+def finish_session(current_user: User = Depends(allow_own_quick_scan), db: Session = Depends(get_db_dependency)):
+    """The caller finished taking pictures: the session no longer holds the cameras; 404 without an open session."""
+    session = qs.open_session_of(db, current_user)
+    if session is None:
+        raise HTTPException(status_code=404, detail={"code": qs.NOT_FOUND, "message": qs.NOT_FOUND_MESSAGE})
+    camera_hold.finish(db, session)
+    return qs.session_summary(db, session)
+
+
+@router.post("/hold/release")
+def release_hold(current_user: User = Depends(allow_admin), db: Session = Depends(get_db_dependency)):
+    """An administrator releases the cameras held by a quick scan; the pictures stay. {"released": [usernames]}."""
+    return {"released": camera_hold.release(db, current_user.username)}
 
 
 # A camera's confirmed role names the page it photographs (capture.camera_roles):
@@ -167,7 +196,9 @@ def capture(
     """Take one picture with each camera asked for, into the caller's session.
 
     In order: the session is the caller's (404); a repeated
-    client_capture_id is answered from its pictures; the active root is the
+    client_capture_id is answered from its pictures; no one else holds the
+    cameras (409 `quick_scan_holds_cameras`) or did camera work lately (409
+    `cameras_in_use`), and a finished session takes the hold again; the active root is the
     session's (409 `quick_scan_root_changed`); the camera set-up is done
     (409 `camera_setup_needed`, as for a page) and the sides asked for have
     a camera (409 `quick_scan_camera_missing`); the numbers are reserved in
@@ -186,6 +217,8 @@ def capture(
         stored = qs.stored_for_request(db, session, body.client_capture_id)
         if stored:
             return _answer(db, session, stored)
+        camera_hold.refuse_a_quick_scan(db, current_user)
+        camera_hold.take(db, session)
         qs.refuse_a_changed_root(session, _active_root())
         raw_devices = _refuse_a_capture_while_camera_setup_is_needed()
         sides = _sides_and_indices(raw_devices, body.cameras)

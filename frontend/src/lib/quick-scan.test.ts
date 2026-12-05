@@ -1,10 +1,17 @@
 // Quick scan (NEH-354): who may use it, which body is the left camera and
 // which the right, the message for each refusal, the steps of the collection,
-// and the catalogue keys of the screen in both languages.
+// and the catalogue keys of the screen in both languages; the camera hold's
+// two refusals, which name a person (NEH-354).
 //
 // Version: 0.5.0
 import { describe, expect, it } from 'vitest';
-import { cameraIndices, nextCollectStep, quickScanErrorText } from './quick-scan';
+import {
+	cameraHoldOf,
+	cameraHoldText,
+	cameraIndices,
+	nextCollectStep,
+	quickScanErrorText
+} from './quick-scan';
 import { canQuickScan } from './unit-mode';
 import { en } from './i18n/en';
 import { es } from './i18n/es';
@@ -53,6 +60,53 @@ describe('quickScanErrorText', () => {
 		);
 		expect(quickScanErrorText(refusal(409, 'something_else'), en)).toBe(en.qs_err_other);
 		expect(quickScanErrorText(new Error('offline'), en)).toBe(en.qs_err_other);
+	});
+});
+
+describe('the camera hold', () => {
+	const UNTIL = '2026-12-04T15:10:00+00:00';
+	const held = (detail: Record<string, unknown>) => ({
+		status: 409,
+		detail: { code: 'quick_scan_holds_cameras', message: 'x', ...detail }
+	});
+
+	it('reads who holds the cameras and until when', () => {
+		expect(cameraHoldOf(held({ username: 'ana', until: UNTIL }))).toEqual({
+			username: 'ana',
+			until: new Date(UNTIL)
+		});
+		expect(cameraHoldOf(held({ username: 'ana', until: 'later' }))).toBeNull();
+		expect(cameraHoldOf(held({ until: UNTIL }))).toBeNull();
+		expect(
+			cameraHoldOf({ status: 409, detail: { code: 'cameras_in_use', username: 'ana' } })
+		).toBeNull();
+		expect(cameraHoldOf(new Error('offline'))).toBeNull();
+	});
+
+	it('names the holder and the time in each language', () => {
+		const until = new Date(UNTIL);
+		const time = (locale: string) =>
+			until.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false });
+		expect(cameraHoldText(held({ username: 'ana', until: UNTIL }), en)).toBe(
+			`ana is using the cameras for a quick scan. You can capture again when they finish, or at ${time('en-US')}.`
+		);
+		expect(quickScanErrorText(held({ username: 'ana', until: UNTIL }), es)).toBe(
+			`ana está usando las cámaras para una captura rápida. Podrás capturar cuando termine, o a las ${time('es-CO')}.`
+		);
+		expect(cameraHoldText(new Error('offline'), en)).toBeNull();
+	});
+
+	it('names whoever did camera work for a volume a few minutes ago', () => {
+		const inUse = { status: 409, detail: { code: 'cameras_in_use', username: 'beto' } };
+		expect(quickScanErrorText(inUse, en)).toBe(
+			'beto is capturing a volume. Try again in a few minutes.'
+		);
+		expect(quickScanErrorText(inUse, es)).toBe(
+			'beto está capturando un volumen. Vuelve a intentarlo en unos minutos.'
+		);
+		expect(quickScanErrorText({ status: 409, detail: { code: 'cameras_in_use' } }, en)).toBe(
+			en.qs_err_other
+		);
 	});
 });
 

@@ -18,6 +18,7 @@
 import { formatCount } from '../format-count';
 import { formatBytes } from '../format-bytes';
 import { formatDecimal } from '../format-number';
+import { clockTime } from '../clock-time';
 
 // The ordinal of Cola's sections (0.3.1): 1 to 3.
 const ORDINALS_ES = ['Primero', 'Segundo', 'Tercero'];
@@ -694,6 +695,8 @@ export const es = {
 		`${a} confirmó la descarga de las fotos de la captura rápida de ${s}, y Captua las borró del equipo.`,
 	log_event_quick_scan_discarded: (a: string, s: string): string =>
 		`${a} borró las fotos de la captura rápida de ${s} sin recogerlas.`,
+	log_event_quick_scan_hold_released: (a: string, s: string): string =>
+		`${a} liberó las cámaras que ${s} tenía para una captura rápida.`,
 	log_detail_suffix: (detail: string) => ` — ${detail}`,
 	log_actor_system: 'sistema',
 	config_section_maintenance: 'Mantenimiento',
@@ -782,6 +785,15 @@ export const es = {
 		'Captua ahora guarda las capturas en otro disco. Recoge estas fotos y luego toma otras.',
 	qs_err_capture_failed: 'No se pudo tomar la foto. Revisa las cámaras y vuelve a intentarlo.',
 	qs_err_other: 'Algo salió mal. Vuelve a intentarlo.',
+	// El bloqueo de las cámaras: una sola persona las usa mientras alguien hace una captura rápida.
+	qs_err_holds_cameras: (name: string, until: Date): string =>
+		`${name} está usando las cámaras para una captura rápida. Podrás capturar cuando termine, o a las ${clockTime(until, 'es')}.`,
+	qs_err_cameras_in_use: (name: string): string =>
+		`${name} está capturando un volumen. Vuelve a intentarlo en unos minutos.`,
+	qs_finish: 'Terminar',
+	qs_finished:
+		'Terminaste. Otras personas ya pueden usar las cámaras. Tus fotos se quedan en el equipo hasta que las recojas.',
+	qs_release_cameras: 'Liberar las cámaras',
 
 	// ── Users ────────────────────────────────────────────────────────────────
 	users_title: 'Gestión de Usuarios',

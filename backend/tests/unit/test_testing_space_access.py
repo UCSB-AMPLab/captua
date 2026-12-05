@@ -237,6 +237,8 @@ ROLE_LISTS_BEFORE = {
     ('GET', '/quick-scan/sessions/{session_id}/download'): (('admin', 'operator'),),
     ('POST', '/quick-scan/sessions/{session_id}/collected'): (('admin', 'operator'),),
     ('POST', '/quick-scan/sessions/{session_id}/discard'): (('admin', 'operator'),),
+    ('POST', '/quick-scan/session/finish'): (('admin', 'operator'),),
+    ('POST', '/quick-scan/hold/release'): (('admin',),),
     ('GET', '/health'): (),
 }
 
@@ -564,17 +566,22 @@ QUICK_SCAN_NEEDS_SWITCH = {
     ("POST", "/quick-scan/sessions/{session_id}/capture"),
 }
 
+# The administrator's quick scan routes: not a quick scan route of the caller's own, so no quick_scan entry.
+QUICK_SCAN_ADMIN = {
+    ("POST", "/quick-scan/hold/release"),
+}
+
 
 @pytest.mark.unit
 def test_the_quick_scan_routes_need_the_switch_and_their_entries_say_so():
-    """Starting a session and a capture need the switch; every /quick-scan entry has quick_scan=True."""
+    """Starting a session and a capture need the switch; every /quick-scan entry but an administrator's has quick_scan=True."""
     from app.core.space_routes import ROUTES
     for method, path, context in _route_contexts():
         dependant = _dependant(context)
         if dependant is None:
             continue
         needs = [c.needs_quick_scan for c in _role_checkers(dependant)]
-        on_quick_scan = path.startswith("/quick-scan/")
+        on_quick_scan = path.startswith("/quick-scan/") and (method, path) not in QUICK_SCAN_ADMIN
         # Starting a session and a capture need the switch; the owner's reading, deletion, download,
         # collection and discard of their own pictures need the role and ownership only.
         switch = (method, path) in QUICK_SCAN_NEEDS_SWITCH

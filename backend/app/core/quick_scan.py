@@ -339,7 +339,13 @@ def image_summary(image: QuickScanImage) -> dict:
 
 
 def session_summary(db: Session, session: QuickScanSession) -> dict:
-    """The session as GET /quick-scan/session answers it: its dates, its pictures in order, their count and size."""
+    """The session as GET /quick-scan/session answers it: its dates, its pictures in order, their count and size.
+
+    With `finished_at`, and `hold_until` while the session holds the cameras
+    (app.core.camera_hold).
+    """
+    from app.core.camera_hold import hold_summary
+
     images = (db.query(QuickScanImage).filter(QuickScanImage.session_id == session.id)
                 .order_by(QuickScanImage.seq).all())
     return {
@@ -351,6 +357,7 @@ def session_summary(db: Session, session: QuickScanSession) -> dict:
         "count": len(images),
         "bytes": sum(i.size for i in images),
         "images": [image_summary(i) for i in images],
+        **hold_summary(session),
     }
 
 

@@ -384,6 +384,9 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("GET", "/quick-scan/sessions/{session_id}/download"): QUICK_SCAN,
     ("POST", "/quick-scan/sessions/{session_id}/collected"): QUICK_SCAN,
     ("POST", "/quick-scan/sessions/{session_id}/discard"): QUICK_SCAN,
+    ("POST", "/quick-scan/session/finish"): QUICK_SCAN,
+    # An administrator releases the cameras a quick scan holds (app.core.camera_hold).
+    ("POST", "/quick-scan/hold/release"): Entry(),
 }
 
 for _entry in ROUTES.values():

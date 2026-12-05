@@ -210,7 +210,9 @@ export const ROUTES: [Method, string, boolean][] = [
 	['DELETE', '/quick-scan/sessions/{session_id}/images/{seq}', false],
 	['GET', '/quick-scan/sessions/{session_id}/download', false],
 	['POST', '/quick-scan/sessions/{session_id}/collected', false],
-	['POST', '/quick-scan/sessions/{session_id}/discard', false]
+	['POST', '/quick-scan/sessions/{session_id}/discard', false],
+	['POST', '/quick-scan/session/finish', false],
+	['POST', '/quick-scan/hold/release', false]
 ];
 
 const API_BASE = 'http://localhost:8000';

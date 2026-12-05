@@ -9,6 +9,7 @@ import type { Messages } from './index';
 import { formatCount } from '../format-count';
 import { formatBytes } from '../format-bytes';
 import { formatDecimal } from '../format-number';
+import { clockTime } from '../clock-time';
 
 // The ordinal of Cola's sections (0.3.1): 1 to 3.
 const ORDINALS_EN = ['First', 'Second', 'Third'];
@@ -653,6 +654,8 @@ export const en: Messages = {
 		`${a} confirmed the download of the quick-scan pictures of ${s}, and Captua removed them from the unit.`,
 	log_event_quick_scan_discarded: (a: string, s: string) =>
 		`${a} removed the quick-scan pictures of ${s} without collecting them.`,
+	log_event_quick_scan_hold_released: (a: string, s: string) =>
+		`${a} released the cameras ${s} held for a quick scan.`,
 	log_detail_suffix: (detail: string) => ` — ${detail}`,
 	log_actor_system: 'system',
 	config_section_maintenance: 'Maintenance',
@@ -739,6 +742,15 @@ export const en: Messages = {
 		'Captua now stores captures on another drive. Collect these pictures, then take new ones.',
 	qs_err_capture_failed: 'The picture could not be taken. Check the cameras, then try again.',
 	qs_err_other: 'Something went wrong. Try again.',
+	// The camera hold: one person at a time uses the cameras while someone quick scans.
+	qs_err_holds_cameras: (name: string, until: Date) =>
+		`${name} is using the cameras for a quick scan. You can capture again when they finish, or at ${clockTime(until, 'en')}.`,
+	qs_err_cameras_in_use: (name: string) =>
+		`${name} is capturing a volume. Try again in a few minutes.`,
+	qs_finish: 'Finish',
+	qs_finished:
+		'You finished. Other people can use the cameras now. Your pictures stay on the unit until you collect them.',
+	qs_release_cameras: 'Release the cameras',
 
 	// ── Users ────────────────────────────────────────────────────────────────
 	users_title: 'User Management',

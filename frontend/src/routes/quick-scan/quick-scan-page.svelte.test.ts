@@ -1,7 +1,8 @@
 // The quick scan screen (NEH-354): who may open it, the camera set-up it
 // needs, a capture sent again with its own id after no answer, and the
 // collection by download, which removes the pictures only once the person
-// confirms that the ZIP opened with all of them.
+// confirms that the ZIP opened with all of them; Finish, which gives the
+// cameras up, and a start refused while another person holds them.
 //
 // Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,6 +44,8 @@ function session(count: number, downloaded_at: string | null = null) {
 		started_at: '2026-12-04T15:00:00',
 		last_activity_at: '2026-12-04T15:00:00',
 		downloaded_at,
+		finished_at: null as string | null,
+		hold_until: '2026-12-04T15:10:00+00:00' as string | null,
 		folder: 'quick-scan_20261204-100000',
 		count,
 		bytes: count * 1000,
@@ -55,6 +58,7 @@ interface Backend {
 	session: ReturnType<typeof session> | null;
 	needsSetup?: boolean;
 	capture?: (body: Record<string, unknown>) => Response | Promise<Response>;
+	start?: () => Response;
 	calls: { method: string; path: string; body: Record<string, unknown> | null }[];
 }
 
@@ -80,6 +84,16 @@ function serve(backend: Backend) {
 		if (path === '/cameras/capabilities') return json({ continuous_preview: false });
 		if (path === '/quick-scan/session' && method === 'GET')
 			return json({ session: backend.session });
+		if (path === '/quick-scan/session' && method === 'POST' && backend.start)
+			return backend.start();
+		if (path === '/quick-scan/session/finish' && backend.session) {
+			backend.session = {
+				...backend.session,
+				finished_at: '2026-12-04T15:06:00',
+				hold_until: null
+			};
+			return json(backend.session);
+		}
 		if (path === '/quick-scan/session' && method === 'POST') {
 			backend.session = session(0);
 			return json(backend.session, 201);
@@ -198,5 +212,41 @@ describe('the quick scan screen', () => {
 		expect(
 			backend.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/collected'))
 		).toHaveLength(1);
+	});
+
+	it('gives the cameras up with Finish and keeps the pictures', async () => {
+		const backend: Backend = { user: OPERATOR, session: session(2), calls: [] };
+		serve(backend);
+		const screen = render(QuickScanPage);
+		await screen.getByRole('button', { name: en.qs_finish }).click();
+		await expect.element(screen.getByText(en.qs_finished)).toBeVisible();
+		expect(screen.container.querySelector('.qs-finish')).toBeNull();
+		await expect.element(screen.getByRole('button', { name: en.qs_enlarge(2) })).toBeVisible();
+		expect(
+			backend.calls.filter((c) => c.method === 'POST' && c.path === '/quick-scan/session/finish')
+		).toHaveLength(1);
+	});
+
+	it('says who holds the cameras when the first picture cannot start a session', async () => {
+		const until = '2026-12-04T15:10:00+00:00';
+		const backend: Backend = {
+			user: OPERATOR,
+			session: null,
+			calls: [],
+			start: () =>
+				json(
+					{
+						detail: { code: 'quick_scan_holds_cameras', message: 'x', username: 'otto', until }
+					},
+					409
+				)
+		};
+		serve(backend);
+		const screen = render(QuickScanPage);
+		await screen.getByRole('button', { name: en.qs_capture }).click();
+		await expect
+			.element(screen.getByText(en.qs_err_holds_cameras('otto', new Date(until))))
+			.toBeVisible();
+		expect(backend.calls.some((c) => c.path.endsWith('/capture'))).toBe(false);
 	});
 });

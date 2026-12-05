@@ -5,6 +5,8 @@
 	// the backend's capabilities report (picamera2 or a gphoto2 DSLR). The Basic
 	// dropdowns are rendered outside the scrolling panel with `position: fixed`,
 	// at coordinates taken from their trigger button each time one opens.
+	// Autofocus and white balance refused because another person's quick scan
+	// holds the cameras say who holds them and until when (NEH-354).
 	//
 	// Version: 0.5.0
 
@@ -22,6 +24,7 @@
 		type DSLRSettingsUpdate
 	} from '$lib/api';
 	import { cameraStatus } from '$lib/stores/cameras';
+	import { cameraHoldText } from '$lib/quick-scan';
 	import { wbSamplingStore } from '$lib/stores/wbSampling';
 	import { histogramStore } from '$lib/stores/histogram';
 	import { describeFocusMode } from '$lib/focus-mode';
@@ -377,8 +380,9 @@
 				cameraStatus.reportFailure(msg);
 				showFocusResult(false, msg);
 			}
-		} catch {
-			const msg = $m.cam_af_error;
+		} catch (e) {
+			// Another person's quick scan holds the cameras (NEH-354): say who.
+			const msg = cameraHoldText(e, $m) ?? $m.cam_af_error;
 			cameraStatus.reportFailure(msg);
 			showFocusResult(false, msg);
 		} finally {
@@ -424,8 +428,8 @@
 				cameraStatus.reportFailure(msg);
 				showWbResult(false, msg);
 			}
-		} catch {
-			const msg = $m.cam_wb_error;
+		} catch (e) {
+			const msg = cameraHoldText(e, $m) ?? $m.cam_wb_error;
 			cameraStatus.reportFailure(msg);
 			showWbResult(false, msg);
 		} finally {

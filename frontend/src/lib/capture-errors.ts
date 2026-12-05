@@ -29,7 +29,9 @@
 //   focal-length.ts), and the 409 `camera_alignment_adjust` while a
 //   camera's recorded alignment needs adjusting, with the 403
 //   `alignment_override_admin_only` for an override from anyone but an
-//   administrator (NEH-462, alignment.ts);
+//   administrator (NEH-462, alignment.ts), and the 409
+//   `quick_scan_holds_cameras` while another person's quick scan holds the
+//   cameras, which names that person and the time (NEH-354, quick-scan.ts);
 // - a request answered 200 with `success: false`, which the capture screen
 //   turns into a CaptureFailed carrying the backend's `error`: a camera that
 //   is not connected, or the text of whatever failed during the capture.
@@ -54,6 +56,7 @@ import { canFreeVolumes } from './unit-mode';
 import { adoptedAwayText, isAdoptedAway } from './adoption';
 import { lensAfCameras, lensAfSide } from './lens-af';
 import { alignmentRefusal, isAlignmentOverrideRefused } from './alignment';
+import { cameraHoldText } from './quick-scan';
 
 // STEM_REQUIRED_DETAIL in app/core/volume_stem.py.
 const STEM_REQUIRED_DETAIL =
@@ -365,7 +368,8 @@ function detailText(error: Error, msgs: Messages): string | null {
 
 /**
  * The message for a refused request, in the order the cases are tried: the
- * testing account's refusals (NEH-391), which carry a code (not enough space
+ * cameras held by another person's quick scan (NEH-354), refused before any
+ * other check; the testing account's refusals (NEH-391), which carry a code (not enough space
  * kept for real work, a volume outside the testing space; other roles get
  * the messages after them), the storage reserve, a volume whose captures a
  * move took into another volume (NEH-419), the unit not ready, a camera
@@ -379,6 +383,7 @@ function refusalText(
 	leftCameraIndex: number
 ): string | null {
 	return (
+		cameraHoldText(error, msgs) ??
 		(testingRefusalText(error, msgs, role) || null) ??
 		storageReserveText(error, msgs, role) ??
 		(isAdoptedAway(error) ? adoptedAwayText(error, msgs) : null) ??

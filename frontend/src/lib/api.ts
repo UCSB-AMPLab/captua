@@ -750,6 +750,10 @@ export interface QuickScanSession {
 	last_activity_at: string;
 	/** When a download of every picture was sent to the end; null until then. */
 	downloaded_at: string | null;
+	/** When the person finished taking pictures; null while the session can hold the cameras. */
+	finished_at: string | null;
+	/** Until when the session holds the cameras (UTC), unless its owner works again; null when it does not. */
+	hold_until: string | null;
 	/** The folder the ZIP holds, `quick-scan_<YYYYMMDD-HHMMSS>`. */
 	folder: string;
 	count: number;
@@ -767,9 +771,22 @@ export const quickScanApi = {
 		return body.session;
 	},
 
-	/** Start a session; 409 quick_scan_session_open while one is open. */
+	/**
+	 * Start a session; 409 quick_scan_session_open while one is open, 409
+	 * quick_scan_holds_cameras or cameras_in_use while another person uses the cameras.
+	 */
 	async start(): Promise<QuickScanSession> {
 		return apiRequest<QuickScanSession>('/quick-scan/session', { method: 'POST' });
+	},
+
+	/** The person finished taking pictures: the session no longer holds the cameras. */
+	async finish(): Promise<QuickScanSession> {
+		return apiRequest<QuickScanSession>('/quick-scan/session/finish', { method: 'POST' });
+	},
+
+	/** An administrator releases the cameras a quick scan holds; the pictures stay. */
+	async releaseHold(): Promise<{ released: string[] }> {
+		return apiRequest<{ released: string[] }>('/quick-scan/hold/release', { method: 'POST' });
 	},
 
 	/**

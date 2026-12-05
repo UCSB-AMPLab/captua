@@ -71,6 +71,11 @@
 	// answer in PREVIEW_ANSWER_TIMEOUT_MS is given up, so the next poll can
 	// receive that report.
 	//
+	// A capture refused because another person's quick scan holds the cameras
+	// (NEH-354) gets the banner's message with that person's name and the
+	// time; an administrator also gets "Release the cameras" in the banner,
+	// to end the hold (the person's pictures stay) and clear the banner.
+	//
 	// Version: 0.5.0
 
 	import { onMount, onDestroy, tick, untrack } from 'svelte';
@@ -84,8 +89,10 @@
 		getApiBase,
 		isPreviewFrameFailedResponse,
 		isCameraNotAnsweringResponse,
+		quickScanApi,
 		type CameraDevice
 	} from '$lib/api';
+	import { cameraHoldOf } from '$lib/quick-scan';
 	import { cameraStatus } from '$lib/stores/cameras';
 	import { wbSamplingStore } from '$lib/stores/wbSampling';
 	import { histogramStore, computeHistogram } from '$lib/stores/histogram';
@@ -1531,8 +1538,27 @@
 		if (anyway) return a.may() ? anyway : null;
 		// The stem re-read above may have outlived the volume or the viewport.
 		if (a.may())
-			cameraStatus.reportFailure(captureErrorText(error, $m, $userRole, !a.dual, a.left));
+			cameraStatus.reportFailure(
+				captureErrorText(error, $m, $userRole, !a.dual, a.left),
+				null,
+				cameraHoldOf(error)
+			);
 		return null;
+	}
+
+	// An administrator releases the cameras another person's quick scan holds.
+	let releasingCameras = $state(false);
+	async function releaseCameras() {
+		if (releasingCameras) return;
+		releasingCameras = true;
+		try {
+			await quickScanApi.releaseHold();
+			cameraStatus.reportSuccess();
+		} catch (e) {
+			console.error('[LiveViewport] Error releasing the cameras:', e);
+		} finally {
+			releasingCameras = false;
+		}
 	}
 
 	// ---------------------------------------------------------------------------
@@ -1708,6 +1734,15 @@
 					<!-- `||`, not `??`: an empty message must also fall back to the
                catalogue, or the banner shows no text. -->
 					{$cameraStatus.errorMessage || $m.lv_capture_error}
+					{#if $cameraStatus.hold && $userRole === 'admin'}
+						<button
+							class="btn btn-ghost lv-release-cameras"
+							onclick={releaseCameras}
+							disabled={releasingCameras}
+						>
+							{$m.qs_release_cameras}
+						</button>
+					{/if}
 				</div>
 			{/if}
 

@@ -465,3 +465,20 @@ describe('lvm_retake_error', () => {
 		);
 	});
 });
+
+describe('a capture refused while another person quick scans (NEH-354)', () => {
+	it('names the holder and the time, before any other refusal is matched', () => {
+		const until = '2026-12-04T15:10:00+00:00';
+		const error = new ApiError(
+			'ana is using the cameras',
+			{ code: 'quick_scan_holds_cameras', message: 'x', username: 'ana', until },
+			409
+		);
+		expect(captureErrorText(error, en, 'operator')).toBe(
+			en.qs_err_holds_cameras('ana', new Date(until))
+		);
+		expect(captureErrorText(error, es, 'testing')).toBe(
+			es.qs_err_holds_cameras('ana', new Date(until))
+		);
+	});
+});

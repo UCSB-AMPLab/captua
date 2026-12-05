@@ -12,6 +12,10 @@ two retakes). Each recorder also notes whether the request was counted as
 camera work (app.core.unit_activity) and marked as a camera request when
 the helper ran: the route dependencies mark both before the first check.
 
+Before the chain, a route dependency refuses the capture while another
+person's quick scan holds the cameras (app.core.camera_hold, NEH-354): no
+helper of the chain runs then, so no camera is read.
+
 What each refusal answers (status, code and detail) is pinned by the
 suites of the refusals themselves; the unit and the fake camera are those
 of test_capture_refusals_set_up.py and test_capture_refusal_lens_af.py.
@@ -207,3 +211,36 @@ def test_a_single_retake_of_a_placeholder_is_refused_before_its_mode_is_compared
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"] == cameras.PLACEHOLDER_NEEDS_DUAL_DETAIL
     assert _names(chain) == CHAIN[:7]
+
+
+# ---------------------------------------------------------------------------
+# The camera hold, before the chain
+# ---------------------------------------------------------------------------
+
+def _another_persons_hold(unit):
+    from app.core.quick_scan import utcnow
+    from app.models.quick_scan import QuickScanSession
+
+    now = utcnow()
+    unit.db.add(QuickScanSession(id="a" * 32, owner_id=unit.users["admin"].id, owner_username="u-admin",
+                                 root=str(unit.root), started_at=now, last_activity_at=now, state="open"))
+    unit.db.commit()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("kind", KINDS)
+def test_another_persons_hold_refuses_before_the_first_check(chain, kind):
+    single_id = _single_record(chain, chain.real_volume.id)
+    chain.calls.clear()
+    _another_persons_hold(chain)
+    shots, counts = list(chain.backend.requested), _counts(chain)
+
+    resp = _send(chain, kind, single_id)
+
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["detail"]["code"] == "quick_scan_holds_cameras"
+    assert resp.json()["detail"]["username"] == "u-admin"
+    assert _names(chain) == []
+    assert chain.backend.requested == shots
+    assert _counts(chain) == counts
+    assert not unit_activity.in_progress(unit_activity.CAMERA)

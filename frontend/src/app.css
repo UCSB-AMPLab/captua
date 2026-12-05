@@ -708,6 +708,15 @@ select.input {
 	color: var(--color-success);
 }
 
+/* The capture screen's error banner takes no clicks; its "Release the cameras" does (NEH-354). */
+.lv-release-cameras {
+	pointer-events: auto;
+	color: inherit;
+	border-color: currentColor;
+	padding: 2px 10px;
+	font-size: inherit;
+}
+
 .qs-empty {
 	margin: 0;
 	color: var(--color-light-grey);
