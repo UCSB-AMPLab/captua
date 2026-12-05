@@ -5,10 +5,11 @@
 // the offer to delete the emptied volume. A move left half done says to
 // restart the unit only when no recovery has tried it (or the report cannot
 // be read); one recovery could not settle says so, and one a recovery is
-// settling now stays working. Fixtures are shaped as
+// settling now stays working. A report of such a move that arrives once the
+// page shows another volume is dropped. Fixtures are shaped as
 // AdoptPlanRead and AdoptResultRead in app/schemas/collection.py.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
@@ -884,6 +885,35 @@ describe('VolumeAdoptActions', () => {
 		await expect.poll(() => text()).toContain(es.adopt_failed_restored);
 		expect(text()).toContain(es.adopt_failed_restored_do);
 	});
+
+	// The report of a move left half done is read after the lookup; the page
+	// moves to another volume while that read is pending.
+	for (const [label, report] of [
+		['recovery could not settle it', () => halfMoved()],
+		['settled since', () => ({ unfinished: null, running: null })]
+	] as const) {
+		it(`a lost answer, then a report (${label}) that arrives once the page shows volume B is dropped`, async () => {
+			adoptSpy.mockRejectedValue(lost());
+			vi.spyOn(systemApi, 'getAdoptionRequest').mockResolvedValue(failedHalf as never);
+			const read = deferred<unknown>();
+			reportSpy.mockImplementation(() => read.promise as never);
+			const volumeSpy = vi.spyOn(collectionsApi, 'get');
+			const onUnfinished = vi.fn();
+			const screen = mount({ onUnfinished });
+			await confirmMove();
+			await expect.poll(() => reportSpy.mock.calls.length).toBe(1);
+			const id = sentId();
+			await screen.rerender({ collectionId: 9, collectionName: 'Otro volumen' });
+			read.resolve(report());
+			await read.promise;
+			for (let i = 0; i < 10; i++) await Promise.resolve();
+			// Had the answer been applied, volume A's id would be dropped from the session.
+			expect(sessionStorage.getItem('captua-adoption-request:7')).toContain(id);
+			expect(onUnfinished).not.toHaveBeenCalled();
+			expect(volumeSpy).not.toHaveBeenCalled();
+			expect(onAdopted).not.toHaveBeenCalled();
+		});
+	}
 
 	it('the lookup failing: the working state with Retry and Close, never a second move', async () => {
 		adoptSpy.mockRejectedValue(lost());
