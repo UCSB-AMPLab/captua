@@ -177,9 +177,7 @@ def create_collection(
     given its stem from the reserved series in the insert's transaction
     (app.core.testing_space.series_stem), and no reference code.
     """
-    from app.core import kept_volumes, testing_space, unit_mode
-    from app.core.list_import import ListRefused, ProjectLockUnavailable
-    from app.core.project_names import ProjectDirectoryTaken
+    from app.core import testing_space, unit_mode
 
     tester = current_user.role == testing_space.TESTING_ROLE
     if not tester:
@@ -187,43 +185,17 @@ def create_collection(
     unit = unit_mode.current(db)
     from_fisqua = unit.mode == unit_mode.FISQUA
     if tester:
-        try:
-            testing_space.refuse_testing_volume_codes(payload.filename_stem, payload.external_id)
-        except testing_space.SpaceRefused as exc:
-            raise HTTPException(status_code=exc.status, detail=exc.detail())
-        if payload.project_id is None and payload.parent_collection_id is None:
-            raise HTTPException(status_code=400, detail="Must specify either project_id or parent_collection_id")
-        # A new testing volume is where testing captures go: none is created
-        # while free space is below the reserve kept for real work.
-        testing_space.refuse_below_reserve(db)
+        _refuse_a_testing_volume_request(db, payload)
     if from_fisqua and current_user.role != "admin" and not tester:
         raise _volumes_from_fisqua()
-    if tester:
-        # A testing volume is kept on the unit (below), whatever is sent.
-        kept = True
-    else:
-        try:
-            kept = kept_volumes.kept_on_create(unit.mode, payload.kept_on_unit, current_user.role == "admin")
-        except kept_volumes.KeepRefused as exc:
-            raise HTTPException(status_code=exc.status, detail=exc.detail())
+    # A testing volume is kept on the unit (below), whatever is sent.
+    kept = True if tester else _kept_on_create(unit.mode, payload, current_user)
     # A subcollection of a volume Captua keeps on the unit is kept too.
     parent_kept = (payload.parent_collection_id is not None
                    and _kept_parent(db, payload.parent_collection_id))
     if parent_kept:
         kept = True
-
-    # While projects are hidden every new volume goes into the unit's default
-    # project, whoever creates it but the testing account: a given
-    # project_id is ignored. The testing account's project_id is always
-    # honoured; it never uses the default project. A subcollection
-    # (parent_collection_id) is created as before.
-    project_id = payload.project_id if unit.projects_shown or tester else None
-    # Validate that exactly one parent is specified
-    if project_id is None and payload.parent_collection_id is None and unit.projects_shown:
-        raise HTTPException(status_code=400, detail="Must specify either project_id or parent_collection_id")
-    
-    if project_id is not None and payload.parent_collection_id is not None:
-        raise HTTPException(status_code=400, detail="Cannot specify both project_id and parent_collection_id")
+    project_id = _new_volume_project_id(payload, unit.projects_shown, tester)
 
     # A volume in a testing project, or under a testing volume, is testing
     # work and kept on the unit from here (app.core.testing_space), so it is
@@ -235,41 +207,15 @@ def create_collection(
         raise HTTPException(status_code=404, detail=testing_space.not_found_detail())
     if volume_testing:
         kept = True
-    # Its stem and reference code lie in its space's namespace: a real
-    # volume's, and its name, never in the testing one (409 name_reserved), a testing
-    # volume's always (409 testing_name_required). The default project
-    # chosen below is real, as a volume with neither place is.
-    # A real volume's name never lies in it either (app.models.collection).
-    try:
-        testing_space.refuse_namespace(volume_testing, payload.filename_stem, payload.external_id)
-        if not volume_testing:
-            testing_space.refuse_namespace(False, payload.name)
-    except testing_space.SpaceRefused as exc:
-        raise HTTPException(status_code=exc.status, detail=exc.detail())
+    _refuse_a_new_volume_outside_its_namespace(volume_testing, payload)
 
     if from_fisqua and not kept:
         _check_codes_with_fisqua(db, [payload.filename_stem, payload.external_id])
 
     if project_id is None and payload.parent_collection_id is None:
-        try:
-            project_id = unit_mode.default_project(db, current_user.username)[0].id
-        except ProjectLockUnavailable as exc:
-            raise HTTPException(status_code=503, detail=str(exc))
-        except ProjectDirectoryTaken as exc:
-            raise HTTPException(status_code=exc.status, detail=exc.detail())
-        except ListRefused as exc:
-            raise HTTPException(status_code=409, detail={"message": str(exc)})
+        project_id = _default_project_id(db, current_user)
+    _refuse_a_missing_place(db, project_id, payload.parent_collection_id)
 
-    if project_id is not None:
-        project = db.query(Project).filter(Project.id == project_id).first()
-        if not project:
-            raise HTTPException(status_code=404, detail=f"Project {project_id} not found")
-    
-    if payload.parent_collection_id is not None:
-        parent = db.query(Collection).filter(Collection.id == payload.parent_collection_id).first()
-        if not parent:
-            raise HTTPException(status_code=404, detail=f"Parent collection {payload.parent_collection_id} not found")
-    
     collection = Collection(
         name=payload.name,
         description=payload.description,
@@ -287,56 +233,177 @@ def create_collection(
         created_by=payload.created_by or current_user.username,
         kept_on_unit=kept,
     )
-    
-    # A stem may not name a project's directory (app.models.collection).
-    if payload.filename_stem is not None:
-        message = stem_directory_collision(db, stem=payload.filename_stem)
-        if message:
-            raise HTTPException(status_code=409, detail={"message": message})
 
-    # The mode, and the parent's flag, read again in the insert's transaction
-    # (NEH-320): the settings row FOR SHARE, the parent's row FOR SHARE, so a
-    # switch, a keep or a release either committed before and is seen here,
-    # or waits for this commit. What was decided under another mode, or on a
-    # parent flag that a keep or a release has changed since, is refused
-    # (409 mode_changed) rather than stored with its flag.
-    if unit_mode.mode_for_insert(db) != unit.mode or (
-            payload.parent_collection_id is not None
-            and _kept_parent(db, payload.parent_collection_id, lock=True) != parent_kept):
+    _refuse_a_stem_naming_a_directory(db, payload.filename_stem)
+    _refuse_a_change_since_the_decision(db, unit.mode, payload.parent_collection_id, parent_kept, volume_testing)
+    _insert_collection(db, collection, volume_testing)
+    db.refresh(collection)
+    _log_collection_created(db, current_user, collection, from_fisqua and not tester, kept)
+    return CollectionRead.model_validate(collection)
+
+
+def _refuse_a_testing_volume_request(db: Session, payload) -> None:
+    """The testing account's refusals of a new volume, before anything else is read.
+
+    It sends no stem or reference code (409 testing_volume_codes), names a
+    testing project or a testing parent volume (400 without either; it
+    never uses the default project), and creates none while free space is
+    below the reserve kept for real work (507 testing_reserve): a new
+    testing volume is where testing captures go.
+    """
+    from app.core import testing_space
+
+    try:
+        testing_space.refuse_testing_volume_codes(payload.filename_stem, payload.external_id)
+    except testing_space.SpaceRefused as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail())
+    if payload.project_id is None and payload.parent_collection_id is None:
+        raise HTTPException(status_code=400, detail="Must specify either project_id or parent_collection_id")
+    testing_space.refuse_below_reserve(db)
+
+
+def _kept_on_create(mode: str, payload, user: User) -> bool:
+    """Whether a new volume is kept on the unit, from the mode and the request (kept_volumes.kept_on_create).
+
+    In offline mode every new volume is kept; in the other modes only an
+    admin may ask for it, and a request from anyone else is refused (403
+    kept_on_unit_admin_only).
+    """
+    from app.core import kept_volumes
+
+    try:
+        return kept_volumes.kept_on_create(mode, payload.kept_on_unit, user.role == "admin")
+    except kept_volumes.KeepRefused as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail())
+
+
+def _new_volume_project_id(payload, projects_shown: bool, tester: bool) -> Optional[int]:
+    """The project_id a new volume is created with; 400 when the request names its place wrongly.
+
+    While projects are hidden every new volume goes into the unit's default
+    project, whoever creates it but the testing account: a given
+    project_id is ignored (None here; the default project is chosen later).
+    The testing account's project_id is always honoured. A subcollection
+    (parent_collection_id) is created as before. A volume names exactly one
+    of a project and a parent: with projects shown, giving neither is a
+    400, and giving both is always one.
+    """
+    project_id = payload.project_id if projects_shown or tester else None
+    if project_id is None and payload.parent_collection_id is None and projects_shown:
+        raise HTTPException(status_code=400, detail="Must specify either project_id or parent_collection_id")
+    if project_id is not None and payload.parent_collection_id is not None:
+        raise HTTPException(status_code=400, detail="Cannot specify both project_id and parent_collection_id")
+    return project_id
+
+
+def _refuse_a_new_volume_outside_its_namespace(volume_testing: bool, payload) -> None:
+    """409 for a new volume whose stem, reference code or name lies outside its space's namespace.
+
+    A real volume's stem, reference code and name never lie in the testing
+    namespace (409 name_reserved), and a testing volume's codes always do
+    (409 testing_name_required). The default project chosen later is real,
+    as a volume with neither place is. A real volume's name never lies in
+    it either (app.models.collection).
+    """
+    from app.core import testing_space
+
+    try:
+        testing_space.refuse_namespace(volume_testing, payload.filename_stem, payload.external_id)
+        if not volume_testing:
+            testing_space.refuse_namespace(False, payload.name)
+    except testing_space.SpaceRefused as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail())
+
+
+def _default_project_id(db: Session, user: User) -> int:
+    """The id of the unit's default project, made when the unit has none (app.core.unit_mode.default_project)."""
+    from app.core import unit_mode
+    from app.core.list_import import ListRefused, ProjectLockUnavailable
+    from app.core.project_names import ProjectDirectoryTaken
+
+    try:
+        return unit_mode.default_project(db, user.username)[0].id
+    except ProjectLockUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except ProjectDirectoryTaken as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail())
+    except ListRefused as exc:
+        raise HTTPException(status_code=409, detail={"message": str(exc)})
+
+
+def _refuse_a_missing_place(db: Session, project_id: Optional[int], parent_id: Optional[int]) -> None:
+    """404 for a project, then a parent volume, that does not exist."""
+    if project_id is not None:
+        project = db.query(Project).filter(Project.id == project_id).first()
+        if not project:
+            raise HTTPException(status_code=404, detail=f"Project {project_id} not found")
+
+    if parent_id is not None:
+        parent = db.query(Collection).filter(Collection.id == parent_id).first()
+        if not parent:
+            raise HTTPException(status_code=404, detail=f"Parent collection {parent_id} not found")
+
+
+def _refuse_a_change_since_the_decision(db: Session, mode: str, parent_id: Optional[int], parent_kept: bool,
+                                        volume_testing: bool) -> None:
+    """The mode and the parent's flag read again in the insert's transaction (NEH-320), and a parent being purged.
+
+    The settings row FOR SHARE and the parent's row FOR SHARE, so a switch,
+    a keep or a release either committed before and is seen here, or waits
+    for this commit. What was decided under another mode, or on a parent
+    flag that a keep or a release has changed since, is refused (409
+    mode_changed) rather than stored with its flag. Then, under the
+    parent's row, nothing joins a testing tree a purge is removing. Each
+    refusal rolls the session back.
+    """
+    from app.core import testing_space, unit_mode
+
+    if unit_mode.mode_for_insert(db) != mode or (
+            parent_id is not None
+            and _kept_parent(db, parent_id, lock=True) != parent_kept):
         db.rollback()
         raise HTTPException(status_code=409, detail=unit_mode.ModeChangedDuringWrite().detail())
-    # Under the parent's row: nothing joins a testing tree a purge is removing.
-    if volume_testing and payload.parent_collection_id is not None:
+    if volume_testing and parent_id is not None:
         try:
-            testing_space.refuse_joining_a_marked_tree(db, payload.parent_collection_id)
+            testing_space.refuse_joining_a_marked_tree(db, parent_id)
         except HTTPException:
             db.rollback()
             raise
 
+
+def _insert_collection(db: Session, collection: Collection, volume_testing: bool) -> None:
+    """Insert and commit a new volume; a duplicate stem or external_id, or a CHECK on the row, is a 409.
+
+    A testing volume is given its stem from its own id in the reserved
+    series before anything can capture into it, and is kept for a term
+    from now; every capture into it keeps it longer.
+    """
+    from app.core import testing_space
+
     try:
         db.add(collection)
         if volume_testing:
-            # Its stem, from its own id, before anything can capture into it.
             db.flush()
             collection.filename_stem = testing_space.series_stem(collection.id)
-            # Kept for a term from now; every capture into it keeps it longer.
             collection.testing_expires_at = testing_space.expires_at(db)
         db.commit()
     except IntegrityError as e:
-        # A duplicate filename_stem or external_id, or a CHECK on the row.
         db.rollback()
         raise integrity_conflict(e)
-    db.refresh(collection)
+
+
+def _log_collection_created(db: Session, user: User, collection: Collection, override: bool, kept: bool) -> None:
+    """Log collection_created and, for a volume created in fisqua mode by anyone but the testing account, volume_created_override."""
     log_event(db, level="INFO", category="activity", action="collection_created",
-              actor=current_user.username, subject=collection.name)
-    if from_fisqua and not tester:
-        detail = _volume_change_detail(collection.id, stem=(None, collection.filename_stem),
-                                       external_id=(None, collection.external_id))
-        if kept:
-            detail += "; kept on the unit, not checked with Fisqua"
-        log_event(db, level="INFO", category="activity", action="volume_created_override",
-                  actor=current_user.username, subject=collection.name, detail=detail)
-    return CollectionRead.model_validate(collection)
+              actor=user.username, subject=collection.name)
+    if not override:
+        return
+    detail = _volume_change_detail(collection.id, stem=(None, collection.filename_stem),
+                                   external_id=(None, collection.external_id))
+    if kept:
+        detail += "; kept on the unit, not checked with Fisqua"
+    log_event(db, level="INFO", category="activity", action="volume_created_override",
+              actor=user.username, subject=collection.name, detail=detail)
 
 
 @router.get("/", response_model=List[CollectionRead])
@@ -1034,66 +1101,21 @@ def update_collection(
     release (FOR NO KEY UPDATE) between the same volumes lock them in one
     order.
     """
-    from app.core import testing_space, unit_mode
+    from app.core import kept_volumes, unit_mode
 
     from_fisqua = unit_mode.mode(db) == unit_mode.FISQUA
     code_fields = {name: value for name, value in payload.model_dump(exclude_unset=True).items()
                    if name in ("filename_stem", "external_id")}
-    checked: set = set()
-
-    # Before any Fisqua lookup or row lock: the testing account never sets
-    # or changes a volume's stem or reference code (409
-    # testing_volume_codes), and a new code lies in the volume's space's
-    # namespace (409 name_reserved, testing_name_required), as a real
-    # volume's new name does. A value equal
-    # to the stored one changes nothing and passes. The model checks the
-    # namespace again at the flush.
-    new_name = payload.model_dump(exclude_unset=True).get("name")
-    if code_fields or new_name is not None:
-        stored = (db.query(Collection.filename_stem, Collection.external_id, Collection.testing)
-                  .filter(Collection.id == collection_id).first())
-        if stored is not None:
-            new_codes = {name: value for name, value in code_fields.items()
-                         if value != {"filename_stem": stored.filename_stem,
-                                      "external_id": stored.external_id}[name]}
-            try:
-                if new_codes and current_user.role == testing_space.TESTING_ROLE:
-                    raise testing_space.SpaceRefused(409, testing_space.TESTING_VOLUME_CODES,
-                                                     testing_space.TESTING_VOLUME_CODES_MESSAGE)
-                testing_space.refuse_namespace(bool(stored.testing), *new_codes.values())
-                if not stored.testing:
-                    testing_space.refuse_namespace(False, new_name)
-            except testing_space.SpaceRefused as exc:
-                raise HTTPException(status_code=exc.status, detail=exc.detail())
-
-    def code_changes(stem, external_id) -> dict:
-        stored = {"filename_stem": stem, "external_id": external_id}
-        return {name: value for name, value in code_fields.items() if value != stored[name]}
-
-    if from_fisqua and code_fields:
-        # Before the row lock, so that Fisqua is not asked while the row is
-        # held; read as plain columns, so the locked read below loads the
-        # row afresh. Checked again under the lock.
-        stored = (db.query(Collection.filename_stem, Collection.external_id, Collection.kept_on_unit)
-                  .filter(Collection.id == collection_id).first())
-        if stored is not None:
-            changes = code_changes(stored.filename_stem, stored.external_id)
-            if changes and current_user.role != "admin":
-                raise _volumes_from_fisqua()
-            if "filename_stem" in changes and changes["filename_stem"] is None:
-                raise HTTPException(status_code=422, detail={"code": unit_mode.STEM_REQUIRED,
-                                                             "message": unit_mode.STEM_REQUIRED_MESSAGE})
-            new_codes = [value for value in changes.values() if value is not None]
-            if not stored.kept_on_unit:
-                _check_codes_with_fisqua(db, new_codes)
-                checked.update(new_codes)
+    _refuse_codes_and_names_outside_the_space(db, collection_id, code_fields,
+                                              payload.model_dump(exclude_unset=True).get("name"), current_user)
+    checked = _check_new_codes_before_the_lock(db, collection_id, code_fields, current_user) \
+        if from_fisqua and code_fields else set()
 
     # Under the row lock, so that a concurrent PATCH setting a first stem or
     # external_id commits before this one reads the row, and the model's
     # write-once guards compare against the committed value. With a new
     # parent, its row is taken FOR SHARE in the same pass, the two in id
     # order (kept_volumes.lock_for_reparent), before any other locked read.
-    from app.core import kept_volumes
     new_parent_id = payload.model_dump(exclude_unset=True).get("parent_collection_id")
     if new_parent_id is None or new_parent_id == collection_id:
         collection = _locked_collection_query(db, collection_id).first()
@@ -1101,147 +1123,33 @@ def update_collection(
         collection = kept_volumes.lock_for_reparent(db, collection_id, new_parent_id)
     if not collection:
         raise HTTPException(status_code=404, detail=f"Collection {collection_id} not found")
-    # Under the new parent's row: nothing joins a testing tree a purge is removing.
-    if new_parent_id is not None and new_parent_id != collection_id and collection.testing:
-        from app.core import testing_space as _testing_space
-        try:
-            _testing_space.refuse_joining_a_marked_tree(db, new_parent_id)
-        except HTTPException:
-            db.rollback()
-            raise
+    _refuse_joining_a_tree_being_removed(db, collection, new_parent_id)
 
-    code_override = False
-    if from_fisqua and code_fields:
-        changes = code_changes(collection.filename_stem, collection.external_id)
-        if "filename_stem" in changes and changes["filename_stem"] is None:
-            db.rollback()
-            raise HTTPException(status_code=422, detail={"code": unit_mode.STEM_REQUIRED,
-                                                         "message": unit_mode.STEM_REQUIRED_MESSAGE})
-        if changes and current_user.role != "admin":
-            db.rollback()
-            raise _volumes_from_fisqua()
-        unchecked = [value for value in changes.values() if value is not None and value not in checked]
-        if unchecked and not collection.kept_on_unit:
-            # The row changed since the read above: rare, and checked here.
-            try:
-                _check_codes_with_fisqua(db, unchecked)
-            except HTTPException:
-                db.rollback()
-                raise
-        code_override = bool(changes)
-    
-    # A re-parent between testing and real work (app.core.testing_space), or
-    # one that would put a volume Captua does not keep inside a kept one
-    # (NEH-320); a kept volume may otherwise move anywhere. A null parent
-    # takes the volume to the top level of its root's project, the same
-    # space as its root, so only a new parent is compared.
-    from app.core import testing_space
-    reparent = payload.model_dump(exclude_unset=True)
-    if "parent_collection_id" in reparent and reparent["parent_collection_id"] != collection.parent_collection_id:
-        try:
-            if reparent["parent_collection_id"] is not None:
-                testing_space.refuse_cross_space(db, (None, collection.id),
-                                                 (None, reparent["parent_collection_id"]))
-            kept_volumes.refuse_kept_reparent(db, collection, reparent["parent_collection_id"])
-        except kept_volumes.KeepRefused as exc:
-            db.rollback()
-            raise HTTPException(status_code=exc.status, detail=exc.detail())
+    code_override = bool(from_fisqua and code_fields) and _code_override_under_the_lock(
+        db, collection, code_fields, checked, current_user)
+    _refuse_a_reparent_across_spaces_or_kept_volumes(db, collection, payload.model_dump(exclude_unset=True))
+    _refuse_a_parent_inside_the_volume(db, collection_id, payload.parent_collection_id)
+    _refuse_a_stem_naming_a_directory(db, payload.model_dump(exclude_unset=True).get("filename_stem"), collection)
 
-    if payload.parent_collection_id is not None:
-        # Prevent circular references
-        if payload.parent_collection_id == collection_id:
-            raise HTTPException(status_code=400, detail="Collection cannot be its own parent")
-        
-        new_parent = db.query(Collection).filter(Collection.id == payload.parent_collection_id).first()
-        if not new_parent:
-            raise HTTPException(status_code=404, detail=f"Parent collection {payload.parent_collection_id} not found")
-        
-        # Check if new parent is a descendant of this collection (would create cycle)
-        current = new_parent
-        while current.parent_collection_id is not None:
-            if current.parent_collection_id == collection_id:
-                raise HTTPException(status_code=400, detail="Cannot create circular collection hierarchy")
-            current = db.query(Collection).filter(Collection.id == current.parent_collection_id).first()
-            if not current:
-                break
-    
-    # A stem may not name a project's directory (app.models.collection).
-    new_stem = payload.model_dump(exclude_unset=True).get("filename_stem")
-    if new_stem is not None and new_stem != collection.filename_stem:
-        message = stem_directory_collision(db, stem=new_stem, collection=collection)
-        if message:
-            raise HTTPException(status_code=409, detail={"message": message})
-
+    update_data = payload.model_dump(exclude_unset=True)
+    _unnest(db, collection, update_data)
+    before = (collection.name, collection.filename_stem,
+              collection.project_id, collection.parent_collection_id)
+    old_external_id = collection.external_id
     # Only files in the name-based layout sit in a directory named after the
     # volume and its project, so only volumes with such files have them moved
     # by a rename or a re-parent: a volume without a stem, or one given a stem
     # whose files the startup migration has not moved yet
     # (collections_in_old_layout). Files in `<stem>/` stay where they are.
-    update_data = payload.model_dump(exclude_unset=True)
-    # An explicit null parent un-nests the volume. A volume has a project or a
-    # parent, never neither (check_collection_parent), so it becomes a
-    # top-level volume of the project its root ancestor belongs to. The chain
-    # is read under the volume's row lock, before anything is changed.
-    if "parent_collection_id" in update_data and update_data["parent_collection_id"] is None:
-        if collection.parent_collection_id is None:
-            del update_data["parent_collection_id"]
-        else:
-            root, seen = collection, {collection.id}
-            while root.parent_collection_id is not None and root.parent_collection_id not in seen:
-                root = db.query(Collection).filter(Collection.id == root.parent_collection_id).first()
-                seen.add(root.id)
-            update_data["project_id"] = root.project_id
-    before = (collection.name, collection.filename_stem,
-              collection.project_id, collection.parent_collection_id)
-    old_external_id = collection.external_id
-    layout_changed = (
-        ("name" in update_data and update_data["name"] != collection.name)
-        or ("parent_collection_id" in update_data
-            and update_data["parent_collection_id"] != collection.parent_collection_id)
-    )
+    # Their files are read by path by an export of any of them, so they are
+    # held against exports, before anything is changed, until the files
+    # have moved and the commit is done.
+    old_dirs = _old_layout_dirs(db, collection) if _layout_changed(collection, update_data) else {}
+    held_ids = sorted(old_dirs)
     not_moved: List[str] = []
-    moves: List = []
-    held_ids: List[int] = []
-    old_dirs: dict = {}
-    if layout_changed:
-        old_layout = collections_in_old_layout(db, collection_and_descendants(db, collection.id))
-        subtree = db.query(Collection).filter(Collection.id.in_(old_layout)).all() if old_layout else []
-        old_dirs = {c.id: legacy_image_dir(db, c) for c in subtree}
-        # Their files are read by path by an export of any of them, so they
-        # are held against exports, before anything is changed, until the
-        # files have moved and the commit is done.
-        held_ids = sorted(old_dirs)
     with export_jobs.hold_for_file_changes(held_ids, EXPORT_IN_SUBTREE_MESSAGE):
-        # Update fields. A change to external_id or filename_stem that the
-        # model refuses (written once; fixed by the first image) is a 409.
-        try:
-            for field, value in update_data.items():
-                setattr(collection, field, value)
-        except ImmutableFieldError as e:
-            db.rollback()
-            raise HTTPException(status_code=409, detail={"message": _immutable_message(e)})
-
-        # A collection has exactly one parent: nesting it clears its direct project link
-        if collection.parent_collection_id is not None:
-            collection.project_id = None
-
-        # Each such volume whose name-based directory the change moved has the
-        # files it still has in the old layout moved to the new one, and the
-        # rows follow. A stem set in this same request changes nothing here:
-        # the files are still in the old layout until the startup migration.
-        if held_ids:
-            targets = {}
-            cols = {c.id: c for c in db.query(Collection).filter(Collection.id.in_(held_ids)).all()}
-            for c in cols.values():
-                new_dir = legacy_image_dir(db, c)
-                if new_dir is not None and new_dir != old_dirs.get(c.id):
-                    targets[c.id] = new_dir
-            if targets:
-                records = db.query(Record).filter(Record.collection_id.in_(list(targets))).all()
-                for r in records:
-                    moves.extend((img, targets[r.collection_id]) for img in r.images
-                                 if image_in_old_layout(cols[r.collection_id], img.file_path))
-
+        _set_collection_fields(db, collection, update_data)
+        moves = _layout_moves(db, held_ids, old_dirs)
         # Flushed before any file is moved, so that a duplicate stem or
         # external_id, or an end date before the stored start, is refused
         # while nothing on disk has changed.
@@ -1255,31 +1163,290 @@ def update_collection(
         relocate_images_and_commit(db, moves, not_moved, f"Update of collection {collection_id}")
     db.refresh(collection)
     # After the commit, so a refused or failed change logs nothing.
+    _log_volume_changes(db, current_user, collection, before, old_external_id, code_override)
+    return _collection_answer(collection, not_moved)
+
+
+def _code_changes(code_fields: dict, stem, external_id) -> dict:
+    """The stem and reference code in *code_fields* that differ from the stored ones."""
+    stored = {"filename_stem": stem, "external_id": external_id}
+    return {name: value for name, value in code_fields.items() if value != stored[name]}
+
+
+def _refuse_codes_and_names_outside_the_space(db: Session, collection_id: int, code_fields: dict,
+                                              new_name: Optional[str], user: User) -> None:
+    """update_collection's space refusals of a new code or name, before any Fisqua lookup or row lock.
+
+    The testing account never sets or changes a volume's stem or reference
+    code (409 testing_volume_codes), and a new code lies in the volume's
+    space's namespace (409 name_reserved, testing_name_required), as a real
+    volume's new name does. A value equal to the stored one changes nothing
+    and passes. Read unlocked, as plain columns; the model checks the
+    namespace again at the flush. A volume that does not exist is left to
+    the locked read's 404.
+    """
+    from app.core import testing_space
+
+    if not code_fields and new_name is None:
+        return
+    stored = (db.query(Collection.filename_stem, Collection.external_id, Collection.testing)
+              .filter(Collection.id == collection_id).first())
+    if stored is None:
+        return
+    new_codes = _code_changes(code_fields, stored.filename_stem, stored.external_id)
+    try:
+        if new_codes and user.role == testing_space.TESTING_ROLE:
+            raise testing_space.SpaceRefused(409, testing_space.TESTING_VOLUME_CODES,
+                                             testing_space.TESTING_VOLUME_CODES_MESSAGE)
+        testing_space.refuse_namespace(bool(stored.testing), *new_codes.values())
+        if not stored.testing:
+            testing_space.refuse_namespace(False, new_name)
+    except testing_space.SpaceRefused as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail())
+
+
+def _check_new_codes_before_the_lock(db: Session, collection_id: int, code_fields: dict, user: User) -> set:
+    """In fisqua mode, update_collection's refusals of a code change, and its check with Fisqua; the codes checked.
+
+    Before the row lock, so that Fisqua is not asked while the row is held;
+    read as plain columns, so the locked read loads the row afresh, and
+    checked again under the lock (_code_override_under_the_lock). A change
+    from anyone but an admin is a 403 volumes_from_fisqua, a cleared stem a
+    422 stem_required, and the new codes of a volume Captua does not keep on
+    the unit are checked with Fisqua (contract 1.8).
+    """
+    from app.core import unit_mode
+
+    checked: set = set()
+    stored = (db.query(Collection.filename_stem, Collection.external_id, Collection.kept_on_unit)
+              .filter(Collection.id == collection_id).first())
+    if stored is None:
+        return checked
+    changes = _code_changes(code_fields, stored.filename_stem, stored.external_id)
+    if changes and user.role != "admin":
+        raise _volumes_from_fisqua()
+    if "filename_stem" in changes and changes["filename_stem"] is None:
+        raise HTTPException(status_code=422, detail={"code": unit_mode.STEM_REQUIRED,
+                                                     "message": unit_mode.STEM_REQUIRED_MESSAGE})
+    new_codes = [value for value in changes.values() if value is not None]
+    if not stored.kept_on_unit:
+        _check_codes_with_fisqua(db, new_codes)
+        checked.update(new_codes)
+    return checked
+
+
+def _refuse_joining_a_tree_being_removed(db: Session, collection: Collection, new_parent_id: Optional[int]) -> None:
+    """Under the new parent's row: a testing volume joins no testing tree a purge is removing."""
+    if new_parent_id is None or new_parent_id == collection.id or not collection.testing:
+        return
+    from app.core import testing_space
+    try:
+        testing_space.refuse_joining_a_marked_tree(db, new_parent_id)
+    except HTTPException:
+        db.rollback()
+        raise
+
+
+def _code_override_under_the_lock(db: Session, collection: Collection, code_fields: dict, checked: set,
+                                  user: User) -> bool:
+    """In fisqua mode, the code refusals again under the row lock; whether the request changes a code.
+
+    The stored row may have changed since the unlocked read: a cleared stem
+    is a 422 stem_required and a change from anyone but an admin a 403, and
+    a new code not checked before is checked with Fisqua now, unless Captua
+    keeps the volume on the unit. Every refusal rolls the session back.
+    """
+    from app.core import unit_mode
+
+    changes = _code_changes(code_fields, collection.filename_stem, collection.external_id)
+    if "filename_stem" in changes and changes["filename_stem"] is None:
+        db.rollback()
+        raise HTTPException(status_code=422, detail={"code": unit_mode.STEM_REQUIRED,
+                                                     "message": unit_mode.STEM_REQUIRED_MESSAGE})
+    if changes and user.role != "admin":
+        db.rollback()
+        raise _volumes_from_fisqua()
+    unchecked = [value for value in changes.values() if value is not None and value not in checked]
+    if unchecked and not collection.kept_on_unit:
+        # The row changed since the read above: rare, and checked here.
+        try:
+            _check_codes_with_fisqua(db, unchecked)
+        except HTTPException:
+            db.rollback()
+            raise
+    return bool(changes)
+
+
+def _refuse_a_reparent_across_spaces_or_kept_volumes(db: Session, collection: Collection, sent: dict) -> None:
+    """A re-parent between testing and real work (409 cross_space), or of a volume Captua does not keep into a kept one (409 kept_on_unit_move).
+
+    A kept volume may otherwise move anywhere (NEH-320). A null parent takes
+    the volume to the top level of its root's project, the same space as
+    its root, so only a new parent is compared. A body that names the
+    current parent, or none, is no re-parent.
+    """
+    from app.core import kept_volumes, testing_space
+
+    if "parent_collection_id" not in sent or sent["parent_collection_id"] == collection.parent_collection_id:
+        return
+    try:
+        if sent["parent_collection_id"] is not None:
+            testing_space.refuse_cross_space(db, (None, collection.id),
+                                             (None, sent["parent_collection_id"]))
+        kept_volumes.refuse_kept_reparent(db, collection, sent["parent_collection_id"])
+    except kept_volumes.KeepRefused as exc:
+        db.rollback()
+        raise HTTPException(status_code=exc.status, detail=exc.detail())
+
+
+def _refuse_a_parent_inside_the_volume(db: Session, collection_id: int, parent_id: Optional[int]) -> None:
+    """400 for a volume made its own parent, 404 for a parent that does not exist, 400 for one inside its own subtree."""
+    if parent_id is None:
+        return
+    # Prevent circular references
+    if parent_id == collection_id:
+        raise HTTPException(status_code=400, detail="Collection cannot be its own parent")
+
+    new_parent = db.query(Collection).filter(Collection.id == parent_id).first()
+    if not new_parent:
+        raise HTTPException(status_code=404, detail=f"Parent collection {parent_id} not found")
+
+    # Check if new parent is a descendant of this collection (would create cycle)
+    current = new_parent
+    while current.parent_collection_id is not None:
+        if current.parent_collection_id == collection_id:
+            raise HTTPException(status_code=400, detail="Cannot create circular collection hierarchy")
+        current = db.query(Collection).filter(Collection.id == current.parent_collection_id).first()
+        if not current:
+            break
+
+
+def _refuse_a_stem_naming_a_directory(db: Session, new_stem: Optional[str],
+                                      collection: Optional[Collection] = None) -> None:
+    """409 for a stem that names a project's directory (app.models.collection).
+
+    No stem, and the stem *collection* already has, are not checked.
+    """
+    if new_stem is None or (collection is not None and new_stem == collection.filename_stem):
+        return
+    message = stem_directory_collision(db, stem=new_stem, collection=collection)
+    if message:
+        raise HTTPException(status_code=409, detail={"message": message})
+
+
+def _unnest(db: Session, collection: Collection, update_data: dict) -> None:
+    """Turn an explicit null parent in *update_data* into the project of the volume's root, or drop it for a top-level volume.
+
+    An explicit null parent un-nests the volume. A volume has a project or
+    a parent, never neither (check_collection_parent), so it becomes a
+    top-level volume of the project its root ancestor belongs to. The chain
+    is read under the volume's row lock, before anything is changed.
+    """
+    if "parent_collection_id" not in update_data or update_data["parent_collection_id"] is not None:
+        return
+    if collection.parent_collection_id is None:
+        del update_data["parent_collection_id"]
+        return
+    root, seen = collection, {collection.id}
+    while root.parent_collection_id is not None and root.parent_collection_id not in seen:
+        root = db.query(Collection).filter(Collection.id == root.parent_collection_id).first()
+        seen.add(root.id)
+    update_data["project_id"] = root.project_id
+
+
+def _layout_changed(collection: Collection, update_data: dict) -> bool:
+    """Whether the update renames or re-parents the volume, which moves its name-based directory."""
+    return (
+        ("name" in update_data and update_data["name"] != collection.name)
+        or ("parent_collection_id" in update_data
+            and update_data["parent_collection_id"] != collection.parent_collection_id)
+    )
+
+
+def _old_layout_dirs(db: Session, collection: Collection) -> dict:
+    """The name-based image directory, by id, of each volume of the subtree with files still in the old layout."""
+    old_layout = collections_in_old_layout(db, collection_and_descendants(db, collection.id))
+    subtree = db.query(Collection).filter(Collection.id.in_(old_layout)).all() if old_layout else []
+    return {c.id: legacy_image_dir(db, c) for c in subtree}
+
+
+def _set_collection_fields(db: Session, collection: Collection, update_data: dict) -> None:
+    """Write the update's fields; a nested volume loses its direct project link.
+
+    A change to external_id or filename_stem that the model refuses
+    (written once; fixed by the first image) is a 409, the session rolled
+    back. A collection has exactly one parent.
+    """
+    try:
+        for field, value in update_data.items():
+            setattr(collection, field, value)
+    except ImmutableFieldError as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail={"message": _immutable_message(e)})
+    if collection.parent_collection_id is not None:
+        collection.project_id = None
+
+
+def _layout_moves(db: Session, held_ids: List[int], old_dirs: dict) -> list:
+    """The (image, new directory) moves of the held volumes whose name-based directory the change moved.
+
+    Each such volume has the files it still has in the old layout moved to
+    the new directory, and the rows follow. A stem set in this same request
+    changes nothing here: the files are still in the old layout until the
+    startup migration.
+    """
+    moves: list = []
+    if not held_ids:
+        return moves
+    targets = {}
+    cols = {c.id: c for c in db.query(Collection).filter(Collection.id.in_(held_ids)).all()}
+    for c in cols.values():
+        new_dir = legacy_image_dir(db, c)
+        if new_dir is not None and new_dir != old_dirs.get(c.id):
+            targets[c.id] = new_dir
+    if targets:
+        records = db.query(Record).filter(Record.collection_id.in_(list(targets))).all()
+        for r in records:
+            moves.extend((img, targets[r.collection_id]) for img in r.images
+                         if image_in_old_layout(cols[r.collection_id], img.file_path))
+    return moves
+
+
+def _log_volume_changes(db: Session, user: User, collection: Collection, before: tuple, old_external_id,
+                        code_override: bool) -> None:
+    """Log what a committed PATCH changed: collection_renamed, collection_moved and volume_code_override, in that order."""
+    collection_id = collection.id
     old_name, old_stem, old_project, old_parent = before
     if (old_name, old_stem) != (collection.name, collection.filename_stem):
         log_event(db, level="INFO", category="activity", action="collection_renamed",
-                  actor=current_user.username, subject=collection.name,
+                  actor=user.username, subject=collection.name,
                   detail=_volume_change_detail(
                       collection_id,
                       stem=(old_stem, collection.filename_stem),
                       name=(old_name, collection.name)))
     if (old_project, old_parent) != (collection.project_id, collection.parent_collection_id):
         log_event(db, level="INFO", category="activity", action="collection_moved",
-                  actor=current_user.username, subject=collection.name,
+                  actor=user.username, subject=collection.name,
                   detail=_volume_change_detail(
                       collection_id,
                       project=(old_project, collection.project_id),
                       parent=(old_parent, collection.parent_collection_id)))
     if code_override and (old_stem, old_external_id) != (collection.filename_stem, collection.external_id):
         log_event(db, level="INFO", category="activity", action="volume_code_override",
-                  actor=current_user.username, subject=collection.name,
+                  actor=user.username, subject=collection.name,
                   detail=_volume_change_detail(
                       collection_id,
                       stem=(old_stem, collection.filename_stem),
                       external_id=(old_external_id, collection.external_id)))
+
+
+def _collection_answer(collection: Collection, not_moved: List[str]):
+    """The volume, with the preview sidecars that stayed in the old directory (see relocate_image) when there are any.
+
+    The not_moved key is outside CollectionRead, so that body bypasses
+    response_model.
+    """
     if not_moved:
-        # Preview sidecars that stayed in the old directory (see relocate_image).
-        # The key is outside CollectionRead, so this body bypasses response_model.
         body = jsonable_encoder(CollectionRead.model_validate(collection))
         body["not_moved"] = not_moved
         return JSONResponse(content=body)
@@ -1326,39 +1493,7 @@ def move_collection_records(
         .all()
     )
 
-    # Same rule as the single-record move (NEH-260): a record that has been
-    # handed over is not moved out from under the review it is waiting for.
-    # All or nothing, because moving some of a collection's records and
-    # refusing the rest leaves the operator with no way to tell which went.
-    handed_over = [r.id for r in records if not is_movable(r)]
-    if handed_over:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "message": (
-                    f"Cannot move: {len(handed_over)} record(s) have been handed over "
-                    f"for review: {handed_over}. Take this collection back first."
-                ),
-                "blocking_record_ids": handed_over,
-            },
-        )
-
-    # A record whose images are in the bucket stays in its volume: their keys
-    # are under this volume's stem and never change. All or nothing, as above.
-    from app.core.image_upload import STORED_OFFSITE_MESSAGE, records_stored_offsite
-
-    stored = records_stored_offsite(db, [r.id for r in records])
-    if stored and target_collection_id != collection_id:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "message": (
-                    f"Cannot move: {len(stored)} record(s) have files already stored "
-                    f"offsite under this volume: {stored}."
-                ),
-                "blocking_record_ids": stored,
-            },
-        )
+    _refuse_moving_records_out_of_reach(db, records, collection_id, target_collection_id)
 
     # Not between testing and real work (app.core.testing_space), nor between
     # a volume Captua keeps on the unit and one it does not (NEH-320).
@@ -1413,6 +1548,107 @@ def move_collection_records(
     return body
 
 
+def _refuse_moving_records_out_of_reach(db: Session, records: list, collection_id: int,
+                                       target_collection_id: int) -> None:
+    """409 for a records move while any record has been handed over, then while any has files stored offsite.
+
+    Same rule as the single-record move (NEH-260): a record that has been
+    handed over is not moved out from under the review it is waiting for.
+    A record whose images are in the bucket stays in its volume: their keys
+    are under this volume's stem and never change; a move into the same
+    volume is not refused for it. All or nothing, because moving some of a
+    collection's records and refusing the rest leaves the operator with no
+    way to tell which went. The detail names the blocking records.
+    """
+    handed_over = [r.id for r in records if not is_movable(r)]
+    if handed_over:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": (
+                    f"Cannot move: {len(handed_over)} record(s) have been handed over "
+                    f"for review: {handed_over}. Take this collection back first."
+                ),
+                "blocking_record_ids": handed_over,
+            },
+        )
+
+    from app.core.image_upload import records_stored_offsite
+
+    stored = records_stored_offsite(db, [r.id for r in records])
+    if stored and target_collection_id != collection_id:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": (
+                    f"Cannot move: {len(stored)} record(s) have files already stored "
+                    f"offsite under this volume: {stored}."
+                ),
+                "blocking_record_ids": stored,
+            },
+        )
+
+
+def _delete_a_testing_volume(db: Session, target: Collection, user: User) -> None:
+    """Remove a testing volume completely (testing_space.purge_volume) and log it; 409 testing_volume_busy when it cannot be removed now.
+
+    The busy message names a USB copy when one is reading the volume.
+    """
+    from app.core import testing_space
+
+    collection_id = target.id
+    name, stem = target.name, target.filename_stem
+    if not testing_space.purge_volume(db, target, reason=testing_space.FOR_DELETE):
+        message = (testing_space.TESTING_VOLUME_COPYING_MESSAGE
+                   if testing_space.copy_running_in(db, collection_id)
+                   else testing_space.TESTING_VOLUME_BUSY_MESSAGE)
+        raise HTTPException(status_code=409, detail={"code": testing_space.TESTING_VOLUME_BUSY,
+                                                     "message": message})
+    log_event(db, level="WARN", category="activity", action="collection_deleted",
+              actor=user.username, subject=name,
+              detail=f"id={collection_id}; stem {stem!r}; testing volume removed with all it held")
+
+
+def _empty_the_volume_directory(db: Session, collection_id: int, col_dir, adopted_away: bool) -> None:
+    """Remove a volume's empty directories before its row is deleted; files no row references stay, logged.
+
+    Refused (409) while the directory holds files a surviving record points
+    at. The directories are removed first, so a filesystem failure (500,
+    logged at ERROR) aborts before the database is touched. The manifest of
+    a volume whose captures were adopted away holds the relocation records
+    of the adopted files: it is moved out, where the fixity index keeps
+    reading it (app.core.integrity.manifest_base), never deleted. The
+    volume's colour card shots are removed with it, after the delete
+    commits, so they are not reported as left behind.
+    """
+    # Hard guard: never remove a directory that still holds a surviving record's files
+    if surviving_images_under(db, col_dir):
+        raise HTTPException(
+            status_code=409,
+            detail="Collection directory still holds files referenced by other records. Move those records first.",
+        )
+    # Remove the directories first so a filesystem failure aborts before touching the DB
+    try:
+        if adopted_away:
+            # Its manifest holds the relocation records of the adopted files: moved out, where the
+            # fixity index keeps reading it (app.core.integrity.manifest_base), never deleted.
+            from app.core.storage_ops import retire_project_manifest
+            retire_project_manifest(col_dir)
+        left = remove_empty_dirs(col_dir)
+    except OSError as e:
+        logger.error(f"Failed to remove collection directory {col_dir}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to remove collection files from disk")
+    # The volume's colour card shots are removed with it, after the delete commits.
+    from app.core import colour_card
+    shot_files = {str(p) for p in colour_card.shot_file_paths(db, collection_id)}
+    left = [p for p in left if str(p.resolve()) not in shot_files]
+    if left:
+        logger.warning(
+            f"Deleting collection {collection_id}: {len(left)} file(s) no record references were left in "
+            f"{col_dir}: {[str(p) for p in left]}"
+        )
+
+
 @router.delete("/{collection_id}", status_code=204)
 def delete_collection(
     collection_id: int,
@@ -1445,20 +1681,9 @@ def delete_collection(
     is reading it or one of its sub-volumes, or a projects root holding its
     files cannot be read.
     """
-    from app.core import testing_space
-
     target = db.query(Collection).filter(Collection.id == collection_id).first()
     if target is not None and target.testing:
-        name, stem = target.name, target.filename_stem
-        if not testing_space.purge_volume(db, target, reason=testing_space.FOR_DELETE):
-            message = (testing_space.TESTING_VOLUME_COPYING_MESSAGE
-                       if testing_space.copy_running_in(db, collection_id)
-                       else testing_space.TESTING_VOLUME_BUSY_MESSAGE)
-            raise HTTPException(status_code=409, detail={"code": testing_space.TESTING_VOLUME_BUSY,
-                                                         "message": message})
-        log_event(db, level="WARN", category="activity", action="collection_deleted",
-                  actor=current_user.username, subject=name,
-                  detail=f"id={collection_id}; stem {stem!r}; testing volume removed with all it held")
+        _delete_a_testing_volume(db, target, current_user)
         return None
     # Under the row lock, so that a PATCH setting a first stem cannot land
     # between this check and the delete.
@@ -1486,34 +1711,8 @@ def delete_collection(
 
     # `<stem>/` for a volume with a stem, its name-based directory otherwise
     col_dir = collection_root_dir(db, collection)
-
     if col_dir is not None:
-        # Hard guard: never remove a directory that still holds a surviving record's files
-        if surviving_images_under(db, col_dir):
-            raise HTTPException(
-                status_code=409,
-                detail="Collection directory still holds files referenced by other records. Move those records first.",
-            )
-        # Remove the directories first so a filesystem failure aborts before touching the DB
-        try:
-            if adopted_away:
-                # Its manifest holds the relocation records of the adopted files: moved out, where the
-                # fixity index keeps reading it (app.core.integrity.manifest_base), never deleted.
-                from app.core.storage_ops import retire_project_manifest
-                retire_project_manifest(col_dir)
-            left = remove_empty_dirs(col_dir)
-        except OSError as e:
-            logger.error(f"Failed to remove collection directory {col_dir}: {e}")
-            raise HTTPException(status_code=500, detail="Failed to remove collection files from disk")
-        # The volume's colour card shots are removed with it, after the delete commits.
-        from app.core import colour_card
-        shot_files = {str(p) for p in colour_card.shot_file_paths(db, collection_id)}
-        left = [p for p in left if str(p.resolve()) not in shot_files]
-        if left:
-            logger.warning(
-                f"Deleting collection {collection_id}: {len(left)} file(s) no record references were left in "
-                f"{col_dir}: {[str(p) for p in left]}"
-            )
+        _empty_the_volume_directory(db, collection_id, col_dir, adopted_away)
 
     # Read before the delete. The checks above leave no record and no
     # sub-collection, so the counts are zero; they are logged anyway, so the
