@@ -74,7 +74,8 @@ Each shot appends a `calibration` line to the volume's manifest
 highest number in the volume's rows, in the names in its `calibration/`
 folder (shot_set_number) and in the `set_number` of its manifest's
 `calibration` lines. Only a name Captua writes for a shot counts, and only
-a number the set number column can hold one above (SET_NUMBER_MAX); any
+a number up to SET_NUMBER_MAX, far above any set a volume has and far
+below what the set number column holds; any
 other file in the folder, and any other `set_number`, is ignored. When a rollback restores a database dump, the rows no
 longer name sets whose files and lines stay on the drive; their numbers are
 not given again. A folder or manifest that does not exist holds no number
@@ -837,9 +838,11 @@ def shot_stem(stem: str, number: int, camera_index: int) -> str:
     return f"{stem}{SHOT_MARK}{number:02d}{CAMERA_MARK}{camera_index}"
 
 
-# The highest set number counted from a name or a manifest line: one above it
-# must still fit the INTEGER column of colour_card_sets.number.
-SET_NUMBER_MAX = 2 ** 31 - 2
+# The highest set number counted from a name or a manifest line. A volume
+# has a handful of sets; a higher number in a name is not a set Captua made.
+# The bound is far below the INTEGER column of colour_card_sets.number, so a
+# name cannot bring the numbers the rows then continue from near its end.
+SET_NUMBER_MAX = 9999
 
 # What follows a shot_stem in the names take_shot and _save_shot write: a
 # master's or an extra file's suffix (the capture encodings of CameraConfig,

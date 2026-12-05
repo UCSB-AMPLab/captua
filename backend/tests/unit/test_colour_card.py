@@ -719,8 +719,9 @@ def test_a_set_number_the_column_cannot_hold_is_not_read_back():
     from app.core.colour_card import shot_set_number, shot_stem
     assert shot_set_number("tomo", "tomo-cal_202612051530_c0_notes.txt") is None
     assert shot_set_number("tomo", shot_stem("tomo", 202612051530, 0) + ".jpg") is None
-    assert shot_set_number("tomo", shot_stem("tomo", 2 ** 31 - 1, 0) + ".jpg") is None
-    assert shot_set_number("tomo", shot_stem("tomo", 2 ** 31 - 2, 0) + ".jpg") == 2 ** 31 - 2
+    assert shot_set_number("tomo", shot_stem("tomo", 2 ** 31 - 2, 0) + ".jpg") is None
+    assert shot_set_number("tomo", shot_stem("tomo", 10000, 0) + ".jpg") is None
+    assert shot_set_number("tomo", shot_stem("tomo", 9999, 0) + ".jpg") == 9999
 
 
 def _calibration_folder(card, v):
