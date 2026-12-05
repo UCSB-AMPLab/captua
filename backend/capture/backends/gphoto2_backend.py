@@ -1537,7 +1537,8 @@ class _PTPSession:
         at open is kept. A setting the camera already holds is not written.
         After the writes the config tree is fetched once; a chosen setting
         whose write was refused, or whose read-back is another value or
-        cannot be read, is named in exposure_unconfirmed and logged. Never
+        gives no value (its widget not found, or found and unreadable), is
+        named in exposure_unconfirmed and logged. Never
         raises: no exposure setting fails an open or a capture.
         """
         self.exposure_unconfirmed = []
@@ -1596,13 +1597,14 @@ class _PTPSession:
 
         - the camera holds the target: the setting is confirmed (taken out
           of exposure_unconfirmed); nothing is written.
-        - the camera holds another value, or the fetch found the widget but
-          could not read it: the target is written, on every
+        - the camera holds another value, or no value was read for it (the
+          fetch did not find the widget, or found it and could not read it):
+          the target is written, on every
           capture where this is so, and after the writes the tree is fetched
           once more and each is read back, as settle_exposure does. A
           read-back at the target confirms it; another value, a refused
-          write or a failed read-back (the fetch failing, or the widget
-          still unreadable) puts it in exposure_unconfirmed, and
+          write or a failed read-back (the fetch failing, or still no value
+          read for it) puts it in exposure_unconfirmed, and
           the capture goes on with what the camera holds.
 
         A setting was confirmed before this capture when the open's read-back
@@ -1610,8 +1612,8 @@ class _PTPSession:
         was not unconfirmed. exposure_read, which a settings read also
         overwrites, decides nothing. Only
         such a setting found off its target, at a value read, was changed on
-        the camera; one whose widget could not be read is unknown, not
-        changed. A setting changed on the camera is
+        the camera; one with no value read (its widget not found, or found
+        and unreadable) is unknown, not changed. A setting changed on the camera is
         named in the result's `changed`, logged, and gives the system log
         row. A setting that was unconfirmed and is written here gives no
         row, whatever the outcome. So a row marks the passage from confirmed
@@ -1641,9 +1643,10 @@ class _PTPSession:
             return found
         self.exposure_set = {**self.exposure_set, **targets}
         off = {k: v for k, v in targets.items() if self.exposure_read.get(k) != v}
-        # A widget the fetch found but could not read: its value is not known,
-        # so it was not changed on the camera.
-        unread = {k for k in off if k in self.exposure_read and self.exposure_read[k] is None}
+        # No value read for the setting (its widget not found in the tree, or
+        # found and unreadable): its value is not known, so it was not changed
+        # on the camera.
+        unread = {k for k in off if self.exposure_read.get(k) is None}
         found.changed = {
             k: self.exposure_read.get(k) for k in off
             if k not in unread and k not in unconfirmed and confirmed.get(k) == off[k]
@@ -1709,7 +1712,7 @@ class _PTPSession:
         """Why a wanted setting is not confirmed on the camera, or None when it is."""
         if key in refused:
             return "the camera refused it"
-        if key in written and (cfg is None or (key in self.exposure_read and self.exposure_read[key] is None)):
+        if (key in written and cfg is None) or self.exposure_read.get(key) is None:
             return "it could not be read back"
         if self.exposure_read.get(key) != value:
             return f"the camera reads {self.exposure_read.get(key)!r}"
