@@ -53,8 +53,11 @@
 #      whose N is above the restored last volume id. Ids at or below keep
 #      their rows and their files. The last ids are read from the restored
 #      database before its container is stopped; one that cannot be read
-#      removes nothing of its kind, with a warning. A failure to remove a
-#      file is reported and the rollback goes on.
+#      removes nothing of its kind, with a warning. A projects root that
+#      cannot be read at that moment (the drive of the storage override
+#      disconnected) is named in a warning: the reduced previews in it are
+#      not removed, and are to be removed by hand when the root can be read
+#      again. A failure to remove a file is reported and the rollback goes on.
 #      A database restored by hand, without this script, removes none of
 #      these files: a new image or volume given such an id can then be shown
 #      the earlier one's reduced preview or export (a full-size file is not
@@ -2367,14 +2370,21 @@ id_above() {
 # regular files directly in <root>/<stem>/thumbnails/; a stem directory, a
 # thumbnails directory or a file that is a symbolic link is left alone.
 remove_reduced_previews_above() {
-    local root dir f removed=0
+    local root dir f removed=0 unread=""
     if [ -z "$IMAGES_LAST_ID" ]; then
         echo "  ⚠ Could not read the last image id of the restored database; no reduced preview was removed."
         echo "    A new image given an id used since the backup can be shown that earlier image's reduced preview."
         return 0
     fi
     while IFS= read -r root; do
-        [ -n "$root" ] && [ -d "$root" ] || continue
+        [ -n "$root" ] || continue
+        # A root that is not a readable directory now (the drive of the
+        # storage override disconnected) is named in the warning below, and
+        # nothing in it is removed.
+        if [ ! -d "$root" ] || [ ! -r "$root" ] || [ ! -x "$root" ]; then
+            unread="${unread}      $root"$'\n'
+            continue
+        fi
         for dir in "$root"/*/thumbnails; do
             [ -d "$dir" ] && [ ! -L "$dir" ] && [ ! -L "${dir%/thumbnails}" ] || continue
             for f in "$dir"/img*_1600.jpg; do
@@ -2385,6 +2395,13 @@ remove_reduced_previews_above() {
         done
     done <<< "$(stem_roots)"
     echo "  ✓ Removed $removed reduced preview(s) of images whose ids the restored database has not given yet (above $IMAGES_LAST_ID)."
+    if [ -n "$unread" ]; then
+        echo "  ⚠ Could not read these projects roots, so the reduced previews in them were not removed:"
+        printf '%s' "$unread"
+        echo "    A page captured later and given an id above $IMAGES_LAST_ID can be shown the reduced preview of the earlier"
+        echo "    page that had that id, until the file is removed by hand. When the root can be read again, remove"
+        echo "    <root>/<stem>/thumbnails/img<N>_1600.jpg, with N above $IMAGES_LAST_ID."
+    fi
 }
 # The export zips of volume ids the restored database has not given: regular
 # files directly in the exports directory (backend app/core/config.py,

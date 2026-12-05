@@ -1979,6 +1979,7 @@ present "$EXPORTS/collection_9_20261201T100000Z.zip.part"
 present "$CASE_DIR/elsewhere/thumbnails/img99_1600.jpg"
 has "✓ Removed 2 reduced preview(s) of images whose ids the restored database has not given yet (above 7)."
 has "✓ Removed 3 export(s) of volumes whose ids the restored database has not given yet (above 6)."
+hasnt "⚠ Could not read"
 # The value is never below the largest id in the table: a sequence set
 # below it (setval) would otherwise take rows' files. Only a real database
 # evaluates the query; the fake shows that each read asks for both.
@@ -1987,6 +1988,29 @@ query_has "GREATEST("
 query_has "(SELECT COALESCE(max(id), 0) FROM public.record_images)"
 query_has "(SELECT COALESCE(max(id), 0) FROM public.collections)"
 query_has "pg_get_serial_sequence('public.collections', 'id')"
+
+# A projects root that cannot be read (the drive of the storage override
+# disconnected, or a root that is not a directory) is named in a warning:
+# reduced previews there were not removed, and the operator is told which
+# files to remove by hand. The readable root is cleaned as before.
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "files of ids, a projects root that cannot be read"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+id_files
+printf '{\n  "projects_root": "%s"\n}\n' "$CASE_DIR/drive" > "$CAPTUA_TEST_STATE/storage-override.json"
+CASE="files of ids, a projects root that cannot be read: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_IMAGES_LAST_ID=7 FAKE_VOLUMES_LAST_ID=6 \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+present "$THUMBS/img7_1600.jpg"; absent "$THUMBS/img8_1600.jpg"; absent "$THUMBS/img12_1600.jpg"
+has "✓ Removed 2 reduced preview(s) of images whose ids the restored database has not given yet (above 7)."
+has "⚠ Could not read these projects roots, so the reduced previews in them were not removed:"
+has "      $CASE_DIR/drive"
+has "A page captured later and given an id above 7 can be shown the reduced preview of the earlier"
+has "<root>/<stem>/thumbnails/img<N>_1600.jpg, with N above 7"
+rm -f "$CAPTUA_TEST_STATE/storage-override.json"
 
 # After the rename the volumes table is `volumes`.
 FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
