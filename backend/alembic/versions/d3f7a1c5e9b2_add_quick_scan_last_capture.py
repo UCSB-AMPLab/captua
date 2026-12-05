@@ -10,8 +10,8 @@ deletion, and on a start, so it cannot be that clock.
 
 - `quick_scan_sessions.last_capture_at` (DateTime, nullable): set each
   time a picture is stored (app.core.quick_scan.store_picture). Existing
-  sessions get the time of their newest picture, or stay null when they
-  have none, in which case expiry counts from `started_at`.
+  sessions get the later of their newest picture's time and their
+  `last_activity_at`, or stay null when they have no picture.
 
 Downgrade drops the column.
 
@@ -37,7 +37,10 @@ def upgrade() -> None:
         batch.add_column(sa.Column('last_capture_at', sa.DateTime(), nullable=True))
     op.execute(sa.text(
         "UPDATE quick_scan_sessions SET last_capture_at = "
-        "(SELECT max(created_at) FROM quick_scan_images WHERE quick_scan_images.session_id = quick_scan_sessions.id)"
+        "(SELECT CASE WHEN max(i.created_at) IS NULL THEN NULL "
+        "WHEN max(i.created_at) > quick_scan_sessions.last_activity_at THEN max(i.created_at) "
+        "ELSE quick_scan_sessions.last_activity_at END "
+        "FROM quick_scan_images i WHERE i.session_id = quick_scan_sessions.id)"
     ))
 
 

@@ -861,11 +861,11 @@ export const es = {
 	qs_elsewhere_step_sign_in: 'Inicia sesión con esta cuenta.',
 	qs_elsewhere_step_download: 'Abre Captura rápida y presiona "Descargar (ZIP)".',
 	// Cuánto tiempo guarda Captua las fotos que nadie recoge; {date} va en la zona horaria del equipo.
-	qs_expires: (date: string): string => `Si no las recoges, se borran del equipo el ${date}.`,
+	qs_expires: (date: string): string => `Si no las recoges, Captua las guarda por lo menos hasta el ${date}.`,
 	qs_expires_note:
 		'Después de una descarga, se guardan 24 horas para que confirmes que las tienes.',
 	qs_expires_download: (date: string): string =>
-		`Si no confirmas que las tienes, se borran del equipo el ${date}.`,
+		`Si no confirmas que las tienes, Captua las guarda por lo menos hasta el ${date}.`,
 	// Configuración › Almacenamiento: las fotos de captura rápida sin recoger de todas las personas.
 	qs_admin_title: 'Capturas rápidas en este equipo',
 	qs_admin_intro:
@@ -873,7 +873,7 @@ export const es = {
 	qs_admin_empty: 'No hay fotos de captura rápida pendientes en este equipo.',
 	qs_admin_error: 'Captua no pudo leer la lista de capturas rápidas. Vuelve a intentarlo.',
 	qs_admin_owner_deleted: (name: string): string => `${name} (cuenta eliminada)`,
-	qs_admin_kept_until: (date: string): string => `Se guardan hasta el ${date}`,
+	qs_admin_kept_until: (date: string): string => `Se guardan por lo menos hasta el ${date}`,
 	qs_admin_downloaded: 'Descargadas, sin confirmar',
 	qs_admin_removing: 'Se están borrando',
 	qs_admin_open: 'Abrir',

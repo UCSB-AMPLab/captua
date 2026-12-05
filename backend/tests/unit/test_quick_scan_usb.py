@@ -509,7 +509,6 @@ def test_a_capture_in_flight_when_the_copy_ends_keeps_every_picture(client, driv
 
 @pytest.mark.unit
 def test_the_expiry_run_leaves_a_session_being_copied_for_its_next_run(client, drives, cams, people, db_session):
-    from datetime import timedelta
     from app.core import quick_scan as qs
     from app.core import quick_scan_expiry as qe
     from app.core.db import SessionLocal
@@ -517,12 +516,13 @@ def test_the_expiry_run_leaves_a_session_being_copied_for_its_next_run(client, d
     h = people["operator"][1]
     sid = _session_with(client, h)
     row = db_session.get(QuickScanSession, sid)
-    now = row.last_capture_at + timedelta(days=qe.KEEP_DAYS + 1)
+    row.kept_since_capture = (qe.KEEP_DAYS + 1) * 86400
+    db_session.commit()
     job_id = _held(client, drives, h, sid)
     assert qs.copying(sid)
     x = SessionLocal()
     try:
-        assert qe.expire_sessions(x, now) == {"expired": 0, "skipped": 1}
+        assert qe.expire_sessions(x) == {"expired": 0, "skipped": 1}
     finally:
         x.close()
     assert _pictures(db_session, sid)

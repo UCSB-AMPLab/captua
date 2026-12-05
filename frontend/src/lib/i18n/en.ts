@@ -818,11 +818,11 @@ export const en: Messages = {
 	qs_elsewhere_step_download: 'Open Quick scan and press Download (ZIP).',
 	// How long Captua keeps the pictures nobody collects; {date} is in the unit's time zone.
 	qs_expires: (date: string) =>
-		`If you do not collect them, they are removed from the unit on ${date}.`,
+		`If you do not collect them, Captua keeps them at least until ${date}.`,
 	qs_expires_note:
 		'After a download, they are kept for 24 hours for you to confirm that you have them.',
 	qs_expires_download: (date: string) =>
-		`If you do not confirm that you have them, they are removed from the unit on ${date}.`,
+		`If you do not confirm that you have them, Captua keeps them at least until ${date}.`,
 	// Settings › Storage: every person's uncollected quick-scan pictures, for the administrator.
 	qs_admin_title: 'Quick scans on this unit',
 	qs_admin_intro:
@@ -830,7 +830,7 @@ export const en: Messages = {
 	qs_admin_empty: 'No quick-scan pictures are waiting on this unit.',
 	qs_admin_error: 'Captua could not read the list of quick scans. Try again.',
 	qs_admin_owner_deleted: (name: string) => `${name} (account deleted)`,
-	qs_admin_kept_until: (date: string) => `Kept until ${date}`,
+	qs_admin_kept_until: (date: string) => `Kept at least until ${date}`,
 	qs_admin_downloaded: 'Downloaded, not confirmed',
 	qs_admin_removing: 'Being removed',
 	qs_admin_open: 'Open',
