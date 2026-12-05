@@ -1835,12 +1835,62 @@ def _repair_volume_manifests(db: Session, root: Path, root_forms: Set[str], repo
     directory; a later start whose missing ids and manifests are the same
     skips the pass (a walk of the tree for the manifests' paths and a stat
     of each remain) and still reports them.
+
+    The volumes and the ids they lack are found by _volumes_missing_records;
+    each volume's copies are written by _repair_volume.
     """
-    from capture.manifestHandler import is_capture_record
+    from app.core.integrity import _manifests
 
-    from app.core.integrity import read_manifest_lines
-    from capture.manifestHandler import append_manifest_lines
+    wanted = _volumes_missing_records(db, root, root_forms)
+    if not wanted:
+        _write_missing_memo(None)
+        return
+    missing_now = {str(cid): sorted(ids) for cid, (_, ids) in wanted.items()}
+    memo = _read_missing_memo()
+    if memo is not None and memo.get("missing") == missing_now \
+            and memo.get("fingerprint") == _manifest_fingerprint(_manifests(root)):
+        # The same capture ids were found in no manifest by the last full
+        # pass, and no manifest has changed since, so a pass would find
+        # nothing either.
+        for cid, (_, ids) in wanted.items():
+            logger.warning(f"Volume layout: no manifest holds a capture record for capture(s) {sorted(ids)} "
+                           f"of volume {cid} (no manifest changed since the last full search)")
+            report["captures_without_record"][cid] = sorted(ids)
+        return
+    copies = _records_to_copy(root, wanted)
+    for cid, (vol, missing) in wanted.items():
+        _repair_volume(cid, vol, missing, copies[cid], report, dry_run)
+    if not dry_run:
+        nowhere = report["captures_without_record"]
+        _write_missing_memo({
+            "version": 1,
+            "missing": {str(cid): ids for cid, ids in sorted(nowhere.items())},
+            # Taken after the copies above, so they do not count as a change.
+            "fingerprint": _manifest_fingerprint(_manifests(root)),
+        } if nowhere else None)
 
+
+def _volumes_missing_records(db: Session, root: Path, root_forms: Set[str]) -> Dict[int, Tuple[Path, Set[str]]]:
+    """Each migrated volume whose own manifest lacks a capture record of its images: id -> (`<stem>/`, the ids it lacks).
+
+    One query over the images of the stemmed volumes (_migrated_capture_ids),
+    then each such volume's own manifest read once (_capture_records_held).
+    """
+    capture_ids, stems = _migrated_capture_ids(db, root_forms)
+    wanted: Dict[int, Tuple[Path, Set[str]]] = {}
+    for cid, ids in capture_ids.items():
+        vol = root / stems[cid]
+        have = _capture_records_held(vol / "metadata" / "manifest.jsonl", cid)
+        if have is None:
+            continue
+        missing = ids - have
+        if missing:
+            wanted[cid] = (vol, missing)
+    return wanted
+
+
+def _migrated_capture_ids(db: Session, root_forms: Set[str]) -> Tuple[Dict[int, Set[str]], Dict[int, str]]:
+    """(id -> capture ids, id -> stem) of the stemmed volumes with every image under the root in their `captures/`."""
     rows = (db.query(Collection.id, Collection.filename_stem, RecordImage.capture_id, RecordImage.file_path)
             .join(Record, Record.collection_id == Collection.id)
             .join(RecordImage, RecordImage.record_id == Record.id)
@@ -1856,78 +1906,62 @@ def _repair_volume_manifests(db: Session, root: Path, root_forms: Set[str], repo
             out_of_place.add(cid)
         if capture_id:
             capture_ids.setdefault(cid, set()).add(capture_id)
-    wanted: Dict[int, Tuple[Path, Set[str]]] = {}
-    for cid, ids in capture_ids.items():
-        if cid in out_of_place:
-            continue
-        vol = root / stems[cid]
-        own = vol / "metadata" / "manifest.jsonl"
-        have: Set[str] = set()
-        try:
-            lines = read_manifest_lines(own)[0] if own.exists() else []
-        except OSError as e:
-            logger.error(f"Volume layout: could not read {own} to check volume {cid}'s records: {e}")
-            continue
-        for line in lines:
-            try:
-                rec = json.loads(line)
-            except ValueError:
-                continue
-            # A relocation or preview_digest record names the capture but is
-            # not its capture record, so it does not stand in for one.
-            if is_capture_record(rec) and rec.get("capture_id"):
-                have.add(rec["capture_id"])
-        missing = ids - have
-        if missing:
-            wanted[cid] = (vol, missing)
-    if not wanted:
-        _write_missing_memo(None)
-        return
-    from app.core.integrity import _manifests
+    return {cid: ids for cid, ids in capture_ids.items() if cid not in out_of_place}, stems
 
-    missing_now = {str(cid): sorted(ids) for cid, (_, ids) in wanted.items()}
-    memo = _read_missing_memo()
-    if memo is not None and memo.get("missing") == missing_now \
-            and memo.get("fingerprint") == _manifest_fingerprint(_manifests(root)):
-        # The same capture ids were found in no manifest by the last full
-        # pass, and no manifest has changed since, so a pass would find
-        # nothing either.
-        for cid, (_, ids) in wanted.items():
-            logger.warning(f"Volume layout: no manifest holds a capture record for capture(s) {sorted(ids)} "
-                           f"of volume {cid} (no manifest changed since the last full search)")
-            report["captures_without_record"][cid] = sorted(ids)
-        return
-    copies = _records_to_copy(root, wanted)
-    for cid, (vol, missing) in wanted.items():
-        found = set()
-        for line in copies[cid]:
+
+def _capture_records_held(own: Path, cid: int) -> Optional[Set[str]]:
+    """The capture ids whose capture record a volume's own manifest holds; None, logged, when it cannot be read."""
+    from app.core.integrity import read_manifest_lines
+    from capture.manifestHandler import is_capture_record
+
+    have: Set[str] = set()
+    try:
+        lines = read_manifest_lines(own)[0] if own.exists() else []
+    except OSError as e:
+        logger.error(f"Volume layout: could not read {own} to check volume {cid}'s records: {e}")
+        return None
+    for line in lines:
+        try:
             rec = json.loads(line)
-            if is_capture_record(rec):
-                found.add(rec.get("capture_id"))
-        nowhere = sorted(missing - found)
-        if nowhere:
-            logger.warning(f"Volume layout: no manifest holds a capture record for capture(s) {nowhere} "
-                           f"of volume {cid}")
-            report["captures_without_record"][cid] = nowhere
-        if not copies[cid]:
+        except ValueError:
             continue
-        if not dry_run:
-            try:
-                append_manifest_lines(vol, copies[cid])
-            except OSError as e:
-                logger.error(f"Volume layout: could not repair {vol / 'metadata' / 'manifest.jsonl'}: {e}")
-                report["manifest_copy_failed"].append({"collection_id": cid, "error": str(e)})
-                continue
-            logger.warning(f"Volume layout: copied {len(copies[cid])} missing record(s) into volume {cid}'s manifest")
-        report["manifests_repaired"][cid] = len(copies[cid])
+        # A relocation or preview_digest record names the capture but is
+        # not its capture record, so it does not stand in for one.
+        if is_capture_record(rec) and rec.get("capture_id"):
+            have.add(rec["capture_id"])
+    return have
+
+
+def _repair_volume(cid: int, vol: Path, missing: Set[str], copies: List[str], report: dict, dry_run: bool) -> None:
+    """Report the capture ids no manifest holds, and append a volume's copies to its own manifest (_repair_volume_manifests).
+
+    A copy that cannot be written is logged at ERROR and reported under
+    "manifest_copy_failed". With dry_run nothing is written, and the copies
+    are reported as they would be.
+    """
+    from capture.manifestHandler import append_manifest_lines, is_capture_record
+
+    found = set()
+    for line in copies:
+        rec = json.loads(line)
+        if is_capture_record(rec):
+            found.add(rec.get("capture_id"))
+    nowhere = sorted(missing - found)
+    if nowhere:
+        logger.warning(f"Volume layout: no manifest holds a capture record for capture(s) {nowhere} "
+                       f"of volume {cid}")
+        report["captures_without_record"][cid] = nowhere
+    if not copies:
+        return
     if not dry_run:
-        nowhere = report["captures_without_record"]
-        _write_missing_memo({
-            "version": 1,
-            "missing": {str(cid): ids for cid, ids in sorted(nowhere.items())},
-            # Taken after the copies above, so they do not count as a change.
-            "fingerprint": _manifest_fingerprint(_manifests(root)),
-        } if nowhere else None)
+        try:
+            append_manifest_lines(vol, copies)
+        except OSError as e:
+            logger.error(f"Volume layout: could not repair {vol / 'metadata' / 'manifest.jsonl'}: {e}")
+            report["manifest_copy_failed"].append({"collection_id": cid, "error": str(e)})
+            return
+        logger.warning(f"Volume layout: copied {len(copies)} missing record(s) into volume {cid}'s manifest")
+    report["manifests_repaired"][cid] = len(copies)
 
 
 def _missing_memo_file() -> Path:
