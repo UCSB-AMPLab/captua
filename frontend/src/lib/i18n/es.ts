@@ -1247,7 +1247,7 @@ export const es = {
 	image_level_reduced: 'Vista previa reducida (1.600 px)',
 	image_level_thumbnail: 'Miniatura (600 px)',
 	image_level_reduced_hint:
-		'El archivo en tamaño completo no está en la tarjeta de memoria. Esta es una copia de 1.600 píxeles por el lado más largo, que Captua conserva en el equipo.',
+		'El archivo en tamaño completo no está en la tarjeta. Esta es una copia de 1.600 píxeles por el lado más largo, que Captua conserva en el equipo.',
 	image_level_temporary_hint: (when: string) =>
 		`Se descargó otra vez de la copia externa. Captua la borra del equipo el ${when}.`,
 	freed_reduced_note: 'Lo que ves es la vista previa reducida, que Captua conserva en el equipo.',
@@ -1256,8 +1256,8 @@ export const es = {
 	full_size_fetch: 'Volver a descargar en tamaño completo',
 	full_size_fetching: 'Descargando en tamaño completo…',
 	full_size_failed:
-		'No se pudo descargar la imagen en tamaño completo. Intenta de nuevo más tarde.',
-	full_size_busy: 'Se están descargando otras imágenes. Intenta de nuevo en un momento.',
+		'No se pudo descargar la imagen en tamaño completo. Vuelve a intentarlo más tarde.',
+	full_size_busy: 'Se están descargando otras imágenes. Vuelve a intentarlo en un momento.',
 	full_size_no_space:
 		'No hay suficiente espacio libre en el equipo para descargar la imagen en tamaño completo.',
 	col_export_blocked_title: 'Aún no se puede exportar',
@@ -2094,15 +2094,15 @@ export const es = {
 	pgx_err_title: 'Captua no puede intercambiar las páginas',
 	pgx_err_in_review:
 		'Este volumen está en revisión. Primero retíralo con "Retirar de revisión"; luego intercambia sus páginas y vuelve a enviarlo a revisión.',
-	pgx_err_capture_running: 'Las cámaras están en uso. Intenta de nuevo después de la captura.',
+	pgx_err_capture_running: 'Las cámaras están en uso. Vuelve a intentarlo después de la captura.',
 	pgx_err_offsite:
-		'Captua está liberando espacio de este volumen o restaurando sus archivos. Intenta de nuevo cuando termine.',
+		'Captua está liberando espacio de este volumen o restaurando sus archivos. Vuelve a intentarlo cuando termine.',
 	pgx_err_adoption:
-		'Captua está moviendo capturas entre volúmenes o no terminó un movimiento anterior. Intenta de nuevo cuando el movimiento esté terminado.',
+		'Captua está moviendo capturas entre volúmenes o no terminó un movimiento anterior. Vuelve a intentarlo cuando el movimiento esté terminado.',
 	pgx_err_held:
-		'Captua está exportando este volumen, copiándolo o copiando sus archivos a la copia externa. Intenta de nuevo cuando termine.',
-	pgx_err_changed: 'Mientras tanto se agregaron registros al volumen. Intenta de nuevo.',
-	pgx_err_other: 'Captua no pudo intercambiar las páginas. Intenta de nuevo.',
+		'Captua está exportando este volumen, copiándolo o copiando sus archivos a la copia externa. Vuelve a intentarlo cuando termine.',
+	pgx_err_changed: 'Mientras tanto se agregaron registros al volumen. Vuelve a intentarlo.',
+	pgx_err_other: 'Captua no pudo intercambiar las páginas. Vuelve a intentarlo.',
 	pd_kept_on_unit: 'Guardar solo en este equipo',
 	pd_kept_on_unit_offline:
 		'En el modo "Solo en el escáner", Captua guarda cada volumen nuevo solo en este equipo.',

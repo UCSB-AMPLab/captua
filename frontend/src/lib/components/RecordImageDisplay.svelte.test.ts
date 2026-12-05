@@ -974,7 +974,7 @@ describe.each(modals)(
 			await expect
 				.element(screen.getByRole('alert'))
 				.toHaveTextContent(
-					'No se pudo descargar la imagen en tamaño completo. Intenta de nuevo más tarde.'
+					'No se pudo descargar la imagen en tamaño completo. Vuelve a intentarlo más tarde.'
 				);
 		});
 
