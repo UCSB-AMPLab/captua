@@ -201,10 +201,10 @@ describe('System activity', () => {
 	it('says why Captua did not remove a quick scan, in both languages (NEH-354)', () => {
 		const refused = entry('quick_scan_remove_refused', { actor: null, subject: 'ana' });
 		expect(describeLogEntry(refused, en).text).toBe(
-			"Captua did not remove ana's quick scan pictures: their folder is not what Captua expects."
+			"Captua did not remove ana's quick scan pictures: the folder where they should be is not the one Captua expects to find."
 		);
 		expect(describeLogEntry(refused, es).text).toBe(
-			'Captua no borró las fotos de la captura rápida de ana: la carpeta no es la que Captua espera.'
+			'Captua no borró las fotos de la captura rápida de ana: la carpeta donde deberían estar no es la que Captua espera encontrar.'
 		);
 	});
 

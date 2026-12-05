@@ -682,7 +682,7 @@ export const en: Messages = {
 	log_event_quick_scan_unnamed_removed:
 		'Captua removed some old quick-scan pictures kept in a folder that belongs to no quick scan on the unit.',
 	log_event_quick_scan_remove_refused: (_a: string, s: string) =>
-		`Captua did not remove ${s}'s quick scan pictures: their folder is not what Captua expects.`,
+		`Captua did not remove ${s}'s quick scan pictures: the folder where they should be is not the one Captua expects to find.`,
 	log_event_quick_scan_expiry_failed:
 		'Captua could not remove the quick-scan pictures nobody collected in time.',
 	log_detail_suffix: (detail: string) => ` — ${detail}`,
@@ -811,7 +811,7 @@ export const en: Messages = {
 	qs_usb_err_removing: 'These pictures were already removed from the unit.',
 	qs_usb_err_being_removed: 'Captua is removing these pictures from the unit.',
 	qs_usb_err_exists:
-		'This USB drive already holds 20 copies of these pictures. Use another drive, or remove the older copies from this one.',
+		'This USB drive already holds 20 copies of these pictures, the most it can hold. Use another drive, or remove the older copies from this one.',
 	qs_usb_err_full:
 		'The USB drive does not have room for these pictures. Free space on it or use another drive.',
 	qs_usb_err_unverifiable:
@@ -829,13 +829,13 @@ export const en: Messages = {
 	qs_expires: (date: string) =>
 		`If you do not collect them, Captua keeps them at least until ${date}, then removes them from the unit.`,
 	qs_expires_note:
-		'When you download them, Captua keeps them for 24 hours so you can confirm that you have them.',
+		'When you download them, Captua keeps them for at least 24 hours so you can confirm that you have them. Hours while the unit is off do not count.',
 	qs_expires_download: (date: string) =>
 		`If you do not confirm that you have them, Captua keeps them at least until ${date}, then removes them from the unit.`,
 	// Settings › Storage: every person's uncollected quick-scan pictures, for the administrator.
 	qs_admin_title: 'Quick scans on this unit',
 	qs_admin_intro:
-		'Quick-scan pictures that nobody has collected yet. Captua removes them 7 days after the last picture, or 24 hours after a download that was not confirmed. A person whose account is deactivated, or whose role is now Reviewer, cannot reach their pictures: you can open them here and download them, or delete them. Each time you open or download someone’s pictures, Captua records it in System activity.',
+		'Quick-scan pictures that nobody has collected yet. Captua removes them once the unit has been on for 7 days since the last picture, or for 24 hours since a download that was not confirmed. A person whose account is deactivated, or whose role is now Reviewer, cannot reach their pictures: you can open them here and download them, or delete them. Each time you open or download someone’s pictures, Captua records it in System activity.',
 	qs_admin_empty: 'No quick-scan pictures are waiting on this unit.',
 	qs_admin_error: 'Captua could not read the list of quick scans. Try again.',
 	qs_admin_owner_deleted: (name: string) => `${name} (account deleted)`,
@@ -846,7 +846,7 @@ export const en: Messages = {
 	qs_admin_pictures_of: (name: string) => `Quick-scan pictures of ${name}`,
 	qs_admin_open_picture: (n: number) => `Open picture ${formatCount(n, 'en')} in a new tab`,
 	qs_admin_log_failed:
-		'Captua could not record this in the system log, so it showed nothing. Try again.',
+		'Captua could not record in System activity that you asked to open these pictures, so it did not show them. Try again.',
 	qs_admin_open_error: 'Captua could not open these pictures. Try again.',
 	qs_admin_delete_question: (name: string, n: number) =>
 		n === 1
