@@ -43,12 +43,22 @@
 #      REPLACING the current database contents. The irreversible step, and the
 #      last one that can fail — by which point the code is already right, so a
 #      failure here is retryable from the same backup.
-#   4a. Empties the directory of full-size files fetched from the offsite
-#      copy (<projects root>/.captua-full-size/), whose files belong to images
-#      of the database just replaced: the restored database gives their ids
-#      to the next images. The backend shows a file there only for the image
-#      whose offsite object matches it, so a file left behind is not shown;
-#      a failure to remove one is reported and the rollback goes on.
+#   4a. Removes the files named by an id that the restored database gives
+#      again: the restored id sequences go back to the dump's values, so the
+#      next images and volumes take the ids given since. It empties the
+#      directory of full-size files fetched from the offsite copy
+#      (<projects root>/.captua-full-size/), and removes every reduced
+#      preview (<stem>/thumbnails/img<N>_1600.jpg) whose N is above the
+#      restored last image id, and every export zip (collection_<N>_*.zip)
+#      whose N is above the restored last volume id. Ids at or below keep
+#      their rows and their files. The last ids are read from the restored
+#      database before its container is stopped; one that cannot be read
+#      removes nothing of its kind, with a warning. A failure to remove a
+#      file is reported and the rollback goes on.
+#      A database restored by hand, without this script, removes none of
+#      these files: a new image or volume given such an id can then be shown
+#      the earlier one's reduced preview or export (a full-size file is not
+#      shown, since its name carries the SHA1 of the image's offsite object).
 #   4b. Puts back the frontend image recorded for the restored version, when
 #      update.sh's record names it unambiguously and it is still on the unit.
 #      When it cannot, and the code was rolled back, the frontend image is
@@ -2225,6 +2235,23 @@ if ! gunzip -c "$DUMP_FILE" | $COMPOSE exec -T db psql -U "$DATABASE_USER" -d "$
 fi
 set +o pipefail
 echo "  ✓ Database restored from backup."
+# The last ids the restored database has given (4a), read now: the database
+# container is stopped below, and the rename that follows changes the role.
+# A sequence never called has given no id (start_value - 1). A value the
+# role may not read is NULL, and is not taken as one.
+restored_last_id() {
+    local alias="$1" table="$2" value
+    value="$($COMPOSE exec -T db psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -At -v ON_ERROR_STOP=1 \
+        -c "SELECT CASE WHEN s.last_value IS NOT NULL THEN s.last_value WHEN has_sequence_privilege(format('%I.%I', s.schemaname, s.sequencename), 'SELECT') THEN s.start_value - 1 END AS $alias FROM pg_sequences s WHERE format('%I.%I', s.schemaname, s.sequencename) = pg_get_serial_sequence($table, 'id')" \
+        2>/dev/null)" || return 1
+    # A plain decimal number, no sign or leading zero, that bash can compare.
+    case "$value" in ''|*[!0-9]*|0?*) return 1 ;; esac
+    [ "${#value}" -le 18 ] || return 1
+    printf '%s' "$value"
+}
+IMAGES_LAST_ID="$(restored_last_id record_images_last_id "'public.record_images'")" || IMAGES_LAST_ID=""
+# The volumes table is `collections` before its rename and `volumes` after.
+VOLUMES_LAST_ID="$(restored_last_id volumes_last_id "COALESCE(to_regclass('public.volumes'), to_regclass('public.collections'))::text")" || VOLUMES_LAST_ID=""
 # The role and the stored paths brought to the names on disk before the old
 # version starts.
 if [ "$RB" -eq 1 ]; then
@@ -2243,8 +2270,9 @@ $COMPOSE down --remove-orphans
 echo ""
 
 # ---------------------------------------------------------------------------
-# 4a. The full-size files fetched for images of the database just replaced
-#     (backend app/core/full_size_fetch.py, FULL_SIZE_TEMP_DIR). They are
+# 4a. Files named by ids the restored database gives again (see the header).
+#     First the full-size files fetched for images of the database just
+#     replaced (backend app/core/full_size_fetch.py, FULL_SIZE_TEMP_DIR). They are
 #     copies of files kept in the offsite copy, fetched again on request, so
 #     removing them loses nothing. Only regular files directly in the
 #     directory are removed, under every projects root 1d looks under; a
@@ -2263,12 +2291,73 @@ clear_full_size_files() {
                 && [ -z "$(find "$dir" -mindepth 1 -maxdepth 1 -type f -print -quit 2>/dev/null)" ]; then
             echo "  ✓ Removed the full-size files fetched before the restore from $dir."
         else
-            echo "  ⚠ Could not remove every full-size file in $dir. The backend does not"
-            echo "    show them for the restored images; they are removed within 24 hours."
+            echo "  ⚠ Could not remove every full-size file in $dir."
+            echo "    Captua 0.5.0 and later show such a file only for the image whose offsite"
+            echo "    object matches it, and remove it 24 hours after it was fetched; a version"
+            echo "    from before 0.5.0 does not read this directory, and leaves the files there."
         fi
     done <<< "$(stem_roots)"
 }
 clear_full_size_files
+
+# id_above <name> <regex> <last id>: 0 when the name matches and the id it
+# carries (group 1) is above the last id.
+id_above() {
+    [[ "$1" =~ $2 ]] || return 1
+    local n="${BASH_REMATCH[1]}"
+    [ "${#n}" -le 18 ] || return 0
+    [ "$n" -gt "$3" ]
+}
+# The reduced previews of image ids the restored database has not given:
+# regular files directly in <root>/<stem>/thumbnails/; a stem directory, a
+# thumbnails directory or a file that is a symbolic link is left alone.
+remove_reduced_previews_above() {
+    local root dir f removed=0
+    if [ -z "$IMAGES_LAST_ID" ]; then
+        echo "  ⚠ Could not read the last image id of the restored database; no reduced preview was removed."
+        echo "    A new image given an id used since the backup can be shown that earlier image's reduced preview."
+        return 0
+    fi
+    while IFS= read -r root; do
+        [ -n "$root" ] && [ -d "$root" ] || continue
+        for dir in "$root"/*/thumbnails; do
+            [ -d "$dir" ] && [ ! -L "$dir" ] && [ ! -L "${dir%/thumbnails}" ] || continue
+            for f in "$dir"/img*_1600.jpg; do
+                [ -f "$f" ] && [ ! -L "$f" ] || continue
+                id_above "${f##*/}" '^img(0|[1-9][0-9]*)_1600\.jpg$' "$IMAGES_LAST_ID" || continue
+                if rm -f -- "$f"; then removed=$((removed + 1)); else echo "  ⚠ Could not remove $f."; fi
+            done
+        done
+    done <<< "$(stem_roots)"
+    echo "  ✓ Removed $removed reduced preview(s) of images whose ids the restored database has not given yet (above $IMAGES_LAST_ID)."
+}
+# The export zips of volume ids the restored database has not given: regular
+# files directly in the exports directory (backend app/core/config.py,
+# exports_dir: EXPORTS_DIR, or <CAPTUA_DATA_DIR>/exports).
+remove_exports_above() {
+    local dir f removed=0
+    if [ -z "$VOLUMES_LAST_ID" ]; then
+        echo "  ⚠ Could not read the last volume id of the restored database; no export was removed."
+        echo "    A new volume given an id used since the backup can be offered that earlier volume's export."
+        return 0
+    fi
+    dir="$(captua_env EXPORTS_DIR)"
+    if [ -n "$dir" ]; then
+        dir="$(backend_path "$dir")"
+    else
+        dir="$(backend_path "$(captua_env DATA_DIR /var/lib/captua)")/exports"
+    fi
+    if [ -d "$dir" ]; then
+        for f in "$dir"/collection_*.zip; do
+            [ -f "$f" ] && [ ! -L "$f" ] || continue
+            id_above "${f##*/}" '^collection_(0|[1-9][0-9]*)_[^/]*\.zip$' "$VOLUMES_LAST_ID" || continue
+            if rm -f -- "$f"; then removed=$((removed + 1)); else echo "  ⚠ Could not remove $f."; fi
+        done
+    fi
+    echo "  ✓ Removed $removed export(s) of volumes whose ids the restored database has not given yet (above $VOLUMES_LAST_ID)."
+}
+remove_reduced_previews_above
+remove_exports_above
 echo ""
 
 # ---------------------------------------------------------------------------
