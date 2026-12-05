@@ -29,6 +29,8 @@
 	// this page with loginNotice set: the confirmation is shown above the form,
 	// as a status region, and the notice is cleared when the page is left, so
 	// it is shown for that one visit.
+	// A quick-scan-only account (NEH-354) goes to the quick scan screen
+	// instead of the dashboard (homeFor).
 	//
 	// Version: 0.5.0
 
@@ -41,6 +43,7 @@
 	import { get } from 'svelte/store';
 	import { m, locale, storeLanguage, isLocale, type Locale } from '$lib/i18n';
 	import { switchLanguage } from '$lib/language-switch';
+	import { homeFor } from '$lib/unit-mode';
 	import { pageLife, type Operation } from '$lib/page-life';
 	import { dismissible, trapFocus } from '$lib/dialog';
 	import { loginNotice } from '$lib/stores/login-notice';
@@ -123,12 +126,13 @@
 	// Into the dashboard in `language`: the cookie is written, and the page
 	// is loaded anew when it is not the language already shown.
 	function enterIn(language: Locale) {
+		const home = homeFor(authStore.getUser());
 		if (language !== get(locale)) {
-			switchLanguage(language, '/dashboard');
+			switchLanguage(language, home);
 			return;
 		}
 		storeLanguage(language);
-		goto('/dashboard');
+		goto(home);
 	}
 
 	async function chooseLanguage(language: Locale) {

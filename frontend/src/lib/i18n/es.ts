@@ -198,6 +198,8 @@ export const es = {
 	role_admin_desc: 'Gestión completa del sistema',
 	role_operator_desc: 'Digitalización de documentos',
 	role_reviewer_desc: 'Control de calidad',
+	role_quick_scan: 'Solo captura rápida',
+	role_quick_scan_desc: 'Toma fotos, sin volúmenes',
 
 	// ── Camera statuses (shared) ─────────────────────────────────────────────
 	camera_not_detected: 'No detectada',
@@ -754,6 +756,8 @@ export const es = {
 	qs_enlarge: (n: number) => `Ampliar la foto ${formatCount(n, 'es')}`,
 	qs_delete_picture: (n: number) => `Borrar la foto ${formatCount(n, 'es')}`,
 	qs_back: 'Volver a Resumen',
+	qs_language: 'Idioma',
+	qs_account: 'Tu cuenta',
 	qs_download: 'Descargar (ZIP)',
 	qs_confirm_question: (n: number) =>
 		n === 1
@@ -801,6 +805,7 @@ export const es = {
 	users_never_signed_in: 'Nunca',
 	// La captura rápida, que se activa por administrador u operario (NEH-354).
 	users_col_quick_scan: 'Captura rápida',
+	users_quick_scan_only_not_operator: 'Esta persona dejará de ser operario en Fisqua.',
 	users_quick_scan_for: (name: string) => `Captura rápida para ${name}`,
 	users_err_quick_scan: 'No se pudo cambiar el acceso de este usuario a la captura rápida.',
 	users_modal_edit_title: 'Editar usuario',

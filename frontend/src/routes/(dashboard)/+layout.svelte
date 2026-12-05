@@ -26,6 +26,9 @@
 	// Quick scan (NEH-354) is shown to an administrator or an operator whose
 	// account has it switched on (canQuickScan); it opens /quick-scan, a
 	// full-screen route outside this group that checks the session itself.
+	// A quick-scan-only account (NEH-354) has no page here: whatever it
+	// opens, this layout shows the splash only and sends it to /quick-scan
+	// (homeFor), as the root layout does too.
 	//
 	// Version: 0.5.0
 
@@ -47,8 +50,10 @@
 		canManageOffsite,
 		canQuickScan,
 		ensureUnit,
+		homeFor,
 		inTestingSpace,
 		projectsShownIn,
+		quickScanOnly,
 		takesPartInWorkflow,
 		unitState
 	} from '$lib/unit-mode';
@@ -83,7 +88,9 @@
 			// straight away does not want it on every start, and the help button
 			// reopens it whenever they want.
 			// The testing account is shared and has no tour (NEH-391).
-			if (s.user && !inTestingSpace(s.user.role)) tour.startIfFirstTime(s.user.id);
+			// Nor has a quick-scan-only account, which leaves this layout (NEH-354).
+			if (s.user && !inTestingSpace(s.user.role) && !quickScanOnly(s.user.role))
+				tour.startIfFirstTime(s.user.id);
 		});
 
 		// Validation on mount: a user saved in localStorage does not guarantee
@@ -284,7 +291,7 @@
 		return item.roles.length === 0 || item.roles.includes(currentUser?.role ?? '');
 	}
 
-	let hasRoleAccess = $derived(canAccess(currentPath));
+	let hasRoleAccess = $derived(!quickScanOnly(currentUser?.role) && canAccess(currentPath));
 
 	// The off-site copy indicator links to its section of Settings, which is
 	// one of the administrator's sections (settings-sections.ts), so only an
@@ -295,7 +302,7 @@
 	// (on mount, or on client-side navigation to another restricted route).
 	$effect(() => {
 		if (!isValidatingSession && currentUser && !hasRoleAccess) {
-			goto('/dashboard');
+			goto(homeFor(currentUser));
 		}
 	});
 

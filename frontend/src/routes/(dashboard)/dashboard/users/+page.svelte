@@ -26,6 +26,11 @@
 	// and operator's row, the administrator's own included, and nothing on a
 	// reviewer's or the testing account's: quick scan is theirs only. A
 	// change is sent at once; one the backend refuses is undone and said.
+	// A quick-scan-only account (role `quick_scan`, NEH-354) is created or
+	// made from the edit dialog's fourth role, "Quick scan only"; it has no
+	// switch, its role being the capability. When the edit dialog changes an
+	// administrator or an operator into one, a line under the roles says that
+	// the person will no longer be an operator in Fisqua.
 	//
 	// Version: 0.5.0
 
@@ -40,7 +45,7 @@
 	import { formatApiDate } from '$lib/format-date';
 	import SetPasswordDialog from './SetPasswordDialog.svelte';
 
-	type UserRole = 'operator' | 'reviewer' | 'admin';
+	type UserRole = 'operator' | 'reviewer' | 'admin' | 'quick_scan';
 	type UserStatus = 'active' | 'inactive';
 
 	let users = $state<UserRead[]>([]);
@@ -104,6 +109,14 @@
 
 	// The edit dialog is for the administrator's own account: role and status are shown, disabled.
 	let editingOwnAccount = $derived(isEditMode && editingUserId === $authStore.user?.id);
+
+	// The edit dialog takes an administrator or an operator, who is on Fisqua's
+	// operators list, out of it by making them a quick-scan-only account.
+	let leavesFisquaOperators = $derived.by(() => {
+		if (!isEditMode || formRole !== 'quick_scan') return false;
+		const role = users.find((u) => u.id === editingUserId)?.role;
+		return role === 'admin' || role === 'operator';
+	});
 
 	// The user whose password the dialog sets, and the one whose was set last.
 	let passwordUser = $state<UserRead | null>(null);
@@ -326,7 +339,8 @@
 	let ROLES: { value: UserRole; label: string; desc: string }[] = $derived([
 		{ value: 'reviewer', label: $m.role_reviewer, desc: $m.role_reviewer_desc },
 		{ value: 'operator', label: $m.role_operator, desc: $m.role_operator_desc },
-		{ value: 'admin', label: $m.role_admin, desc: $m.role_admin_desc }
+		{ value: 'admin', label: $m.role_admin, desc: $m.role_admin_desc },
+		{ value: 'quick_scan', label: $m.role_quick_scan, desc: $m.role_quick_scan_desc }
 	]);
 </script>
 
@@ -396,6 +410,7 @@
 				<option value="operator">{$m.role_operator}</option>
 				<option value="reviewer">{$m.role_reviewer}</option>
 				<option value="admin">{$m.role_admin}</option>
+				<option value="quick_scan">{$m.role_quick_scan}</option>
 			</select>
 		</div>
 
@@ -849,7 +864,21 @@
 								onclick={() => (formRole = roleOpt.value)}
 							>
 								<div class="role-option-icon">
-									{#if roleOpt.value === 'operator'}
+									{#if roleOpt.value === 'quick_scan'}
+										<svg
+											width="18"
+											height="18"
+											viewBox="0 0 24 24"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="2"
+										>
+											<path
+												d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
+											/>
+											<circle cx="12" cy="13" r="4" />
+										</svg>
+									{:else if roleOpt.value === 'operator'}
 										<svg
 											width="18"
 											height="18"
@@ -890,6 +919,12 @@
 
 				{#if editingOwnAccount}
 					<p class="own-account-note">{$m.users_own_account_note}</p>
+				{/if}
+
+				{#if leavesFisquaOperators}
+					<p class="users-qs-fisqua-note" role="status">
+						{$m.users_quick_scan_only_not_operator}
+					</p>
 				{/if}
 
 				{#if formError}
