@@ -376,3 +376,37 @@ def test_export_download_serves_the_newest_zip_of_the_volume(read_client, db_ses
     resp = read_client.get(f"/volumes/{col.id}/export/download")
 
     assert resp.status_code == 200 and resp.content == b"newer"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("newest", ["volume", "collection"])
+def test_export_download_reads_both_prefixes(read_client, db_session, monkeypatch, tmp_path, newest):
+    """A zip written by 0.4.x is named collection_<id>_<timestamp>.zip, one written
+    since volume_<id>_<timestamp>.zip. The download serves the newest by
+    timestamp whatever its prefix, under its own name."""
+    from app.core import config
+    import app.api.volumes as volumes_api
+    from app.models.volume import Volume
+    from app.models.project import Project
+
+    exports = tmp_path / "exp"
+    exports.mkdir()
+    monkeypatch.setattr(config.settings, "EXPORTS_ROOT", str(exports))
+    monkeypatch.setattr(volumes_api.settings, "EXPORTS_ROOT", str(exports))
+    proj = Project(name="P")
+    db_session.add(proj)
+    db_session.commit()
+    col = Volume(name="Tomo", project_id=proj.id)
+    db_session.add(col)
+    db_session.commit()
+    older = "collection" if newest == "volume" else "volume"
+    (exports / f"{older}_{col.id}_20261201T100000Z.zip").write_bytes(b"older")
+    (exports / f"{newest}_{col.id}_20261202T100000Z.zip").write_bytes(b"newer")
+    (exports / f"volume_{col.id + 1}_20261203T100000Z.zip").write_bytes(b"another volume's")
+    (exports / f"collection_{col.id + 1}_20261203T100000Z.zip").write_bytes(b"another volume's")
+
+    resp = read_client.get(f"/volumes/{col.id}/export/download")
+
+    assert resp.status_code == 200 and resp.content == b"newer"
+    assert f"{newest}_{col.id}_20261202T100000Z.zip" in resp.headers["content-disposition"]
+

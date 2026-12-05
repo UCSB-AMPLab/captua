@@ -44,9 +44,31 @@ FREE_SPACE_MARGIN = 100 * 1024 * 1024
 #    "preview_filename", "preview_sha256", "rotate_deg", "captured_at",
 #    "settings"}]}]}, the taken sets only; each shot and its preview are in
 #    the bag's `calibration/` folder.
-# 4: `collection` has no `collection_type`: Captua no longer records a
+# 4: the object that describes the volume is named `volume` (it was
+#    `collection`), and has no `collection_type`: Captua does not record a
 #    volume's kind.
 METADATA_SCHEMA_VERSION = 4
+
+# An export zip is named volume_<id>_<timestamp>.zip. Captua 0.4.x named it
+# collection_<id>_<timestamp>.zip; such a zip is downloaded and pruned like
+# one of the current name. The 0.4.x prefix is to be removed in 0.6.0, and
+# scripts/rollback-update.sh reads both prefixes as well.
+EXPORT_PREFIX = "volume"
+EXPORT_PREFIX_0_4 = "collection"
+
+
+def export_zips(exports_dir: Path, volume_id: int, suffix: str = ".zip") -> list:
+    """The volume's export files in `exports_dir` under either prefix, newest first.
+
+    Ordered by the timestamp in the name, whatever the prefix; `suffix`
+    ".zip.part" gives the files of an interrupted export instead.
+    """
+    found = []
+    for prefix in (EXPORT_PREFIX, EXPORT_PREFIX_0_4):
+        head = f"{prefix}_{volume_id}_"
+        found += [(p.name[len(head):], p.name, p) for p in exports_dir.glob(f"{head}*{suffix}")
+                  if p.name.endswith(suffix)]
+    return [p for _, _, p in sorted(found, reverse=True)]
 
 
 def source_organization(project) -> str:
@@ -173,7 +195,7 @@ def _do_export(db, job: ExportJob, volume_id: int) -> None:
     exports_dir = config.settings.exports_dir
     exports_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    bag_name = f"collection_{volume_id}_{timestamp}"
+    bag_name = f"{EXPORT_PREFIX}_{volume_id}_{timestamp}"
 
     _refuse_freed_masters(records)
     to_copy = _plan_payload(records)
@@ -198,7 +220,7 @@ def _do_export(db, job: ExportJob, volume_id: int) -> None:
             "Source-Organization": source_organization(project),
             "External-Description": volume.description or volume.name,
             "Bagging-Date": timestamp[:8],
-            "External-Identifier": f"collection-{volume_id}",
+            "External-Identifier": f"volume-{volume_id}",
             "Bag-Count": "1 of 1",
             "Record-Count": str(len(records)),
         }
@@ -478,7 +500,7 @@ def _metadata_payload(volume, project, records, timestamp) -> dict:
     return {
         "schema_version": METADATA_SCHEMA_VERSION,
         "exported_at": timestamp,
-        "collection": {
+        "volume": {
             "id": volume.id,
             "name": volume.name,
             "description": volume.description,
@@ -540,11 +562,11 @@ def _filtered_manifest_blob(db, volume, records):
 
 
 def _prune_exports(exports_dir: Path, volume_id: int, keep: int = EXPORT_KEEP) -> None:
-    """Keep the newest `keep` zips for this volume; delete older zips and any
-    stale .part files left by an interrupted export."""
-    for part in exports_dir.glob(f"collection_{volume_id}_*.zip.part"):
+    """Keep the newest `keep` zips for this volume, under either prefix; delete
+    older zips and any stale .part files left by an interrupted export."""
+    for part in export_zips(exports_dir, volume_id, suffix=".zip.part"):
         part.unlink(missing_ok=True)
-    zips = sorted(exports_dir.glob(f"collection_{volume_id}_*.zip"), reverse=True)
+    zips = export_zips(exports_dir, volume_id)
     for old in zips[keep:]:
         try:
             old.unlink()

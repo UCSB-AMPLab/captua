@@ -162,6 +162,26 @@ def test_prune_exports_keeps_newest(tmp_path):
     assert list(tmp_path.glob("*.part")) == []
 
 
+def test_prune_exports_reads_both_prefixes(tmp_path):
+    """A zip written by 0.4.x is named collection_<id>_<timestamp>.zip, one written
+    since volume_<id>_<timestamp>.zip. Both count, newest by timestamp whatever
+    the prefix, and both prefixes' .part files go. Another volume's zips stay."""
+    from app.core.export_service import _prune_exports
+    names = ["collection_7_20260101T000000Z.zip", "volume_7_20260102T000000Z.zip",
+             "collection_7_20260103T000000Z.zip", "volume_7_20260104T000000Z.zip",
+             "collection_7_20260105T000000Z.zip", "volume_8_20260101T000000Z.zip",
+             "collection_8_20260101T000000Z.zip"]
+    for name in names:
+        (tmp_path / name).write_bytes(b"z")
+    (tmp_path / "collection_7_20260109T000000Z.zip.part").write_bytes(b"partial")
+    (tmp_path / "volume_7_20260109T000000Z.zip.part").write_bytes(b"partial")
+    _prune_exports(tmp_path, 7, keep=3)
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([
+        "collection_7_20260103T000000Z.zip", "volume_7_20260104T000000Z.zip",
+        "collection_7_20260105T000000Z.zip", "volume_8_20260101T000000Z.zip",
+        "collection_8_20260101T000000Z.zip"])
+
+
 def test_exported_bag_metadata_carries_capture_mode_and_a_schema_version(
     export_client, db_session, override_projects_root, monkeypatch, tmp_path
 ):
@@ -169,7 +189,7 @@ def test_exported_bag_metadata_carries_capture_mode_and_a_schema_version(
     so it carries capture_mode (single or dual) and no object_typology. The
     schema version tells a bag of this shape from one of an earlier shape;
     bags already exported are not rewritten."""
-    import hashlib, zipfile
+    import hashlib, re, zipfile
     from app.core import config
 
     from app.models.record import RecordImage
@@ -200,16 +220,22 @@ def test_exported_bag_metadata_carries_capture_mode_and_a_schema_version(
     assert st["state"] == "done", st
 
     zname = st["zip_filename"]
+    assert re.fullmatch(rf"volume_{col.id}_\d{{8}}T\d{{6}}Z\.zip", zname), zname
     with zipfile.ZipFile(exports / zname) as zf:
         meta_name = next(n for n in zf.namelist() if n.endswith("data/metadata.json"))
         meta = json.loads(zf.read(meta_name).decode("utf-8"))
+        bag_info = zf.read(next(n for n in zf.namelist() if n.endswith("/bag-info.txt"))).decode("utf-8")
+    assert f"External-Identifier: volume-{col.id}\n" in bag_info
 
     # The literal, not the constant -- see test_record_typology_dropped.py. Here it
     # also pins what a receiving institution reads out of the bag, and JSON round-trips
     # True as `true`, which no equality check against the constant would catch.
     assert type(meta["schema_version"]) is int
     assert meta["schema_version"] == 4
-    assert "collection_type" not in meta["collection"]
+    # The object is named `volume`; schema 4 is the first released shape with it.
+    assert "collection" not in meta
+    assert "collection_type" not in meta["volume"]
+    assert meta["volume"]["id"] == col.id
     assert len(meta["records"]) == 1
     entry = meta["records"][0]
     assert entry["capture_mode"] == "single"

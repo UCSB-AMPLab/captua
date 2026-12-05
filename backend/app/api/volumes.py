@@ -37,7 +37,7 @@ from app.core.volume_stem import locked_volume_query
 from app.core.config import settings
 from app.core.db_errors import integrity_conflict
 from app.core.export_jobs import ExportAdoptionUnfinished, ExportBlockedError, export_jobs
-from app.core.export_service import exported_records, run_export, workflow_blockers
+from app.core.export_service import export_zips, exported_records, run_export, workflow_blockers
 from app.core.record_sequence import (
     REORDER_IDS_MESSAGE,
     VOLUME_CHANGED_MESSAGE,
@@ -2387,9 +2387,8 @@ def download_volume_export(
     if not volume:
         raise HTTPException(status_code=404, detail=f"Volume {volume_id} not found")
 
-    exports_dir = settings.exports_dir
-    pattern = f"collection_{volume_id}_*.zip"
-    matches = sorted(exports_dir.glob(pattern), reverse=True)
+    # Under either prefix: a zip written by 0.4.x is named collection_<id>_*.
+    matches = export_zips(settings.exports_dir, volume_id)
     if not matches:
         raise HTTPException(status_code=404, detail="No export found. Run POST /export first.")
 
