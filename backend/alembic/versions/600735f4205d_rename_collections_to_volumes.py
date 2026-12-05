@@ -20,8 +20,12 @@ On PostgreSQL, in order:
    differ, the upgrade stops with the difference and changes nothing.
 2. `collections.collection_type` is dropped. Each non-NULL value is first
    kept under the key "collection_type" of the row's `archival_metadata`,
-   when that is NULL or a JSON object without that key; any other row stops
-   the upgrade with its id.
+   when that is SQL NULL, the JSON value null, or a JSON object without that
+   key; an object that already holds the same value under that key is left
+   as it is. Any other row stops the upgrade with its id. 0.4.0's API
+   stores the JSON value null, not SQL NULL, when a volume is created or
+   edited with no metadata, so both count as no metadata; a JSON null of a
+   row with no collection_type is left as it is.
 3. The renames, in this order: the table, its sequence, its primary key and
    unique constraint, its three indexes, `parent_collection_id` and the two
    foreign keys of the table, the seven CHECKs; then, in each of the six
@@ -46,10 +50,14 @@ columns renamed and its constraints and indexes given the new names.
 SQLite has no preflight.
 
 Downgrade reverses every rename, adds `collection_type VARCHAR(50) NULL`
-back, and moves a string "collection_type" key of `archival_metadata`
-of at most 50 characters back into it; the object left with no key
-becomes NULL. On PostgreSQL the downgrade checks the renamed objects
-first and the restored ones last, as the upgrade does.
+back, empty, and leaves `archival_metadata` as it is: a value the upgrade
+folded stays under its "collection_type" key and is not moved back. The
+downgrade cannot tell a folded value from a key the metadata held before
+the upgrade, and moving that key would take it out of the field where it
+was written. A database whose `collection_type` was NULL in every row
+comes back as it was. To roll a unit back, restore its dump; the
+downgrade is not the rollback. On PostgreSQL the downgrade checks the
+renamed objects first and the restored ones last, as the upgrade does.
 
 Version: 0.5.0
 """
@@ -292,48 +300,38 @@ def _metadata_table(table: str):
 
 
 def _fold_collection_type(conn) -> None:
-    """Keep each non-NULL collection_type under archival_metadata's TYPE_KEY, or refuse."""
+    """Keep each non-NULL collection_type under archival_metadata's TYPE_KEY, or refuse.
+
+    SQL NULL and the JSON value null both read as None here, and both count
+    as no metadata.
+    """
     t = _metadata_table(OLD_TABLE)
     rows = conn.execute(
-        sa.select(t.c.id, t.c[TYPE_COLUMN], t.c.archival_metadata,
-                  t.c.archival_metadata.is_(None).label('sql_null'))
+        sa.select(t.c.id, t.c[TYPE_COLUMN], t.c.archival_metadata)
         .where(t.c[TYPE_COLUMN].isnot(None)).order_by(t.c.id)).all()
     if not rows:
         return
-    not_objects = [r.id for r in rows if not r.sql_null and not isinstance(r.archival_metadata, dict)]
-    holding_key = [r.id for r in rows if isinstance(r.archival_metadata, dict) and TYPE_KEY in r.archival_metadata]
+    not_objects = [r.id for r in rows
+                   if r.archival_metadata is not None and not isinstance(r.archival_metadata, dict)]
+    holding_key = [r.id for r in rows if isinstance(r.archival_metadata, dict)
+                   and TYPE_KEY in r.archival_metadata and r.archival_metadata[TYPE_KEY] != r[1]]
     if not_objects or holding_key:
         problems = []
         if not_objects:
             problems.append("archival_metadata is neither NULL nor a JSON object in volumes "
                             + ", ".join(map(str, not_objects)))
         if holding_key:
-            problems.append(f'archival_metadata already has a "{TYPE_KEY}" key in volumes '
+            problems.append(f'archival_metadata already has a different "{TYPE_KEY}" in volumes '
                             + ", ".join(map(str, holding_key)))
         raise RuntimeError(
             f"Cannot upgrade: collection_type is to be kept in archival_metadata before it is dropped, "
             f"but {'; and '.join(problems)}. Correct those rows, then upgrade.")
     for r in rows:
+        if isinstance(r.archival_metadata, dict) and TYPE_KEY in r.archival_metadata:
+            continue  # holds the same value already
         metadata = dict(r.archival_metadata or {})
         metadata[TYPE_KEY] = r[1]
         conn.execute(t.update().where(t.c.id == r.id).values(archival_metadata=metadata))
-
-
-def _unfold_collection_type(conn) -> None:
-    """Move a string TYPE_KEY of archival_metadata, of at most TYPE_COLUMN_LENGTH characters, back into collection_type."""
-    t = _metadata_table(OLD_TABLE)
-    rows = conn.execute(sa.select(t.c.id, t.c.archival_metadata)
-                        .where(t.c.archival_metadata.isnot(None)).order_by(t.c.id)).all()
-    for r in rows:
-        metadata = r.archival_metadata
-        if not isinstance(metadata, dict):
-            continue
-        value = metadata.get(TYPE_KEY)
-        if not isinstance(value, str) or len(value) > TYPE_COLUMN_LENGTH:
-            continue
-        rest = {k: v for k, v in metadata.items() if k != TYPE_KEY}
-        conn.execute(t.update().where(t.c.id == r.id).values(
-            **{TYPE_COLUMN: value, 'archival_metadata': rest if rest else sa.null()}))
 
 
 def _upgrade_postgresql(conn) -> None:
@@ -351,7 +349,6 @@ def _downgrade_postgresql(conn) -> None:
     for kind, table, name in reversed(_rename_steps()):
         op.execute(_rename_statement(kind, table, renamed(name), name))
     op.execute(f'ALTER TABLE "{OLD_TABLE}" ADD COLUMN "{TYPE_COLUMN}" VARCHAR({TYPE_COLUMN_LENGTH}) NULL')
-    _unfold_collection_type(conn)
     _postcondition_postgresql(conn, 'volume', LEFT_AFTER_DOWNGRADE, 'downgrade')
     _check_postgresql(conn, 'collection', _expected(upgraded=False), 'downgrade')
 
@@ -420,7 +417,6 @@ def _downgrade_sqlite(conn) -> None:
     _rebuild_sqlite(NEW_TABLE, {'parent_volume_id': 'parent_collection_id'}, restored,
                     add=(sa.Column(TYPE_COLUMN, sa.String(TYPE_COLUMN_LENGTH), nullable=True),))
     op.rename_table(NEW_TABLE, OLD_TABLE)
-    _unfold_collection_type(conn)
 
 
 def upgrade() -> None:
