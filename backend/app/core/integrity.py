@@ -485,30 +485,54 @@ def capture_record_lines(projects_dir: Path, capture_ids: Set[str],
     read in path order and each in line order. Unreadable manifests and
     lines that are not JSON objects are skipped. With `include`, a manifest
     for which include(manifest) is false is not read.
-    """
-    from capture.manifestHandler import is_capture_record
 
+    The records are gathered by _capture_records_in and the lines returned
+    chosen among them by _preferred_capture_lines.
+    """
     found: List[Tuple[str, str, bool, bool]] = []   # (capture id, line, a copy, the volume's own naming only its files)
     own_manifest = str((volume_root / "metadata" / "manifest.jsonl").resolve()) if volume_root is not None else None
     for manifest in sorted(_manifests(projects_dir)):
         if include is not None and not include(manifest):
             continue
         in_volume = own_manifest is not None and str(manifest.resolve()) == own_manifest
-        try:
-            lines, _ = read_manifest_lines(manifest)
-        except OSError:
+        found.extend(_capture_records_in(manifest, capture_ids, in_volume))
+    return _preferred_capture_lines(found)
+
+
+def _capture_records_in(manifest: Path, capture_ids: Set[str], in_volume: bool) -> List[Tuple[str, str, bool, bool]]:
+    """(capture id, stripped line, a copy, the volume's own naming only its files) for each capture record of `capture_ids` in one manifest, in line order.
+
+    `in_volume` says the manifest is the volume's own (capture_record_lines).
+    An unreadable manifest gives nothing; a line that is not JSON is skipped.
+    """
+    from capture.manifestHandler import is_capture_record
+
+    try:
+        lines, _ = read_manifest_lines(manifest)
+    except OSError:
+        return []
+    found: List[Tuple[str, str, bool, bool]] = []
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
             continue
-        for line in lines:
-            stripped = line.strip()
-            if not stripped:
-                continue
-            try:
-                entry = json.loads(stripped)
-            except json.JSONDecodeError:
-                continue
-            if (is_capture_record(entry) and entry.get("capture_id") in capture_ids):
-                found.append((entry["capture_id"], stripped, "copied_from" in entry,
-                              in_volume and _names_only_files_under(entry)))
+        try:
+            entry = json.loads(stripped)
+        except json.JSONDecodeError:
+            continue
+        if (is_capture_record(entry) and entry.get("capture_id") in capture_ids):
+            found.append((entry["capture_id"], stripped, "copied_from" in entry,
+                          in_volume and _names_only_files_under(entry)))
+    return found
+
+
+def _preferred_capture_lines(found: List[Tuple[str, str, bool, bool]]) -> List[str]:
+    """The lines capture_record_lines returns, from what _capture_records_in found, in the order found.
+
+    A capture the volume's own manifest holds naming only its files gets
+    that record; any other gets every record that is not a copy, each line
+    once. A capture left with no line gets its first copy.
+    """
     owned = {cid for cid, _, _, own in found if own}
     kept: List[str] = []
     kept_lines: Set[str] = set()
