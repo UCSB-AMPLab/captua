@@ -1541,6 +1541,9 @@ def _retry_sidecars(db: Session, root: Path, report: dict, dry_run: bool) -> Non
     An entry whose master file is missing or is not RAW, whose destination is taken or outside the root, or
     whose move fails is kept, logged with both paths, and reported under
     "sidecars_pending"; nothing is dropped without a log line.
+
+    Each entry is handled by _retry_sidecar; the list is written back, and
+    the directories the moves emptied removed, once every entry is done.
     """
     entries = _read_pending_sidecars()
     if not entries:
@@ -1548,76 +1551,113 @@ def _retry_sidecars(db: Session, root: Path, report: dict, dry_run: bool) -> Non
     keep: List[dict] = []
     originals: List[Path] = []
     cache: Dict[str, FileIdentities] = {}
-
-    def pending(s: dict, why: str) -> None:
-        logger.warning(f"Volume layout: sidecar {s['from']} of image {s['image_id']} not moved to {s['to']}: {why}; "
-                       "kept for the next run")
-        keep.append(s)
-        report["sidecars_pending"].append(s)
-
     for s in entries:
-        frm = Path(s["from"])
-        img = db.get(RecordImage, s["image_id"])
-        if img is None:
-            # No row will name the sidecar again, so there is nothing to move
-            # it beside. The file stays; the entry goes.
-            logger.warning(f"Volume layout: pending sidecar {frm} of image {s['image_id']}: the image's row is gone; "
-                           "the file is left where it is and no longer retried")
-            if frm.exists():
-                report["left_unreferenced"].append(str(frm.resolve()))
-            continue
-        master = resolve_within_storage(img.file_path)
-        if master is None or not master.is_file():
-            pending(s, f"its master is not at {img.file_path}")
-            continue
-        if s.get("kind") == "raw" and frm.exists():
-            if "masters" not in cache:
-                cache["masters"] = _masters(db)
-            if cache["masters"].holds(frm):
-                # A row has this `.raw` as its own master now: it is that row's
-                # file, not a buffer to carry (raw_buffer_of). It stays.
-                logger.warning(f"Volume layout: pending raw buffer {frm} of image {s['image_id']} is now another "
-                               "row's master; it is left where it is and no longer retried")
-                continue
-        if img.file_path != s["master"]:
-            # A raw buffer (kind "raw", NEH-261) belongs to a JPEG master; a preview to a RAW one.
-            is_buffer = s.get("kind") == "raw"
-            if is_raw_suffix(master) == is_buffer:
-                pending(s, f"its master's row now names {img.file_path}, which is not a "
-                           f"{'JPEG' if is_buffer else 'RAW'} master")
-                continue
-            logger.warning(f"Volume layout: the master of pending sidecar {frm} was renamed from {s['master']} "
-                           f"to {img.file_path}; the sidecar follows it")
-            follows = raw_sidecar_of(master) if is_buffer else preview_sidecar_of(master)
-            s = dict(s, master=img.file_path, to=str(follows))
-        to = Path(s["to"])
-        if not frm.exists():
-            if not to.exists():
-                logger.warning(f"Volume layout: the sidecar of {master} is gone from {frm} and is not at {to}; "
-                               "no longer retried")
-            continue
-        if not to.is_relative_to(root):
-            pending(s, f"{to} is outside the projects root {root}")
-            continue
-        if dry_run:
-            keep.append(s)
-            report["sidecars_pending"].append(s)
-            continue
-        try:
-            if _taken_in(to.parent, to.name):
-                raise FileExistsError(errno.EEXIST, "name taken", str(to))
-            to.parent.mkdir(parents=True, exist_ok=True)  # `previews/` may not exist yet
-            _move(frm, to)
-            _fsync_dir(frm.parent)
-            _fsync_dir(to.parent)
-        except OSError as err:
-            pending(s, str(err))
-            continue
-        originals.append(frm)
-        report["sidecars_moved"].append({"from": s["from"], "to": s["to"]})
+        moved_from = _retry_sidecar(db, root, s, report, dry_run, keep, cache)
+        if moved_from is not None:
+            originals.append(moved_from)
     if not dry_run:
         _write_pending_sidecars(keep)
         _remove_emptied_dirs(originals, root)
+
+
+def _retry_sidecar(db: Session, root: Path, s: dict, report: dict, dry_run: bool, keep: List[dict],
+                   cache: Dict[str, FileIdentities]) -> Optional[Path]:
+    """Retry one pending sidecar (_retry_sidecars); the path it moved from, or None.
+
+    An entry kept for the next run is appended to `keep`; one dropped is
+    not. `cache` holds the rows' masters once a raw buffer has needed them.
+    """
+    frm = Path(s["from"])
+    img = db.get(RecordImage, s["image_id"])
+    if img is None:
+        # No row will name the sidecar again, so there is nothing to move
+        # it beside. The file stays; the entry goes.
+        logger.warning(f"Volume layout: pending sidecar {frm} of image {s['image_id']}: the image's row is gone; "
+                       "the file is left where it is and no longer retried")
+        if frm.exists():
+            report["left_unreferenced"].append(str(frm.resolve()))
+        return None
+    master = resolve_within_storage(img.file_path)
+    if master is None or not master.is_file():
+        _keep_pending(s, f"its master is not at {img.file_path}", keep, report)
+        return None
+    if s.get("kind") == "raw" and frm.exists() and _is_a_rows_master(db, frm, cache):
+        # A row has this `.raw` as its own master now: it is that row's
+        # file, not a buffer to carry (raw_buffer_of). It stays.
+        logger.warning(f"Volume layout: pending raw buffer {frm} of image {s['image_id']} is now another "
+                       "row's master; it is left where it is and no longer retried")
+        return None
+    if img.file_path != s["master"]:
+        s = _follow_renamed_master(s, img.file_path, master, keep, report)
+        if s is None:
+            return None
+    return _move_pending_sidecar(root, s, master, report, dry_run, keep)
+
+
+def _keep_pending(s: dict, why: str, keep: List[dict], report: dict) -> None:
+    """Keep a pending sidecar for the next run, logged with both paths and reported under "sidecars_pending"."""
+    logger.warning(f"Volume layout: sidecar {s['from']} of image {s['image_id']} not moved to {s['to']}: {why}; "
+                   "kept for the next run")
+    keep.append(s)
+    report["sidecars_pending"].append(s)
+
+
+def _is_a_rows_master(db: Session, path: Path, cache: Dict[str, FileIdentities]) -> bool:
+    if "masters" not in cache:
+        cache["masters"] = _masters(db)
+    return cache["masters"].holds(path)
+
+
+def _follow_renamed_master(s: dict, file_path: str, master: Path, keep: List[dict], report: dict) -> Optional[dict]:
+    """The pending entry pointed where its renamed master's file names its sidecar; None when kept as it is.
+
+    A raw buffer (kind "raw", NEH-261) belongs to a JPEG master and a
+    preview to a RAW one; a master renamed to the other kind keeps the
+    entry pending.
+    """
+    is_buffer = s.get("kind") == "raw"
+    if is_raw_suffix(master) == is_buffer:
+        _keep_pending(s, f"its master's row now names {file_path}, which is not a "
+                         f"{'JPEG' if is_buffer else 'RAW'} master", keep, report)
+        return None
+    logger.warning(f"Volume layout: the master of pending sidecar {Path(s['from'])} was renamed from {s['master']} "
+                   f"to {file_path}; the sidecar follows it")
+    follows = raw_sidecar_of(master) if is_buffer else preview_sidecar_of(master)
+    return dict(s, master=file_path, to=str(follows))
+
+
+def _move_pending_sidecar(root: Path, s: dict, master: Path, report: dict, dry_run: bool,
+                          keep: List[dict]) -> Optional[Path]:
+    """Move a pending sidecar to its destination; the path it moved from, or None when it was not moved.
+
+    One gone from its old path is dropped, logged when it is not at its
+    destination either. With dry_run it is kept and reported, not moved.
+    """
+    frm, to = Path(s["from"]), Path(s["to"])
+    if not frm.exists():
+        if not to.exists():
+            logger.warning(f"Volume layout: the sidecar of {master} is gone from {frm} and is not at {to}; "
+                           "no longer retried")
+        return None
+    if not to.is_relative_to(root):
+        _keep_pending(s, f"{to} is outside the projects root {root}", keep, report)
+        return None
+    if dry_run:
+        keep.append(s)
+        report["sidecars_pending"].append(s)
+        return None
+    try:
+        if _taken_in(to.parent, to.name):
+            raise FileExistsError(errno.EEXIST, "name taken", str(to))
+        to.parent.mkdir(parents=True, exist_ok=True)  # `previews/` may not exist yet
+        _move(frm, to)
+        _fsync_dir(frm.parent)
+        _fsync_dir(to.parent)
+    except OSError as err:
+        _keep_pending(s, str(err), keep, report)
+        return None
+    report["sidecars_moved"].append({"from": s["from"], "to": s["to"]})
+    return frm
 
 
 def _new_report(root: Path, dry_run: bool) -> dict:
