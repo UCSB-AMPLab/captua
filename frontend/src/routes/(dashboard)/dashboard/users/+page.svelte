@@ -38,7 +38,7 @@
 	// person has on the unit, and in how many quick scans, read from the
 	// administrator's list (GET /quick-scan/sessions) when the dialog opens:
 	// they stay, under the person's username, until Captua removes them or an
-	// administrator deletes them in Settings > Storage. When the list cannot
+	// administrator deletes them in Settings › Storage. When the list cannot
 	// be read, the dialog shows no line about them.
 	//
 	// Version: 0.5.0

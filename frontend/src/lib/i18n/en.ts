@@ -665,6 +665,12 @@ export const en: Messages = {
 		`${a} opened the quick-scan pictures of ${s}.`,
 	log_event_quick_scan_deleted_by_admin: (a: string, s: string) =>
 		`${a} deleted the quick-scan pictures of ${s}.`,
+	log_event_quick_scan_picture_opened_by_admin: (a: string, s: string) =>
+		`${a} opened a quick-scan picture of ${s}.`,
+	log_event_quick_scan_downloaded_by_admin: (a: string, s: string) =>
+		`${a} downloaded the quick-scan pictures of ${s}.`,
+	log_event_quick_scan_expiry_root_unavailable: (_a: string, s: string) =>
+		`Captua did not remove the quick-scan pictures of ${s} on their date: they are on a drive the unit is not using now.`,
 	log_event_quick_scan_unnamed_removed:
 		'Captua removed old quick-scan pictures from a folder that no quick scan on the unit names.',
 	log_event_quick_scan_expiry_failed:
@@ -778,10 +784,10 @@ export const en: Messages = {
 		'After a download, they are kept for 24 hours for you to confirm that you have them.',
 	qs_expires_download: (date: string) =>
 		`If you do not confirm that you have them, they are removed from the unit on ${date}.`,
-	// Settings > Storage: every person's uncollected quick-scan pictures, for the administrator.
+	// Settings › Storage: every person's uncollected quick-scan pictures, for the administrator.
 	qs_admin_title: 'Quick scans on this unit',
 	qs_admin_intro:
-		'Quick-scan pictures that nobody has collected yet. Captua removes them 7 days after the last picture, or 24 hours after a download that was not confirmed. A person whose account is deactivated, or whose role is now Reviewer, cannot reach their pictures: you can open them here and save the ones they need, or delete them. Each time you open someone’s pictures, it is written to the system log.',
+		'Quick-scan pictures that nobody has collected yet. Captua removes them 7 days after the last picture, or 24 hours after a download that was not confirmed. A person whose account is deactivated, or whose role is now Reviewer, cannot reach their pictures: you can open them here and download them, or delete them. Each time you open someone’s pictures, it is written to the system log.',
 	qs_admin_empty: 'No quick-scan pictures are waiting on this unit.',
 	qs_admin_error: 'Captua could not read the list of quick scans. Try again.',
 	qs_admin_owner_deleted: (name: string) => `${name} (account deleted)`,
@@ -842,7 +848,7 @@ export const en: Messages = {
 	users_delete_btn: 'Yes, delete',
 	// The person's uncollected quick-scan pictures (NEH-354), counted in the delete dialog.
 	users_delete_quick_scan: (pictures: number, sessions: number) =>
-		`This person has ${pictures === 1 ? '1 quick-scan picture' : `${formatCount(pictures, 'en')} quick-scan pictures`} on the unit that nobody collected (${sessions === 1 ? '1 quick scan' : `${formatCount(sessions, 'en')} quick scans`}). They are not deleted with the account: they stay in Settings > Storage until Captua removes them or you delete them.`,
+		`This person has ${pictures === 1 ? '1 quick-scan picture' : `${formatCount(pictures, 'en')} quick-scan pictures`} on the unit that nobody collected (${sessions === 1 ? '1 quick scan' : `${formatCount(sessions, 'en')} quick scans`}). They are not deleted with the account: they stay in Settings › Storage until Captua removes them or you delete them.`,
 	// Refusals of the edit, create and delete forms (NEH-451), by the backend's code.
 	users_err_delete: 'Captua could not delete the user. Try again.',
 	users_err_exists: 'A user with this username or email already exists.',

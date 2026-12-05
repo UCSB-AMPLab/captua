@@ -9,9 +9,11 @@
 	//
 	// Open reads the session (GET .../admin, which the backend writes to the
 	// system log, once per opening) and shows its thumbnails; each opens its
-	// picture in a new tab, where the administrator can save it. Nothing else
-	// is offered on another person's pictures: Delete removes the whole
-	// session after a confirmation, refused while a capture is in flight. A
+	// picture in a new tab (each full picture read is logged too), and
+	// Download (ZIP) gives a copy of them all, which changes nothing on the
+	// session. Nothing else is offered on another person's pictures: Delete
+	// removes the whole session after a confirmation, refused while a capture
+	// is in flight. A
 	// person whose account is deactivated or whose role is now Reviewer
 	// cannot reach their own pictures; the intro says this is where they are
 	// recovered or removed. After a deletion the list is read again and
@@ -198,6 +200,12 @@
 				{/each}
 			</ol>
 			<div class="qs-dialog-actions">
+				<a
+					class="btn btn-primary"
+					href={quickScanAdminApi.downloadUrl(opened.id)}
+					download
+					data-qs-admin-download>{$m.qs_download}</a
+				>
 				<button class="btn btn-ghost" onclick={() => (opened = null)}>{$m.common_close}</button>
 			</div>
 		</div>

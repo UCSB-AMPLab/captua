@@ -481,3 +481,126 @@ def test_the_migration_adds_last_capture_at_from_the_newest_picture_and_drops_it
 def test_the_model_has_the_column():
     from app.models.quick_scan import QuickScanSession
     assert QuickScanSession.__table__.c.last_capture_at.nullable is True
+
+
+# ---------------------------------------------------------------------------
+# G. Rulings of 5 December: a root not in use is logged once; a ZIP being
+#    sent holds the session for the run, and its count returns to zero
+# ---------------------------------------------------------------------------
+
+@pytest.mark.unit
+def test_a_session_on_a_root_not_in_use_is_logged_once_per_process(client, db_session, people, cams, tmp_path):
+    h, sid = _session_with_pictures(client, people)
+    _set(db_session, sid, last_capture_at=NOW - timedelta(days=30), root=str(tmp_path / "unmounted"))
+    assert _run(NOW)["skipped"] == 1
+    assert _run(NOW + timedelta(hours=1))["skipped"] == 1
+    [(actor, subject, detail)] = _logs(db_session, "quick_scan_expiry_root_unavailable")
+    assert (actor, subject) == (None, "ana") and sid in detail and "unmounted" in detail
+
+
+def _zip_chunks_of(db_session, sid, record=True):
+    from app.core import quick_scan as qs
+    return qs.counted_stream(sid, qs.zip_stream(_row(db_session, sid), chunk_size=16, record=record))
+
+
+@pytest.mark.unit
+def test_a_session_with_a_zip_being_sent_is_left_for_the_next_run(client, db_session, people, cams):
+    import asyncio
+    from app.core import quick_scan as qs
+    h, sid = _session_with_pictures(client, people)
+    _set(db_session, sid, last_capture_at=NOW - timedelta(days=8))
+
+    async def scenario():
+        stream = _zip_chunks_of(db_session, sid)
+        await stream.__anext__()
+        assert qs.streaming(sid)
+        assert _run(NOW) == {"expired": 0, "skipped": 1, "unnamed": 0}
+        async for _ in stream:
+            pass
+        assert not qs.streaming(sid)
+
+    asyncio.run(scenario())
+    assert _row(db_session, sid) is not None
+    assert _run(NOW + timedelta(days=2))["expired"] == 1
+
+
+@pytest.mark.unit
+def test_the_count_returns_to_zero_when_a_stream_fails_or_is_abandoned(client, db_session, people, cams,
+                                                                       override_projects_root):
+    import asyncio
+    from app.core import quick_scan as qs
+    h, sid = _session_with_pictures(client, people)
+
+    async def abandoned():
+        stream = _zip_chunks_of(db_session, sid, record=False)
+        await stream.__anext__()
+        assert qs.streaming(sid)
+        await stream.aclose()
+        assert not qs.streaming(sid)
+
+    async def cancelled():
+        stream = _zip_chunks_of(db_session, sid, record=False)
+        started = asyncio.Event()
+
+        async def consume():
+            async for _ in stream:
+                started.set()
+                await asyncio.sleep(3600)
+
+        task = asyncio.create_task(consume())
+        await started.wait()
+        assert qs.streaming(sid)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await stream.aclose()
+        assert not qs.streaming(sid)
+
+    async def failed():
+        stream = _zip_chunks_of(db_session, sid, record=False)
+        await stream.__anext__()
+        (_folder(override_projects_root, sid) / "0002.jpg").unlink()
+        with pytest.raises(qs.QuickScanRefused):
+            async for _ in stream:
+                pass
+        assert not qs.streaming(sid)
+
+    asyncio.run(abandoned())
+    asyncio.run(cancelled())
+    asyncio.run(failed())
+
+
+@pytest.mark.unit
+def test_a_client_that_disconnects_mid_download_leaves_no_stream_counted(client, db_session, people, cams):
+    """Through the application: Starlette cancels the body's task on http.disconnect, and the finally runs."""
+    import asyncio
+    from app.core import quick_scan as qs
+    from app.main import app
+    h, sid = _session_with_pictures(client, people)
+    seen = []
+
+    async def scenario():
+        gone = asyncio.Event()
+
+        async def receive():
+            await gone.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            if message["type"] == "http.response.body" and message.get("body"):
+                seen.append(qs.streaming(sid))
+                gone.set()
+                await asyncio.sleep(0.2)
+
+        token = h["Authorization"].encode()
+        scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET",
+                 "scheme": "http", "path": f"/quick-scan/sessions/{sid}/download",
+                 "raw_path": f"/quick-scan/sessions/{sid}/download".encode(), "query_string": b"",
+                 "root_path": "", "headers": [(b"host", b"testserver"), (b"authorization", token)],
+                 "client": ("192.168.1.20", 5000), "server": ("testserver", 80)}
+        await app(scope, receive, send)
+
+    asyncio.run(scenario())
+    assert seen and seen[0] is True
+    assert not qs.streaming(sid)
+    assert _row(db_session, sid).downloaded_at is None

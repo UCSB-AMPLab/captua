@@ -157,6 +157,12 @@ describe('Open', () => {
 			`/quick-scan/sessions/${A}/admin/images/1/thumbnail`
 		);
 		expect(calls.filter((c) => c === `GET /quick-scan/sessions/${A}/admin`)).toHaveLength(1);
+		const zip = document.querySelector('[data-qs-admin-download]') as HTMLAnchorElement;
+		expect(zip.textContent?.trim()).toBe(en.qs_download);
+		expect(new URL(zip.href).pathname.replace(/^\/api/, '')).toBe(
+			`/quick-scan/sessions/${A}/admin/download`
+		);
+		expect(zip.hasAttribute('download')).toBe(true);
 	});
 });
 

@@ -221,6 +221,7 @@ export const ROUTES: [Method, string, boolean][] = [
 	['GET', '/quick-scan/sessions/{session_id}/admin', false],
 	['GET', '/quick-scan/sessions/{session_id}/admin/images/{seq}/thumbnail', false],
 	['GET', '/quick-scan/sessions/{session_id}/admin/images/{seq}/file', false],
+	['GET', '/quick-scan/sessions/{session_id}/admin/download', false],
 	['DELETE', '/quick-scan/sessions/{session_id}/admin', false],
 
 	// Admitted to the testing account.

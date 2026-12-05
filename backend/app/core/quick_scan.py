@@ -67,6 +67,19 @@ instead:
   until its pictures are stored or its files removed; a removal refuses a
   marked session, and a reservation refuses a session a removal has set
   `removing` or deleted. A capture and a removal never overlap.
+* The stream count. Each ZIP being sent, the owner's or an
+  administrator's, is counted for its session from its first chunk until
+  it ends, fails or is abandoned (counted_stream); the count is held in
+  this process's memory, like the in-flight mark. The expiry run leaves a
+  session with a stream in progress for its next run. The owner's own
+  discard and an administrator's deletion do not wait for it: the person
+  or the administrator chose to remove the pictures, and the stream then
+  stops at the first picture it cannot open. The count starts with the
+  first chunk, not with the request: a stream whose response was never
+  started is never counted, so a session cannot stay counted forever, and
+  between the request and the first chunk (the time Starlette takes to
+  start the response) the run can remove the session, which ends the
+  stream there.
 * The revision counter. Every capture and deletion raises it (touch); the
   download is recorded only while it is the value read when the ZIP
   began, so a recorded download holds every picture the session has.
@@ -205,6 +218,31 @@ def capture_ended(session_id: str) -> None:
             _in_flight[session_id] = left
         else:
             _in_flight.pop(session_id, None)
+
+
+# The sessions with a ZIP stream being sent, the owner's or an administrator's, and how many (see the module header).
+_streams: dict = {}
+_streams_lock = threading.Lock()
+
+
+def stream_started(session_id: str) -> None:
+    with _streams_lock:
+        _streams[session_id] = _streams.get(session_id, 0) + 1
+
+
+def stream_ended(session_id: str) -> None:
+    with _streams_lock:
+        left = _streams.get(session_id, 0) - 1
+        if left > 0:
+            _streams[session_id] = left
+        else:
+            _streams.pop(session_id, None)
+
+
+def streaming(session_id: str) -> bool:
+    """Whether a ZIP of this session is being sent in this process."""
+    with _streams_lock:
+        return _streams.get(session_id, 0) > 0
 
 
 def capture_running(session_id: str) -> bool:
@@ -755,8 +793,12 @@ def _mark_downloaded(session_id: str, as_of: int) -> None:
         db.close()
 
 
-def zip_stream(session: QuickScanSession, chunk_size: int = ZIP_CHUNK) -> Iterator[bytes]:
+def zip_stream(session: QuickScanSession, chunk_size: int = ZIP_CHUNK, *, record: bool = True) -> Iterator[bytes]:
     """The session's pictures as a ZIP with no compression, in chunks; downloaded_at is set after the last one.
+
+    With `record` False (an administrator's copy for recovery,
+    app.api.quick_scan_admin), downloaded_at is never set and the revision
+    is not read: the ZIP is a copy and changes nothing.
 
     The pictures, their names and the session's revision are read
     here, from the session's database session, and each picture is checked
@@ -780,10 +822,10 @@ def zip_stream(session: QuickScanSession, chunk_size: int = ZIP_CHUNK) -> Iterat
         opened[0].close()
     folder = folder_name(session)
     pictures = [(image, f"{folder}/{folder}_{n:04d}.jpg") for n, image in enumerate(images, start=1)]
-    return _zip_chunks(session, pictures, session.revision, chunk_size)
+    return _zip_chunks(session, pictures, session.revision if record else None, chunk_size)
 
 
-def _zip_chunks(session: QuickScanSession, pictures: list, as_of: int, chunk_size: int) -> Iterator[bytes]:
+def _zip_chunks(session: QuickScanSession, pictures: list, as_of: Optional[int], chunk_size: int) -> Iterator[bytes]:
     session_id = session.id
     sink = _Sink()
     with zipfile.ZipFile(sink, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
@@ -805,7 +847,33 @@ def _zip_chunks(session: QuickScanSession, pictures: list, as_of: int, chunk_siz
             if data:
                 yield data
     yield sink.take()
-    _mark_downloaded(session_id, as_of)
+    if as_of is not None:
+        _mark_downloaded(session_id, as_of)
+
+
+async def counted_stream(session_id: str, chunks: Iterator[bytes]):
+    """The ZIP's chunks for a StreamingResponse, with the session counted as streaming while they are sent.
+
+    The count is raised when the first chunk is asked for and lowered in a
+    `finally`, so it returns to zero whether the stream ends, fails or is
+    abandoned: when the client disconnects, Starlette cancels the task that
+    sends the body, and the cancellation is raised here at the await, which
+    runs the `finally` at once; the ZIP's generator is then closed, which
+    closes the picture it was reading. A stream that never starts is never
+    counted. The chunks are read in a worker thread, as Starlette reads any
+    plain iterator.
+    """
+    from starlette.concurrency import iterate_in_threadpool
+
+    stream_started(session_id)
+    try:
+        async for chunk in iterate_in_threadpool(chunks):
+            yield chunk
+    finally:
+        stream_ended(session_id)
+        close = getattr(chunks, "close", None)
+        if close is not None:
+            close()
 
 
 def download_name(session: QuickScanSession) -> str:

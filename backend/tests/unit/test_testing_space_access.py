@@ -244,6 +244,7 @@ ROLE_LISTS_BEFORE = {
     ('GET', '/quick-scan/sessions/{session_id}/admin'): (('admin',),),
     ('GET', '/quick-scan/sessions/{session_id}/admin/images/{seq}/thumbnail'): (('admin',),),
     ('GET', '/quick-scan/sessions/{session_id}/admin/images/{seq}/file'): (('admin',),),
+    ('GET', '/quick-scan/sessions/{session_id}/admin/download'): (('admin',),),
     ('DELETE', '/quick-scan/sessions/{session_id}/admin'): (('admin',),),
     ('GET', '/health'): (),
 }
@@ -580,6 +581,7 @@ QUICK_SCAN_ADMIN = {
     ("GET", "/quick-scan/sessions/{session_id}/admin"),
     ("GET", "/quick-scan/sessions/{session_id}/admin/images/{seq}/thumbnail"),
     ("GET", "/quick-scan/sessions/{session_id}/admin/images/{seq}/file"),
+    ("GET", "/quick-scan/sessions/{session_id}/admin/download"),
     ("DELETE", "/quick-scan/sessions/{session_id}/admin"),
 }
 
@@ -2733,6 +2735,7 @@ QUICK_SCAN_ACCOUNT_REFUSED_ADMIN = {
     ("GET", "/quick-scan/sessions/{session_id}/admin"): "opens another person's pictures",
     ("GET", "/quick-scan/sessions/{session_id}/admin/images/{seq}/thumbnail"): "another person's pictures",
     ("GET", "/quick-scan/sessions/{session_id}/admin/images/{seq}/file"): "another person's pictures",
+    ("GET", "/quick-scan/sessions/{session_id}/admin/download"): "a ZIP of another person's pictures",
     ("DELETE", "/quick-scan/sessions/{session_id}/admin"): "deletes another person's pictures",
 }
 

@@ -427,6 +427,7 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("GET", "/quick-scan/sessions/{session_id}/admin"): Entry(),
     ("GET", "/quick-scan/sessions/{session_id}/admin/images/{seq}/thumbnail"): Entry(),
     ("GET", "/quick-scan/sessions/{session_id}/admin/images/{seq}/file"): Entry(),
+    ("GET", "/quick-scan/sessions/{session_id}/admin/download"): Entry(),
     ("DELETE", "/quick-scan/sessions/{session_id}/admin"): Entry(),
 }
 

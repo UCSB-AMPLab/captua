@@ -22,9 +22,20 @@ same refusal of a session with a capture in flight.
 * GET /sessions/{session_id}/admin: one session and its pictures, as its
   owner reads it. Each call writes `quick_scan_opened_by_admin` to the
   system log, with who opened whose pictures: the Settings card calls it
-  once each time an administrator opens a session, and reads the
-  thumbnails and pictures it lists without a log line each.
-* GET /sessions/{session_id}/admin/images/{seq}/thumbnail and /file.
+  once each time an administrator opens a session.
+* GET /sessions/{session_id}/admin/images/{seq}/thumbnail: no log line.
+* GET /sessions/{session_id}/admin/images/{seq}/file: the full picture;
+  each read writes `quick_scan_picture_opened_by_admin`, with who, whose
+  and the picture's number.
+* GET /sessions/{session_id}/admin/download: the session's pictures as a
+  ZIP, streamed and built as the owner's (app.core.quick_scan.zip_stream),
+  but a copy for recovery: downloaded_at is not set, the revision is not
+  read, nothing is removed. Logged as `quick_scan_downloaded_by_admin`,
+  with who, whose and how many pictures. Counted as a stream in progress
+  (counted_stream), so the expiry run waits for it.
+
+An administrator reading their own session through these routes writes no
+log line: the log records one person's reading of another's pictures.
 * DELETE /sessions/{session_id}/admin: removes the pictures; 409
   `quick_scan_capture_running` while a capture is in flight, 409
   `quick_scan_removing` while another removal runs. Logged as
@@ -37,6 +48,7 @@ Version: 0.5.0
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.api.auth import RoleChecker
@@ -48,6 +60,25 @@ from app.models.quick_scan import QuickScanImage
 from app.models.user import User
 
 router = APIRouter()
+
+
+def _log_reading(db: Session, admin: User, session, action: str, detail: str) -> None:
+    """A reading of another person's pictures, written to the system log; nothing for the administrator's own.
+
+    Written through a database session of its own: log_event commits, and a
+    commit on the request's session would expire the rows a ZIP stream
+    still reads after the request's session is closed.
+    """
+    from app.core.db import SessionLocal
+
+    if session.owner_id is not None and session.owner_id == admin.id:
+        return
+    log_db = SessionLocal()
+    try:
+        log_event(log_db, level="INFO", category="access", action=action, actor=admin.username,
+                  subject=session.owner_username, detail=detail)
+    finally:
+        log_db.close()
 
 allow_admin = RoleChecker(["admin"])
 
@@ -64,9 +95,7 @@ def open_session(session_id: str, current_user: User = Depends(allow_admin),
     with _refusals():
         session = qs.any_session(db, session_id)
     summary = qs.session_summary(db, session)
-    log_event(db, level="INFO", category="access", action="quick_scan_opened_by_admin",
-              actor=current_user.username, subject=session.owner_username,
-              detail=f"{summary['count']} pictures")
+    _log_reading(db, current_user, session, "quick_scan_opened_by_admin", f"{summary['count']} pictures")
     return {**summary, "owner_id": session.owner_id, "owner_username": session.owner_username}
 
 
@@ -91,7 +120,24 @@ def get_thumbnail(session_id: str, seq: int, current_user: User = Depends(allow_
 def get_file(session_id: str, seq: int, current_user: User = Depends(allow_admin),
              db: Session = Depends(get_db_dependency)):
     session, image = _image(db, session_id, seq)
-    return _file(session, image)
+    response = _file(session, image)
+    _log_reading(db, current_user, session, "quick_scan_picture_opened_by_admin", f"picture {seq}")
+    return response
+
+
+@router.get("/sessions/{session_id}/admin/download")
+def download(session_id: str, current_user: User = Depends(allow_admin),
+             db: Session = Depends(get_db_dependency)):
+    """The session's pictures as a ZIP, a copy for recovery: nothing on the session changes."""
+    with _refusals():
+        session = qs.any_session(db, session_id)
+        count = db.query(QuickScanImage).filter(QuickScanImage.session_id == session.id).count()
+        chunks = qs.zip_stream(session, record=False)
+    name = qs.download_name(session)
+    _log_reading(db, current_user, session, "quick_scan_downloaded_by_admin", f"{count} pictures")
+    return StreamingResponse(qs.counted_stream(session_id, chunks), media_type="application/zip",
+                             headers={"Content-Disposition": f'attachment; filename="{name}"',
+                                      "Cache-Control": "no-store"})
 
 
 @router.delete("/sessions/{session_id}/admin")

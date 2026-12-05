@@ -25,8 +25,13 @@ that no session's row names.
   the next start of the backend opens it again
   (reopen_interrupted_removals). A session whose stored root is not a root
   the unit uses now (an external drive that is not mounted) is left until
-  it is. Every removal writes `quick_scan_expired` to the system log, with
-  the owner, the number of pictures, their size and which term ran out.
+  it is; the first time a run in this process leaves such a session,
+  `quick_scan_expiry_root_unavailable` is written to the system log, once
+  (the fact is held in memory, so a restart writes it once more). A
+  session with a ZIP being sent (app.core.quick_scan.streaming) is left
+  for the next run. Every removal writes `quick_scan_expired` to the
+  system log, with the owner, the number of pictures, their size and
+  which term ran out.
 * Folders no row names. A database restored from a dump can leave session
   folders whose rows are gone. Once the newest of such a folder's files is
   more than KEEP_DAYS old, the files in it named like a picture or a
@@ -138,8 +143,15 @@ def expire_sessions(db: Session, now: Optional[datetime] = None) -> dict:
             db.rollback()
             continue
         if qs._known_root(session) is None:
+            owner, root = session.owner_username, session.root
             db.rollback()
-            logger.info(f"Quick scan {sid} is due, but its root {session.root} is not in use now; left")
+            logger.info(f"Quick scan {sid} is due, but its root {root} is not in use now; left")
+            _log_root_unavailable_once(db, sid, owner, root)
+            skipped += 1
+            continue
+        if qs.streaming(sid):
+            db.rollback()
+            logger.info(f"Quick scan {sid} is due, and a ZIP of it is being sent; left for the next run")
             skipped += 1
             continue
         try:
@@ -151,6 +163,20 @@ def expire_sessions(db: Session, now: Optional[datetime] = None) -> dict:
             continue
         expired += 1
     return {"expired": expired, "skipped": skipped}
+
+
+# The sessions whose skip for a root not in use was written to the system log in this process.
+_root_unavailable_logged: set = set()
+
+
+def _log_root_unavailable_once(db: Session, sid: str, owner: str, root: str) -> None:
+    """One system log line per session, the first time a run in this process leaves it for its root."""
+    if sid in _root_unavailable_logged:
+        return
+    _root_unavailable_logged.add(sid)
+    log_event(db, level="WARN", category="capture", action="quick_scan_expiry_root_unavailable", actor=None,
+              subject=owner, detail=f"session {sid}: its pictures are on {root}, which the unit does not use now; "
+                                    "they are removed once it does"[:500])
 
 
 def _utc(timestamp: float) -> datetime:

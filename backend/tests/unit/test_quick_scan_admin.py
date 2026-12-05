@@ -214,3 +214,69 @@ def test_a_person_turned_reviewer_or_deactivated_reaches_their_pictures_through_
     assert client.get(f"/quick-scan/sessions/{otto_sid}/images/1/file", headers=otto_h).status_code in (401, 403)
     for sid in (ana_sid, otto_sid):
         assert client.get(f"/quick-scan/sessions/{sid}/admin/images/1/file", headers=admin_h).status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# E. Rulings of 5 December: the full picture is logged, the ZIP for recovery,
+#    and an administrator's own session is not logged
+# ---------------------------------------------------------------------------
+
+@pytest.mark.unit
+def test_each_full_picture_is_logged_with_its_number_and_thumbnails_are_not(client, db_session, people, cams):
+    ana_sid, _ = _two_sessions(client, people)
+    h = people["admin"][1]
+    for seq in (1, 2):
+        assert client.get(f"/quick-scan/sessions/{ana_sid}/admin/images/{seq}/thumbnail", headers=h).status_code == 200
+    assert _logs(db_session, "quick_scan_picture_opened_by_admin") == []
+    assert client.get(f"/quick-scan/sessions/{ana_sid}/admin/images/2/file", headers=h).status_code == 200
+    assert client.get(f"/quick-scan/sessions/{ana_sid}/admin/images/2/file", headers=h).status_code == 200
+    assert client.get(f"/quick-scan/sessions/{ana_sid}/admin/images/1/file", headers=h).status_code == 200
+    assert _logs(db_session, "quick_scan_picture_opened_by_admin") == [
+        ("jefa", "ana", "picture 2"), ("jefa", "ana", "picture 2"), ("jefa", "ana", "picture 1")]
+    assert client.get(f"/quick-scan/sessions/{ana_sid}/admin/images/9/file", headers=h).status_code == 404
+    assert len(_logs(db_session, "quick_scan_picture_opened_by_admin")) == 3
+
+
+@pytest.mark.unit
+def test_the_administrators_zip_is_a_copy_that_changes_nothing(client, db_session, people, cams,
+                                                               override_projects_root):
+    import io
+    import zipfile
+    ana_sid, _ = _two_sessions(client, people)
+    before = _row(db_session, ana_sid)
+    revision, folder = before.revision, sorted(p.name for p in
+                                               (override_projects_root / ".captua-quick-scan" / ana_sid).iterdir())
+    resp = client.get(f"/quick-scan/sessions/{ana_sid}/admin/download", headers=people["admin"][1])
+    assert resp.status_code == 200, resp.text
+    assert resp.headers["content-type"] == "application/zip"
+    names = zipfile.ZipFile(io.BytesIO(resp.content)).namelist()
+    assert len(names) == 2 and all(n.endswith(("_0001.jpg", "_0002.jpg")) for n in names)
+    after = _row(db_session, ana_sid)
+    assert after.downloaded_at is None and after.revision == revision and after.state == "open"
+    assert sorted(p.name for p in (override_projects_root / ".captua-quick-scan" / ana_sid).iterdir()) == folder
+    assert _logs(db_session, "quick_scan_downloaded_by_admin") == [("jefa", "ana", "2 pictures")]
+    # The owner's confirmation still needs the owner's own download.
+    resp = client.post(f"/quick-scan/sessions/{ana_sid}/collected", headers=people["operator"][1])
+    assert resp.status_code == 409 and resp.json()["detail"]["code"] == "quick_scan_not_downloaded"
+    from app.core import quick_scan as qs
+    assert qs.streaming(ana_sid) is False
+
+
+@pytest.mark.unit
+def test_an_administrator_reading_their_own_session_writes_no_log_line(client, db_session, people, cams):
+    h = people["admin"][1]
+    sid = _start(client, h)["id"]
+    assert _capture(client, h, sid).status_code == 200
+    assert client.get(f"/quick-scan/sessions/{sid}/admin", headers=h).status_code == 200
+    assert client.get(f"/quick-scan/sessions/{sid}/admin/images/1/file", headers=h).status_code == 200
+    assert client.get(f"/quick-scan/sessions/{sid}/admin/download", headers=h).status_code == 200
+    for action in ("quick_scan_opened_by_admin", "quick_scan_picture_opened_by_admin",
+                   "quick_scan_downloaded_by_admin"):
+        assert _logs(db_session, action) == [], action
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("who", ["operator", "reviewer"])
+def test_only_an_administrator_downloads_another_persons_zip(client, db_session, people, cams, who):
+    _, otto_sid = _two_sessions(client, people)
+    assert client.get(f"/quick-scan/sessions/{otto_sid}/admin/download", headers=people[who][1]).status_code == 403

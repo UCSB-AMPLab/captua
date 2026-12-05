@@ -829,6 +829,11 @@ export const quickScanAdminApi = {
 		return `${getApiBase()}/quick-scan/sessions/${sessionId}/admin/images/${seq}/file`;
 	},
 
+	/** A ZIP of the session's pictures, a copy for recovery: the backend changes nothing on the session. */
+	downloadUrl(sessionId: string): string {
+		return `${getApiBase()}/quick-scan/sessions/${sessionId}/admin/download`;
+	},
+
 	/** The session's pictures are removed from the unit. */
 	async remove(sessionId: string): Promise<{ removed: number }> {
 		return apiRequest<{ removed: number }>(`/quick-scan/sessions/${sessionId}/admin`, {

@@ -118,6 +118,7 @@ def test_the_account_reaches_nobody_elses_quick_scans(client, staff):
     assert client.get(f"/quick-scan/sessions/{sid}/admin", headers=h).status_code == 403
     assert client.get(f"/quick-scan/sessions/{sid}/admin/images/1/file", headers=h).status_code == 403
     assert client.get(f"/quick-scan/sessions/{sid}/admin/images/1/thumbnail", headers=h).status_code == 403
+    assert client.get(f"/quick-scan/sessions/{sid}/admin/download", headers=h).status_code == 403
     assert client.delete(f"/quick-scan/sessions/{sid}/admin", headers=h).status_code == 403
 
 
