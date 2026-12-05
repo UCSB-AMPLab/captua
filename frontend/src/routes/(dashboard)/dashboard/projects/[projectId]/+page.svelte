@@ -209,6 +209,7 @@
 			(u) =>
 				u.role !== 'admin' && // admins are always implicit
 				u.role !== 'testing' && // never a member of a real project
+				u.role !== 'quick_scan' && // works on no volume (NEH-354)
 				!members.some((m) => m.user_id === u.id) && // not already a member
 				u.id !== $authStore.user?.id // not yourself
 		)

@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Path as PathParam, Query, Response
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from app.models.record import Record, RecordImage
@@ -13,6 +14,7 @@ from app.api.deps import get_db_dependency
 from app.core.project_names import display_project_name
 from app.core.testing_space import scope_query, space_query_param
 from app.api.auth import get_current_user, RoleChecker
+from app.core.space_routes import QUICK_SCAN_ROLE
 from app.models.camera import CameraSettings
 from app.models.user import User
 from app.models.project import Project
@@ -927,6 +929,9 @@ def list_camera_devices(current_user: User = Depends(allow_read_only)):
 	Returns hardware IDs, models, and calibration status for each camera.
 	Works with both picamera2 (IMX519) and gphoto2 (DSLR) backends.
 	On non-Pi systems or if camera libraries aren't available, returns empty list.
+
+	A quick-scan-only account (NEH-354) receives each camera's index, its
+	confirmed role and whether it answers only (_quick_scan_devices).
 	"""
 	registry = _get_camera_registry()
 
@@ -938,7 +943,20 @@ def list_camera_devices(current_user: User = Depends(allow_read_only)):
 		logger.error(f"Failed to list camera devices: {e}")
 		return []
 
-	return _device_infos(raw_devices, registry)
+	devices = _device_infos(raw_devices, registry)
+	if current_user.role == QUICK_SCAN_ROLE:
+		return JSONResponse(_quick_scan_devices(devices))
+	return devices
+
+
+def _quick_scan_devices(devices: List["DeviceInfo"]) -> list:
+	"""The quick scan screen's camera rows, of named fields only: index, role, role_confirmed, not_answering.
+
+	The screen finds the left and the right camera by their confirmed role;
+	no hardware id, serial, port, label, calibration or exposure is sent.
+	"""
+	return [{"index": d.index, "role": d.role, "role_confirmed": d.role_confirmed,
+	         "not_answering": d.not_answering} for d in devices]
 
 
 # One flat sentence per camera_roles reason code, for the operator.
@@ -1158,6 +1176,9 @@ def get_camera_setup(current_user: User = Depends(allow_read_only)):
 
 	A backend that cannot list its devices is a 503, because an empty list
 	would report that no setup is needed.
+
+	A quick-scan-only account (NEH-354) receives `needs_setup` only: its
+	screen says that the cameras are not set up, and names no body.
 	"""
 	try:
 		from capture.service import get_backend
@@ -1166,7 +1187,10 @@ def get_camera_setup(current_user: User = Depends(allow_read_only)):
 		logger.exception(f"Listing cameras for the setup check failed: {exc}")
 		raise HTTPException(status_code=503, detail=f"Camera listing failed: {exc}")
 
-	return _setup_report(raw_devices, _get_camera_registry())
+	report = _setup_report(raw_devices, _get_camera_registry())
+	if current_user.role == QUICK_SCAN_ROLE:
+		return JSONResponse({"needs_setup": report.needs_setup})
+	return report
 
 
 # The catalogued refusals of PUT /cameras/roles, each a flat sentence that
@@ -1429,6 +1453,10 @@ def get_camera_capabilities(current_user: User = Depends(allow_read_only)):
 		from app.core import camera_kind
 		backend = get_backend()
 		caps = backend.get_capabilities()
+		if current_user.role == QUICK_SCAN_ROLE:
+			# A quick-scan-only account (NEH-354): whether its panes poll a
+			# continuous preview, and nothing of the cameras or their kind.
+			return {"continuous_preview": caps.get("continuous_preview", True) is not False}
 		return {"backend": backend.get_backend_name(), **caps, **camera_kind.report(backend)}
 	except HTTPException:
 		raise

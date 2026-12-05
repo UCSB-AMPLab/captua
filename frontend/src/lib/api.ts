@@ -505,7 +505,7 @@ export interface User {
 	id: number;
 	username: string;
 	email: string | null;
-	role: 'admin' | 'operator' | 'reviewer' | 'testing';
+	role: 'admin' | 'operator' | 'reviewer' | 'testing' | 'quick_scan';
 	is_active: boolean;
 	created_at?: string;
 	/** The person's own language; null until they choose one (NEH-336). */

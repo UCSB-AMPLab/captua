@@ -2,19 +2,27 @@
 
 import type { LayoutLoad } from './$types';
 import { projectsApi, collectionsApi } from '$lib/api';
+import { authStore } from '$lib/stores/auth';
+import { opensPage } from '$lib/unit-mode';
 
 // Loads the project and volume names for the layout breadcrumb, a testing
 // volume's removal date (NEH-391), and the fields of the move of captures
 // (NEH-419, NEH-420). A failed fetch yields '—' instead of an
 // error, so the volume pages render even when a name is unavailable.
-export const load: LayoutLoad = async ({ params }) => {
+// A role that may not open the page (opensPage: a quick-scan-only account,
+// NEH-354) sends no request; the root layout sends it away and renders none
+// of the page.
+export const load: LayoutLoad = async ({ params, url }) => {
 	const projectId = Number(params.projectId);
 	const collectionId = Number(params.collectionId);
 
-	const [project, collection] = await Promise.all([
-		projectsApi.get(projectId).catch(() => null),
-		collectionsApi.get(collectionId).catch(() => null)
-	]);
+	const refused = !opensPage(authStore.getUser()?.role, url.pathname);
+	const [project, collection] = refused
+		? [null, null]
+		: await Promise.all([
+				projectsApi.get(projectId).catch(() => null),
+				collectionsApi.get(collectionId).catch(() => null)
+			]);
 
 	return {
 		projectId,

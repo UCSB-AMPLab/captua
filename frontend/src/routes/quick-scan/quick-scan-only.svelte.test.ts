@@ -38,14 +38,18 @@ import {
 	hasPowerControl,
 	homeFor,
 	opensPage,
+	resetUnit,
 	setsVolumeCodes,
-	takesPartInWorkflow
+	takesPartInWorkflow,
+	unitState
 } from '$lib/unit-mode';
+import { get } from 'svelte/store';
 import '../../app.css';
 import RootLayout from '../+layout.svelte';
 import DashboardLayout from '../(dashboard)/+layout.svelte';
 import QuickScanPage from './+page.svelte';
 import UsersPage from '../(dashboard)/dashboard/users/+page.svelte';
+import { load as volumeLoad } from '../(dashboard)/dashboard/projects/[projectId]/collections/[collectionId]/+layout';
 
 const VISITOR = {
 	id: 7,
@@ -173,20 +177,19 @@ describe('the quick scan screen for the account', () => {
 			{
 				'GET /users/me': VISITOR,
 				'GET /quick-scan/session': { session: null },
-				'GET /cameras/setup': { needs_setup: false, reasons: [], confirmed_pair: null },
-				'GET /cameras/devices': [],
+				'GET /cameras/setup': { needs_setup: false },
 				'GET /cameras/capabilities': { continuous_preview: false },
+				// The account's whole answer (app.api.system.get_unit).
 				'GET /system/unit': {
 					mode: 'offline',
 					projectsEnabled: false,
 					projectsShown: false,
-					defaultProjectId: null,
-					prerequisites: [],
-					keptVolumes: [],
-					captureKey: null,
-					modeSetBy: null,
-					modeSetAt: null
-				}
+					captureKey: { key: 'b', ctrl: false, alt: false, meta: false, shift: false }
+				},
+				'GET /cameras/devices': [
+					{ index: 0, role: 'left', role_confirmed: true, not_answering: false },
+					{ index: 1, role: 'right', role_confirmed: true, not_answering: false }
+				]
 			},
 			'quick_scan'
 		);
@@ -207,6 +210,16 @@ describe('the quick scan screen for the account', () => {
 		expect(screen.getByRole('menuitem', { name: en.config_reboot_label }).query()).toBeNull();
 		expect(screen.getByRole('menuitem', { name: en.nav_help }).query()).toBeNull();
 		await expect.poll(() => recorded.to('GET /system/unit').length).toBe(1);
+		expect(recorded.refused).toEqual([]);
+	});
+
+	it("takes the unit's capture key from the account's answer", async () => {
+		resetUnit();
+		const recorded = serveVisitor();
+		render(QuickScanPage);
+		await expect
+			.poll(() => get(unitState)?.captureKey)
+			.toEqual({ key: 'b', ctrl: false, alt: false, meta: false, shift: false });
 		expect(recorded.refused).toEqual([]);
 	});
 
@@ -312,5 +325,36 @@ describe('the Users page', () => {
 		await editRow(screen, 'luis');
 		await screen.getByRole('button', { name: new RegExp(en.role_quick_scan) }).click();
 		expect(screen.getByText(en.users_quick_scan_only_not_operator).query()).toBeNull();
+	});
+});
+
+describe("the volume page's load", () => {
+	const VOLUME_URL = 'http://localhost/dashboard/projects/1/collections/2';
+
+	function loadVolume() {
+		return volumeLoad({
+			params: { projectId: '1', collectionId: '2' },
+			url: new URL(VOLUME_URL)
+		} as never) as Promise<{ projectName: string; collectionName: string }>;
+	}
+
+	it('sends no request for the account, which may not open the page', async () => {
+		authStore.setSession(VISITOR);
+		const recorded = recordRequests({}, 'quick_scan');
+		const data = await loadVolume();
+		expect(recorded.requests).toEqual([]);
+		expect(data.projectName).toBe('—');
+		expect(data.collectionName).toBe('—');
+	});
+
+	it('reads the project and the volume for an operator', async () => {
+		authStore.setSession({ ...VISITOR, role: 'operator' });
+		const recorded = recordRequests({
+			'GET /projects/{project_id}': { id: 1, name: 'Rionegro' },
+			'GET /collections/{collection_id}': { id: 2, name: 'Tomo 1' }
+		});
+		const data = await loadVolume();
+		expect(recorded.requests.map((r) => r.path).sort()).toEqual(['/collections/2', '/projects/1']);
+		expect(data.projectName).toBe('Rionegro');
 	});
 });

@@ -2639,13 +2639,13 @@ def test_stored_image_paths_are_written_by_the_server_only():
 QUICK_SCAN_ACCOUNT_ROUTES = {
     ("GET", "/users/me"): "its own profile, which every page's session check reads",
     ("PUT", "/users/me/language"): "its own language",
-    ("GET", "/system/unit"): "the capture key; a reduced answer that names no volume, project or account",
-    ("GET", "/system/timezone"): "the unit's time zone, for the dates on the quick scan screen",
+    ("GET", "/system/unit"): "the capture key; an answer of named keys only (app.api.system.get_unit)",
     ("GET", "/network/status"): "the unit's name and addresses, for collecting on another device; "
                                 "a reduced answer with no Wi-Fi, gateway, DNS or connection details",
-    ("GET", "/cameras/devices"): "which bodies are connected, for the live panes",
-    ("GET", "/cameras/setup"): "whether the cameras need setting up before a capture",
-    ("GET", "/cameras/capabilities"): "whether the backend gives a continuous preview",
+    ("GET", "/cameras/devices"): "which connected body is the left and which the right camera, for the live "
+                                 "panes; an answer of named fields only",
+    ("GET", "/cameras/setup"): "whether the cameras need setting up before a capture; an answer of one field",
+    ("GET", "/cameras/capabilities"): "whether the backend gives a continuous preview; an answer of one field",
     ("GET", "/cameras/preview/{camera_index}"): "the live panes",
     ("GET", "/quick-scan/session"): "its own session",
     ("POST", "/quick-scan/session"): "starting a session",
@@ -2793,29 +2793,141 @@ def test_a_route_with_no_entry_refuses_the_quick_scan_account(qs_world, db_sessi
 
 
 @pytest.mark.unit
-def test_the_quick_scan_account_reads_a_reduced_unit(qs_world, client, db_session):
-    """The capture key and the language, and nothing that names a volume, a project or an account."""
+def test_the_quick_scan_account_reads_the_capture_key_and_what_the_unit_state_needs_only(
+        qs_world, client, db_session, monkeypatch):
+    """Named keys only: a key unit_mode.as_api gains later does not reach the account, and nothing is counted for it."""
     from datetime import datetime
-    from app.core import unit_mode
-    # Who set the mode, a capture key, and the default project, as a unit in use holds them.
+    from app.core import kept_volumes, unit_mode
     row = unit_mode._ensure_row(db_session)
     row.mode_set_by, row.mode_set_at = "u-admin", datetime(2026, 12, 1, 9, 0)
     db_session.commit()
     unit_mode.set_capture_key(db_session, {"code": "KeyB", "key": "b"}, actor="u-admin")
     unit_mode.default_project(db_session, actor="u-admin")
     db_session.commit()
+    real = unit_mode.as_api
+    monkeypatch.setattr(unit_mode, "as_api", lambda db: {**real(db), "lastOperator": "u-somebody"})
     full = client.get("/system/unit", headers=qs_world.headers["admin"]).json()
-    assert full["modeSetBy"] == "u-admin" and full["defaultProjectId"] is not None and full["captureKey"]
+    assert full["lastOperator"] == "u-somebody" and full["defaultProjectId"] is not None
+
+    def not_for_the_account(*a, **k):
+        raise AssertionError("computed for the quick-scan-only account")
+
+    monkeypatch.setattr(unit_mode, "as_api", not_for_the_account)
+    monkeypatch.setattr(unit_mode, "prerequisites", not_for_the_account)
+    monkeypatch.setattr(kept_volumes, "kept_volumes", not_for_the_account)
     resp = client.get("/system/unit", headers=qs_world.headers["quick_scan"])
     assert resp.status_code == 200, resp.text
-    body = resp.json()
-    assert set(body) == set(full)
-    assert body["defaultProjectId"] is None
-    assert body["keptVolumes"] == [] and body["prerequisites"] == []
-    assert body["modeSetBy"] is None and body["modeSetAt"] is None
-    assert body["projectsShown"] is False
-    for key in ("mode", "projectsEnabled", "captureKey", "defaultLanguage", "version"):
-        assert body[key] == full[key], key
+    assert resp.json() == {"mode": full["mode"], "projectsEnabled": False, "projectsShown": False,
+                           "captureKey": {"code": "KeyB", "key": "b"}}
+
+
+@pytest.fixture
+def identified_cameras(monkeypatch):
+    """Two bodies with hardware ids, serials, ports and calibration, roles confirmed; one not answering."""
+    import capture.service as capture_service
+    from app.api import cameras
+
+    class Backend:
+        def list_devices(self):
+            return [{"hardware_id": "hw-a", "index": 0, "model": "Canon EOS", "usb_port": "1-1.2",
+                     "serial": "SN-A", "not_answering": False},
+                    {"hardware_id": "hw-b", "index": 1, "model": "Canon EOS", "usb_port": "1-1.3",
+                     "serial": "SN-B", "not_answering": True}]
+
+        def get_capabilities(self):
+            return {"live_preview": True, "continuous_preview": False, "dslr_settings": True, "zoom": False}
+
+        def get_backend_name(self):
+            return "gphoto2"
+
+        def exposure_keys(self):
+            return ("iso",)
+
+    class Registry:
+        records = {"hw-a": {"role": "left", "role_confirmed_at": "2026-12-01T00:00:00",
+                            "usb_port_at_confirmation": "1-1.2", "machine_id": "m-a", "label": "Izquierda",
+                            "calibration": {"focus": {"success": True, "lens_position": 2.5}}},
+                   "hw-b": {"role": "right", "role_confirmed_at": "2026-12-01T00:00:00",
+                            "usb_port_at_confirmation": "1-1.9", "machine_id": "m-b", "label": "Derecha"}}
+
+        def get_camera_by_id(self, hw_id):
+            return self.records.get(hw_id)
+
+        def get_role_records(self, ids):
+            return {i: {k: self.records.get(i, {}).get(k) for k in
+                        ("role", "role_confirmed_at", "usb_port_at_confirmation")} for i in ids}
+
+        def get_confirmed_pair(self):
+            return {"left": "hw-a", "right": "hw-b"}
+
+        def get_exposure(self):
+            return {"iso": "200"}
+
+        def __getattr__(self, name):
+            return lambda *a, **k: None
+
+    backend = Backend()
+    monkeypatch.setattr(capture_service, "get_backend", lambda: backend)
+    monkeypatch.setattr(capture_service, "_backend", backend, raising=False)
+    monkeypatch.setattr(cameras, "_get_camera_registry", lambda: Registry())
+    from app.core import camera_kind
+    monkeypatch.setattr(camera_kind, "report", lambda b: {"configured": "gphoto2", "source": "stored",
+                                                          "detected": "gphoto2", "connected": {"gphoto2": 2},
+                                                          "mixed": False, "mismatch": False})
+    return backend
+
+
+@pytest.mark.unit
+def test_the_quick_scan_account_reads_each_cameras_side_and_state_only(qs_world, client, identified_cameras):
+    full = client.get("/cameras/devices", headers=qs_world.headers["operator"])
+    assert full.status_code == 200, full.text
+    assert {d["hardware_id"] for d in full.json()} == {"hw-a", "hw-b"}
+    resp = client.get("/cameras/devices", headers=qs_world.headers["quick_scan"])
+    assert resp.status_code == 200, resp.text
+    by_index = {d["index"]: d for d in full.json()}
+    assert resp.json() == [
+        {"index": i, "role": by_index[i]["role"], "role_confirmed": by_index[i]["role_confirmed"],
+         "not_answering": by_index[i]["not_answering"]} for i in (0, 1)]
+    assert resp.json()[0]["role"] == "left" and resp.json()[0]["role_confirmed"] is True
+
+
+@pytest.mark.unit
+def test_the_quick_scan_account_reads_whether_set_up_is_needed_only(qs_world, client, identified_cameras):
+    full = client.get("/cameras/setup", headers=qs_world.headers["operator"]).json()
+    assert full["needs_setup"] is True and full["reasons"] and full["confirmed_pair"]
+    resp = client.get("/cameras/setup", headers=qs_world.headers["quick_scan"])
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"needs_setup": True}
+
+
+@pytest.mark.unit
+def test_the_quick_scan_account_reads_whether_the_preview_is_continuous_only(qs_world, client,
+                                                                             identified_cameras):
+    full = client.get("/cameras/capabilities", headers=qs_world.headers["operator"]).json()
+    assert full["backend"] == "gphoto2" and full["connected"]
+    resp = client.get("/cameras/capabilities", headers=qs_world.headers["quick_scan"])
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"continuous_preview": False}
+
+
+@pytest.mark.unit
+def test_enforce_space_alone_refuses_the_account_on_a_route_with_no_role_checker(qs_world, client):
+    """POST /system/power takes any signed-in user (get_current_user) and its entry has no quick_scan flag."""
+    from app.core.space_routes import ROUTES
+    key = ("POST", "/system/power")
+    assert _checkers_of(key) == [] and not ROUTES[key].quick_scan and not ROUTES[key].public
+    before = qs_world.snapshot()
+    resp = client.post("/system/power", headers=qs_world.headers["quick_scan"], json={"action": "reboot"})
+    assert resp.status_code == 403 and resp.json() == {"detail": "Operation not permitted"}
+    assert qs_world.snapshot() == before
+
+
+@pytest.mark.unit
+def test_the_quick_scan_accounts_profile_has_these_keys(qs_world, client):
+    body = client.get("/users/me", headers=qs_world.headers["quick_scan"]).json()
+    assert set(body) == {"id", "username", "email", "role", "is_active", "created_at", "language",
+                         "last_login_at", "quick_scan"}
+    assert body["role"] == "quick_scan" and body["quick_scan"] is False
 
 
 @pytest.mark.unit

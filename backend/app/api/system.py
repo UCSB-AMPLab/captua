@@ -270,22 +270,34 @@ def get_unit(
     and `keptVolumes` are empty, since they name or count real work, and
     `modeSetBy` is null, since it names an account of the unit.
 
-    A quick-scan-only account (NEH-354) reads the unit for its capture key.
-    It receives the same keys, reduced as the testing account's are, with
-    `projectsShown` false, since it sees no projects, and `modeSetAt` null
-    as well.
+    A quick-scan-only account (NEH-354) reads the unit for its capture key,
+    and receives named keys only (_quick_scan_unit): a key added to
+    unit_mode.as_api does not reach it, and nothing else is read for it.
     """
     from app.core.space_routes import QUICK_SCAN_ROLE
     from app.core.testing_space import TESTING_ROLE
 
+    if current_user.role == QUICK_SCAN_ROLE:
+        return _quick_scan_unit(db)
     body = _unit_body(db)
     if current_user.role == TESTING_ROLE:
         body = {**body, "projectsShown": True, "defaultProjectId": None, "prerequisites": [], "keptVolumes": [],
                 "modeSetBy": None}
-    elif current_user.role == QUICK_SCAN_ROLE:
-        body = {**body, "projectsShown": False, "defaultProjectId": None, "prerequisites": [], "keptVolumes": [],
-                "modeSetBy": None, "modeSetAt": None}
     return body
+
+
+def _quick_scan_unit(db: Session) -> dict:
+    """GET /system/unit for a quick-scan-only account: the capture key, and what the interface's unit state needs.
+
+    The interface reads a unit state only with a mode and the two projects
+    flags (unit-mode.ts, readUnitState); the account sees no project, so
+    both flags are false. No volume, project, account or prerequisite is
+    read.
+    """
+    from app.core import unit_mode
+
+    return {"mode": unit_mode.mode(db), "projectsEnabled": False, "projectsShown": False,
+            "captureKey": unit_mode.capture_key(db)}
 
 
 @router.put("/unit")

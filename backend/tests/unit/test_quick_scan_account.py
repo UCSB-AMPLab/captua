@@ -231,3 +231,22 @@ def test_another_persons_session_is_not_found_for_the_account(client, db_session
     h = staff["visitor"][1]
     assert client.get(f"/quick-scan/sessions/{sid}/images/1/file", headers=h).status_code == 404
     assert client.post(f"/quick-scan/sessions/{sid}/discard", headers=h).status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# E. Lists of people who work on volumes
+# ---------------------------------------------------------------------------
+
+@pytest.mark.unit
+def test_the_account_is_not_made_a_project_member(client, db_session, staff):
+    from app.models.project import Project
+    from app.models.project_member import ProjectMember
+    project = Project(name="Rionegro")
+    db_session.add(project)
+    db_session.commit()
+    vera, _ = staff["visitor"]
+    resp = client.post(f"/projects/{project.id}/members", headers=staff["admin"][1],
+                       json={"user_id": vera.id, "role": "operator"})
+    assert resp.status_code == 422, resp.text
+    assert resp.json()["detail"]["code"] == "quick_scan_account"
+    assert db_session.query(ProjectMember).count() == 0
