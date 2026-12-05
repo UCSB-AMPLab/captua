@@ -53,7 +53,7 @@ create_volume, the steps an import takes for one item. Its done marks are
 keyed by each entry's itemId, since positions change between revisions;
 a file's list keeps them by position (done_key).
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 from __future__ import annotations
@@ -68,6 +68,7 @@ import re
 import tempfile
 import time
 import uuid
+from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -397,15 +398,8 @@ def _major_version(version: Any) -> Optional[str]:
     return major if major.isdigit() else None
 
 
-def check_envelope(document: Any) -> tuple[str, str, list]:
-    """Refuse a file that is not a digitisation list this importer reads.
-
-    Returns the list id (canonical UUID form), the list name and the items.
-    Unknown envelope fields are ignored. The id is required because the
-    report is named by it; the name, because the project is.
-    """
-    if not isinstance(document, dict):
-        raise ListRefused("The file is not a JSON object.")
+def _refuse_other_contract(document: dict) -> None:
+    """ListRefused for a file whose contract, kind or major version is not the one this importer reads."""
     if document.get("contract") != CONTRACT_NAME:
         raise ListRefused(f"The file's contract is not {CONTRACT_NAME}.")
     if document.get("kind") != LIST_KIND:
@@ -415,6 +409,10 @@ def check_envelope(document: Any) -> tuple[str, str, list]:
             f"The file's contract version is not {SUPPORTED_MAJOR_VERSION}.x; "
             "this unit reads major version 1 only."
         )
+
+
+def _list_id(document: dict) -> str:
+    """The envelope's id in canonical UUID form, or ListRefused."""
     raw_id = document.get("id")
     try:
         list_id = str(uuid.UUID(raw_id)) if isinstance(raw_id, str) else None
@@ -422,6 +420,11 @@ def check_envelope(document: Any) -> tuple[str, str, list]:
         list_id = None
     if list_id is None:
         raise ListRefused("The file's id is not a UUID.")
+    return list_id
+
+
+def _list_name(document: dict) -> str:
+    """The list's name as the file gives it, or ListRefused when no project can be named after it."""
     meta = document.get("list")
     name = meta.get("name") if isinstance(meta, dict) else None
     if not isinstance(name, str) or not name.strip():
@@ -438,6 +441,21 @@ def check_envelope(document: Any) -> tuple[str, str, list]:
         raise ListRefused(LIST_NAME_RESERVED_MESSAGE)
     if not project_dir_name(_project_name(name)):
         raise ListRefused(project_names.PROJECT_NAME_INVALID_MESSAGE)
+    return name
+
+
+def check_envelope(document: Any) -> tuple[str, str, list]:
+    """Refuse a file that is not a digitisation list this importer reads.
+
+    Returns the list id (canonical UUID form), the list name and the items.
+    Unknown envelope fields are ignored. The id is required because the
+    report is named by it; the name, because the project is.
+    """
+    if not isinstance(document, dict):
+        raise ListRefused("The file is not a JSON object.")
+    _refuse_other_contract(document)
+    list_id = _list_id(document)
+    name = _list_name(document)
     items = document.get("items")
     if not isinstance(items, list):
         raise ListRefused("The file's items are not a list.")
@@ -497,97 +515,134 @@ def _check_item(position: int, item: Any, first_code: dict, first_stem: dict) ->
     them, reference_code_reserved), then the stem's format and length and
     namespace, then
     that the stem equals the code, then the stem's duplicate in the list,
-    then the title, dates and sequence.
+    then the title, dates and sequence, each group in its own function.
     The checks against volumes already on the unit come after this, in
     _import_items, since they read the database.
     """
     if not isinstance(item, dict):
         return "item_not_an_object", {}
     code = _reference_code(item)
-    if code is None:
-        return "missing_reference_code", {}
-    # NUL anywhere in a text column is refused by Postgres (psycopg raises
-    # DataError at the insert), so it is a reject here, before the database.
-    if not isinstance(code, str) or len(code) > _EXTERNAL_ID_MAX_LENGTH or "\x00" in code:
-        return "invalid_reference_code", {}
-    if code != code.strip():
-        return "reference_code_padded", {}
-    if first_code.get(code) != position:
-        return "reference_code_duplicated_in_list", {}
-    # A list's volumes are real work, so no code lies in the testing
-    # namespace, in any capitals, accents or width.
-    if _in_reserved_namespace(code):
-        return "reference_code_reserved", {}
-
     stem = item.get("filenameStem")
-    if stem is None or stem == "":
-        return "missing_filename_stem", {}
-    if not isinstance(stem, str) or not _STEM_RE.fullmatch(stem):
-        return "filename_stem_not_a_slug", {}
-    if len(stem) > FILENAME_STEM_MAX_LENGTH:
-        return "filename_stem_too_long", {}
-    if _in_reserved_namespace(stem):
-        return "filename_stem_reserved", {}
-    # The stem is the volume's reference code, unchanged (contract 1.1 §8,
-    # ruled 2026-10-23). Checked after the stem's own format, so a stem that
-    # is not a slug or is too long is reported as that.
-    if stem != code:
-        return "filename_stem_differs_from_reference_code", {}
-    # With the stem equal to the code, a stem repeated in the list has a
-    # repeated code too, which is reported above; this check, and the
-    # stem-on-unit check in _import_items, cover a stem held without that code.
-    if first_stem.get(stem) != position:
-        return "filename_stem_duplicated_in_list", {}
-
     title = item.get("title")
-    if title is None or (isinstance(title, str) and not title.strip()):
-        return "missing_title", {}
-    if not isinstance(title, str) or len(title) > _NAME_MAX_LENGTH or "\x00" in title:
-        return "invalid_title", {}
-    # The title is the volume's name, and a real volume's name never lies
-    # in the testing namespace (app.models.collection).
-    if _in_reserved_namespace(title):
-        return "title_reserved", {}
-
-    dates = item.get("dates")
-    if dates is None:
-        dates = {}
-    if not isinstance(dates, dict):
-        return "invalid_dates", {}
-    display = dates.get("display")
-    if display is not None and (
-        not isinstance(display, str) or len(display) > _DATE_MAX_LENGTH or "\x00" in display
-    ):
-        return "invalid_dates", {}
-    ok_start, start = _parse_date(dates.get("start"))
-    ok_end, end = _parse_date(dates.get("end"))
-    if not (ok_start and ok_end):
-        return "invalid_dates", {}
-    if start is not None and end is not None and end < start:
-        return "end_date_before_start", {}
-
+    reason = (_code_reason(position, code, first_code)
+              or _stem_reason(position, stem, code, first_stem)
+              or _title_reason(title))
+    if reason is not None:
+        return reason, {}
+    reason, dates = _dates(item.get("dates"))
+    if reason is not None:
+        return reason, {}
     sequence = item.get("sequence")
-    # bool is an int subclass; true is not a sequence number.
-    if sequence is not None and (
-        isinstance(sequence, bool) or not isinstance(sequence, int)
-        or not _SEQUENCE_MIN <= sequence <= _SEQUENCE_MAX
-    ):
+    if not _is_sequence(sequence):
         return "invalid_sequence", {}
 
     fisqua = {k: v for k, v in item.items() if k not in MAPPED_ITEM_FIELDS}
-    unmapped_dates = {k: v for k, v in dates.items() if k not in MAPPED_DATES_FIELDS}
+    unmapped_dates = {k: v for k, v in dates.fields.items() if k not in MAPPED_DATES_FIELDS}
     if unmapped_dates:
         fisqua["dates"] = unmapped_dates
     return None, {
         "external_id": code,
         "filename_stem": stem,
         "name": title,
-        "date": display,
-        "date_start": start,
-        "date_end": end,
+        "date": dates.display,
+        "date_start": dates.start,
+        "date_end": dates.end,
         "sequence": sequence,
         "custom_attributes": json.dumps({"fisqua": fisqua}, ensure_ascii=False),
     }
+
+
+def _code_reason(position: int, code: Any, first_code: dict) -> Optional[str]:
+    """Why the item's referenceCode (as _reference_code reads it) is refused, or None."""
+    if code is None:
+        return "missing_reference_code"
+    # NUL anywhere in a text column is refused by Postgres (psycopg raises
+    # DataError at the insert), so it is a reject here, before the database.
+    if not isinstance(code, str) or len(code) > _EXTERNAL_ID_MAX_LENGTH or "\x00" in code:
+        return "invalid_reference_code"
+    if code != code.strip():
+        return "reference_code_padded"
+    if first_code.get(code) != position:
+        return "reference_code_duplicated_in_list"
+    # A list's volumes are real work, so no code lies in the testing
+    # namespace, in any capitals, accents or width.
+    if _in_reserved_namespace(code):
+        return "reference_code_reserved"
+    return None
+
+
+def _stem_reason(position: int, stem: Any, code: str, first_stem: dict) -> Optional[str]:
+    """Why the item's filenameStem is refused, its own form first, then against the code; or None."""
+    if stem is None or stem == "":
+        return "missing_filename_stem"
+    if not isinstance(stem, str) or not _STEM_RE.fullmatch(stem):
+        return "filename_stem_not_a_slug"
+    if len(stem) > FILENAME_STEM_MAX_LENGTH:
+        return "filename_stem_too_long"
+    if _in_reserved_namespace(stem):
+        return "filename_stem_reserved"
+    # The stem is the volume's reference code, unchanged (contract 1.1 §8,
+    # ruled 2026-10-23). Checked after the stem's own format, so a stem that
+    # is not a slug or is too long is reported as that.
+    if stem != code:
+        return "filename_stem_differs_from_reference_code"
+    # With the stem equal to the code, a stem repeated in the list has a
+    # repeated code too, which is reported above; this check, and the
+    # stem-on-unit check in _import_items, cover a stem held without that code.
+    if first_stem.get(stem) != position:
+        return "filename_stem_duplicated_in_list"
+    return None
+
+
+def _title_reason(title: Any) -> Optional[str]:
+    """Why the item's title is refused, or None."""
+    if title is None or (isinstance(title, str) and not title.strip()):
+        return "missing_title"
+    if not isinstance(title, str) or len(title) > _NAME_MAX_LENGTH or "\x00" in title:
+        return "invalid_title"
+    # The title is the volume's name, and a real volume's name never lies
+    # in the testing namespace (app.models.collection).
+    if _in_reserved_namespace(title):
+        return "title_reserved"
+    return None
+
+
+@dataclass
+class _Dates:
+    """An item's `dates` as the file gives them ({} for none), with the display, start and end read."""
+
+    fields: dict
+    display: Optional[str] = None
+    start: Optional[date] = None
+    end: Optional[date] = None
+
+
+def _dates(dates: Any) -> tuple[Optional[str], Optional[_Dates]]:
+    """(None, the dates read) for an item's `dates`, or (the reject reason, None)."""
+    if dates is None:
+        dates = {}
+    if not isinstance(dates, dict):
+        return "invalid_dates", None
+    display = dates.get("display")
+    if display is not None and (
+        not isinstance(display, str) or len(display) > _DATE_MAX_LENGTH or "\x00" in display
+    ):
+        return "invalid_dates", None
+    ok_start, start = _parse_date(dates.get("start"))
+    ok_end, end = _parse_date(dates.get("end"))
+    if not (ok_start and ok_end):
+        return "invalid_dates", None
+    if start is not None and end is not None and end < start:
+        return "end_date_before_start", None
+    return None, _Dates(dates, display, start, end)
+
+
+def _is_sequence(sequence: Any) -> bool:
+    """Whether an item's sequence is None or an int4 integer; bool is an int subclass, and true is not a sequence."""
+    return sequence is None or (
+        not isinstance(sequence, bool) and isinstance(sequence, int)
+        and _SEQUENCE_MIN <= sequence <= _SEQUENCE_MAX
+    )
 
 
 # The list name as a project is stored under, and what two project names are
