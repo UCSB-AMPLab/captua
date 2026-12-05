@@ -168,14 +168,17 @@
 			showsWorkflow ? loadMembers() : undefined,
 			showsExpiry ? loadFormatChoice() : undefined
 		]);
-		// ?editVolume=<id> opens that volume's form: the capture screen links
-		// here when the volume has no stem yet.
-		const editId = Number($page.url.searchParams.get('editVolume')) || 0;
-		if (editId && canCreate) {
-			const target = collections.find((c) => c.id === editId);
-			if (target) openEditCollection(target);
-		}
+		openRequestedForm();
 	});
+
+	// ?editVolume=<id> opens that volume's form: the capture screen links
+	// here when the volume has no stem yet.
+	function openRequestedForm() {
+		const editId = Number($page.url.searchParams.get('editVolume')) || 0;
+		if (!editId || !canCreate) return;
+		const target = collections.find((c) => c.id === editId);
+		if (target) openEditCollection(target);
+	}
 
 	async function loadProject() {
 		try {
