@@ -29,6 +29,7 @@ import capture.backends.chdk_backend as cb
 from capture import exposure
 from capture.camera import CameraConfig
 from capture.camera_registry import CameraRegistry
+from app.core.unit_exposure import camera_settings_columns
 
 from .chdk_fakes import Body, make_backend as make_chdk_backend, make_pychdk
 
@@ -494,11 +495,14 @@ def test_a_value_the_camera_never_held_is_not_reported_as_changed_on_it(
     rows = []
     backend._system_log = lambda **row: rows.append(row)
 
+    written_at_open = len(rig.written(PORT_A, "shutterspeed"))
     for n in range(4):
         backend.capture_image(tmp_path / f"a{n}.jpg", types.SimpleNamespace(camera_index=0, **TAKEN))
+        assert _row(backend, 0)["exposure"]["unconfirmed"] == ["shutter_speed"]
 
     assert rows == []
-    assert _row(backend, 0)["exposure"]["unconfirmed"] == ["shutter_speed"]
+    # The value is written again on every capture that finds it off its target.
+    assert len(rig.written(PORT_A, "shutterspeed")) >= written_at_open + 4
 
 
 @pytest.mark.unit
@@ -533,6 +537,198 @@ def test_a_change_on_the_camera_that_cannot_be_set_back_is_reported_once(
     backend.capture_image(tmp_path / "d.jpg", types.SimpleNamespace(camera_index=0, **TAKEN))
     assert [r["action"] for r in rows] == ["capture_exposure_not_set_back", "capture_exposure_set_back"]
     assert rig.bodies[PORT_A]["shutterspeed"] == "1/125"
+
+
+def _shutter_speeds(monkeypatch, rig):
+    """Replace the shutter with one that records the camera's shutter speed when it fires."""
+    seen = []
+
+    def shutter(self, outpath, retry=None, retry_delay=None, focus_check=False):
+        seen.append(rig.bodies[PORT_A]["shutterspeed"])
+        outpath.parent.mkdir(parents=True, exist_ok=True)
+        outpath.write_bytes(b"jpeg")
+        return 0.0, outpath
+
+    monkeypatch.setattr(gb._PTPSession, "capture", shutter)
+    return seen
+
+
+def _fail_reads(monkeypatch, reason, times=1):
+    """Make the session's next `times` exposure fetches for `reason` ("exposure check" or "exposure read-back") fail."""
+    real = gb._PTPSession._read_back_exposure
+    left = [times]
+
+    def read(self, why="exposure read-back"):
+        if why == reason and left[0] > 0:
+            left[0] -= 1
+            return None
+        return real(self, why)
+
+    monkeypatch.setattr(gb._PTPSession, "_read_back_exposure", read)
+
+
+def _chosen_rig(rig, backend, registry):
+    rig.add(PORT_A, SERIAL_A, auto=True)
+    registry.set_exposure(CHOSEN, "admin")
+    rows = []
+    backend._system_log = lambda **row: rows.append(row)
+    return rows
+
+
+def _take(backend, tmp_path, name, make=None):
+    config = (make or types.SimpleNamespace)(camera_index=0, **TAKEN)
+    backend.capture_image(tmp_path / f"{name}.jpg", config)
+    return config
+
+
+@pytest.mark.unit
+def test_a_change_between_the_open_and_the_first_capture_is_set_back(monkeypatch, rig, backend, registry, tmp_path):
+    rows = _chosen_rig(rig, backend, registry)
+    backend._get_or_open_session(0)
+    rig.bodies[PORT_A]["shutterspeed"] = "1/60"
+    seen = _shutter_speeds(monkeypatch, rig)
+
+    _take(backend, tmp_path, "a")
+
+    assert seen == ["1/125"]
+    assert [r["action"] for r in rows] == ["capture_exposure_set_back"]
+
+
+@pytest.mark.unit
+def test_a_check_that_cannot_read_the_camera_records_nothing_and_the_next_one_sets_back(
+        monkeypatch, rig, backend, registry, tmp_path):
+    rows = _chosen_rig(rig, backend, registry)
+    _take(backend, tmp_path, "a", CameraConfig)
+    rig.bodies[PORT_A]["shutterspeed"] = "1/60"
+    seen = _shutter_speeds(monkeypatch, rig)
+    _fail_reads(monkeypatch, "exposure check")
+
+    unread = _take(backend, tmp_path, "b", CameraConfig)
+    after = _take(backend, tmp_path, "c", CameraConfig)
+
+    assert seen == ["1/60", "1/125"]
+    assert [r["action"] for r in rows] == ["capture_exposure_set_back"]
+    # What the camera held is not known: nothing is recorded, not the chosen values.
+    assert (unread.white_balance, unread.iso, unread.shutter_speed, unread.aperture) == (None,) * 4
+    assert camera_settings_columns(unread) == {
+        "iso": None, "aperture": None, "shutter_speed": None, "white_balance": None}
+    assert after.shutter_speed == "1/125"
+
+
+@pytest.mark.unit
+def test_a_change_while_a_setting_is_unconfirmed_writes_no_row(monkeypatch, rig, backend, registry, tmp_path):
+    rows = _chosen_rig(rig, backend, registry)
+    rig.ignored.add((PORT_A, "shutterspeed", "1/125"))
+    _take(backend, tmp_path, "a")
+    rig.bodies[PORT_A]["shutterspeed"] = "1/60"
+
+    config = _take(backend, tmp_path, "b")
+
+    assert rows == []
+    assert config.shutter_speed == "1/60"
+    assert _row(backend, 0)["exposure"]["unconfirmed"] == ["shutter_speed"]
+
+
+@pytest.mark.unit
+def test_a_reopened_session_sets_the_exposure_and_then_watches_it(monkeypatch, rig, backend, registry, tmp_path):
+    rows = _chosen_rig(rig, backend, registry)
+    _take(backend, tmp_path, "a")
+    backend._close_session(0)
+    rig.bodies[PORT_A]["shutterspeed"] = "1/60"
+    seen = _shutter_speeds(monkeypatch, rig)
+
+    _take(backend, tmp_path, "b")
+    rig.bodies[PORT_A]["shutterspeed"] = "1/250"
+    _take(backend, tmp_path, "c")
+
+    assert seen == ["1/125", "1/125"]
+    assert [r["action"] for r in rows] == ["capture_exposure_set_back"]
+
+
+@pytest.mark.unit
+def test_each_change_on_the_camera_is_one_row(monkeypatch, rig, backend, registry, tmp_path):
+    rows = _chosen_rig(rig, backend, registry)
+    _take(backend, tmp_path, "a")
+    seen = _shutter_speeds(monkeypatch, rig)
+
+    rig.bodies[PORT_A]["shutterspeed"] = "1/60"
+    _take(backend, tmp_path, "b")
+    rig.bodies[PORT_A]["shutterspeed"] = "1/250"
+    _take(backend, tmp_path, "c")
+    # Turned away and back to the chosen value between two captures.
+    rig.bodies[PORT_A]["shutterspeed"] = "1/125"
+    _take(backend, tmp_path, "d")
+
+    assert seen == ["1/125"] * 3
+    assert [r["action"] for r in rows] == ["capture_exposure_set_back"] * 2
+
+
+@pytest.mark.unit
+def test_a_value_the_camera_takes_later_is_written_as_soon_as_it_takes_it(
+        monkeypatch, rig, backend, registry, tmp_path):
+    # The mode dial is off M for two captures, then back on M; the camera holds "auto".
+    rows = _chosen_rig(rig, backend, registry)
+    rig.ignored.add((PORT_A, "shutterspeed", "1/125"))
+    seen = _shutter_speeds(monkeypatch, rig)
+    _take(backend, tmp_path, "a")
+    _take(backend, tmp_path, "b")
+
+    rig.ignored.clear()
+    third = _take(backend, tmp_path, "c")
+
+    assert seen == ["auto", "auto", "1/125"]
+    assert third.shutter_speed == "1/125"
+    assert rows == []
+    assert _row(backend, 0)["exposure"]["unconfirmed"] == []
+
+
+@pytest.mark.unit
+def test_a_value_set_in_settings_that_the_camera_will_not_leave_is_unconfirmed_at_once(
+        monkeypatch, rig, backend, registry, tmp_path):
+    rows = _chosen_rig(rig, backend, registry)
+    _take(backend, tmp_path, "a")
+    backend.apply_dslr_settings(0, {"shutter_speed": "1/250"})
+    rig.ignored.add((PORT_A, "shutterspeed", "1/125"))
+    seen = _shutter_speeds(monkeypatch, rig)
+
+    configs = [_take(backend, tmp_path, f"b{n}") for n in range(3)]
+
+    assert seen == ["1/250"] * 3
+    assert [c.shutter_speed for c in configs] == ["1/250"] * 3
+    assert rows == []
+    assert _row(backend, 0)["exposure"]["unconfirmed"] == ["shutter_speed"]
+
+
+@pytest.mark.unit
+def test_a_set_back_that_cannot_be_read_back_records_no_white_balance(
+        monkeypatch, rig, backend, registry, tmp_path):
+    rows = _chosen_rig(rig, backend, registry)
+    _take(backend, tmp_path, "a", CameraConfig)
+    rig.bodies[PORT_A]["whitebalance"] = "Tungsten"
+    _fail_reads(monkeypatch, "exposure read-back")
+
+    config = _take(backend, tmp_path, "b", CameraConfig)
+
+    assert [r["action"] for r in rows] == ["capture_exposure_not_set_back"]
+    assert config.white_balance is None
+    # Not the Pi cameras' awb default.
+    assert camera_settings_columns(config)["white_balance"] is None
+    assert _row(backend, 0)["exposure"]["unconfirmed"] == ["white_balance"]
+
+    # The next capture reads the camera at the chosen value: confirmed, no row.
+    again = _take(backend, tmp_path, "c", CameraConfig)
+    assert again.white_balance == "Daylight"
+    assert len(rows) == 1 and _row(backend, 0)["exposure"]["unconfirmed"] == []
+
+
+@pytest.mark.unit
+def test_a_dslr_capture_with_nothing_chosen_records_no_pi_white_balance(rig, backend, tmp_path):
+    rig.add(PORT_A, SERIAL_A, auto=True)
+    config = CameraConfig(camera_index=0)
+
+    backend.capture_image(tmp_path / "a.jpg", config)
+
+    assert camera_settings_columns(config)["white_balance"] is None
 
 
 @pytest.mark.unit

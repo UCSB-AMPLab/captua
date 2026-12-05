@@ -889,7 +889,9 @@ def test_hold_unit_exposure_sets_back_what_was_changed_and_reads_it_back(monkeyp
         set_back={"aperture": "8"},
         not_set_back={"iso": ("100", "the camera refused it")},
     )
-    assert session.exposure_set == {"aperture": "8"}
+    # exposure_set decides nothing in the check; it holds the targets, so
+    # apply_dslr_config leaves them to the check.
+    assert session.exposure_set == {"iso": "100", "aperture": "8"}
     assert session.exposure_unconfirmed == ["iso"]
     assert _logs(caplog) == [
         ("WARNING", "[gphoto2] Camera 0 (left): iso had been changed on the camera to '800' and was "
@@ -906,44 +908,41 @@ def test_hold_unit_exposure_sets_back_what_was_changed_and_reads_it_back(monkeyp
     }
 
 
-def test_hold_unit_exposure_leaves_a_setting_never_confirmed_to_apply_dslr_config(monkeypatch):
+def test_hold_unit_exposure_writes_an_unconfirmed_setting_off_its_target_with_no_row(monkeypatch):
     events = []
-    session = _holding(monkeypatch, events, [{"iso": "800", "aperture": "8"}])
-    session.exposure_set = {"aperture": "8"}
-    session.exposure_unconfirmed = ["iso"]
-
-    found = session.hold_unit_exposure(_cfg())
-
-    assert events == [("wait", "usb:001,004", "exposure check"), ("get_config",)]
-    assert found.changed == {} and found.held == {"iso": "800", "aperture": "8"}
-
-
-def test_hold_unit_exposure_counts_no_change_for_a_setting_unconfirmed_and_confirms_it_once_held(monkeypatch):
-    events = []
-    # apply_dslr_config wrote 100 and the write was accepted, but no read has shown it.
     session = _holding(monkeypatch, events, [
+        {"iso": "800", "aperture": "8"},
+        {"iso": "800", "aperture": "8"},
         {"iso": "800", "aperture": "8"},
         {"iso": "100", "aperture": "8"},
     ])
     session.exposure_unconfirmed = ["iso"]
 
     found = session.hold_unit_exposure(_cfg())
-    assert found.changed == {} and session.exposure_unconfirmed == ["iso"]
-    assert events == [("wait", "usb:001,004", "exposure check"), ("get_config",)]
+    assert events == [
+        ("wait", "usb:001,004", "exposure check"), ("get_config",),
+        ("set", "iso", "100"),
+        ("wait", "usb:001,004", "exposure read-back"), ("get_config",),
+    ]
+    assert found.changed == {} and found.held == {"iso": "800", "aperture": "8"}
+    assert session.exposure_unconfirmed == ["iso"]
 
+    # Taken at the next capture: confirmed, still no row.
     found = session.hold_unit_exposure(_cfg())
-    assert found.changed == {} and session.exposure_unconfirmed == []
-    assert session.exposure_set == {"iso": "100", "aperture": "8"}
+    assert found.changed == {} and found.held == {"iso": "100", "aperture": "8"}
+    assert session.exposure_unconfirmed == []
 
 
-def test_hold_unit_exposure_counts_only_a_value_it_had_read_on_the_camera(monkeypatch):
-    """A value written but never read there (exposure_read shows another) is not a change on the camera."""
+def test_hold_unit_exposure_counts_a_change_only_for_a_value_it_had_read_on_the_camera(monkeypatch):
+    """A value written but never read there (exposure_read showed another) is written again, with no row."""
     events = []
-    session = _holding(monkeypatch, events, [{"iso": "800", "aperture": "8"}])
+    session = _holding(monkeypatch, events, [{"iso": "800", "aperture": "8"}, {"iso": "100", "aperture": "8"}])
     session.exposure_read = {"iso": "400", "aperture": "8"}
 
-    assert session.hold_unit_exposure(_cfg()).changed == {}
-    assert [e for e in events if e[0] == "set"] == []
+    found = session.hold_unit_exposure(_cfg())
+
+    assert found.changed == {} and found.held == {"iso": "100", "aperture": "8"}
+    assert [e for e in events if e[0] == "set"] == [("set", "iso", "100")]
 
 
 def test_hold_unit_exposure_records_nothing_known_when_the_read_back_fails(monkeypatch):
@@ -978,7 +977,8 @@ def test_hold_unit_exposure_when_the_camera_cannot_be_read(monkeypatch, caplog):
     found = session.hold_unit_exposure(_cfg())
 
     assert events == [("wait", "usb:001,004", "exposure check"), ("get_config",)]
-    assert found == gb._HeldExposure()
+    # Nothing known of the camera: every setting with a target is recorded as None.
+    assert found == gb._HeldExposure(held={"iso": None, "aperture": None})
     assert session.exposure_read == {"iso": "100", "aperture": "8"}
     assert _logs(caplog) == [
         ("WARNING", "[gphoto2] Camera 0 (left): the exposure could not be read before the capture; "

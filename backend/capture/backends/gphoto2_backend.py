@@ -286,8 +286,8 @@ def _session_exposure(session) -> dict:
 class _HeldExposure:
     """What _PTPSession.hold_unit_exposure found on the camera before a capture.
 
-    held: each setting with a target, as the camera held it at the end (empty
-    when the camera could not be read); changed: each setting found changed
+    held: each setting with a target, as the camera held it at the end, None
+    where that is not known (empty when no setting has a target); changed: each setting found changed
     on the camera, with the value found; set_back: each of those confirmed
     back at its target; not_set_back: each of those that was not, with its
     target and why. All in the order of capture.exposure.KEYS.
@@ -1535,7 +1535,7 @@ class _PTPSession:
         return refused
 
     def hold_unit_exposure(self, camera_config) -> _HeldExposure:
-        """Read the camera's exposure before a capture and set back each value changed on the camera.
+        """Read the camera's exposure before a capture and put each setting back on its target.
 
         Called under the camera lock, after apply_dslr_config and before the
         shutter, only for a session that holds a chosen exposure
@@ -1545,29 +1545,35 @@ class _PTPSession:
         exposure read from it is kept as exposure_read, so the device row
         reports what the camera holds. This is one more settings fetch per
         capture, per body, than a capture with nothing chosen makes, and the
-        only one when nothing was changed.
+        only one when every setting is on its target.
 
-        A setting was changed on the camera while the session was open when
-        Captua set it at its target (exposure_set), the last read of the
-        camera showed it holding the target (exposure_read before this
-        fetch), it is not unconfirmed, and the camera now holds another
-        value. A value Captua only wrote, and never read on the camera, is
-        not such a change. A changed setting is written again, then the tree
-        is fetched once more and each is read back, as settle_exposure does.
-        One that is refused, reads back another value or cannot be read back
-        is handled as one not confirmed at open: dropped from exposure_set,
-        named in exposure_unconfirmed, logged, and the capture goes on with
-        what the camera holds; its value in the result is None when the
-        read-back failed, since what the camera holds is then not known.
+        The fetch decides, for every setting with a target, by one rule:
 
-        A setting unconfirmed when the check starts is never counted as
-        changed and is not written here (apply_dslr_config writes it, as
-        before), so a camera that accepts a write and keeps its own value
-        gives one row, not one per capture. When the fetch shows the camera
-        holding its target, it is confirmed: removed from
-        exposure_unconfirmed and recorded in exposure_set. When the first
-        fetch fails nothing is compared, a warning is logged, and the result
-        holds nothing.
+        - the camera holds the target: the setting is confirmed (taken out
+          of exposure_unconfirmed); nothing is written.
+        - the camera holds another value: the target is written, on every
+          capture where this is so, and after the writes the tree is fetched
+          once more and each is read back, as settle_exposure does. A
+          read-back at the target confirms it; another value, a refused
+          write or a failed read-back puts it in exposure_unconfirmed, and
+          the capture goes on with what the camera holds.
+
+        A setting was confirmed before this capture when the previous read of
+        the camera showed it at its target and it was not unconfirmed. Only
+        such a setting found off its target was changed on the camera: it is
+        named in the result's `changed`, logged, and gives the system log
+        row. A setting that was unconfirmed and is written here gives no
+        row, whatever the outcome. So a row marks the passage from confirmed
+        to off target, once per incident.
+
+        exposure_set decides nothing here. It is set to each target, so
+        apply_dslr_config does not write a value this check keeps; it still
+        writes a configuration value that differs from it.
+
+        The result's `held` is what the camera held at the end, None for a
+        setting whose value is not known: one written whose read-back
+        failed, and every setting when the first fetch fails (a warning is
+        then logged and nothing is compared or written).
         """
         found = _HeldExposure()
         targets = {}
@@ -1586,49 +1592,51 @@ class _PTPSession:
                 f"[gphoto2] {self._label}: the exposure could not be read before the "
                 "capture; it was not compared with the unit's"
             )
+            found.held = {k: None for k in targets}
             return found
+        self.exposure_set = {**self.exposure_set, **targets}
+        off = {k: v for k, v in targets.items() if self.exposure_read.get(k) != v}
         found.changed = {
-            k: self.exposure_read.get(k) for k, v in targets.items()
-            if k not in unconfirmed and self.exposure_set.get(k) == v
-            and read_before.get(k) == v and self.exposure_read.get(k) != v
+            k: self.exposure_read.get(k) for k in off
+            if k not in unconfirmed and read_before.get(k) == off[k]
         }
-        for key in unconfirmed & set(targets):
-            if self.exposure_read.get(key) == targets[key]:
-                self.exposure_unconfirmed.remove(key)
-                self.exposure_set[key] = targets[key]
         unknown = set()
-        if found.changed and self._set_exposure_back(found, targets) is None:
-            unknown = set(found.changed)
+        if off:
+            refused = {k for k, v in off.items() if not self._set_config(GPHOTO2_WIDGETS[k], v)}
+            cfg = self._read_back_exposure()
+            if cfg is None:
+                unknown = set(off)
+            for key, value in off.items():
+                problem = self._exposure_problem(key, value, refused, set(off), cfg)
+                self._note_exposure_outcome(found, key, value, problem)
+        for key, value in targets.items():
+            on_target = key not in unknown and self.exposure_read.get(key) == value
+            if on_target and key in self.exposure_unconfirmed:
+                self.exposure_unconfirmed.remove(key)
+            elif not on_target and key not in self.exposure_unconfirmed:
+                self.exposure_unconfirmed.append(key)
         found.held = {k: None if k in unknown else self.exposure_read.get(k) for k in targets}
         return found
 
-    def _set_exposure_back(self, found, targets):
-        """Write back each setting in found.changed, read them back, and fill found.set_back and not_set_back.
-
-        Returns the config tree read back, or None when the read-back failed.
-        """
-        wanted = {k: targets[k] for k in found.changed}
-        refused = {k for k, v in wanted.items() if not self._set_config(GPHOTO2_WIDGETS[k], v)}
-        cfg = self._read_back_exposure()
-        for key, value in wanted.items():
-            problem = self._exposure_problem(key, value, refused, set(wanted), cfg)
+    def _note_exposure_outcome(self, found, key, value, problem) -> None:
+        """Log what writing `key` back did, and fill found.set_back or not_set_back for a setting changed on the camera."""
+        if key not in found.changed:
             if problem is None:
-                found.set_back[key] = value
-                self._logger.warning(
-                    f"[gphoto2] {self._label}: {key} had been changed on the camera to "
-                    f"{found.changed[key]!r}; set back to {value!r} before the capture"
-                )
-                continue
-            found.not_set_back[key] = (value, problem)
-            self.exposure_set.pop(key, None)
-            if key not in self.exposure_unconfirmed:
-                self.exposure_unconfirmed.append(key)
+                self._logger.info(f"[gphoto2] {self._label}: {key} set to {value!r} before the capture")
+            return
+        if problem is None:
+            found.set_back[key] = value
             self._logger.warning(
                 f"[gphoto2] {self._label}: {key} had been changed on the camera to "
-                f"{found.changed[key]!r} and was not set back to {value!r}: {problem}; "
-                "captures go on with the camera's own setting"
+                f"{found.changed[key]!r}; set back to {value!r} before the capture"
             )
-        return cfg
+            return
+        found.not_set_back[key] = (value, problem)
+        self._logger.warning(
+            f"[gphoto2] {self._label}: {key} had been changed on the camera to "
+            f"{found.changed[key]!r} and was not set back to {value!r}: {problem}; "
+            "captures go on with the camera's own setting"
+        )
 
     def _read_back_exposure(self, reason: str = "exposure read-back"):
         """Fetch the config tree once and keep the exposure read from it; return the tree, or None when it cannot be read."""
@@ -3490,7 +3498,9 @@ class GPhoto2Backend(CameraBackend):
         is set back. That is one more settings fetch per capture on that
         body; a body with nothing chosen makes none. The values the camera
         held then are put on the caller's camera_config, for the image's
-        camera_settings row and the manifest. When something was found
+        camera_settings row and the manifest, None for a setting whose value
+        on the camera is not known. The caller's camera_config is also
+        marked awb_ignored, on every capture. When something was found
         changed, one system log row (capture_exposure_set_back, or
         capture_exposure_not_set_back when a value could not be set back
         and the capture went on with the camera's own) is written once the
@@ -3528,6 +3538,12 @@ class GPhoto2Backend(CameraBackend):
         # The same for an exposure found changed on the camera.
         exposure_rows = []
         requested = camera_config
+        # A DSLR takes no `awb` (the Pi cameras' white balance mode), so its
+        # default is not what this capture was taken with: the image's
+        # camera_settings row records no white balance from it
+        # (app.core.unit_exposure.camera_settings_columns). Not a dataclass
+        # field, so never in the manifest.
+        requested.awb_ignored = True
 
         try:
             with lock:
