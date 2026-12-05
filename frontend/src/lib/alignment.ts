@@ -68,39 +68,63 @@ export interface AlignmentReadingFields {
 // A tilt component below this (degrees) is not worth a line of advice.
 const TILT_COMPONENT_MIN_DEG = 0.1;
 
-/** The lines of advice for one camera's reading, in the order they are shown. */
-export function alignmentAdvice(r: AlignmentReadingFields, msgs: Messages): string[] {
-	if (!r.read) return [msgs.align_not_read(r.why ?? 'no_markers')];
+/** What the reading says of the card itself: too small, markers outside the picture or not read. */
+function cardLines(r: AlignmentReadingFields, msgs: Messages): string[] {
 	const lines: string[] = [];
 	if (r.card_too_small) lines.push(msgs.align_too_small);
 	const missing = r.markers_missing ?? [];
 	if (missing.some((m) => m.outside_picture)) lines.push(msgs.align_marker_outside);
 	if (missing.some((m) => !m.outside_picture)) lines.push(msgs.align_marker_unread);
-
-	const rotBand = r.rotation_band ?? 'good';
-	if (rotBand === 'good') lines.push(msgs.align_rotation_ok);
-	else lines.push(msgs.align_turn((r.rotation_deg ?? 0) > 0, rotBand === 'acceptable'));
-
-	const tiltBand = r.tilt_band ?? 'good';
-	if (tiltBand === 'good') {
-		lines.push(msgs.align_tilt_ok);
-	} else {
-		const little = tiltBand === 'acceptable';
-		const aboutGutter = r.tilt_about_gutter_deg ?? 0;
-		const along = r.tilt_along_gutter_deg ?? 0;
-		if (Math.abs(aboutGutter) >= TILT_COMPONENT_MIN_DEG)
-			lines.push(msgs.align_tip_gutter(aboutGutter > 0, little));
-		if (Math.abs(along) >= TILT_COMPONENT_MIN_DEG)
-			lines.push(msgs.align_tip_end(along > 0 ? 'A' : 'B', little));
-	}
-
-	const g = r.gutter;
-	if (g) {
-		if (g.inside) lines.push(msgs.align_gutter_inside(g.distance_mm));
-		else lines.push(msgs.align_gutter_outside(g.distance_mm, g.outside_beyond_tolerance));
-	}
-	if (r.focal_assumed) lines.push(msgs.align_focal_assumed);
 	return lines;
+}
+
+/** The rotation line: no change in the band good (or with no band), otherwise which way to turn. */
+function rotationLine(r: AlignmentReadingFields, msgs: Messages): string {
+	const band = r.rotation_band ?? 'good';
+	if (band === 'good') return msgs.align_rotation_ok;
+	return msgs.align_turn((r.rotation_deg ?? 0) > 0, band === 'acceptable');
+}
+
+/**
+ * The tilt lines: no change in the band good (or with no band), otherwise
+ * one line for each component, about the gutter and along it, of at least
+ * TILT_COMPONENT_MIN_DEG.
+ */
+function tiltLines(r: AlignmentReadingFields, msgs: Messages): string[] {
+	const band = r.tilt_band ?? 'good';
+	if (band === 'good') return [msgs.align_tilt_ok];
+	const little = band === 'acceptable';
+	const aboutGutter = r.tilt_about_gutter_deg ?? 0;
+	const along = r.tilt_along_gutter_deg ?? 0;
+	const lines: string[] = [];
+	if (Math.abs(aboutGutter) >= TILT_COMPONENT_MIN_DEG)
+		lines.push(msgs.align_tip_gutter(aboutGutter > 0, little));
+	if (Math.abs(along) >= TILT_COMPONENT_MIN_DEG)
+		lines.push(msgs.align_tip_end(along > 0 ? 'A' : 'B', little));
+	return lines;
+}
+
+/** Where the gutter edge falls; none when the reading has no gutter. */
+function gutterLines(r: AlignmentReadingFields, msgs: Messages): string[] {
+	const g = r.gutter;
+	if (!g) return [];
+	return [
+		g.inside
+			? msgs.align_gutter_inside(g.distance_mm)
+			: msgs.align_gutter_outside(g.distance_mm, g.outside_beyond_tolerance)
+	];
+}
+
+/** The lines of advice for one camera's reading, in the order they are shown. */
+export function alignmentAdvice(r: AlignmentReadingFields, msgs: Messages): string[] {
+	if (!r.read) return [msgs.align_not_read(r.why ?? 'no_markers')];
+	return [
+		...cardLines(r, msgs),
+		rotationLine(r, msgs),
+		...tiltLines(r, msgs),
+		...gutterLines(r, msgs),
+		...(r.focal_assumed ? [msgs.align_focal_assumed] : [])
+	];
 }
 
 /** The numbers under "Details": [label, value] pairs in the language of `msgs`. */
