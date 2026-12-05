@@ -1477,97 +1477,26 @@ def run_fisqua_outbox(db: Session, *, transport: Optional[FisquaTransport] = Non
     hold exists, app.core.offsite_hold: nothing is promoted or sent, and no
     call is made), "no_transport" (rows are promoted, nothing is sent), "config_error" (Fisqua refused the
     configuration: rows are promoted, nothing is sent until it changes), "done",
-    "stopped", "error".
+    "stopped", "error". The pass itself is _send_pass, under the step lock;
+    a pass that ran to its end, or raised, is logged (_log_pass).
     """
-    from app.models.fisqua import FisquaOutbox
-
-    if not fisqua_configured():
-        return {"status": "disabled"}
-    # Outside fisqua mode the link makes no call (app.core.unit_mode); the
-    # rows stay as they are and go out if the unit returns to fisqua.
-    from app.core import unit_mode
-
-    if not unit_mode.link_on(db):
-        return unit_mode.off(db)
-    # Promotion too: while the hold exists the one-time commands are still
-    # completing the objects' state, and a volume can read as received, or
-    # not exportable, on what they have not yet written.
-    if offsite_hold.held("fisqua outbox"):
-        return {"status": "held", "hold_file": str(offsite_hold.hold_file())}
+    # Promotion is gated by the hold too: while the hold exists the one-time
+    # commands are still completing the objects' state, and a volume can read
+    # as received, or not exportable, on what they have not yet written.
+    closed = _gated(db, "fisqua outbox")
+    if closed is not None:
+        return closed
     owned = transport is None
     transport = transport if transport is not None else get_transport()
     try:
-        if clock is None:
-            fixed = _naive(now)
-            clock = (lambda: fixed) if fixed is not None else _now
+        clock = _pass_clock(now, clock)
         now = _naive(clock())
         result = _Run()
-
-        def stopping() -> bool:
-            if stop is not None and stop.is_set():
-                result.status = "stopped"
-                return True
-            # A switch out of fisqua mode stops the pass before the next row.
-            if not unit_mode.link_on(db):
-                result.status = unit_mode.OFF_STATUS
-                return True
-            return False
-
+        stopping = _stopping(db, stop, result)
         with _step_lock:
             try:
-                # Only this step sends, and one at a time, so a row found
-                # `sending` was left by a run that did not finish. Fisqua may or
-                # may not have it; it is sent again with the same manifest id,
-                # and Fisqua answers a repeated id with its original answer.
-                for (row_id,) in db.query(FisquaOutbox.id).filter(FisquaOutbox.state == "sending").all():
-                    _end_send(db, row_id, state="failed", next_attempt_at=now,
-                              last_error="interrupted while sending")
-
-                # Read the stop first: an update that cleared a version stop
-                # leaves its retest row to be built again.
-                config_error()
-                _rebuild_stale_retest(db)
-
-                # Not `stop`: that is the caller's shutdown event, which stopping() reads.
-                unit_stop = config_error()
-                if unit_stop is not None and unit_stop.get("reason") == fc.VERSION_REASON:
-                    # Nothing is built under the software Fisqua could not read,
-                    # but the one manifest of a retest, once an interval.
-                    if not _retest_version_stop(db, transport, clock, result, stopping):
-                        if result.status not in ("stopped", "off_in_this_mode"):
-                            result.status = "config_error"
-                        return result.as_dict()
-                    unit_stop = None
-                if unit_stop is None:
-                    _resend_version_refusals(db)
-
-                for row in (db.query(FisquaOutbox).filter(FisquaOutbox.state == "waiting_for_upload")
-                            .order_by(FisquaOutbox.id).all()):
-                    if stopping():
-                        return result.as_dict()
-                    _promote(db, row, result)
-
-                if isinstance(transport, NullTransport):
-                    result.status = "no_transport"
+                if not _send_pass(db, transport, clock, now, result, stopping):
                     return result.as_dict()
-                if config_error() is not None:
-                    result.status = "config_error"
-                    return result.as_dict()
-
-                due = (db.query(FisquaOutbox)
-                       .filter((FisquaOutbox.state == "ready")
-                               | ((FisquaOutbox.state == "failed") & (FisquaOutbox.next_attempt_at <= now)))
-                       .order_by(FisquaOutbox.id).limit(fc.MAX_SENDS_PER_PASS).all())
-                # At most MAX_SENDS_PER_PASS (the contract's calls a minute); the
-                # rest are sent on the next pass.
-                for row in due:
-                    if stopping():
-                        return result.as_dict()
-                    if not call_budget.take():
-                        result.status = "rate_limited"
-                        break
-                    if not _send(db, row, transport, clock, result):
-                        break
             except Exception:
                 db.rollback()
                 logger.exception("The Fisqua outbox step raised")
@@ -1577,6 +1506,144 @@ def run_fisqua_outbox(db: Session, *, transport: Optional[FisquaTransport] = Non
     finally:
         if owned:
             close_transport(transport)
+
+
+def _gated(db: Session, hold_name: str) -> Optional[dict]:
+    """What a send pass or a poll answers, with no call, when it cannot run; None when it can.
+
+    `disabled` when Fisqua is not configured; the unit mode's answer outside
+    fisqua mode (app.core.unit_mode), where the link makes no call and the
+    rows stay as they are; `held` while the offsite upload hold exists
+    (app.core.offsite_hold), which names the pass `hold_name`.
+    """
+    if not fisqua_configured():
+        return {"status": "disabled"}
+    from app.core import unit_mode
+
+    if not unit_mode.link_on(db):
+        return unit_mode.off(db)
+    if offsite_hold.held(hold_name):
+        return {"status": "held", "hold_file": str(offsite_hold.hold_file())}
+    return None
+
+
+def _pass_clock(now: Optional[datetime], clock: Optional[Callable[[], datetime]]) -> Callable[[], datetime]:
+    """`clock`, else one that always answers `now`, else _now."""
+    if clock is not None:
+        return clock
+    fixed = _naive(now)
+    return (lambda: fixed) if fixed is not None else _now
+
+
+def _stopping(db: Session, stop: Optional[threading.Event], result: _Run) -> Callable[[], bool]:
+    """Whether the pass is to stop before its next row: a shutdown (`stop`), or a switch out of fisqua mode.
+
+    The status it sets says which: `stopped`, or the unit mode's.
+    """
+    from app.core import unit_mode
+
+    def stopping() -> bool:
+        if stop is not None and stop.is_set():
+            result.status = "stopped"
+            return True
+        # A switch out of fisqua mode stops the pass before the next row.
+        if not unit_mode.link_on(db):
+            result.status = unit_mode.OFF_STATUS
+            return True
+        return False
+
+    return stopping
+
+
+def _send_pass(db: Session, transport, clock: Callable[[], datetime], now: datetime, result: _Run,
+               stopping: Callable[[], bool]) -> bool:
+    """The pass under the step lock: recover, settle the stops, promote, send. False when it ended early.
+
+    A pass that ends early (stopped, a stop that holds, no transport, a
+    switch out of fisqua mode) is not logged.
+    """
+    from app.models.fisqua import FisquaOutbox
+
+    _recover_interrupted(db, now)
+    # Read the stop first: an update that cleared a version stop
+    # leaves its retest row to be built again.
+    config_error()
+    _rebuild_stale_retest(db)
+    if not _stops_settled(db, transport, clock, result, stopping):
+        return False
+    for row in (db.query(FisquaOutbox).filter(FisquaOutbox.state == "waiting_for_upload")
+                .order_by(FisquaOutbox.id).all()):
+        if stopping():
+            return False
+        _promote(db, row, result)
+    if isinstance(transport, NullTransport):
+        result.status = "no_transport"
+        return False
+    if config_error() is not None:
+        result.status = "config_error"
+        return False
+    return _send_due(db, transport, clock, now, result, stopping)
+
+
+def _recover_interrupted(db: Session, now: datetime) -> None:
+    """Make every row left `sending` by a run that did not finish `failed`, due now.
+
+    Only the send step sends, and one at a time, so a row found `sending`
+    was left by a run that did not finish. Fisqua may or may not have it;
+    it is sent again with the same manifest id, and Fisqua answers a
+    repeated id with its original answer.
+    """
+    from app.models.fisqua import FisquaOutbox
+
+    for (row_id,) in db.query(FisquaOutbox.id).filter(FisquaOutbox.state == "sending").all():
+        _end_send(db, row_id, state="failed", next_attempt_at=now, last_error="interrupted while sending")
+
+
+def _stops_settled(db: Session, transport, clock: Callable[[], datetime], result: _Run,
+                   stopping: Callable[[], bool]) -> bool:
+    """Whether the pass may go on past the unit's stop. False while a version stop holds.
+
+    Under a version stop nothing is built under the software Fisqua could
+    not read, but the one manifest of a retest, once an interval
+    (_retest_version_stop); one that clears the stop lets the pass go on.
+    With no stop left, the volumes refused for version are handed over again
+    (_resend_version_refusals). The unit's stop is not `stop`: that is the
+    caller's shutdown event, which `stopping` reads.
+    """
+    unit_stop = config_error()
+    if unit_stop is not None and unit_stop.get("reason") == fc.VERSION_REASON:
+        if not _retest_version_stop(db, transport, clock, result, stopping):
+            if result.status not in ("stopped", "off_in_this_mode"):
+                result.status = "config_error"
+            return False
+        unit_stop = None
+    if unit_stop is None:
+        _resend_version_refusals(db)
+    return True
+
+
+def _send_due(db: Session, transport, clock: Callable[[], datetime], now: datetime, result: _Run,
+              stopping: Callable[[], bool]) -> bool:
+    """Send each `ready` row and each `failed` row now due, oldest first. False when the pass was stopped.
+
+    At most MAX_SENDS_PER_PASS (the contract's calls a minute), each after a
+    call from the shared call_budget; the rest are sent on the next pass.
+    """
+    from app.models.fisqua import FisquaOutbox
+
+    due = (db.query(FisquaOutbox)
+           .filter((FisquaOutbox.state == "ready")
+                   | ((FisquaOutbox.state == "failed") & (FisquaOutbox.next_attempt_at <= now)))
+           .order_by(FisquaOutbox.id).limit(fc.MAX_SENDS_PER_PASS).all())
+    for row in due:
+        if stopping():
+            return False
+        if not call_budget.take():
+            result.status = "rate_limited"
+            break
+        if not _send(db, row, transport, clock, result):
+            break
+    return True
 
 
 def _log_pass(result: "_Run") -> None:
