@@ -1764,18 +1764,13 @@ def poll_fisqua_status(db: Session, *, transport: Optional[FisquaTransport] = No
 
     Answers "held", with no call, while the offsite upload hold exists
     (app.core.offsite_hold), and "off_in_this_mode", with no call, outside
-    fisqua mode (app.core.unit_mode).
+    fisqua mode (app.core.unit_mode). The poll itself is _poll_step, under
+    the step lock; a poll that ran to its end, or raised, is logged
+    (_log_poll).
     """
-    from app.models.fisqua import FisquaOutbox
-
-    if not fisqua_configured():
-        return {"status": "disabled"}
-    from app.core import unit_mode
-
-    if not unit_mode.link_on(db):
-        return unit_mode.off(db)
-    if offsite_hold.held("fisqua status poll"):
-        return {"status": "held", "hold_file": str(offsite_hold.hold_file())}
+    closed = _gated(db, "fisqua status poll")
+    if closed is not None:
+        return closed
     owned = transport is None
     transport = transport if transport is not None else get_transport()
     try:
@@ -1786,93 +1781,9 @@ def poll_fisqua_status(db: Session, *, transport: Optional[FisquaTransport] = No
                   "decisions_fetched": 0, "decisions_applied": 0, "decisions_stale": 0}
         with _step_lock:
             try:
-                if config_error() is not None:
-                    return {**result, "status": "config_error"}
-                # Fisqua asked the unit to wait (Retry-After on a status or
-                # decisions answer); sends keep their own per-row backoff.
-                if call_budget.cooling():
-                    return {**result, "status": "cooling_down"}
-                wanted = volumes_to_poll(db)
-                db.rollback()
-                global _status_cursor
-                refs = sorted(wanted)
-                if _status_cursor is not None:
-                    from bisect import bisect_right
-                    at = bisect_right(refs, _status_cursor)
-                    refs = refs[at:] + refs[:at]
-                result["asked"] = len(refs)
-                # {collection id: (ref, decisionsId)} for each entry offering a set.
-                offered = {}
-                for start in range(0, len(refs), fc.MAX_REFS_PER_CALL):
-                    chunk = refs[start:start + fc.MAX_REFS_PER_CALL]
-                    # A switch out of fisqua mode stops the poll before the next call.
-                    if not unit_mode.link_on(db):
-                        db.rollback()
-                        return {**result, "status": unit_mode.OFF_STATUS}
-                    if not call_budget.take(reserve=fc.DECISIONS_RESERVED_CALLS):
-                        result["status"] = "rate_limited"
-                        break
-                    result["calls"] += 1
-                    _status_cursor = chunk[-1]
-                    try:
-                        answer = transport.get_status(chunk)
-                    except Exception as exc:
-                        answer = TransportResult(outcome="error", error=f"{type(exc).__name__}: {exc}")
-                    answer = _redacted(answer)
-                    if answer.outcome == "off_in_this_mode":
-                        return {**result, "status": "off_in_this_mode"}
-                    if answer.outcome == "config_error":
-                        record_config_error(answer.status_code, answer.reason, now)
-                        return {**result, "status": "config_error"}
-                    if answer.outcome != "status":
-                        logger.warning("Asking Fisqua for the status of %s volume(s) failed: %s",
-                                       len(chunk), scrub(answer.error or answer.outcome))
-                        if answer.retry_after is not None:
-                            call_budget.cool_down(answer.retry_after)
-                            return {**result, "status": "cooling_down"}
-                        result["status"] = "error"
-                        continue
-                    for entry in answer.volumes or []:
-                        ref = entry.get(fc.F_REF)
-                        if ref not in wanted or ref not in chunk:
-                            continue
-                        cid, _manifest_id = wanted[ref]
-                        manifest_id = entry.get(fc.F_MANIFEST_ID)
-                        manifest_id = manifest_id if isinstance(manifest_id, str) else None
-                        state = entry.get(fc.F_STATE)
-                        problems = entry.get(fc.F_PROBLEMS)
-                        if _keep_status(db, cid, manifest_id, state if isinstance(state, str) else None,
-                                        _parse_time(entry.get(fc.F_ENTERED_AT)),
-                                        problems if problems else None, now):
-                            result["changed"] += 1
-                        result["answered"] += 1
-                        decisions_id = entry.get(fc.F_DECISIONS_ID)
-                        if isinstance(decisions_id, str) and decisions_id:
-                            offered[cid] = (ref, decisions_id)
-                            _keep_offered(db, cid, decisions_id[:255])
-                        # Recover a lost answer only when Fisqua accepted the
-                        # manifest. One it refused is left failed and sent again
-                        # with the same id: Fisqua replays its stored answer, and
-                        # the refusal takes the one path every refusal takes
-                        # (_send), object-missing incident included.
-                        if manifest_id is not None and state != fc.STATE_REFUSED:
-                            lost = (db.query(FisquaOutbox.id)
-                                    .filter(FisquaOutbox.collection_id == cid,
-                                            FisquaOutbox.manifest_id == manifest_id,
-                                            FisquaOutbox.state == "failed")
-                                    .scalar())
-                            db.rollback()
-                            volume_id = entry.get(fc.F_VOLUME_ID)
-                            if lost is not None and _move(
-                                    db, lost, "failed", state="delivered", delivered_at=now,
-                                    response=entry, last_error=None, next_attempt_at=None,
-                                    external_id=str(volume_id) if volume_id not in (None, "") else None):
-                                result["recovered"] += 1
-                if not unit_mode.link_on(db):
-                    db.rollback()
-                    return {**result, "status": unit_mode.OFF_STATUS}
-                if _fetch_decisions(db, transport, offered, now, result) is False:
-                    return {**result, "status": "config_error"}
+                ended = _poll_step(db, transport, now, result)
+                if ended is not None:
+                    return {**result, "status": ended}
             except Exception:
                 db.rollback()
                 logger.exception("The Fisqua status poll raised")
@@ -1882,6 +1793,139 @@ def poll_fisqua_status(db: Session, *, transport: Optional[FisquaTransport] = No
     finally:
         if owned:
             close_transport(transport)
+
+
+def _poll_step(db: Session, transport, now: datetime, result: dict) -> Optional[str]:
+    """The poll under the step lock: status batches, then decisions reads. The status it ended early with, or None.
+
+    A poll that ends early (a stop, a Retry-After still running, a switch
+    out of fisqua mode, a configuration error) answers that status and is
+    not logged. Batches start after the reference asked for last
+    (_status_cursor) and leave DECISIONS_RESERVED_CALLS of the call budget
+    for the decisions reads.
+    """
+    from app.core import unit_mode
+
+    if config_error() is not None:
+        return "config_error"
+    # Fisqua asked the unit to wait (Retry-After on a status or
+    # decisions answer); sends keep their own per-row backoff.
+    if call_budget.cooling():
+        return "cooling_down"
+    wanted = volumes_to_poll(db)
+    db.rollback()
+    refs = _after_cursor(sorted(wanted), _status_cursor)
+    result["asked"] = len(refs)
+    # {collection id: (ref, decisionsId)} for each entry offering a set.
+    offered = {}
+    for start in range(0, len(refs), fc.MAX_REFS_PER_CALL):
+        chunk = refs[start:start + fc.MAX_REFS_PER_CALL]
+        # A switch out of fisqua mode stops the poll before the next call.
+        if not unit_mode.link_on(db):
+            db.rollback()
+            return unit_mode.OFF_STATUS
+        if not call_budget.take(reserve=fc.DECISIONS_RESERVED_CALLS):
+            result["status"] = "rate_limited"
+            break
+        ended = _ask_status(db, transport, chunk, wanted, now, result, offered)
+        if ended is not None:
+            return ended
+    if not unit_mode.link_on(db):
+        db.rollback()
+        return unit_mode.OFF_STATUS
+    if _fetch_decisions(db, transport, offered, now, result) is False:
+        return "config_error"
+    return None
+
+
+def _after_cursor(refs: list, cursor: Optional[str]) -> list:
+    """`refs`, sorted, rotated to start after `cursor`, so the references after it are asked for first."""
+    if cursor is None:
+        return refs
+    from bisect import bisect_right
+
+    at = bisect_right(refs, cursor)
+    return refs[at:] + refs[:at]
+
+
+def _ask_status(db: Session, transport, chunk: list, wanted: dict, now: datetime, result: dict,
+                offered: dict) -> Optional[str]:
+    """Ask Fisqua for one batch of references and keep each answer. The status the poll ends with, or None.
+
+    A transient failure marks the poll `error` and goes on to the next
+    batch, unless Fisqua sent a Retry-After, which ends the poll
+    `cooling_down`.
+    """
+    global _status_cursor
+    result["calls"] += 1
+    _status_cursor = chunk[-1]
+    answer = _redacted(_ask(lambda: transport.get_status(chunk)))
+    if answer.outcome == "off_in_this_mode":
+        return "off_in_this_mode"
+    if answer.outcome == "config_error":
+        record_config_error(answer.status_code, answer.reason, now)
+        return "config_error"
+    if answer.outcome != "status":
+        logger.warning("Asking Fisqua for the status of %s volume(s) failed: %s",
+                       len(chunk), scrub(answer.error or answer.outcome))
+        if answer.retry_after is not None:
+            call_budget.cool_down(answer.retry_after)
+            return "cooling_down"
+        result["status"] = "error"
+        return None
+    for entry in answer.volumes or []:
+        _keep_entry(db, entry, chunk, wanted, now, result, offered)
+    return None
+
+
+def _keep_entry(db: Session, entry: dict, chunk: list, wanted: dict, now: datetime, result: dict,
+                offered: dict) -> None:
+    """Keep Fisqua's answer for one volume of the batch; note a decisions set it offers; recover a lost answer.
+
+    An entry for a reference not asked for in this batch is ignored.
+    """
+    ref = entry.get(fc.F_REF)
+    if ref not in wanted or ref not in chunk:
+        return
+    cid, _manifest_id = wanted[ref]
+    manifest_id = entry.get(fc.F_MANIFEST_ID)
+    manifest_id = manifest_id if isinstance(manifest_id, str) else None
+    state = entry.get(fc.F_STATE)
+    problems = entry.get(fc.F_PROBLEMS)
+    if _keep_status(db, cid, manifest_id, state if isinstance(state, str) else None,
+                    _parse_time(entry.get(fc.F_ENTERED_AT)),
+                    problems if problems else None, now):
+        result["changed"] += 1
+    result["answered"] += 1
+    decisions_id = entry.get(fc.F_DECISIONS_ID)
+    if isinstance(decisions_id, str) and decisions_id:
+        offered[cid] = (ref, decisions_id)
+        _keep_offered(db, cid, decisions_id[:255])
+    # Recover a lost answer only when Fisqua accepted the
+    # manifest. One it refused is left failed and sent again
+    # with the same id: Fisqua replays its stored answer, and
+    # the refusal takes the one path every refusal takes
+    # (_send), object-missing incident included.
+    if manifest_id is not None and state != fc.STATE_REFUSED and _recover_lost_answer(db, cid, manifest_id,
+                                                                                      entry, now):
+        result["recovered"] += 1
+
+
+def _recover_lost_answer(db: Session, collection_id: int, manifest_id: str, entry: dict, now: datetime) -> bool:
+    """Mark delivered the volume's `failed` row Fisqua's answer names by its manifest id. True if there was one."""
+    from app.models.fisqua import FisquaOutbox
+
+    lost = (db.query(FisquaOutbox.id)
+            .filter(FisquaOutbox.collection_id == collection_id,
+                    FisquaOutbox.manifest_id == manifest_id,
+                    FisquaOutbox.state == "failed")
+            .scalar())
+    db.rollback()
+    volume_id = entry.get(fc.F_VOLUME_ID)
+    return lost is not None and _move(
+        db, lost, "failed", state="delivered", delivered_at=now,
+        response=entry, last_error=None, next_attempt_at=None,
+        external_id=str(volume_id) if volume_id not in (None, "") else None)
 
 
 def _log_poll(result: dict) -> None:
@@ -1911,67 +1955,85 @@ def _fetch_decisions(db: Session, transport, offered: dict, now: datetime, resul
     Each read takes a call from the shared call_budget; when it is spent,
     the rest are read at a later tick. Reads start after the reference read
     last (_decisions_cursor), so no volume's set is starved by others that
-    keep waiting or failing. False when Fisqua refused the unit's
+    keep waiting or failing. A switch out of fisqua mode stops the reads
+    before the next one. False when Fisqua refused the unit's
     configuration, and the poll is to stop.
     """
-    global _decisions_cursor
-    from bisect import bisect_right
-
-    from app.core.fisqua_decisions import apply_decisions
-    from app.models.fisqua import FisquaStatus
+    from app.core import unit_mode
 
     order = sorted(offered.items(), key=lambda item: item[1][0])
     if _decisions_cursor is not None:
+        from bisect import bisect_right
+
         at = bisect_right([ref for _cid, (ref, _d) in order], _decisions_cursor)
         order = order[at:] + order[:at]
-    from app.core import unit_mode
-
     for cid, (ref, decisions_id) in order:
         if not unit_mode.link_on(db):
             db.rollback()
             result["status"] = unit_mode.OFF_STATUS
             break
-        status = db.get(FisquaStatus, cid)
-        seen = (status.decisions_id, status.decisions_stale_id) if status is not None else (None, None)
-        db.rollback()
-        if decisions_id in seen:
+        if _decisions_seen(db, cid, decisions_id):
             continue
         if not call_budget.take():
             result["status"] = "rate_limited"
             break
-        result["decisions_fetched"] += 1
-        _decisions_cursor = ref
-        try:
-            answer = transport.get_decisions(ref)
-        except Exception as exc:
-            answer = TransportResult(outcome="error", error=f"{type(exc).__name__}: {exc}")
-        answer = _redacted(answer)
-        if answer.outcome == "off_in_this_mode":
-            result["status"] = "off_in_this_mode"
-            break
-        if answer.outcome == "config_error":
-            record_config_error(answer.status_code, answer.reason, now)
+        step = _read_decisions(db, transport, cid, ref, now, result)
+        if step == "config_error":
             return False
-        if answer.outcome == "no_decisions":
-            # Status offered a set the read does not show yet. The offer stays
-            # unread, so the volume is polled and the set read again next tick.
-            logger.info("Fisqua has no decisions to give for volume %s yet; read again at the next poll", cid)
-            continue
-        if answer.outcome != "decisions":
-            logger.warning("Reading Fisqua's decisions for volume %s failed: %s",
-                           cid, scrub(answer.error or answer.outcome))
-            if answer.retry_after is not None:
-                call_budget.cool_down(answer.retry_after)
-                result["status"] = "cooling_down"
-                break
-            result["status"] = "error"
-            continue
-        applied = apply_decisions(db, cid, answer.response, now)
-        if applied["status"] == "applied":
-            result["decisions_applied"] += 1
-        elif applied["status"] == "stale":
-            result["decisions_stale"] += 1
+        if step == "stop":
+            break
     return True
+
+
+def _decisions_seen(db: Session, collection_id: int, decisions_id: str) -> bool:
+    """Whether the set was applied, or seen stale, already."""
+    from app.models.fisqua import FisquaStatus
+
+    status = db.get(FisquaStatus, collection_id)
+    seen = (status.decisions_id, status.decisions_stale_id) if status is not None else (None, None)
+    db.rollback()
+    return decisions_id in seen
+
+
+def _read_decisions(db: Session, transport, collection_id: int, ref: str, now: datetime, result: dict) -> str:
+    """Read one volume's decisions set and apply it (app.core.fisqua_decisions.apply_decisions).
+
+    What the reads do next: `next` to go on, `stop` to stop them (a switch
+    out of fisqua mode, or a Retry-After), `config_error` when Fisqua
+    refused the unit's configuration.
+    """
+    global _decisions_cursor
+    from app.core.fisqua_decisions import apply_decisions
+
+    result["decisions_fetched"] += 1
+    _decisions_cursor = ref
+    answer = _redacted(_ask(lambda: transport.get_decisions(ref)))
+    if answer.outcome == "off_in_this_mode":
+        result["status"] = "off_in_this_mode"
+        return "stop"
+    if answer.outcome == "config_error":
+        record_config_error(answer.status_code, answer.reason, now)
+        return "config_error"
+    if answer.outcome == "no_decisions":
+        # Status offered a set the read does not show yet. The offer stays
+        # unread, so the volume is polled and the set read again next tick.
+        logger.info("Fisqua has no decisions to give for volume %s yet; read again at the next poll", collection_id)
+        return "next"
+    if answer.outcome != "decisions":
+        logger.warning("Reading Fisqua's decisions for volume %s failed: %s",
+                       collection_id, scrub(answer.error or answer.outcome))
+        if answer.retry_after is not None:
+            call_budget.cool_down(answer.retry_after)
+            result["status"] = "cooling_down"
+            return "stop"
+        result["status"] = "error"
+        return "next"
+    applied = apply_decisions(db, collection_id, answer.response, now)
+    if applied["status"] == "applied":
+        result["decisions_applied"] += 1
+    elif applied["status"] == "stale":
+        result["decisions_stale"] += 1
+    return "next"
 
 
 class FisquaStatusScheduler(StoppableWorker):
