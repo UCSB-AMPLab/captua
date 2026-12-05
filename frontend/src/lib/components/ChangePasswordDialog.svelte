@@ -13,7 +13,8 @@
 	// once the account is locked the route answers 429 as the login does, which
 	// the dialog shows with the login page's message. Any other 401 means this
 	// tab's session is already dead: the dialog ends it as the rest of the app
-	// does. Other refusals are shown in the interface's own words.
+	// does. Other refusals are shown in the interface's own words. The checks
+	// and the words for each refusal are in $lib/change-password.
 	//
 	// On success the backend has ended every session of the user, this one
 	// included, so the dialog ends this tab's session at once, as any dead
@@ -44,21 +45,13 @@
 	// Version: 0.5.0
 
 	import { onDestroy, onMount } from 'svelte';
-	import { authStore } from '$lib/stores/auth';
-	import { authApi, ApiError, AuthError, endDeadSession } from '$lib/api';
+	import { authStore, type AuthUser } from '$lib/stores/auth';
+	import { authApi, endDeadSession } from '$lib/api';
 	import { loginNotice } from '$lib/stores/login-notice';
 	import { m } from '$lib/i18n';
 	import { dismissible, toBody, trapFocus } from '$lib/dialog';
 	import PasswordField from './PasswordField.svelte';
-	import {
-		PASSWORD_MIN_LENGTH,
-		passwordTooShort,
-		isPasswordTooShortRefusal
-	} from '$lib/password-rule';
-	import { describeLockout } from '$lib/login-error';
-
-	// The backend's text for a wrong current password (app/api/auth.py, reset_password).
-	const WRONG_CURRENT = 'Old password incorrect';
+	import { passwordFormProblem, passwordRefusal, type PasswordProblem } from '$lib/change-password';
 
 	// `returnTo`: the control that takes the focus back on close when the one
 	// that opened the dialog is gone (the account menu's entry).
@@ -89,11 +82,15 @@
 		destroyed = true;
 	});
 
-	function codeOf(err: unknown): unknown {
-		const detail = (err as { detail?: unknown } | null)?.detail;
-		return typeof detail === 'object' && detail !== null
-			? (detail as { code?: unknown }).code
-			: undefined;
+	function show(problem: PasswordProblem) {
+		invalidField = problem.field;
+		error = problem.text;
+	}
+
+	// Whether the session the request was sent in (`sentAs`) is gone: the
+	// dialog has gone and someone else (`now`) is signed in.
+	function sessionReplaced(now: AuthUser | null, sentAs: number | undefined): boolean {
+		return destroyed && now !== null && now.id !== sentAs;
 	}
 
 	async function submit(event: SubmitEvent) {
@@ -101,24 +98,9 @@
 		if (sending) return;
 		error = null;
 		invalidField = null;
-		if (!current) {
-			invalidField = 'current';
-			error = $m.account_password_val_current_required;
-			return;
-		}
-		if (!newPassword.trim()) {
-			invalidField = 'new';
-			error = $m.users_val_password_required;
-			return;
-		}
-		if (passwordTooShort(newPassword)) {
-			invalidField = 'new';
-			error = $m.common_password_too_short(PASSWORD_MIN_LENGTH);
-			return;
-		}
-		if (newPassword !== repeat) {
-			invalidField = 'repeat';
-			error = $m.users_val_password_mismatch;
+		const problem = passwordFormProblem(current, newPassword, repeat, $m);
+		if (problem) {
+			show(problem);
 			return;
 		}
 		sending = true;
@@ -126,33 +108,16 @@
 		try {
 			await authApi.resetPassword(current, newPassword);
 			const now = authStore.getUser();
-			if (destroyed && now !== null && now.id !== sentAs) return;
+			if (sessionReplaced(now, sentAs)) return;
 			loginNotice.set('password_changed');
 			if (destroyed && now === null) return;
 			endDeadSession();
 		} catch (err) {
 			// The backend's English text goes to the console only; it never carries a password.
 			console.error('[ChangePasswordDialog] Error changing the password:', err);
-			if (err instanceof AuthError && err.status === 401) {
-				if (err.message === WRONG_CURRENT) {
-					invalidField = 'current';
-					error = $m.account_password_err_wrong_current;
-				} else {
-					const now = authStore.getUser();
-					if (!(destroyed && now !== null && now.id !== sentAs)) endDeadSession();
-				}
-			} else if (err instanceof ApiError && err.status === 429) {
-				error = describeLockout(err, $m).text;
-			} else if (isPasswordTooShortRefusal(err)) {
-				invalidField = 'new';
-				error = $m.common_password_too_short(PASSWORD_MIN_LENGTH);
-			} else if (codeOf(err) === 'testing_account') {
-				error = $m.account_password_err_testing_account;
-			} else if (err instanceof ApiError && err.status === 422) {
-				error = $m.account_password_err_invalid;
-			} else {
-				error = $m.account_password_err_generic;
-			}
+			const refusal = passwordRefusal(err, $m);
+			if (refusal !== 'session') show(refusal);
+			else if (!sessionReplaced(authStore.getUser(), sentAs)) endDeadSession();
 		} finally {
 			current = '';
 			newPassword = '';
