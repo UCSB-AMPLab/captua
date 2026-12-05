@@ -9,7 +9,7 @@ ERROR. No line carries the token or a key's credentials.
 
     python -m pytest tests/unit/test_worker_logging.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import logging
@@ -18,7 +18,7 @@ import threading
 import httpx
 import pytest
 
-from tests.unit.test_capture_manifest_export import TENANT, Volume, _as, tenant, vol  # noqa: F401
+from tests.unit.test_capture_manifest_export import TENANT, StagedVolume, _as, tenant, vol  # noqa: F401
 from tests.unit.test_catalogue_backup import offsite  # noqa: F401
 from tests.unit.test_fisqua_http import Server, _ok, _poll, _send, queued  # noqa: F401
 from tests.unit.test_fisqua_outbox import TOKEN, _handover, _rows, fisqua  # noqa: F401

@@ -117,6 +117,7 @@ from typing import Callable, Dict, List, Optional
 from sqlalchemy.orm import Session, joinedload
 
 from app.core import config
+from app.core.fisqua_contract import F_CAPTUA_VOLUME_ID
 from app.core.paths import CAPTURES_DIR, PREVIEW_SIDECAR_SUFFIX, PREVIEWS_DIR, is_raw_suffix, preview_sidecar_of
 
 CONTRACT = "fisqua-captua-exchange"
@@ -585,7 +586,7 @@ def _document(collection, tenant: str, project, out_records: list, calibration_s
         "transfer": {"channel": "upload", "root": f"{tenant}/"},
         "volumes": [{
             "externalId": reference_code(collection),
-            "captuaCollectionId": collection.id,
+            F_CAPTUA_VOLUME_ID: collection.id,
             "stem": collection.filename_stem,
             "title": collection.name,
             "records": out_records,

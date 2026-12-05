@@ -1023,12 +1023,12 @@ export const es = {
 	// The sentence after proj_err_delete's colon, for each coded refusal of a delete.
 	// A part whose count is 0 is left out; the caller never passes 0 for both.
 	proj_err_delete_not_empty: (collections: number, records: number) => {
-		const volumes = collections === 1 ? '1 volumen' : `${formatCount(collections, 'es')} volúmenes`;
+		const vols = collections === 1 ? '1 volumen' : `${formatCount(collections, 'es')} volúmenes`;
 		const recs = records === 1 ? '1 registro' : `${formatCount(records, 'es')} registros`;
 		if (collections > 0 && records > 0)
-			return `todavía tiene ${volumes} y ${recs}. Muévelos o elimínalos primero.`;
+			return `todavía tiene ${vols} y ${recs}. Muévelos o elimínalos primero.`;
 		const count = collections > 0 ? collections : records;
-		return `todavía tiene ${collections > 0 ? volumes : recs}. ${count === 1 ? 'Muévelo o elimínalo primero.' : 'Muévelos o elimínalos primero.'}`;
+		return `todavía tiene ${collections > 0 ? vols : recs}. ${count === 1 ? 'Muévelo o elimínalo primero.' : 'Muévelos o elimínalos primero.'}`;
 	},
 	proj_err_delete_files_held:
 		'Captua todavía guarda en este proyecto archivos que pertenecen a otros registros. Mueve primero esos registros.',

@@ -144,6 +144,7 @@ from app.core.paths import (
     FileIdentities, preview_sidecar_of, raw_buffer_of, raw_sidecar_of, resolve_within_storage,
 )
 from app.core.storage_override import StorageUnavailableError
+from app.core.stored_names import JOURNAL_VOLUME_ID
 from app.models.collection import Collection
 from app.models.record import Record, RecordImage
 
@@ -804,7 +805,7 @@ def _plan(db: Session, root: Path, out_of_place: List[Tuple[int, int]]) -> Tuple
     """Plan the work for the out-of-place rows under `root` (resolved). Reads only.
 
     Returns (batches, skipped, left_unreferenced, temp_files_left, orphan_thumbnails_left). Each batch is
-    {"collection_id", "entries"}; each entry names one image's master move to
+    {JOURNAL_VOLUME_ID, "entries"}; each entry names one image's master move to
     `<stem>/captures/` (or, with "adopt", the file its row is pointed at) and
     the moves to `<stem>/previews/` and `<stem>/thumbnails/` that go with it.
 
@@ -817,7 +818,7 @@ def _plan(db: Session, root: Path, out_of_place: List[Tuple[int, int]]) -> Tuple
     for iid, cid in sorted(out_of_place, key=lambda r: (r[1], r[0])):
         _plan_row(db, p, iid, cid)
     left = _left_unreferenced(db, p)
-    return ([{"collection_id": cid, "entries": e} for cid, e in p.batches.items()], p.skipped, left, p.temps,
+    return ([{JOURNAL_VOLUME_ID: cid, "entries": e} for cid, e in p.batches.items()], p.skipped, left, p.temps,
             p.orphan_thumbnails)
 
 
@@ -905,7 +906,7 @@ def _new_entry(img, iid: int, cid: int, src: Path, freed: bool) -> dict:
     return {
         "image_id": iid,
         "record_id": img.record_id,
-        "collection_id": cid,
+        JOURNAL_VOLUME_ID: cid,
         "capture_id": img.capture_id,
         "file_path": img.file_path,
         "filename": img.filename,
@@ -951,7 +952,7 @@ def _plan_adoption(p: _PlanState, img, entry: dict, src: Path, target: Path, thu
             p.owners[cand.resolve()] = img.record_id
         else:
             entry["thumb_clear"] = "missing"
-    p.batches.setdefault(entry["collection_id"], []).append(entry)
+    p.batches.setdefault(entry[JOURNAL_VOLUME_ID], []).append(entry)
 
 
 def _plan_moves(p: _PlanState, img, entry: dict, src: Path, target: Path, thumb: Optional[Path], freed: bool) -> None:
@@ -1388,7 +1389,7 @@ def _rename_taken(db: Session, root: Path, batch: dict, e: dict, src: Path, dst:
     if e.get("raw_from"):
         e["raw_to"] = str(raw_sidecar_of(new_dst))
     write_layout_journal({"version": JOURNAL_VERSION, "root": str(root),
-                          "collection_id": batch["collection_id"], "entries": batch["entries"]})
+                          JOURNAL_VOLUME_ID: batch[JOURNAL_VOLUME_ID], "entries": batch["entries"]})
     return new_dst
 
 
@@ -1433,7 +1434,7 @@ def _move_master(root: Path, e: dict, img, src: Path, dst: Path, report: dict, d
     _point_row(img, src, dst)
     done.add(src, dst)
     report["moved"].append({"image_id": e["image_id"], "record_id": e["record_id"],
-                            "collection_id": e["collection_id"], "from": e["from"], "to": e["to"]})
+                            "collection_id": e[JOURNAL_VOLUME_ID], "from": e["from"], "to": e["to"]})
     return True
 
 
@@ -1664,7 +1665,7 @@ def _copy_volume_records(db: Session, root: Path, collection_id: int, report: di
 
 
 def _commit_batch(db: Session, root: Path, batch: dict, report: dict) -> None:
-    _copy_volume_records(db, root, batch["collection_id"], report)
+    _copy_volume_records(db, root, batch[JOURNAL_VOLUME_ID], report)
     pending = _read_pending_sidecars()
     before = len(pending)
     originals, touched = _execute(db, root, batch, report, pending)
@@ -1673,7 +1674,7 @@ def _commit_batch(db: Session, root: Path, batch: dict, report: dict) -> None:
         _fsync_dir(d)
     if len(pending) != before:
         _write_pending_sidecars(pending)
-    _commit(db, f"the batch of volume {batch['collection_id']} (the journal is kept for the next run)")
+    _commit(db, f"the batch of volume {batch[JOURNAL_VOLUME_ID]} (the journal is kept for the next run)")
     clear_layout_journal()
     _remove_emptied_dirs(originals, root)
 
@@ -1845,7 +1846,7 @@ def _new_report(root: Path, dry_run: bool) -> dict:
 
 def _summary(entry: dict) -> dict:
     return {"image_id": entry["image_id"], "record_id": entry["record_id"],
-            "collection_id": entry["collection_id"], "from": entry["from"], "to": entry["to"]}
+            "collection_id": entry[JOURNAL_VOLUME_ID], "from": entry["from"], "to": entry["to"]}
 
 
 def migrate_volume_layout(db: Session, dry_run: bool = False) -> dict:
@@ -1880,7 +1881,7 @@ def migrate_volume_layout(db: Session, dry_run: bool = False) -> dict:
             write_layout_journal({
                 "version": JOURNAL_VERSION,
                 "root": str(root),
-                "collection_id": b["collection_id"],
+                JOURNAL_VOLUME_ID: b[JOURNAL_VOLUME_ID],
                 "entries": b["entries"],
             })
             _commit_batch(db, root, b, report)
@@ -1908,7 +1909,7 @@ def _complete_pending_journal(db: Session, root: Path, report: dict, dry_run: bo
             {"image_id": e["image_id"], "from": e["from"], "to": e["to"]} for e in pending.get("entries", [])
         ]
         return
-    logger.warning(f"Volume layout: completing the interrupted batch of volume {pending.get('collection_id')}")
+    logger.warning(f"Volume layout: completing the interrupted batch of volume {pending.get(JOURNAL_VOLUME_ID)}")
     _commit_batch(db, root, pending, report)
     report["completed_journal"] = True
 
@@ -1930,7 +1931,7 @@ def _plan_into_report(db: Session, root: Path, out_of_place: List[Tuple[int, int
 def _report_planned(db: Session, root: Path, batches: List[dict], report: dict) -> None:
     """Report the planned batches as a dry run: the records each volume's manifest would get and each entry's move."""
     for b in batches:
-        report["manifest_records_copied"] += len(_volume_records_to_copy(db, root, b["collection_id"])[1])
+        report["manifest_records_copied"] += len(_volume_records_to_copy(db, root, b[JOURNAL_VOLUME_ID])[1])
         for e in b["entries"]:
             if e.get("freed", False):
                 report["freed_paths_moved"].append({**_summary(e), "kind": "capture"})

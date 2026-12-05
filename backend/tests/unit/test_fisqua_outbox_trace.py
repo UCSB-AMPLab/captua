@@ -33,7 +33,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.unit.test_capture_manifest_export import Volume, _as, tenant  # noqa: F401  (tenant is a fixture)
+from tests.unit.test_capture_manifest_export import StagedVolume, _as, tenant  # noqa: F401  (tenant is a fixture)
 from tests.unit.test_fisqua_outbox import fisqua  # noqa: F401  (fixture)
 
 GOLDEN = Path(__file__).resolve().parent.parent / "fixtures" / "fisqua_outbox_trace"
@@ -152,7 +152,7 @@ def _result(name, **kw):
 
 def _handed_over(client, db, root, n, **record):
     """A volume of one captured record, handed over."""
-    v = Volume(db, root, stem=f"xx-trace-{n:03d}", external_id=f"xx-trace-{n:03d}", name=f"Tomo {n}")
+    v = StagedVolume(db, root, stem=f"xx-trace-{n:03d}", external_id=f"xx-trace-{n:03d}", name=f"Tomo {n}")
     v.record(status="captured", **record)
     resp = _as(client, "operator").post(f"/collections/{v.col.id}/promote")
     assert resp.status_code == 200, resp.text
@@ -493,7 +493,7 @@ def s_early_returns(client, db, root, tracer, run, monkeypatch):
 
 def _decisions_volume(client, db, root):
     """A volume of three pairs, a dual record with only its left image and a single record, delivered."""
-    v = Volume(db, root, stem="xx-trace-001", external_id="xx-trace-001", name="Tomo 1")
+    v = StagedVolume(db, root, stem="xx-trace-001", external_id="xx-trace-001", name="Tomo 1")
     recs = [v.record(status="captured", sequence=n) for n in (1, 2, 3)]
     lone = v.record(status="captured", sequence=4, layout=("left",))
     lone.capture_mode = "dual"

@@ -9,7 +9,7 @@ list with its items and the volume each one names. The import itself is
 app/core/list_import.py. The digitisation queue synced with Fisqua
 (app/core/fisqua_queue.py) is one more list there, with `source` `queue`.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import hashlib
@@ -28,6 +28,7 @@ from app.core.testing_space import scope_query, space_query_param
 from app.api.auth import RoleChecker
 from app.api.deps import get_db_dependency
 from app.core.audit import log_event
+from app.core.fisqua_contract import F_CAPTUA_VOLUME_ID
 from app.core.project_names import ProjectDirectoryTaken
 from app.core.list_import import (
     ListHashNotRecorded,
@@ -161,7 +162,7 @@ def import_digitisation_list(
                 f"{report['skipped']} skipped" + ("" if stored else "; report not stored")),
     )
     if from_fisqua:
-        codes = ", ".join(f"{v['referenceCode']} (volume {v['captuaCollectionId']})" for v in report["volumes"])
+        codes = ", ".join(f"{v['referenceCode']} (volume {v[F_CAPTUA_VOLUME_ID]})" for v in report["volumes"])
         log_event(
             db, level="INFO", category="activity", action="list_import_override",
             actor=current_user.username, subject=report["listName"],

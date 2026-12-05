@@ -2,7 +2,7 @@
 // browser: each file is its place in the ZIP (three digits from 001), the
 // record's title (or registro-<id>) and the image id, with the image's format
 // (or its file name's extension, or jpg) as the extension, in lower case; the
-// ZIP is named after the volume (or coleccion-<id>). Characters that are not
+// ZIP is named after the volume (or volumen-<id>). Characters that are not
 // allowed in file names are dropped and runs of white space become one
 // underscore.
 //
@@ -28,6 +28,6 @@ export function zipEntryName(
 
 /** The ZIP's own name, from the volume's. */
 export function zipArchiveName(collectionName: string | null | undefined, collectionId: number) {
-	const name = safe(collectionName || `coleccion-${collectionId}`) || `coleccion-${collectionId}`;
+	const name = safe(collectionName || `volumen-${collectionId}`) || `volumen-${collectionId}`;
 	return `${name}-imagenes.zip`;
 }

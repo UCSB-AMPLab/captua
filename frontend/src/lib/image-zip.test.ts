@@ -34,11 +34,11 @@ describe('zipEntryName', () => {
 });
 
 describe('zipArchiveName', () => {
-	it('the volume name made safe, or coleccion-<id>', () => {
+	it('the volume name made safe, or volumen-<id>', () => {
 		expect(zipArchiveName('Tomo 55 / AHR', 12)).toBe('Tomo_55_AHR-imagenes.zip');
-		expect(zipArchiveName('', 12)).toBe('coleccion-12-imagenes.zip');
-		expect(zipArchiveName(null, 12)).toBe('coleccion-12-imagenes.zip');
-		// A name of forbidden characters only becomes empty: coleccion-<id>.
-		expect(zipArchiveName('/:*?', 12)).toBe('coleccion-12-imagenes.zip');
+		expect(zipArchiveName('', 12)).toBe('volumen-12-imagenes.zip');
+		expect(zipArchiveName(null, 12)).toBe('volumen-12-imagenes.zip');
+		// A name of forbidden characters only becomes empty: volumen-<id>.
+		expect(zipArchiveName('/:*?', 12)).toBe('volumen-12-imagenes.zip');
 	});
 });

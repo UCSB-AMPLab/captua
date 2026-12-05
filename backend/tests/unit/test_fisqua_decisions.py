@@ -19,7 +19,7 @@ import logging
 import httpx
 import pytest
 
-from tests.unit.test_capture_manifest_export import TENANT, Volume, _as, tenant, vol  # noqa: F401
+from tests.unit.test_capture_manifest_export import TENANT, StagedVolume, _as, tenant, vol  # noqa: F401
 from tests.unit.test_fisqua_http import Server, _ok, _send, _transport, hold  # noqa: F401
 from tests.unit.test_fisqua_outbox import TOKEN, _handover, _rows, _take_back, fisqua  # noqa: F401
 
@@ -363,7 +363,7 @@ def test_a_record_taken_back_is_skipped(client, db_session, handed):
 def test_a_record_not_in_the_volume_is_skipped(client, db_session, handed, override_projects_root, record_id):
     vol, (a, b), row, fake = handed
     if record_id == 999999:
-        other = Volume(db_session, override_projects_root, stem="xx-test-002", name="Otro", external_id="xx-test-002")
+        other = StagedVolume(db_session, override_projects_root, stem="xx-test-002", name="Otro", external_id="xx-test-002")
         record_id = other.record(status="in_review").id
     _decide(fake, row, [{"captuaRecordId": record_id, "decision": "approved", "decidedBy": "Ana", "rotations": []}])
     _poll(db_session, fake)
@@ -652,7 +652,7 @@ def test_a_retake_committed_while_the_locks_were_awaited_is_caught(client, db_se
 @pytest.mark.unit
 def test_status_and_decisions_are_asked_for_by_the_reference_sent(client, db_session, override_projects_root, fisqua):
     """A volume sent under its stem (no external_id) and given an external_id afterwards."""
-    v = Volume(db_session, override_projects_root, external_id=None)
+    v = StagedVolume(db_session, override_projects_root, external_id=None)
     rec = v.record(status="captured")
     _handover(client, v.col)
     _send(db_session, Server(_ok()))
@@ -722,7 +722,7 @@ def test_status_batches_leave_calls_for_decisions_and_rotate_through_every_refer
     monkeypatch.setattr(fc, "DECISIONS_RESERVED_CALLS", 2)
     manifests = {}
     for n in range(1, 6):
-        v = Volume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
+        v = StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}")
         mid = str(_uuid.uuid4())
         db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=mid, stem=v.stem,
@@ -781,7 +781,7 @@ def test_decisions_reads_rotate_so_failing_front_volumes_starve_none(
     manifests = {}
     cids = {}
     for n in range(1, 6):
-        v = Volume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
+        v = StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}")
         mid = str(_uuid.uuid4())
         db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=mid, stem=v.stem,
@@ -1313,9 +1313,9 @@ def test_each_request_is_applied_once(client, db_session, handed_one_sided):
 @pytest.mark.unit
 def test_a_request_that_cannot_apply_is_skipped_with_a_reason(client, db_session, handed_one_sided,
                                                               override_projects_root):
-    from tests.unit.test_capture_manifest_export import Volume
+    from tests.unit.test_capture_manifest_export import StagedVolume
     vol, (pair, lone, single), row, fake = handed_one_sided
-    other = Volume(db_session, override_projects_root, stem="xx-test-002", name="Otro", external_id="xx-test-002")
+    other = StagedVolume(db_session, override_projects_root, stem="xx-test-002", name="Otro", external_id="xx-test-002")
     theirs = other.record(status="captured")
     before = _volume_order(db_session, vol)
     _decide_with(fake, row, [], [

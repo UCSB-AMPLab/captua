@@ -28,6 +28,10 @@ from app.schemas.record import MissingOpeningsCreate, RecordRead, RecordStatusCh
 # (NEH-260). cameras.py imports _supersede_current_images the same way.
 from app.api.records import _apply_status_change, _assert_promotable, _serialize_record, is_movable
 from app.core.audit import log_event
+from app.core.stored_names import (
+    ACTION_VOLUME_CREATED, ACTION_VOLUME_DELETED, ACTION_VOLUME_MOVED, ACTION_VOLUME_PROMOTED, ACTION_VOLUME_RENAMED,
+    ACTION_VOLUME_TAKEN_BACK,
+)
 from app.core.record_status import record_bulk_status_changes
 from app.core.volume_stem import locked_volume_query
 from app.core.config import settings
@@ -394,7 +398,7 @@ def _insert_collection(db: Session, collection: Collection, volume_testing: bool
 
 def _log_collection_created(db: Session, user: User, collection: Collection, override: bool, kept: bool) -> None:
     """Log collection_created and, for a volume created in fisqua mode by anyone but the testing account, volume_created_override."""
-    log_event(db, level="INFO", category="activity", action="collection_created",
+    log_event(db, level="INFO", category="activity", action=ACTION_VOLUME_CREATED,
               actor=user.username, subject=collection.name)
     if not override:
         return
@@ -1418,14 +1422,14 @@ def _log_volume_changes(db: Session, user: User, collection: Collection, before:
     collection_id = collection.id
     old_name, old_stem, old_project, old_parent = before
     if (old_name, old_stem) != (collection.name, collection.filename_stem):
-        log_event(db, level="INFO", category="activity", action="collection_renamed",
+        log_event(db, level="INFO", category="activity", action=ACTION_VOLUME_RENAMED,
                   actor=user.username, subject=collection.name,
                   detail=_volume_change_detail(
                       collection_id,
                       stem=(old_stem, collection.filename_stem),
                       name=(old_name, collection.name)))
     if (old_project, old_parent) != (collection.project_id, collection.parent_collection_id):
-        log_event(db, level="INFO", category="activity", action="collection_moved",
+        log_event(db, level="INFO", category="activity", action=ACTION_VOLUME_MOVED,
                   actor=user.username, subject=collection.name,
                   detail=_volume_change_detail(
                       collection_id,
@@ -1604,7 +1608,7 @@ def _delete_a_testing_volume(db: Session, target: Collection, user: User) -> Non
                    else testing_space.TESTING_VOLUME_BUSY_MESSAGE)
         raise HTTPException(status_code=409, detail={"code": testing_space.TESTING_VOLUME_BUSY,
                                                      "message": message})
-    log_event(db, level="WARN", category="activity", action="collection_deleted",
+    log_event(db, level="WARN", category="activity", action=ACTION_VOLUME_DELETED,
               actor=user.username, subject=name,
               detail=f"id={collection_id}; stem {stem!r}; testing volume removed with all it held")
 
@@ -1734,7 +1738,7 @@ def delete_collection(
         colour_card.remove_files(card_files)
         if col_dir is not None:
             remove_empty_dirs(col_dir)
-    log_event(db, level="WARN", category="activity", action="collection_deleted",
+    log_event(db, level="WARN", category="activity", action=ACTION_VOLUME_DELETED,
               actor=current_user.username, subject=deleted["name"],
               detail=(f"id={deleted['id']}; stem {deleted['stem']!r}; project {deleted['project']}; "
                       f"parent {deleted['parent']}; records={record_count}; images={image_count}; "
@@ -1748,7 +1752,7 @@ def delete_collection(
 # ==============================================================================
 
 @router.patch("/{collection_id}/records/reorder", status_code=200)
-def reorder_collection_records(
+def set_record_order(
     collection_id: int,
     payload: ReorderRecords,
     current_user: User = Depends(allow_contributor),
@@ -2053,7 +2057,7 @@ def promote_collection(
     from app.core.image_upload import image_upload_scheduler
     image_upload_scheduler.wake()
 
-    log_event(db, level="INFO", category="activity", action="collection_promoted",
+    log_event(db, level="INFO", category="activity", action=ACTION_VOLUME_PROMOTED,
               actor=current_user.username, subject=collection.name,
               detail=f"{len(records)} records")
     return {"collection_id": collection_id, "promoted": len(records)}
@@ -2131,7 +2135,7 @@ def take_back_collection(
     if not taken_back:
         return {"collection_id": collection_id, "taken_back": 0}
 
-    log_event(db, level="INFO", category="activity", action="collection_taken_back",
+    log_event(db, level="INFO", category="activity", action=ACTION_VOLUME_TAKEN_BACK,
               actor=current_user.username, subject=collection.name,
               detail=f"{taken_back} records")
     return {"collection_id": collection_id, "taken_back": taken_back}

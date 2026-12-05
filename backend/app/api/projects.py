@@ -38,6 +38,7 @@ from app.models.user import User
 from app.schemas.project import ProjectCreate, ProjectRead, ProjectBase, ProjectUpdate
 from app.schemas.project_member import ProjectMemberCreate, ProjectMemberRead
 from app.core.audit import log_event
+from app.core.stored_names import ACTION_VOLUMES_MOVED, ACTION_VOLUME_MOVED
 from app.core.db_errors import integrity_conflict
 
 router = APIRouter()
@@ -623,11 +624,11 @@ def move_collections(
         )
 
     for volume_id, volume_name in top_level:
-        log_event(db, level="INFO", category="activity", action="collection_moved",
+        log_event(db, level="INFO", category="activity", action=ACTION_VOLUME_MOVED,
                   actor=current_user.username, subject=volume_name,
                   detail=(f"id={volume_id}; project {project_id!r} -> {payload.target_project_id!r}; "
                           f"parent None -> None"))
-    log_event(db, level="INFO", category="activity", action="collections_moved",
+    log_event(db, level="INFO", category="activity", action=ACTION_VOLUMES_MOVED,
               actor=current_user.username,
               subject=f"{source.name} -> {target.name} ({moved} collections)")
     body = {"moved": moved, "target_project_id": payload.target_project_id}

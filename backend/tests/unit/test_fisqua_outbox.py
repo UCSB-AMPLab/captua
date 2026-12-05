@@ -9,7 +9,7 @@ handed to the transport, with backoff on errors.
 
     python -m pytest tests/unit/test_fisqua_outbox.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import logging
@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
 
-from tests.unit.test_capture_manifest_export import TENANT, Volume, _as, tenant, vol  # noqa: F401
+from tests.unit.test_capture_manifest_export import TENANT, StagedVolume, _as, tenant, vol  # noqa: F401
 
 # The shape of a Fisqua unit token: 64 lowercase hex characters, opaque to the unit.
 TOKEN = "5e0c9a7b1d3f42e8a6b0c4d2e9f1a3b5c7d9e0f2a4b6c8d0e1f3a5b7c9d1e3f5"
@@ -238,7 +238,7 @@ def test_a_refused_handover_enqueues_nothing(client, db_session, vol, fisqua):
 def test_a_volume_with_no_recorded_reference_code_is_sent_and_polled_under_its_stem(
         client, db_session, override_projects_root, fisqua):
     """The stem is the reference code (contract 1.2 §8) when external_id is not recorded."""
-    v = Volume(db_session, override_projects_root, external_id=None)
+    v = StagedVolume(db_session, override_projects_root, external_id=None)
     v.record(status="captured")
     assert _handover(client, v.col)["promoted"] == 1
     assert _rows(db_session, v.col)[0].state == "waiting_for_upload"
@@ -262,7 +262,7 @@ def test_the_poll_takes_the_stem_when_no_reference_code_is_recorded(
         client, db_session, override_projects_root, fisqua):
     from app.core.fisqua_outbox import _now, volumes_to_poll
     from app.models.fisqua import FisquaOutbox
-    v = Volume(db_session, override_projects_root, external_id=None)
+    v = StagedVolume(db_session, override_projects_root, external_id=None)
     db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id="m-1", stem=v.stem, state="delivered",
                                 attempts=1, delivered_at=_now(), created_at=_now()))
     db_session.commit()
@@ -305,7 +305,7 @@ def test_a_volume_whose_reference_code_differs_from_its_stem_is_refused_at_hando
     The model refuses such a pair (`ReferenceCodeDiffersFromStemError`);
     this is a row written around the rule, which the outbox still refuses.
     """
-    v = Volume(db_session, override_projects_root, stem="xx-test-001", external_id=None)
+    v = StagedVolume(db_session, override_projects_root, stem="xx-test-001", external_id=None)
     _reference_before_the_rule(db_session, v.col, "xx-other-009")
     v.record(status="captured")
     _handover(client, v.col)
@@ -649,7 +649,7 @@ def test_delivered_at_is_when_the_answer_came(client, db_session, vol, fisqua):
 def test_at_most_60_manifests_are_sent_per_pass(client, db_session, override_projects_root, fisqua):
     from app.core.fisqua_outbox import _now
     from app.models.fisqua import FisquaOutbox
-    vols = [Volume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
+    vols = [StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}") for n in range(1, 71)]
     for v in vols:
         db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=str(uuid.uuid4()), stem=v.stem,
@@ -977,7 +977,7 @@ def test_the_poll_candidates_are_found_in_one_query_without_loading_manifests(
 
     from app.core.fisqua_outbox import _now, volumes_to_poll
     from app.models.fisqua import FisquaOutbox, FisquaStatus
-    vols = [Volume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
+    vols = [StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}") for n in range(1, 6)]
     big = {"volumes": [{"records": ["x" * 1000] * 50}]}
     ids = {}
@@ -1036,10 +1036,10 @@ def test_a_volume_never_sent_is_not_polled(client, db_session, vol, fisqua):
 
 @pytest.mark.unit
 def test_the_poll_batches_at_most_100_refs_per_call(client, db_session, override_projects_root, fisqua):
-    from tests.unit.test_capture_manifest_export import Volume
+    from tests.unit.test_capture_manifest_export import StagedVolume
     from app.models.fisqua import FisquaOutbox
     from app.core.fisqua_outbox import _now
-    vols = [Volume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
+    vols = [StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}") for n in range(1, 251)]
     for v in vols:
         db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=str(uuid.uuid4()), stem=v.stem,
@@ -1334,7 +1334,7 @@ def test_sixty_sends_leave_no_call_for_a_poll_in_the_same_minute(client, db_sess
     from app.models.fisqua import FisquaOutbox
     clock = FakeClock()
     fisqua_outbox.call_budget = fisqua_outbox.CallBudget(clock=clock)
-    vols = [Volume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
+    vols = [StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}") for n in range(1, 61)]
     for v in vols:
         db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=str(uuid.uuid4()), stem=v.stem,
@@ -1376,7 +1376,7 @@ def _upload_all(vol, rec):
 @pytest.mark.unit
 def test_a_reference_code_set_differently_while_uploads_wait_is_refused_at_build(
         client, db_session, override_projects_root, fisqua):
-    v = Volume(db_session, override_projects_root, external_id=None)
+    v = StagedVolume(db_session, override_projects_root, external_id=None)
     rec = v.record(status="captured", upload=False)
     _handover(client, v.col)
     assert _rows(db_session, v.col)[0].state == "waiting_for_upload"
@@ -1400,7 +1400,7 @@ def test_a_reference_code_set_differently_while_uploads_wait_is_refused_at_build
 @pytest.mark.unit
 def test_a_reference_code_set_to_the_stem_while_uploads_wait_is_sent(
         client, db_session, override_projects_root, fisqua):
-    v = Volume(db_session, override_projects_root, external_id=None)
+    v = StagedVolume(db_session, override_projects_root, external_id=None)
     rec = v.record(status="captured", upload=False)
     _handover(client, v.col)
     _as(client, "admin").patch(f"/collections/{v.col.id}", json={"external_id": v.stem})

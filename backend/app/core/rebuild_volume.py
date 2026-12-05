@@ -187,6 +187,7 @@ from sqlalchemy.orm import Session
 
 from app.core.catalogue_backup import VerificationUnavailable
 from app.core.paths import CAPTURES_DIR, METADATA_DIR, THUMBNAILS_DIR
+from app.core.stored_names import DETAIL_VOLUME_ID
 
 logger = logging.getLogger(__name__)
 
@@ -1219,7 +1220,7 @@ def _run(db: Session, *, apply: bool, stem: str, bundle_dir: str, counter_after:
     report["counter_after"] = db.get(Collection, collection_id).capture_counter
     db.commit()
     audit.log_event(db, level="INFO", category=CATEGORY, action=REBUILT_ACTION, actor=None, subject=stem,
-                    detail=(f"collection_id={collection_id} records={len(planned)} images={report['images']} "
+                    detail=(f"{DETAIL_VOLUME_ID}{collection_id} records={len(planned)} images={report['images']} "
                             f"created={len(report['created'])} skipped={len(report['skipped'])} "
                             f"freed_bytes={report['freed_bytes']} resequenced={len(report['resequenced'])} "
                             f"counter={counter_before}->{report['counter_after']}"))

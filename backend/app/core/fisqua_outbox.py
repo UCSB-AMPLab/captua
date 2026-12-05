@@ -1921,11 +1921,11 @@ def _recover_lost_answer(db: Session, collection_id: int, manifest_id: str, entr
                     FisquaOutbox.state == "failed")
             .scalar())
     db.rollback()
-    volume_id = entry.get(fc.F_VOLUME_ID)
+    fisqua_volume_id = entry.get(fc.F_VOLUME_ID)
     return lost is not None and _move(
         db, lost, "failed", state="delivered", delivered_at=now,
         response=entry, last_error=None, next_attempt_at=None,
-        external_id=str(volume_id) if volume_id not in (None, "") else None)
+        external_id=str(fisqua_volume_id) if fisqua_volume_id not in (None, "") else None)
 
 
 def _log_poll(result: dict) -> None:

@@ -7,7 +7,7 @@ token never reaches a log, a row or a response.
 
     python -m pytest tests/unit/test_fisqua_http.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import json
@@ -476,10 +476,10 @@ def test_unknown_is_not_final_and_is_shown(client, db_session, queued):
 def test_more_than_100_refs_are_asked_for_in_batches(db_session, override_projects_root, fisqua):
     import uuid
 
-    from tests.unit.test_capture_manifest_export import Volume
+    from tests.unit.test_capture_manifest_export import StagedVolume
     from app.core.fisqua_outbox import _now
     from app.models.fisqua import FisquaOutbox
-    vols = [Volume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
+    vols = [StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}") for n in range(1, 206)]
     for v in vols:
         db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=str(uuid.uuid4()), stem=v.stem,
@@ -657,11 +657,11 @@ def test_retry_after_on_a_status_answer_stops_the_pass_and_cools_the_poll(
     from app.core import fisqua_outbox
     from app.core.fisqua_outbox import _now
     from app.models.fisqua import FisquaOutbox
-    from tests.unit.test_capture_manifest_export import Volume
+    from tests.unit.test_capture_manifest_export import StagedVolume
     from tests.unit.test_fisqua_outbox import FakeClock
     clock = FakeClock()
     monkeypatch.setattr(fisqua_outbox, "call_budget", fisqua_outbox.CallBudget(clock=clock))
-    vols = [Volume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
+    vols = [StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}") for n in range(1, 151)]
     for v in vols:
         db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=str(_uuid.uuid4()), stem=v.stem,
@@ -773,8 +773,8 @@ def _version_refusal(rule="version"):
 
 
 def _second_volume(client, db_session, override_projects_root, stem="xx-test-002"):
-    from tests.unit.test_capture_manifest_export import Volume
-    v = Volume(db_session, override_projects_root, stem=stem, name="Otro", external_id=stem)
+    from tests.unit.test_capture_manifest_export import StagedVolume
+    v = StagedVolume(db_session, override_projects_root, stem=stem, name="Otro", external_id=stem)
     v.record(status="captured")
     _handover(client, v.col)
     return v

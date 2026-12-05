@@ -290,10 +290,10 @@
 		renumbering = true;
 		renumberError = null;
 		try {
-			const volumeId = collectionId;
-			const { renumbered } = await collectionsApi.renumberImages(volumeId);
+			const renumberedId = collectionId;
+			const { renumbered } = await collectionsApi.renumberImages(renumberedId);
 			showRenumberModal = false;
-			onRenumbered?.(volumeId, renumbered);
+			onRenumbered?.(renumberedId, renumbered);
 			onRecordsUpdate();
 		} catch (err) {
 			// The backend's English text goes to the console only.

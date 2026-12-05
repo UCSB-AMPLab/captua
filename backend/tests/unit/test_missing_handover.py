@@ -13,12 +13,12 @@ moves are written to the record's status history.
 
 Run with: python -m pytest tests/unit/test_missing_handover.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import pytest
 
-from tests.unit.test_capture_manifest_export import TENANT, Volume, _as, tenant, vol  # noqa: F401
+from tests.unit.test_capture_manifest_export import TENANT, StagedVolume, _as, tenant, vol  # noqa: F401
 from tests.unit.test_fisqua_decisions import (  # noqa: F401
     Fisqua, _decide, _missing_page, _poll, _request, hold,
 )

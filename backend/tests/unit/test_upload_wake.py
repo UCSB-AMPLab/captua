@@ -7,7 +7,7 @@ last object the woken run verifies is promoted and sent in that tick.
 
     python -m pytest tests/unit/test_upload_wake.py
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import threading
@@ -15,7 +15,7 @@ import time
 
 import pytest
 
-from tests.unit.test_capture_manifest_export import TENANT, Volume, _as, tenant, vol  # noqa: F401
+from tests.unit.test_capture_manifest_export import TENANT, StagedVolume, _as, tenant, vol  # noqa: F401
 from tests.unit.test_fisqua_outbox import _handover, _rows, fisqua  # noqa: F401
 
 LONG = 3600

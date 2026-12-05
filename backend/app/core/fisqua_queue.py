@@ -70,7 +70,7 @@ offsite hold (app.core.fisqua_outbox).
   (`mode`), and a change of mode sends it at once
   (send_operators_with_mode), bypassing that gate.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 from __future__ import annotations
@@ -672,7 +672,7 @@ def apply_queue(db: Session, body: Any, revision: str, now: datetime) -> tuple[d
                 volume_id = volume.id
                 db.commit()
                 counts["updated"] += 1
-                applied.append({fc.F_ITEM_ID: item_id, fc.F_COLLECTION_ID: volume_id})
+                applied.append({fc.F_ITEM_ID: item_id, fc.F_ACK_CAPTUA_VOLUME_ID: volume_id})
                 continue
         except SQLAlchemyError:
             logger.exception("Queue revision %s: updating the volume of item %d failed", revision, position)
@@ -702,7 +702,7 @@ def apply_queue(db: Session, body: Any, revision: str, now: datetime) -> tuple[d
             skip(item_id, reason)
             continue
         counts["created"] += 1
-        applied.append({fc.F_ITEM_ID: item_id, fc.F_COLLECTION_ID: volume_id})
+        applied.append({fc.F_ITEM_ID: item_id, fc.F_ACK_CAPTUA_VOLUME_ID: volume_id})
 
     for position, item in enumerate(items, start=1):
         if not withdrawn(item):
@@ -740,7 +740,7 @@ def apply_queue(db: Session, body: Any, revision: str, now: datetime) -> tuple[d
             db.rollback()
             skip(item_id, "refused_by_database")
             continue
-        applied.append({fc.F_ITEM_ID: item_id, fc.F_COLLECTION_ID: volume_id})
+        applied.append({fc.F_ITEM_ID: item_id, fc.F_ACK_CAPTUA_VOLUME_ID: volume_id})
 
     if project_id is not None:
         from app.models.project import Project
