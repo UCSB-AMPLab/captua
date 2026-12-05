@@ -2377,16 +2377,16 @@ def download_collection_export(
     current_user: User = Depends(allow_read_only),
     db: Session = Depends(get_db_dependency)
 ):
-    """Download the most recent BagIt export zip for a collection, made since it was created (export_service.exports_of)."""
+    """Download the most recent BagIt export zip for a collection."""
     from pathlib import Path as _Path
 
     collection = db.query(Collection).filter(Collection.id == collection_id).first()
     if not collection:
         raise HTTPException(status_code=404, detail=f"Collection {collection_id} not found")
 
-    from app.core.export_service import exports_of
-
-    matches = exports_of(settings.exports_dir, collection_id, collection.created_at)
+    exports_dir = settings.exports_dir
+    pattern = f"collection_{collection_id}_*.zip"
+    matches = sorted(exports_dir.glob(pattern), reverse=True)
     if not matches:
         raise HTTPException(status_code=404, detail="No export found. Run POST /export first.")
 

@@ -38,15 +38,6 @@ When it is made:
   for every image whose master or preview the free is about to remove.
   An image that cannot have one is still freed; the result counts it.
 
-A reduced preview older than its source on the card is not the image's own,
-and is made again (current). Its name carries only the image's id, and a
-database restored from an earlier dump gives the ids taken since to the
-next images, while the volume's folder keeps the earlier image's reduced
-preview under that name. The next image's master, or its RAW preview, is
-written after that file was made, so the file is older than its source.
-Once the source is freed the file is kept as it is: a free makes it again
-first when it is older (app.core.offsite_free._free_work).
-
 An image freed before this release has no source on the card, so it has no
 reduced preview until its volume is restored; the viewer shows its
 thumbnail meanwhile.
@@ -93,30 +84,10 @@ def path_of(image_id: int, file_path: Optional[str]) -> Optional[Path]:
     return resolve_within_storage(str(target))
 
 
-def current(target: Path, file_path: Optional[str]) -> bool:
-    """Whether the reduced preview at `target` is there and no older than its source on the card (module header).
-
-    With no source on the card (the image is freed) a file that is there is
-    taken as the image's.
-    """
-    try:
-        made = target.stat().st_mtime
-    except OSError:
-        return False
-    master = resolve_within_storage(file_path)
-    source = source_of(master) if master is not None else None
-    if source is None:
-        return True
-    try:
-        return made >= source.stat().st_mtime
-    except OSError:
-        return True
-
-
 def existing(image_id: int, file_path: Optional[str]) -> Optional[Path]:
-    """The image's reduced preview when it is on the card and current, else None."""
+    """The image's reduced preview when it is on the card, else None."""
     target = path_of(image_id, file_path)
-    if target is None or not target.is_file() or not current(target, file_path):
+    if target is None or not target.is_file():
         return None
     return target
 
@@ -151,7 +122,7 @@ def make(source: Path, target: Path) -> None:
 
 
 def ensure(image_id: int, file_path: Optional[str]) -> Optional[Path]:
-    """The image's reduced preview, made now when it is missing or older than its source on the card; None when there is none.
+    """The image's reduced preview, made now when it is missing and its source is on the card; None when there is none.
 
     Raises StorageUnavailableError when the volume is on an override root
     that cannot take writes (as the thumbnail endpoint does), so nothing is
@@ -163,20 +134,13 @@ def ensure(image_id: int, file_path: Optional[str]) -> Optional[Path]:
     target = path_of(image_id, file_path)
     if target is None:
         return None
-    if target.is_file() and current(target, file_path):
+    if target.is_file():
         return target
     master = resolve_within_storage(file_path)
     source = source_of(master) if master is not None else None
     if source is None:
         return None
     refuse_writes_under_unusable_root([target])
-    # An older file is another image's; it goes even if no new one can be made,
-    # or it would be taken as this image's once the source is freed.
-    try:
-        target.unlink(missing_ok=True)
-    except OSError as exc:
-        logger.warning("Could not remove the earlier reduced preview %s: %s", target, exc)
-        return None
     try:
         make(source, target)
     except Exception as exc:  # Pillow raises several kinds for a file it cannot read

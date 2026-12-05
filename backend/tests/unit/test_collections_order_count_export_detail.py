@@ -348,58 +348,19 @@ def test_list_collections_reports_last_record_activity(read_client, db_session):
 
 
 # ==============================================================================
-# The export download serves only an export made of the collection it names
+# The export download serves the collection's newest zip
 # ==============================================================================
 
 @pytest.mark.unit
-def test_export_download_skips_a_zip_older_than_the_collection(read_client, db_session, monkeypatch, tmp_path):
-    """A database restored from an earlier dump gives a collection id taken since to the next collection.
-
-    The exports directory keeps the zips made for the earlier collection under
-    that id; one made before the collection itself existed is not its export.
-    """
-    from datetime import datetime, timedelta, timezone
-
+def test_export_download_serves_the_newest_zip_of_the_collection(read_client, db_session, monkeypatch, tmp_path):
     from app.core import config
+    import app.api.collections as collections_api
     from app.models.collection import Collection
     from app.models.project import Project
 
     exports = tmp_path / "exp"
     exports.mkdir()
-    import app.api.collections as collections_api
-    monkeypatch.setattr(config.settings, "EXPORTS_ROOT", str(exports))
-    monkeypatch.setattr(collections_api.settings, "EXPORTS_ROOT", str(exports))
-    proj = Project(name="P")
-    db_session.add(proj)
-    db_session.commit()
-    col = Collection(name="Tomo nuevo", project_id=proj.id)
-    db_session.add(col)
-    db_session.commit()
-    created = col.created_at.replace(tzinfo=timezone.utc) if col.created_at.tzinfo is None else col.created_at
-    earlier = (created - timedelta(hours=2)).strftime("%Y%m%dT%H%M%SZ")
-    (exports / f"collection_{col.id}_{earlier}.zip").write_bytes(b"the earlier collection's bag")
-
-    resp = read_client.get(f"/collections/{col.id}/export/download")
-    assert resp.status_code == 404, resp.text
-
-    later = (created + timedelta(minutes=5)).strftime("%Y%m%dT%H%M%SZ")
-    (exports / f"collection_{col.id}_{later}.zip").write_bytes(b"this collection's bag")
-    resp = read_client.get(f"/collections/{col.id}/export/download")
-    assert resp.status_code == 200 and resp.content == b"this collection's bag"
-
-
-@pytest.mark.unit
-def test_export_download_serves_a_zip_made_in_the_second_the_collection_was_created(
-        read_client, db_session, monkeypatch, tmp_path):
-    from datetime import timezone
-
-    from app.core import config
-    from app.models.collection import Collection
-    from app.models.project import Project
-
-    exports = tmp_path / "exp"
-    exports.mkdir()
-    import app.api.collections as collections_api
+    # The route reads the settings object app.api.collections imported.
     monkeypatch.setattr(config.settings, "EXPORTS_ROOT", str(exports))
     monkeypatch.setattr(collections_api.settings, "EXPORTS_ROOT", str(exports))
     proj = Project(name="P")
@@ -408,8 +369,10 @@ def test_export_download_serves_a_zip_made_in_the_second_the_collection_was_crea
     col = Collection(name="Tomo", project_id=proj.id)
     db_session.add(col)
     db_session.commit()
-    created = col.created_at.replace(tzinfo=timezone.utc) if col.created_at.tzinfo is None else col.created_at
-    (exports / f"collection_{col.id}_{created.strftime('%Y%m%dT%H%M%SZ')}.zip").write_bytes(b"bag")
+    (exports / f"collection_{col.id}_20261201T100000Z.zip").write_bytes(b"older")
+    (exports / f"collection_{col.id}_20261202T100000Z.zip").write_bytes(b"newer")
+    (exports / f"collection_{col.id + 1}_20261203T100000Z.zip").write_bytes(b"another collection's")
 
     resp = read_client.get(f"/collections/{col.id}/export/download")
-    assert resp.status_code == 200 and resp.content == b"bag"
+
+    assert resp.status_code == 200 and resp.content == b"newer"
