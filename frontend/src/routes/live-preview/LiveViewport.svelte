@@ -1331,6 +1331,22 @@
 		return capture({});
 	}
 
+	// One capture attempt, as its steps (sendCapture, captureRefused) see it.
+	interface Attempt {
+		// One id per attempt: the request and the check after a timeout name it.
+		clientCaptureId: string;
+		dual: boolean;
+		left: number;
+		// The visit this attempt belongs to.
+		at: number;
+		// What "Capture anyway" allowed for this attempt.
+		allowed: CaptureAllowance;
+		// Still in the visit the request began in, with the viewport mounted.
+		current: () => boolean;
+		// Asked after the last await before every write to the banner.
+		may: () => boolean;
+	}
+
 	// One capture; `allowed` is what "Capture anyway" allowed for its resend.
 	async function capture(allowed: CaptureAllowance) {
 		if (isCapturing || !canCapture) return;
@@ -1339,20 +1355,21 @@
 		const ticket = gate.serial();
 		isCapturing = true;
 		const volume = collectionId;
-		// The visit this attempt belongs to.
 		const at = visitNow?.() ?? 0;
-		// Still in the visit the request began in (the volume, without the
-		// page's visit), with the viewport mounted.
+		// The volume, without the page's visit.
 		const current = () => !destroyed && (visitNow ? visitNow() === at : collectionId === volume);
-		// Asked after the last await before every write to the banner.
 		const may = () => mayReport(gate, ticket, current);
-		// One id per attempt: the request and the check after a timeout name it.
-		const clientCaptureId = newClientCaptureId();
-		const dual = cameraMode === 'double';
-		const left = leftIdx;
+		const attempt: Attempt = {
+			clientCaptureId: newClientCaptureId(),
+			dual: cameraMode === 'double',
+			left: leftIdx,
+			at,
+			allowed,
+			current,
+			may
+		};
 		// Set when "Capture anyway" was chosen: the capture is sent again, allowed.
-		let resend = false;
-		let resendWith: CaptureAllowance = allowed;
+		let resendWith: CaptureAllowance | null = null;
 		notice(null);
 		const stopSlow = whenSlow(() => {
 			if (may()) notice('still_working');
@@ -1360,35 +1377,7 @@
 		cancelSlow = stopSlow;
 
 		try {
-			const payload = {
-				client_capture_id: clientCaptureId,
-				project_name: projectName,
-				collection_id: collectionId || undefined,
-				record_title: defaultRecordTitle(),
-				...allowed
-			};
-
-			let result;
-			try {
-				if (dual) {
-					result = await camerasApi.captureDual({
-						...payload,
-						left_camera_index: left,
-						rotate_deg_cam0: rotateDeg[0] ?? 0,
-						rotate_deg_cam1: rotateDeg[1] ?? 0
-					});
-				} else {
-					result = await camerasApi.capture({
-						...payload,
-						camera_index: 0,
-						rotate_deg: rotateDeg[0] ?? 0
-					});
-				}
-			} finally {
-				stopSlow();
-				if (cancelSlow === stopSlow) cancelSlow = null;
-				if (may()) notice(null);
-			}
+			const result = await sendCapture(attempt, stopSlow);
 			// The answer belongs to the volume the request began in.
 			if (!current()) return;
 
@@ -1402,46 +1391,94 @@
 				if (may()) cameraStatus.reportSuccess();
 			});
 		} catch (error) {
-			console.error('[LiveViewport] Capture error:', error);
-			if (!current()) return;
-			if (isCaptureTimeout(error) || isCaptureInProgress(error)) {
-				await checkTimedOut(clientCaptureId, dual, may, current);
-				return;
-			}
-			// The id was closed before this request reached the backend: nothing
-			// was saved for this attempt; the next press takes a new id.
-			if (isCaptureAbandoned(error)) {
-				if (may()) cameraStatus.reportFailure(captureErrorText(error, $m, $userRole));
-				return;
-			}
-			if (isConflict(error) && onStemRefused && (await onStemRefused())) {
-				// The needs-stem banner says why, in the catalogue's words; the
-				// backend's English text is not shown.
-				return;
-			}
-			// The stem read can outlast the visit: an earlier visit's attempt ends silently.
-			if (!current()) return;
-			onCaptureRefused?.(error);
-			// A lens on AF or a camera to adjust: the page asks; "Capture anyway"
-			// sends it again below, once the gate is free.
-			const anyway = askCaptureAnyway ? await askCaptureAnyway(error, !dual, at, allowed) : null;
-			// An attempt of an earlier visit ends silently.
-			if (!current()) return;
-			if (anyway) {
-				// Still mounted, and no newer capture since.
-				resend = may();
-				resendWith = anyway;
-				return;
-			}
-			// Every backend error is English; the operator sees the catalogue's
-			// message for it, and the console has the original. The stem re-read
-			// above may have outlived the volume or the viewport.
-			if (may()) cameraStatus.reportFailure(captureErrorText(error, $m, $userRole, !dual, left));
+			resendWith = await captureRefused(error, attempt);
 		} finally {
 			isCapturing = false;
 			release();
-			if (resend) void capture(resendWith);
+			if (resendWith) void capture(resendWith);
 		}
+	}
+
+	// The capture request, single or dual; the slow notice stops when it answers.
+	async function sendCapture(a: Attempt, stopSlow: () => void) {
+		const payload = {
+			client_capture_id: a.clientCaptureId,
+			project_name: projectName,
+			collection_id: collectionId || undefined,
+			record_title: defaultRecordTitle(),
+			...a.allowed
+		};
+		try {
+			if (a.dual) {
+				return await camerasApi.captureDual({
+					...payload,
+					left_camera_index: a.left,
+					rotate_deg_cam0: rotateDeg[0] ?? 0,
+					rotate_deg_cam1: rotateDeg[1] ?? 0
+				});
+			}
+			return await camerasApi.capture({
+				...payload,
+				camera_index: 0,
+				rotate_deg: rotateDeg[0] ?? 0
+			});
+		} finally {
+			stopSlow();
+			if (cancelSlow === stopSlow) cancelSlow = null;
+			if (a.may()) notice(null);
+		}
+	}
+
+	/**
+	 * A capture that failed or was refused. Returns what "Capture anyway"
+	 * allows when the capture is to be sent again, once the gate is free;
+	 * null otherwise.
+	 */
+	async function captureRefused(error: unknown, a: Attempt): Promise<CaptureAllowance | null> {
+		console.error('[LiveViewport] Capture error:', error);
+		if (!a.current() || (await settledWithoutAsking(error, a))) return null;
+		// The stem read can outlast the visit: an earlier visit's attempt ends silently.
+		if (!a.current()) return null;
+		onCaptureRefused?.(error);
+		return askOrReport(error, a);
+	}
+
+	/**
+	 * A failure that needs no question: a timeout or a capture in progress is
+	 * looked up by its id; an id closed before this request reached the
+	 * backend saved nothing for this attempt (the next press takes a new
+	 * id); and a 409 for a volume with no stem is said by the needs-stem
+	 * banner, in the catalogue's words, not the backend's English text.
+	 */
+	async function settledWithoutAsking(error: unknown, a: Attempt): Promise<boolean> {
+		if (isCaptureTimeout(error) || isCaptureInProgress(error)) {
+			await checkTimedOut(a.clientCaptureId, a.dual, a.may, a.current);
+			return true;
+		}
+		if (isCaptureAbandoned(error)) {
+			if (a.may()) cameraStatus.reportFailure(captureErrorText(error, $m, $userRole));
+			return true;
+		}
+		return isConflict(error) && !!onStemRefused && (await onStemRefused());
+	}
+
+	/**
+	 * A lens on AF or a camera to adjust: the page asks, and "Capture anyway"
+	 * returns what it allows, while still mounted and with no newer capture
+	 * since. Otherwise the operator sees the catalogue's message for the
+	 * error (every backend error is English; the console has the original).
+	 * An attempt of an earlier visit ends silently.
+	 */
+	async function askOrReport(error: unknown, a: Attempt): Promise<CaptureAllowance | null> {
+		const anyway = askCaptureAnyway
+			? await askCaptureAnyway(error, !a.dual, a.at, a.allowed)
+			: null;
+		if (!a.current()) return null;
+		if (anyway) return a.may() ? anyway : null;
+		// The stem re-read above may have outlived the volume or the viewport.
+		if (a.may())
+			cameraStatus.reportFailure(captureErrorText(error, $m, $userRole, !a.dual, a.left));
+		return null;
 	}
 
 	// ---------------------------------------------------------------------------
