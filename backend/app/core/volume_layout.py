@@ -132,6 +132,7 @@ import os
 import re
 import shutil
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
@@ -771,6 +772,34 @@ def _is_project_tree(volume_dir: Path, project_dirs: Set[str]) -> bool:
             or (volume_dir / "metadata" / "project_manifest.jsonl").exists())
 
 
+@dataclass
+class _PlanState:
+    """What _plan reads once before the rows, and gathers from them as it goes."""
+    root: Path
+    owners: Dict[Path, int]
+    all_masters: FileIdentities
+    project_dirs: Set[str]
+    reserved: Dict[Path, int] = field(default_factory=dict)
+    occupied: Dict[int, List[str]] = field(default_factory=dict)
+    temps: List[str] = field(default_factory=list)
+    orphan_thumbnails: List[str] = field(default_factory=list)
+    fixity: Optional[object] = None  # a FixityIndex, built on the first row whose file is missing
+    refused: Set[Path] = field(default_factory=set)
+    clashing: Set[Path] = field(default_factory=set)
+    targets: Dict[int, object] = field(default_factory=dict)
+    dirs: Dict[Path, _Dir] = field(default_factory=dict)
+    stem_for: Dict[Tuple[Path, int, str], str] = field(default_factory=dict)
+    carried: Set[Path] = field(default_factory=set)
+    batches: Dict[int, List[dict]] = field(default_factory=dict)
+    skipped: List[dict] = field(default_factory=list)
+    sources: Set[Path] = field(default_factory=set)
+
+    def dir_state(self, path: Path) -> _Dir:
+        if path not in self.dirs:
+            self.dirs[path] = _Dir(path, self.owners, self.reserved)
+        return self.dirs[path]
+
+
 def _plan(db: Session, root: Path, out_of_place: List[Tuple[int, int]]) -> Tuple[List[dict], List[dict], List[str], List[str], List[str]]:
     """Plan the work for the out-of-place rows under `root` (resolved). Reads only.
 
@@ -778,210 +807,268 @@ def _plan(db: Session, root: Path, out_of_place: List[Tuple[int, int]]) -> Tuple
     {"collection_id", "entries"}; each entry names one image's master move to
     `<stem>/captures/` (or, with "adopt", the file its row is pointed at) and
     the moves to `<stem>/previews/` and `<stem>/thumbnails/` that go with it.
+
+    The rows are planned one by one (_plan_row), by volume and then by
+    image id, against what _PlanState holds: what the rows own, the names
+    taken in each target directory so far, and what has been found.
+    """
+    p = _PlanState(root=root, owners=_owners(db), all_masters=_masters(db), project_dirs=_project_dir_names(db))
+    p.reserved = _freed_paths(db)
+    for iid, cid in sorted(out_of_place, key=lambda r: (r[1], r[0])):
+        _plan_row(db, p, iid, cid)
+    left = _left_unreferenced(db, p)
+    return ([{"collection_id": cid, "entries": e} for cid, e in p.batches.items()], p.skipped, left, p.temps,
+            p.orphan_thumbnails)
+
+
+def _plan_row(db: Session, p: _PlanState, iid: int, cid: int) -> None:
+    """Plan one out-of-place row: skip it with a reason, point it at a file already moved, or plan its moves."""
+    img = db.get(RecordImage, iid)
+    src = resolve_within_storage(img.file_path)
+    if src is None:
+        p.skipped.append({"image_id": iid, "path": img.file_path, "reason": "outside_storage"})
+        return
+    if not src.is_relative_to(p.root):
+        p.skipped.append({"image_id": iid, "path": str(src), "reason": "outside_projects_root"})
+        return
+    if cid not in p.targets:
+        p.targets[cid] = _volume_target(db, p, cid)
+    target = p.targets[cid]
+    skip = _skip_for_target(target, iid, src, p.occupied.get(cid))
+    if skip is not None:
+        p.skipped.append(skip)
+        return
+    if src.parent == target:
+        return  # stored through another spelling of the same directory
+    # Stored offsite and freed from the card: not missing (NEH-248), and
+    # nothing to move. Planned as a move, by the same naming and
+    # collision rules, so the name it gets is reserved; _execute points
+    # the row at it and moves no master, and a restore writes it there.
+    freed = img.master_freed_at is not None and not src.is_file()
+    entry = _new_entry(img, iid, cid, src, freed)
+    thumb = resolve_within_storage(img.thumbnail_path) if img.thumbnail_path else None
+    if not src.is_file() and not freed:
+        _plan_adoption(p, img, entry, src, target, thumb)
+        return
+    _plan_moves(p, img, entry, src, target, thumb, freed)
+    p.batches.setdefault(cid, []).append(entry)
+
+
+def _volume_target(db: Session, p: _PlanState, cid: int):
+    """A volume's `<stem>/captures/` (resolved), or why its files cannot go there.
+
+    None for a volume with no stem or one the model's pattern would refuse;
+    OUTSIDE_ROOT, PROJECT_TREE or OCCUPIED for a `<stem>/` that resolves
+    outside the root, is a project's tree, or holds what is not the
+    volume's (whose entries go into `p.occupied`). Logged as each is found.
     """
     from capture.project_manager import image_output_dir
 
-    owners = _owners(db)
-    all_masters = _masters(db)
-    project_dirs = _project_dir_names(db)
-    occupied: Dict[int, List[str]] = {}
-    temps: List[str] = []
-    orphan_thumbnails: List[str] = []
-    manifest_index: list = []  # a FixityIndex, built on the first row whose file is missing
-    refused: Set[Path] = set()
-    clashing: Set[Path] = set()
-    targets: Dict[int, Optional[Path]] = {}
-    dirs: Dict[Path, _Dir] = {}
-    stem_for: Dict[Tuple[Path, int, str], str] = {}
-    carried: Set[Path] = set()
-    batches: Dict[int, List[dict]] = {}
-    skipped: List[dict] = []
-    sources: Set[Path] = set()
+    collection = db.get(Collection, cid)
+    stem = collection.filename_stem if collection is not None else None
+    try:
+        target = image_output_dir("", stem=stem).resolve() if stem else None
+    except ValueError:
+        target = None  # a stem the model's pattern would refuse
+    if target is None:
+        return None
+    if not _volume_dirs_inside(p.root, stem):
+        logger.warning(f"Volume layout: {p.root / stem} or one of its directories resolves outside the "
+                       f"projects root {p.root}; volume {cid}'s files are not moved there")
+        return OUTSIDE_ROOT
+    if _is_project_tree(target.parent, p.project_dirs):
+        return PROJECT_TREE
+    foreign = _foreign_entries(db, target.parent, cid, p.temps, p.orphan_thumbnails)
+    if foreign:
+        p.occupied[cid] = foreign
+        logger.warning(f"Volume layout: {target.parent} already holds what is not volume {cid}'s, "
+                       f"so its files are not moved there: {foreign}")
+        return OCCUPIED
+    return target
 
-    reserved = _freed_paths(db)
 
-    def dir_state(path: Path) -> _Dir:
-        if path not in dirs:
-            dirs[path] = _Dir(path, owners, reserved)
-        return dirs[path]
+def _skip_for_target(target, iid: int, src: Path, foreign: Optional[List[str]]) -> Optional[dict]:
+    """The skipped entry of a row whose volume's target cannot take files (_volume_target), or None."""
+    if target is None:
+        return {"image_id": iid, "path": str(src), "reason": "no_stem"}
+    if target is OCCUPIED:
+        return {"image_id": iid, "path": str(src), "reason": "stem_dir_occupied", "foreign": foreign}
+    if target is OUTSIDE_ROOT:
+        return {"image_id": iid, "path": str(src), "reason": "stem_dir_outside_projects_root"}
+    if target is PROJECT_TREE:
+        return {"image_id": iid, "path": str(src), "reason": "stem_dir_is_project_tree"}
+    return None
 
-    for iid, cid in sorted(out_of_place, key=lambda r: (r[1], r[0])):
-        img = db.get(RecordImage, iid)
-        src = resolve_within_storage(img.file_path)
-        if src is None:
-            skipped.append({"image_id": iid, "path": img.file_path, "reason": "outside_storage"})
-            continue
-        if not src.is_relative_to(root):
-            skipped.append({"image_id": iid, "path": str(src), "reason": "outside_projects_root"})
-            continue
-        if cid not in targets:
-            collection = db.get(Collection, cid)
-            stem = collection.filename_stem if collection is not None else None
-            try:
-                targets[cid] = image_output_dir("", stem=stem).resolve() if stem else None
-            except ValueError:
-                targets[cid] = None  # a stem the model's pattern would refuse
-            if targets[cid] is not None and not _volume_dirs_inside(root, stem):
-                logger.warning(f"Volume layout: {root / stem} or one of its directories resolves outside the "
-                               f"projects root {root}; volume {cid}'s files are not moved there")
-                targets[cid] = OUTSIDE_ROOT
-            if isinstance(targets[cid], Path) and _is_project_tree(targets[cid].parent, project_dirs):
-                targets[cid] = PROJECT_TREE
-            if isinstance(targets[cid], Path):
-                foreign = _foreign_entries(db, targets[cid].parent, cid, temps, orphan_thumbnails)
-                if foreign:
-                    occupied[cid] = foreign
-                    logger.warning(f"Volume layout: {targets[cid].parent} already holds what is not volume {cid}'s, "
-                                   f"so its files are not moved there: {foreign}")
-                    targets[cid] = OCCUPIED
-        target = targets[cid]
-        if target is None:
-            skipped.append({"image_id": iid, "path": str(src), "reason": "no_stem"})
-            continue
-        if target is OCCUPIED:
-            skipped.append({"image_id": iid, "path": str(src), "reason": "stem_dir_occupied",
-                            "foreign": occupied[cid]})
-            continue
-        if target is OUTSIDE_ROOT:
-            skipped.append({"image_id": iid, "path": str(src), "reason": "stem_dir_outside_projects_root"})
-            continue
-        if target is PROJECT_TREE:
-            skipped.append({"image_id": iid, "path": str(src), "reason": "stem_dir_is_project_tree"})
-            continue
-        if src.parent == target:
-            continue  # stored through another spelling of the same directory
-        # Stored offsite and freed from the card: not missing (NEH-248), and
-        # nothing to move. Planned as a move, by the same naming and
-        # collision rules, so the name it gets is reserved; _execute points
-        # the row at it and moves no master, and a restore writes it there.
-        freed = img.master_freed_at is not None and not src.is_file()
 
-        entry = {
-            "image_id": iid,
-            "record_id": img.record_id,
-            "collection_id": cid,
-            "capture_id": img.capture_id,
-            "file_path": img.file_path,
-            "filename": img.filename,
-            "adopt": False,
-            "from": str(src),
-            "to": None,
-            "sidecar_from": None,
-            "sidecar_to": None,
-            "raw_from": None,
-            "raw_to": None,
-            "thumb_from": None,
-            "thumb_to": None,
-            "thumb_clear": None,
-            "freed": freed,
-            "preview_freed": False,
-        }
-        thumb = resolve_within_storage(img.thumbnail_path) if img.thumbnail_path else None
-        thumb_dir = target.parent / THUMBNAILS_DIR
-        previews_dir = target.parent / PREVIEWS_DIR
+def _new_entry(img, iid: int, cid: int, src: Path, freed: bool) -> dict:
+    """A journal entry for one row, with no move planned yet."""
+    return {
+        "image_id": iid,
+        "record_id": img.record_id,
+        "collection_id": cid,
+        "capture_id": img.capture_id,
+        "file_path": img.file_path,
+        "filename": img.filename,
+        "adopt": False,
+        "from": str(src),
+        "to": None,
+        "sidecar_from": None,
+        "sidecar_to": None,
+        "raw_from": None,
+        "raw_to": None,
+        "thumb_from": None,
+        "thumb_to": None,
+        "thumb_clear": None,
+        "freed": freed,
+        "preview_freed": False,
+    }
 
-        if not src.is_file() and not freed:
-            if not manifest_index:
-                from app.core.integrity import build_fixity_index
-                manifest_index.append(build_fixity_index(root))
-            checksum = _capture_checksum(manifest_index[0], img.capture_id, iid, src)
-            found, not_taken = _adoptable(target, src, iid, owners, checksum)
-            refused.update(p.resolve() for p in not_taken)
-            if found is None:
-                skipped.append({"image_id": iid, "path": str(src), "reason": "missing"})
-                continue
-            refused.discard(found.resolve())
-            entry["adopt"], entry["to"] = True, str(found)
-            owners[found.resolve()] = img.record_id
-            if img.thumbnail_path and (thumb is None or not thumb.is_file()):
-                cand = thumb_dir / Path(img.thumbnail_path).name
-                if cand.is_file() and cand.resolve() not in owners:
-                    entry["thumb_from"], entry["thumb_to"] = str(thumb or img.thumbnail_path), str(cand)
-                    owners[cand.resolve()] = img.record_id
-                else:
-                    entry["thumb_clear"] = "missing"
-            batches.setdefault(cid, []).append(entry)
-            continue
 
-        state = dir_state(target)
-        raw = is_raw_suffix(src)
-        previews = dir_state(previews_dir) if raw else None
-        key = (target, img.record_id, src.stem.casefold())
-        if key in stem_for:
-            stem = stem_for[key]
+def _plan_adoption(p: _PlanState, img, entry: dict, src: Path, target: Path, thumb: Optional[Path]) -> None:
+    """Point a row whose file is gone at the file already in its `captures/`, when its capture checksum matches.
+
+    A row with no match is skipped as "missing"; the candidates refused are
+    kept in `p.refused` for the report. The row's thumbnail is pointed at
+    the one in `thumbnails/` that no row owns, or cleared.
+    """
+    if p.fixity is None:
+        from app.core.integrity import build_fixity_index
+        p.fixity = build_fixity_index(p.root)
+    iid = entry["image_id"]
+    checksum = _capture_checksum(p.fixity, img.capture_id, iid, src)
+    found, not_taken = _adoptable(target, src, iid, p.owners, checksum)
+    p.refused.update(f.resolve() for f in not_taken)
+    if found is None:
+        p.skipped.append({"image_id": iid, "path": str(src), "reason": "missing"})
+        return
+    p.refused.discard(found.resolve())
+    entry["adopt"], entry["to"] = True, str(found)
+    p.owners[found.resolve()] = img.record_id
+    if img.thumbnail_path and (thumb is None or not thumb.is_file()):
+        cand = target.parent / THUMBNAILS_DIR / Path(img.thumbnail_path).name
+        if cand.is_file() and cand.resolve() not in p.owners:
+            entry["thumb_from"], entry["thumb_to"] = str(thumb or img.thumbnail_path), str(cand)
+            p.owners[cand.resolve()] = img.record_id
         else:
-            stem = src.stem
-            if state.master_taken(stem, src.suffix, img.record_id, previews):
-                passed_over = [src.stem]
-                for candidate in _suffixed_stems(src.stem, iid):
-                    if not state.master_taken(candidate, src.suffix, img.record_id, previews):
-                        stem = candidate
-                        break
-                    passed_over.append(candidate)
-                for f in _clashing_files(target, previews_dir if raw else None, passed_over, owners):
-                    if f not in clashing:
-                        clashing.add(f)
-                        logger.warning(f"Volume layout: {f} is no row's and takes the name of image {iid}'s master "
-                                       f"{src.name}, which is moved as {stem}{src.suffix}; the file is left where "
-                                       "it is, and the volume will be skipped as stem_dir_occupied until it is removed")
-            stem_for[key] = stem
-        dst = target / f"{stem}{src.suffix}"
-        state.add(dst.name, img.record_id)
-        entry["to"] = str(dst)
-        if not freed:
-            sources.add(src)
+            entry["thumb_clear"] = "missing"
+    p.batches.setdefault(entry["collection_id"], []).append(entry)
 
-        if raw:
-            sidecar = preview_sidecar_of(src)
-            if sidecar.is_file() and sidecar not in carried and resolve_within_storage(str(sidecar)) is not None:
-                carried.add(sidecar)
-                sidecar_dst = preview_sidecar_of(dst)  # in previews_dir
-                entry["sidecar_from"], entry["sidecar_to"] = str(sidecar), str(sidecar_dst)
-                previews.add(sidecar_dst.name, img.record_id)
-            elif img.preview_freed_at is not None and not sidecar.is_file():
-                # A freed preview follows its master's name; reserved like the master.
-                entry["preview_freed"] = True
-                previews.add(preview_sidecar_of(dst).name, img.record_id)
-        else:
-            # A multi-format capture's raw buffer moves beside its JPEG under
-            # the master's final stem (raw_sidecar_of, NEH-261), when
-            # raw_buffer_of grants it: a `.raw` that any row, in any volume,
-            # has as its own master stays with that row. A `<stem>.raw`
-            # in the target that is no row's already made master_taken rename
-            # the master, so the buffer is never moved onto it.
-            buffer = raw_buffer_of(src, all_masters)
-            if (buffer is not None and buffer.is_file() and buffer not in carried
-                    and resolve_within_storage(str(buffer)) is not None):
-                carried.add(buffer)
-                buffer_dst = raw_sidecar_of(dst)
-                entry["raw_from"], entry["raw_to"] = str(buffer), str(buffer_dst)
-                state.add(buffer_dst.name, img.record_id)
 
-        if img.thumbnail_path:
-            if thumb is None or not thumb.is_file():
-                entry["thumb_clear"] = "missing"
-            elif thumb.is_relative_to(root) and thumb.parent != thumb_dir:
-                tstate = dir_state(thumb_dir)
-                sources.add(thumb)
-                if tstate.has(thumb.name):
-                    # Left where it is with its row cleared, so no row names it any more.
-                    entry["thumb_clear"] = "name_taken"
-                    owners.pop(thumb, None)
-                else:
-                    tstate.add(thumb.name, img.record_id)
-                    entry["thumb_from"], entry["thumb_to"] = str(thumb), str(thumb_dir / thumb.name)
+def _plan_moves(p: _PlanState, img, entry: dict, src: Path, target: Path, thumb: Optional[Path], freed: bool) -> None:
+    """Plan a master's move into `target` under a free name, and the moves of its sidecar or buffer and thumbnail."""
+    previews_dir = target.parent / PREVIEWS_DIR
+    state = p.dir_state(target)
+    raw = is_raw_suffix(src)
+    previews = p.dir_state(previews_dir) if raw else None
+    stem = _master_stem(p, img, entry["image_id"], src, target, state, previews, previews_dir if raw else None)
+    dst = target / f"{stem}{src.suffix}"
+    state.add(dst.name, img.record_id)
+    entry["to"] = str(dst)
+    if not freed:
+        p.sources.add(src)
+    if raw:
+        _plan_preview(p, img, entry, src, dst, previews)
+    else:
+        _plan_raw_buffer(p, img, entry, src, dst, state)
+    if img.thumbnail_path:
+        _plan_thumbnail(p, img, entry, thumb, target.parent / THUMBNAILS_DIR)
 
-        batches.setdefault(cid, []).append(entry)
 
-    left = _unreferenced_in_collection_dirs(db, root, owners, sources)
+def _master_stem(p: _PlanState, img, iid: int, src: Path, target: Path, state: _Dir, previews: Optional[_Dir],
+                 previews_dir: Optional[Path]) -> str:
+    """The stem a master gets in `target`: its own, or the first suffixed one (_suffixed_stems) that is free.
+
+    The stem chosen for a record's stem in a target is kept, so a RAW+JPEG
+    pair of one stem gets one. The files no row owns that took the names
+    passed over are logged once and kept in `p.clashing`.
+    """
+    key = (target, img.record_id, src.stem.casefold())
+    if key in p.stem_for:
+        return p.stem_for[key]
+    stem = src.stem
+    if state.master_taken(stem, src.suffix, img.record_id, previews):
+        passed_over = [src.stem]
+        for candidate in _suffixed_stems(src.stem, iid):
+            if not state.master_taken(candidate, src.suffix, img.record_id, previews):
+                stem = candidate
+                break
+            passed_over.append(candidate)
+        _note_clashing(p, target, previews_dir, passed_over, iid, src, stem)
+    p.stem_for[key] = stem
+    return stem
+
+
+def _note_clashing(p: _PlanState, target: Path, previews_dir: Optional[Path], passed_over: List[str], iid: int,
+                   src: Path, stem: str) -> None:
+    for f in _clashing_files(target, previews_dir, passed_over, p.owners):
+        if f not in p.clashing:
+            p.clashing.add(f)
+            logger.warning(f"Volume layout: {f} is no row's and takes the name of image {iid}'s master "
+                           f"{src.name}, which is moved as {stem}{src.suffix}; the file is left where "
+                           "it is, and the volume will be skipped as stem_dir_occupied until it is removed")
+
+
+def _plan_preview(p: _PlanState, img, entry: dict, src: Path, dst: Path, previews: _Dir) -> None:
+    """A RAW master's `_preview.jpg` follows it into `previews/`; a freed preview's name is reserved there."""
+    sidecar = preview_sidecar_of(src)
+    if sidecar.is_file() and sidecar not in p.carried and resolve_within_storage(str(sidecar)) is not None:
+        p.carried.add(sidecar)
+        sidecar_dst = preview_sidecar_of(dst)  # in previews_dir
+        entry["sidecar_from"], entry["sidecar_to"] = str(sidecar), str(sidecar_dst)
+        previews.add(sidecar_dst.name, img.record_id)
+    elif img.preview_freed_at is not None and not sidecar.is_file():
+        # A freed preview follows its master's name; reserved like the master.
+        entry["preview_freed"] = True
+        previews.add(preview_sidecar_of(dst).name, img.record_id)
+
+
+def _plan_raw_buffer(p: _PlanState, img, entry: dict, src: Path, dst: Path, state: _Dir) -> None:
+    """A JPEG master's `.raw` buffer follows it into `captures/` under its final stem.
+
+    A multi-format capture's raw buffer moves beside its JPEG under the
+    master's final stem (raw_sidecar_of, NEH-261), when raw_buffer_of grants
+    it: a `.raw` that any row, in any volume, has as its own master stays
+    with that row. A `<stem>.raw` in the target that is no row's already
+    made master_taken rename the master, so the buffer is never moved onto
+    it.
+    """
+    buffer = raw_buffer_of(src, p.all_masters)
+    if (buffer is not None and buffer.is_file() and buffer not in p.carried
+            and resolve_within_storage(str(buffer)) is not None):
+        p.carried.add(buffer)
+        buffer_dst = raw_sidecar_of(dst)
+        entry["raw_from"], entry["raw_to"] = str(buffer), str(buffer_dst)
+        state.add(buffer_dst.name, img.record_id)
+
+
+def _plan_thumbnail(p: _PlanState, img, entry: dict, thumb: Optional[Path], thumb_dir: Path) -> None:
+    """A row's thumbnail moves into `thumbnails/`; one that is gone, or whose name is taken there, is cleared."""
+    if thumb is None or not thumb.is_file():
+        entry["thumb_clear"] = "missing"
+        return
+    if not (thumb.is_relative_to(p.root) and thumb.parent != thumb_dir):
+        return
+    tstate = p.dir_state(thumb_dir)
+    p.sources.add(thumb)
+    if tstate.has(thumb.name):
+        # Left where it is with its row cleared, so no row names it any more.
+        entry["thumb_clear"] = "name_taken"
+        p.owners.pop(thumb, None)
+    else:
+        tstate.add(thumb.name, img.record_id)
+        entry["thumb_from"], entry["thumb_to"] = str(thumb), str(thumb_dir / thumb.name)
+
+
+def _left_unreferenced(db: Session, p: _PlanState) -> List[str]:
+    """The files no row references that the plan leaves where they are, for the report."""
+    left = _unreferenced_in_collection_dirs(db, p.root, p.owners, p.sources)
     # A refused candidate sits in a volume's `captures/`, which the scan above
     # does not walk, so it is added here unless a row has since claimed it.
-    left += [str(p) for p in sorted(refused) if p not in owners and str(p) not in left]
+    left += [str(f) for f in sorted(p.refused) if f not in p.owners and str(f) not in left]
     # So is a file that forced a rename on a clash: no row's, in a volume's
     # `captures/` or `previews/`, and foreign to the next run.
-    left += [str(p) for p in sorted(clashing) if p not in owners and str(p) not in left]
-    return ([{"collection_id": cid, "entries": e} for cid, e in batches.items()], skipped, left, temps,
-            orphan_thumbnails)
+    left += [str(f) for f in sorted(p.clashing) if f not in p.owners and str(f) not in left]
+    return left
 
 
 def _collection_top(path: Path, root: Path) -> Optional[Path]:
