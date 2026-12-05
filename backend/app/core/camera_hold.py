@@ -7,21 +7,29 @@ what the other is photographing. This module keeps them apart in both
 directions.
 
 **The hold rests on a table in this process, timed on the monotonic
-clock.** Taking pictures holds the cameras; nothing else does. The table
-(`_holds`) maps a session to its owner and to the time, on
-`time.monotonic()`, of its start or of its last capture that passed this
-module's checks (`take`). A session holds the cameras for its owner while
-all of these are true:
+clock.** Taking pictures holds the cameras; nothing else does, not even
+starting a session. The table (`_holds`) maps a session to its owner and
+to the time, on `time.monotonic()`, of its last capture that passed the
+checks that can refuse with no picture taken (the camera set-up, a camera
+missing, the root changed): `take`, called in the capture route just
+before the reservation. A person stopped by the camera set-up therefore
+holds nothing, and the operator who comes to fix it is not refused. A
+session holds the cameras for its owner while all of these are true:
 
 * its entry is less than HOLD_IDLE_MINUTES old on the monotonic clock.
   Deleting a picture, downloading or reading them does not renew it;
 * its row is open (`state = 'open'`), not finished (`finished_at IS
   NULL`), and still its owner's: a session whose account was deleted, or
-  that a removal has taken, holds nothing. The database confirms these;
-  it holds no time of the hold.
+  that a removal has taken, holds nothing;
+* its owner can still quick scan: the account is active and an
+  administrator's, an operator's or a quick-scan-only account's
+  (HOLDING_ROLES). A person deactivated or made a reviewer mid-scan holds
+  nothing. The database confirms these; it holds no time of the hold.
 
-Finishing, an administrator's release and the removal of the session take
-its entry out. The table is empty when the backend starts, so a hold lasts
+Finishing, an administrator's release, and a removal of the session take
+its entry out; a removal does so as it marks the session `removing`, so a
+removal that stops part-way leaves the session holding nothing until its
+next picture. The table is empty when the backend starts, so a hold lasts
 at most HOLD_IDLE_MINUTES after the last picture within this process's
 life, and the holder's next picture after a start takes it again. The wall
 clock plays no part: a unit with no battery clock can boot up to an hour
@@ -98,10 +106,19 @@ holds the cameras: the quick scan routes do not admit it.
 is not a lock. A volume request that passed the check a moment before
 someone started a quick scan runs to its end, so one request can overlap
 the first quick scan picture. The backends' per-camera locks still take
-the two shots one after the other. Two quick scans that start at the same
-instant can both take the hold. A capture refused after `take` (its
+the two shots one after the other. A capture refused after `take` (its
 numbers full, its folder refused, the reserve, the camera) leaves the hold
 taken, since the person is at the cameras.
+
+**Known and accepted.** No further verification of the hold is planned;
+these are known and accepted: two quick scans whose captures pass their
+checks at the same instant can both take the hold; a volume request that
+runs longer than RUNNING_LIMIT_MINUTES no longer refuses a quick scan; an
+administrator's release frees every hold, and the released person takes
+the cameras back with their next picture; the set of held routes is
+written by hand, as the set of counted camera routes is; an operator who
+is refused has no action of their own, and the hold ends by itself at most
+HOLD_IDLE_MINUTES after the holder's last picture.
 
 **One process.** The note of camera work is kept in this process too and
 is empty after a start: in the first YIELD_MINUTES after one, someone can
@@ -186,11 +203,22 @@ def _remaining(session_id: str) -> Optional[float]:
     return left if left > 0 else None
 
 
+# The roles whose account can quick scan, and so hold the cameras.
+HOLDING_ROLES = ("admin", "operator", "quick_scan")
+
+
 def _confirmed(db: Session, session_id: str, owner_id: int) -> Optional[QuickScanSession]:
-    """The session's row while it is open, not finished and still its owner's; None otherwise."""
+    """The session's row while it is open, not finished, still its owner's, and its owner can still quick scan.
+
+    The owner's account is active and an administrator's, an operator's or a
+    quick-scan-only account's: a person deactivated or made a reviewer
+    mid-scan holds nothing. None otherwise.
+    """
     return (db.query(QuickScanSession)
+              .join(User, User.id == QuickScanSession.owner_id)
               .filter(QuickScanSession.id == session_id, QuickScanSession.state == "open",
-                      QuickScanSession.finished_at.is_(None), QuickScanSession.owner_id == owner_id)
+                      QuickScanSession.finished_at.is_(None), QuickScanSession.owner_id == owner_id,
+                      User.is_active.is_(True), User.role.in_(HOLDING_ROLES))
               .populate_existing().first())
 
 
@@ -404,7 +432,7 @@ def refuse_a_quick_scan(db: Session, user: User) -> None:
 
 
 def take(db: Session, session: QuickScanSession) -> None:
-    """A session started, or a capture that passed its checks, takes the hold: the table holds it from now.
+    """A capture that passed its checks takes the hold: the table holds it from now. Starting a session does not.
 
     A finished session is unfinished first (committed). The session is not
     expired here: a removal may have deleted its row meanwhile, and the

@@ -1071,6 +1071,9 @@ def remove_session(db: Session, session: QuickScanSession, how: str, actor: Opti
             raise QuickScanRefused(409, CAPTURE_RUNNING, CAPTURE_RUNNING_MESSAGE)
         session.state = "removing"
         db.commit()
+        # From here the session holds the cameras no longer, even if the removal stops (app.core.camera_hold).
+        from app.core import camera_hold
+        camera_hold.forget(session.id)
         images = (db.query(QuickScanImage).filter(QuickScanImage.session_id == session.id)
                     .order_by(QuickScanImage.seq).all())
         size, left = 0, []
