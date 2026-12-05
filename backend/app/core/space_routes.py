@@ -418,6 +418,11 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("POST", "/quick-scan/sessions/{session_id}/collected"): QUICK_SCAN,
     ("POST", "/quick-scan/sessions/{session_id}/discard"): QUICK_SCAN,
     ("POST", "/quick-scan/session/finish"): QUICK_SCAN,
+    # The copy of one's own pictures to a USB drive on the unit (app.core.usb_copy):
+    # the drive list and the status are answers of named fields only.
+    ("GET", "/quick-scan/usb-drives"): QUICK_SCAN,
+    ("POST", "/quick-scan/sessions/{session_id}/usb-copy"): QUICK_SCAN,
+    ("GET", "/quick-scan/sessions/{session_id}/usb-copy/status/{job_id}"): QUICK_SCAN,
     # An administrator releases the cameras a quick scan holds (app.core.camera_hold).
     ("POST", "/quick-scan/hold/release"): Entry(),
 }
