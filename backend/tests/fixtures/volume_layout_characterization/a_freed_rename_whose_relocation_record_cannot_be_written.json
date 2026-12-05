@@ -1,0 +1,83 @@
+[
+ {
+  "data": {},
+  "error": null,
+  "files": {
+   "proj/metadata/manifest.jsonl": "{\"capture_id\": \"cap-r\", \"files\": [{\"relative_path\": \"erre/images/main/R.jpg\", \"sha256\": \"454349e422f05297191ead13e21d3db520e5abef52055e4964b82fb213f593a1\"}]}\n",
+   "xx-test-r1/captures/R.jpg": "taken",
+   "xx-test-r1/captures/S.jpg": "s",
+   "xx-test-r1/metadata/manifest.jsonl": "{\"capture_id\": \"cap-r\", \"files\": [{\"relative_path\": \"../proj/erre/images/main/R.jpg\", \"sha256\": \"454349e422f05297191ead13e21d3db520e5abef52055e4964b82fb213f593a1\"}], \"copied_from\": \"proj/metadata/manifest.jsonl\"}\n"
+  },
+  "label": "run",
+  "log": [
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: <root>/xx-test-r1/captures/R.jpg is no row's and takes the name of image 1's master R.jpg, which is moved as R_img1.jpg; the file is left where it is, and the volume will be skipped as stem_dir_occupied until it is removed"
+   ],
+   [
+    "ERROR",
+    "app.core.volume_layout",
+    "Volume layout: could not record the relocation of freed <root>/proj/erre/images/main/R.jpg to <root>/xx-test-r1/captures/R_img1.jpg: [Errno 28] No space left on device"
+   ]
+  ],
+  "report": {
+   "adopted": [],
+   "captures_without_record": {},
+   "completed_journal": false,
+   "dry_run": false,
+   "failed": [
+    {
+     "error": "[Errno 28] No space left on device",
+     "image_id": 1,
+     "path": "<root>/proj/erre/images/main/R.jpg"
+    }
+   ],
+   "freed_paths_moved": [],
+   "left_unreferenced": [
+    "<root>/xx-test-r1/captures/R.jpg"
+   ],
+   "manifest_copy_failed": [],
+   "manifest_records_copied": 1,
+   "manifests_repaired": {},
+   "moved": [
+    {
+     "collection_id": 1,
+     "from": "<root>/proj/erre/images/main/S.jpg",
+     "image_id": 2,
+     "record_id": 2,
+     "to": "<root>/xx-test-r1/captures/S.jpg"
+    }
+   ],
+   "orphan_thumbnails_left": [],
+   "out_of_place": 2,
+   "pending_journal": false,
+   "root": "<root>",
+   "sidecars_moved": [],
+   "sidecars_not_moved": [],
+   "sidecars_pending": [],
+   "skipped": [],
+   "stale_parts_removed": 0,
+   "temp_files_left": [],
+   "thumbnails_cleared": [],
+   "thumbnails_moved": [],
+   "thumbnails_not_moved": []
+  },
+  "rows": [
+   [
+    1,
+    "<root>/proj/erre/images/main/R.jpg",
+    "R.jpg",
+    null,
+    "cap-r"
+   ],
+   [
+    2,
+    "<root>/xx-test-r1/captures/S.jpg",
+    "S.jpg",
+    null,
+    null
+   ]
+  ]
+ }
+]

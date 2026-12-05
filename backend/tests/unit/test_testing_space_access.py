@@ -2506,7 +2506,11 @@ IMAGE_PATH_WRITERS = {
     ("app/core/rebuild_volume.py", "_write_record"),    # a volume rebuilt from its bundle
     ("app/core/storage_ops.py", "relocate_image"),      # a record's files moved with it
     ("app/core/storage_ops.py", "reconcile_pending_rename"),  # an interrupted project rename completed
-    ("app/core/volume_layout.py", "_execute"),          # the move into the stem layout
+    # The move into the stem layout (volume_layout._execute): a row pointed at its adopted or moved file,
+    # and at its moved thumbnail.
+    ("app/core/volume_layout.py", "_settle_adoption"),
+    ("app/core/volume_layout.py", "_point_row"),
+    ("app/core/volume_layout.py", "_settle_thumbnail"),
     ("app/api/projects.py", "_update_project_held"),    # a project rename's rebase
     # An adoption's renames, built by its plan from the target's own directory; both volumes real work.
     ("app/core/adopt_apply.py", "_write_rows"),
