@@ -238,6 +238,12 @@ app.add_middleware(
 from app.core.first_run_cors import FirstRunCORSMiddleware
 
 app.add_middleware(FirstRunCORSMiddleware, configured_origins=settings.CORS_ORIGINS)
+# The quick scan screen on the kiosk asks the backend's loopback address for
+# its USB drives and the start of a copy, with the session cookie, and for
+# nothing else (app.core.kiosk_cors); those routes answer local requests only.
+from app.core.kiosk_cors import KioskCORSMiddleware
+
+app.add_middleware(KioskCORSMiddleware, configured_origins=settings.CORS_ORIGINS)
 
 # Every router runs the testing space's access rule (app.api.space), so a
 # route added to any of them later runs it too.

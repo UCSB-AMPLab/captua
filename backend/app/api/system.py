@@ -608,7 +608,8 @@ def list_testing_usb_drives(
     USB disks that are not the unit's own; `size` is in bytes and
     `free_bytes` is always null, since an offered drive is not mounted.
     `active` is the copy that holds the unit's one slot (queued or running),
-    whoever started it, and null otherwise. The testing account starts
+    whoever started it, and null otherwise; its `collection_id` is null for
+    a quick scan's copy (app.api.quick_scan), which shares the slot. The testing account starts
     copies of testing volumes only, and the status route answers only for
     a volume the caller reaches.
     """
@@ -1557,6 +1558,7 @@ def get_adoption_request(
 _CAMERA_KIND_REFUSALS = {
     "busy_capturing": "A capture is in progress; try again when it ends.",
     "offsite_job_running": "A volume is being freed or restored; try again when it ends.",
+    "usb_copy_running": "Pictures are being copied to a USB drive; try again when the copy ends.",
     "backend_restarting": "Restarting Captua, which takes about a minute. Try again after that.",
     "driver_unavailable": "This unit lacks the driver for that kind of camera.",
 }
@@ -1591,7 +1593,9 @@ _camera_kind_lock = threading.Lock()
 
 
 def _refuse_camera_work() -> None:
-    """409 while camera work or an offsite job is counted: what reserve_restart refuses on, checked without reserving.
+    """409 while camera work, an offsite job or a quick scan's USB copy is counted: what reserve_restart refuses on.
+
+    Checked without reserving.
 
     Called inside unit_activity.no_restart_reserved, which has already
     refused a reserved restart. Nothing can be counted or reserved while
@@ -1604,6 +1608,8 @@ def _refuse_camera_work() -> None:
         raise _camera_kind_refused("busy_capturing")
     if unit_activity.in_progress(unit_activity.OFFSITE_JOB):
         raise _camera_kind_refused("offsite_job_running")
+    if unit_activity.in_progress(unit_activity.FILE_COPY):
+        raise _camera_kind_refused("usb_copy_running")
 
 
 def _store_or_500(change) -> None:
@@ -1731,7 +1737,8 @@ def put_camera_kind(
     restarted: `restart` is `not_needed`. Otherwise the restart is reserved as the
     pairing restart reserves it (app.core.unit_activity): 409
     `busy_capturing` while camera work runs, `offsite_job_running` while a
-    volume is freed or restored, `backend_restarting` while a restart is
+    volume is freed or restored, `usb_copy_running` while a quick scan's
+    pictures are copied to a USB drive, `backend_restarting` while a restart is
     pending, each with nothing stored. Then the choice is stored and the
     helper's restart-backend verb run: `restart` is `restarting`, and the
     client polls GET /health until the backend answers again, then

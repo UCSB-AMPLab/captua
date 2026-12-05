@@ -431,7 +431,9 @@ function apiRequest<T>(endpoint: string, options: ApiRequestOptions = {}): Promi
 }
 
 async function sendApiRequest<T>(endpoint: string, options: RequestInit): Promise<T> {
-	const base = getApiBase();
+	// An absolute endpoint (the backend's loopback address, which the quick
+	// scan screen asks for its USB copy on the unit) is sent as it is.
+	const base = /^https?:\/\//.test(endpoint) ? '' : getApiBase();
 
 	// A FormData body (a file upload) goes without a Content-Type, so the
 	// browser writes the multipart one with its boundary.
@@ -773,6 +775,30 @@ export interface QuickScanSession {
 /** Which cameras a quick-scan capture uses. */
 export type QuickScanCameras = 'both' | 'left' | 'right';
 
+/** GET /quick-scan/usb-drives: the drives, the caller's own copy while it runs, whether any copy runs. */
+export interface QuickScanUsbDrives {
+	drives: UsbDrive[];
+	active: { session_id: string; job_id: string } | null;
+	busy: boolean;
+}
+
+/**
+ * The status of a quick scan's copy to a USB drive. `error` is a failure code
+ * (usb_full, usb_verify, usb_unmount, ...). `verified` is true once every
+ * picture was read back from the drive and matched the one on the unit.
+ * `removed` is how many pictures were removed from the unit after the copy,
+ * or null when none were; `kept` says why a complete copy removed nothing
+ * (quick_scan_changed_during_copy, quick_scan_capture_running, ...).
+ */
+export interface QuickScanUsbStatus extends UsbCopyProgress {
+	job_id: string;
+	folder: string;
+	drive: string;
+	unmounted: boolean;
+	verified: boolean;
+	removed: number | null;
+	kept: string | null;
+}
 /** One session in the administrator's list (GET /quick-scan/sessions): no picture is named. */
 export interface QuickScanSessionRow {
 	id: string;
@@ -914,6 +940,35 @@ export const quickScanApi = {
 		return apiRequest<{ removed: number }>(`/quick-scan/sessions/${sessionId}/discard`, {
 			method: 'POST'
 		});
+	},
+
+	/**
+	 * The USB drives plugged into the unit that a copy may go to. Asked of
+	 * `base`, the backend's loopback address (first-run.ts, directBackendBase):
+	 * the backend answers only a request from the unit's own screen, and a
+	 * request through nginx never is one.
+	 */
+	async usbDrives(base: string): Promise<QuickScanUsbDrives> {
+		return apiRequest<QuickScanUsbDrives>(`${base}/quick-scan/usb-drives`);
+	},
+
+	/**
+	 * Copy the pictures to a USB drive on the unit, in the background. Once
+	 * every picture was copied and checked and the drive released, the backend
+	 * removes them from the unit. Sent to `base`, the backend's loopback
+	 * address, as usbDrives is.
+	 */
+	async startUsbCopy(sessionId: string, device: string, base: string): Promise<{ job_id: string }> {
+		return apiRequest<{ job_id: string }>(`${base}/quick-scan/sessions/${sessionId}/usb-copy`, {
+			method: 'POST',
+			body: JSON.stringify({ device })
+		});
+	},
+
+	async usbCopyStatus(sessionId: string, jobId: string): Promise<QuickScanUsbStatus> {
+		return apiRequest<QuickScanUsbStatus>(
+			`/quick-scan/sessions/${sessionId}/usb-copy/status/${jobId}`
+		);
 	}
 };
 
@@ -1163,8 +1218,29 @@ export interface UsbDrive {
 /** The GET /system/testing/usb body. */
 export interface UsbDriveList {
 	drives: UsbDrive[];
-	// The copy that is running, if any, whichever volume it is for.
-	active?: { collection_id: number; job_id: string } | null;
+	// The copy that is running, if any, whichever volume it is for; collection_id is null for a quick scan's copy.
+	active?: { collection_id: number | null; job_id: string } | null;
+}
+
+/** What the shared USB copy dialog reads of any copy's status, a testing volume's or a quick scan's. */
+export interface UsbCopyProgress {
+	state: 'queued' | 'running' | 'done' | 'failed';
+	done: number;
+	total: number;
+	bytes_done: number;
+	bytes_total: number;
+	error: string | null;
+}
+
+/**
+ * A drive list as the shared USB copy dialog reads it: the drives, the job id
+ * of the caller's own copy while it runs (the dialog follows it), and whether
+ * any copy holds the unit's one slot.
+ */
+export interface UsbDriveChoice {
+	drives: UsbDrive[];
+	mine: string | null;
+	busy: boolean;
 }
 
 /**

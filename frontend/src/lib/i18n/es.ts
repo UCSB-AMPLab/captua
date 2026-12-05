@@ -499,6 +499,8 @@ export const es = {
 		'Hay una captura en curso. Vuelve a intentarlo cuando termine.',
 	camera_kind_refused_offsite_job_running:
 		'Se está liberando o restaurando un volumen. Vuelve a intentarlo cuando termine.',
+	camera_kind_refused_usb_copy_running:
+		'Se están copiando fotos a una memoria USB. Vuelve a intentarlo cuando termine la copia.',
 	camera_kind_refused_backend_restarting:
 		'Hay un reinicio de Captua en curso. Vuelve a intentarlo en un minuto.',
 	camera_kind_refused_driver_unavailable: 'Este equipo no tiene el controlador para estas cámaras.',
@@ -698,6 +700,12 @@ export const es = {
 		`${a} confirmó la descarga de las fotos de la captura rápida de ${s}, y Captua las borró del equipo.`,
 	log_event_quick_scan_discarded: (a: string, s: string): string =>
 		`${a} borró las fotos de la captura rápida de ${s} sin recogerlas.`,
+	log_event_quick_scan_collected_usb: (a: string, s: string): string =>
+		`${a} copió las fotos de la captura rápida de ${s} a una memoria USB, y Captua las borró del equipo.`,
+	log_event_quick_scan_usb_copy_started: (a: string, s: string): string =>
+		`${a} empezó a copiar las fotos de la captura rápida de ${s} a una memoria USB.`,
+	log_event_quick_scan_usb_copy_ended: (a: string, s: string): string =>
+		`Captua terminó de copiar las fotos de la captura rápida de ${s} a una memoria USB.`,
 	log_event_quick_scan_hold_released: (a: string, s: string): string =>
 		`${a} liberó las cámaras que ${s} estaba usando para una captura rápida.`,
 	log_event_quick_scan_expired: (_a: string, s: string): string =>
@@ -821,6 +829,37 @@ export const es = {
 	qs_finished:
 		'Terminaste. Otras personas ya pueden usar las cámaras. Captua guarda tus fotos en el equipo hasta que las recojas.',
 	qs_release_cameras: 'Liberar las cámaras',
+	// Recoger en el equipo: una copia a una memoria USB, o los pasos para recoger en otro dispositivo.
+	qs_copy_usb: 'Copiar a una memoria USB',
+	qs_collect_elsewhere: 'Recoger en otro dispositivo',
+	qs_usb_done: (n: number, folder: string): string =>
+		n === 1
+			? `Captua copió la foto en la carpeta ${folder} de la memoria USB y la revisó.`
+			: `Captua copió las ${formatCount(n, 'es')} fotos en la carpeta ${folder} de la memoria USB y revisó cada una.`,
+	qs_usb_removed: (n: number): string =>
+		n === 1 ? 'Captua la borró del equipo.' : 'Captua las borró del equipo.',
+	qs_usb_kept_changed:
+		'Durante la copia se tomaron o se borraron fotos, así que Captua no borró nada del equipo. Vuelve a copiarlas para recogerlas todas.',
+	qs_usb_kept_other:
+		'Captua no pudo borrar las fotos del equipo, así que siguen aquí. Vuelve a copiarlas o bórralas sin recogerlas.',
+	qs_usb_err_read:
+		'Captua no pudo leer una de las fotos del equipo, así que no borró nada. Vuelve a intentarlo.',
+	qs_usb_err_verify:
+		'Una foto de la memoria USB no coincide con la del equipo, así que Captua no borró nada. Vuelve a intentarlo o usa otra memoria.',
+	qs_usb_err_unmount:
+		'Captua copió las fotos, pero no pudo desmontar la memoria USB, así que no borró nada del equipo. No saques la memoria: un administrador tiene que desmontarla.',
+	qs_usb_err_empty: 'No hay fotos para copiar.',
+	qs_usb_err_restarting: 'Captua se está reiniciando. Vuelve a intentarlo en un minuto.',
+	qs_usb_err_removing: 'Estas fotos ya se borraron del equipo.',
+	qs_usb_err_unit_only:
+		'Las fotos se copian a una memoria USB solo desde la pantalla del equipo, con la memoria conectada al equipo.',
+	qs_elsewhere_loading: 'Buscando la dirección del equipo…',
+	qs_elsewhere_unavailable:
+		'Captua no pudo leer la dirección del equipo. Cierra esto y presiona "Recoger en otro dispositivo" para intentarlo de nuevo.',
+	qs_elsewhere_step_network: 'Conecta tu celular o tu computador a la misma red de este equipo.',
+	qs_elsewhere_step_open: 'En su navegador, abre una de estas direcciones:',
+	qs_elsewhere_step_sign_in: 'Inicia sesión con esta cuenta.',
+	qs_elsewhere_step_download: 'Abre Captura rápida y presiona "Descargar (ZIP)".',
 	// Cuánto tiempo guarda Captua las fotos que nadie recoge; {date} va en la zona horaria del equipo.
 	qs_expires: (date: string): string => `Si no las recoges, se borran del equipo el ${date}.`,
 	qs_expires_note:

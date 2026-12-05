@@ -41,6 +41,11 @@ capture.service.quick_scan_capture).
   last byte has been handed on, and only while the session holds the
   pictures the ZIP was built from; a capture or a deletion afterwards
   clears it.
+* The copy to a USB drive. app.core.usb_copy copies the pictures, named
+  as in the ZIP, to a folder on a drive plugged into the unit, reads each
+  back from the drive and compares its SHA-256 with the one stored here,
+  and only then, with the drive unmounted, are they removed
+  (remove_after_usb_copy).
 * Expiry. Pictures nobody collected are removed 7 days after the
   session's last capture (`last_capture_at`, set by store_picture), or 24
   hours after a download that was not confirmed, by the hourly run of
@@ -80,6 +85,15 @@ instead:
   between the request and the first chunk (the time Starlette takes to
   start the response) the run can remove the session, which ends the
   stream there.
+* The copy count. A copy to a USB drive is counted for its session from
+  the moment its job takes the unit's copy slot until its thread ends, its
+  own removal included (UsbSource.begin and end, called by
+  app.core.usb_copy); the count is held in this process's memory, like the
+  in-flight mark. The expiry run leaves a session being copied for its
+  next run. The owner's own discard and an administrator's deletion do
+  not wait for it, as they do not wait for a ZIP: the person or the
+  administrator chose to remove the pictures, and the copy then fails at
+  the first picture it cannot open, or finds nothing left to remove.
 * The revision counter. Every capture and deletion raises it (touch); the
   download is recorded only while it is the value read when the ZIP
   began, so a recorded download holds every picture the session has.
@@ -88,6 +102,17 @@ instead:
   session's folder level by level with O_NOFOLLOW and name every file
   through its folder's descriptor, so no request makes Captua delete or
   serve a file outside the session's folder.
+* The USB copy (UsbSource, app.core.usb_copy) rests on three of these.
+  It reads the rows and the revision under the session's row lock, and
+  each picture through the descriptor chain (a picture that does not open
+  there fails the copy). It removes only through remove_after_usb_copy,
+  which takes the row lock again and removes nothing unless the revision
+  is the one read when the copy began and the rows are the ones copied
+  (the revision counter: a capture or deletion during the copy prevents
+  the removal), and then through remove_session, whose in-flight check
+  refuses a capture still running. It never takes the in-flight mark or
+  the camera hold: it drives no camera, and a capture during the copy is
+  allowed.
 * The orphan sweep (_remove_orphans) removes a file named like a picture
   only when no row names it and no capture is running: it runs after
   every row's files are removed, in a removal that refused a session with
@@ -243,6 +268,31 @@ def streaming(session_id: str) -> bool:
     """Whether a ZIP of this session is being sent in this process."""
     with _streams_lock:
         return _streams.get(session_id, 0) > 0
+
+
+# The sessions being copied to a USB drive, and how many copies (see the module header).
+_copies: dict = {}
+_copies_lock = threading.Lock()
+
+
+def copy_started(session_id: str) -> None:
+    with _copies_lock:
+        _copies[session_id] = _copies.get(session_id, 0) + 1
+
+
+def copy_ended(session_id: str) -> None:
+    with _copies_lock:
+        left = _copies.get(session_id, 0) - 1
+        if left > 0:
+            _copies[session_id] = left
+        else:
+            _copies.pop(session_id, None)
+
+
+def copying(session_id: str) -> bool:
+    """Whether a copy of this session to a USB drive holds the unit's copy slot in this process."""
+    with _copies_lock:
+        return _copies.get(session_id, 0) > 0
 
 
 def capture_running(session_id: str) -> bool:
@@ -977,6 +1027,7 @@ REMOVAL_ACTIONS = {
     "discard": "quick_scan_discarded",
     "expired": "quick_scan_expired",
     "admin": "quick_scan_deleted_by_admin",
+    "usb": "quick_scan_collected_usb",
 }
 
 
@@ -999,10 +1050,12 @@ def remove_session(db: Session, session: QuickScanSession, how: str, actor: Opti
     (_remove_orphans). The log line counts the pictures removed, those whose
     file was already missing, the orphans, and the files left; anything
     left keeps the folder. `how` is `download` (a confirmed download,
-    `quick_scan_collected`), `discard` (`quick_scan_discarded`), `expired`
-    (`quick_scan_expired`, by app.core.quick_scan_expiry, with no actor) or
-    `admin` (`quick_scan_deleted_by_admin`, the administrator as actor);
-    `why`, when given, ends the log line's detail.
+    `quick_scan_collected`), `usb` (a verified copy to a USB drive,
+    `quick_scan_collected_usb`, from remove_after_usb_copy), `discard`
+    (`quick_scan_discarded`), `expired` (`quick_scan_expired`, by
+    app.core.quick_scan_expiry, with no actor) or `admin`
+    (`quick_scan_deleted_by_admin`, the administrator as actor); `why`,
+    when given, ends the log line's detail.
     """
     try:
         folder = _Folder(session)
@@ -1076,3 +1129,184 @@ def reopen_interrupted_removals(db: Session) -> int:
     if reopened:
         logger.warning(f"Quick scan: {reopened} session(s) whose removal stopped part-way are open again")
     return reopened
+
+
+# ---------------------------------------------------------------------------
+# The copy to a USB drive (app.core.usb_copy)
+# ---------------------------------------------------------------------------
+
+CHANGED_DURING_COPY = "quick_scan_changed_during_copy"
+CHANGED_DURING_COPY_MESSAGE = ("Pictures were taken or deleted during the copy, so Captua removed nothing from the "
+                               "unit. Copy them again.")
+# Tries of `<folder>-<n>` after `<folder>` when the drive already holds it (usb_copy._make_new_folder).
+USB_FOLDER_TRIES = 20
+
+
+def output_names(session: QuickScanSession, count: int) -> list:
+    """The names the pictures take outside the unit, in order: `<folder>_0001.jpg` …, as in the ZIP."""
+    folder = folder_name(session)
+    return [f"{folder}_{n:04d}.jpg" for n in range(1, count + 1)]
+
+
+class UsbSource:
+    """A session's pictures as a source of app.core.usb_copy: read through the descriptor chain, verified, removed after.
+
+    `read` runs in the job's thread when the copy begins: under the
+    session's row lock it reads the session's state and revision and the
+    rows, so the list and the revision are of one moment (a capture or a
+    deletion commits its rows and its revision in one transaction, and its
+    UPDATE of the session waits for the lock). The session's folder is then
+    opened once (_Folder) and kept open until `close`; each picture is
+    opened through it (_open_file, O_NOFOLLOW, a regular file only), and
+    any picture that does not open fails the copy (usb_copy.USB_READ).
+    `after` is called by the job only once every picture was written and
+    read back from the drive with its stored digest and the drive was
+    unmounted: remove_after_usb_copy.
+    """
+
+    kind = "quick_scan"
+    verify = True
+    empty = "usb_empty"
+    started_action = "quick_scan_usb_copy_started"
+    ended_action = "quick_scan_usb_copy_ended"
+
+    def __init__(self, session: QuickScanSession, owner_id: int):
+        from app.core import unit_activity
+
+        self.activity = unit_activity.FILE_COPY
+        self.session_id = session.id
+        self.owner_id = owner_id
+        self.owner = session.owner_username
+        self.folder = folder_name(session)
+        self.as_of: Optional[int] = None
+        self.copied: dict = {}
+        self.removed: Optional[int] = None
+        self.kept: Optional[str] = None
+        self._folder: Optional[_Folder] = None
+
+    def read(self, db: Session, job) -> list:
+        """[(the picture's file name, its name on the drive, its size, its stored SHA-256)], in order."""
+        from types import SimpleNamespace
+        from app.core.usb_copy import CopyFailed, USB_READ
+
+        locked = (db.query(QuickScanSession).filter(QuickScanSession.id == self.session_id)
+                    .with_for_update().populate_existing().first())
+        if locked is None or locked.state != "open":
+            db.rollback()
+            raise CopyFailed(self.empty)
+        images = (db.query(QuickScanImage).filter(QuickScanImage.session_id == locked.id)
+                    .order_by(QuickScanImage.seq).all())
+        self.as_of = locked.revision
+        where = SimpleNamespace(id=locked.id, root=locked.root)
+        names = output_names(locked, len(images))
+        rows = [(image.seq, picture_name_of(image), image.size, image.sha256) for image in images]
+        db.rollback()
+        if not rows:
+            return []
+        try:
+            self._folder = _Folder(where)
+        except QuickScanRefused as refused:
+            logger.warning(f"Quick scan {self.session_id}: no USB copy, its folder is refused ({refused.code})")
+            raise CopyFailed(USB_READ)
+        self.copied = {seq: sha for seq, _name, _size, sha in rows}
+        return [(name, out, size, sha) for (_seq, name, size, sha), out in zip(rows, names)]
+
+    def open(self, name: Optional[str]) -> int:
+        """The picture opened through the session's folder; usb_copy.USB_READ when it is not a regular file there."""
+        from app.core.usb_copy import CopyFailed, USB_READ
+
+        fd = _open_file(self._folder, name, False) if self._folder is not None else None
+        if fd is None:
+            logger.warning(f"Quick scan {self.session_id}: picture {name} cannot be read for a USB copy")
+            raise CopyFailed(USB_READ)
+        return fd
+
+    def begin(self) -> None:
+        """The copy takes the unit's slot: the session is counted as being copied (copy_started)."""
+        copy_started(self.session_id)
+
+    def end(self) -> None:
+        """The copy's thread ended, or it never started: the count is lowered once (copy_ended)."""
+        copy_ended(self.session_id)
+
+    def folder_names(self, folder: str) -> list:
+        return [folder] + [f"{folder}-{n}" for n in range(2, USB_FOLDER_TRIES + 1)]
+
+    def close(self) -> None:
+        if self._folder is not None:
+            self._folder.close()
+            self._folder = None
+
+    def after(self, db: Session, job) -> None:
+        self.removed, self.kept = remove_after_usb_copy(db, self.session_id, self.owner_id, self.as_of,
+                                                        self.copied, job.actor)
+
+    def subject(self, job) -> str:
+        return self.owner
+
+    def detail(self, job) -> str:
+        return f"quick scan {self.folder}"
+
+    def end_detail(self, job) -> str:
+        if job.error is not None:
+            return f"; verified {job.verified}/{job.total}; nothing removed"
+        if self.removed is not None:
+            return f"; verified {job.verified}/{job.total}; removed {self.removed}"
+        return f"; verified {job.verified}/{job.total}; nothing removed ({self.kept})"
+
+    def answer(self, job) -> dict:
+        """The status of the copy, with named fields only."""
+        return {
+            "job_id": job.id,
+            "state": job.state,
+            "done": job.done,
+            "total": job.total,
+            "bytes_done": job.bytes_done,
+            "bytes_total": job.bytes_total,
+            "error": job.error,
+            "folder": job.folder,
+            "drive": job.label or job.device,
+            "unmounted": job.unmounted,
+            "verified": job.total > 0 and job.verified == job.total,
+            "removed": self.removed,
+            "kept": self.kept,
+        }
+
+
+def remove_after_usb_copy(db: Session, session_id: str, owner_id: int, as_of: Optional[int], copied: dict,
+                          actor: str) -> tuple:
+    """After a verified, complete USB copy: remove the session (remove_session); (pictures removed, None) or (None, why not).
+
+    Under the session's row lock: the session must still be its owner's
+    and open, its revision the one read when the copy began (`as_of`), and
+    its rows the ones copied with the same digests (`copied`, {seq: SHA-256});
+    otherwise nothing is removed and the answer is
+    `quick_scan_changed_during_copy` (or `not_found`, `quick_scan_removing`).
+    The revision is raised by every capture and deletion (touch), so a
+    picture taken or deleted during the copy, even one that commits after
+    the copy read its list, prevents the removal. remove_session then
+    refuses a session with a capture in flight (`quick_scan_capture_running`)
+    before it changes anything, and any other refusal of its own is
+    answered with its code; it logs the removal as `quick_scan_collected_usb`.
+    """
+    locked = (db.query(QuickScanSession)
+                .filter(QuickScanSession.id == session_id, QuickScanSession.owner_id == owner_id)
+                .with_for_update().populate_existing().first())
+    if locked is None:
+        db.rollback()
+        return None, NOT_FOUND
+    if locked.state != "open":
+        db.rollback()
+        return None, REMOVING
+    rows = {image.seq: image.sha256 for image in
+            db.query(QuickScanImage).filter(QuickScanImage.session_id == locked.id).all()}
+    if as_of is None or locked.revision != as_of or rows != copied:
+        db.rollback()
+        logger.info(f"Quick scan {session_id}: copied to a USB drive, but it changed during the copy; nothing removed")
+        return None, CHANGED_DURING_COPY
+    try:
+        return remove_session(db, locked, "usb", actor), None
+    except QuickScanRefused as refused:
+        db.rollback()
+        logger.info(f"Quick scan {session_id}: copied to a USB drive; nothing removed ({refused.code})")
+        return None, refused.code

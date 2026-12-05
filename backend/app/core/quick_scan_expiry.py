@@ -29,7 +29,9 @@ that no session's row names.
   `quick_scan_expiry_root_unavailable` is written to the system log, once
   (the fact is held in memory, so a restart writes it once more). A
   session with a ZIP being sent (app.core.quick_scan.streaming) is left
-  for the next run. Every removal writes `quick_scan_expired` to the
+  for the next run, and so is a session being copied to a USB drive
+  (app.core.quick_scan.copying): a removal in the middle of the copy would
+  make it fail on a picture it can no longer read. Every removal writes `quick_scan_expired` to the
   system log, with the owner, the number of pictures, their size and
   which term ran out.
 * Folders no row names. A database restored from a dump can leave session
@@ -152,6 +154,11 @@ def expire_sessions(db: Session, now: Optional[datetime] = None) -> dict:
         if qs.streaming(sid):
             db.rollback()
             logger.info(f"Quick scan {sid} is due, and a ZIP of it is being sent; left for the next run")
+            skipped += 1
+            continue
+        if qs.copying(sid):
+            db.rollback()
+            logger.info(f"Quick scan {sid} is due, and it is being copied to a USB drive; left for the next run")
             skipped += 1
             continue
         try:

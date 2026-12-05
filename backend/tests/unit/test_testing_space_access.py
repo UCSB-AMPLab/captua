@@ -238,6 +238,9 @@ ROLE_LISTS_BEFORE = {
     ('POST', '/quick-scan/sessions/{session_id}/collected'): (('admin', 'operator'),),
     ('POST', '/quick-scan/sessions/{session_id}/discard'): (('admin', 'operator'),),
     ('POST', '/quick-scan/session/finish'): (('admin', 'operator'),),
+    ('GET', '/quick-scan/usb-drives'): (('admin', 'operator'),),
+    ('POST', '/quick-scan/sessions/{session_id}/usb-copy'): (('admin', 'operator'),),
+    ('GET', '/quick-scan/sessions/{session_id}/usb-copy/status/{job_id}'): (('admin', 'operator'),),
     ('POST', '/quick-scan/hold/release'): (('admin',),),
     # Everyone's quick scans: the administrator's view (app.api.quick_scan_admin).
     ('GET', '/quick-scan/sessions'): (('admin',),),
@@ -357,7 +360,8 @@ CAMERA_SETTINGS_PATHS = {"/cameras/{id}", "/cameras/settings/{id}"}
 # Path parameters that name no material, and why.
 PATH_NOT_MATERIAL = {
     "camera_index": "a camera body's index on the unit",
-    "job_id": "an export or offsite job; the handler answers 404 unless the job is the path's volume's",
+    "job_id": "an export, offsite or USB copy job; the handler answers 404 unless the job is the path's volume's, "
+              "or for a quick scan's copy, unless the caller started it for the path's session",
     "set_id": "a volume's set of colour card shots; the handler answers 404 unless it is the path's volume's",
     "shot_id": "a colour card shot; the handler answers 404 unless it is of the path's volume",
     "user_id": "a user account",
@@ -2671,6 +2675,11 @@ QUICK_SCAN_ACCOUNT_ROUTES = {
     ("POST", "/quick-scan/sessions/{session_id}/collected"): "collecting its own pictures",
     ("POST", "/quick-scan/sessions/{session_id}/discard"): "removing its own pictures",
     ("POST", "/quick-scan/session/finish"): "giving up the cameras its session holds (app.core.camera_hold)",
+    ("GET", "/quick-scan/usb-drives"): "the USB drives its pictures can be copied to on the unit; an answer of "
+                                       "named fields only, naming only its own copy",
+    ("POST", "/quick-scan/sessions/{session_id}/usb-copy"): "collecting its own pictures on a USB drive",
+    ("GET", "/quick-scan/sessions/{session_id}/usb-copy/status/{job_id}"): "the status of its own copy; an "
+                                                                           "answer of named fields only",
 }
 
 # Objects in app.routes that are not one route of the table, and why each is

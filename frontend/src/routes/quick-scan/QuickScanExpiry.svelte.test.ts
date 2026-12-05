@@ -23,7 +23,6 @@ function session(extra: Partial<QuickScanSession> = {}): QuickScanSession {
 		last_capture_at: '2026-12-01T10:05:00',
 		downloaded_at: null,
 		finished_at: null,
-		hold_until: null,
 		folder: 'quick-scan_20261201-050000',
 		count: 2,
 		bytes: 2000,

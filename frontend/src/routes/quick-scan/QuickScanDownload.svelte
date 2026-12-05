@@ -10,6 +10,9 @@
 	// While `busy` (a removal or a capture of this page is pending) the
 	// download, Download again and the confirmation are disabled buttons, so
 	// no removal is asked for while a picture is being taken.
+	// Without `offerDownload` (the unit's own screen, where a download would be
+	// saved on the unit) no link is shown: only the confirmation of a download
+	// made on another device, without Download again.
 	//
 	// Version: 0.5.0
 
@@ -21,12 +24,14 @@
 		session,
 		step,
 		busy,
+		offerDownload = true,
 		onDownload,
 		onConfirm
 	}: {
 		session: QuickScanSession;
 		step: CollectStep;
 		busy: boolean;
+		offerDownload?: boolean;
 		onDownload: () => void;
 		onConfirm: () => void;
 	} = $props();
@@ -41,12 +46,16 @@
 			<button class="btn btn-primary" onclick={onConfirm} disabled={busy}>
 				{$m.qs_confirm_yes(session.count)}
 			</button>
-			{#if busy}
+			{#if !offerDownload}
+				<!-- No download on the unit's own screen. -->
+			{:else if busy}
 				<button class="btn btn-ghost" disabled>{$m.qs_download_again}</button>
 			{:else}
 				<a class="btn btn-ghost" {href} download onclick={onDownload}>{$m.qs_download_again}</a>
 			{/if}
 		</div>
+	{:else if !offerDownload}
+		<!-- No download on the unit's own screen. -->
 	{:else if busy}
 		<button class="btn btn-primary" disabled>{$m.qs_download}</button>
 	{:else}

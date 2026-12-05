@@ -216,6 +216,9 @@ export const ROUTES: [Method, string, boolean][] = [
 	['POST', '/quick-scan/sessions/{session_id}/collected', false],
 	['POST', '/quick-scan/sessions/{session_id}/discard', false],
 	['POST', '/quick-scan/session/finish', false],
+	['GET', '/quick-scan/usb-drives', false],
+	['POST', '/quick-scan/sessions/{session_id}/usb-copy', false],
+	['GET', '/quick-scan/sessions/{session_id}/usb-copy/status/{job_id}', false],
 	['POST', '/quick-scan/hold/release', false],
 	['GET', '/quick-scan/sessions', false],
 	['GET', '/quick-scan/sessions/{session_id}/admin', false],
@@ -264,7 +267,10 @@ export const QUICK_SCAN_ACCOUNT_ROUTES = new Set([
 	'GET /quick-scan/sessions/{session_id}/download',
 	'POST /quick-scan/sessions/{session_id}/collected',
 	'POST /quick-scan/sessions/{session_id}/discard',
-	'POST /quick-scan/session/finish'
+	'POST /quick-scan/session/finish',
+	'GET /quick-scan/usb-drives',
+	'POST /quick-scan/sessions/{session_id}/usb-copy',
+	'GET /quick-scan/sessions/{session_id}/usb-copy/status/{job_id}'
 ]);
 
 /** Whether the account is admitted to the route with this `"METHOD /template"` key. */

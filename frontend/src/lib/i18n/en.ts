@@ -473,6 +473,8 @@ export const en: Messages = {
 	camera_kind_refused_busy_capturing: 'A capture is in progress. Try again when it ends.',
 	camera_kind_refused_offsite_job_running:
 		'A volume is being freed or restored. Try again when that ends.',
+	camera_kind_refused_usb_copy_running:
+		'Pictures are being copied to a USB drive. Try again when the copy ends.',
 	camera_kind_refused_backend_restarting:
 		'A restart of Captua is in progress. Try again in a minute.',
 	camera_kind_refused_driver_unavailable: 'This unit lacks the driver for these cameras.',
@@ -657,6 +659,12 @@ export const en: Messages = {
 		`${a} confirmed the download of the quick-scan pictures of ${s}, and Captua removed them from the unit.`,
 	log_event_quick_scan_discarded: (a: string, s: string) =>
 		`${a} removed the quick-scan pictures of ${s} without collecting them.`,
+	log_event_quick_scan_collected_usb: (a: string, s: string) =>
+		`${a} copied the quick-scan pictures of ${s} to a USB drive, and Captua removed them from the unit.`,
+	log_event_quick_scan_usb_copy_started: (a: string, s: string) =>
+		`${a} started copying the quick-scan pictures of ${s} to a USB drive.`,
+	log_event_quick_scan_usb_copy_ended: (a: string, s: string) =>
+		`Captua finished copying the quick-scan pictures of ${s} to a USB drive.`,
 	log_event_quick_scan_hold_released: (a: string, s: string) =>
 		`${a} released the cameras ${s} was using for a quick scan.`,
 	log_event_quick_scan_expired: (_a: string, s: string) =>
@@ -777,6 +785,37 @@ export const en: Messages = {
 	qs_finished:
 		'You finished. Other people can use the cameras now. Captua keeps your pictures on the unit until you collect them.',
 	qs_release_cameras: 'Release the cameras',
+	// Collecting on the unit: a copy to a USB drive, or the steps to collect on another device.
+	qs_copy_usb: 'Copy to USB drive',
+	qs_collect_elsewhere: 'Collect on another device',
+	qs_usb_done: (n: number, folder: string) =>
+		n === 1
+			? `Captua copied the picture to the folder ${folder} on the USB drive and checked it.`
+			: `Captua copied the ${formatCount(n, 'en')} pictures to the folder ${folder} on the USB drive and checked each one.`,
+	qs_usb_removed: (n: number) =>
+		n === 1 ? 'Captua removed it from the unit.' : 'Captua removed them from the unit.',
+	qs_usb_kept_changed:
+		'Pictures were taken or deleted during the copy, so Captua removed nothing from the unit. Copy them again to collect them all.',
+	qs_usb_kept_other:
+		'Captua could not remove the pictures from the unit, so they are still here. Copy them again, or remove them without collecting.',
+	qs_usb_err_read:
+		'Captua could not read one of the pictures on the unit, so it removed nothing. Try again.',
+	qs_usb_err_verify:
+		'A picture on the USB drive does not match the one on the unit, so Captua removed nothing. Try again, or use another drive.',
+	qs_usb_err_unmount:
+		'Captua copied the pictures but could not release the USB drive, so it removed nothing from the unit. Do not pull the drive out: an administrator has to unmount it.',
+	qs_usb_err_empty: 'There are no pictures to copy.',
+	qs_usb_err_restarting: 'Captua is restarting. Try again in a minute.',
+	qs_usb_err_removing: 'These pictures were already removed from the unit.',
+	qs_usb_err_unit_only:
+		"Pictures are copied to a USB drive only at the unit's own screen, with the drive plugged into the unit.",
+	qs_elsewhere_loading: "Reading the unit's address…",
+	qs_elsewhere_unavailable:
+		"Captua could not read the unit's address. Close this and press Collect on another device to try again.",
+	qs_elsewhere_step_network: 'Connect your phone or computer to the same network as this unit.',
+	qs_elsewhere_step_open: 'In its web browser, open one of these addresses:',
+	qs_elsewhere_step_sign_in: 'Sign in with this account.',
+	qs_elsewhere_step_download: 'Open Quick scan and press Download (ZIP).',
 	// How long Captua keeps the pictures nobody collects; {date} is in the unit's time zone.
 	qs_expires: (date: string) =>
 		`If you do not collect them, they are removed from the unit on ${date}.`,

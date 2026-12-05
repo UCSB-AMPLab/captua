@@ -1,6 +1,6 @@
 """Work in progress on the unit that a restart, or a change of its storage credential, must not cut off.
 
-Two kinds are counted, under one lock:
+Three kinds are counted, under one lock:
 
 * CAMERA: every route in app/api/cameras.py that takes a picture or holds
   a camera for more than a moment holds `tracked` as a dependency, so the
@@ -17,13 +17,21 @@ Two kinds are counted, under one lock:
   from the moment its job is reserved until its thread ends. Restore runs
   rclone with the unit's credential; free deletes local files after
   checking the remote copies, and is never interrupted.
+* FILE_COPY: a quick scan's copy to a USB drive (app.core.usb_copy with
+  app.core.quick_scan.UsbSource), counted from the moment its job takes
+  the unit's copy slot until its thread ends, the removal of the copied
+  pictures included. A restart in the middle would leave the drive
+  mounted and the pictures on the unit with a copy that was never
+  verified. It drives no camera and is not camera work. A testing
+  volume's copy is not counted (it never was): a restart cuts it, as
+  app.core.usb_copy's header says.
 
 **One mechanism.** Work in progress prevents a restart, and a pending
 restart prevents new work:
 
-* reserve_restart() succeeds only when nothing of either kind is counted,
+* reserve_restart() succeeds only when nothing of any kind is counted,
   and marks a restart pending; while it is pending every new camera
-  request and offsite job is refused. The caller releases it
+  request, offsite job and quick scan USB copy is refused. The caller releases it
   (release_restart) when the restart does not happen; it also lapses after
   RESTART_RESERVATION_SECONDS, so a restart that never comes cannot refuse
   work for good.
@@ -66,7 +74,8 @@ from typing import Callable, Iterator, Optional
 
 CAMERA = "camera"
 OFFSITE_JOB = "offsite_job"
-KINDS = (CAMERA, OFFSITE_JOB)
+FILE_COPY = "file_copy"
+KINDS = (CAMERA, OFFSITE_JOB, FILE_COPY)
 
 _lock = threading.Condition()
 _counts = {kind: 0 for kind in KINDS}
