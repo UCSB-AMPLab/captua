@@ -1,0 +1,235 @@
+[
+ {
+  "data": {},
+  "error": null,
+  "files": {
+   "broken/metadata/manifest.jsonl/": null,
+   "proj/metadata/manifest.jsonl": "{\"capture_id\": \"cap-b\", \"files\": [{\"relative_path\": \"dos/images/main/B.jpg\", \"sha256\": \"3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d\"}]}\n",
+   "xx-test-m1/captures/A.jpg": "a",
+   "xx-test-m1/metadata/manifest.jsonl/": null,
+   "xx-test-m2/captures/B.jpg": "b"
+  },
+  "label": "dry run",
+  "log": [
+   [
+    "ERROR",
+    "app.core.volume_layout",
+    "Volume layout: could not read <root>/xx-test-m1/metadata/manifest.jsonl to check volume 1's records: [Errno 21] Is a directory: '<root>/xx-test-m1/metadata/manifest.jsonl'"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: could not read <root>/broken/metadata/manifest.jsonl to copy volumes' records: [Errno 21] Is a directory: '<root>/broken/metadata/manifest.jsonl'"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: could not read <root>/xx-test-m1/metadata/manifest.jsonl to copy volumes' records: [Errno 21] Is a directory: '<root>/xx-test-m1/metadata/manifest.jsonl'"
+   ]
+  ],
+  "report": {
+   "adopted": [],
+   "captures_without_record": {},
+   "completed_journal": false,
+   "dry_run": true,
+   "failed": [],
+   "freed_paths_moved": [],
+   "left_unreferenced": [],
+   "manifest_copy_failed": [],
+   "manifest_records_copied": 0,
+   "manifests_repaired": {
+    "2": 1
+   },
+   "moved": [],
+   "orphan_thumbnails_left": [],
+   "out_of_place": 0,
+   "pending_journal": false,
+   "root": "<root>",
+   "sidecars_moved": [],
+   "sidecars_not_moved": [],
+   "sidecars_pending": [],
+   "skipped": [],
+   "stale_parts_removed": 0,
+   "temp_files_left": [],
+   "thumbnails_cleared": [],
+   "thumbnails_moved": [],
+   "thumbnails_not_moved": []
+  },
+  "rows": [
+   [
+    1,
+    "<root>/xx-test-m1/captures/A.jpg",
+    "A.jpg",
+    null,
+    "cap-a"
+   ],
+   [
+    2,
+    "<root>/xx-test-m2/captures/B.jpg",
+    "B.jpg",
+    null,
+    "cap-b"
+   ]
+  ]
+ },
+ {
+  "data": {},
+  "error": null,
+  "files": {
+   "broken/metadata/manifest.jsonl/": null,
+   "proj/metadata/manifest.jsonl": "{\"capture_id\": \"cap-b\", \"files\": [{\"relative_path\": \"dos/images/main/B.jpg\", \"sha256\": \"3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d\"}]}\n",
+   "xx-test-m1/captures/A.jpg": "a",
+   "xx-test-m1/metadata/manifest.jsonl/": null,
+   "xx-test-m2/captures/B.jpg": "b"
+  },
+  "label": "run",
+  "log": [
+   [
+    "ERROR",
+    "app.core.volume_layout",
+    "Volume layout: could not read <root>/xx-test-m1/metadata/manifest.jsonl to check volume 1's records: [Errno 21] Is a directory: '<root>/xx-test-m1/metadata/manifest.jsonl'"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: could not read <root>/broken/metadata/manifest.jsonl to copy volumes' records: [Errno 21] Is a directory: '<root>/broken/metadata/manifest.jsonl'"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: could not read <root>/xx-test-m1/metadata/manifest.jsonl to copy volumes' records: [Errno 21] Is a directory: '<root>/xx-test-m1/metadata/manifest.jsonl'"
+   ],
+   [
+    "ERROR",
+    "app.core.volume_layout",
+    "Volume layout: could not repair <root>/xx-test-m2/metadata/manifest.jsonl: [Errno 28] No space left on device"
+   ]
+  ],
+  "report": {
+   "adopted": [],
+   "captures_without_record": {},
+   "completed_journal": false,
+   "dry_run": false,
+   "failed": [],
+   "freed_paths_moved": [],
+   "left_unreferenced": [],
+   "manifest_copy_failed": [
+    {
+     "collection_id": 2,
+     "error": "[Errno 28] No space left on device"
+    }
+   ],
+   "manifest_records_copied": 0,
+   "manifests_repaired": {},
+   "moved": [],
+   "orphan_thumbnails_left": [],
+   "out_of_place": 0,
+   "pending_journal": false,
+   "root": "<root>",
+   "sidecars_moved": [],
+   "sidecars_not_moved": [],
+   "sidecars_pending": [],
+   "skipped": [],
+   "stale_parts_removed": 0,
+   "temp_files_left": [],
+   "thumbnails_cleared": [],
+   "thumbnails_moved": [],
+   "thumbnails_not_moved": []
+  },
+  "rows": [
+   [
+    1,
+    "<root>/xx-test-m1/captures/A.jpg",
+    "A.jpg",
+    null,
+    "cap-a"
+   ],
+   [
+    2,
+    "<root>/xx-test-m2/captures/B.jpg",
+    "B.jpg",
+    null,
+    "cap-b"
+   ]
+  ]
+ },
+ {
+  "data": {},
+  "error": null,
+  "files": {
+   "broken/metadata/manifest.jsonl/": null,
+   "proj/metadata/manifest.jsonl": "{\"capture_id\": \"cap-b\", \"files\": [{\"relative_path\": \"dos/images/main/B.jpg\", \"sha256\": \"3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d\"}]}\n",
+   "xx-test-m1/captures/A.jpg": "a",
+   "xx-test-m1/metadata/manifest.jsonl/": null,
+   "xx-test-m2/captures/B.jpg": "b",
+   "xx-test-m2/metadata/manifest.jsonl": "{\"capture_id\": \"cap-b\", \"files\": [{\"relative_path\": \"../proj/dos/images/main/B.jpg\", \"sha256\": \"3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d\"}], \"copied_from\": \"proj/metadata/manifest.jsonl\"}\n"
+  },
+  "label": "run with writes",
+  "log": [
+   [
+    "ERROR",
+    "app.core.volume_layout",
+    "Volume layout: could not read <root>/xx-test-m1/metadata/manifest.jsonl to check volume 1's records: [Errno 21] Is a directory: '<root>/xx-test-m1/metadata/manifest.jsonl'"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: could not read <root>/broken/metadata/manifest.jsonl to copy volumes' records: [Errno 21] Is a directory: '<root>/broken/metadata/manifest.jsonl'"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: could not read <root>/xx-test-m1/metadata/manifest.jsonl to copy volumes' records: [Errno 21] Is a directory: '<root>/xx-test-m1/metadata/manifest.jsonl'"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: copied 1 missing record(s) into volume 2's manifest"
+   ]
+  ],
+  "report": {
+   "adopted": [],
+   "captures_without_record": {},
+   "completed_journal": false,
+   "dry_run": false,
+   "failed": [],
+   "freed_paths_moved": [],
+   "left_unreferenced": [],
+   "manifest_copy_failed": [],
+   "manifest_records_copied": 0,
+   "manifests_repaired": {
+    "2": 1
+   },
+   "moved": [],
+   "orphan_thumbnails_left": [],
+   "out_of_place": 0,
+   "pending_journal": false,
+   "root": "<root>",
+   "sidecars_moved": [],
+   "sidecars_not_moved": [],
+   "sidecars_pending": [],
+   "skipped": [],
+   "stale_parts_removed": 0,
+   "temp_files_left": [],
+   "thumbnails_cleared": [],
+   "thumbnails_moved": [],
+   "thumbnails_not_moved": []
+  },
+  "rows": [
+   [
+    1,
+    "<root>/xx-test-m1/captures/A.jpg",
+    "A.jpg",
+    null,
+    "cap-a"
+   ],
+   [
+    2,
+    "<root>/xx-test-m2/captures/B.jpg",
+    "B.jpg",
+    null,
+    "cap-b"
+   ]
+  ]
+ }
+]

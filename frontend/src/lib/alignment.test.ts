@@ -10,6 +10,7 @@ import { es } from './i18n/es';
 import {
 	alignmentAdvice,
 	alignmentDetails,
+	alignmentReadErrorText,
 	alignmentReadRefusal,
 	alignmentRefusal,
 	isAlignmentOverrideRefused,
@@ -60,11 +61,55 @@ function reading(extra: Partial<AlignmentReadingFields> = {}): AlignmentReadingF
 }
 
 describe('alignmentAdvice', () => {
-	it('says nothing needs changing in the band good, and where the gutter edge falls', () => {
+	it('gives every line in order for a bare reading, and no_markers when no reason is given', () => {
+		expect(alignmentAdvice({ read: false }, en)).toEqual([en.align_not_read('no_markers')]);
+		expect(alignmentAdvice({ read: true }, en)).toEqual([en.align_rotation_ok, en.align_tilt_ok]);
+		expect(
+			alignmentAdvice(
+				{
+					read: true,
+					rotation_band: 'adjust',
+					tilt_band: 'adjust',
+					tilt_about_gutter_deg: 0.09,
+					tilt_along_gutter_deg: -0.09,
+					gutter: null,
+					markers_missing: []
+				},
+				en
+			)
+		).toEqual([en.align_turn(false, false)]);
+		expect(
+			alignmentAdvice(
+				{
+					read: true,
+					card_too_small: true,
+					markers_missing: [{ id: 1, outside_picture: false }],
+					rotation_band: 'acceptable',
+					rotation_deg: 0.5,
+					tilt_band: 'acceptable',
+					tilt_about_gutter_deg: -0.1,
+					tilt_along_gutter_deg: 0.1,
+					gutter: { ...GUTTER_INSIDE, distance_mm: 2 },
+					focal_assumed: true
+				},
+				en
+			)
+		).toEqual([
+			en.align_too_small,
+			en.align_marker_unread,
+			en.align_turn(true, true),
+			en.align_tip_gutter(false, true),
+			en.align_tip_end('A', true),
+			en.align_gutter_inside(2),
+			en.align_focal_assumed
+		]);
+	});
+
+	it('says nothing needs changing in the band good, and where the gutter side falls', () => {
 		expect(alignmentAdvice(reading(), en)).toEqual([
 			'Rotation: no change needed.',
 			'Tilt: no change needed.',
-			'The gutter edge is 4 mm inside the picture: that much of the facing page shows.'
+			'The gutter side is 4 mm inside the picture: the picture includes 4 mm of the facing page.'
 		]);
 	});
 
@@ -113,14 +158,14 @@ describe('alignmentAdvice', () => {
 		expect(
 			alignmentAdvice(reading({ gutter: { ...out, outside_beyond_tolerance: true } }), en).at(-1)
 		).toBe(
-			'The gutter edge is 4 mm outside the picture: that much of this page at the gutter is missing. Move the camera toward the gutter.'
+			'The gutter side is 4 mm outside the picture: the picture is missing 4 mm of this page next to the gutter. Move the camera toward the gutter.'
 		);
 		expect(
 			alignmentAdvice(
 				reading({ gutter: { ...out, distance_mm: 0.5, outside_beyond_tolerance: false } }),
 				en
 			).at(-1)
-		).toBe('The gutter edge is 0.5 mm outside the picture.');
+		).toBe('The gutter side is 0.5 mm outside the picture.');
 	});
 
 	it('says why no reading was made, and what a partial card means', () => {
@@ -149,7 +194,7 @@ describe('alignmentAdvice', () => {
 	it("writes the Spanish with a decimal comma and the card's words for the gutter", () => {
 		const g = { ...GUTTER_INSIDE, distance_mm: 4.25 };
 		expect(alignmentAdvice(reading({ gutter: g }), es).at(-1)).toContain(
-			'El borde del pliegue queda 4,3 mm'
+			'El lado del pliegue está 4,3 mm'
 		);
 		expect(
 			alignmentAdvice(reading({ tilt_deg: 2, tilt_band: 'adjust', tilt_about_gutter_deg: 2 }), es)
@@ -201,6 +246,19 @@ describe('alignmentRefusal', () => {
 			'alignment_role_unknown'
 		);
 		expect(alignmentReadRefusal(new ApiError('x', 'Camera 0 is not connected', 404))).toBeNull();
+	});
+
+	it('words a failed read: unavailable, a role not known, or failed', () => {
+		expect(
+			alignmentReadErrorText(new ApiError('x', { code: 'alignment_unavailable' }, 503), es)
+		).toBe(es.align_unavailable);
+		expect(
+			alignmentReadErrorText(new ApiError('x', { code: 'alignment_role_unknown' }, 409), en)
+		).toBe(en.align_role_unknown);
+		expect(alignmentReadErrorText(new ApiError('x', 'Camera 0 is not connected', 404), en)).toBe(
+			en.align_failed
+		);
+		expect(alignmentReadErrorText(new TypeError('Failed to fetch'), en)).toBe(en.align_failed);
 	});
 });
 

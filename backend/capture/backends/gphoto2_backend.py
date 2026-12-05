@@ -78,6 +78,7 @@ Version: 0.5.0
 import contextlib
 import contextvars
 import copy
+import dataclasses
 import fcntl
 import functools
 import logging
@@ -265,6 +266,64 @@ def _session_exposure(session) -> dict:
         "choices": {k: list(v) for k, v in (getattr(session, "exposure_choices", {}) or {}).items()},
         "unconfirmed": list(getattr(session, "exposure_unconfirmed", []) or []),
     }
+
+
+def _reread_session_serial(session) -> str:
+    """Ask the body an open session holds for its serial again; "" when the read fails.
+
+    For a session whose read at open failed: the read goes through the
+    claim the session already holds, so it makes no second claim.
+    """
+    try:
+        cfg = session._cam.get_config()
+        return cfg.get_child_by_name("serialnumber").get_value().strip()
+    except Exception:
+        return ""
+
+
+@dataclasses.dataclass
+class _ListingEntry:
+    """What an enumeration read of the body at one index (GPhoto2Backend._read_listing_entry).
+
+    serial is "" when none was read; port and model are the ones the row
+    reports; exposure is the row's `exposure`, None when nothing was read;
+    learned is what learning the serial returned.
+    """
+
+    serial: str
+    port: str
+    model: str
+    exposure: "dict | None" = None
+    not_answering: bool = False
+    learned: bool = False
+
+
+def _lay_out_ports(detected, pins, serial_by_port) -> "dict[int, tuple[str, str]]":
+    """Lay detected (model, port) pairs out on camera indices; see GPhoto2Backend._build_port_map.
+
+    In detection order: a body whose serial is pinned takes the first index
+    pinned to it, unless this layout has already given that index out;
+    every other body takes the lowest index neither given out nor pinned.
+    """
+    port_map: dict[int, tuple[str, str]] = {}
+    for model, port in detected:
+        index = _pinned_index(serial_by_port.get(port), pins)
+        if index is None or index in port_map:
+            index = 0
+            while index in port_map or index in pins:
+                index += 1
+        port_map[index] = (model, port)
+    return port_map
+
+
+def _pinned_index(serial, pins) -> "int | None":
+    """The first index pinned to this serial, or None for no serial or no pin."""
+    if not serial:
+        return None
+    for pinned_index, pinned_serial in pins.items():
+        if pinned_serial == serial:
+            return pinned_index
+    return None
 
 
 def _hardware_id(model: str, serial: str) -> str:
@@ -1369,30 +1428,12 @@ class _PTPSession:
         wanted = {k: chosen[k] for k in EXPOSURE_KEYS if chosen and chosen.get(k) is not None}
         if not wanted:
             return
-        refused = set()
-        for key, value in wanted.items():
-            if self.exposure_read.get(key) == value:
-                continue
-            if not self._set_config(GPHOTO2_WIDGETS[key], value):
-                refused.add(key)
+        refused = self._write_exposure(wanted)
         written = {k for k in wanted if self.exposure_read.get(k) != wanted[k]}
-        try:
-            with _wait_log(self.port, "exposure read-back"):
-                cfg = self._cam.get_config()
-        except Exception:
-            cfg = None
-        if cfg is not None:
-            read, choices = _exposure_of(cfg)
-            self.exposure_read = read
-            self.exposure_choices = {**self.exposure_choices, **choices}
+        cfg = self._read_back_exposure()
         for key, value in wanted.items():
-            if key in refused:
-                problem = "the camera refused it"
-            elif cfg is None and key in written:
-                problem = "it could not be read back"
-            elif self.exposure_read.get(key) != value:
-                problem = f"the camera reads {self.exposure_read.get(key)!r}"
-            else:
+            problem = self._exposure_problem(key, value, refused, written, cfg)
+            if problem is None:
                 self.exposure_set[key] = value
                 continue
             self.exposure_unconfirmed.append(key)
@@ -1405,6 +1446,41 @@ class _PTPSession:
                 f"[gphoto2] {self._label}: exposure set by the unit: "
                 + ", ".join(f"{k}={v!r}" for k, v in self.exposure_set.items())
             )
+
+    def _write_exposure(self, wanted) -> set:
+        """Write each wanted setting the camera does not already hold; return the keys whose write was refused."""
+        refused = set()
+        for key, value in wanted.items():
+            if self.exposure_read.get(key) == value:
+                continue
+            if not self._set_config(GPHOTO2_WIDGETS[key], value):
+                refused.add(key)
+        return refused
+
+    def _read_back_exposure(self):
+        """Fetch the config tree once and keep the exposure read from it; return the tree, or None when it cannot be read."""
+        try:
+            with _wait_log(self.port, "exposure read-back"):
+                cfg = self._cam.get_config()
+        except Exception:
+            return None
+        if cfg is None:
+            # No tree is not a read: what was read at open stands.
+            return None
+        read, choices = _exposure_of(cfg)
+        self.exposure_read = read
+        self.exposure_choices = {**self.exposure_choices, **choices}
+        return cfg
+
+    def _exposure_problem(self, key, value, refused, written, cfg) -> "str | None":
+        """Why a wanted setting is not confirmed on the camera, or None when it is."""
+        if key in refused:
+            return "the camera refused it"
+        if cfg is None and key in written:
+            return "it could not be read back"
+        if self.exposure_read.get(key) != value:
+            return f"the camera reads {self.exposure_read.get(key)!r}"
+        return None
 
     def _disable_autopoweroff(self):
         """Disable camera auto-power-off to prevent sleep mid-session."""
@@ -2172,38 +2248,11 @@ class GPhoto2Backend(CameraBackend):
         identity knowledge can pass it back in.
         """
         if detected is None:
-            with camera_log_lines.unattributed():
-                raw = gp.Camera.autodetect()
-            detected = [(raw[i][0], raw[i][1]) for i in range(len(raw))]
-            self._usb_attachments = {port: _usb_attachment(port) for _, port in detected}
-            self._last_detected = list(detected)
-            self._last_scan_at = _monotonic()
-
-        present = {port for _model, port in detected}
-        for port in list(serial_by_port):
-            if port not in present:
-                del serial_by_port[port]
-        for port in list(self._body_model_by_port):
-            if port not in present:
-                del self._body_model_by_port[port]
-        for port in list(self._roles_by_port):
-            if port not in present:
-                del self._roles_by_port[port]
-
-        port_map: dict[int, tuple[str, str]] = {}
-        for model, port in detected:
-            serial = serial_by_port.get(port)
-            index = None
-            if serial:
-                for pinned_index, pinned_serial in pins.items():
-                    if pinned_serial == serial:
-                        index = pinned_index
-                        break
-            if index is None or index in port_map:
-                index = 0
-                while index in port_map or index in pins:
-                    index += 1
-            port_map[index] = (model, port)
+            detected = self._autodetect_locked()
+        self._prune_port_caches_locked(
+            {port for _model, port in detected}, serial_by_port
+        )
+        port_map = _lay_out_ports(detected, pins, serial_by_port)
         self._log_port_map_changes(port_map)
         if self._log_lines is not None:
             for index, (_model, port) in port_map.items():
@@ -2211,6 +2260,23 @@ class GPhoto2Backend(CameraBackend):
         if not port_map:
             self.logger.warning("[gphoto2] No cameras detected by autodetect().")
         return port_map
+
+    def _autodetect_locked(self) -> "list[tuple[str, str]]":
+        """Run autodetect() and remember its result, the USB attachments and the time. Called with _map_lock held."""
+        with camera_log_lines.unattributed():
+            raw = gp.Camera.autodetect()
+        detected = [(raw[i][0], raw[i][1]) for i in range(len(raw))]
+        self._usb_attachments = {port: _usb_attachment(port) for _, port in detected}
+        self._last_detected = list(detected)
+        self._last_scan_at = _monotonic()
+        return detected
+
+    def _prune_port_caches_locked(self, present, serial_by_port) -> None:
+        """Drop the ports not present from the serial, body-model and role caches, in place. Called with _map_lock held."""
+        for cache in (serial_by_port, self._body_model_by_port, self._roles_by_port):
+            for port in list(cache):
+                if port not in present:
+                    del cache[port]
 
     def _log_port_map_changes(self, port_map: dict[int, tuple[str, str]]) -> None:
         """Log the cameras that were added or moved, and those that went away.
@@ -2626,6 +2692,27 @@ class GPhoto2Backend(CameraBackend):
                 labels[port] = f"Camera {index}{suffix}"
             return labels
 
+    @contextlib.contextmanager
+    def _open_labels_set(self, index, port, original):
+        """Set the open's index and the two label maps (_open_labels) for the code inside; reset them after.
+
+        A label map whose construction raises is not set, and whatever
+        was set before it is reset.
+        """
+        names_token = holder_token = index_token = None
+        try:
+            index_token = _OPEN_INDEX.set(index)
+            names_token = _OPEN_LABELS.set(self._open_labels(index, port, original))
+            holder_token = _OPEN_HOLDER_LABELS.set(self._open_labels(index, port, original, True))
+            yield
+        finally:
+            if index_token is not None:
+                _OPEN_INDEX.reset(index_token)
+            if holder_token is not None:
+                _OPEN_HOLDER_LABELS.reset(holder_token)
+            if names_token is not None:
+                _OPEN_LABELS.reset(names_token)
+
     def _open_claimed(self, index, model, port, may_scan, factory):
         """Claim the address before opening; a reset move transfers the claim once."""
         original = port
@@ -2638,14 +2725,11 @@ class GPhoto2Backend(CameraBackend):
             if port != original:
                 expected = _usb_attachment(port)
             token = _OPEN_POLICY.set((expected, may_scan))
-            names_token = holder_token = index_token = None
             try:
-                index_token = _OPEN_INDEX.set(index)
-                names_token = _OPEN_LABELS.set(self._open_labels(index, port, original))
-                holder_token = _OPEN_HOLDER_LABELS.set(self._open_labels(index, port, original, True))
-                obj = factory(port)
-                if port != original:
-                    _WAIT_LOG.info("[gphoto2] %s: USB reset followed new address=%s", original, port)
+                with self._open_labels_set(index, port, original):
+                    obj = factory(port)
+                    if port != original:
+                        _WAIT_LOG.info("[gphoto2] %s: USB reset followed new address=%s", original, port)
                 return obj, port
             except _PortMoved as moved:
                 self._release_port(index, port)
@@ -2656,12 +2740,6 @@ class GPhoto2Backend(CameraBackend):
                 self._release_port(index, port)
                 raise
             finally:
-                if index_token is not None:
-                    _OPEN_INDEX.reset(index_token)
-                if holder_token is not None:
-                    _OPEN_HOLDER_LABELS.reset(holder_token)
-                if names_token is not None:
-                    _OPEN_LABELS.reset(names_token)
                 _OPEN_POLICY.reset(token)
         raise RuntimeError(
             f"{self._open_labels(index, original)[original]}: the camera did not finish reconnecting. Wait and try again; "
@@ -2818,80 +2896,101 @@ class GPhoto2Backend(CameraBackend):
         for camera_index, (model, port) in sorted(snapshot.items()):
             if port in known:
                 continue
-            serial = ""
-            # The open session that got its serial here, if one did.
-            identified = None
             with self._get_camera_lock(camera_index):
-                session = self._session_matches_map(camera_index)
-                if session is not None:
-                    serial = getattr(session, "serial", "") or ""
-                    read_port = session.port
-                    if not serial:
-                        # The read at session open failed. Ask the body
-                        # again through the session that already holds it -
-                        # still no second claim.
-                        try:
-                            cfg = session._cam.get_config()
-                            serial = cfg.get_child_by_name(
-                                "serialnumber"
-                            ).get_value().strip()
-                        except Exception:
-                            serial = ""
-                        if serial:
-                            session.serial = serial
-                            identified = session
-                else:
-                    read_port = port
-                    if self._get_port_map().get(camera_index) != (model, port):
-                        # The map moved on while this loop was waiting for the
-                        # lock; opening (model, port) would claim a port
-                        # nothing backs any more.
-                        continue
-                    cam = None
-                    initialized = False
-                    try:
-                        cam, actual_port = self._brief_camera(camera_index, model, port)
-                        initialized = True
-                        self._record_port_move(port, actual_port)
-                        port = actual_port
-                        read_port = port
-                        with _wait_log(port, "identification read"):
-                            cfg = cam.get_config()
-                            serial = cfg.get_child_by_name("serialnumber").get_value().strip()
-                    except _PortClaimedError as exc:
-                        self.logger.info(
-                            f"[gphoto2] Camera {camera_index}: identification skipped for "
-                            f"{exc.port}: held by index {exc.holder}"
-                        )
-                        continue
-                    except Exception:
-                        serial = ""
-                    finally:
-                        # init() may have succeeded even if the read raised;
-                        # the claim is released either way, and only then is
-                        # anything published from it.
-                        if initialized:
-                            try:
-                                self._finish_identification(cam, port, camera_index)
-                            except Exception:
-                                pass
-                        self._release_port(camera_index, port)
-                        # The last reference, dropped before the next
-                        # position's lock: its destruction logs too.
-                        with camera_log_lines.unattributed():
-                            cam = None
-                if serial:
-                    learned = self._learn_serial(camera_index, read_port, serial) or learned
-                    if identified is not None:
-                        self._set_stored_format_when_identified(
-                            camera_index, identified
-                        )
-                else:
-                    self.logger.info(
-                        f"[gphoto2] Camera {camera_index}: no serial could be "
-                        f"read from {port}; it stays provisional"
-                    )
+                learned = self._identify_port_locked(camera_index, model, port) or learned
         return learned
+
+    def _identify_port_locked(self, camera_index, model, port) -> bool:
+        """Read and learn the serial of the body at one unidentified index; True if learning it changed anything.
+
+        Called with the index's camera lock held. The serial comes from the
+        session open at the index when it matches the map
+        (_identify_through_session_locked), otherwise from a brief claim
+        (_identify_through_brief_claim_locked). A port that cannot be read
+        is logged and stays provisional; one the brief claim skips is
+        neither learned nor logged here.
+        """
+        identified = None
+        session = self._session_matches_map(camera_index)
+        if session is not None:
+            serial, identified = self._identify_through_session_locked(session)
+            read_port = session.port
+        else:
+            read = self._identify_through_brief_claim_locked(camera_index, model, port)
+            if read is None:
+                return False
+            serial, port = read
+            read_port = port
+        if not serial:
+            self.logger.info(
+                f"[gphoto2] Camera {camera_index}: no serial could be "
+                f"read from {port}; it stays provisional"
+            )
+            return False
+        learned = self._learn_serial(camera_index, read_port, serial)
+        if identified is not None:
+            self._set_stored_format_when_identified(camera_index, identified)
+        return learned
+
+    def _identify_through_session_locked(self, session):
+        """(serial, the session when this read identified it, else None) for an open session. Called with the camera lock held."""
+        serial = getattr(session, "serial", "") or ""
+        if serial:
+            return serial, None
+        # The read at session open failed. Ask the body again through the
+        # session that already holds it - still no second claim.
+        serial = _reread_session_serial(session)
+        if not serial:
+            return "", None
+        session.serial = serial
+        return serial, session
+
+    def _identify_through_brief_claim_locked(self, camera_index, model, port):
+        """(serial or "", the port read) from a brief claim, or None when it is skipped. Called with the camera lock held.
+
+        Skipped when the current map no longer holds (model, port) at this
+        index, and when another index holds a claim on the port. The claim
+        is released before the caller learns anything from it.
+        """
+        if self._get_port_map().get(camera_index) != (model, port):
+            # The map moved on while this loop was waiting for the
+            # lock; opening (model, port) would claim a port
+            # nothing backs any more.
+            return None
+        serial = ""
+        cam = None
+        initialized = False
+        try:
+            cam, actual_port = self._brief_camera(camera_index, model, port)
+            initialized = True
+            self._record_port_move(port, actual_port)
+            port = actual_port
+            with _wait_log(port, "identification read"):
+                cfg = cam.get_config()
+                serial = cfg.get_child_by_name("serialnumber").get_value().strip()
+        except _PortClaimedError as exc:
+            self.logger.info(
+                f"[gphoto2] Camera {camera_index}: identification skipped for "
+                f"{exc.port}: held by index {exc.holder}"
+            )
+            return None
+        except Exception:
+            serial = ""
+        finally:
+            # init() may have succeeded even if the read raised;
+            # the claim is released either way, and only then is
+            # anything published from it.
+            if initialized:
+                try:
+                    self._finish_identification(cam, port, camera_index)
+                except Exception:
+                    pass
+            self._release_port(camera_index, port)
+            # The last reference, dropped before the next
+            # position's lock: its destruction logs too.
+            with camera_log_lines.unattributed():
+                cam = None
+        return serial, port
 
     @_one_reset_call
     def _get_or_open_session(
@@ -3208,36 +3307,10 @@ class GPhoto2Backend(CameraBackend):
             except Exception as exc:
                 self._write_camera_log_lines(camera_index, None, exc)
                 raise
-            if body_identified is not None:
-                identity = self._body_hardware_id(camera_index, session)
-                if identity is not None:
-                    body_identified(identity)
-                else:
-                    # The id the device rows give a body with no usable identity.
-                    body_identified(
-                        None, _hardware_id(session.model, f"idx{camera_index}")
-                    )
-            # The format this capture is meant to take: the one its
-            # configuration names, else the one stored for the body the open
-            # session holds, resolved here under the camera lock.
-            intended = getattr(camera_config, "image_format", None)
-            stored = None
-            if self._body_hardware_id(camera_index, session):
-                stored = getattr(session, "stored_format", None)
-            if intended is None:
-                intended = stored
-            elif stored is None:
-                # Nothing would set the camera back after this capture, so the
-                # explicit format is not written and nothing is checked.
-                self.logger.info(
-                    f"[gphoto2] Camera {camera_index}: the capture's format "
-                    f"{normalise_image_format(intended) or intended} was not applied: "
-                    "the session holds no stored format for this body, so the "
-                    "capture is taken in the format the camera holds"
-                )
-                camera_config = copy.copy(camera_config)
-                camera_config.image_format = None
-                intended = None
+            self._identify_body_locked(camera_index, session, body_identified)
+            camera_config, intended, stored = self._capture_format_locked(
+                camera_index, session, camera_config
+            )
             try:
                 if stored is None:
                     session.apply_dslr_config(camera_config)
@@ -3272,22 +3345,78 @@ class GPhoto2Backend(CameraBackend):
                     self._raise_capture_failure(camera_index, exc)
                 raise
         if mismatch is not None:
-            try:
-                self._system_log(**mismatch)
-            except BaseException as exc:
-                with lock:
-                    if self._sessions.get(camera_index) is session:
-                        try:
-                            self._close_session(camera_index)
-                        except BaseException:
-                            pass
-                if not isinstance(exc, Exception):
-                    raise
-                self.logger.warning(
-                    f"[gphoto2] Camera {camera_index}: the system log row for a "
-                    f"capture format mismatch was not written ({exc!r})"
-                )
+            self._record_format_mismatch(camera_index, lock, session, mismatch)
         return result
+
+    def _identify_body_locked(self, camera_index: int, session, body_identified) -> None:
+        """Hand body_identified the hardware id of the body the session holds. Called with the camera lock held.
+
+        When that identity is unknown or ambiguous, it is called with None
+        and the positional id the device rows give such a body.
+        """
+        if body_identified is None:
+            return
+        identity = self._body_hardware_id(camera_index, session)
+        if identity is not None:
+            body_identified(identity)
+        else:
+            # The id the device rows give a body with no usable identity.
+            body_identified(
+                None, _hardware_id(session.model, f"idx{camera_index}")
+            )
+
+    def _capture_format_locked(self, camera_index: int, session, camera_config):
+        """Resolve a capture's format; return (the config to apply, the intended format, the stored format).
+
+        Called with the camera lock held. The intended format is the one
+        the configuration names, else the one stored for the body the open
+        session holds. A named format with none stored is not applied: it
+        is logged, and a copy of the configuration without it is returned,
+        with no intended format.
+        """
+        intended = getattr(camera_config, "image_format", None)
+        stored = None
+        if self._body_hardware_id(camera_index, session):
+            stored = getattr(session, "stored_format", None)
+        if intended is None:
+            return camera_config, stored, stored
+        if stored is None:
+            # Nothing would set the camera back after this capture, so the
+            # explicit format is not written and nothing is checked.
+            self.logger.info(
+                f"[gphoto2] Camera {camera_index}: the capture's format "
+                f"{normalise_image_format(intended) or intended} was not applied: "
+                "the session holds no stored format for this body, so the "
+                "capture is taken in the format the camera holds"
+            )
+            camera_config = copy.copy(camera_config)
+            camera_config.image_format = None
+            return camera_config, None, None
+        return camera_config, intended, stored
+
+    def _record_format_mismatch(self, camera_index: int, lock, session, mismatch) -> None:
+        """Write the system log row for a capture whose format was not the one intended.
+
+        Called after the camera lock is released. When the row cannot be
+        written, the session the capture used is closed under the lock if
+        it is still the one at the index; an Exception is then logged as a
+        warning, and anything else is raised.
+        """
+        try:
+            self._system_log(**mismatch)
+        except BaseException as exc:
+            with lock:
+                if self._sessions.get(camera_index) is session:
+                    try:
+                        self._close_session(camera_index)
+                    except BaseException:
+                        pass
+            if not isinstance(exc, Exception):
+                raise
+            self.logger.warning(
+                f"[gphoto2] Camera {camera_index}: the system log row for a "
+                f"capture format mismatch was not written ({exc!r})"
+            )
 
     def _raise_capture_failure(self, camera_index: int, exc: Exception):
         """Report a typed capture failure after its session and claim are closed."""
@@ -3374,176 +3503,204 @@ class GPhoto2Backend(CameraBackend):
         return result
 
     def _enumerate_port_map(self, port_map) -> tuple[list, bool]:
-        """One enumeration pass over `port_map`; returns (rows, learned_anything)."""
+        """One enumeration pass over `port_map`; returns (rows, learned_anything).
+
+        Each index is read under its own camera lock (_read_listing_entry)
+        and then turned into its row (_listing_row). An index whose read is
+        skipped, or whose body contradicts the pins, has no row.
+        """
         result = []
         learned = False
         for idx, (model_raw, port) in sorted(port_map.items()):
-            serial = ""
-            row_port = port
-            row_model = model_raw
-            not_answering = False
-            # The row's `exposure`: from the open session, or from the
-            # config tree a brief read fetches; None when neither was read.
-            row_exposure = None
-            lock = self._get_camera_lock(idx)
-            try:
-                lock.acquire()
-            except CameraNotAnsweringError:
-                # The camera's init has not returned and its thread holds
-                # this lock: the row is what the backend already knows.
-                not_answering = True
-                with self._map_lock:
-                    serial = self._serial_by_port.get(port, "")
-            else:
-                try:
-                    # Re-use an existing session, but only while the current map
-                    # still backs it; a session on a stale port is closed here
-                    # and the temporary read path below runs instead.
-                    session = self._session_matches_map(idx)
-                    if session is not None:
-                        # The match above is against the current map, not this
-                        # snapshot, so report the session's own port rather than
-                        # replay a port that may not be what this index's
-                        # snapshot row holds any more.
-                        row_port = session.port
-                        row_model = session.model
-                        row_exposure = _session_exposure(session)
-                        # The body on a session's port cannot change while the
-                        # session holds it, so the serial read at open still
-                        # names it. Asking again only when that read failed keeps
-                        # a busy body (a live preview, say) from losing its
-                        # identity to a read it is too busy to answer.
-                        serial = getattr(session, "serial", "") or ""
-                        newly_identified = False
-                        if not serial:
-                            try:
-                                cfg = session._cam.get_config()
-                                serial = cfg.get_child_by_name("serialnumber").get_value().strip()
-                            except Exception:
-                                serial = ""
-                            newly_identified = bool(serial)
-                        if serial:
-                            # Learn it here too. A body whose read failed at
-                            # session open has no pin, and reporting a serial
-                            # without learning it leaves the index unpinned and
-                            # free for a later arrival to take. There is nothing
-                            # to release first: the rule that a serial is published
-                            # only once its claim is released is about a claim that
-                            # is about to be dropped, and this session's claim
-                            # lives on either way.
-                            session.serial = serial
-                            learned = self._learn_serial(
-                                idx, session.port, serial
-                            ) or learned
-                            if newly_identified:
-                                self._set_stored_format_when_identified(idx, session)
-                    else:
-                        current_entry = self._get_port_map().get(idx)
-                        if current_entry != (model_raw, port):
-                            # The current map disagrees with this row's
-                            # snapshot; opening against (model_raw, port) would
-                            # claim a port nothing backs any more. Leave this row
-                            # out - the next enumeration sees the current map.
-                            continue
-                        cam = None
-                        initialized = False
-                        try:
-                            cam, actual_port = self._brief_camera(idx, model_raw, port)
-                            initialized = True
-                            self._record_port_move(port, actual_port)
-                            port = actual_port
-                            row_port = port
-                            with _wait_log(port, "identification read"):
-                                cfg = cam.get_config()
-                                read, choices = _exposure_of(cfg)
-                                row_exposure = {"read": read, "choices": choices, "unconfirmed": []}
-                                serial = cfg.get_child_by_name("serialnumber").get_value().strip()
-                        except _PortClaimedError as exc:
-                            self.logger.info(
-                                f"[gphoto2] Camera {idx}: listing skipped for "
-                                f"{exc.port}: held by index {exc.holder}"
-                            )
-                            continue
-                        except Exception:
-                            pass
-                        finally:
-                            # init() may have succeeded even if a later step (e.g.
-                            # get_config() or the serial read) raised. Always
-                            # release the PTP claim in that case, or the camera
-                            # stays claimed by this dangling `cam` object while
-                            # the lock is dropped and enumeration continues.
-                            if initialized:
-                                try:
-                                    self._finish_identification(cam, port, idx)
-                                except Exception:
-                                    pass
-                            self._release_port(idx, port)
-                            # The last reference, dropped before the next
-                            # position's lock: its destruction logs too.
-                            with camera_log_lines.unattributed():
-                                cam = None
-                        # The claim is gone, so what it read may now be
-                        # published.
-                        if serial:
-                            learned = self._learn_serial(idx, port, serial) or learned
-                finally:
-                    lock.release()
-
-            if not serial:
-                serial = self._pinned_serial_confirmed_by_port(idx, row_port)
-
-            if self._contradicts_pins(idx, serial):
-                # This index is pinned to another body, or this body is pinned
-                # to another index. Reporting the row would tell the operator
-                # a camera is somewhere it is not; the next enumeration, after
-                # the map has been laid out again, reports it correctly.
-                self.logger.warning(
-                    f"[gphoto2] Camera {idx}: body {serial!r} on {row_port} "
-                    "contradicts the pins; leaving this row out"
-                )
+            entry = self._read_listing_entry(idx, model_raw, port)
+            if entry is None:
                 continue
-
-            # The role the pin suggests, shown to the operator and acted on
-            # by nothing: only a body whose serial is pinned at index 0 or 1
-            # has one.
-            role_guess = None
-            if serial:
-                with self._map_lock:
-                    pinned_here = self._pins.get(idx) == serial
-                if pinned_here:
-                    role_guess = _ROLE_GUESS_BY_PIN_INDEX.get(idx)
-
-            hw_id = (
-                _hardware_id(row_model, serial) if serial
-                else _hardware_id(row_model, f"idx{idx}")
-            )
-            result.append({
-                "index": idx,
-                "model": row_model,
-                "hardware_id": hw_id,
-                "serial": serial or None,
-                "location": f"USB {row_port}",
-                "port": row_port,                # raw USB port, e.g. "usb:001,005"
-                "has_aperture_control": True,   # DSLRs always expose aperture via PTP
-                "supports_zoom": False,          # No digital zoom for DSLRs
-                # The USB socket the body is plugged into, as a topology
-                # path ("1-1.2"), looked up in sysfs from the port's bus and
-                # device numbers. No claim is made on the device for it.
-                "usb_port": usb_topology.from_gphoto2_port(
-                    row_port, sysfs_root=_SYSFS_USB_DEVICES
-                ),
-                "role_guess": role_guess,
-                "role_guess_source": "gphoto2_pin" if role_guess else None,
-                # The body's init has held the init gate for _INIT_HUNG_S
-                # without returning (NEH-418).
-                "not_answering": not_answering,
-                # The unit's exposure on this body (capture.exposure): what
-                # was read from the camera, the choices it offers and the
-                # chosen settings it did not take; None when nothing was read.
-                "exposure": row_exposure,
-            })
-
+            learned = entry.learned or learned
+            row = self._listing_row(idx, entry)
+            if row is not None:
+                result.append(row)
         return result, learned
+
+    def _read_listing_entry(self, idx, model_raw, port) -> "_ListingEntry | None":
+        """What one index of an enumeration reads of its body, or None when its row is left out.
+
+        Taken under the index's camera lock. When an init that has not
+        returned holds that lock, nothing is read: the entry is the serial
+        cached for the port, marked not answering.
+        """
+        lock = self._get_camera_lock(idx)
+        try:
+            lock.acquire()
+        except CameraNotAnsweringError:
+            # The camera's init has not returned and its thread holds
+            # this lock: the row is what the backend already knows.
+            with self._map_lock:
+                serial = self._serial_by_port.get(port, "")
+            return _ListingEntry(serial, port, model_raw, not_answering=True)
+        try:
+            # Re-use an existing session, but only while the current map
+            # still backs it; a session on a stale port is closed here
+            # and the temporary read path below runs instead.
+            session = self._session_matches_map(idx)
+            if session is not None:
+                return self._listing_entry_from_session_locked(idx, session)
+            return self._listing_entry_from_brief_read_locked(idx, model_raw, port)
+        finally:
+            lock.release()
+
+    def _listing_entry_from_session_locked(self, idx, session) -> "_ListingEntry":
+        """The entry an open session gives, learning its serial. Called with the index's camera lock held."""
+        # The match is against the current map, not the enumeration's
+        # snapshot, so the session's own port is reported rather than a
+        # port that may not be what this index's snapshot row holds any
+        # more.
+        entry = _ListingEntry(
+            "", session.port, session.model, exposure=_session_exposure(session)
+        )
+        # The body on a session's port cannot change while the
+        # session holds it, so the serial read at open still
+        # names it. Asking again only when that read failed keeps
+        # a busy body (a live preview, say) from losing its
+        # identity to a read it is too busy to answer.
+        serial = getattr(session, "serial", "") or ""
+        newly_identified = False
+        if not serial:
+            serial = _reread_session_serial(session)
+            newly_identified = bool(serial)
+        if serial:
+            # Learn it here too. A body whose read failed at
+            # session open has no pin, and reporting a serial
+            # without learning it leaves the index unpinned and
+            # free for a later arrival to take. There is nothing
+            # to release first: the rule that a serial is published
+            # only once its claim is released is about a claim that
+            # is about to be dropped, and this session's claim
+            # lives on either way.
+            session.serial = serial
+            entry.learned = self._learn_serial(idx, session.port, serial)
+            if newly_identified:
+                self._set_stored_format_when_identified(idx, session)
+        entry.serial = serial
+        return entry
+
+    def _listing_entry_from_brief_read_locked(self, idx, model_raw, port) -> "_ListingEntry | None":
+        """The entry a brief claim reads, or None when the row is left out. Called with the index's camera lock held.
+
+        The row is left out when the current map no longer holds
+        (model_raw, port) at this index, and when another index holds a
+        claim on the port. The claim is released before the serial it read
+        is learned.
+        """
+        if self._get_port_map().get(idx) != (model_raw, port):
+            # The current map disagrees with this row's
+            # snapshot; opening against (model_raw, port) would
+            # claim a port nothing backs any more. Leave this row
+            # out - the next enumeration sees the current map.
+            return None
+        entry = _ListingEntry("", port, model_raw)
+        cam = None
+        initialized = False
+        try:
+            cam, actual_port = self._brief_camera(idx, model_raw, port)
+            initialized = True
+            self._record_port_move(port, actual_port)
+            port = actual_port
+            entry.port = port
+            with _wait_log(port, "identification read"):
+                cfg = cam.get_config()
+                read, choices = _exposure_of(cfg)
+                entry.exposure = {"read": read, "choices": choices, "unconfirmed": []}
+                entry.serial = cfg.get_child_by_name("serialnumber").get_value().strip()
+        except _PortClaimedError as exc:
+            self.logger.info(
+                f"[gphoto2] Camera {idx}: listing skipped for "
+                f"{exc.port}: held by index {exc.holder}"
+            )
+            return None
+        except Exception:
+            pass
+        finally:
+            # init() may have succeeded even if a later step (e.g.
+            # get_config() or the serial read) raised. Always
+            # release the PTP claim in that case, or the camera
+            # stays claimed by this dangling `cam` object while
+            # the lock is dropped and enumeration continues.
+            if initialized:
+                try:
+                    self._finish_identification(cam, port, idx)
+                except Exception:
+                    pass
+            self._release_port(idx, port)
+            # The last reference, dropped before the next
+            # position's lock: its destruction logs too.
+            with camera_log_lines.unattributed():
+                cam = None
+        # The claim is gone, so what it read may now be
+        # published.
+        if entry.serial:
+            entry.learned = self._learn_serial(idx, port, entry.serial)
+        return entry
+
+    def _listing_row(self, idx, entry: "_ListingEntry") -> "dict | None":
+        """The device row for one index's entry, or None when its body contradicts the pins."""
+        serial = entry.serial
+        row_port = entry.port
+        if not serial:
+            serial = self._pinned_serial_confirmed_by_port(idx, row_port)
+
+        if self._contradicts_pins(idx, serial):
+            # This index is pinned to another body, or this body is pinned
+            # to another index. Reporting the row would tell the operator
+            # a camera is somewhere it is not; the next enumeration, after
+            # the map has been laid out again, reports it correctly.
+            self.logger.warning(
+                f"[gphoto2] Camera {idx}: body {serial!r} on {row_port} "
+                "contradicts the pins; leaving this row out"
+            )
+            return None
+
+        role_guess = self._pinned_role_guess(idx, serial)
+        hw_id = (
+            _hardware_id(entry.model, serial) if serial
+            else _hardware_id(entry.model, f"idx{idx}")
+        )
+        return {
+            "index": idx,
+            "model": entry.model,
+            "hardware_id": hw_id,
+            "serial": serial or None,
+            "location": f"USB {row_port}",
+            "port": row_port,                # raw USB port, e.g. "usb:001,005"
+            "has_aperture_control": True,   # DSLRs always expose aperture via PTP
+            "supports_zoom": False,          # No digital zoom for DSLRs
+            # The USB socket the body is plugged into, as a topology
+            # path ("1-1.2"), looked up in sysfs from the port's bus and
+            # device numbers. No claim is made on the device for it.
+            "usb_port": usb_topology.from_gphoto2_port(
+                row_port, sysfs_root=_SYSFS_USB_DEVICES
+            ),
+            "role_guess": role_guess,
+            "role_guess_source": "gphoto2_pin" if role_guess else None,
+            # The body's init has held the init gate for _INIT_HUNG_S
+            # without returning (NEH-418).
+            "not_answering": entry.not_answering,
+            # The unit's exposure on this body (capture.exposure): what
+            # was read from the camera, the choices it offers and the
+            # chosen settings it did not take; None when nothing was read.
+            "exposure": entry.exposure,
+        }
+
+    def _pinned_role_guess(self, idx, serial) -> "str | None":
+        """The role the pin suggests for this body at this index, or None.
+
+        Shown to the operator and acted on by nothing: only a body whose
+        serial is pinned at index 0 or 1 has one.
+        """
+        if not serial:
+            return None
+        with self._map_lock:
+            pinned_here = self._pins.get(idx) == serial
+        return _ROLE_GUESS_BY_PIN_INDEX.get(idx) if pinned_here else None
 
     @_one_reset_call
     def rescan(self) -> list:

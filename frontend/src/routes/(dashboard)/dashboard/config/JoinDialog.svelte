@@ -278,6 +278,22 @@
 		quietUntil = 0;
 		prior = await readPrior();
 		if (!alive) return;
+		if (!(await sendJoin())) return;
+		if (!alive) return;
+		setPhase('joining');
+		noAnswer = false;
+		failingSince = null;
+		joiningSince = Date.now();
+		schedule();
+	}
+
+	/**
+	 * POST /network/wifi/join. False when the dialog has gone or the unit
+	 * answered with an error status (the form comes back with the refusal);
+	 * true when the join was accepted, or got no HTTP answer, so that the
+	 * unit may have started it anyway: either way it is polled.
+	 */
+	async function sendJoin(): Promise<boolean> {
 		const controller = new AbortController();
 		const abort = setTimeout(() => controller.abort(), POST_TIMEOUT_MS);
 		try {
@@ -286,27 +302,27 @@
 			if (accepted?.ssid === network.ssid && typeof accepted.startedAt === 'string')
 				anchor = accepted.startedAt;
 		} catch (err) {
-			if (!alive) return;
+			if (!alive) return false;
 			const status = (err as { status?: unknown } | null)?.status;
 			if (typeof status === 'number') {
 				setPhase('form');
-				const refused = refusalCodes(err);
-				if (refused && refused.some((c) => c)) showRefusal(refused);
-				else if (status === 501) dialogError = $m.network_not_available;
-				else if (status === 503) dialogError = $m.network_service_unavailable;
-				else dialogError = $m.network_refusal_other;
-				return;
+				showJoinRefusal(err, status);
+				return false;
 			}
 			// No HTTP answer: the unit may have started the join anyway.
 		} finally {
 			clearTimeout(abort);
 		}
-		if (!alive) return;
-		setPhase('joining');
-		noAnswer = false;
-		failingSince = null;
-		joiningSince = Date.now();
-		schedule();
+		return true;
+	}
+
+	/** An error status from the POST: its refusal codes, each in its place, or what the status means. */
+	function showJoinRefusal(err: unknown, status: number) {
+		const refused = refusalCodes(err);
+		if (refused && refused.some((c) => c)) showRefusal(refused);
+		else if (status === 501) dialogError = $m.network_not_available;
+		else if (status === 503) dialogError = $m.network_service_unavailable;
+		else dialogError = $m.network_refusal_other;
 	}
 
 	/** The `startedAt` of the last join before this one: null when idle, undefined when it cannot be read. */
@@ -339,14 +355,23 @@
 			answer.ssid === network.ssid &&
 			typeof answer.startedAt === 'string';
 		if (anchor !== null) return ours && answer.startedAt === anchor ? 'this' : 'other';
+		return whoseBeforeStart(answer.startedAt, ours);
+	}
+
+	/**
+	 * whoseJoin while this join's start time is not known: the first answer
+	 * for this SSID after a 202, or one newer than the join before the POST
+	 * (or any, when that could not be read), is this join and fixes its start.
+	 */
+	function whoseBeforeStart(startedAt: string | null, ours: boolean): 'this' | 'other' | 'older' {
 		if (answered) {
 			// A 202 without a start time: the first answer for this SSID is it.
 			if (!ours) return 'other';
-			anchor = answer.startedAt;
+			anchor = startedAt;
 			return 'this';
 		}
-		if (ours && (prior === undefined || answer.startedAt !== prior)) {
-			anchor = answer.startedAt;
+		if (ours && (prior === undefined || startedAt !== prior)) {
+			anchor = startedAt;
 			return 'this';
 		}
 		return 'older';
@@ -364,53 +389,76 @@
 		timer = setTimeout(poll, POLL_MS);
 	}
 
+	type JoinState = Awaited<ReturnType<typeof networkApi.joinState>>;
+
 	async function poll() {
 		timer = null;
-		const controller = new AbortController();
-		const abort = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-		let answer: Awaited<ReturnType<typeof networkApi.joinState>> | null;
-		try {
-			answer = await networkApi.joinState(controller.signal);
-		} catch {
-			answer = null;
-		} finally {
-			clearTimeout(abort);
-		}
-		const quiet = (phase === 'unknown' || phase === 'lost') && quietUntil > 0;
+		const answer = await readJoinState();
+		const quiet = pollingQuietly();
 		if (!alive || (phase !== 'joining' && !quiet)) return;
 		const reached = answer !== null && typeof answer.state === 'string';
 		// After "cannot reach", an answer means the unit is reachable again.
 		const backFromLost = phase === 'lost' && reached;
 		if (quiet && !backFromLost) {
-			// After "cannot tell", or "cannot reach" with no answer: only an outcome for this join is shown.
-			if (answer && reached && answer.state !== 'joining' && whoseJoin(answer) === 'this') {
-				settle(answer);
-			} else if (Date.now() < quietUntil) {
-				schedule();
-			}
+			pollQuietly(answer, reached);
 			return;
 		}
 		if (backFromLost) {
 			setPhase('joining');
 			quietUntil = 0;
 		}
-
-		if (!answer || typeof answer.state !== 'string') {
-			const now = Date.now();
-			failingSince ??= now;
-			if (now - failingSince >= GIVE_UP_MS) {
-				setPhase('lost');
-				quietUntil = now + QUIET_MS;
-				schedule();
-				return;
-			}
-			noAnswer = true;
-			schedule();
+		if (!reached) {
+			unanswered();
 			return;
 		}
 		failingSince = null;
 		noAnswer = false;
+		followJoin(answer, backFromLost);
+	}
 
+	// Polling on after "cannot tell" or "cannot reach", until quietUntil.
+	function pollingQuietly(): boolean {
+		return (phase === 'unknown' || phase === 'lost') && quietUntil > 0;
+	}
+
+	/** One read of the join's state; null when it failed or timed out. */
+	async function readJoinState(): Promise<JoinState | null> {
+		const controller = new AbortController();
+		const abort = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+		try {
+			return await networkApi.joinState(controller.signal);
+		} catch {
+			return null;
+		} finally {
+			clearTimeout(abort);
+		}
+	}
+
+	// After "cannot tell", or "cannot reach" with no answer: only an outcome for this join is shown.
+	function pollQuietly(answer: JoinState | null, reached: boolean) {
+		if (answer && reached && answer.state !== 'joining' && whoseJoin(answer) === 'this') {
+			settle(answer);
+		} else if (Date.now() < quietUntil) {
+			schedule();
+		}
+	}
+
+	// No answer from the unit, which may be changing network: polled on, until GIVE_UP_MS says "cannot reach".
+	function unanswered() {
+		const now = Date.now();
+		failingSince ??= now;
+		if (now - failingSince >= GIVE_UP_MS) {
+			setPhase('lost');
+			quietUntil = now + QUIET_MS;
+			schedule();
+			return;
+		}
+		noAnswer = true;
+		schedule();
+	}
+
+	/** An answer while joining: another join, only older ones, this one still running, or its outcome. */
+	function followJoin(answer: JoinState, backFromLost: boolean) {
 		const whose = whoseJoin(answer);
 		if (whose === 'other') {
 			cannotTell();
@@ -424,16 +472,14 @@
 			if (Date.now() - joiningSince >= JOINING_LIMIT_MS) {
 				cannotTell();
 				quietUntil = Date.now() + QUIET_MS;
-				schedule();
-			} else {
-				schedule();
 			}
+			schedule();
 		} else {
 			settle(answer);
 		}
 	}
 
-	function settle(answer: Awaited<ReturnType<typeof networkApi.joinState>>) {
+	function settle(answer: JoinState) {
 		quietUntil = 0;
 		if (answer.state === 'joined') {
 			setPhase('joined');

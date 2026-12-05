@@ -1,7 +1,7 @@
 """The work a background export job runs: validate, check disk, stream the bag,
 prune old zips. Runs in a worker thread with its own DB session.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import json
@@ -164,9 +164,7 @@ def _do_export(db, job: ExportJob, collection_id: int) -> None:
     # What the gate passed on, kept so it can be checked again once the payload
     # is planned: an export is a statement about a state, and if that state
     # moved while the bag was being assembled the bag is not about anything.
-    gated_state = {rec.id: (rec.status, rec.sequence,
-                            tuple(sorted(i.id for i in rec.images if i.is_current)))
-                   for rec in records}
+    gated_state = _record_states(records)
 
     project = db.query(Project).filter(Project.id == collection.project_id).first() if collection.project_id else None
 
@@ -175,42 +173,8 @@ def _do_export(db, job: ExportJob, collection_id: int) -> None:
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     bag_name = f"collection_{collection_id}_{timestamp}"
 
-    # Plan the payload: resolve every current image, refuse on any missing file, and give each a unique name so the payload cannot disagree with metadata.json.
-    to_copy = []   # (rel_under_data, resolved_src, img)
-    missing = []
-    used_names: dict = {}
-    # Re-checked in the worker, as the workflow gate is: a free can follow
-    # the request. A freed master is stored offsite, not missing.
-    freed = [i.id for rec in records for i in rec.images if i.is_current and i.master_freed_at is not None]
-    if freed:
-        from app.core.offsite_free import FREED_EXPORT_MESSAGE, restore_available
-        # `restorable`: whether a restore can bring the masters back to this unit.
-        raise ExportError(FREED_EXPORT_MESSAGE.format(n=len(freed)),
-                          detail={"reason": "freed_files", "freed_image_ids": freed,
-                                  "restorable": restore_available()})
-
-    for idx, rec in enumerate(records):
-        seq_label = f"{idx + 1:04d}"
-        safe_title = "".join(c if c.isalnum() or c in "-_ " else "_" for c in (rec.title or "record"))[:60]
-        rec_dir_name = f"{seq_label}_{safe_title}"
-        for img in sorted([i for i in rec.images if i.is_current], key=lambda i: (i.role or "z", i.id)):
-            resolved = resolve_within_storage(img.file_path) if img.file_path else None
-            if resolved is None or not resolved.exists():
-                missing.append({"record_id": rec.id, "record_image_id": img.id, "file_path": img.file_path})
-                continue
-            role_prefix = img.role or f"img_{img.id}"
-            dest_name = f"{role_prefix}{resolved.suffix}"
-            seen = used_names.setdefault(rec_dir_name, set())
-            if dest_name in seen:
-                dest_name = f"{role_prefix}_{img.id}{resolved.suffix}"
-            seen.add(dest_name)
-            to_copy.append((f"{rec_dir_name}/{dest_name}", resolved, img))
-
-    if missing:
-        raise ExportError(
-            f"{len(missing)} image file(s) missing from disk.",
-            detail={"reason": "missing_files", "missing_image_ids": [m["record_image_id"] for m in missing], "missing": missing},
-        )
+    _refuse_freed_masters(records)
+    to_copy = _plan_payload(records)
 
     # The volume's colour card shots, beside the records in `calibration/`.
     card_files, card_sets = _colour_card_payload(db, collection)
@@ -223,59 +187,10 @@ def _do_export(db, job: ExportJob, collection_id: int) -> None:
     # the log only; see _source_error.
     try:
         _fixity_gate([img for _, _, img in to_copy])
+        _refuse_low_disk(exports_dir, to_copy, card_files)
+        _refuse_a_changed_collection(db, collection_id, gated_state)
 
-        # Refuse to start if the exports filesystem can't hold the archive.
-        # The colour card shots and their previews go into the archive too.
-        total_src = (sum(resolved.stat().st_size for _, resolved, _ in to_copy)
-                     + sum(source.stat().st_size for source, _rel in card_files))
-        free = shutil.disk_usage(exports_dir).free
-        if free < total_src + FREE_SPACE_MARGIN:
-            raise ExportError(
-                "Not enough free space on the exports filesystem to build this archive.",
-                detail={"reason": "low_disk", "needed_bytes": total_src + FREE_SPACE_MARGIN, "free_bytes": free},
-            )
-
-        # The payload is planned; nothing has been written yet. Check that the state
-        # the gate passed on is still the state, because the bag is a statement about
-        # it. A reviewer undoing an approval, or an operator retaking a record, in the
-        # time it took to resolve the files leaves a bag that claims a review that no
-        # longer stands, and so does a reorder or renumber, which would leave the
-        # record directories numbered in the old order beside a metadata.json
-        # carrying the new sequences. populate_existing() because a plain re-query returns the
-        # instances already in the identity map without refreshing their columns,
-        # which would compare the snapshot against itself.
-        rechecked = (
-            db.query(Record)
-            .options(joinedload(Record.images))
-            .filter(Record.collection_id == collection_id)
-            .populate_existing()
-            .all()
-        )
-        # A record excluded since the gate leaves this set, so the states differ.
-        rechecked = exported_records(rechecked)
-        now_state = {rec.id: (rec.status, rec.sequence,
-                              tuple(sorted(i.id for i in rec.images if i.is_current)))
-                     for rec in rechecked}
-        if now_state != gated_state:
-            moved = sorted(
-                set(gated_state) ^ set(now_state)
-                | {rid for rid in set(gated_state) & set(now_state)
-                   if gated_state[rid] != now_state[rid]}
-            )
-            raise ExportError(
-                "Cannot export: the collection changed while the archive was being "
-                f"assembled ({len(moved)} record(s) affected). Try again.",
-                detail={"blocking_record_ids": moved},
-            )
-
-        metadata_payload = _metadata_payload(collection, project, records, timestamp)
-        from app.core import colour_card
-        metadata_payload["colour_card"] = {"status": colour_card.status(db, collection), "sets": card_sets}
-        blobs = [(json.dumps(metadata_payload, indent=2, ensure_ascii=False).encode("utf-8"), "metadata.json")]
-        manifest_blob = _filtered_manifest_blob(db, collection, records)
-        if manifest_blob:
-            blobs.append((manifest_blob, "metadata/manifest.jsonl"))
-
+        blobs = _bag_blobs(db, collection, project, records, timestamp, card_sets)
         payload_files = [(resolved, rel) for rel, resolved, _ in to_copy] + card_files
         bag_info = {
             "Source-Organization": source_organization(project),
@@ -310,14 +225,141 @@ def _do_export(db, job: ExportJob, collection_id: int) -> None:
     logger.info(f"BagIt export created: {zip_path} ({zip_path.stat().st_size} bytes)")
 
 
+def _record_states(records) -> dict:
+    """{record id: (status, sequence, sorted ids of its current images)}: the state an export is a statement about."""
+    return {rec.id: (rec.status, rec.sequence,
+                     tuple(sorted(i.id for i in rec.images if i.is_current)))
+            for rec in records}
+
+
+def _refuse_freed_masters(records) -> None:
+    """Refuse an export with a current image whose master has been freed.
+
+    Re-checked in the worker, as the workflow gate is: a free can follow
+    the request. A freed master is stored offsite, not missing.
+    """
+    freed = [i.id for rec in records for i in rec.images if i.is_current and i.master_freed_at is not None]
+    if freed:
+        from app.core.offsite_free import FREED_EXPORT_MESSAGE, restore_available
+        # `restorable`: whether a restore can bring the masters back to this unit.
+        raise ExportError(FREED_EXPORT_MESSAGE.format(n=len(freed)),
+                          detail={"reason": "freed_files", "freed_image_ids": freed,
+                                  "restorable": restore_available()})
+
+
+def _plan_payload(records) -> list:
+    """[(path under data/, resolved source, image)] of every current image, refusing on any missing file.
+
+    Each image gets a unique name in its record's directory, so the payload
+    cannot disagree with metadata.json: its role, or its role and id when
+    another image of the record already has that name.
+    """
+    to_copy = []   # (rel_under_data, resolved_src, img)
+    missing = []
+    used_names: dict = {}
+    for idx, rec in enumerate(records):
+        rec_dir_name = _record_dir_name(idx, rec)
+        for img in sorted([i for i in rec.images if i.is_current], key=lambda i: (i.role or "z", i.id)):
+            resolved = resolve_within_storage(img.file_path) if img.file_path else None
+            if resolved is None or not resolved.exists():
+                missing.append({"record_id": rec.id, "record_image_id": img.id, "file_path": img.file_path})
+                continue
+            dest_name = _unique_payload_name(img, resolved, used_names.setdefault(rec_dir_name, set()))
+            to_copy.append((f"{rec_dir_name}/{dest_name}", resolved, img))
+
+    if missing:
+        raise ExportError(
+            f"{len(missing)} image file(s) missing from disk.",
+            detail={"reason": "missing_files", "missing_image_ids": [m["record_image_id"] for m in missing], "missing": missing},
+        )
+    return to_copy
+
+
+def _record_dir_name(idx: int, rec) -> str:
+    """`<position, from 0001>_<title>` of a record's directory in the bag: the title's other characters become `_`, cut at 60."""
+    seq_label = f"{idx + 1:04d}"
+    safe_title = "".join(c if c.isalnum() or c in "-_ " else "_" for c in (rec.title or "record"))[:60]
+    return f"{seq_label}_{safe_title}"
+
+
+def _unique_payload_name(img, resolved: Path, seen: set) -> str:
+    """The image's name in its record's directory, added to `seen`: its role, or its role and id when the role's name is taken."""
+    role_prefix = img.role or f"img_{img.id}"
+    dest_name = f"{role_prefix}{resolved.suffix}"
+    if dest_name in seen:
+        dest_name = f"{role_prefix}_{img.id}{resolved.suffix}"
+    seen.add(dest_name)
+    return dest_name
+
+
+def _refuse_low_disk(exports_dir: Path, to_copy: list, card_files: list) -> None:
+    """Refuse to start if the exports filesystem can't hold the archive.
+
+    The colour card shots and their previews go into the archive too.
+    """
+    total_src = (sum(resolved.stat().st_size for _, resolved, _ in to_copy)
+                 + sum(source.stat().st_size for source, _rel in card_files))
+    free = shutil.disk_usage(exports_dir).free
+    if free < total_src + FREE_SPACE_MARGIN:
+        raise ExportError(
+            "Not enough free space on the exports filesystem to build this archive.",
+            detail={"reason": "low_disk", "needed_bytes": total_src + FREE_SPACE_MARGIN, "free_bytes": free},
+        )
+
+
+def _refuse_a_changed_collection(db, collection_id: int, gated_state: dict) -> None:
+    """Refuse when the records' state is no longer the one the gate passed on.
+
+    The payload is planned; nothing has been written yet. The bag is a
+    statement about the state the gate passed on. A reviewer undoing an
+    approval, or an operator retaking a record, in the time it took to
+    resolve the files leaves a bag that claims a review that no longer
+    stands, and so does a reorder or renumber, which would leave the record
+    directories numbered in the old order beside a metadata.json carrying
+    the new sequences. populate_existing() because a plain re-query returns
+    the instances already in the identity map without refreshing their
+    columns, which would compare the snapshot against itself.
+    """
+    rechecked = (
+        db.query(Record)
+        .options(joinedload(Record.images))
+        .filter(Record.collection_id == collection_id)
+        .populate_existing()
+        .all()
+    )
+    # A record excluded since the gate leaves this set, so the states differ.
+    now_state = _record_states(exported_records(rechecked))
+    if now_state != gated_state:
+        moved = sorted(
+            set(gated_state) ^ set(now_state)
+            | {rid for rid in set(gated_state) & set(now_state)
+               if gated_state[rid] != now_state[rid]}
+        )
+        raise ExportError(
+            "Cannot export: the collection changed while the archive was being "
+            f"assembled ({len(moved)} record(s) affected). Try again.",
+            detail={"blocking_record_ids": moved},
+        )
+
+
+def _bag_blobs(db, collection, project, records, timestamp: str, card_sets: list) -> list:
+    """[(bytes, name)] of the bag's generated files: metadata.json, and the filtered manifest when there is one."""
+    metadata_payload = _metadata_payload(collection, project, records, timestamp)
+    from app.core import colour_card
+    metadata_payload["colour_card"] = {"status": colour_card.status(db, collection), "sets": card_sets}
+    blobs = [(json.dumps(metadata_payload, indent=2, ensure_ascii=False).encode("utf-8"), "metadata.json")]
+    manifest_blob = _filtered_manifest_blob(db, collection, records)
+    if manifest_blob:
+        blobs.append((manifest_blob, "metadata/manifest.jsonl"))
+    return blobs
+
+
 def _colour_card_payload(db, collection) -> tuple:
     """([(source, `calibration/<name>`)], sets for metadata.json) of the volume's taken colour card shots.
 
     Each shot and its RAW preview must be on disk with the sha256 its row took
     when it was written; otherwise the export is refused, as for a page.
     """
-    import hashlib
-
     from app.core import colour_card
     from app.core.paths import CALIBRATION_DIR
 
@@ -326,27 +368,18 @@ def _colour_card_payload(db, collection) -> tuple:
         entry = sets.setdefault(card_set.id, {
             "number": card_set.number, "capture_mode": card_set.capture_mode,
             "completed_at": card_set.completed_at.isoformat() if card_set.completed_at else None, "shots": []})
-        entry["shots"].append({
-            "camera_index": shot.camera_index, "role": shot.role, "capture_id": shot.capture_id,
-            "filename": shot.filename, "sha256": shot.sha256, "preview_filename": shot.preview_filename,
-            "preview_sha256": shot.preview_sha256, "rotate_deg": shot.rotate_deg,
-            "captured_at": shot.captured_at.isoformat() if shot.captured_at else None, "settings": shot.settings})
+        entry["shots"].append(_colour_card_shot_entry(shot))
         for stored, name, sha in ((shot.file_path, shot.filename, shot.sha256),
                                   (shot.preview_path, shot.preview_filename, shot.preview_sha256)):
             if not stored:
                 continue
-            resolved = resolve_within_storage(stored)
-            if resolved is None or not resolved.is_file():
+            problem, resolved = _check_colour_card_file(stored, sha)
+            if problem == "missing":
                 missing.append(shot.id)
-                continue
-            h = hashlib.sha256()
-            with open(resolved, "rb") as fh:
-                for chunk in iter(lambda: fh.read(1024 * 1024), b""):
-                    h.update(chunk)
-            if sha and h.hexdigest() != sha:
+            elif problem == "mismatched":
                 mismatched.append(shot.id)
-                continue
-            files.append((resolved, f"{CALIBRATION_DIR}/{name}"))
+            else:
+                files.append((resolved, f"{CALIBRATION_DIR}/{name}"))
     if missing:
         raise ExportError(f"{len(set(missing))} colour card shot(s) are missing from disk.",
                           detail={"reason": "missing_colour_card_files",
@@ -356,6 +389,35 @@ def _colour_card_payload(db, collection) -> tuple:
                           detail={"reason": "checksum_mismatch",
                                   "mismatched_colour_card_shot_ids": sorted(set(mismatched))})
     return files, list(sets.values())
+
+
+def _colour_card_shot_entry(shot) -> dict:
+    """A colour card shot as metadata.json lists it."""
+    return {
+        "camera_index": shot.camera_index, "role": shot.role, "capture_id": shot.capture_id,
+        "filename": shot.filename, "sha256": shot.sha256, "preview_filename": shot.preview_filename,
+        "preview_sha256": shot.preview_sha256, "rotate_deg": shot.rotate_deg,
+        "captured_at": shot.captured_at.isoformat() if shot.captured_at else None, "settings": shot.settings}
+
+
+def _check_colour_card_file(stored: str, sha) -> tuple:
+    """("missing", None), ("mismatched", None) or (None, resolved path) for one stored colour card file.
+
+    Missing when it is outside the storage roots or not a file; mismatched
+    when its row has a sha256 and the bytes on disk differ from it.
+    """
+    import hashlib
+
+    resolved = resolve_within_storage(stored)
+    if resolved is None or not resolved.is_file():
+        return "missing", None
+    h = hashlib.sha256()
+    with open(resolved, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    if sha and h.hexdigest() != sha:
+        return "mismatched", None
+    return None, resolved
 
 
 def _fixity_gate(images) -> None:

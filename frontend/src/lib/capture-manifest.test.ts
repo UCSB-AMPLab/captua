@@ -1,4 +1,4 @@
-// Version: 0.3.0
+// Version: 0.5.0
 
 import { describe, expect, it } from 'vitest';
 import { es } from './i18n/es';
@@ -70,6 +70,42 @@ describe('captureManifestFilename', () => {
 	it('falls back to a plain name when neither says', () => {
 		expect(captureManifestFilename(null, 'not json')).toBe('capture-manifest.json');
 		expect(captureManifestFilename('attachment', '{}')).toBe('capture-manifest.json');
+	});
+
+	it('reads an unquoted filename, up to the next parameter', () => {
+		expect(captureManifestFilename('attachment; filename=plain.json; size=3', body)).toBe(
+			'plain.json'
+		);
+		expect(captureManifestFilename('attachment; FILENAME="Upper.json"', body)).toBe('Upper.json');
+	});
+
+	it('builds the name from the body when the header names no file', () => {
+		const built = 'capture-manifest_co-agn-saa-i-1_2026-10-24.json';
+		expect(captureManifestFilename('attachment; filename="dir/"', body)).toBe(built);
+		expect(captureManifestFilename('attachment; filename=" "', body)).toBe(built);
+		expect(captureManifestFilename('', body)).toBe(built);
+	});
+
+	it('falls back to the plain name for a body without a stem or a whole date', () => {
+		const doc = (generatedAt: unknown, volumes: unknown) =>
+			captureManifestFilename(null, JSON.stringify({ generatedAt, volumes }));
+		expect(doc('2026-10-24T18:03:00Z', [])).toBe('capture-manifest.json');
+		expect(doc('2026-10-24T18:03:00Z', [{ stem: '' }])).toBe('capture-manifest.json');
+		expect(doc('2026-10-24T18:03:00Z', [{ stem: 7 }])).toBe('capture-manifest.json');
+		expect(doc('24/10/2026', [{ stem: 'co-x' }])).toBe('capture-manifest.json');
+		expect(doc(20261024, [{ stem: 'co-x' }])).toBe('capture-manifest.json');
+		expect(doc('2026-10-24', null)).toBe('capture-manifest.json');
+		expect(captureManifestFilename(null, 'null')).toBe('capture-manifest.json');
+		expect(captureManifestFilename(null, '[]')).toBe('capture-manifest.json');
+	});
+
+	it('keeps only the last part of a stem with a slash', () => {
+		expect(
+			captureManifestFilename(
+				null,
+				JSON.stringify({ generatedAt: '2026-10-24T00:00:00Z', volumes: [{ stem: 'a/b' }] })
+			)
+		).toBe('b_2026-10-24.json');
 	});
 
 	it('never keeps a path from the header', () => {

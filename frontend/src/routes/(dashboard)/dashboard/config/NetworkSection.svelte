@@ -102,6 +102,8 @@
 		formatReadTime,
 		orderNetworks,
 		refusalCodes,
+		forgetOutcome,
+		type ForgetOutcome,
 		securityLabel,
 		signalWord,
 		statusWarning
@@ -188,13 +190,16 @@
 			wifiLoading = false;
 		} catch (err) {
 			if (!current() || overtaken()) return;
-			wifiError = refusalCodes(err)?.includes('no_wifi_device')
-				? 'no_wifi_device'
-				: networkErrorKind(err);
+			wifiError = wifiErrorOf(err);
 			wifiLoading = false;
 		} finally {
 			if (rescan && seq === rescanSeq) refreshing = false;
 		}
+	}
+
+	// Why the list of networks could not be read: no Wi-Fi device, or as networkErrorKind says.
+	function wifiErrorOf(err: unknown): NetworkReadError | 'no_wifi_device' {
+		return refusalCodes(err)?.includes('no_wifi_device') ? 'no_wifi_device' : networkErrorKind(err);
 	}
 
 	function retry() {
@@ -343,28 +348,29 @@
 			forgetConfirm = null;
 			afterChange();
 		} catch (err) {
-			const codes = refusalCodes(err);
-			const code = (err as { status?: unknown } | null)?.status;
-			if (typeof code !== 'number') {
-				// No HTTP answer (aborted at its limit, or the link went): the unit
-				// may have forgotten the network, so the outcome is read, not assumed.
+			const outcome = forgetOutcome(err, force);
+			if (outcome === 'confirm') forgetConfirm = s;
+			else {
 				forgetConfirm = null;
-				afterChange();
-			} else if (codes?.includes('connection_active') && !force) {
-				forgetConfirm = s;
-			} else {
-				forgetConfirm = null;
-				if (codes?.includes('not_permitted')) forgetMessage = $m.network_forget_not_permitted;
-				else if (code === 404) {
-					forgetMessage = $m.network_forget_gone;
-					void loadWifi(false);
-				} else if (code === 501) wifiError = 'not_available';
-				else if (code === 503) forgetMessage = $m.network_service_unavailable;
-				else forgetMessage = $m.network_forget_failed;
+				afterForgetRefused(outcome);
 			}
 		} finally {
 			forgetting = null;
 		}
+	}
+
+	// A forget that did not go through. With no HTTP answer (aborted at its
+	// limit, or the link went) the unit may have forgotten the network, so
+	// the outcome is read, not assumed.
+	function afterForgetRefused(outcome: Exclude<ForgetOutcome, 'confirm'>) {
+		if (outcome === 'reread') afterChange();
+		else if (outcome === 'not_permitted') forgetMessage = $m.network_forget_not_permitted;
+		else if (outcome === 'gone') {
+			forgetMessage = $m.network_forget_gone;
+			void loadWifi(false);
+		} else if (outcome === 'not_available') wifiError = 'not_available';
+		else if (outcome === 'service_unavailable') forgetMessage = $m.network_service_unavailable;
+		else forgetMessage = $m.network_forget_failed;
 	}
 </script>
 

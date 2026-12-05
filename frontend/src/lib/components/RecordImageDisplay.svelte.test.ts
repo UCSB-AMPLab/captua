@@ -931,7 +931,7 @@ describe.each(modals)(
 			expect(screen.container.querySelector('[data-testid="full-size-fetch"]')).toBeNull();
 			await screen.getByRole('button', { name: 'Mostrar todo' }).click();
 			await expect
-				.element(screen.getByText('Lo que ves es una copia en tamaño completo', { exact: false }))
+				.element(screen.getByText('Lo que ves es la imagen en tamaño completo', { exact: false }))
 				.toBeVisible();
 		});
 

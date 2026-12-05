@@ -5,7 +5,7 @@
 // Its Status column shows each volume's pipeline stage, from
 // GET /activity/collections.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
@@ -37,6 +37,7 @@ import {
 import { authStore, type AuthUser } from '$lib/stores/auth';
 import { locale } from '$lib/i18n';
 import { es } from '$lib/i18n/es';
+import { volumeDeleteErrorText } from '$lib/volume-errors';
 import ProjectPage from './+page.svelte';
 
 const admin: AuthUser = { id: 1, username: 'admin1', email: null, role: 'admin', is_active: true };
@@ -292,6 +293,101 @@ describe('project page: stems', () => {
 		expect(countSpy.mock.calls.filter(([p]) => p?.collection_id === 29)).toHaveLength(2);
 		expect(page.getByText(notEmpty, { exact: false }).elements()).toHaveLength(0);
 		expect(page.getByText(es.pd_err_delete_collection).elements()).toHaveLength(0);
+	});
+
+	for (const [how, reread] of [
+		['reads 0', async () => 0],
+		[
+			'cannot be read',
+			async () => {
+				throw new Error('offline');
+			}
+		]
+	] as const) {
+		it(`a volume believed empty, refused for its records, whose count then ${how}: the refusal in plain words, no select`, async () => {
+			const stale = vol(34, 'Tomo 34', {
+				filename_stem: null,
+				stem_reserved: false,
+				record_count: 0
+			});
+			listSpy.mockResolvedValue([stale, other]);
+			let volumeReads = 0;
+			const countSpy = vi.spyOn(recordsApi, 'count').mockImplementation(async (params) => {
+				if (params?.collection_id !== 34) return 0;
+				volumeReads += 1;
+				return volumeReads === 1 ? 0 : reread();
+			});
+			const notEmpty =
+				'Cannot delete a non-empty collection: 0 sub-collection(s) and 2 record(s) remain. Move or delete them first.';
+			const refusal = new ApiError(notEmpty, undefined, 409);
+			vi.spyOn(collectionsApi, 'delete').mockRejectedValue(refusal);
+			render(ProjectPage);
+			await openRowMenu('Tomo 34');
+			await userEvent.click(page.getByRole('button', { name: es.common_delete }));
+			await userEvent.click(page.getByRole('button', { name: es.pd_delete_collection_title }));
+
+			await expect
+				.element(page.getByText(volumeDeleteErrorText(refusal, es, 'admin')))
+				.toBeInTheDocument();
+			expect(countSpy.mock.calls.filter(([p]) => p?.collection_id === 34)).toHaveLength(2);
+			expect(page.getByLabelText(es.pd_move_label).elements()).toHaveLength(0);
+			await expect
+				.element(page.getByRole('button', { name: es.pd_delete_collection_title }))
+				.toBeEnabled();
+		});
+	}
+
+	it('a delete refused for its records after they were moved: the refusal in plain words, the target kept', async () => {
+		const plain = vol(35, 'Tomo 35', {
+			filename_stem: null,
+			stem_reserved: false,
+			record_count: 2
+		});
+		listSpy.mockResolvedValue([plain, other]);
+		vi.spyOn(collectionsApi, 'get').mockResolvedValue(plain);
+		const moveSpy = vi.spyOn(collectionsApi, 'moveRecords').mockResolvedValue(undefined as never);
+		const notEmpty =
+			'Cannot delete a non-empty collection: 0 sub-collection(s) and 1 record(s) remain. Move or delete them first.';
+		const refusal = new ApiError(notEmpty, undefined, 409);
+		vi.spyOn(collectionsApi, 'delete').mockRejectedValue(refusal);
+		const countSpy = vi.spyOn(recordsApi, 'count');
+		render(ProjectPage);
+		await openRowMenu('Tomo 35');
+		await userEvent.click(page.getByRole('button', { name: es.common_delete }));
+		await userEvent.selectOptions(page.getByLabelText(es.pd_move_label), 'Tomo 100');
+		const reads = countSpy.mock.calls.length;
+		await userEvent.click(page.getByRole('button', { name: es.proj_move_and_delete }));
+
+		await expect
+			.element(page.getByText(volumeDeleteErrorText(refusal, es, 'admin')))
+			.toBeInTheDocument();
+		expect(moveSpy).toHaveBeenCalledWith(35, 24);
+		expect(countSpy.mock.calls.length).toBe(reads);
+		await expect.element(page.getByLabelText(es.pd_move_label)).toHaveValue('24');
+		await expect.element(page.getByRole('button', { name: es.proj_move_and_delete })).toBeEnabled();
+	});
+
+	it('a delete that fails for another reason: the generic text, and the button is enabled again', async () => {
+		const empty = vol(36, 'Tomo 36', {
+			filename_stem: null,
+			stem_reserved: false,
+			record_count: 0
+		});
+		listSpy.mockResolvedValue([empty, other]);
+		vi.spyOn(recordsApi, 'count').mockResolvedValue(0);
+		const failure = new ApiError('boom', 'boom', 500);
+		vi.spyOn(collectionsApi, 'delete').mockRejectedValue(failure);
+		render(ProjectPage);
+		await openRowMenu('Tomo 36');
+		await userEvent.click(page.getByRole('button', { name: es.common_delete }));
+		await userEvent.click(page.getByRole('button', { name: es.pd_delete_collection_title }));
+
+		await expect
+			.element(page.getByText(volumeDeleteErrorText(failure, es, 'admin')))
+			.toBeInTheDocument();
+		await expect
+			.element(page.getByRole('button', { name: es.pd_delete_collection_title }))
+			.toBeEnabled();
 	});
 
 	it('says the volume still contains sub-volumes when they are what blocks the delete', async () => {

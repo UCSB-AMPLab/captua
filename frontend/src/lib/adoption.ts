@@ -543,6 +543,13 @@ export type RepairOutcome = { names?: RepairNames } & (
 	| { kind: 'changed'; done: false }
 );
 
+/** Whether a repair's answer names a source or target other than the report's. */
+function namesOtherVolumes(names: RepairNames | undefined, before: UnfinishedAdoption): boolean {
+	if (!names) return false;
+	const otherSource = names.sourceId !== null && names.sourceId !== before.sourceId;
+	return otherSource || (names.targetId !== null && names.targetId !== before.targetId);
+}
+
 /** Publish a repair answer only after a subsequent report agrees with it. */
 export function repairOutcomeFitsReport(
 	result: RepairOutcome,
@@ -550,13 +557,7 @@ export function repairOutcomeFitsReport(
 	read: ReportRead
 ): boolean {
 	if (read.kind === 'failed' || !before.runId) return false;
-	const names = result.names;
-	if (
-		names &&
-		((names.sourceId !== null && names.sourceId !== before.sourceId) ||
-			(names.targetId !== null && names.targetId !== before.targetId))
-	)
-		return false;
+	if (namesOtherVolumes(result.names, before)) return false;
 	if (result.kind === 'changed' || result.kind === 'unknown') return false;
 	return result.done
 		? read.kind === 'none' && read.running === null
@@ -590,27 +591,49 @@ export function repairOutcomeOf(answerOrError: unknown): RepairOutcome {
 	return names ? { ...outcome, names } : outcome;
 }
 
-function repairOutcomeKind(answerOrError: unknown): RepairOutcome {
-	if (isObj(answerOrError) && typeof answerOrError.result === 'string') {
-		if (answerOrError.result === 'finished') return { kind: 'finished', done: true };
-		if (answerOrError.result === 'reverted') return { kind: 'reverted', done: true };
-		if (answerOrError.result === 'unfinished') return { kind: 'other', done: false };
-		return { kind: 'unknown', done: false };
-	}
-	const { detail } = statusAndDetail(answerOrError);
+/** The outcome a repair's answer names in `result`. */
+function outcomeOfResult(result: string): RepairOutcome {
+	if (result === 'finished') return { kind: 'finished', done: true };
+	if (result === 'reverted') return { kind: 'reverted', done: true };
+	if (result === 'unfinished') return { kind: 'other', done: false };
+	return { kind: 'unknown', done: false };
+}
+
+/** The name of the first file a refusal lists as never uploaded, or null. */
+function neverUploadedName(missing: unknown): string | null {
+	if (!Array.isArray(missing)) return null;
+	const never = missing.find((m) => isObj(m) && m.why_not === 'never_uploaded');
+	return isObj(never) && typeof never.name === 'string' && never.name ? never.name : null;
+}
+
+/** A file whose digest differs or that is not in the copy, named; null for any other code. */
+function fileOutcome(code: string, name: string): RepairOutcome | null {
+	if (code === 'repair_digest_mismatch') return { kind: 'mismatch', done: false, name };
+	if (code === 'repair_object_missing') return { kind: 'absent', done: false, name };
+	return null;
+}
+
+/**
+ * The outcome of a refused repair, from its detail's code: another move now
+ * the unfinished one, a file whose digest differs or that is not in the
+ * copy, a file never uploaded, each named; anything else with a code is
+ * other, and a detail with no code is unknown.
+ */
+function outcomeOfRefusal(detail: unknown): RepairOutcome {
 	if (!isObj(detail) || typeof detail.code !== 'string') return { kind: 'unknown', done: false };
 	if (detail.code === 'journal_changed') return { kind: 'changed', done: false };
 	const file = isObj(detail.file) ? baseName(detail.file.path) : null;
-	if (detail.code === 'repair_digest_mismatch' && file)
-		return { kind: 'mismatch', done: false, name: file };
-	if (detail.code === 'repair_object_missing' && file)
-		return { kind: 'absent', done: false, name: file };
-	if (detail.code === 'repair_not_possible' && Array.isArray(detail.missing)) {
-		const never = detail.missing.find((m) => isObj(m) && m.why_not === 'never_uploaded');
-		const name = isObj(never) ? (typeof never.name === 'string' ? never.name : null) : null;
-		if (name) return { kind: 'never_uploaded', done: false, name };
-	}
+	const ofFile = file ? fileOutcome(detail.code, file) : null;
+	if (ofFile) return ofFile;
+	const never = detail.code === 'repair_not_possible' ? neverUploadedName(detail.missing) : null;
+	if (never) return { kind: 'never_uploaded', done: false, name: never };
 	return { kind: 'other', done: false };
+}
+
+function repairOutcomeKind(answerOrError: unknown): RepairOutcome {
+	if (isObj(answerOrError) && typeof answerOrError.result === 'string')
+		return outcomeOfResult(answerOrError.result);
+	return outcomeOfRefusal(statusAndDetail(answerOrError).detail);
 }
 
 /** The sentence for a repair's outcome, with the volumes its own answer names (the report's otherwise). */
@@ -684,17 +707,29 @@ function summaryOf(result: unknown): AppliedSummary | null {
 	};
 }
 
-/** The state of a lookup, from its answer or from the error it ended in. */
-export function requestStateOf(answerOrError: unknown): RequestState {
-	if (answerOrError instanceof Error || !isObj(answerOrError) || !('state' in answerOrError)) {
-		const { status, detail } = statusAndDetail(answerOrError);
-		if (status === 404 && isObj(detail) && detail.state === 'closed') return { kind: 'closed' };
-		if (status === 401) return { kind: 'session' };
-		if (status === 403) return { kind: 'forbidden' };
-		if (status === 422) return { kind: 'invalid' };
-		return { kind: 'lookup_failed' };
-	}
-	const a = answerOrError;
+/** The state of a lookup that ended in an error, read from its status and detail. */
+function stateOfError(error: unknown): RequestState {
+	const { status, detail } = statusAndDetail(error);
+	if (status === 404 && isObj(detail) && detail.state === 'closed') return { kind: 'closed' };
+	if (status === 401) return { kind: 'session' };
+	if (status === 403) return { kind: 'forbidden' };
+	if (status === 422) return { kind: 'invalid' };
+	return { kind: 'lookup_failed' };
+}
+
+/** A refusal with the codes its detail lists; unreadable when it lists none. */
+function refusedState(detail: unknown): RequestState {
+	if (!isObj(detail) || !Array.isArray(detail.codes)) return { kind: 'lookup_failed' };
+	return { kind: 'refused', codes: detail.codes.filter((c): c is string => typeof c === 'string') };
+}
+
+/** A failure with whether everything was put back; unreadable without `restored`. */
+function failedState(restored: unknown): RequestState {
+	return typeof restored === 'boolean' ? { kind: 'failed', restored } : { kind: 'lookup_failed' };
+}
+
+/** The state an answer names; a refusal without codes and a failure without `restored` are unreadable. */
+function stateOfAnswer(a: Record<string, unknown>): RequestState {
 	switch (a.state) {
 		case 'running':
 		case 'busy':
@@ -702,16 +737,9 @@ export function requestStateOf(answerOrError: unknown): RequestState {
 		case 'applied':
 			return { kind: 'applied', summary: summaryOf(a.result) };
 		case 'refused':
-			return isObj(a.detail) && Array.isArray(a.detail.codes)
-				? {
-						kind: 'refused',
-						codes: a.detail.codes.filter((c): c is string => typeof c === 'string')
-					}
-				: { kind: 'lookup_failed' };
+			return refusedState(a.detail);
 		case 'failed':
-			return typeof a.restored === 'boolean'
-				? { kind: 'failed', restored: a.restored }
-				: { kind: 'lookup_failed' };
+			return failedState(a.restored);
 		case 'reverted':
 			return { kind: 'reverted' };
 		case 'interrupted':
@@ -721,6 +749,13 @@ export function requestStateOf(answerOrError: unknown): RequestState {
 		default:
 			return { kind: 'lookup_failed' };
 	}
+}
+
+/** The state of a lookup, from its answer or from the error it ended in. */
+export function requestStateOf(answerOrError: unknown): RequestState {
+	if (answerOrError instanceof Error || !isObj(answerOrError) || !('state' in answerOrError))
+		return stateOfError(answerOrError);
+	return stateOfAnswer(answerOrError);
 }
 
 /** The page's id for a move: a UUID in its canonical form (the backend's REQUEST_ID_PATTERN). */

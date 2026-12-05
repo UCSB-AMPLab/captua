@@ -713,15 +713,7 @@
 	// that camera's run only. A no-image notice, once shown, stays through further
 	// 'no-frame' answers.
 	function recordAnswer(cam: number, answer: CameraAnswer) {
-		const run = noFrameRunOf(cam);
-		let limitReached = false;
-		if (answer === 'no-frame') {
-			limitReached = run.noFrame(
-				lastPair ? { answers: LAST_PAIR_NO_FRAME_ANSWERS } : { seconds: NO_FRAME_SECONDS }
-			);
-		} else {
-			run.frame();
-		}
+		const limitReached = countNoFrame(cam, answer);
 		const missing = answer === 'missing';
 		const noImage = answer === 'no-frame' && (limitReached || !!cameraNoImage[cam]);
 		const notAnswering = answer === 'not-answering';
@@ -729,6 +721,24 @@
 		if (!!cameraNotAnswering[cam] !== notAnswering)
 			cameraNotAnswering = { ...cameraNotAnswering, [cam]: notAnswering };
 		if (!!cameraNoImage[cam] !== noImage) cameraNoImage = { ...cameraNoImage, [cam]: noImage };
+		countError(cam, answer);
+	}
+
+	// The camera's run of 'no-frame' answers, which any other answer ends;
+	// true when this answer takes it to its limit.
+	function countNoFrame(cam: number, answer: CameraAnswer): boolean {
+		const run = noFrameRunOf(cam);
+		if (answer !== 'no-frame') {
+			run.frame();
+			return false;
+		}
+		return run.noFrame(
+			lastPair ? { answers: LAST_PAIR_NO_FRAME_ANSWERS } : { seconds: NO_FRAME_SECONDS }
+		);
+	}
+
+	// The camera's run of errors for the reconnect banner, which any other answer ends.
+	function countError(cam: number, answer: CameraAnswer) {
 		const errors = answer === 'error' ? (previewErrorRun[cam] ?? 0) + 1 : 0;
 		if ((previewErrorRun[cam] ?? 0) !== errors)
 			previewErrorRun = { ...previewErrorRun, [cam]: errors };
@@ -759,50 +769,50 @@
 				...sessionRequestInit(),
 				signal: timeout.signal
 			});
-
-			if (response.ok) {
-				const blob = await response.blob();
-				const newUrl = URL.createObjectURL(blob);
-
-				if (previewUrls[cameraIndex]) {
-					URL.revokeObjectURL(previewUrls[cameraIndex]);
-				}
-
-				previewUrls = { ...previewUrls, [cameraIndex]: newUrl };
-				// In last-pair mode fetchFrames records the answer, and only for a
-				// pane its operation still holds.
-				if (!lastPair) recordAnswer(cameraIndex, 'ok');
-				return 'ok';
-			} else if (response.status === 404) {
-				// 404: the camera is not connected or its frame could not be
-				// captured. It does not count as an error, but it shows in the
-				// per-camera overlay (NEH-229).
-				if (!lastPair) recordAnswer(cameraIndex, 'missing');
-				return 'missing';
-			} else if (await isCameraNotAnsweringResponse(response)) {
-				if (!lastPair) recordAnswer(cameraIndex, 'not-answering');
-				return 'not-answering';
-			} else if (await isPreviewFrameFailedResponse(response)) {
-				// Connected, no frame this time: not an error, and the backend has
-				// just said the camera is there. The pane keeps its frame until the
-				// run reaches its limit.
-				if (!lastPair) recordAnswer(cameraIndex, 'no-frame');
-				return 'no-frame';
-			} else {
-				// Other errors (500, etc.) count toward the banner.
-				if (!lastPair) recordAnswer(cameraIndex, 'error');
-				return 'error';
-			}
+			if (!response.ok) return answered(cameraIndex, await failedAnswer(response));
+			await showFrame(cameraIndex, response);
+			return answered(cameraIndex, 'ok');
 		} catch {
 			// No answer in PREVIEW_ANSWER_TIMEOUT_MS: nothing is known, and the
 			// next poll asks again.
 			if (timeout.signal.aborted) return 'skipped';
 			// A network error counts toward the reconnect banner.
-			if (!lastPair) recordAnswer(cameraIndex, 'error');
-			return 'error';
+			return answered(cameraIndex, 'error');
 		} finally {
 			clearTimeout(timer);
 		}
+	}
+
+	// The frame a preview answered with, in place of the camera's last one.
+	async function showFrame(cameraIndex: number, response: Response) {
+		const blob = await response.blob();
+		const newUrl = URL.createObjectURL(blob);
+		if (previewUrls[cameraIndex]) {
+			URL.revokeObjectURL(previewUrls[cameraIndex]);
+		}
+		previewUrls = { ...previewUrls, [cameraIndex]: newUrl };
+	}
+
+	// What a preview request that was not answered with a frame says.
+	async function failedAnswer(response: Response): Promise<CameraAnswer> {
+		// 404: the camera is not connected or its frame could not be captured.
+		// It does not count as an error, but it shows in the per-camera
+		// overlay (NEH-229).
+		if (response.status === 404) return 'missing';
+		if (await isCameraNotAnsweringResponse(response)) return 'not-answering';
+		// Connected, no frame this time: not an error, and the backend has just
+		// said the camera is there. The pane keeps its frame until the run
+		// reaches its limit.
+		if (await isPreviewFrameFailedResponse(response)) return 'no-frame';
+		// Other errors (500, etc.) count toward the banner.
+		return 'error';
+	}
+
+	// The answer, recorded for the camera. In last-pair mode fetchFrames
+	// records it instead, and only for a pane its operation still holds.
+	function answered(cameraIndex: number, answer: CameraAnswer): CameraAnswer {
+		if (!lastPair) recordAnswer(cameraIndex, answer);
+		return answer;
 	}
 
 	function activeCameras(): number[] {
@@ -927,41 +937,56 @@
 			});
 			return;
 		}
-		const nextUrls = { ...captureUrls };
-		const nextKind = { ...paneKind };
+		const next = { urls: { ...captureUrls }, kind: { ...paneKind } };
 		for (const cam of [0, 1]) {
 			const url = urls[cam] ?? null;
-			if (!holdsTicket(cam, ticket)) {
-				// A newer operation owns the pane, so this image is discarded.
-				if (url) URL.revokeObjectURL(url);
-				// Invariant: a pane labelled "Last capture" shows an image of the
-				// most recent capture, also when last-pair mode is entered after it
-				// (enterLastPair shows lastCaptureIds through this same path). If the pane still shows a capture older than
-				// this one, that capture is superseded: it goes, and the pane is
-				// filled below like any empty one. A newer capture's image stays.
-				if (nextKind[cam] === 'capture' && (captureTicketOf[cam] ?? 0) < ticket) {
-					if (nextUrls[cam]) URL.revokeObjectURL(nextUrls[cam]);
-					delete nextUrls[cam];
-					delete nextKind[cam];
-				}
-				continue;
-			}
-			if (nextUrls[cam]) URL.revokeObjectURL(nextUrls[cam]);
-			delete nextUrls[cam];
-			if (url) {
-				nextUrls[cam] = url;
-				nextKind[cam] = 'capture';
-				captureTicketOf[cam] = ticket;
-				recordAnswer(cam, 'ok');
-			} else if (cam < ids.length || nextKind[cam] === 'capture') {
-				// In this capture without a thumbnail, or showing an older capture.
-				delete nextKind[cam];
-			}
+			if (holdsTicket(cam, ticket)) placeCapture(next, cam, url, ticket, cam < ids.length);
+			else dropSuperseded(next, cam, url, ticket);
 		}
-		captureUrls = nextUrls;
-		paneKind = nextKind;
+		captureUrls = next.urls;
+		paneKind = next.kind;
 		// The cameras whose thumbnail failed are empty now, so this covers them.
 		fillEmptyPanes();
+	}
+
+	type PaneDraft = { urls: typeof captureUrls; kind: typeof paneKind };
+
+	// A pane this capture still holds shows its image, or, with no
+	// thumbnail, is emptied when it was in this capture or showed an older one.
+	function placeCapture(
+		next: PaneDraft,
+		cam: number,
+		url: string | null,
+		ticket: number,
+		inCapture: boolean
+	) {
+		if (next.urls[cam]) URL.revokeObjectURL(next.urls[cam]);
+		delete next.urls[cam];
+		if (url) {
+			next.urls[cam] = url;
+			next.kind[cam] = 'capture';
+			captureTicketOf[cam] = ticket;
+			recordAnswer(cam, 'ok');
+		} else if (inCapture || next.kind[cam] === 'capture') {
+			// In this capture without a thumbnail, or showing an older capture.
+			delete next.kind[cam];
+		}
+	}
+
+	// A newer operation owns the pane, so this image is discarded.
+	// Invariant: a pane labelled "Last capture" shows an image of the most
+	// recent capture, also when last-pair mode is entered after it
+	// (enterLastPair shows lastCaptureIds through this same path). If the
+	// pane still shows a capture older than this one, that capture is
+	// superseded: it goes, and the pane is filled like any empty one. A newer
+	// capture's image stays.
+	function dropSuperseded(next: PaneDraft, cam: number, url: string | null, ticket: number) {
+		if (url) URL.revokeObjectURL(url);
+		if (next.kind[cam] === 'capture' && (captureTicketOf[cam] ?? 0) < ticket) {
+			if (next.urls[cam]) URL.revokeObjectURL(next.urls[cam]);
+			delete next.urls[cam];
+			delete next.kind[cam];
+		}
 	}
 
 	// The page captured outside this viewport (NEH-334): what the panes show
@@ -1265,6 +1290,55 @@
 	// then removes this attempt's message wherever it still shows, and goes
 	// through captureStored, as a success does, while mayReport allows it;
 	// after a newer capture it only reads the records again.
+	// The unit could not say whether the capture was stored: the records are
+	// read again, the banner says so, and, when the unit may still answer,
+	// the request is asked about in the background (keepAsking).
+	async function outcomeUnknown(
+		id: string,
+		dual: boolean,
+		retry: boolean,
+		may: () => boolean,
+		current: () => boolean
+	) {
+		notice(null);
+		await captureCheck?.reread?.();
+		if (!may()) return;
+		const error = new CaptureOutcomeUnknown('new', !dual);
+		cameraStatus.reportFailure(captureErrorText(error, $m, $userRole), error);
+		error.whenFound(() => cameraStatus.clearFailure(error));
+		if (retry) keepAsking(id, error, may, current);
+	}
+
+	function keepAsking(
+		id: string,
+		error: CaptureOutcomeUnknown,
+		may: () => boolean,
+		current: () => boolean
+	) {
+		const stop = reconciler.start({
+			id,
+			lookup: (key) => camerasApi.captureRequest(key),
+			onStored: (answer) => {
+				ownAsks.delete(stop);
+				if (!current()) return;
+				// This attempt's message goes wherever it still shows.
+				error.markFound();
+				// A newer capture has started since: it owns the last
+				// record, the panes and the banner; only the records
+				// are read again.
+				if (!may()) {
+					void captureCheck?.reread?.();
+					return;
+				}
+				captureStored(answer.record_id, answer.image_ids ?? [], () => {});
+				// The notice takes the banner's place: not over a failure
+				// written since.
+				if (!$cameraStatus.captureError) notice('found');
+			}
+		});
+		ownAsks.add(stop);
+	}
+
 	async function checkTimedOut(
 		id: string,
 		dual: boolean,
@@ -1288,36 +1362,7 @@
 			return;
 		}
 		if (outcome.kind === 'unknown') {
-			notice(null);
-			await captureCheck?.reread?.();
-			if (!may()) return;
-			const error = new CaptureOutcomeUnknown('new', !dual);
-			cameraStatus.reportFailure(captureErrorText(error, $m, $userRole), error);
-			error.whenFound(() => cameraStatus.clearFailure(error));
-			if (outcome.retry) {
-				const stop = reconciler.start({
-					id,
-					lookup: (key) => camerasApi.captureRequest(key),
-					onStored: (answer) => {
-						ownAsks.delete(stop);
-						if (!current()) return;
-						// This attempt's message goes wherever it still shows.
-						error.markFound();
-						// A newer capture has started since: it owns the last
-						// record, the panes and the banner; only the records
-						// are read again.
-						if (!may()) {
-							void captureCheck?.reread?.();
-							return;
-						}
-						captureStored(answer.record_id, answer.image_ids ?? [], () => {});
-						// The notice takes the banner's place: not over a failure
-						// written since.
-						if (!$cameraStatus.captureError) notice('found');
-					}
-				});
-				ownAsks.add(stop);
-			}
+			await outcomeUnknown(id, dual, outcome.retry, may, current);
 			return;
 		}
 		const { record_id, image_ids } = outcome.answer;
@@ -1331,6 +1376,34 @@
 		return capture({});
 	}
 
+	// One capture attempt, as its steps (sendCapture, captureRefused) see it.
+	interface Attempt {
+		// One id per attempt: the request and the check after a timeout name it.
+		clientCaptureId: string;
+		dual: boolean;
+		left: number;
+		// The visit this attempt belongs to.
+		at: number;
+		// What "Capture anyway" allowed for this attempt.
+		allowed: CaptureAllowance;
+		// Still in the visit the request began in, with the viewport mounted.
+		current: () => boolean;
+		// Asked after the last await before every write to the banner.
+		may: () => boolean;
+	}
+
+	// The visit an attempt starting now belongs to, and whether it still
+	// applies: still in that visit (the volume, without the page's visit),
+	// with the viewport mounted.
+	function attemptScope(): { at: number; current: () => boolean } {
+		const volume = collectionId;
+		const at = visitNow?.() ?? 0;
+		return {
+			at,
+			current: () => !destroyed && (visitNow ? visitNow() === at : collectionId === volume)
+		};
+	}
+
 	// One capture; `allowed` is what "Capture anyway" allowed for its resend.
 	async function capture(allowed: CaptureAllowance) {
 		if (isCapturing || !canCapture) return;
@@ -1338,21 +1411,19 @@
 		if (!release) return;
 		const ticket = gate.serial();
 		isCapturing = true;
-		const volume = collectionId;
-		// The visit this attempt belongs to.
-		const at = visitNow?.() ?? 0;
-		// Still in the visit the request began in (the volume, without the
-		// page's visit), with the viewport mounted.
-		const current = () => !destroyed && (visitNow ? visitNow() === at : collectionId === volume);
-		// Asked after the last await before every write to the banner.
+		const { at, current } = attemptScope();
 		const may = () => mayReport(gate, ticket, current);
-		// One id per attempt: the request and the check after a timeout name it.
-		const clientCaptureId = newClientCaptureId();
-		const dual = cameraMode === 'double';
-		const left = leftIdx;
+		const attempt: Attempt = {
+			clientCaptureId: newClientCaptureId(),
+			dual: cameraMode === 'double',
+			left: leftIdx,
+			at,
+			allowed,
+			current,
+			may
+		};
 		// Set when "Capture anyway" was chosen: the capture is sent again, allowed.
-		let resend = false;
-		let resendWith: CaptureAllowance = allowed;
+		let resendWith: CaptureAllowance | null = null;
 		notice(null);
 		const stopSlow = whenSlow(() => {
 			if (may()) notice('still_working');
@@ -1360,35 +1431,7 @@
 		cancelSlow = stopSlow;
 
 		try {
-			const payload = {
-				client_capture_id: clientCaptureId,
-				project_name: projectName,
-				collection_id: collectionId || undefined,
-				record_title: defaultRecordTitle(),
-				...allowed
-			};
-
-			let result;
-			try {
-				if (dual) {
-					result = await camerasApi.captureDual({
-						...payload,
-						left_camera_index: left,
-						rotate_deg_cam0: rotateDeg[0] ?? 0,
-						rotate_deg_cam1: rotateDeg[1] ?? 0
-					});
-				} else {
-					result = await camerasApi.capture({
-						...payload,
-						camera_index: 0,
-						rotate_deg: rotateDeg[0] ?? 0
-					});
-				}
-			} finally {
-				stopSlow();
-				if (cancelSlow === stopSlow) cancelSlow = null;
-				if (may()) notice(null);
-			}
+			const result = await sendCapture(attempt, stopSlow);
 			// The answer belongs to the volume the request began in.
 			if (!current()) return;
 
@@ -1402,46 +1445,94 @@
 				if (may()) cameraStatus.reportSuccess();
 			});
 		} catch (error) {
-			console.error('[LiveViewport] Capture error:', error);
-			if (!current()) return;
-			if (isCaptureTimeout(error) || isCaptureInProgress(error)) {
-				await checkTimedOut(clientCaptureId, dual, may, current);
-				return;
-			}
-			// The id was closed before this request reached the backend: nothing
-			// was saved for this attempt; the next press takes a new id.
-			if (isCaptureAbandoned(error)) {
-				if (may()) cameraStatus.reportFailure(captureErrorText(error, $m, $userRole));
-				return;
-			}
-			if (isConflict(error) && onStemRefused && (await onStemRefused())) {
-				// The needs-stem banner says why, in the catalogue's words; the
-				// backend's English text is not shown.
-				return;
-			}
-			// The stem read can outlast the visit: an earlier visit's attempt ends silently.
-			if (!current()) return;
-			onCaptureRefused?.(error);
-			// A lens on AF or a camera to adjust: the page asks; "Capture anyway"
-			// sends it again below, once the gate is free.
-			const anyway = askCaptureAnyway ? await askCaptureAnyway(error, !dual, at, allowed) : null;
-			// An attempt of an earlier visit ends silently.
-			if (!current()) return;
-			if (anyway) {
-				// Still mounted, and no newer capture since.
-				resend = may();
-				resendWith = anyway;
-				return;
-			}
-			// Every backend error is English; the operator sees the catalogue's
-			// message for it, and the console has the original. The stem re-read
-			// above may have outlived the volume or the viewport.
-			if (may()) cameraStatus.reportFailure(captureErrorText(error, $m, $userRole, !dual, left));
+			resendWith = await captureRefused(error, attempt);
 		} finally {
 			isCapturing = false;
 			release();
-			if (resend) void capture(resendWith);
+			if (resendWith) void capture(resendWith);
 		}
+	}
+
+	// The capture request, single or dual; the slow notice stops when it answers.
+	async function sendCapture(a: Attempt, stopSlow: () => void) {
+		const payload = {
+			client_capture_id: a.clientCaptureId,
+			project_name: projectName,
+			collection_id: collectionId || undefined,
+			record_title: defaultRecordTitle(),
+			...a.allowed
+		};
+		try {
+			if (a.dual) {
+				return await camerasApi.captureDual({
+					...payload,
+					left_camera_index: a.left,
+					rotate_deg_cam0: rotateDeg[0] ?? 0,
+					rotate_deg_cam1: rotateDeg[1] ?? 0
+				});
+			}
+			return await camerasApi.capture({
+				...payload,
+				camera_index: 0,
+				rotate_deg: rotateDeg[0] ?? 0
+			});
+		} finally {
+			stopSlow();
+			if (cancelSlow === stopSlow) cancelSlow = null;
+			if (a.may()) notice(null);
+		}
+	}
+
+	/**
+	 * A capture that failed or was refused. Returns what "Capture anyway"
+	 * allows when the capture is to be sent again, once the gate is free;
+	 * null otherwise.
+	 */
+	async function captureRefused(error: unknown, a: Attempt): Promise<CaptureAllowance | null> {
+		console.error('[LiveViewport] Capture error:', error);
+		if (!a.current() || (await settledWithoutAsking(error, a))) return null;
+		// The stem read can outlast the visit: an earlier visit's attempt ends silently.
+		if (!a.current()) return null;
+		onCaptureRefused?.(error);
+		return askOrReport(error, a);
+	}
+
+	/**
+	 * A failure that needs no question: a timeout or a capture in progress is
+	 * looked up by its id; an id closed before this request reached the
+	 * backend saved nothing for this attempt (the next press takes a new
+	 * id); and a 409 for a volume with no stem is said by the needs-stem
+	 * banner, in the catalogue's words, not the backend's English text.
+	 */
+	async function settledWithoutAsking(error: unknown, a: Attempt): Promise<boolean> {
+		if (isCaptureTimeout(error) || isCaptureInProgress(error)) {
+			await checkTimedOut(a.clientCaptureId, a.dual, a.may, a.current);
+			return true;
+		}
+		if (isCaptureAbandoned(error)) {
+			if (a.may()) cameraStatus.reportFailure(captureErrorText(error, $m, $userRole));
+			return true;
+		}
+		return isConflict(error) && !!onStemRefused && (await onStemRefused());
+	}
+
+	/**
+	 * A lens on AF or a camera to adjust: the page asks, and "Capture anyway"
+	 * returns what it allows, while still mounted and with no newer capture
+	 * since. Otherwise the operator sees the catalogue's message for the
+	 * error (every backend error is English; the console has the original).
+	 * An attempt of an earlier visit ends silently.
+	 */
+	async function askOrReport(error: unknown, a: Attempt): Promise<CaptureAllowance | null> {
+		const anyway = askCaptureAnyway
+			? await askCaptureAnyway(error, !a.dual, a.at, a.allowed)
+			: null;
+		if (!a.current()) return null;
+		if (anyway) return a.may() ? anyway : null;
+		// The stem re-read above may have outlived the volume or the viewport.
+		if (a.may())
+			cameraStatus.reportFailure(captureErrorText(error, $m, $userRole, !a.dual, a.left));
+		return null;
 	}
 
 	// ---------------------------------------------------------------------------

@@ -2,7 +2,7 @@
 whose bytes no longer match its capture-time checksum both fail the export. 
 The export runs as a background job, so these surface as a failed job with detail.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import json
@@ -419,3 +419,82 @@ def test_a_collection_of_excluded_records_only_has_nothing_to_export(export_clie
     resp = export_client.post(f"/collections/{col.id}/export")
     assert resp.status_code == 422, resp.text
     assert resp.json()["detail"]["message"] == "Collection has no records to export."
+
+
+# ---------------------------------------------------------------------------
+# The worker's paths not reached above, called directly
+# ---------------------------------------------------------------------------
+
+def _two_uploads_with_one_role(db_session, override_projects_root):
+    """An approved volume with one record holding two current images of the same role (uploads, no capture record)."""
+    from app.models.record import RecordImage
+
+    col, rec = _approved_collection(db_session)
+    d = override_projects_root / "uploads"
+    d.mkdir(parents=True, exist_ok=True)
+    imgs = []
+    for name in ("a.jpg", "b.jpg"):
+        (d / name).write_bytes(f"bytes of {name}".encode())
+        img = RecordImage(record_id=rec.id, filename=name, file_path=str(d / name), format="jpg",
+                          role="single", is_current=True)
+        db_session.add(img)
+        db_session.commit()
+        imgs.append(img)
+    return col, rec, imgs
+
+
+@pytest.mark.unit
+def test_the_worker_refuses_an_unknown_collection(db_session):
+    from app.core.export_jobs import ExportError, ExportJob
+    from app.core.export_service import _do_export
+
+    with pytest.raises(ExportError) as exc:
+        _do_export(db_session, ExportJob(999), 999)
+    assert str(exc.value) == "Collection 999 not found"
+
+
+@pytest.mark.unit
+def test_the_worker_refuses_when_the_exports_filesystem_is_short(db_session, override_projects_root,
+                                                                 monkeypatch, tmp_path):
+    import shutil
+    from collections import namedtuple
+    from app.core import config
+    from app.core import export_service
+    from app.core.export_jobs import ExportError, ExportJob
+
+    monkeypatch.setattr(config.settings, "EXPORTS_ROOT", str(tmp_path / "exp"))
+    col, _, imgs = _two_uploads_with_one_role(db_session, override_projects_root)
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(shutil, "disk_usage", lambda p: usage(0, 0, 10))
+
+    with pytest.raises(ExportError) as exc:
+        export_service._do_export(db_session, ExportJob(col.id), col.id)
+    size = sum(len(f"bytes of {n}".encode()) for n in ("a.jpg", "b.jpg"))
+    assert str(exc.value) == "Not enough free space on the exports filesystem to build this archive."
+    assert exc.value.detail == {"reason": "low_disk",
+                                "needed_bytes": size + export_service.FREE_SPACE_MARGIN, "free_bytes": 10}
+    assert list((tmp_path / "exp").iterdir()) == []
+
+
+@pytest.mark.unit
+def test_two_images_of_one_role_are_bagged_under_distinct_names(db_session, override_projects_root,
+                                                                  monkeypatch, tmp_path):
+    import zipfile
+    from app.core import config
+    from app.core.export_jobs import ExportJob
+    from app.core.export_service import _do_export
+
+    monkeypatch.setattr(config.settings, "EXPORTS_ROOT", str(tmp_path / "exp"))
+    col, rec, (a, b) = _two_uploads_with_one_role(db_session, override_projects_root)
+    job = ExportJob(col.id)
+    _do_export(db_session, job, col.id)
+
+    assert job.zip_filename and (tmp_path / "exp" / job.zip_filename).is_file()
+    assert not list((tmp_path / "exp").glob("*.part"))
+    bag = job.zip_filename[:-4]
+    with zipfile.ZipFile(tmp_path / "exp" / job.zip_filename) as zf:
+        payload = sorted(n for n in zf.namelist() if n.startswith(f"{bag}/data/0001_"))
+        meta = json.loads(zf.read(f"{bag}/data/metadata.json"))
+    assert payload == [f"{bag}/data/0001_r/single.jpg", f"{bag}/data/0001_r/single_{b.id}.jpg"]
+    assert (job.done, job.total) == (job.total, 3)
+    assert meta["colour_card"] == {"status": meta["colour_card"]["status"], "sets": []}

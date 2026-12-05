@@ -40,12 +40,12 @@
 	// of these can hold the others meanwhile.
 	// ============================================================================
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { tick, type Snippet } from 'svelte';
 	import { collectionsApi, type Record } from '$lib/api';
 	import { m } from '$lib/i18n';
-	import { alwaysReachable, dismissible } from '$lib/dialog';
+	import { dismissible, keepTabInButtons } from '$lib/dialog';
 	import {
 		handoverCounts,
 		handoverLock,
@@ -219,41 +219,10 @@
 		}
 	}
 
+	// Keep Tab inside the dialog: aria-modal tells assistive technology the
+	// rest of the page is inert, but it does not stop the focus leaving.
 	function handleKeydown(e: KeyboardEvent) {
-		if (!dialog) return;
-		// Keep Tab inside the dialog: aria-modal tells assistive technology the
-		// rest of the page is inert, but it does not stop the focus leaving.
-		if (e.key === 'Tab' && cardEl) {
-			const items = [...cardEl.querySelectorAll<HTMLElement>('button:not(:disabled)')];
-			// The banner's Reload stays reachable, before the first button (lib/dialog.ts),
-			// also while every button of the dialog is disabled.
-			const extra = alwaysReachable().filter((el) => !cardEl!.contains(el));
-			if (items.length === 0) {
-				e.preventDefault();
-				const here = extra.indexOf(document.activeElement as HTMLElement);
-				const next = here === -1 ? extra[0] : extra[here + 1];
-				(next ?? cardEl).focus();
-				return;
-			}
-			const first = items[0],
-				last = items[items.length - 1];
-			const active = document.activeElement;
-			const at = extra.indexOf(active as HTMLElement);
-			if (at !== -1) {
-				e.preventDefault();
-				if (e.shiftKey) (at > 0 ? extra[at - 1] : last).focus();
-				else (at < extra.length - 1 ? extra[at + 1] : first).focus();
-				return;
-			}
-			const outside = !cardEl.contains(active);
-			if (e.shiftKey && (active === first || active === cardEl || outside)) {
-				e.preventDefault();
-				(extra.length > 0 && !outside ? extra[extra.length - 1] : last).focus();
-			} else if (!e.shiftKey && (active === last || outside)) {
-				e.preventDefault();
-				(extra.length > 0 && !outside ? extra[0] : first).focus();
-			}
-		}
+		if (dialog && cardEl) keepTabInButtons(e, cardEl);
 	}
 
 	function focusOnOpen(node: HTMLElement) {

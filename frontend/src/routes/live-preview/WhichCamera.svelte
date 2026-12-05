@@ -46,7 +46,7 @@
 	// No socket name or USB path is shown. A save refused because a camera
 	// went away reads everything again and asks to choose again.
 	//
-	// Version: 0.4.0
+	// Version: 0.5.0
 
 	import { onDestroy, onMount } from 'svelte';
 	import {
@@ -159,6 +159,12 @@
 			if (!destroyed) reading = false;
 		}
 		if (destroyed) return;
+		framesForList();
+	}
+
+	// A pick of a camera no longer listed is dropped, and the cameras listed
+	// get new frames.
+	function framesForList() {
 		if (oddPick && !cameras.some((d) => d.hardware_id === oddPick)) oddPick = null;
 		void fetchFrames();
 	}
@@ -168,30 +174,35 @@
 	let rescanning = $state(false);
 	let rescanFailed = $state(false);
 
-	async function checkAgain() {
-		if (rescanning || reading) return;
-		rescanning = true;
-		rescanFailed = false;
+	// Reconnects the cameras. False when the screen has gone meanwhile.
+	async function rescan(): Promise<boolean> {
 		const seq = ++deviceSeq;
 		try {
 			const list = await camerasApi.rescan();
 			// The cameras connected may now be of another kind (NEH-252).
 			loadCameraKind({ fresh: true });
-			if (destroyed) return;
+			if (destroyed) return false;
 			listed(seq, list);
 		} catch (err) {
-			if (destroyed) return;
+			if (destroyed) return false;
 			console.error('[WhichCamera] Could not reconnect the cameras:', err);
 			rescanFailed = true;
 		}
+		return true;
+	}
+
+	async function checkAgain() {
+		if (rescanning || reading) return;
+		rescanning = true;
+		rescanFailed = false;
+		if (!(await rescan())) return;
 		try {
 			await onReread?.();
 		} finally {
 			if (!destroyed) rescanning = false;
 		}
 		if (destroyed) return;
-		if (oddPick && !cameras.some((d) => d.hardware_id === oddPick)) oddPick = null;
-		void fetchFrames();
+		framesForList();
 	}
 
 	// ---------------------------------------------------------------------------
@@ -298,23 +309,24 @@
 			if (destroyed) return;
 			// The backend's English goes to the console only.
 			console.error('[WhichCamera] The roles were not saved:', err);
-			const status = (err as { status?: number })?.status;
-			const code = errorCode(err);
-			if (status === 409 && code === 'camera_not_connected') {
-				saveError = $m.camwhich_err_not_connected;
-				oddPick = null;
-				await readAgain();
-			} else if (status === 409 && code === 'camera_identity_unusable') {
-				saveError = $m.camwhich_err_identity;
-				oddPick = null;
-				await readAgain();
-			} else if (status === 503) {
-				saveError = $m.camwhich_err_unavailable;
-			} else {
-				saveError = $m.camwhich_err_failed;
-			}
+			await saveRefused(err);
 		} finally {
 			if (!destroyed) saving = false;
+		}
+	}
+
+	// A camera gone or an identity Captua cannot use: the pick is dropped and
+	// the devices are read again. The unit busy, or any other failure: said so.
+	async function saveRefused(err: unknown) {
+		const status = (err as { status?: number })?.status;
+		const code = status === 409 ? errorCode(err) : null;
+		if (code === 'camera_not_connected' || code === 'camera_identity_unusable') {
+			saveError =
+				code === 'camera_not_connected' ? $m.camwhich_err_not_connected : $m.camwhich_err_identity;
+			oddPick = null;
+			await readAgain();
+		} else {
+			saveError = status === 503 ? $m.camwhich_err_unavailable : $m.camwhich_err_failed;
 		}
 	}
 
@@ -346,6 +358,16 @@
 	// (409), or anything else, a body gone (404) included.
 	let assignFailed = $state<'conflict' | 'failed' | null>(null);
 
+	// Another body holds that ID or parity (409), or the write failed: said
+	// so, and the devices are read again.
+	async function assignRefused(err: unknown) {
+		// The backend's English goes to the console only.
+		console.error('[WhichCamera] The ID was not written:', err);
+		assignFailed = (err as { status?: number })?.status === 409 ? 'conflict' : 'failed';
+		assigning = false;
+		await readAgain();
+	}
+
 	async function assignIdentity() {
 		if (assigning || reading || rescanning || !toAssign) return;
 		const { index, side } = toAssign;
@@ -356,12 +378,7 @@
 			listed(seq, await camerasApi.assignSide(index, side));
 			await onReread?.();
 		} catch (err) {
-			if (destroyed) return;
-			// The backend's English goes to the console only.
-			console.error('[WhichCamera] The ID was not written:', err);
-			assignFailed = (err as { status?: number })?.status === 409 ? 'conflict' : 'failed';
-			assigning = false;
-			await readAgain();
+			if (!destroyed) await assignRefused(err);
 			return;
 		} finally {
 			if (!destroyed) assigning = false;

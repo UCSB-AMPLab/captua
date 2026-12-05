@@ -14,6 +14,8 @@ import { es } from './i18n/es';
 import {
 	cameraName,
 	exposureAttention,
+	exposureChoiceBody,
+	exposureSaveFailure,
 	readDeviceExposure,
 	readExposureReport,
 	readValues,
@@ -140,5 +142,35 @@ describe('a colour card set (NEH-412)', () => {
 		expect(readColourCardSet({ id: 1, cameras: [{ camera_index: 0 }], shots: [] })!.automatic).toBe(
 			undefined
 		);
+	});
+});
+
+describe('a choice of exposure saved in Settings', () => {
+	it('sends every setting, in order, with a blank one left to the camera', () => {
+		const body = exposureChoiceBody({
+			white_balance: 'Daylight',
+			iso: '',
+			shutter_speed: '1/125',
+			aperture: ''
+		});
+		expect(JSON.stringify(body)).toBe(
+			JSON.stringify({
+				white_balance: 'Daylight',
+				iso: null,
+				shutter_speed: '1/125',
+				aperture: null
+			})
+		);
+	});
+
+	it('a refused value, cameras with no choices, and anything else', () => {
+		const refused = (code: unknown) => ({ status: 409, detail: { code } });
+		expect(exposureSaveFailure(refused('exposure_choice_refused'))).toBe('refused');
+		expect(exposureSaveFailure(refused('exposure_choices_unknown'))).toBe('no_choices');
+		expect(exposureSaveFailure(refused('other'))).toBe('failed');
+		expect(exposureSaveFailure({ detail: 'exposure_choice_refused' })).toBe('failed');
+		expect(exposureSaveFailure(new TypeError('Failed to fetch'))).toBe('failed');
+		expect(exposureSaveFailure(null)).toBe('failed');
+		expect(exposureSaveFailure(undefined)).toBe('failed');
 	});
 });

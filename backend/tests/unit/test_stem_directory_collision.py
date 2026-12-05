@@ -8,7 +8,7 @@ app.models.collection, so every writer reaches it: the API routes answer
 The project routes check before they move a tree. The startup migration
 refuses to move a volume into a directory that is a live project tree.
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 from pathlib import Path
@@ -134,6 +134,40 @@ def test_a_writer_outside_the_routes_cannot_name_a_project_after_a_stem(db_sessi
     with pytest.raises(StemDirectoryCollisionError):
         db_session.flush()
     db_session.rollback()
+
+
+@pytest.mark.unit
+def test_a_new_project_and_a_new_volume_that_collide_in_one_flush_are_refused(db_session, capture_settings):
+    """Neither is in the database yet, so they are compared with each other."""
+    from app.models.collection import Collection, StemIsProjectDirectoryError, stem_is_project_directory_message
+    from app.models.project import Project
+
+    p = _project(db_session, "P")
+    db_session.add(Project(name="xx-test-001"))
+    db_session.add(Collection(name="T", project_id=p.id, filename_stem="xx-test-001"))
+
+    with pytest.raises(StemIsProjectDirectoryError) as caught:
+        db_session.flush()
+    assert str(caught.value) == stem_is_project_directory_message("xx-test-001")
+    db_session.rollback()
+
+
+@pytest.mark.unit
+def test_a_collision_written_before_the_rule_is_not_refused_for_an_unrelated_edit(db_session, capture_settings):
+    """Only a new or changed stem, or a new or renamed project, is checked."""
+    from app.models.project import Project
+
+    p = _project(db_session, "P")
+    v = _volume(db_session, p, filename_stem="xx-test-001")
+    db_session.execute(text("INSERT INTO projects (name, created_at) VALUES ('xx-test-001', CURRENT_TIMESTAMP)"))
+    db_session.commit()
+    other = db_session.query(Project).filter(Project.name == "xx-test-001").one()
+
+    v.name = "Renamed"
+    other.description = "edited"
+    db_session.commit()
+    db_session.expire_all()
+    assert db_session.get(Project, other.id).description == "edited"
 
 
 # ---------------------------------------------------------------------------

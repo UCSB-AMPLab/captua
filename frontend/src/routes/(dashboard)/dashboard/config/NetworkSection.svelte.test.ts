@@ -524,6 +524,71 @@ describe('Network: saved networks', () => {
 	});
 });
 
+describe('Network: other answers to a forget', () => {
+	it('404: says the network is gone, and the list is read again', async () => {
+		const calls = serve({
+			extra: (c) => (c.method === 'DELETE' ? json(404, { detail: 'English' }) : undefined)
+		});
+		const { container } = mount();
+		await expect.poll(() => savedRows(container).length).toBe(3);
+		const reads = () =>
+			calls.filter((c) => c.method === 'GET' && /\/network\/wifi$/.test(c.url)).length;
+		const before = reads();
+		await page.getByRole('button', { name: en.network_forget_aria('Library-Guest') }).click();
+		await expect.element(page.getByText(en.network_forget_gone)).toBeVisible();
+		await expect.poll(reads).toBe(before + 1);
+		expect(container.textContent).not.toContain('English');
+	});
+
+	it('501: the section says Wi-Fi is not available here', async () => {
+		serve({
+			extra: (c) => (c.method === 'DELETE' ? json(501, { detail: 'English' }) : undefined)
+		});
+		const { container } = mount();
+		await expect.poll(() => savedRows(container).length).toBe(3);
+		await page.getByRole('button', { name: en.network_forget_aria('Library-Guest') }).click();
+		await expect
+			.poll(() => container.querySelector('[data-network-notice="not_available"]'))
+			.not.toBeNull();
+		expect(container.textContent).not.toContain(en.network_forget_failed);
+	});
+
+	it('503: says the network service is not answering', async () => {
+		serve({
+			extra: (c) => (c.method === 'DELETE' ? json(503, { detail: 'English' }) : undefined)
+		});
+		const { container } = mount();
+		await expect.poll(() => savedRows(container).length).toBe(3);
+		await page.getByRole('button', { name: en.network_forget_aria('Library-Guest') }).click();
+		await expect.element(page.getByText(en.network_service_unavailable)).toBeVisible();
+		expect(container.textContent).not.toContain(en.network_forget_failed);
+	});
+
+	it('connection_active again on the forced forget: a failure, and no second confirmation', async () => {
+		const calls = serve({
+			extra: (c) =>
+				c.method === 'DELETE'
+					? json(409, {
+							detail: {
+								message: 'x',
+								problems: [{ code: 'connection_active', message: 'English' }]
+							}
+						})
+					: undefined
+		});
+		const { container } = mount();
+		await expect.poll(() => savedRows(container).length).toBe(3);
+		await page.getByRole('button', { name: en.network_forget_aria('Archive-Office') }).click();
+		const confirm = page.getByRole('dialog', {
+			name: en.network_forget_active_title('Archive-Office')
+		});
+		await confirm.getByRole('button', { name: en.network_forget_active_confirm }).click();
+		await expect.element(confirm).not.toBeInTheDocument();
+		await expect.element(page.getByText(en.network_forget_failed)).toBeVisible();
+		expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(2);
+	});
+});
+
 describe('Network: who may change it', () => {
 	it.each([
 		['control', { scan: true, control: false, modify: true }],

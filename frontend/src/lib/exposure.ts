@@ -186,3 +186,24 @@ export function readValues(exposure: DeviceExposure | null | undefined): string[
 	if (read.aperture) out.push(/^\d/.test(read.aperture) ? `f/${read.aperture}` : read.aperture);
 	return out;
 }
+
+/** The PUT body of a choice of exposure in Settings: a setting left blank is left to the camera (null). */
+export function exposureChoiceBody(chosen: Record<ExposureKey, string>): ExposureValues {
+	return {
+		white_balance: chosen.white_balance || null,
+		iso: chosen.iso || null,
+		shutter_speed: chosen.shutter_speed || null,
+		aperture: chosen.aperture || null
+	};
+}
+
+/**
+ * What Settings says of a choice of exposure that was not saved: a value the
+ * cameras refused, cameras that offer no choices, or a failure.
+ */
+export function exposureSaveFailure(error: unknown): 'refused' | 'no_choices' | 'failed' {
+	const code = (error as { detail?: { code?: string } })?.detail?.code;
+	if (code === 'exposure_choice_refused') return 'refused';
+	if (code === 'exposure_choices_unknown') return 'no_choices';
+	return 'failed';
+}

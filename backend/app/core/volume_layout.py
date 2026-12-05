@@ -132,6 +132,7 @@ import os
 import re
 import shutil
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
@@ -608,82 +609,15 @@ def _foreign_entries(db: Session, volume_dir: Path, collection_id: int,
     Anything else is foreign: another entry at the top, a directory inside
     one of the four, or any other file. A directory is listed, not walked.
     Nothing when `<stem>/` does not exist.
+
+    What the volume owns is decided by _VolumeNames; each file inside one
+    of the directories is sorted by _sort_volume_file.
     """
-    from app.core.offsite_free import RUN_MANIFEST_PATTERN
     from app.core.paths import CALIBRATION_DIR, CAPTURES_DIR, METADATA_DIR, PREVIEWS_DIR, THUMBNAILS_DIR
-    from app.core.rebuild_volume import LOCK_NAME as REBUILD_LOCK_NAME
-    from app.models.colour_card import ColourCardSet, ColourCardShot
-    from capture.manifestHandler import MANIFEST_PART_NAME
 
     if not volume_dir.is_dir():
         return []
-    # The volume's colour card shots, by name: each master, its preview and a JPEG master's `.raw` buffer.
-    card_names: Set[str] = set()
-    for filename, preview in (db.query(ColourCardShot.filename, ColourCardShot.preview_filename)
-                              .join(ColourCardSet, ColourCardShot.set_id == ColourCardSet.id)
-                              .filter(ColourCardSet.collection_id == collection_id).all()):
-        card_names.add(filename.casefold())
-        if not is_raw_suffix(Path(filename)):
-            card_names.add(Path(filename).with_suffix(RAW_SIDECAR_SUFFIX).name.casefold())
-        if preview:
-            card_names.add(preview.casefold())
-    rows = (db.query(RecordImage.id, RecordImage.file_path, RecordImage.thumbnail_path, RecordImage.capture_id)
-            .join(Record, RecordImage.record_id == Record.id)
-            .filter(Record.collection_id == collection_id).all())
-    stems: List[Tuple[str, str, str]] = []  # (exact stem, clash prefix, suffix), casefolded
-    thumbs: Set[str] = set()
-    for iid, fp, tp, _ in rows:
-        thumbs.add(f"img{iid}_1600.jpg")
-        if fp:
-            p = Path(fp)
-            stems.append((p.stem.casefold(), f"{p.stem}_img{iid}".casefold(), p.suffix.casefold()))
-        if tp:
-            thumbs.add(Path(tp).name.casefold())
-
-    def stem_owned(stem: str) -> bool:
-        stem = stem.casefold()
-        return any(stem == exact or stem.startswith(prefix) for exact, prefix, _ in stems)
-
-    masters: List[FileIdentities] = []
-
-    def another_rows_master(f: Path) -> bool:
-        if not masters:
-            masters.append(_masters(db))
-        return masters[0].holds(f)
-
-    def owned(sub: str, f: Path) -> bool:
-        name = f.name.casefold()
-        if sub == CAPTURES_DIR:
-            # A JPEG master's `.raw` buffer is its sidecar, under the master's
-            # stem (NEH-261), unless a row has it as its own master
-            # (raw_buffer_of): then only that row's own entry owns it.
-            if any((Path(name).stem == exact or Path(name).stem.startswith(prefix)) and Path(name).suffix == suffix
-                   for exact, prefix, suffix in stems):
-                return True
-            return (Path(name).suffix == RAW_SIDECAR_SUFFIX and not another_rows_master(f)
-                    and any((Path(name).stem == exact or Path(name).stem.startswith(prefix))
-                            and not is_raw_suffix(Path(f"x{suffix}"))
-                            for exact, prefix, suffix in stems))
-        if sub == PREVIEWS_DIR:
-            return name.endswith(PREVIEW_SIDECAR_SUFFIX) and stem_owned(f.name[: -len(PREVIEW_SIDECAR_SUFFIX)])
-        if sub == THUMBNAILS_DIR:
-            return name in thumbs or (name.endswith("_thumb.jpg") and stem_owned(f.name[: -len("_thumb.jpg")]))
-        if sub == CALIBRATION_DIR:
-            return name in card_names
-        if sub == METADATA_DIR and f.name == MANIFEST_PART_NAME:
-            return True  # left by an earlier version's copy; removed at the start of a run
-        if sub == METADATA_DIR and RUN_MANIFEST_PATTERN.match(f.name):
-            return True  # a free's or a restore's record (app.core.offsite_free)
-        if sub == METADATA_DIR and f.name == REBUILD_LOCK_NAME:
-            return True  # a rebuild's lock file; a killed run leaves it, and the next run removes it
-        if sub == METADATA_DIR and f.name == "manifest.jsonl":
-            # Never foreign: append-only, it keeps records of deleted captures,
-            # of records moved out and of copies naming other volumes'
-            # directories; and a stray one does no harm, since the index, the
-            # fixity gate and the bag select records by the volume's capture ids.
-            return True
-        return False
-
+    names = _VolumeNames(db, collection_id)
     foreign: List[str] = []
     for entry in _listdir(volume_dir):
         if entry.name not in (CAPTURES_DIR, PREVIEWS_DIR, THUMBNAILS_DIR, METADATA_DIR,
@@ -691,19 +625,129 @@ def _foreign_entries(db: Session, volume_dir: Path, collection_id: int,
             foreign.append(entry.name)
             continue
         for f in _listdir(entry):
-            if f.is_file() and not owned(entry.name, f) and _writer_temp(entry.name, f.name):
-                if temps is not None:
-                    temps.append(str(f.resolve()))
-                continue
-            if (f.is_file() and entry.name == THUMBNAILS_DIR
-                    and (_GENERATED_THUMBNAIL.match(f.name) or _REDUCED_PREVIEW.match(f.name))
-                    and not owned(entry.name, f)):
-                if orphan_thumbnails is not None:
-                    orphan_thumbnails.append(str(f.resolve()))
-                continue
-            if f.is_dir() or not owned(entry.name, f):
+            kind = _sort_volume_file(names, entry.name, f)
+            if kind == "foreign":
                 foreign.append(f"{entry.name}/{f.name}")
+            elif kind == "temp" and temps is not None:
+                temps.append(str(f.resolve()))
+            elif kind == "orphan_thumbnail" and orphan_thumbnails is not None:
+                orphan_thumbnails.append(str(f.resolve()))
     return foreign
+
+
+def _sort_volume_file(names: "_VolumeNames", sub: str, f: Path) -> Optional[str]:
+    """What an entry of `<stem>/<sub>/` is to _foreign_entries: None (the volume's), "temp", "orphan_thumbnail" or "foreign".
+
+    A directory is foreign. A file the volume does not own is a temp when
+    a writer into `sub` names its temporary files so (_writer_temp), an
+    orphan thumbnail when it is in `thumbnails/` and named as the thumbnail
+    generator or a reduced preview names its files, and foreign otherwise.
+    """
+    from app.core.paths import THUMBNAILS_DIR
+
+    if f.is_dir():
+        return "foreign"
+    if names.owns(sub, f):
+        return None
+    if f.is_file() and _writer_temp(sub, f.name):
+        return "temp"
+    if (f.is_file() and sub == THUMBNAILS_DIR
+            and (_GENERATED_THUMBNAIL.match(f.name) or _REDUCED_PREVIEW.match(f.name))):
+        return "orphan_thumbnail"
+    return "foreign"
+
+
+class _VolumeNames:
+    """The names a volume owns in its `<stem>/` directories, from its rows and its colour card shots (_foreign_entries).
+
+    Two queries when made; the rows' masters (_masters) are read once, and
+    only when a `.raw` in `captures/` has to be told apart from another row's
+    master.
+    """
+
+    def __init__(self, db: Session, collection_id: int):
+        from app.models.colour_card import ColourCardSet, ColourCardShot
+
+        self._db = db
+        self._masters: Optional[FileIdentities] = None
+        # The volume's colour card shots, by name: each master, its preview and a JPEG master's `.raw` buffer.
+        self.card_names: Set[str] = set()
+        for filename, preview in (db.query(ColourCardShot.filename, ColourCardShot.preview_filename)
+                                  .join(ColourCardSet, ColourCardShot.set_id == ColourCardSet.id)
+                                  .filter(ColourCardSet.collection_id == collection_id).all()):
+            self.card_names.add(filename.casefold())
+            if not is_raw_suffix(Path(filename)):
+                self.card_names.add(Path(filename).with_suffix(RAW_SIDECAR_SUFFIX).name.casefold())
+            if preview:
+                self.card_names.add(preview.casefold())
+        rows = (db.query(RecordImage.id, RecordImage.file_path, RecordImage.thumbnail_path, RecordImage.capture_id)
+                .join(Record, RecordImage.record_id == Record.id)
+                .filter(Record.collection_id == collection_id).all())
+        self.stems: List[Tuple[str, str, str]] = []  # (exact stem, clash prefix, suffix), casefolded
+        self.thumbs: Set[str] = set()
+        for iid, fp, tp, _ in rows:
+            self.thumbs.add(f"img{iid}_1600.jpg")
+            if fp:
+                p = Path(fp)
+                self.stems.append((p.stem.casefold(), f"{p.stem}_img{iid}".casefold(), p.suffix.casefold()))
+            if tp:
+                self.thumbs.add(Path(tp).name.casefold())
+
+    def stem_owned(self, stem: str) -> bool:
+        """Whether `stem` is one of the rows' masters' stems, or starts with a clash name the migration gives one."""
+        stem = stem.casefold()
+        return any(stem == exact or stem.startswith(prefix) for exact, prefix, _ in self.stems)
+
+    def another_rows_master(self, f: Path) -> bool:
+        if self._masters is None:
+            self._masters = _masters(self._db)
+        return self._masters.holds(f)
+
+    def owns(self, sub: str, f: Path) -> bool:
+        """Whether the file `f` in `<stem>/<sub>/` is the volume's (_foreign_entries lists what is)."""
+        from app.core.paths import CALIBRATION_DIR, CAPTURES_DIR, METADATA_DIR, PREVIEWS_DIR, THUMBNAILS_DIR
+
+        name = f.name.casefold()
+        if sub == CAPTURES_DIR:
+            return self._owns_capture(f, name)
+        if sub == PREVIEWS_DIR:
+            return name.endswith(PREVIEW_SIDECAR_SUFFIX) and self.stem_owned(f.name[: -len(PREVIEW_SIDECAR_SUFFIX)])
+        if sub == THUMBNAILS_DIR:
+            return name in self.thumbs or (name.endswith("_thumb.jpg") and self.stem_owned(f.name[: -len("_thumb.jpg")]))
+        if sub == CALIBRATION_DIR:
+            return name in self.card_names
+        return sub == METADATA_DIR and _metadata_file_owned(f.name)
+
+    def _owns_capture(self, f: Path, name: str) -> bool:
+        # A JPEG master's `.raw` buffer is its sidecar, under the master's
+        # stem (NEH-261), unless a row has it as its own master
+        # (raw_buffer_of): then only that row's own entry owns it.
+        stem, suffix = Path(name).stem, Path(name).suffix
+        if any((stem == exact or stem.startswith(prefix)) and suffix == own_suffix
+               for exact, prefix, own_suffix in self.stems):
+            return True
+        return (suffix == RAW_SIDECAR_SUFFIX and not self.another_rows_master(f)
+                and any((stem == exact or stem.startswith(prefix)) and not is_raw_suffix(Path(f"x{own_suffix}"))
+                        for exact, prefix, own_suffix in self.stems))
+
+
+def _metadata_file_owned(name: str) -> bool:
+    """Whether a file of this name in a volume's `metadata/` is the volume's (_VolumeNames.owns)."""
+    from app.core.offsite_free import RUN_MANIFEST_PATTERN
+    from app.core.rebuild_volume import LOCK_NAME as REBUILD_LOCK_NAME
+    from capture.manifestHandler import MANIFEST_PART_NAME
+
+    if name == MANIFEST_PART_NAME:
+        return True  # left by an earlier version's copy; removed at the start of a run
+    if RUN_MANIFEST_PATTERN.match(name):
+        return True  # a free's or a restore's record (app.core.offsite_free)
+    if name == REBUILD_LOCK_NAME:
+        return True  # a rebuild's lock file; a killed run leaves it, and the next run removes it
+    # Never foreign: append-only, the manifest keeps records of deleted
+    # captures, of records moved out and of copies naming other volumes'
+    # directories; and a stray one does no harm, since the index, the
+    # fixity gate and the bag select records by the volume's capture ids.
+    return name == "manifest.jsonl"
 
 
 def _project_dir_names(db: Session) -> Set[str]:
@@ -728,6 +772,34 @@ def _is_project_tree(volume_dir: Path, project_dirs: Set[str]) -> bool:
             or (volume_dir / "metadata" / "project_manifest.jsonl").exists())
 
 
+@dataclass
+class _PlanState:
+    """What _plan reads once before the rows, and gathers from them as it goes."""
+    root: Path
+    owners: Dict[Path, int]
+    all_masters: FileIdentities
+    project_dirs: Set[str]
+    reserved: Dict[Path, int] = field(default_factory=dict)
+    occupied: Dict[int, List[str]] = field(default_factory=dict)
+    temps: List[str] = field(default_factory=list)
+    orphan_thumbnails: List[str] = field(default_factory=list)
+    fixity: Optional[object] = None  # a FixityIndex, built on the first row whose file is missing
+    refused: Set[Path] = field(default_factory=set)
+    clashing: Set[Path] = field(default_factory=set)
+    targets: Dict[int, object] = field(default_factory=dict)
+    dirs: Dict[Path, _Dir] = field(default_factory=dict)
+    stem_for: Dict[Tuple[Path, int, str], str] = field(default_factory=dict)
+    carried: Set[Path] = field(default_factory=set)
+    batches: Dict[int, List[dict]] = field(default_factory=dict)
+    skipped: List[dict] = field(default_factory=list)
+    sources: Set[Path] = field(default_factory=set)
+
+    def dir_state(self, path: Path) -> _Dir:
+        if path not in self.dirs:
+            self.dirs[path] = _Dir(path, self.owners, self.reserved)
+        return self.dirs[path]
+
+
 def _plan(db: Session, root: Path, out_of_place: List[Tuple[int, int]]) -> Tuple[List[dict], List[dict], List[str], List[str], List[str]]:
     """Plan the work for the out-of-place rows under `root` (resolved). Reads only.
 
@@ -735,210 +807,268 @@ def _plan(db: Session, root: Path, out_of_place: List[Tuple[int, int]]) -> Tuple
     {"collection_id", "entries"}; each entry names one image's master move to
     `<stem>/captures/` (or, with "adopt", the file its row is pointed at) and
     the moves to `<stem>/previews/` and `<stem>/thumbnails/` that go with it.
+
+    The rows are planned one by one (_plan_row), by volume and then by
+    image id, against what _PlanState holds: what the rows own, the names
+    taken in each target directory so far, and what has been found.
+    """
+    p = _PlanState(root=root, owners=_owners(db), all_masters=_masters(db), project_dirs=_project_dir_names(db))
+    p.reserved = _freed_paths(db)
+    for iid, cid in sorted(out_of_place, key=lambda r: (r[1], r[0])):
+        _plan_row(db, p, iid, cid)
+    left = _left_unreferenced(db, p)
+    return ([{"collection_id": cid, "entries": e} for cid, e in p.batches.items()], p.skipped, left, p.temps,
+            p.orphan_thumbnails)
+
+
+def _plan_row(db: Session, p: _PlanState, iid: int, cid: int) -> None:
+    """Plan one out-of-place row: skip it with a reason, point it at a file already moved, or plan its moves."""
+    img = db.get(RecordImage, iid)
+    src = resolve_within_storage(img.file_path)
+    if src is None:
+        p.skipped.append({"image_id": iid, "path": img.file_path, "reason": "outside_storage"})
+        return
+    if not src.is_relative_to(p.root):
+        p.skipped.append({"image_id": iid, "path": str(src), "reason": "outside_projects_root"})
+        return
+    if cid not in p.targets:
+        p.targets[cid] = _volume_target(db, p, cid)
+    target = p.targets[cid]
+    skip = _skip_for_target(target, iid, src, p.occupied.get(cid))
+    if skip is not None:
+        p.skipped.append(skip)
+        return
+    if src.parent == target:
+        return  # stored through another spelling of the same directory
+    # Stored offsite and freed from the card: not missing (NEH-248), and
+    # nothing to move. Planned as a move, by the same naming and
+    # collision rules, so the name it gets is reserved; _execute points
+    # the row at it and moves no master, and a restore writes it there.
+    freed = img.master_freed_at is not None and not src.is_file()
+    entry = _new_entry(img, iid, cid, src, freed)
+    thumb = resolve_within_storage(img.thumbnail_path) if img.thumbnail_path else None
+    if not src.is_file() and not freed:
+        _plan_adoption(p, img, entry, src, target, thumb)
+        return
+    _plan_moves(p, img, entry, src, target, thumb, freed)
+    p.batches.setdefault(cid, []).append(entry)
+
+
+def _volume_target(db: Session, p: _PlanState, cid: int):
+    """A volume's `<stem>/captures/` (resolved), or why its files cannot go there.
+
+    None for a volume with no stem or one the model's pattern would refuse;
+    OUTSIDE_ROOT, PROJECT_TREE or OCCUPIED for a `<stem>/` that resolves
+    outside the root, is a project's tree, or holds what is not the
+    volume's (whose entries go into `p.occupied`). Logged as each is found.
     """
     from capture.project_manager import image_output_dir
 
-    owners = _owners(db)
-    all_masters = _masters(db)
-    project_dirs = _project_dir_names(db)
-    occupied: Dict[int, List[str]] = {}
-    temps: List[str] = []
-    orphan_thumbnails: List[str] = []
-    manifest_index: list = []  # a FixityIndex, built on the first row whose file is missing
-    refused: Set[Path] = set()
-    clashing: Set[Path] = set()
-    targets: Dict[int, Optional[Path]] = {}
-    dirs: Dict[Path, _Dir] = {}
-    stem_for: Dict[Tuple[Path, int, str], str] = {}
-    carried: Set[Path] = set()
-    batches: Dict[int, List[dict]] = {}
-    skipped: List[dict] = []
-    sources: Set[Path] = set()
+    collection = db.get(Collection, cid)
+    stem = collection.filename_stem if collection is not None else None
+    try:
+        target = image_output_dir("", stem=stem).resolve() if stem else None
+    except ValueError:
+        target = None  # a stem the model's pattern would refuse
+    if target is None:
+        return None
+    if not _volume_dirs_inside(p.root, stem):
+        logger.warning(f"Volume layout: {p.root / stem} or one of its directories resolves outside the "
+                       f"projects root {p.root}; volume {cid}'s files are not moved there")
+        return OUTSIDE_ROOT
+    if _is_project_tree(target.parent, p.project_dirs):
+        return PROJECT_TREE
+    foreign = _foreign_entries(db, target.parent, cid, p.temps, p.orphan_thumbnails)
+    if foreign:
+        p.occupied[cid] = foreign
+        logger.warning(f"Volume layout: {target.parent} already holds what is not volume {cid}'s, "
+                       f"so its files are not moved there: {foreign}")
+        return OCCUPIED
+    return target
 
-    reserved = _freed_paths(db)
 
-    def dir_state(path: Path) -> _Dir:
-        if path not in dirs:
-            dirs[path] = _Dir(path, owners, reserved)
-        return dirs[path]
+def _skip_for_target(target, iid: int, src: Path, foreign: Optional[List[str]]) -> Optional[dict]:
+    """The skipped entry of a row whose volume's target cannot take files (_volume_target), or None."""
+    if target is None:
+        return {"image_id": iid, "path": str(src), "reason": "no_stem"}
+    if target is OCCUPIED:
+        return {"image_id": iid, "path": str(src), "reason": "stem_dir_occupied", "foreign": foreign}
+    if target is OUTSIDE_ROOT:
+        return {"image_id": iid, "path": str(src), "reason": "stem_dir_outside_projects_root"}
+    if target is PROJECT_TREE:
+        return {"image_id": iid, "path": str(src), "reason": "stem_dir_is_project_tree"}
+    return None
 
-    for iid, cid in sorted(out_of_place, key=lambda r: (r[1], r[0])):
-        img = db.get(RecordImage, iid)
-        src = resolve_within_storage(img.file_path)
-        if src is None:
-            skipped.append({"image_id": iid, "path": img.file_path, "reason": "outside_storage"})
-            continue
-        if not src.is_relative_to(root):
-            skipped.append({"image_id": iid, "path": str(src), "reason": "outside_projects_root"})
-            continue
-        if cid not in targets:
-            collection = db.get(Collection, cid)
-            stem = collection.filename_stem if collection is not None else None
-            try:
-                targets[cid] = image_output_dir("", stem=stem).resolve() if stem else None
-            except ValueError:
-                targets[cid] = None  # a stem the model's pattern would refuse
-            if targets[cid] is not None and not _volume_dirs_inside(root, stem):
-                logger.warning(f"Volume layout: {root / stem} or one of its directories resolves outside the "
-                               f"projects root {root}; volume {cid}'s files are not moved there")
-                targets[cid] = OUTSIDE_ROOT
-            if isinstance(targets[cid], Path) and _is_project_tree(targets[cid].parent, project_dirs):
-                targets[cid] = PROJECT_TREE
-            if isinstance(targets[cid], Path):
-                foreign = _foreign_entries(db, targets[cid].parent, cid, temps, orphan_thumbnails)
-                if foreign:
-                    occupied[cid] = foreign
-                    logger.warning(f"Volume layout: {targets[cid].parent} already holds what is not volume {cid}'s, "
-                                   f"so its files are not moved there: {foreign}")
-                    targets[cid] = OCCUPIED
-        target = targets[cid]
-        if target is None:
-            skipped.append({"image_id": iid, "path": str(src), "reason": "no_stem"})
-            continue
-        if target is OCCUPIED:
-            skipped.append({"image_id": iid, "path": str(src), "reason": "stem_dir_occupied",
-                            "foreign": occupied[cid]})
-            continue
-        if target is OUTSIDE_ROOT:
-            skipped.append({"image_id": iid, "path": str(src), "reason": "stem_dir_outside_projects_root"})
-            continue
-        if target is PROJECT_TREE:
-            skipped.append({"image_id": iid, "path": str(src), "reason": "stem_dir_is_project_tree"})
-            continue
-        if src.parent == target:
-            continue  # stored through another spelling of the same directory
-        # Stored offsite and freed from the card: not missing (NEH-248), and
-        # nothing to move. Planned as a move, by the same naming and
-        # collision rules, so the name it gets is reserved; _execute points
-        # the row at it and moves no master, and a restore writes it there.
-        freed = img.master_freed_at is not None and not src.is_file()
 
-        entry = {
-            "image_id": iid,
-            "record_id": img.record_id,
-            "collection_id": cid,
-            "capture_id": img.capture_id,
-            "file_path": img.file_path,
-            "filename": img.filename,
-            "adopt": False,
-            "from": str(src),
-            "to": None,
-            "sidecar_from": None,
-            "sidecar_to": None,
-            "raw_from": None,
-            "raw_to": None,
-            "thumb_from": None,
-            "thumb_to": None,
-            "thumb_clear": None,
-            "freed": freed,
-            "preview_freed": False,
-        }
-        thumb = resolve_within_storage(img.thumbnail_path) if img.thumbnail_path else None
-        thumb_dir = target.parent / THUMBNAILS_DIR
-        previews_dir = target.parent / PREVIEWS_DIR
+def _new_entry(img, iid: int, cid: int, src: Path, freed: bool) -> dict:
+    """A journal entry for one row, with no move planned yet."""
+    return {
+        "image_id": iid,
+        "record_id": img.record_id,
+        "collection_id": cid,
+        "capture_id": img.capture_id,
+        "file_path": img.file_path,
+        "filename": img.filename,
+        "adopt": False,
+        "from": str(src),
+        "to": None,
+        "sidecar_from": None,
+        "sidecar_to": None,
+        "raw_from": None,
+        "raw_to": None,
+        "thumb_from": None,
+        "thumb_to": None,
+        "thumb_clear": None,
+        "freed": freed,
+        "preview_freed": False,
+    }
 
-        if not src.is_file() and not freed:
-            if not manifest_index:
-                from app.core.integrity import build_fixity_index
-                manifest_index.append(build_fixity_index(root))
-            checksum = _capture_checksum(manifest_index[0], img.capture_id, iid, src)
-            found, not_taken = _adoptable(target, src, iid, owners, checksum)
-            refused.update(p.resolve() for p in not_taken)
-            if found is None:
-                skipped.append({"image_id": iid, "path": str(src), "reason": "missing"})
-                continue
-            refused.discard(found.resolve())
-            entry["adopt"], entry["to"] = True, str(found)
-            owners[found.resolve()] = img.record_id
-            if img.thumbnail_path and (thumb is None or not thumb.is_file()):
-                cand = thumb_dir / Path(img.thumbnail_path).name
-                if cand.is_file() and cand.resolve() not in owners:
-                    entry["thumb_from"], entry["thumb_to"] = str(thumb or img.thumbnail_path), str(cand)
-                    owners[cand.resolve()] = img.record_id
-                else:
-                    entry["thumb_clear"] = "missing"
-            batches.setdefault(cid, []).append(entry)
-            continue
 
-        state = dir_state(target)
-        raw = is_raw_suffix(src)
-        previews = dir_state(previews_dir) if raw else None
-        key = (target, img.record_id, src.stem.casefold())
-        if key in stem_for:
-            stem = stem_for[key]
+def _plan_adoption(p: _PlanState, img, entry: dict, src: Path, target: Path, thumb: Optional[Path]) -> None:
+    """Point a row whose file is gone at the file already in its `captures/`, when its capture checksum matches.
+
+    A row with no match is skipped as "missing"; the candidates refused are
+    kept in `p.refused` for the report. The row's thumbnail is pointed at
+    the one in `thumbnails/` that no row owns, or cleared.
+    """
+    if p.fixity is None:
+        from app.core.integrity import build_fixity_index
+        p.fixity = build_fixity_index(p.root)
+    iid = entry["image_id"]
+    checksum = _capture_checksum(p.fixity, img.capture_id, iid, src)
+    found, not_taken = _adoptable(target, src, iid, p.owners, checksum)
+    p.refused.update(f.resolve() for f in not_taken)
+    if found is None:
+        p.skipped.append({"image_id": iid, "path": str(src), "reason": "missing"})
+        return
+    p.refused.discard(found.resolve())
+    entry["adopt"], entry["to"] = True, str(found)
+    p.owners[found.resolve()] = img.record_id
+    if img.thumbnail_path and (thumb is None or not thumb.is_file()):
+        cand = target.parent / THUMBNAILS_DIR / Path(img.thumbnail_path).name
+        if cand.is_file() and cand.resolve() not in p.owners:
+            entry["thumb_from"], entry["thumb_to"] = str(thumb or img.thumbnail_path), str(cand)
+            p.owners[cand.resolve()] = img.record_id
         else:
-            stem = src.stem
-            if state.master_taken(stem, src.suffix, img.record_id, previews):
-                passed_over = [src.stem]
-                for candidate in _suffixed_stems(src.stem, iid):
-                    if not state.master_taken(candidate, src.suffix, img.record_id, previews):
-                        stem = candidate
-                        break
-                    passed_over.append(candidate)
-                for f in _clashing_files(target, previews_dir if raw else None, passed_over, owners):
-                    if f not in clashing:
-                        clashing.add(f)
-                        logger.warning(f"Volume layout: {f} is no row's and takes the name of image {iid}'s master "
-                                       f"{src.name}, which is moved as {stem}{src.suffix}; the file is left where "
-                                       "it is, and the volume will be skipped as stem_dir_occupied until it is removed")
-            stem_for[key] = stem
-        dst = target / f"{stem}{src.suffix}"
-        state.add(dst.name, img.record_id)
-        entry["to"] = str(dst)
-        if not freed:
-            sources.add(src)
+            entry["thumb_clear"] = "missing"
+    p.batches.setdefault(entry["collection_id"], []).append(entry)
 
-        if raw:
-            sidecar = preview_sidecar_of(src)
-            if sidecar.is_file() and sidecar not in carried and resolve_within_storage(str(sidecar)) is not None:
-                carried.add(sidecar)
-                sidecar_dst = preview_sidecar_of(dst)  # in previews_dir
-                entry["sidecar_from"], entry["sidecar_to"] = str(sidecar), str(sidecar_dst)
-                previews.add(sidecar_dst.name, img.record_id)
-            elif img.preview_freed_at is not None and not sidecar.is_file():
-                # A freed preview follows its master's name; reserved like the master.
-                entry["preview_freed"] = True
-                previews.add(preview_sidecar_of(dst).name, img.record_id)
-        else:
-            # A multi-format capture's raw buffer moves beside its JPEG under
-            # the master's final stem (raw_sidecar_of, NEH-261), when
-            # raw_buffer_of grants it: a `.raw` that any row, in any volume,
-            # has as its own master stays with that row. A `<stem>.raw`
-            # in the target that is no row's already made master_taken rename
-            # the master, so the buffer is never moved onto it.
-            buffer = raw_buffer_of(src, all_masters)
-            if (buffer is not None and buffer.is_file() and buffer not in carried
-                    and resolve_within_storage(str(buffer)) is not None):
-                carried.add(buffer)
-                buffer_dst = raw_sidecar_of(dst)
-                entry["raw_from"], entry["raw_to"] = str(buffer), str(buffer_dst)
-                state.add(buffer_dst.name, img.record_id)
 
-        if img.thumbnail_path:
-            if thumb is None or not thumb.is_file():
-                entry["thumb_clear"] = "missing"
-            elif thumb.is_relative_to(root) and thumb.parent != thumb_dir:
-                tstate = dir_state(thumb_dir)
-                sources.add(thumb)
-                if tstate.has(thumb.name):
-                    # Left where it is with its row cleared, so no row names it any more.
-                    entry["thumb_clear"] = "name_taken"
-                    owners.pop(thumb, None)
-                else:
-                    tstate.add(thumb.name, img.record_id)
-                    entry["thumb_from"], entry["thumb_to"] = str(thumb), str(thumb_dir / thumb.name)
+def _plan_moves(p: _PlanState, img, entry: dict, src: Path, target: Path, thumb: Optional[Path], freed: bool) -> None:
+    """Plan a master's move into `target` under a free name, and the moves of its sidecar or buffer and thumbnail."""
+    previews_dir = target.parent / PREVIEWS_DIR
+    state = p.dir_state(target)
+    raw = is_raw_suffix(src)
+    previews = p.dir_state(previews_dir) if raw else None
+    stem = _master_stem(p, img, entry["image_id"], src, target, state, previews, previews_dir if raw else None)
+    dst = target / f"{stem}{src.suffix}"
+    state.add(dst.name, img.record_id)
+    entry["to"] = str(dst)
+    if not freed:
+        p.sources.add(src)
+    if raw:
+        _plan_preview(p, img, entry, src, dst, previews)
+    else:
+        _plan_raw_buffer(p, img, entry, src, dst, state)
+    if img.thumbnail_path:
+        _plan_thumbnail(p, img, entry, thumb, target.parent / THUMBNAILS_DIR)
 
-        batches.setdefault(cid, []).append(entry)
 
-    left = _unreferenced_in_collection_dirs(db, root, owners, sources)
+def _master_stem(p: _PlanState, img, iid: int, src: Path, target: Path, state: _Dir, previews: Optional[_Dir],
+                 previews_dir: Optional[Path]) -> str:
+    """The stem a master gets in `target`: its own, or the first suffixed one (_suffixed_stems) that is free.
+
+    The stem chosen for a record's stem in a target is kept, so a RAW+JPEG
+    pair of one stem gets one. The files no row owns that took the names
+    passed over are logged once and kept in `p.clashing`.
+    """
+    key = (target, img.record_id, src.stem.casefold())
+    if key in p.stem_for:
+        return p.stem_for[key]
+    stem = src.stem
+    if state.master_taken(stem, src.suffix, img.record_id, previews):
+        passed_over = [src.stem]
+        for candidate in _suffixed_stems(src.stem, iid):
+            if not state.master_taken(candidate, src.suffix, img.record_id, previews):
+                stem = candidate
+                break
+            passed_over.append(candidate)
+        _note_clashing(p, target, previews_dir, passed_over, iid, src, stem)
+    p.stem_for[key] = stem
+    return stem
+
+
+def _note_clashing(p: _PlanState, target: Path, previews_dir: Optional[Path], passed_over: List[str], iid: int,
+                   src: Path, stem: str) -> None:
+    for f in _clashing_files(target, previews_dir, passed_over, p.owners):
+        if f not in p.clashing:
+            p.clashing.add(f)
+            logger.warning(f"Volume layout: {f} is no row's and takes the name of image {iid}'s master "
+                           f"{src.name}, which is moved as {stem}{src.suffix}; the file is left where "
+                           "it is, and the volume will be skipped as stem_dir_occupied until it is removed")
+
+
+def _plan_preview(p: _PlanState, img, entry: dict, src: Path, dst: Path, previews: _Dir) -> None:
+    """A RAW master's `_preview.jpg` follows it into `previews/`; a freed preview's name is reserved there."""
+    sidecar = preview_sidecar_of(src)
+    if sidecar.is_file() and sidecar not in p.carried and resolve_within_storage(str(sidecar)) is not None:
+        p.carried.add(sidecar)
+        sidecar_dst = preview_sidecar_of(dst)  # in previews_dir
+        entry["sidecar_from"], entry["sidecar_to"] = str(sidecar), str(sidecar_dst)
+        previews.add(sidecar_dst.name, img.record_id)
+    elif img.preview_freed_at is not None and not sidecar.is_file():
+        # A freed preview follows its master's name; reserved like the master.
+        entry["preview_freed"] = True
+        previews.add(preview_sidecar_of(dst).name, img.record_id)
+
+
+def _plan_raw_buffer(p: _PlanState, img, entry: dict, src: Path, dst: Path, state: _Dir) -> None:
+    """A JPEG master's `.raw` buffer follows it into `captures/` under its final stem.
+
+    A multi-format capture's raw buffer moves beside its JPEG under the
+    master's final stem (raw_sidecar_of, NEH-261), when raw_buffer_of grants
+    it: a `.raw` that any row, in any volume, has as its own master stays
+    with that row. A `<stem>.raw` in the target that is no row's already
+    made master_taken rename the master, so the buffer is never moved onto
+    it.
+    """
+    buffer = raw_buffer_of(src, p.all_masters)
+    if (buffer is not None and buffer.is_file() and buffer not in p.carried
+            and resolve_within_storage(str(buffer)) is not None):
+        p.carried.add(buffer)
+        buffer_dst = raw_sidecar_of(dst)
+        entry["raw_from"], entry["raw_to"] = str(buffer), str(buffer_dst)
+        state.add(buffer_dst.name, img.record_id)
+
+
+def _plan_thumbnail(p: _PlanState, img, entry: dict, thumb: Optional[Path], thumb_dir: Path) -> None:
+    """A row's thumbnail moves into `thumbnails/`; one that is gone, or whose name is taken there, is cleared."""
+    if thumb is None or not thumb.is_file():
+        entry["thumb_clear"] = "missing"
+        return
+    if not (thumb.is_relative_to(p.root) and thumb.parent != thumb_dir):
+        return
+    tstate = p.dir_state(thumb_dir)
+    p.sources.add(thumb)
+    if tstate.has(thumb.name):
+        # Left where it is with its row cleared, so no row names it any more.
+        entry["thumb_clear"] = "name_taken"
+        p.owners.pop(thumb, None)
+    else:
+        tstate.add(thumb.name, img.record_id)
+        entry["thumb_from"], entry["thumb_to"] = str(thumb), str(thumb_dir / thumb.name)
+
+
+def _left_unreferenced(db: Session, p: _PlanState) -> List[str]:
+    """The files no row references that the plan leaves where they are, for the report."""
+    left = _unreferenced_in_collection_dirs(db, p.root, p.owners, p.sources)
     # A refused candidate sits in a volume's `captures/`, which the scan above
     # does not walk, so it is added here unless a row has since claimed it.
-    left += [str(p) for p in sorted(refused) if p not in owners and str(p) not in left]
+    left += [str(f) for f in sorted(p.refused) if f not in p.owners and str(f) not in left]
     # So is a file that forced a rename on a clash: no row's, in a volume's
     # `captures/` or `previews/`, and foreign to the next run.
-    left += [str(p) for p in sorted(clashing) if p not in owners and str(p) not in left]
-    return ([{"collection_id": cid, "entries": e} for cid, e in batches.items()], skipped, left, temps,
-            orphan_thumbnails)
+    left += [str(f) for f in sorted(p.clashing) if f not in p.owners and str(f) not in left]
+    return left
 
 
 def _collection_top(path: Path, root: Path) -> Optional[Path]:
@@ -960,7 +1090,27 @@ def _unreferenced_in_collection_dirs(db: Session, root: Path, owners: Dict[Path,
     directory directly under the root named by a volume's stem is a stem
     layout, not a project's, and is not walked; nor is the quick scan
     folder (app.core.paths.QUICK_SCAN_DIR), which holds no volume. The
-    directories files move out of are scanned whatever their name.
+    directories files move out of are scanned whatever their name
+    (_directories_to_scan).
+    """
+    left: List[str] = []
+    for top in sorted(_directories_to_scan(db, root, sources)):
+        try:
+            found = sorted(top.rglob("*"))
+        except OSError as e:
+            logger.warning(f"Volume layout: could not list {top}: {e}")
+            continue
+        for p in found:
+            if p.is_file() and p.resolve() not in owners:
+                left.append(str(p.resolve()))
+    return left
+
+
+def _directories_to_scan(db: Session, root: Path, sources: Set[Path]) -> Set[Path]:
+    """The name-based volume directories under the root, and the ones files move out of (_unreferenced_in_collection_dirs).
+
+    The quick scan folder (app.core.paths.QUICK_SCAN_DIR) is not a project
+    and is passed over.
     """
     stems = {stem for (stem,) in db.query(Collection.filename_stem).filter(Collection.filename_stem.isnot(None)).all()}
     tops: Set[Path] = set()
@@ -975,17 +1125,7 @@ def _unreferenced_in_collection_dirs(db: Session, root: Path, owners: Dict[Path,
         top = _collection_top(p, root)
         if top is not None:
             tops.add(top)
-    left: List[str] = []
-    for top in sorted(tops):
-        try:
-            found = sorted(top.rglob("*"))
-        except OSError as e:
-            logger.warning(f"Volume layout: could not list {top}: {e}")
-            continue
-        for p in found:
-            if p.is_file() and p.resolve() not in owners:
-                left.append(str(p.resolve()))
-    return left
+    return tops
 
 
 # ---------------------------------------------------------------------------
@@ -1104,6 +1244,17 @@ def _record_relocation(root: Path, e: dict, src: Path, dst: Path) -> None:
                              image_id=e["image_id"], sha256=sha)
 
 
+@dataclass
+class _Settled:
+    """What a batch's moves have done so far (_execute): the files' original paths, and the directories touched."""
+    originals: List[Path] = field(default_factory=list)
+    touched: Set[Path] = field(default_factory=set)
+
+    def add(self, src: Path, dst: Path) -> None:
+        self.originals.append(src)
+        self.touched.update({src.parent, dst.parent})
+
+
 def _execute(db: Session, root: Path, batch: dict, report: dict, pending_sidecars: List[dict]) -> Tuple[List[Path], Set[Path]]:
     """Carry out a batch's moves and set its rows. Does not commit.
 
@@ -1115,177 +1266,227 @@ def _execute(db: Session, root: Path, batch: dict, report: dict, pending_sidecar
     moves. A move that raises an OSError leaves that image's files and row
     as they were and is reported under "failed"; the other entries go on. A
     sidecar that cannot follow is added to `pending_sidecars`.
+
+    Each entry is settled by _execute_entry, in the batch's order.
     """
-    originals: List[Path] = []
-    touched: Set[Path] = set()
+    done = _Settled()
     cache: Dict[str, Set[str]] = {}
-
-    def reserved_now(db: Session, report: dict) -> Set[str]:
-        """Freed names, casefolded: the committed rows', and those this run has pointed rows at."""
-        if "db" not in cache:
-            cache["db"] = {str(p).casefold() for p in _freed_paths(db)}
-        out = set(cache["db"])
-        for m in report["freed_paths_moved"]:
-            out.add(str(Path(m["to"])).casefold())
-            if is_raw_suffix(Path(m["to"])):
-                out.add(str(preview_sidecar_of(Path(m["to"]))).casefold())
-        return out
-
     for e in batch["entries"]:
-        src, dst = Path(e["from"]), Path(e["to"])
-        img = db.get(RecordImage, e["image_id"])
-        if img is None or img.file_path not in (e["file_path"], str(dst)):
-            report["skipped"].append({"image_id": e["image_id"], "path": e["from"], "reason": "row_changed"})
+        _execute_entry(db, root, batch, e, report, pending_sidecars, done, cache)
+    return done.originals, done.touched
+
+
+def _execute_entry(db: Session, root: Path, batch: dict, e: dict, report: dict, pending_sidecars: List[dict],
+                   done: _Settled, cache: Dict[str, Set[str]]) -> None:
+    """Settle one entry: its master (or adoption), then its preview, its raw buffer and its thumbnail."""
+    src, dst = Path(e["from"]), Path(e["to"])
+    img = db.get(RecordImage, e["image_id"])
+    if img is None or img.file_path not in (e["file_path"], str(dst)):
+        report["skipped"].append({"image_id": e["image_id"], "path": e["from"], "reason": "row_changed"})
+        return
+
+    # A version-1 journal has no "adopt" and no "capture_id": its entries
+    # are all moves.
+    if e.get("adopt", False):
+        _settle_adoption(img, e, src, dst, report)
+        return
+    dst = _settle_master(db, root, batch, e, img, src, dst, report, done, cache)
+    if dst is None:
+        return
+    if e.get("preview_freed", False):
+        report["freed_paths_moved"].append({**_summary(e), "kind": "preview",
+                                            "from": str(preview_sidecar_of(src)),
+                                            "to": str(preview_sidecar_of(dst))})
+    if e["sidecar_from"]:
+        _settle_follower(e, ("sidecar_from", "sidecar_to"), "sidecar", None, src, dst, report, pending_sidecars, done)
+    # A version-1 or -2 journal written before NEH-261 has no "raw_from".
+    if e.get("raw_from"):
+        _settle_follower(e, ("raw_from", "raw_to"), "raw buffer", "raw", src, dst, report, pending_sidecars, done)
+    _settle_thumbnail(img, e, report, done)
+
+
+def _settle_adoption(img, e: dict, src: Path, dst: Path, report: dict) -> None:
+    """Point a row at the file already in its `captures/`, and its thumbnail at the planned one or nothing."""
+    if not dst.is_file():
+        report["skipped"].append({"image_id": e["image_id"], "path": e["from"], "reason": "missing"})
+        return
+    img.file_path = str(dst)
+    if img.filename == src.name:
+        img.filename = dst.name
+    report["adopted"].append({"image_id": e["image_id"], "from": e["from"], "to": e["to"]})
+    if e["thumb_to"] and Path(e["thumb_to"]).is_file():
+        img.thumbnail_path = e["thumb_to"]
+    elif e["thumb_clear"]:
+        img.thumbnail_path = None
+        report["thumbnails_cleared"].append({"image_id": e["image_id"], "reason": e["thumb_clear"]})
+
+
+def _settle_master(db: Session, root: Path, batch: dict, e: dict, img, src: Path, dst: Path, report: dict,
+                   done: _Settled, cache: Dict[str, Set[str]]) -> Optional[Path]:
+    """Move an entry's master, or point a freed one's row; where it now is, or None when the entry goes no further.
+
+    A name taken after planning is given up for the next free one first
+    (_rename_taken).
+    """
+    freed = e.get("freed", False)
+    if freed and src.exists():
+        # Freed, yet a file is at its path again: not this run's to decide.
+        report["skipped"].append({"image_id": e["image_id"], "path": e["from"], "reason": "freed_but_present"})
+        return None
+    if freed and img.file_path == str(dst):
+        # A journal replayed after its batch committed: the row already
+        # names the destination, which is this image's own reservation,
+        # not another's, and its preview and thumbnail moved with that
+        # commit (a preview that could not follow is in the pending list,
+        # written before it). Nothing is left to do, as for a moved file
+        # found at its destination.
+        return None
+    if (src.exists() and dst.exists()) or (freed and _taken_late(e, dst, _reserved_now(db, report, cache))):
+        dst = _rename_taken(db, root, batch, e, src, dst, freed, report, cache)
+    if freed:
+        return dst if _point_freed(root, e, img, src, dst, report) else None
+    return dst if _move_master(root, e, img, src, dst, report, done) else None
+
+
+def _reserved_now(db: Session, report: dict, cache: Dict[str, Set[str]]) -> Set[str]:
+    """Freed names, casefolded: the committed rows', and those this run has pointed rows at."""
+    if "db" not in cache:
+        cache["db"] = {str(p).casefold() for p in _freed_paths(db)}
+    out = set(cache["db"])
+    for m in report["freed_paths_moved"]:
+        out.add(str(Path(m["to"])).casefold())
+        if is_raw_suffix(Path(m["to"])):
+            out.add(str(preview_sidecar_of(Path(m["to"]))).casefold())
+    return out
+
+
+def _rename_taken(db: Session, root: Path, batch: dict, e: dict, src: Path, dst: Path, freed: bool, report: dict,
+                  cache: Dict[str, Set[str]]) -> Path:
+    """Give an entry whose planned name was taken the next free name (_free_name), and journal it before it moves.
+
+    The files no row references found at the names passed over are logged
+    and reported under "left_unreferenced".
+    """
+    new_dst, taken = _free_name(e, src, dst, _reserved_now(db, report, cache))
+    logger.warning(f"Volume layout: {dst} was taken after planning; "
+                   f"{'pointing freed' if freed else 'moving'} {src} to {new_dst}")
+    # Only files no row references are strays: one a row names (a
+    # master written since the plan, or a pending journal's) is that
+    # row's, and so is every file this run has already put in place.
+    # Those rows are not in the database yet: the batch commits at
+    # its end and the session does not autoflush.
+    owned = (set(_owners(db)) | _placed_this_run(report)) if taken else set()
+    for f in taken:
+        if f in owned or str(f) in report["left_unreferenced"]:
             continue
+        logger.warning(f"Volume layout: {f} took a name image {e['image_id']}'s master was planned to "
+                       "take, after planning, and is left where it is")
+        report["left_unreferenced"].append(str(f))
+    e["to"] = str(new_dst)
+    if e["sidecar_from"]:
+        e["sidecar_to"] = str(preview_sidecar_of(new_dst))
+    if e.get("raw_from"):
+        e["raw_to"] = str(raw_sidecar_of(new_dst))
+    write_layout_journal({"version": JOURNAL_VERSION, "root": str(root),
+                          "collection_id": batch["collection_id"], "entries": batch["entries"]})
+    return new_dst
 
-        # A version-1 journal has no "adopt" and no "capture_id": its entries
-        # are all moves.
-        if e.get("adopt", False):
-            if not dst.is_file():
-                report["skipped"].append({"image_id": e["image_id"], "path": e["from"], "reason": "missing"})
-                continue
-            img.file_path = str(dst)
-            if img.filename == src.name:
-                img.filename = dst.name
-            report["adopted"].append({"image_id": e["image_id"], "from": e["from"], "to": e["to"]})
-            if e["thumb_to"] and Path(e["thumb_to"]).is_file():
-                img.thumbnail_path = e["thumb_to"]
-            elif e["thumb_clear"]:
-                img.thumbnail_path = None
-                report["thumbnails_cleared"].append({"image_id": e["image_id"], "reason": e["thumb_clear"]})
-            continue
 
-        freed = e.get("freed", False)
-        if freed and src.exists():
-            # Freed, yet a file is at its path again: not this run's to decide.
-            report["skipped"].append({"image_id": e["image_id"], "path": e["from"], "reason": "freed_but_present"})
-            continue
-        if freed and img.file_path == str(dst):
-            # A journal replayed after its batch committed: the row already
-            # names the destination, which is this image's own reservation,
-            # not another's, and its preview and thumbnail moved with that
-            # commit (a preview that could not follow is in the pending list,
-            # written before it). Nothing is left to do, as for a moved file
-            # found at its destination.
-            continue
-        if (src.exists() and dst.exists()) or (freed and _taken_late(e, dst, reserved_now(db, report))):
-            new_dst, taken = _free_name(e, src, dst, reserved_now(db, report))
-            logger.warning(f"Volume layout: {dst} was taken after planning; "
-                           f"{'pointing freed' if freed else 'moving'} {src} to {new_dst}")
-            # Only files no row references are strays: one a row names (a
-            # master written since the plan, or a pending journal's) is that
-            # row's, and so is every file this run has already put in place.
-            # Those rows are not in the database yet: the batch commits at
-            # its end and the session does not autoflush.
-            owned = (set(_owners(db)) | _placed_this_run(report)) if taken else set()
-            for f in taken:
-                if f in owned or str(f) in report["left_unreferenced"]:
-                    continue
-                logger.warning(f"Volume layout: {f} took a name image {e['image_id']}'s master was planned to "
-                               "take, after planning, and is left where it is")
-                report["left_unreferenced"].append(str(f))
-            e["to"] = str(new_dst)
-            if e["sidecar_from"]:
-                e["sidecar_to"] = str(preview_sidecar_of(new_dst))
-            if e.get("raw_from"):
-                e["raw_to"] = str(raw_sidecar_of(new_dst))
-            write_layout_journal({"version": JOURNAL_VERSION, "root": str(root),
-                                  "collection_id": batch["collection_id"], "entries": batch["entries"]})
-            dst = new_dst
-        if freed:
-            # No master to move: the row is pointed at the reserved name, and
-            # the capture checksum follows a renamed one (_record_relocation).
-            try:
-                _record_relocation(root, e, src, dst)
-            except OSError as err:
-                logger.error(f"Volume layout: could not record the relocation of freed {src} to {dst}: {err}")
-                report["failed"].append({"image_id": e["image_id"], "path": e["from"], "error": str(err)})
-                continue
-            if img.file_path != str(dst):
-                img.file_path = str(dst)
-                if img.filename == src.name:
-                    img.filename = dst.name
-            report["freed_paths_moved"].append({**_summary(e), "kind": "capture"})
-        else:
-            try:
-                if src.exists() and not dst.exists():
-                    _record_relocation(root, e, src, dst)
-                at = _settle(src, dst)
-            except OSError as err:
-                logger.error(f"Volume layout: could not move {src} to {dst}; left at {src}: {err}")
-                report["failed"].append({"image_id": e["image_id"], "path": e["from"], "error": str(err)})
-                continue
-            if at != dst:
-                report["skipped"].append({"image_id": e["image_id"], "path": e["from"], "reason": "missing"})
-                continue
-            if img.file_path != str(dst):
-                img.file_path = str(dst)
-                if img.filename == src.name:
-                    img.filename = dst.name
-            originals.append(src)
-            touched.update({src.parent, dst.parent})
-            report["moved"].append({"image_id": e["image_id"], "record_id": e["record_id"],
-                                    "collection_id": e["collection_id"], "from": e["from"], "to": e["to"]})
-        if e.get("preview_freed", False):
-            report["freed_paths_moved"].append({**_summary(e), "kind": "preview",
-                                                "from": str(preview_sidecar_of(src)),
-                                                "to": str(preview_sidecar_of(dst))})
+def _point_row(img, src: Path, dst: Path) -> None:
+    """Point a row at `dst`; its filename follows when it held the stored file's name."""
+    if img.file_path != str(dst):
+        img.file_path = str(dst)
+        if img.filename == src.name:
+            img.filename = dst.name
 
-        if e["sidecar_from"]:
-            s_src, s_dst = Path(e["sidecar_from"]), Path(e["sidecar_to"])
-            try:
-                s_at = _settle(s_src, s_dst)
-            except OSError as err:
-                logger.warning(f"Volume layout: moved {src} to {dst} but its sidecar could not follow, left at {s_src}: {err}")
-                s_at = s_src
-            if s_at == s_dst:
-                originals.append(s_src)
-                touched.update({s_src.parent, s_dst.parent})
-                report["sidecars_moved"].append({"from": e["sidecar_from"], "to": e["sidecar_to"]})
-            elif s_at == s_src:
-                pending_sidecars.append({"image_id": e["image_id"], "master": str(dst),
-                                         "from": e["sidecar_from"], "to": e["sidecar_to"]})
-                report["sidecars_not_moved"].append({"image_id": e["image_id"], "path": e["sidecar_from"]})
 
-        # A version-1 or -2 journal written before NEH-261 has no "raw_from".
-        if e.get("raw_from"):
-            r_src, r_dst = Path(e["raw_from"]), Path(e["raw_to"])
-            try:
-                r_at = _settle(r_src, r_dst)
-            except OSError as err:
-                logger.warning(f"Volume layout: moved {src} to {dst} but its raw buffer could not follow, left at {r_src}: {err}")
-                r_at = r_src
-            if r_at == r_dst:
-                originals.append(r_src)
-                touched.update({r_src.parent, r_dst.parent})
-                report["sidecars_moved"].append({"from": e["raw_from"], "to": e["raw_to"]})
-            elif r_at == r_src:
-                pending_sidecars.append({"image_id": e["image_id"], "master": str(dst), "kind": "raw",
-                                         "from": e["raw_from"], "to": e["raw_to"]})
-                report["sidecars_not_moved"].append({"image_id": e["image_id"], "path": e["raw_from"]})
+def _point_freed(root: Path, e: dict, img, src: Path, dst: Path, report: dict) -> bool:
+    """Point a freed master's row at its reserved name; False, reported under "failed", when its relocation cannot be recorded.
 
-        if e["thumb_clear"]:
-            img.thumbnail_path = None
-            report["thumbnails_cleared"].append({"image_id": e["image_id"], "reason": e["thumb_clear"]})
-        elif e["thumb_from"]:
-            t_src, t_dst = Path(e["thumb_from"]), Path(e["thumb_to"])
-            try:
-                t_at = _settle(t_src, t_dst)
-            except OSError as err:
-                logger.warning(f"Volume layout: thumbnail {t_src} could not be moved to {t_dst}: {err}")
-                t_at = t_src
-            if t_at == t_dst:
-                img.thumbnail_path = str(t_dst)
-                originals.append(t_src)
-                touched.update({t_src.parent, t_dst.parent})
-                report["thumbnails_moved"].append({"from": e["thumb_from"], "to": e["thumb_to"]})
-            elif t_at is None:
-                img.thumbnail_path = None
-                report["thumbnails_cleared"].append({"image_id": e["image_id"], "reason": "missing"})
-            else:
-                # Left where it is; the row keeps naming it, and it still exists.
-                report["thumbnails_not_moved"].append({"image_id": e["image_id"], "path": e["thumb_from"]})
-    return originals, touched
+    No master moves: the capture checksum follows a renamed one
+    (_record_relocation).
+    """
+    try:
+        _record_relocation(root, e, src, dst)
+    except OSError as err:
+        logger.error(f"Volume layout: could not record the relocation of freed {src} to {dst}: {err}")
+        report["failed"].append({"image_id": e["image_id"], "path": e["from"], "error": str(err)})
+        return False
+    _point_row(img, src, dst)
+    report["freed_paths_moved"].append({**_summary(e), "kind": "capture"})
+    return True
+
+
+def _move_master(root: Path, e: dict, img, src: Path, dst: Path, report: dict, done: _Settled) -> bool:
+    """Move a master to `dst` and point its row there; False when it failed ("failed") or is at neither path ("missing")."""
+    try:
+        if src.exists() and not dst.exists():
+            _record_relocation(root, e, src, dst)
+        at = _settle(src, dst)
+    except OSError as err:
+        logger.error(f"Volume layout: could not move {src} to {dst}; left at {src}: {err}")
+        report["failed"].append({"image_id": e["image_id"], "path": e["from"], "error": str(err)})
+        return False
+    if at != dst:
+        report["skipped"].append({"image_id": e["image_id"], "path": e["from"], "reason": "missing"})
+        return False
+    _point_row(img, src, dst)
+    done.add(src, dst)
+    report["moved"].append({"image_id": e["image_id"], "record_id": e["record_id"],
+                            "collection_id": e["collection_id"], "from": e["from"], "to": e["to"]})
+    return True
+
+
+def _settle_follower(e: dict, keys: Tuple[str, str], what: str, kind: Optional[str], src: Path, dst: Path,
+                     report: dict, pending_sidecars: List[dict], done: _Settled) -> None:
+    """Move a master's preview or raw buffer after it; one that cannot follow is added to `pending_sidecars`.
+
+    `keys` name the entry's from and to paths of the file, `what` names it
+    in the log, and `kind` ("raw" for a buffer) goes into its pending entry.
+    """
+    frm_key, to_key = keys
+    f_src, f_dst = Path(e[frm_key]), Path(e[to_key])
+    try:
+        f_at = _settle(f_src, f_dst)
+    except OSError as err:
+        logger.warning(f"Volume layout: moved {src} to {dst} but its {what} could not follow, left at {f_src}: {err}")
+        f_at = f_src
+    if f_at == f_dst:
+        done.add(f_src, f_dst)
+        report["sidecars_moved"].append({"from": e[frm_key], "to": e[to_key]})
+    elif f_at == f_src:
+        entry = {"image_id": e["image_id"], "master": str(dst)}
+        if kind is not None:
+            entry["kind"] = kind
+        entry.update({"from": e[frm_key], "to": e[to_key]})
+        pending_sidecars.append(entry)
+        report["sidecars_not_moved"].append({"image_id": e["image_id"], "path": e[frm_key]})
+
+
+def _settle_thumbnail(img, e: dict, report: dict, done: _Settled) -> None:
+    """Clear a row's thumbnail as planned, or move it and point the row at where it is."""
+    if e["thumb_clear"]:
+        img.thumbnail_path = None
+        report["thumbnails_cleared"].append({"image_id": e["image_id"], "reason": e["thumb_clear"]})
+        return
+    if not e["thumb_from"]:
+        return
+    t_src, t_dst = Path(e["thumb_from"]), Path(e["thumb_to"])
+    try:
+        t_at = _settle(t_src, t_dst)
+    except OSError as err:
+        logger.warning(f"Volume layout: thumbnail {t_src} could not be moved to {t_dst}: {err}")
+        t_at = t_src
+    if t_at == t_dst:
+        img.thumbnail_path = str(t_dst)
+        done.add(t_src, t_dst)
+        report["thumbnails_moved"].append({"from": e["thumb_from"], "to": e["thumb_to"]})
+    elif t_at is None:
+        img.thumbnail_path = None
+        report["thumbnails_cleared"].append({"image_id": e["image_id"], "reason": "missing"})
+    else:
+        # Left where it is; the row keeps naming it, and it still exists.
+        report["thumbnails_not_moved"].append({"image_id": e["image_id"], "path": e["thumb_from"]})
 
 
 def _remove_emptied_dirs(paths: Iterable[Path], root: Path) -> None:
@@ -1350,16 +1551,15 @@ def _records_to_copy(root: Path, wanted: Dict[int, Tuple[Path, Set[str]]]) -> Di
     file and the fixity index gets from the copy the checksum it gets from
     the source. A line the volume's manifest already holds is not copied
     again, so a replayed batch adds nothing.
+
+    Raises VolumeLayoutError when a volume's own manifest cannot be read. A
+    manifest to copy from that cannot be read is logged and passed over
+    (_copy_records_from).
     """
-    from app.core.integrity import _manifests, manifest_base, read_manifest_lines
+    from app.core.integrity import _manifests
 
     own = {cid: vol / "metadata" / "manifest.jsonl" for cid, (vol, _) in wanted.items()}
-    present: Dict[int, Set[str]] = {}
-    for cid, path in own.items():
-        try:
-            present[cid] = set(read_manifest_lines(path)[0]) if path.exists() else set()
-        except OSError as e:
-            raise VolumeLayoutError(f"The manifest {path} is unreadable: {e}") from e
+    present: Dict[int, Set[str]] = {cid: _lines_of_own_manifest(path) for cid, path in own.items()}
     by_capture: Dict[str, List[int]] = {}
     for cid, (_, ids) in wanted.items():
         for capture_id in ids:
@@ -1368,43 +1568,74 @@ def _records_to_copy(root: Path, wanted: Dict[int, Tuple[Path, Set[str]]]) -> Di
     if not by_capture:
         return out
     for manifest in sorted(_manifests(root)):
-        resolved = manifest.resolve()
-        base = manifest_base(manifest, root)
-        try:
-            lines, _ = read_manifest_lines(manifest)
-        except OSError as e:
-            logger.warning(f"Volume layout: could not read {manifest} to copy volumes' records: {e}")
-            continue
-        for line in lines:
-            try:
-                source = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(source, dict) or source.get("capture_id") not in by_capture:
-                continue
-            for cid in by_capture[source["capture_id"]]:
-                if resolved == own[cid].resolve():
-                    continue
-                vol = wanted[cid][0]
-                entry = json.loads(line)
-
-                def rebase(rel: str) -> str:
-                    return os.path.relpath(os.path.normpath(base / rel), vol)
-
-                if entry.get("record_type") == "relocation":
-                    for key in ("from", "to"):
-                        if isinstance(entry.get(key), str):
-                            entry[key] = rebase(entry[key])
-                else:
-                    for f in entry.get("files") or []:
-                        if isinstance(f, dict) and isinstance(f.get("relative_path"), str):
-                            f["relative_path"] = rebase(f["relative_path"])
-                entry.setdefault("copied_from", os.path.relpath(manifest, root))
-                copy = json.dumps(entry, ensure_ascii=False)
-                if copy not in present[cid]:
-                    present[cid].add(copy)
-                    out[cid].append(copy)
+        _copy_records_from(root, manifest, wanted, own, by_capture, present, out)
     return out
+
+
+def _lines_of_own_manifest(path: Path) -> Set[str]:
+    """The lines a volume's own manifest holds, none when it does not exist; VolumeLayoutError when it cannot be read."""
+    from app.core.integrity import read_manifest_lines
+
+    try:
+        return set(read_manifest_lines(path)[0]) if path.exists() else set()
+    except OSError as e:
+        raise VolumeLayoutError(f"The manifest {path} is unreadable: {e}") from e
+
+
+def _copy_records_from(root: Path, manifest: Path, wanted: Dict[int, Tuple[Path, Set[str]]], own: Dict[int, Path],
+                       by_capture: Dict[str, List[int]], present: Dict[int, Set[str]],
+                       out: Dict[int, List[str]]) -> None:
+    """Add to `out` the copies one manifest gives each volume of `wanted` that is not its own (_records_to_copy).
+
+    `present` holds each volume's lines and the copies added so far, so a
+    line is copied once.
+    """
+    from app.core.integrity import manifest_base, read_manifest_lines
+
+    resolved = manifest.resolve()
+    base = manifest_base(manifest, root)
+    try:
+        lines, _ = read_manifest_lines(manifest)
+    except OSError as e:
+        logger.warning(f"Volume layout: could not read {manifest} to copy volumes' records: {e}")
+        return
+    for line in lines:
+        try:
+            source = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(source, dict) or source.get("capture_id") not in by_capture:
+            continue
+        for cid in by_capture[source["capture_id"]]:
+            if resolved == own[cid].resolve():
+                continue
+            copy = _rebased_copy(line, base, wanted[cid][0], os.path.relpath(manifest, root))
+            if copy not in present[cid]:
+                present[cid].add(copy)
+                out[cid].append(copy)
+
+
+def _rebased_copy(line: str, base: Path, vol: Path, copied_from: str) -> str:
+    """A manifest line copied into `vol`'s manifest: its paths rebased from `base` onto `vol`, marked `copied_from`.
+
+    A line that is itself a copy keeps its `copied_from`.
+    """
+    entry = json.loads(line)
+    if entry.get("record_type") == "relocation":
+        for key in ("from", "to"):
+            if isinstance(entry.get(key), str):
+                entry[key] = _rebase(entry[key], base, vol)
+    else:
+        for f in entry.get("files") or []:
+            if isinstance(f, dict) and isinstance(f.get("relative_path"), str):
+                f["relative_path"] = _rebase(f["relative_path"], base, vol)
+    entry.setdefault("copied_from", copied_from)
+    return json.dumps(entry, ensure_ascii=False)
+
+
+def _rebase(rel: str, base: Path, vol: Path) -> str:
+    """A path relative to `base`, made relative to `vol` so it names the same file."""
+    return os.path.relpath(os.path.normpath(base / rel), vol)
 
 
 def _copy_volume_records(db: Session, root: Path, collection_id: int, report: dict) -> None:
@@ -1464,6 +1695,9 @@ def _retry_sidecars(db: Session, root: Path, report: dict, dry_run: bool) -> Non
     An entry whose master file is missing or is not RAW, whose destination is taken or outside the root, or
     whose move fails is kept, logged with both paths, and reported under
     "sidecars_pending"; nothing is dropped without a log line.
+
+    Each entry is handled by _retry_sidecar; the list is written back, and
+    the directories the moves emptied removed, once every entry is done.
     """
     entries = _read_pending_sidecars()
     if not entries:
@@ -1471,76 +1705,113 @@ def _retry_sidecars(db: Session, root: Path, report: dict, dry_run: bool) -> Non
     keep: List[dict] = []
     originals: List[Path] = []
     cache: Dict[str, FileIdentities] = {}
-
-    def pending(s: dict, why: str) -> None:
-        logger.warning(f"Volume layout: sidecar {s['from']} of image {s['image_id']} not moved to {s['to']}: {why}; "
-                       "kept for the next run")
-        keep.append(s)
-        report["sidecars_pending"].append(s)
-
     for s in entries:
-        frm = Path(s["from"])
-        img = db.get(RecordImage, s["image_id"])
-        if img is None:
-            # No row will name the sidecar again, so there is nothing to move
-            # it beside. The file stays; the entry goes.
-            logger.warning(f"Volume layout: pending sidecar {frm} of image {s['image_id']}: the image's row is gone; "
-                           "the file is left where it is and no longer retried")
-            if frm.exists():
-                report["left_unreferenced"].append(str(frm.resolve()))
-            continue
-        master = resolve_within_storage(img.file_path)
-        if master is None or not master.is_file():
-            pending(s, f"its master is not at {img.file_path}")
-            continue
-        if s.get("kind") == "raw" and frm.exists():
-            if "masters" not in cache:
-                cache["masters"] = _masters(db)
-            if cache["masters"].holds(frm):
-                # A row has this `.raw` as its own master now: it is that row's
-                # file, not a buffer to carry (raw_buffer_of). It stays.
-                logger.warning(f"Volume layout: pending raw buffer {frm} of image {s['image_id']} is now another "
-                               "row's master; it is left where it is and no longer retried")
-                continue
-        if img.file_path != s["master"]:
-            # A raw buffer (kind "raw", NEH-261) belongs to a JPEG master; a preview to a RAW one.
-            is_buffer = s.get("kind") == "raw"
-            if is_raw_suffix(master) == is_buffer:
-                pending(s, f"its master's row now names {img.file_path}, which is not a "
-                           f"{'JPEG' if is_buffer else 'RAW'} master")
-                continue
-            logger.warning(f"Volume layout: the master of pending sidecar {frm} was renamed from {s['master']} "
-                           f"to {img.file_path}; the sidecar follows it")
-            follows = raw_sidecar_of(master) if is_buffer else preview_sidecar_of(master)
-            s = dict(s, master=img.file_path, to=str(follows))
-        to = Path(s["to"])
-        if not frm.exists():
-            if not to.exists():
-                logger.warning(f"Volume layout: the sidecar of {master} is gone from {frm} and is not at {to}; "
-                               "no longer retried")
-            continue
-        if not to.is_relative_to(root):
-            pending(s, f"{to} is outside the projects root {root}")
-            continue
-        if dry_run:
-            keep.append(s)
-            report["sidecars_pending"].append(s)
-            continue
-        try:
-            if _taken_in(to.parent, to.name):
-                raise FileExistsError(errno.EEXIST, "name taken", str(to))
-            to.parent.mkdir(parents=True, exist_ok=True)  # `previews/` may not exist yet
-            _move(frm, to)
-            _fsync_dir(frm.parent)
-            _fsync_dir(to.parent)
-        except OSError as err:
-            pending(s, str(err))
-            continue
-        originals.append(frm)
-        report["sidecars_moved"].append({"from": s["from"], "to": s["to"]})
+        moved_from = _retry_sidecar(db, root, s, report, dry_run, keep, cache)
+        if moved_from is not None:
+            originals.append(moved_from)
     if not dry_run:
         _write_pending_sidecars(keep)
         _remove_emptied_dirs(originals, root)
+
+
+def _retry_sidecar(db: Session, root: Path, s: dict, report: dict, dry_run: bool, keep: List[dict],
+                   cache: Dict[str, FileIdentities]) -> Optional[Path]:
+    """Retry one pending sidecar (_retry_sidecars); the path it moved from, or None.
+
+    An entry kept for the next run is appended to `keep`; one dropped is
+    not. `cache` holds the rows' masters once a raw buffer has needed them.
+    """
+    frm = Path(s["from"])
+    img = db.get(RecordImage, s["image_id"])
+    if img is None:
+        # No row will name the sidecar again, so there is nothing to move
+        # it beside. The file stays; the entry goes.
+        logger.warning(f"Volume layout: pending sidecar {frm} of image {s['image_id']}: the image's row is gone; "
+                       "the file is left where it is and no longer retried")
+        if frm.exists():
+            report["left_unreferenced"].append(str(frm.resolve()))
+        return None
+    master = resolve_within_storage(img.file_path)
+    if master is None or not master.is_file():
+        _keep_pending(s, f"its master is not at {img.file_path}", keep, report)
+        return None
+    if s.get("kind") == "raw" and frm.exists() and _is_a_rows_master(db, frm, cache):
+        # A row has this `.raw` as its own master now: it is that row's
+        # file, not a buffer to carry (raw_buffer_of). It stays.
+        logger.warning(f"Volume layout: pending raw buffer {frm} of image {s['image_id']} is now another "
+                       "row's master; it is left where it is and no longer retried")
+        return None
+    if img.file_path != s["master"]:
+        s = _follow_renamed_master(s, img.file_path, master, keep, report)
+        if s is None:
+            return None
+    return _move_pending_sidecar(root, s, master, report, dry_run, keep)
+
+
+def _keep_pending(s: dict, why: str, keep: List[dict], report: dict) -> None:
+    """Keep a pending sidecar for the next run, logged with both paths and reported under "sidecars_pending"."""
+    logger.warning(f"Volume layout: sidecar {s['from']} of image {s['image_id']} not moved to {s['to']}: {why}; "
+                   "kept for the next run")
+    keep.append(s)
+    report["sidecars_pending"].append(s)
+
+
+def _is_a_rows_master(db: Session, path: Path, cache: Dict[str, FileIdentities]) -> bool:
+    if "masters" not in cache:
+        cache["masters"] = _masters(db)
+    return cache["masters"].holds(path)
+
+
+def _follow_renamed_master(s: dict, file_path: str, master: Path, keep: List[dict], report: dict) -> Optional[dict]:
+    """The pending entry pointed where its renamed master's file names its sidecar; None when kept as it is.
+
+    A raw buffer (kind "raw", NEH-261) belongs to a JPEG master and a
+    preview to a RAW one; a master renamed to the other kind keeps the
+    entry pending.
+    """
+    is_buffer = s.get("kind") == "raw"
+    if is_raw_suffix(master) == is_buffer:
+        _keep_pending(s, f"its master's row now names {file_path}, which is not a "
+                         f"{'JPEG' if is_buffer else 'RAW'} master", keep, report)
+        return None
+    logger.warning(f"Volume layout: the master of pending sidecar {Path(s['from'])} was renamed from {s['master']} "
+                   f"to {file_path}; the sidecar follows it")
+    follows = raw_sidecar_of(master) if is_buffer else preview_sidecar_of(master)
+    return dict(s, master=file_path, to=str(follows))
+
+
+def _move_pending_sidecar(root: Path, s: dict, master: Path, report: dict, dry_run: bool,
+                          keep: List[dict]) -> Optional[Path]:
+    """Move a pending sidecar to its destination; the path it moved from, or None when it was not moved.
+
+    One gone from its old path is dropped, logged when it is not at its
+    destination either. With dry_run it is kept and reported, not moved.
+    """
+    frm, to = Path(s["from"]), Path(s["to"])
+    if not frm.exists():
+        if not to.exists():
+            logger.warning(f"Volume layout: the sidecar of {master} is gone from {frm} and is not at {to}; "
+                           "no longer retried")
+        return None
+    if not to.is_relative_to(root):
+        _keep_pending(s, f"{to} is outside the projects root {root}", keep, report)
+        return None
+    if dry_run:
+        keep.append(s)
+        report["sidecars_pending"].append(s)
+        return None
+    try:
+        if _taken_in(to.parent, to.name):
+            raise FileExistsError(errno.EEXIST, "name taken", str(to))
+        to.parent.mkdir(parents=True, exist_ok=True)  # `previews/` may not exist yet
+        _move(frm, to)
+        _fsync_dir(frm.parent)
+        _fsync_dir(to.parent)
+    except OSError as err:
+        _keep_pending(s, str(err), keep, report)
+        return None
+    report["sidecars_moved"].append({"from": s["from"], "to": s["to"]})
+    return frm
 
 
 def _new_report(root: Path, dry_run: bool) -> dict:
@@ -1594,47 +1865,16 @@ def migrate_volume_layout(db: Session, dry_run: bool = False) -> dict:
     root, root_forms = _root_forms()
     report = _new_report(root, dry_run)
 
-    pending = read_layout_journal()
-    if pending is not None:
-        report["pending_journal"] = True
-        if pending.get("root") != str(root):
-            raise VolumeLayoutError(
-                f"A volume layout journal for {pending.get('root')} is pending, but the active projects root is {root}. "
-                "Activate that storage again and restart, so the interrupted batch can be completed."
-            )
-        if dry_run:
-            report["pending_journal_entries"] = [
-                {"image_id": e["image_id"], "from": e["from"], "to": e["to"]} for e in pending.get("entries", [])
-            ]
-        else:
-            logger.warning(f"Volume layout: completing the interrupted batch of volume {pending.get('collection_id')}")
-            _commit_batch(db, root, pending, report)
-            report["completed_journal"] = True
-
+    _complete_pending_journal(db, root, report, dry_run)
     _remove_stale_parts(db, root, report, dry_run)
     _retry_sidecars(db, root, report, dry_run)
 
     out_of_place = _out_of_place(db, root_forms)
     report["out_of_place"] = len(out_of_place)
     if out_of_place:
-        batches, skipped, left, temps, orphan_thumbnails = _plan(db, root, out_of_place)
-        report["temp_files_left"] = temps
-        report["orphan_thumbnails_left"] = orphan_thumbnails
-        for t in temps:
-            logger.warning(f"Volume layout: temporary file of an interrupted write, left where it is: {t}")
-        for t in orphan_thumbnails:
-            logger.warning(f"Volume layout: generated thumbnail no row references, left where it is: {t}")
-        report["skipped"].extend(skipped)
-        report["left_unreferenced"] += [p for p in left if p not in report["left_unreferenced"]]
+        batches = _plan_into_report(db, root, out_of_place, report)
         if dry_run:
-            for b in batches:
-                report["manifest_records_copied"] += len(_volume_records_to_copy(db, root, b["collection_id"])[1])
-                for e in b["entries"]:
-                    if e.get("freed", False):
-                        report["freed_paths_moved"].append({**_summary(e), "kind": "capture"})
-                        continue
-                    (report["adopted"] if e["adopt"] else report["moved"]).append(
-                        {"image_id": e["image_id"], "from": e["from"], "to": e["to"]} if e["adopt"] else _summary(e))
+            _report_planned(db, root, batches, report)
             return report
         for b in batches:
             write_layout_journal({
@@ -1647,6 +1887,56 @@ def migrate_volume_layout(db: Session, dry_run: bool = False) -> dict:
 
     _repair_volume_manifests(db, root, root_forms, report, dry_run)
     return report
+
+
+def _complete_pending_journal(db: Session, root: Path, report: dict, dry_run: bool) -> None:
+    """Complete the batch a pending journal records; with dry_run, list its entries instead.
+
+    Raises VolumeLayoutError when the journal names another root.
+    """
+    pending = read_layout_journal()
+    if pending is None:
+        return
+    report["pending_journal"] = True
+    if pending.get("root") != str(root):
+        raise VolumeLayoutError(
+            f"A volume layout journal for {pending.get('root')} is pending, but the active projects root is {root}. "
+            "Activate that storage again and restart, so the interrupted batch can be completed."
+        )
+    if dry_run:
+        report["pending_journal_entries"] = [
+            {"image_id": e["image_id"], "from": e["from"], "to": e["to"]} for e in pending.get("entries", [])
+        ]
+        return
+    logger.warning(f"Volume layout: completing the interrupted batch of volume {pending.get('collection_id')}")
+    _commit_batch(db, root, pending, report)
+    report["completed_journal"] = True
+
+
+def _plan_into_report(db: Session, root: Path, out_of_place: List[Tuple[int, int]], report: dict) -> List[dict]:
+    """Plan the out-of-place rows (_plan), put what is left alone into the report and the log, and return the batches."""
+    batches, skipped, left, temps, orphan_thumbnails = _plan(db, root, out_of_place)
+    report["temp_files_left"] = temps
+    report["orphan_thumbnails_left"] = orphan_thumbnails
+    for t in temps:
+        logger.warning(f"Volume layout: temporary file of an interrupted write, left where it is: {t}")
+    for t in orphan_thumbnails:
+        logger.warning(f"Volume layout: generated thumbnail no row references, left where it is: {t}")
+    report["skipped"].extend(skipped)
+    report["left_unreferenced"] += [p for p in left if p not in report["left_unreferenced"]]
+    return batches
+
+
+def _report_planned(db: Session, root: Path, batches: List[dict], report: dict) -> None:
+    """Report the planned batches as a dry run: the records each volume's manifest would get and each entry's move."""
+    for b in batches:
+        report["manifest_records_copied"] += len(_volume_records_to_copy(db, root, b["collection_id"])[1])
+        for e in b["entries"]:
+            if e.get("freed", False):
+                report["freed_paths_moved"].append({**_summary(e), "kind": "capture"})
+                continue
+            (report["adopted"] if e["adopt"] else report["moved"]).append(
+                {"image_id": e["image_id"], "from": e["from"], "to": e["to"]} if e["adopt"] else _summary(e))
 
 
 def _remove_stale_parts(db: Session, root: Path, report: dict, dry_run: bool) -> None:
@@ -1699,12 +1989,62 @@ def _repair_volume_manifests(db: Session, root: Path, root_forms: Set[str], repo
     directory; a later start whose missing ids and manifests are the same
     skips the pass (a walk of the tree for the manifests' paths and a stat
     of each remain) and still reports them.
+
+    The volumes and the ids they lack are found by _volumes_missing_records;
+    each volume's copies are written by _repair_volume.
     """
-    from capture.manifestHandler import is_capture_record
+    from app.core.integrity import _manifests
 
-    from app.core.integrity import read_manifest_lines
-    from capture.manifestHandler import append_manifest_lines
+    wanted = _volumes_missing_records(db, root, root_forms)
+    if not wanted:
+        _write_missing_memo(None)
+        return
+    missing_now = {str(cid): sorted(ids) for cid, (_, ids) in wanted.items()}
+    memo = _read_missing_memo()
+    if memo is not None and memo.get("missing") == missing_now \
+            and memo.get("fingerprint") == _manifest_fingerprint(_manifests(root)):
+        # The same capture ids were found in no manifest by the last full
+        # pass, and no manifest has changed since, so a pass would find
+        # nothing either.
+        for cid, (_, ids) in wanted.items():
+            logger.warning(f"Volume layout: no manifest holds a capture record for capture(s) {sorted(ids)} "
+                           f"of volume {cid} (no manifest changed since the last full search)")
+            report["captures_without_record"][cid] = sorted(ids)
+        return
+    copies = _records_to_copy(root, wanted)
+    for cid, (vol, missing) in wanted.items():
+        _repair_volume(cid, vol, missing, copies[cid], report, dry_run)
+    if not dry_run:
+        nowhere = report["captures_without_record"]
+        _write_missing_memo({
+            "version": 1,
+            "missing": {str(cid): ids for cid, ids in sorted(nowhere.items())},
+            # Taken after the copies above, so they do not count as a change.
+            "fingerprint": _manifest_fingerprint(_manifests(root)),
+        } if nowhere else None)
 
+
+def _volumes_missing_records(db: Session, root: Path, root_forms: Set[str]) -> Dict[int, Tuple[Path, Set[str]]]:
+    """Each migrated volume whose own manifest lacks a capture record of its images: id -> (`<stem>/`, the ids it lacks).
+
+    One query over the images of the stemmed volumes (_migrated_capture_ids),
+    then each such volume's own manifest read once (_capture_records_held).
+    """
+    capture_ids, stems = _migrated_capture_ids(db, root_forms)
+    wanted: Dict[int, Tuple[Path, Set[str]]] = {}
+    for cid, ids in capture_ids.items():
+        vol = root / stems[cid]
+        have = _capture_records_held(vol / "metadata" / "manifest.jsonl", cid)
+        if have is None:
+            continue
+        missing = ids - have
+        if missing:
+            wanted[cid] = (vol, missing)
+    return wanted
+
+
+def _migrated_capture_ids(db: Session, root_forms: Set[str]) -> Tuple[Dict[int, Set[str]], Dict[int, str]]:
+    """(id -> capture ids, id -> stem) of the stemmed volumes with every image under the root in their `captures/`."""
     rows = (db.query(Collection.id, Collection.filename_stem, RecordImage.capture_id, RecordImage.file_path)
             .join(Record, Record.collection_id == Collection.id)
             .join(RecordImage, RecordImage.record_id == Record.id)
@@ -1720,78 +2060,62 @@ def _repair_volume_manifests(db: Session, root: Path, root_forms: Set[str], repo
             out_of_place.add(cid)
         if capture_id:
             capture_ids.setdefault(cid, set()).add(capture_id)
-    wanted: Dict[int, Tuple[Path, Set[str]]] = {}
-    for cid, ids in capture_ids.items():
-        if cid in out_of_place:
-            continue
-        vol = root / stems[cid]
-        own = vol / "metadata" / "manifest.jsonl"
-        have: Set[str] = set()
-        try:
-            lines = read_manifest_lines(own)[0] if own.exists() else []
-        except OSError as e:
-            logger.error(f"Volume layout: could not read {own} to check volume {cid}'s records: {e}")
-            continue
-        for line in lines:
-            try:
-                rec = json.loads(line)
-            except ValueError:
-                continue
-            # A relocation or preview_digest record names the capture but is
-            # not its capture record, so it does not stand in for one.
-            if is_capture_record(rec) and rec.get("capture_id"):
-                have.add(rec["capture_id"])
-        missing = ids - have
-        if missing:
-            wanted[cid] = (vol, missing)
-    if not wanted:
-        _write_missing_memo(None)
-        return
-    from app.core.integrity import _manifests
+    return {cid: ids for cid, ids in capture_ids.items() if cid not in out_of_place}, stems
 
-    missing_now = {str(cid): sorted(ids) for cid, (_, ids) in wanted.items()}
-    memo = _read_missing_memo()
-    if memo is not None and memo.get("missing") == missing_now \
-            and memo.get("fingerprint") == _manifest_fingerprint(_manifests(root)):
-        # The same capture ids were found in no manifest by the last full
-        # pass, and no manifest has changed since, so a pass would find
-        # nothing either.
-        for cid, (_, ids) in wanted.items():
-            logger.warning(f"Volume layout: no manifest holds a capture record for capture(s) {sorted(ids)} "
-                           f"of volume {cid} (no manifest changed since the last full search)")
-            report["captures_without_record"][cid] = sorted(ids)
-        return
-    copies = _records_to_copy(root, wanted)
-    for cid, (vol, missing) in wanted.items():
-        found = set()
-        for line in copies[cid]:
+
+def _capture_records_held(own: Path, cid: int) -> Optional[Set[str]]:
+    """The capture ids whose capture record a volume's own manifest holds; None, logged, when it cannot be read."""
+    from app.core.integrity import read_manifest_lines
+    from capture.manifestHandler import is_capture_record
+
+    have: Set[str] = set()
+    try:
+        lines = read_manifest_lines(own)[0] if own.exists() else []
+    except OSError as e:
+        logger.error(f"Volume layout: could not read {own} to check volume {cid}'s records: {e}")
+        return None
+    for line in lines:
+        try:
             rec = json.loads(line)
-            if is_capture_record(rec):
-                found.add(rec.get("capture_id"))
-        nowhere = sorted(missing - found)
-        if nowhere:
-            logger.warning(f"Volume layout: no manifest holds a capture record for capture(s) {nowhere} "
-                           f"of volume {cid}")
-            report["captures_without_record"][cid] = nowhere
-        if not copies[cid]:
+        except ValueError:
             continue
-        if not dry_run:
-            try:
-                append_manifest_lines(vol, copies[cid])
-            except OSError as e:
-                logger.error(f"Volume layout: could not repair {vol / 'metadata' / 'manifest.jsonl'}: {e}")
-                report["manifest_copy_failed"].append({"collection_id": cid, "error": str(e)})
-                continue
-            logger.warning(f"Volume layout: copied {len(copies[cid])} missing record(s) into volume {cid}'s manifest")
-        report["manifests_repaired"][cid] = len(copies[cid])
+        # A relocation or preview_digest record names the capture but is
+        # not its capture record, so it does not stand in for one.
+        if is_capture_record(rec) and rec.get("capture_id"):
+            have.add(rec["capture_id"])
+    return have
+
+
+def _repair_volume(cid: int, vol: Path, missing: Set[str], copies: List[str], report: dict, dry_run: bool) -> None:
+    """Report the capture ids no manifest holds, and append a volume's copies to its own manifest (_repair_volume_manifests).
+
+    A copy that cannot be written is logged at ERROR and reported under
+    "manifest_copy_failed". With dry_run nothing is written, and the copies
+    are reported as they would be.
+    """
+    from capture.manifestHandler import append_manifest_lines, is_capture_record
+
+    found = set()
+    for line in copies:
+        rec = json.loads(line)
+        if is_capture_record(rec):
+            found.add(rec.get("capture_id"))
+    nowhere = sorted(missing - found)
+    if nowhere:
+        logger.warning(f"Volume layout: no manifest holds a capture record for capture(s) {nowhere} "
+                       f"of volume {cid}")
+        report["captures_without_record"][cid] = nowhere
+    if not copies:
+        return
     if not dry_run:
-        nowhere = report["captures_without_record"]
-        _write_missing_memo({
-            "version": 1,
-            "missing": {str(cid): ids for cid, ids in sorted(nowhere.items())},
-            # Taken after the copies above, so they do not count as a change.
-            "fingerprint": _manifest_fingerprint(_manifests(root)),
-        } if nowhere else None)
+        try:
+            append_manifest_lines(vol, copies)
+        except OSError as e:
+            logger.error(f"Volume layout: could not repair {vol / 'metadata' / 'manifest.jsonl'}: {e}")
+            report["manifest_copy_failed"].append({"collection_id": cid, "error": str(e)})
+            return
+        logger.warning(f"Volume layout: copied {len(copies)} missing record(s) into volume {cid}'s manifest")
+    report["manifests_repaired"][cid] = len(copies)
 
 
 def _missing_memo_file() -> Path:

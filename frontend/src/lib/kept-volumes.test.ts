@@ -1,7 +1,7 @@
 // Keeping a volume on the unit, and releasing it (NEH-320): which action the
 // volume page offers, and the message for each refusal.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import { describe, expect, it } from 'vitest';
 import { es } from './i18n/es';
@@ -107,5 +107,24 @@ describe('keptActionErrorText', () => {
 	it('has a generic message for anything else, never the English', () => {
 		expect(keptActionErrorText(new ApiError('Boom', 'Boom', 500), es)).toBe(es.kept_err_other);
 		expect(keptActionErrorText(new Error('Boom'), es)).toBe(es.kept_err_other);
+	});
+
+	it('reads the codes on a 409 only, from an object detail, and takes plain objects as errors', () => {
+		expect(keptActionErrorText(new ApiError('x', { code: 'kept_parent' }, 422), es)).toBe(
+			es.kept_err_other
+		);
+		expect(keptActionErrorText(new ApiError('kept_parent', 'kept_parent', 409), es)).toBe(
+			es.kept_err_other
+		);
+		expect(keptActionErrorText(new ApiError('x', null, 409), es)).toBe(es.kept_err_other);
+		expect(keptActionErrorText({ status: 409, detail: { code: 'not_kept_on_unit' } }, es)).toBe(
+			es.kept_err_not_kept
+		);
+		expect(keptActionErrorText({ status: 409, detail: { code: 'something_new' } }, es)).toBe(
+			es.kept_err_other
+		);
+		for (const e of [null, undefined, 'kept_parent', 409]) {
+			expect(keptActionErrorText(e, es)).toBe(es.kept_err_other);
+		}
 	});
 });

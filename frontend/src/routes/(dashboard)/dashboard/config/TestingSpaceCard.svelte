@@ -54,6 +54,7 @@
 	import { onMount, tick } from 'svelte';
 	import { m } from '$lib/i18n';
 	import { systemApi, type TestingCleared, type TestingSpace } from '$lib/api';
+	import { testingCardRefusalText, testingClearErrorText } from '$lib/testing-space';
 
 	const USERNAME_MAX = 150;
 	const DAYS_MIN = 1;
@@ -108,32 +109,6 @@
 		if (!next.enabled) confirmingOff = false;
 	}
 
-	// The message for a refusal code, or the generic line.
-	function refusalText(err: unknown): string {
-		const detail =
-			typeof err === 'object' && err !== null ? (err as { detail?: unknown }).detail : null;
-		const code =
-			typeof detail === 'object' && detail !== null ? (detail as { code?: unknown }).code : null;
-		switch (code) {
-			case 'account_required':
-				return $m.testing_err_account_required;
-			case 'space_off':
-				return $m.testing_err_space_off;
-			case 'username_taken':
-				return $m.testing_err_username_taken;
-			case 'account_exists':
-				return $m.testing_err_account_exists;
-			case 'no_testing_account':
-				return $m.testing_err_no_account;
-			case 'password_empty':
-				return $m.testing_err_password_empty;
-			case 'password_invalid':
-				return $m.testing_err_password_invalid;
-			default:
-				return $m.testing_err_generic;
-		}
-	}
-
 	function checkUsername(value: string): string | null {
 		const trimmed = value.trim();
 		return trimmed.length < 1 || trimmed.length > USERNAME_MAX ? null : trimmed;
@@ -169,25 +144,46 @@
 			saved = true;
 		} catch (err) {
 			failed = true;
-			error = refusalText(err);
-			try {
-				show(await systemApi.getTesting(), false);
-			} catch {
-				info = null;
-				loadFailed = true;
-			}
+			error = testingCardRefusalText(err, $m);
+			await readBack();
 		} finally {
 			password = '';
 			newPassword = '';
 			busy = false;
 		}
 		await tick();
-		// A switch-off whose answer was lost, read back as off, ends at Switch on too.
-		const lostOff = failed && wasConfirmingOff && !!info && !info.enabled;
+		focusAfterSend(focusTarget(failed, wasConfirmingOff, opts.after), origin);
+	}
+
+	// Where the focus goes after a request: the control the request names
+	// when it succeeded. A switch-off whose answer was lost, read back as
+	// off, ends at Switch on too.
+	function focusTarget(
+		failed: boolean,
+		wasConfirmingOff: boolean,
+		after: After | undefined
+	): After {
+		if (!failed) return after ?? null;
+		return wasConfirmingOff && !!info && !info.enabled ? 'switch-on-control' : null;
+	}
+
+	// The state the backend holds, read after a failed request; a failed read shows the load failure.
+	async function readBack() {
+		try {
+			show(await systemApi.getTesting(), false);
+		} catch {
+			info = null;
+			loadFailed = true;
+		}
+	}
+
+	// The focus after a request: on the control `after` names, or back where
+	// it was when nothing else has it.
+	function focusAfterSend(after: After, origin: HTMLElement | null) {
 		const target =
-			lostOff || (!failed && opts.after === 'switch-on-control')
+			after === 'switch-on-control'
 				? switchOnBtn
-				: !failed && opts.after === 'switch-off-control'
+				: after === 'switch-off-control'
 					? switchOffBtn
 					: null;
 		if (target) target.focus();
@@ -245,26 +241,9 @@
 		try {
 			cleared = await systemApi.clearTesting();
 		} catch (err) {
-			const detail =
-				typeof err === 'object' && err !== null
-					? (err as { status?: unknown; detail?: unknown })
-					: null;
-			const code =
-				typeof detail?.detail === 'object' && detail.detail !== null
-					? (detail.detail as { code?: unknown }).code
-					: null;
-			// A purge already under way (409 testing_purge_running) has its own line.
-			error =
-				detail?.status === 409 && code === 'testing_purge_running'
-					? $m.testing_err_purge_running
-					: $m.testing_err_clear;
+			error = testingClearErrorText(err, $m);
 		}
-		try {
-			show(await systemApi.getTesting(), false);
-		} catch {
-			info = null;
-			loadFailed = true;
-		}
+		await readBack();
 		busy = false;
 		confirmingClear = false;
 		await tick();

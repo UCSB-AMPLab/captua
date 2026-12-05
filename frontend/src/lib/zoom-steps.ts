@@ -3,7 +3,34 @@
 // steps takes 0..zoom_steps - 1. No import of api.ts, so the tests run in
 // plain node.
 //
-// Version: 0.3.0
+// Version: 0.5.0
+
+/** A device row's zoom, as the device list reports it. */
+export interface DeviceZoom {
+	index: number;
+	zoom_step?: number | null;
+	zoom_steps?: number | null;
+}
+
+/**
+ * The step each camera (by index, 0 and 1) is on and how many it takes, from
+ * the device list; null for a camera not listed or not reporting it.
+ */
+export function deviceSteps(list: DeviceZoom[]): {
+	steps: Record<number, number | null>;
+	counts: Record<number, number | null>;
+} {
+	const at = (cam: number) => list.find((d) => d.index === cam);
+	return {
+		steps: { 0: at(0)?.zoom_step ?? null, 1: at(1)?.zoom_step ?? null },
+		counts: { 0: at(0)?.zoom_steps ?? null, 1: at(1)?.zoom_steps ?? null }
+	};
+}
+
+/** Whether both cameras report a step and the two differ. */
+export function reportsDifferentSteps(steps: Record<number, number | null>): boolean {
+	return steps[0] != null && steps[1] != null && steps[0] !== steps[1];
+}
 
 /**
  * The last step both cameras take: one less than the smaller count. Null

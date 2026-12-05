@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The alignment card (NEH-462): each camera photographs the printed card
 	// lying on its page, and the backend reads the camera's rotation, its
-	// tilt, where the card's gutter edge falls against the picture's edge and
+	// tilt, where the card's gutter side falls against the picture's edge and
 	// the DPI on the card (capture/alignment_card.py). One dialog, two uses:
 	//
 	// - `check`: the camera check's "Check alignment with the card", for
@@ -42,7 +42,7 @@
 	import {
 		alignmentAdvice,
 		alignmentDetails,
-		alignmentReadRefusal,
+		alignmentReadErrorText,
 		CARD_PDF
 	} from '$lib/alignment';
 	import { formatApiDate } from '$lib/format-date';
@@ -113,28 +113,22 @@
 		if (!release) return;
 		panes[role] = { ...panes[role], busy: true, error: null };
 		try {
-			const camera = cameraOf(role);
-			const reading =
-				mode === 'step'
-					? await camerasApi.recordAlignment(camera)
-					: await camerasApi.checkAlignment(camera);
+			const reading = await readCard(cameraOf(role));
 			if (destroyed) return;
 			panes[role] = { busy: false, reading, error: null };
 			if (mode === 'step' && reading.recorded) void readStatus();
 		} catch (err) {
 			console.error('[AlignmentCard] Could not read the card:', err);
 			if (destroyed) return;
-			const refusal = alignmentReadRefusal(err);
-			const error =
-				refusal === 'alignment_unavailable'
-					? $m.align_unavailable
-					: refusal === 'alignment_role_unknown'
-						? $m.align_role_unknown
-						: $m.align_failed;
-			panes[role] = { ...panes[role], busy: false, error };
+			panes[role] = { ...panes[role], busy: false, error: alignmentReadErrorText(err, $m) };
 		} finally {
 			release();
 		}
+	}
+
+	// The step records what the camera reads; the check only reads it.
+	function readCard(camera: number): Promise<AlignmentReading> {
+		return mode === 'step' ? camerasApi.recordAlignment(camera) : camerasApi.checkAlignment(camera);
 	}
 
 	function close() {

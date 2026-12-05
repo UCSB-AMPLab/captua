@@ -93,7 +93,13 @@
 	import { watchCaptureChords } from '$lib/capture-key-unit';
 	import { focalMismatch } from '$lib/focus-check';
 	import ExposureDetails from './ExposureDetails.svelte';
-	import { clampStep, stepRange, zoomFailureDetail } from '$lib/zoom-steps';
+	import {
+		clampStep,
+		deviceSteps,
+		stepRange,
+		reportsDifferentSteps,
+		zoomFailureDetail
+	} from '$lib/zoom-steps';
 	import { dialogsAbove, dismissible, toBody, trapFocus } from '$lib/dialog';
 	import { PairPanZoom } from '$lib/pair-pan-zoom.svelte';
 	import { createCaptureGate, type CaptureGate } from '$lib/capture-check';
@@ -321,10 +327,8 @@
 
 	// The steps the device list reports; two different ones unlink the control.
 	function takeSteps(list: CameraDevice[]) {
-		const at = (cam: number) => list.find((d) => d.index === cam);
-		steps = { 0: at(0)?.zoom_step ?? null, 1: at(1)?.zoom_step ?? null };
-		counts = { 0: at(0)?.zoom_steps ?? null, 1: at(1)?.zoom_steps ?? null };
-		if (steps[0] != null && steps[1] != null && steps[0] !== steps[1]) linked = false;
+		({ steps, counts } = deviceSteps(list));
+		if (reportsDifferentSteps(steps)) linked = false;
 	}
 
 	// One request to one camera; true when the camera confirmed a step.

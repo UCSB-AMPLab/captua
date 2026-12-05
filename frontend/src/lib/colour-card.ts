@@ -90,46 +90,61 @@ function readShot(raw: unknown): ColourCardShot | null {
 	};
 }
 
+/** The camera indexes a set lists. */
+function cameraIndexes(cameras: unknown): number[] {
+	if (!Array.isArray(cameras)) return [];
+	return cameras.flatMap((c) =>
+		isObj(c) && typeof c.camera_index === 'number' ? [c.camera_index] : []
+	);
+}
+
+/** The settings each camera of a set read as automatic, for the cameras that list some. */
+function automaticOf(cameras: unknown): Record<number, string[]> {
+	const automatic: Record<number, string[]> = {};
+	if (!Array.isArray(cameras)) return automatic;
+	for (const c of cameras) {
+		if (!isObj(c) || typeof c.camera_index !== 'number' || !Array.isArray(c.automatic)) continue;
+		const listed = c.automatic.filter((k): k is string => typeof k === 'string');
+		if (listed.length) automatic[c.camera_index] = listed;
+	}
+	return automatic;
+}
+
+function shotsOf(shots: unknown): ColourCardShot[] {
+	if (!Array.isArray(shots)) return [];
+	return shots.flatMap((s) => {
+		const shot = readShot(s);
+		return shot ? [shot] : [];
+	});
+}
+
+function outcomeOf(outcome: unknown): ColourCardSet['outcome'] {
+	return outcome === 'taken' || outcome === 'skipped' ? outcome : null;
+}
+
+function deliveryOf(delivery: unknown): ColourCardSet['delivery'] {
+	return delivery === 'sent' || delivery === 'waiting' || delivery === 'undeliverable'
+		? delivery
+		: null;
+}
+
 /** A set as POST .../sets, .../complete and .../skip answer it, or null for another shape. */
 export function readColourCardSet(raw: unknown): ColourCardSet | null {
 	if (!isObj(raw) || typeof raw.id !== 'number') return null;
-	const cameras = Array.isArray(raw.cameras)
-		? raw.cameras.flatMap((c) =>
-				isObj(c) && typeof c.camera_index === 'number' ? [c.camera_index] : []
-			)
-		: [];
-	const automatic: Record<number, string[]> = {};
-	if (Array.isArray(raw.cameras)) {
-		for (const c of raw.cameras) {
-			if (!isObj(c) || typeof c.camera_index !== 'number' || !Array.isArray(c.automatic)) continue;
-			const listed = c.automatic.filter((k): k is string => typeof k === 'string');
-			if (listed.length) automatic[c.camera_index] = listed;
-		}
-	}
-	const shots = Array.isArray(raw.shots)
-		? raw.shots.flatMap((s) => {
-				const shot = readShot(s);
-				return shot ? [shot] : [];
-			})
-		: [];
-	const outcome = raw.outcome === 'taken' || raw.outcome === 'skipped' ? raw.outcome : null;
-	const delivery =
-		raw.delivery === 'sent' || raw.delivery === 'waiting' || raw.delivery === 'undeliverable'
-			? raw.delivery
-			: null;
+	const automatic = automaticOf(raw.cameras);
 	return {
 		id: raw.id,
 		number: typeof raw.number === 'number' ? raw.number : 0,
-		outcome,
+		outcome: outcomeOf(raw.outcome),
 		capture_mode: raw.capture_mode === 'single' ? 'single' : 'dual',
-		cameras,
+		cameras: cameraIndexes(raw.cameras),
 		...(Object.keys(automatic).length ? { automatic } : {}),
 		opened_at: str(raw.opened_at),
 		opened_by: str(raw.opened_by),
 		completed_at: str(raw.completed_at),
 		completed_by: str(raw.completed_by),
-		shots,
-		delivery,
+		shots: shotsOf(raw.shots),
+		delivery: deliveryOf(raw.delivery),
 		delivery_reason: str(raw.delivery_reason)
 	};
 }
@@ -238,6 +253,44 @@ export function colourCardRefusal(error: unknown): ColourCardRefusal {
 	}
 	if (status === 404 && code === null) return 'volume_gone';
 	return 'failed';
+}
+
+// The refusals whose text names no camera and needs nothing else.
+const REFUSAL_KEYS: Partial<Record<ColourCardRefusal, keyof Messages>> = {
+	volume_gone: 'cc_err_volume_gone',
+	adopted_away: 'adopt_closed_refusal',
+	set_gone: 'cc_err_set_gone',
+	shots_missing: 'cc_err_shots_missing',
+	timeout: 'cc_err_timeout',
+	camera_busy: 'cc_err_camera_busy',
+	stem: 'lv_needs_stem',
+	restarting: 'camera_kind_refused_backend_restarting'
+};
+
+/**
+ * What the colour card step says of a refusal or a failure: the camera's
+ * name, `cameraName`, for a camera not connected or a shot that failed; the
+ * reserve kept for real work, with the hint to free space when `canFree`;
+ * the generic line for anything else. A colour card that is not enabled
+ * shows no text: the step closes.
+ */
+export function colourCardRefusalText(
+	kind: ColourCardRefusal,
+	msgs: Messages,
+	cameraName: string,
+	canFree: boolean
+): string {
+	if (kind === 'not_connected') return msgs.cc_err_not_connected(cameraName);
+	if (kind === 'capture_failed') return msgs.cc_err_capture_failed(cameraName);
+	if (kind === 'storage')
+		return canFree ? msgs.lv_err_storage_reserve_free : msgs.lv_err_storage_reserve;
+	const key = REFUSAL_KEYS[kind];
+	return key ? (msgs[key] as string) : msgs.cc_err_failed;
+}
+
+/** Whether the step reads the volume again after this refusal. */
+export function colourCardRereads(kind: ColourCardRefusal): boolean {
+	return kind === 'set_gone' || kind === 'shots_missing' || kind === 'timeout';
 }
 
 function reasonText(reason: string | null, msgs: Messages): string | null {

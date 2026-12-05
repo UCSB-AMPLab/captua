@@ -15,7 +15,7 @@ use, and kept for the life of the driver; rescan() reads it again.
 Everything else (is_camera_connected, camera_model, held_body_count)
 answers from the list kept and runs nothing.
 
-Version: 0.4.0
+Version: 0.5.0
 """
 
 import subprocess
@@ -66,6 +66,48 @@ class _Gate:
             with self._cond:
                 self._listing = False
                 self._cond.notify_all()
+
+
+# The CameraConfig switches that each add arguments to rpicam-still when
+# set, in the order they are added.
+_STILL_SWITCHES = (
+    ("nopreview", ["-n"]),
+    ("vflip", ["--vflip"]),
+    ("hflip", ["--hflip"]),
+    ("autofocus_on_capture", ["--autofocus-on-capture"]),
+    ("thumbnail", ["--thumb", "320:240:70"]),
+    ("zsl", ["--zsl"]),
+)
+
+
+def _still_command(output_path, camera_config) -> list:
+    """The rpicam-still command line that captures one still to output_path with camera_config."""
+    command = [
+        "rpicam-still",
+        "-o", str(output_path),
+        "--width", str(camera_config.img_size[0]),
+        "--height", str(camera_config.img_size[1]),
+        "--quality", str(camera_config.quality),
+        "--awb", camera_config.awb,
+        "--buffer-count", str(camera_config.buffer_count),
+        "--camera", str(camera_config.camera_index)
+    ]
+    if camera_config.timeout == 0:
+        command.append("--immediate")
+    else:
+        command.extend(["-t", str(camera_config.timeout)])
+    for name, args in _STILL_SWITCHES:
+        if getattr(camera_config, name):
+            command.extend(args)
+    # Manual focus via lens position (optional float, in dioptres)
+    lens_pos = getattr(camera_config, "lens_position", None)
+    if lens_pos is not None:
+        command.extend(["--lens-position", str(lens_pos)])
+    if camera_config.encoding != "jpg":
+        command.extend(["--encoding", camera_config.encoding])
+    if camera_config.raw:
+        command.append("--raw")
+    return command
 
 
 class RpicamBackend(CameraBackend):
@@ -183,42 +225,7 @@ class RpicamBackend(CameraBackend):
         Raises:
             RuntimeError: If capture fails.
         """
-        command = [
-            "rpicam-still",
-            "-o", str(output_path),
-            "--width", str(camera_config.img_size[0]),
-            "--height", str(camera_config.img_size[1]),
-            "--quality", str(camera_config.quality),
-            "--awb", camera_config.awb,
-            "--buffer-count", str(camera_config.buffer_count),
-            "--camera", str(camera_config.camera_index)
-        ]
-        
-        if camera_config.timeout == 0:
-            command.append("--immediate")
-        else:
-            command.extend(["-t", str(camera_config.timeout)])
-        if camera_config.nopreview:
-            command.append("-n")
-        if camera_config.vflip:
-            command.append("--vflip")
-        if camera_config.hflip:
-            command.append("--hflip")
-        if camera_config.autofocus_on_capture:
-            command.append("--autofocus-on-capture")
-        if camera_config.thumbnail:
-            command.extend(["--thumb", "320:240:70"])
-        if camera_config.zsl:
-            command.append("--zsl")
-        # Manual focus via lens position (optional float, in dioptres)
-        lens_pos = getattr(camera_config, "lens_position", None)
-        if lens_pos is not None:
-            command.extend(["--lens-position", str(lens_pos)])
-        if camera_config.encoding != "jpg":
-            command.extend(["--encoding", camera_config.encoding])
-        if camera_config.raw:
-            command.append("--raw")
-        
+        command = _still_command(output_path, camera_config)
         self.logger.info("Executing command: %s", ' '.join(command))
         try:
             with self._gate.capture(), self._camera_lock(camera_config.camera_index):

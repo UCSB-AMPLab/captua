@@ -3,12 +3,14 @@
 // `colour_card` summary, and how a refusal of the colour card routes is told
 // apart (app/api/colour_card.py, app/core/colour_card.py in the backend).
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, expect, it } from 'vitest';
 import {
 	cameraOrder,
 	colourCardFlag,
 	colourCardRefusal,
+	colourCardRefusalText,
+	colourCardRereads,
 	deliveryText,
 	readColourCardState,
 	readColourCardSet,
@@ -17,6 +19,7 @@ import {
 	stepOpens
 } from './colour-card';
 import { en } from './i18n/en';
+import { es } from './i18n/es';
 
 const shot = (camera_index: number, over: Record<string, unknown> = {}) => ({
 	id: 10 + camera_index,
@@ -80,6 +83,99 @@ describe('readColourCardState', () => {
 		expect(readColourCardState(null)).toBeNull();
 		expect(readColourCardState({ needed: true })).toBeNull();
 		expect(readColourCardState([])).toBeNull();
+	});
+});
+
+describe('readColourCardSet', () => {
+	it('reads every field of a set, with the automatic settings of each camera that lists some', () => {
+		expect(
+			readColourCardSet(
+				set({
+					number: 2,
+					outcome: 'taken',
+					capture_mode: 'single',
+					cameras: [
+						{ camera_index: 0, automatic: ['iso', 3, 'shutter_speed'] },
+						{ camera_index: 1, automatic: [] },
+						{ camera_index: 2, automatic: 'iso' },
+						{ camera_index: '3', automatic: ['iso'] },
+						null
+					],
+					completed_at: '2026-11-22T10:01:00',
+					completed_by: 'admin',
+					shots: [shot(0), { id: 'x', camera_index: 1 }, null],
+					delivery: 'undeliverable',
+					delivery_reason: 'file_missing'
+				})
+			)
+		).toEqual({
+			id: 5,
+			number: 2,
+			outcome: 'taken',
+			capture_mode: 'single',
+			cameras: [0, 1, 2],
+			automatic: { 0: ['iso', 'shutter_speed'] },
+			opened_at: '2026-11-22T09:59:00',
+			opened_by: 'operator',
+			completed_at: '2026-11-22T10:01:00',
+			completed_by: 'admin',
+			shots: [
+				{
+					id: 10,
+					camera_index: 0,
+					capture_id: 'c-0',
+					filename: 'co-x-cal_01_c0.jpg',
+					preview: true,
+					captured_at: '2026-11-22T10:00:00',
+					captured_by: 'operator',
+					url: '/collections/9/colour-card/shots/10/preview'
+				}
+			],
+			delivery: 'undeliverable',
+			delivery_reason: 'file_missing'
+		});
+	});
+
+	it('leaves out automatic when no camera lists a setting, and reads unknown values as defaults', () => {
+		expect(
+			readColourCardSet({
+				id: 5,
+				number: '1',
+				outcome: 'lost',
+				capture_mode: 'triple',
+				cameras: 'all',
+				shots: {},
+				delivery: 'later',
+				opened_at: 7
+			})
+		).toEqual({
+			id: 5,
+			number: 0,
+			outcome: null,
+			capture_mode: 'dual',
+			cameras: [],
+			opened_at: null,
+			opened_by: null,
+			completed_at: null,
+			completed_by: null,
+			shots: [],
+			delivery: null,
+			delivery_reason: null
+		});
+	});
+
+	it('reads the outcome skipped and the deliveries sent and waiting', () => {
+		expect(readColourCardSet(set({ outcome: 'skipped', delivery: 'sent' }))).toMatchObject({
+			outcome: 'skipped',
+			delivery: 'sent'
+		});
+		expect(readColourCardSet(set({ delivery: 'waiting' }))?.delivery).toBe('waiting');
+	});
+
+	it('refuses a set with no numeric id', () => {
+		expect(readColourCardSet(set({ id: '5' }))).toBeNull();
+		expect(readColourCardSet(null)).toBeNull();
+		expect(readColourCardSet([set()])).toBeNull();
 	});
 });
 
@@ -212,5 +308,45 @@ describe('deliveryText', () => {
 
 	it('says nothing for a set that is open or skipped', () => {
 		expect(deliveryText(readColourCardSet(set())!, en)).toBeNull();
+	});
+});
+
+describe('colourCardRefusalText', () => {
+	it('names the camera for one not connected and a shot that failed', () => {
+		expect(colourCardRefusalText('not_connected', en, 'camera 2', false)).toBe(
+			en.cc_err_not_connected('camera 2')
+		);
+		expect(colourCardRefusalText('capture_failed', es, 'la cámara 1', false)).toBe(
+			es.cc_err_capture_failed('la cámara 1')
+		);
+	});
+
+	it('the reserve, with the hint to free space for a role that may', () => {
+		expect(colourCardRefusalText('storage', en, '', true)).toBe(en.lv_err_storage_reserve_free);
+		expect(colourCardRefusalText('storage', en, '', false)).toBe(en.lv_err_storage_reserve);
+	});
+
+	it('each other refusal its own line, and the generic one for a failure', () => {
+		const cases: [Parameters<typeof colourCardRefusalText>[0], string][] = [
+			['volume_gone', en.cc_err_volume_gone],
+			['adopted_away', en.adopt_closed_refusal],
+			['set_gone', en.cc_err_set_gone],
+			['shots_missing', en.cc_err_shots_missing],
+			['timeout', en.cc_err_timeout],
+			['camera_busy', en.cc_err_camera_busy],
+			['stem', en.lv_needs_stem],
+			['restarting', en.camera_kind_refused_backend_restarting],
+			['failed', en.cc_err_failed]
+		];
+		for (const [kind, text] of cases)
+			expect(colourCardRefusalText(kind, en, 'camera 2', true)).toBe(text);
+	});
+
+	it('the volume is read again after a set gone, shots missing or a timeout only', () => {
+		expect(
+			['set_gone', 'shots_missing', 'timeout'].every((k) => colourCardRereads(k as never))
+		).toBe(true);
+		for (const kind of ['volume_gone', 'adopted_away', 'camera_busy', 'stem', 'failed'] as const)
+			expect(colourCardRereads(kind)).toBe(false);
 	});
 });

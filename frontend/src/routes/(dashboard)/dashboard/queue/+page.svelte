@@ -44,7 +44,7 @@
 	// has its own message, and the mode is read again.
 	// ============================================================================
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -295,20 +295,25 @@
 				);
 			if (target) target.doneMark = doneMark;
 		} catch (err) {
-			if (err instanceof AuthError && err.status === 401) return;
-			console.error('[Queue] Error changing the done mark:', err);
-			const status = err instanceof ApiError ? err.status : undefined;
-			if (status === 409) {
-				// The item at this position is another queue entry now: read the
-				// queue again, so that what is on screen is what Fisqua sent.
-				markError = $m.queue_mark_conflict;
-				await loadLists();
-				return;
-			}
-			markError = status === 503 ? $m.queue_mark_error_busy : $m.queue_mark_error;
+			await markFailed(err);
 		} finally {
 			markingPosition = null;
 		}
+	}
+
+	// A done mark that was not changed. A dead session is left to the redirect.
+	async function markFailed(err: unknown) {
+		if (err instanceof AuthError && err.status === 401) return;
+		console.error('[Queue] Error changing the done mark:', err);
+		const status = err instanceof ApiError ? err.status : undefined;
+		if (status === 409) {
+			// The item at this position is another queue entry now: read the
+			// queue again, so that what is on screen is what Fisqua sent.
+			markError = $m.queue_mark_conflict;
+			await loadLists();
+			return;
+		}
+		markError = status === 503 ? $m.queue_mark_error_busy : $m.queue_mark_error;
 	}
 
 	// The order number: the list's sequence, or the item's place in the file
@@ -363,21 +368,7 @@
 			await Promise.all([loadLists(report.listId), loadRetakeSummary()]);
 		} catch (err) {
 			importing = false;
-			if (err instanceof AuthError && err.status === 401) return;
-			// The backend's text is English; the console keeps it.
-			console.error('[Queue] Import refused:', err);
-			const status = err instanceof ApiError || err instanceof AuthError ? err.status : undefined;
-			const detail = err instanceof ApiError || err instanceof AuthError ? err.detail : undefined;
-			importError = importErrorText($m, status, detail);
-			// Refused because the unit is in Fisqua mode: the page follows it.
-			if (
-				status === 403 &&
-				(detail as { code?: unknown } | undefined)?.code === 'volumes_from_fisqua'
-			)
-				reloadUnit();
-			// The button was disabled during the import, which drops its focus.
-			await tick();
-			importButton?.focus();
+			await importRefused(err);
 			return;
 		}
 		importing = false;
@@ -385,6 +376,31 @@
 		// and the live region around it announces it.
 		await tick();
 		reportHeading?.focus();
+	}
+
+	// The status and detail of an error the API module threw; none for any other.
+	function answerOf(err: unknown): { status?: number; detail?: unknown } {
+		return err instanceof ApiError || err instanceof AuthError
+			? { status: err.status, detail: err.detail }
+			: {};
+	}
+
+	// An import refused or failed. A dead session is left to the redirect.
+	async function importRefused(err: unknown) {
+		if (err instanceof AuthError && err.status === 401) return;
+		// The backend's text is English; the console keeps it.
+		console.error('[Queue] Import refused:', err);
+		const { status, detail } = answerOf(err);
+		importError = importErrorText($m, status, detail);
+		// Refused because the unit is in Fisqua mode: the page follows it.
+		if (
+			status === 403 &&
+			(detail as { code?: unknown } | undefined)?.code === 'volumes_from_fisqua'
+		)
+			reloadUnit();
+		// The button was disabled during the import, which drops its focus.
+		await tick();
+		importButton?.focus();
 	}
 </script>
 

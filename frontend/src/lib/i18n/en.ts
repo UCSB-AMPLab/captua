@@ -204,7 +204,7 @@ export const en: Messages = {
 		'The cameras were connected as another pair after their alignment was recorded. Photograph the alignment card with each camera again.',
 	dash_align_adjust_title: 'A camera needs adjusting',
 	dash_align_adjust:
-		"A camera's recorded alignment is outside the limits, and Captua refuses captures into volumes until it is recorded again within them. Adjust the camera, then photograph the alignment card with it again.",
+		"A camera's recorded alignment is outside the limits. Until an alignment within the limits is recorded, only an administrator can capture. Adjust the camera, then photograph the alignment card with it again.",
 	dash_align_go: 'Record the alignment',
 	// "Needs attention": volumes sent to review before with new records not
 	// sent (NEH-457). The row's button is col_handover_confirm_submit.
@@ -226,10 +226,10 @@ export const en: Messages = {
 	// is not chosen, or a camera did not take a chosen value.
 	dash_exposure_not_set_title: 'The exposure is not set',
 	dash_exposure_not_set_body:
-		'Each camera chooses its own white balance, ISO and shutter speed, so the two cameras can give different colors. Choose the values in Settings.',
+		'Each camera sets its own white balance, ISO and shutter speed, so the two cameras can give different colors. Choose the values in Settings › Cameras.',
 	dash_exposure_unconfirmed_title: 'The exposure could not be set',
 	dash_exposure_unconfirmed_camera: (camera: string, settings: string) => `${camera}: ${settings}.`,
-	dash_exposure_unconfirmed_body: "Captures go on with the cameras' own settings.",
+	dash_exposure_unconfirmed_body: "Until then, captures are made with each camera's own settings.",
 	dash_exposure_link: 'Open the camera settings',
 	dash_storage_alert_p1: 'Storage is at ',
 	dash_storage_alert_p2: (used: string, total: string) => ` (${used} / ${total}). See `,
@@ -1247,10 +1247,10 @@ export const en: Messages = {
 	image_level_reduced_hint:
 		'The full-size file is not on the SD card. This is a copy 1,600 pixels on its longer side, which Captua keeps on the unit.',
 	image_level_temporary_hint: (when: string) =>
-		`Downloaded again from the offsite copy. Captua removes it from the unit on ${when}.`,
+		`This full-size image was downloaded again from the offsite copy. Captua removes it from the unit on ${when}.`,
 	freed_reduced_note: 'What you see is the reduced preview, which Captua keeps on the unit.',
 	freed_temporary_note: (when: string) =>
-		`What you see is a full-size copy downloaded from the offsite copy. Captua removes it from the unit on ${when}.`,
+		`What you see is the full-size image, downloaded again from the offsite copy. Captua removes it from the unit on ${when}.`,
 	full_size_fetch: 'Download again at full size',
 	full_size_fetching: 'Downloading at full size…',
 	full_size_failed: 'The image could not be downloaded at full size. Try again later.',
@@ -1622,9 +1622,12 @@ export const en: Messages = {
 		both ? 'Both cameras need adjusting' : 'A camera needs adjusting',
 	lv_align_body: (side: 'left' | 'right' | 'both' | 'single') =>
 		side === 'both'
-			? "The cameras' alignment, recorded with the alignment card, is outside the limits."
+			? 'The alignment of both cameras, recorded with the alignment card, is outside the limits.'
 			: `The alignment of ${side === 'left' ? 'the right camera' : side === 'right' ? 'the left camera' : 'the camera'}, recorded with the alignment card, is outside the limits.`,
-	lv_align_fix: 'Adjust the camera, then record its alignment again with the alignment card.',
+	lv_align_fix: (both: boolean) =>
+		both
+			? 'Adjust both cameras and photograph the alignment card again with each.'
+			: 'Adjust the camera, then photograph the alignment card with it again.',
 	lv_align_admin: 'As an administrator, you can capture anyway.',
 	lv_align_ask_admin: 'Until then, only an administrator can capture.',
 	lv_err_alignment: (side: 'left' | 'right' | 'both' | 'single') =>
@@ -1772,7 +1775,7 @@ export const en: Messages = {
 	// unit's choice, or that Captua could not set, is marked.
 	camcheck_exposure_differs: "not the unit's choice",
 	camcheck_exposure_unconfirmed: 'could not be set',
-	camcheck_exposure_not_set: 'Captua does not set the exposure on this kind of camera yet.',
+	camcheck_exposure_not_set: 'Captua cannot set the exposure on this kind of camera yet.',
 	camcheck_turn_aria: (side: 'left' | 'right') =>
 		`Turn the capture of the ${side === 'left' ? 'even/verso' : 'odd/recto'} page 90° clockwise`,
 	camcheck_turn_title: 'Turn 90° clockwise',
@@ -1783,15 +1786,16 @@ export const en: Messages = {
 	align_step_open: "Record the cameras' alignment",
 	align_step_title: 'Camera alignment',
 	align_intro:
-		'Lay the alignment card flat on one page, with its gutter edge in the gutter, where the two pages meet. Photograph it with the camera that photographs that page. Then move the card to the facing page and photograph it with the other camera.',
+		'Lay the alignment card flat on one page, with its gutter side against the gutter, where the two pages meet. Photograph it with the camera that photographs that page. Then move the card to the facing page and photograph it with the other camera.',
 	align_check_note:
-		'Captua does not record this check. It changes nothing in what is recorded for the cameras.',
+		'Captua does not record the result of this check, so what is recorded for the cameras is not changed.',
 	align_step_note:
-		"Captua records each camera's reading. While a camera's reading needs adjusting, Captua refuses captures into volumes.",
+		"Captua records each camera's reading. While a camera needs adjusting, only an administrator can capture.",
 	align_print: 'Print the card',
 	align_print_letter: 'Letter',
 	align_print_a4: 'A4',
-	align_print_hint: 'Print it at 100% scale, then check its 200 mm line with a ruler.',
+	align_print_hint:
+		'Print it at 100% scale, then check with a ruler that the 200 mm line measures 200 mm.',
 	align_take: 'Photograph the card',
 	align_take_again: 'Photograph the card again',
 	align_taking: 'Captua is photographing the card and reading it…',
@@ -1799,7 +1803,7 @@ export const en: Messages = {
 		band === 'good' ? 'Good' : band === 'acceptable' ? 'Acceptable' : 'Adjust',
 	align_not_read: (why: string) =>
 		why === 'one_marker'
-			? 'Captua read only one of the four squares on the card, and it needs at least two. Check the card for glare or shadow, and check that it is all in the picture.'
+			? 'Captua read only one of the four squares on the card, and it needs at least two. Check the card for glare or shadow, and check that the whole card is in the picture.'
 			: why === 'unreadable'
 				? 'Captua could not read the picture. Photograph the card again.'
 				: 'Captua did not find the card in the picture. Check that the whole card is in the picture, in focus and evenly lit, with no glare on it.',
@@ -1817,20 +1821,20 @@ export const en: Messages = {
 	align_tip_end: (end: 'A' | 'B', little: boolean) =>
 		`Tip the camera ${little ? 'a little ' : ''}so that it points more toward the end of the card marked ${end}.`,
 	align_gutter_inside: (mm: number) =>
-		`The gutter edge is ${formatDecimal(mm, 'en', 1)} mm inside the picture: that much of the facing page shows.`,
+		`The gutter side is ${formatDecimal(mm, 'en', 1)} mm inside the picture: the picture includes ${formatDecimal(mm, 'en', 1)} mm of the facing page.`,
 	align_gutter_outside: (mm: number, move: boolean) =>
 		move
-			? `The gutter edge is ${formatDecimal(mm, 'en', 1)} mm outside the picture: that much of this page at the gutter is missing. Move the camera toward the gutter.`
-			: `The gutter edge is ${formatDecimal(mm, 'en', 1)} mm outside the picture.`,
+			? `The gutter side is ${formatDecimal(mm, 'en', 1)} mm outside the picture: the picture is missing ${formatDecimal(mm, 'en', 1)} mm of this page next to the gutter. Move the camera toward the gutter.`
+			: `The gutter side is ${formatDecimal(mm, 'en', 1)} mm outside the picture.`,
 	align_focal_assumed:
-		'The picture does not say the focal length, so Captua assumed one: the tilt may be off by a fifth or more.',
+		"The picture's data does not include the focal length, so Captua assumed one: the calculated tilt may be off by 20% or more.",
 	align_details: 'Details',
 	align_d_rotation: 'Rotation',
 	align_d_tilt: 'Tilt',
-	align_d_tilt_gutter: 'Tilt about the gutter edge',
+	align_d_tilt_gutter: 'Tilt about the gutter side',
 	align_d_tilt_along: 'Tilt along the gutter',
 	align_d_degrees: (deg: number) => `${formatDecimal(deg, 'en', 2, 2)}°`,
-	align_d_gutter: 'Gutter edge (positive: inside the picture)',
+	align_d_gutter: 'Gutter side (positive: inside the picture)',
 	align_d_gutter_value: (middle: number, endA: number, endB: number) =>
 		`${formatDecimal(middle, 'en', 1, 1)} mm (end A ${formatDecimal(endA, 'en', 1, 1)} mm, end B ${formatDecimal(endB, 'en', 1, 1)} mm)`,
 	align_d_dpi: 'Resolution on the card',
@@ -1846,13 +1850,13 @@ export const en: Messages = {
 	align_failed:
 		'Captua could not photograph the card. Check that the camera is on and connected, then try again.',
 	align_unavailable:
-		'This unit cannot read the alignment card: a part of its software is missing. Tell the administrator.',
+		'On this unit, Captua cannot read the alignment card because part of the software is missing. Tell whoever installed Captua on this unit.',
 	align_role_unknown:
 		'Captua does not know which page this camera photographs. Set the page of each camera, then try again.',
 	align_done: 'Done',
 	align_later: 'Later',
 	align_overlay_alt: (camera: string) =>
-		`The picture taken by ${camera}, with the card's outline in green and its gutter edge in red`,
+		`The picture taken by ${camera}, with the card's outline in green and the gutter side in red`,
 	// ── "Which camera is this?" (NEH-343) ─────────────────────────────────────
 	camwhich_open: 'Change the page of each camera',
 	camwhich_ask_title: 'Which image is the odd/recto page?',
@@ -2001,7 +2005,7 @@ export const en: Messages = {
 	pgx_action: 'Exchange odd and even pages',
 	pgx_title: 'Exchange the odd and even pages of this volume',
 	pgx_when:
-		'Use this when the volume was captured with the cameras assigned to the wrong pages, so that in every pair of pages the odd and even pages are exchanged.',
+		'Use this option if the volume was captured with the cameras assigned to the wrong pages, so that in every pair of pages the odd and even pages are exchanged.',
 	pgx_what:
 		'Captua exchanges the odd/recto and even/verso pages of every record of the volume: both pages of each pair, pairs with one page, the earlier versions kept after a retake, the missing pages and the color card shots. No file is renamed.',
 	pgx_continue: 'Continue',
@@ -2022,9 +2026,9 @@ export const en: Messages = {
 	pgx_cameras_note:
 		'The cameras may still be assigned to the wrong pages. Check which page each camera photographs before the next capture.',
 	pgx_manifest_failed: (reason: string) =>
-		`Captua could not add a note of the exchange to the volume's manifest file (${reason}). The pages are exchanged. This is recorded in System activity.`,
+		`Captua could not add a note of the exchange to the volume's capture manifest (${reason}). The pages were exchanged, and the problem was recorded in System activity.`,
 	pgx_manifest_none:
-		'This volume has no manifest file of its own, so Captua added no note of the exchange to it.',
+		'This volume has no capture manifest of its own, so Captua added no note of the exchange to it.',
 	pgx_err_title: 'Captua cannot exchange the pages',
 	pgx_err_in_review:
 		'This volume is in review. First withdraw it with "Withdraw from review", then exchange its pages and send it for review again.',
@@ -2035,7 +2039,8 @@ export const en: Messages = {
 		'Captua is moving captures between volumes, or did not finish an earlier move. Try again once the move is done.',
 	pgx_err_held:
 		'Captua is exporting this volume, copying it, or copying its files to the offsite copy. Try again when that is done.',
-	pgx_err_changed: 'Records were added to the volume meanwhile. Try again.',
+	pgx_err_changed:
+		'Records were added to the volume while the exchange was being prepared. Try again.',
 	pgx_err_other: 'Captua could not exchange the pages. Try again.',
 	pd_kept_on_unit: 'Keep on this unit',
 	pd_kept_on_unit_offline: 'In "Scanner only" mode, Captua keeps every new volume on this unit.',
@@ -3203,7 +3208,7 @@ export const en: Messages = {
 	// A camera on automatic exposure (NEH-412): named, with what is automatic;
 	// the shots are not refused.
 	cc_exposure_automatic: (camera: string, settings: string, n: number) =>
-		`${camera}: ${settings} ${n === 1 ? 'is' : 'are'} on automatic, so the exposure can change between this shot and the pages.`,
+		`${camera}: ${settings} ${n === 1 ? 'is' : 'are'} on automatic, so the camera may use a different exposure for this shot and for the pages.`,
 	cc_shot_raw: 'The shot was saved. It is a RAW file and cannot be shown here.',
 	cc_shot_unshown: 'The shot was saved, but Captua could not show it here.',
 	cc_shot_alt: (camera: string) => `Color card shot from ${camera}`,
@@ -3262,7 +3267,7 @@ export const en: Messages = {
 	// settings inside a sentence.
 	exposure_setting_title: 'Exposure',
 	exposure_setting_desc:
-		'The white balance, ISO, shutter speed and aperture that Captua sets on both cameras when it opens them. A setting left to the camera is not changed.',
+		'The white balance, ISO, shutter speed and aperture that Captua sets on both cameras when it opens them. If you choose "Left to the camera", Captua does not change that value.',
 	exposure_setting_not_set: 'No exposure has been chosen yet: each camera keeps its own settings.',
 	exposure_white_balance: 'White balance',
 	exposure_iso: 'ISO',
@@ -3270,20 +3275,21 @@ export const en: Messages = {
 	exposure_aperture: 'Aperture',
 	exposure_left_to_camera: 'Left to the camera',
 	exposure_save: 'Save',
-	exposure_saved: 'Saved. Captua has set these values on the cameras that are open.',
-	exposure_save_failed: 'The exposure was not saved. Try again.',
+	exposure_saved: 'Exposure saved. Captua has set these values on the cameras that are open.',
+	exposure_save_failed: 'The exposure could not be saved. Try again.',
 	exposure_read_failed: 'Captua could not read the exposure settings.',
-	exposure_refused: 'A value is not one the cameras offer. Choose again from the lists.',
+	exposure_refused: 'A value is not one the cameras offer. Choose the values again from the lists.',
 	exposure_no_choices:
 		"Captua has not read the cameras' choices yet. Open the capture screen, then come back here.",
 	exposure_unsupported:
-		'Captua does not set the exposure of these cameras yet: each camera keeps its own settings.',
+		'Captua cannot set the exposure of these cameras yet: each camera keeps its own settings.',
 	exposure_camera_left: 'Left camera',
 	exposure_camera_right: 'Right camera',
 	exposure_camera_n: (n: number) => `Camera ${n}`,
-	exposure_camera_not_read: 'Not read yet.',
+	exposure_camera_not_read: "Captua has not read this camera's settings yet.",
 	exposure_camera_differs: (settings: string) => `Not the unit's choice: ${settings}.`,
-	exposure_camera_unconfirmed: (settings: string) => `Captua could not set: ${settings}.`,
+	exposure_camera_unconfirmed: (settings: string) =>
+		`Captua could not set these values: ${settings}.`,
 	exposure_names: (keys: string[]) => {
 		const names = keys.map(
 			(k) =>

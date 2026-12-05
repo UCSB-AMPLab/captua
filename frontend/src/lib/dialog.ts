@@ -104,8 +104,8 @@ export function toBody(node: HTMLElement) {
 	};
 }
 
-// Keeps the keyboard in a modal dialog, the way HandoverControls does by
-// hand. Apply it to the card of every modal dialog. aria-modal tells
+// Keeps the keyboard in a modal dialog, the way HandoverControls does with
+// keepTabInButtons. Apply it to the card of every modal dialog. aria-modal tells
 // assistive technology the rest is inert, but does not stop Tab leaving.
 //
 // On mount the focus moves into the dialog (NEH-433): to the enabled control
@@ -174,6 +174,94 @@ function canTakeFocus(el: HTMLElement | null | undefined): el is HTMLElement {
 	return !!el && el !== document.body && el.isConnected && !(el as HTMLButtonElement).disabled;
 }
 
+/**
+ * Where Tab goes in a trap with no control of its own: through the controls
+ * always reachable outside it (`extra`), whatever the Shift key, then to the
+ * dialog itself.
+ */
+function tabWithoutControls(node: HTMLElement, extra: HTMLElement[], active: Element | null) {
+	const at = extra.indexOf(active as HTMLElement);
+	return (at === -1 ? extra[0] : extra[at + 1]) ?? node;
+}
+
+/**
+ * Where Tab or Shift+Tab goes from a control always reachable outside the
+ * trap: to the next or previous one, and past the last or first to the
+ * dialog's first or last control.
+ */
+function tabFromExtra(
+	extra: HTMLElement[],
+	at: number,
+	list: HTMLElement[],
+	shift: boolean
+): HTMLElement {
+	if (shift) return at > 0 ? extra[at - 1] : list[list.length - 1];
+	return at < extra.length - 1 ? extra[at + 1] : list[0];
+}
+
+/**
+ * Where Tab or Shift+Tab moves the focus in the top trap `node`, whose Tab
+ * stops are `list`, with `extra` the controls always reachable outside it;
+ * null leaves the key to the browser. From a control outside: the next or
+ * previous one, or the dialog's first or last control. Past the dialog's
+ * last control (or its first, or the dialog itself, with Shift): the first
+ * (last) control outside, or, with none, the dialog's first (last) control.
+ * A focus elsewhere on the page goes to the dialog's first (last) control.
+ */
+function tabTarget(
+	node: HTMLElement,
+	list: HTMLElement[],
+	extra: HTMLElement[],
+	active: Element | null,
+	shift: boolean
+): HTMLElement | null {
+	if (list.length === 0) return tabWithoutControls(node, extra, active);
+	const first = list[0];
+	const last = list[list.length - 1];
+	const at = extra.indexOf(active as HTMLElement);
+	if (at !== -1) return tabFromExtra(extra, at, list, shift);
+	const outside = !node.contains(active);
+	if (shift)
+		return pastEdge(active === first || active === node, outside, extra[extra.length - 1], last);
+	return pastEdge(active === last, outside, extra[0], first);
+}
+
+/**
+ * Where a Tab at the dialog's edge (`atEdge`) or from outside it goes: from
+ * the edge, to the control outside next in that direction (`extraStop`) when
+ * there is one, otherwise round to the dialog's control at the other end
+ * (`own`); from outside, to `own`. Null inside the dialog, away from its
+ * edge.
+ */
+function pastEdge(
+	atEdge: boolean,
+	outside: boolean,
+	extraStop: HTMLElement | undefined,
+	own: HTMLElement
+): HTMLElement | null {
+	if (!atEdge && !outside) return null;
+	return extraStop && !outside ? extraStop : own;
+}
+
+/**
+ * Tab and Shift+Tab in a dialog that keeps the keyboard with a keydown
+ * handler of its own on the window instead of `trapFocus`, and whose Tab
+ * stops are its enabled buttons (HandoverControls, VolumeOffsiteActions).
+ * The caller calls it only while its dialog is open; the focus moves as in
+ * `trapFocus`, with the controls always reachable outside the card in the
+ * Tab order. Keys other than Tab, and a Tab the browser can take, are left
+ * alone.
+ */
+export function keepTabInButtons(event: KeyboardEvent, card: HTMLElement) {
+	if (event.key !== 'Tab') return;
+	const buttons = [...card.querySelectorAll<HTMLElement>('button:not(:disabled)')];
+	const extra = alwaysReachable().filter((el) => !card.contains(el));
+	const target = tabTarget(card, buttons, extra, document.activeElement, event.shiftKey);
+	if (target === null) return;
+	event.preventDefault();
+	target.focus();
+}
+
 export function trapFocus(node: HTMLElement, initial: TrapOptions = {}) {
 	let options = initial;
 	traps.push(node);
@@ -202,33 +290,11 @@ export function trapFocus(node: HTMLElement, initial: TrapOptions = {}) {
 
 	function onKeydown(event: KeyboardEvent) {
 		if (event.key !== 'Tab' || traps[traps.length - 1] !== node) return;
-		const list = items();
-		const active = document.activeElement;
 		const extra = alwaysReachable().filter((el) => !node.contains(el));
-		if (list.length === 0) {
-			event.preventDefault();
-			const at = extra.indexOf(active as HTMLElement);
-			const next = at === -1 ? extra[0] : extra[at + 1];
-			(next ?? node).focus();
-			return;
-		}
-		const first = list[0];
-		const last = list[list.length - 1];
-		const at = extra.indexOf(active as HTMLElement);
-		if (at !== -1) {
-			event.preventDefault();
-			if (event.shiftKey) (at > 0 ? extra[at - 1] : last).focus();
-			else (at < extra.length - 1 ? extra[at + 1] : first).focus();
-			return;
-		}
-		const outside = !node.contains(active);
-		if (event.shiftKey && (active === first || active === node || outside)) {
-			event.preventDefault();
-			(extra.length > 0 && !outside ? extra[extra.length - 1] : last).focus();
-		} else if (!event.shiftKey && (active === last || outside)) {
-			event.preventDefault();
-			(extra.length > 0 && !outside ? extra[0] : first).focus();
-		}
+		const target = tabTarget(node, items(), extra, document.activeElement, event.shiftKey);
+		if (target === null) return;
+		event.preventDefault();
+		target.focus();
 	}
 	// On the window, so that a focus that has escaped is brought back too.
 	window.addEventListener('keydown', onKeydown, true);

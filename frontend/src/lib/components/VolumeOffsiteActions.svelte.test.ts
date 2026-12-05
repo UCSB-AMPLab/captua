@@ -2,7 +2,7 @@
 // offered, the dry run before a free, the confirmations, the polling of the
 // job, and what is reported.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
@@ -16,6 +16,7 @@ import {
 	type VolumeOffsiteState
 } from '$lib/api';
 import VolumeOffsiteActions from './VolumeOffsiteActions.svelte';
+import { buttonDialogTabCases, press } from '$lib/test-support/button-dialog-tab';
 import { es } from '$lib/i18n/es';
 
 function state(over: Partial<VolumeOffsiteState> = {}): VolumeOffsiteState {
@@ -512,6 +513,28 @@ describe('VolumeOffsiteActions', () => {
 			pending[0](planOf(111));
 			await tick();
 			await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+		});
+	});
+	describe('Tab in the dialog', () => {
+		buttonDialogTabCases(async () => {
+			const screen = mount(state());
+			await openMenu(screen);
+			await expect.element(screen.getByRole('dialog')).toBeVisible();
+			return {
+				card: screen.getByRole('dialog').element() as HTMLElement,
+				first: screen
+					.getByRole('button', { name: es.offsite_free_action })
+					.element() as HTMLElement,
+				last: screen.getByRole('button', { name: es.common_close }).element() as HTMLElement
+			};
+		});
+
+		it('with no dialog open, Tab is left to the browser', async () => {
+			const screen = mount(state());
+			const trigger = screen.getByRole('button', { name: 'Espacio en la tarjeta' });
+			(trigger.element() as HTMLElement).focus();
+			expect(press('Tab').defaultPrevented).toBe(false);
+			expect(press('Tab', true).defaultPrevented).toBe(false);
 		});
 	});
 });

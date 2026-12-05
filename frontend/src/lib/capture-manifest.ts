@@ -17,7 +17,7 @@
 //
 // No import of api.ts, so the tests run in plain node.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type { Messages } from './i18n';
 
@@ -69,6 +69,45 @@ function baseName(name: string): string {
 	return base.trim();
 }
 
+/** The file name Content-Disposition gives, quoted or not, without its path; null when it gives none. */
+function nameFromHeader(contentDisposition: string | null): string | null {
+	const match =
+		contentDisposition?.match(/filename="([^"]+)"/i) ??
+		contentDisposition?.match(/filename=([^;]+)/i);
+	return match ? baseName(match[1]) || null : null;
+}
+
+type ManifestBody = { generatedAt?: unknown; volumes?: { stem?: unknown }[] } | null;
+
+/** The first volume's stem in a manifest body; null when there is none. */
+function firstStem(doc: ManifestBody): string | null {
+	const stem = doc?.volumes?.[0]?.stem;
+	return typeof stem === 'string' && stem ? stem : null;
+}
+
+/** The YYYY-MM-DD of a manifest body's generatedAt; null when it has no whole date. */
+function generatedDate(doc: ManifestBody): string | null {
+	const date = typeof doc?.generatedAt === 'string' ? doc.generatedAt.slice(0, 10) : '';
+	return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
+}
+
+/**
+ * The name download_name would give, from the body's first stem and the date
+ * of generatedAt; null when the body is not JSON or lacks either.
+ */
+function nameFromBody(bodyText: string): string | null {
+	let doc: ManifestBody;
+	try {
+		doc = JSON.parse(bodyText);
+	} catch {
+		return null;
+	}
+	const stem = firstStem(doc);
+	const date = generatedDate(doc);
+	if (stem === null || date === null) return null;
+	return baseName(`capture-manifest_${stem}_${date}.json`) || null;
+}
+
 /**
  * The file name to save the manifest under: the server's, from
  * Content-Disposition; otherwise the one download_name would give, from the
@@ -78,25 +117,7 @@ export function captureManifestFilename(
 	contentDisposition: string | null,
 	bodyText: string
 ): string {
-	const match =
-		contentDisposition?.match(/filename="([^"]+)"/i) ??
-		contentDisposition?.match(/filename=([^;]+)/i);
-	if (match) {
-		const name = baseName(match[1]);
-		if (name) return name;
-	}
-	try {
-		const doc = JSON.parse(bodyText) as { generatedAt?: unknown; volumes?: { stem?: unknown }[] };
-		const stem = doc?.volumes?.[0]?.stem;
-		const date = typeof doc?.generatedAt === 'string' ? doc.generatedAt.slice(0, 10) : '';
-		if (typeof stem === 'string' && stem && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
-			const name = baseName(`capture-manifest_${stem}_${date}.json`);
-			if (name) return name;
-		}
-	} catch {
-		// Not JSON: the plain name below.
-	}
-	return FALLBACK_NAME;
+	return nameFromHeader(contentDisposition) ?? nameFromBody(bodyText) ?? FALLBACK_NAME;
 }
 
 function ruleText(rule: Rule, msgs: Messages): string {

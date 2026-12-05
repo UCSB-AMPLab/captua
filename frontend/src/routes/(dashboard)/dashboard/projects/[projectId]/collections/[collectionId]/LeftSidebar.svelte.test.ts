@@ -494,6 +494,75 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 		expect(onRecordUpdated).toHaveBeenCalledTimes(1);
 	});
 
+	it('an approve that fails says so, closes the confirmation and does not refresh', async () => {
+		updateStatusSpy.mockRejectedValue(new ApiError('boom', 'boom', 500));
+		const onRecordUpdated = vi.fn();
+		const screen = render(
+			LeftSidebar,
+			baseProps({ currentRecord: makeRecord({ status: 'in_review' }), onRecordUpdated })
+		);
+		await openAnnotationsTab(screen);
+		await screen.getByRole('button', { name: 'Aprobar' }).click();
+		await screen.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
+
+		await expect.element(screen.getByText(es.col_review_approve_error)).toBeVisible();
+		await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+		expect(onRecordUpdated).not.toHaveBeenCalled();
+		await expect.element(screen.getByRole('button', { name: 'Aprobar' })).toBeEnabled();
+	});
+
+	it('undoing a rejection sends in_review through Aprobar', async () => {
+		updateStatusSpy.mockResolvedValue(makeRecord({ status: 'in_review' }));
+		const onRecordUpdated = vi.fn();
+		const screen = render(
+			LeftSidebar,
+			baseProps({ currentRecord: makeRecord({ status: 'rejected' }), onRecordUpdated })
+		);
+		await openAnnotationsTab(screen);
+		await screen.getByRole('button', { name: 'Aprobar' }).click();
+		await screen.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
+
+		await expect.poll(() => updateStatusSpy.mock.calls.length).toBe(1);
+		expect(updateStatusSpy).toHaveBeenCalledWith(1, 'in_review');
+		expect(onRecordUpdated).toHaveBeenCalledTimes(1);
+	});
+
+	for (const [how, setUp] of [
+		[
+			'a reject',
+			() => {
+				getAnnotationsSpy.mockResolvedValue([
+					makeAnnotation({ id: 1, error_types: ['glare'], created_at: '2026-01-01' })
+				]);
+				rejectSpy.mockRejectedValue(new ApiError('boom', 'boom', 500));
+				return 'in_review' as const;
+			}
+		],
+		[
+			'an undone approval',
+			() => {
+				updateStatusSpy.mockRejectedValue(new ApiError('boom', 'boom', 500));
+				return 'approved' as const;
+			}
+		]
+	] as const) {
+		it(`${how} that fails says so, closes the confirmation and does not refresh`, async () => {
+			const status = setUp();
+			const onRecordUpdated = vi.fn();
+			const screen = render(
+				LeftSidebar,
+				baseProps({ currentRecord: makeRecord({ status }), onRecordUpdated })
+			);
+			await openAnnotationsTab(screen);
+			await screen.getByRole('button', { name: 'Rechazar' }).click();
+			await screen.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
+
+			await expect.element(screen.getByText(es.col_reject_error)).toBeVisible();
+			await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+			expect(onRecordUpdated).not.toHaveBeenCalled();
+		});
+	}
+
 	it("operator on an in_review record sees no review actions at all (can't approve/reject, and nothing to recapture yet)", async () => {
 		const screen = render(
 			LeftSidebar,

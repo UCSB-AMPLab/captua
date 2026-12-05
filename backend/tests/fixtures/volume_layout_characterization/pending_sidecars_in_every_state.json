@@ -1,0 +1,604 @@
+[
+ {
+  "data": {
+   "volume-layout.sidecars": "{\n  \"version\": 1,\n  \"entries\": [\n    {\n      \"image_id\": 1,\n      \"master\": \"<root>/xx-test-s1/captures/A.CR2\",\n      \"from\": \"<root>/proj/ese/images/main/A_preview.jpg\",\n      \"to\": \"<root>/xx-test-s1/previews/A_preview.jpg\"\n    },\n    {\n      \"image_id\": 999,\n      \"master\": \"<root>/xx-test-s1/captures/Z.CR2\",\n      \"from\": \"<root>/proj/ese/images/main/Z_preview.jpg\",\n      \"to\": \"<root>/xx-test-s1/previews/Z_preview.jpg\"\n    },\n    {\n      \"image_id\": 2,\n      \"master\": \"<root>/xx-test-s1/captures/B.CR2\",\n      \"from\": \"<root>/proj/ese/images/main/B_preview.jpg\",\n      \"to\": \"<root>/xx-test-s1/previews/B_preview.jpg\"\n    },\n    {\n      \"image_id\": 3,\n      \"master\": \"<root>/xx-test-s1/captures/C.jpg\",\n      \"from\": \"<root>/proj/ese/images/main/C.raw\",\n      \"to\": \"<root>/xx-test-s1/captures/C.raw\",\n      \"kind\": \"raw\"\n    },\n    {\n      \"image_id\": 5,\n      \"master\": \"<root>/xx-test-s1/captures/D.CR2\",\n      \"from\": \"<root>/proj/ese/images/main/D_preview.jpg\",\n      \"to\": \"<root>/xx-test-s1/previews/D_preview.jpg\"\n    },\n    {\n      \"image_id\": 6,\n      \"master\": \"<root>/xx-test-s1/captures/E.CR2\",\n      \"from\": \"<root>/proj/ese/images/main/E_preview.jpg\",\n      \"to\": \"<root>/xx-test-s1/previews/E_preview.jpg\"\n    },\n    {\n      \"image_id\": 7,\n      \"master\": \"<root>/xx-test-s1/captures/F.CR2\",\n      \"from\": \"<root>/proj/ese/images/main/F_preview.jpg\",\n      \"to\": \"<root>/xx-test-s1/previews/F_preview.jpg\"\n    },\n    {\n      \"image_id\": 8,\n      \"master\": \"<root>/xx-test-s1/captures/G.CR2\",\n      \"from\": \"<root>/proj/ese/images/main/G_preview.jpg\",\n      \"to\": \"<root>/xx-test-s1/previews/G_preview.jpg\"\n    },\n    {\n      \"image_id\": 9,\n      \"master\": \"<root>/xx-test-s1/captures/H.CR2\",\n      \"from\": \"<root>/proj/ese/images/main/H_preview.jpg\",\n      \"to\": \"<tmp>/outside/H_preview.jpg\"\n    },\n    {\n      \"image_id\": 10,\n      \"master\": \"<root>/xx-test-s1/captures/I.CR2\",\n      \"from\": \"<root>/proj/ese/images/main/I_preview.jpg\",\n      \"to\": \"<root>/xx-test-s1/previews/I_preview.jpg\"\n    }\n  ]\n}"
+  },
+  "error": null,
+  "files": {
+   "proj/ese/images/main/A_preview.jpg": "pa",
+   "proj/ese/images/main/B_preview.jpg": "pb",
+   "proj/ese/images/main/C.raw": "c raw",
+   "proj/ese/images/main/D_preview.jpg": "pd",
+   "proj/ese/images/main/E_preview.jpg": "pe",
+   "proj/ese/images/main/H_preview.jpg": "ph",
+   "proj/ese/images/main/I_preview.jpg": "pi",
+   "proj/ese/images/main/Z_preview.jpg": "pz",
+   "xx-test-s1/captures/A.CR2": "a",
+   "xx-test-s1/captures/C.jpg": "c",
+   "xx-test-s1/captures/D2.CR2": "d",
+   "xx-test-s1/captures/E.jpg": "e",
+   "xx-test-s1/captures/F.CR2": "f",
+   "xx-test-s1/captures/G.CR2": "g",
+   "xx-test-s1/captures/H.CR2": "h",
+   "xx-test-s1/captures/I.CR2": "i",
+   "xx-test-s1/previews/F_preview.jpg": "pf",
+   "xx-test-s1/previews/i_PREVIEW.jpg": "taken"
+  },
+  "label": "dry run",
+  "log": [
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: pending sidecar <root>/proj/ese/images/main/Z_preview.jpg of image 999: the image's row is gone; the file is left where it is and no longer retried"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: sidecar <root>/proj/ese/images/main/B_preview.jpg of image 2 not moved to <root>/xx-test-s1/previews/B_preview.jpg: its master is not at <root>/xx-test-s1/captures/B.CR2; kept for the next run"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: pending raw buffer <root>/proj/ese/images/main/C.raw of image 3 is now another row's master; it is left where it is and no longer retried"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: the master of pending sidecar <root>/proj/ese/images/main/D_preview.jpg was renamed from <root>/xx-test-s1/captures/D.CR2 to <root>/xx-test-s1/captures/D2.CR2; the sidecar follows it"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: sidecar <root>/proj/ese/images/main/E_preview.jpg of image 6 not moved to <root>/xx-test-s1/previews/E_preview.jpg: its master's row now names <root>/xx-test-s1/captures/E.jpg, which is not a RAW master; kept for the next run"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: the sidecar of <root>/xx-test-s1/captures/G.CR2 is gone from <root>/proj/ese/images/main/G_preview.jpg and is not at <root>/xx-test-s1/previews/G_preview.jpg; no longer retried"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: sidecar <root>/proj/ese/images/main/H_preview.jpg of image 9 not moved to <tmp>/outside/H_preview.jpg: <tmp>/outside/H_preview.jpg is outside the projects root <root>; kept for the next run"
+   ]
+  ],
+  "report": {
+   "adopted": [],
+   "captures_without_record": {},
+   "completed_journal": false,
+   "dry_run": true,
+   "failed": [],
+   "freed_paths_moved": [],
+   "left_unreferenced": [
+    "<root>/proj/ese/images/main/Z_preview.jpg",
+    "<root>/proj/ese/images/main/A_preview.jpg",
+    "<root>/proj/ese/images/main/B_preview.jpg",
+    "<root>/proj/ese/images/main/D_preview.jpg",
+    "<root>/proj/ese/images/main/E_preview.jpg",
+    "<root>/proj/ese/images/main/H_preview.jpg",
+    "<root>/proj/ese/images/main/I_preview.jpg"
+   ],
+   "manifest_copy_failed": [],
+   "manifest_records_copied": 0,
+   "manifests_repaired": {},
+   "moved": [
+    {
+     "collection_id": 1,
+     "from": "<root>/proj/ese/images/main/C.raw",
+     "image_id": 4,
+     "record_id": 4,
+     "to": "<root>/xx-test-s1/captures/C_img4.raw"
+    }
+   ],
+   "orphan_thumbnails_left": [],
+   "out_of_place": 1,
+   "pending_journal": false,
+   "root": "<root>",
+   "sidecars_moved": [],
+   "sidecars_not_moved": [],
+   "sidecars_pending": [
+    {
+     "from": "<root>/proj/ese/images/main/A_preview.jpg",
+     "image_id": 1,
+     "master": "<root>/xx-test-s1/captures/A.CR2",
+     "to": "<root>/xx-test-s1/previews/A_preview.jpg"
+    },
+    {
+     "from": "<root>/proj/ese/images/main/B_preview.jpg",
+     "image_id": 2,
+     "master": "<root>/xx-test-s1/captures/B.CR2",
+     "to": "<root>/xx-test-s1/previews/B_preview.jpg"
+    },
+    {
+     "from": "<root>/proj/ese/images/main/D_preview.jpg",
+     "image_id": 5,
+     "master": "<root>/xx-test-s1/captures/D2.CR2",
+     "to": "<root>/xx-test-s1/previews/D2_preview.jpg"
+    },
+    {
+     "from": "<root>/proj/ese/images/main/E_preview.jpg",
+     "image_id": 6,
+     "master": "<root>/xx-test-s1/captures/E.CR2",
+     "to": "<root>/xx-test-s1/previews/E_preview.jpg"
+    },
+    {
+     "from": "<root>/proj/ese/images/main/H_preview.jpg",
+     "image_id": 9,
+     "master": "<root>/xx-test-s1/captures/H.CR2",
+     "to": "<tmp>/outside/H_preview.jpg"
+    },
+    {
+     "from": "<root>/proj/ese/images/main/I_preview.jpg",
+     "image_id": 10,
+     "master": "<root>/xx-test-s1/captures/I.CR2",
+     "to": "<root>/xx-test-s1/previews/I_preview.jpg"
+    }
+   ],
+   "skipped": [],
+   "stale_parts_removed": 0,
+   "temp_files_left": [],
+   "thumbnails_cleared": [],
+   "thumbnails_moved": [],
+   "thumbnails_not_moved": []
+  },
+  "rows": [
+   [
+    1,
+    "<root>/xx-test-s1/captures/A.CR2",
+    "A.CR2",
+    null,
+    null
+   ],
+   [
+    2,
+    "<root>/xx-test-s1/captures/B.CR2",
+    "B.CR2",
+    null,
+    null
+   ],
+   [
+    3,
+    "<root>/xx-test-s1/captures/C.jpg",
+    "C.jpg",
+    null,
+    null
+   ],
+   [
+    4,
+    "<root>/proj/ese/images/main/C.raw",
+    "C.raw",
+    null,
+    null
+   ],
+   [
+    5,
+    "<root>/xx-test-s1/captures/D2.CR2",
+    "D2.CR2",
+    null,
+    null
+   ],
+   [
+    6,
+    "<root>/xx-test-s1/captures/E.jpg",
+    "E.jpg",
+    null,
+    null
+   ],
+   [
+    7,
+    "<root>/xx-test-s1/captures/F.CR2",
+    "F.CR2",
+    null,
+    null
+   ],
+   [
+    8,
+    "<root>/xx-test-s1/captures/G.CR2",
+    "G.CR2",
+    null,
+    null
+   ],
+   [
+    9,
+    "<root>/xx-test-s1/captures/H.CR2",
+    "H.CR2",
+    null,
+    null
+   ],
+   [
+    10,
+    "<root>/xx-test-s1/captures/I.CR2",
+    "I.CR2",
+    null,
+    null
+   ]
+  ]
+ },
+ {
+  "data": {
+   "volume-layout.sidecars": "{\n  \"version\": 1,\n  \"entries\": [\n    {\n      \"image_id\": 2,\n      \"master\": \"<root>/xx-test-s1/captures/B.CR2\",\n      \"from\": \"<root>/proj/ese/images/main/B_preview.jpg\",\n      \"to\": \"<root>/xx-test-s1/previews/B_preview.jpg\"\n    },\n    {\n      \"image_id\": 6,\n      \"master\": \"<root>/xx-test-s1/captures/E.CR2\",\n      \"from\": \"<root>/proj/ese/images/main/E_preview.jpg\",\n      \"to\": \"<root>/xx-test-s1/previews/E_preview.jpg\"\n    },\n    {\n      \"image_id\": 9,\n      \"master\": \"<root>/xx-test-s1/captures/H.CR2\",\n      \"from\": \"<root>/proj/ese/images/main/H_preview.jpg\",\n      \"to\": \"<tmp>/outside/H_preview.jpg\"\n    },\n    {\n      \"image_id\": 10,\n      \"master\": \"<root>/xx-test-s1/captures/I.CR2\",\n      \"from\": \"<root>/proj/ese/images/main/I_preview.jpg\",\n      \"to\": \"<root>/xx-test-s1/previews/I_preview.jpg\"\n    }\n  ]\n}"
+  },
+  "error": null,
+  "files": {
+   "proj/ese/images/main/B_preview.jpg": "pb",
+   "proj/ese/images/main/E_preview.jpg": "pe",
+   "proj/ese/images/main/H_preview.jpg": "ph",
+   "proj/ese/images/main/I_preview.jpg": "pi",
+   "proj/ese/images/main/Z_preview.jpg": "pz",
+   "xx-test-s1/captures/A.CR2": "a",
+   "xx-test-s1/captures/C.jpg": "c",
+   "xx-test-s1/captures/C_img4.raw": "c raw",
+   "xx-test-s1/captures/D2.CR2": "d",
+   "xx-test-s1/captures/E.jpg": "e",
+   "xx-test-s1/captures/F.CR2": "f",
+   "xx-test-s1/captures/G.CR2": "g",
+   "xx-test-s1/captures/H.CR2": "h",
+   "xx-test-s1/captures/I.CR2": "i",
+   "xx-test-s1/previews/A_preview.jpg": "pa",
+   "xx-test-s1/previews/D2_preview.jpg": "pd",
+   "xx-test-s1/previews/F_preview.jpg": "pf",
+   "xx-test-s1/previews/i_PREVIEW.jpg": "taken"
+  },
+  "label": "run",
+  "log": [
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: pending sidecar <root>/proj/ese/images/main/Z_preview.jpg of image 999: the image's row is gone; the file is left where it is and no longer retried"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: sidecar <root>/proj/ese/images/main/B_preview.jpg of image 2 not moved to <root>/xx-test-s1/previews/B_preview.jpg: its master is not at <root>/xx-test-s1/captures/B.CR2; kept for the next run"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: pending raw buffer <root>/proj/ese/images/main/C.raw of image 3 is now another row's master; it is left where it is and no longer retried"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: the master of pending sidecar <root>/proj/ese/images/main/D_preview.jpg was renamed from <root>/xx-test-s1/captures/D.CR2 to <root>/xx-test-s1/captures/D2.CR2; the sidecar follows it"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: sidecar <root>/proj/ese/images/main/E_preview.jpg of image 6 not moved to <root>/xx-test-s1/previews/E_preview.jpg: its master's row now names <root>/xx-test-s1/captures/E.jpg, which is not a RAW master; kept for the next run"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: the sidecar of <root>/xx-test-s1/captures/G.CR2 is gone from <root>/proj/ese/images/main/G_preview.jpg and is not at <root>/xx-test-s1/previews/G_preview.jpg; no longer retried"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: sidecar <root>/proj/ese/images/main/H_preview.jpg of image 9 not moved to <tmp>/outside/H_preview.jpg: <tmp>/outside/H_preview.jpg is outside the projects root <root>; kept for the next run"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: sidecar <root>/proj/ese/images/main/I_preview.jpg of image 10 not moved to <root>/xx-test-s1/previews/I_preview.jpg: [Errno 17] name taken: '<root>/xx-test-s1/previews/I_preview.jpg'; kept for the next run"
+   ]
+  ],
+  "report": {
+   "adopted": [],
+   "captures_without_record": {},
+   "completed_journal": false,
+   "dry_run": false,
+   "failed": [],
+   "freed_paths_moved": [],
+   "left_unreferenced": [
+    "<root>/proj/ese/images/main/Z_preview.jpg",
+    "<root>/proj/ese/images/main/B_preview.jpg",
+    "<root>/proj/ese/images/main/E_preview.jpg",
+    "<root>/proj/ese/images/main/H_preview.jpg",
+    "<root>/proj/ese/images/main/I_preview.jpg"
+   ],
+   "manifest_copy_failed": [],
+   "manifest_records_copied": 0,
+   "manifests_repaired": {},
+   "moved": [
+    {
+     "collection_id": 1,
+     "from": "<root>/proj/ese/images/main/C.raw",
+     "image_id": 4,
+     "record_id": 4,
+     "to": "<root>/xx-test-s1/captures/C_img4.raw"
+    }
+   ],
+   "orphan_thumbnails_left": [],
+   "out_of_place": 1,
+   "pending_journal": false,
+   "root": "<root>",
+   "sidecars_moved": [
+    {
+     "from": "<root>/proj/ese/images/main/A_preview.jpg",
+     "to": "<root>/xx-test-s1/previews/A_preview.jpg"
+    },
+    {
+     "from": "<root>/proj/ese/images/main/D_preview.jpg",
+     "to": "<root>/xx-test-s1/previews/D2_preview.jpg"
+    }
+   ],
+   "sidecars_not_moved": [],
+   "sidecars_pending": [
+    {
+     "from": "<root>/proj/ese/images/main/B_preview.jpg",
+     "image_id": 2,
+     "master": "<root>/xx-test-s1/captures/B.CR2",
+     "to": "<root>/xx-test-s1/previews/B_preview.jpg"
+    },
+    {
+     "from": "<root>/proj/ese/images/main/E_preview.jpg",
+     "image_id": 6,
+     "master": "<root>/xx-test-s1/captures/E.CR2",
+     "to": "<root>/xx-test-s1/previews/E_preview.jpg"
+    },
+    {
+     "from": "<root>/proj/ese/images/main/H_preview.jpg",
+     "image_id": 9,
+     "master": "<root>/xx-test-s1/captures/H.CR2",
+     "to": "<tmp>/outside/H_preview.jpg"
+    },
+    {
+     "from": "<root>/proj/ese/images/main/I_preview.jpg",
+     "image_id": 10,
+     "master": "<root>/xx-test-s1/captures/I.CR2",
+     "to": "<root>/xx-test-s1/previews/I_preview.jpg"
+    }
+   ],
+   "skipped": [],
+   "stale_parts_removed": 0,
+   "temp_files_left": [],
+   "thumbnails_cleared": [],
+   "thumbnails_moved": [],
+   "thumbnails_not_moved": []
+  },
+  "rows": [
+   [
+    1,
+    "<root>/xx-test-s1/captures/A.CR2",
+    "A.CR2",
+    null,
+    null
+   ],
+   [
+    2,
+    "<root>/xx-test-s1/captures/B.CR2",
+    "B.CR2",
+    null,
+    null
+   ],
+   [
+    3,
+    "<root>/xx-test-s1/captures/C.jpg",
+    "C.jpg",
+    null,
+    null
+   ],
+   [
+    4,
+    "<root>/xx-test-s1/captures/C_img4.raw",
+    "C_img4.raw",
+    null,
+    null
+   ],
+   [
+    5,
+    "<root>/xx-test-s1/captures/D2.CR2",
+    "D2.CR2",
+    null,
+    null
+   ],
+   [
+    6,
+    "<root>/xx-test-s1/captures/E.jpg",
+    "E.jpg",
+    null,
+    null
+   ],
+   [
+    7,
+    "<root>/xx-test-s1/captures/F.CR2",
+    "F.CR2",
+    null,
+    null
+   ],
+   [
+    8,
+    "<root>/xx-test-s1/captures/G.CR2",
+    "G.CR2",
+    null,
+    null
+   ],
+   [
+    9,
+    "<root>/xx-test-s1/captures/H.CR2",
+    "H.CR2",
+    null,
+    null
+   ],
+   [
+    10,
+    "<root>/xx-test-s1/captures/I.CR2",
+    "I.CR2",
+    null,
+    null
+   ]
+  ]
+ },
+ {
+  "data": {
+   "volume-layout.sidecars": "{\n  \"version\": 1,\n  \"entries\": [\n    {\n      \"image_id\": 2,\n      \"master\": \"<root>/xx-test-s1/captures/B.CR2\",\n      \"from\": \"<root>/proj/ese/images/main/B_preview.jpg\",\n      \"to\": \"<root>/xx-test-s1/previews/B_preview.jpg\"\n    },\n    {\n      \"image_id\": 6,\n      \"master\": \"<root>/xx-test-s1/captures/E.CR2\",\n      \"from\": \"<root>/proj/ese/images/main/E_preview.jpg\",\n      \"to\": \"<root>/xx-test-s1/previews/E_preview.jpg\"\n    },\n    {\n      \"image_id\": 9,\n      \"master\": \"<root>/xx-test-s1/captures/H.CR2\",\n      \"from\": \"<root>/proj/ese/images/main/H_preview.jpg\",\n      \"to\": \"<tmp>/outside/H_preview.jpg\"\n    },\n    {\n      \"image_id\": 10,\n      \"master\": \"<root>/xx-test-s1/captures/I.CR2\",\n      \"from\": \"<root>/proj/ese/images/main/I_preview.jpg\",\n      \"to\": \"<root>/xx-test-s1/previews/I_preview.jpg\"\n    }\n  ]\n}"
+  },
+  "error": null,
+  "files": {
+   "proj/ese/images/main/B_preview.jpg": "pb",
+   "proj/ese/images/main/E_preview.jpg": "pe",
+   "proj/ese/images/main/H_preview.jpg": "ph",
+   "proj/ese/images/main/I_preview.jpg": "pi",
+   "proj/ese/images/main/Z_preview.jpg": "pz",
+   "xx-test-s1/captures/A.CR2": "a",
+   "xx-test-s1/captures/C.jpg": "c",
+   "xx-test-s1/captures/C_img4.raw": "c raw",
+   "xx-test-s1/captures/D2.CR2": "d",
+   "xx-test-s1/captures/E.jpg": "e",
+   "xx-test-s1/captures/F.CR2": "f",
+   "xx-test-s1/captures/G.CR2": "g",
+   "xx-test-s1/captures/H.CR2": "h",
+   "xx-test-s1/captures/I.CR2": "i",
+   "xx-test-s1/previews/A_preview.jpg": "pa",
+   "xx-test-s1/previews/D2_preview.jpg": "pd",
+   "xx-test-s1/previews/F_preview.jpg": "pf",
+   "xx-test-s1/previews/i_PREVIEW.jpg": "taken"
+  },
+  "label": "second run",
+  "log": [
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: sidecar <root>/proj/ese/images/main/B_preview.jpg of image 2 not moved to <root>/xx-test-s1/previews/B_preview.jpg: its master is not at <root>/xx-test-s1/captures/B.CR2; kept for the next run"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: sidecar <root>/proj/ese/images/main/E_preview.jpg of image 6 not moved to <root>/xx-test-s1/previews/E_preview.jpg: its master's row now names <root>/xx-test-s1/captures/E.jpg, which is not a RAW master; kept for the next run"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: sidecar <root>/proj/ese/images/main/H_preview.jpg of image 9 not moved to <tmp>/outside/H_preview.jpg: <tmp>/outside/H_preview.jpg is outside the projects root <root>; kept for the next run"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: sidecar <root>/proj/ese/images/main/I_preview.jpg of image 10 not moved to <root>/xx-test-s1/previews/I_preview.jpg: [Errno 17] name taken: '<root>/xx-test-s1/previews/I_preview.jpg'; kept for the next run"
+   ]
+  ],
+  "report": {
+   "adopted": [],
+   "captures_without_record": {},
+   "completed_journal": false,
+   "dry_run": false,
+   "failed": [],
+   "freed_paths_moved": [],
+   "left_unreferenced": [],
+   "manifest_copy_failed": [],
+   "manifest_records_copied": 0,
+   "manifests_repaired": {},
+   "moved": [],
+   "orphan_thumbnails_left": [],
+   "out_of_place": 0,
+   "pending_journal": false,
+   "root": "<root>",
+   "sidecars_moved": [],
+   "sidecars_not_moved": [],
+   "sidecars_pending": [
+    {
+     "from": "<root>/proj/ese/images/main/B_preview.jpg",
+     "image_id": 2,
+     "master": "<root>/xx-test-s1/captures/B.CR2",
+     "to": "<root>/xx-test-s1/previews/B_preview.jpg"
+    },
+    {
+     "from": "<root>/proj/ese/images/main/E_preview.jpg",
+     "image_id": 6,
+     "master": "<root>/xx-test-s1/captures/E.CR2",
+     "to": "<root>/xx-test-s1/previews/E_preview.jpg"
+    },
+    {
+     "from": "<root>/proj/ese/images/main/H_preview.jpg",
+     "image_id": 9,
+     "master": "<root>/xx-test-s1/captures/H.CR2",
+     "to": "<tmp>/outside/H_preview.jpg"
+    },
+    {
+     "from": "<root>/proj/ese/images/main/I_preview.jpg",
+     "image_id": 10,
+     "master": "<root>/xx-test-s1/captures/I.CR2",
+     "to": "<root>/xx-test-s1/previews/I_preview.jpg"
+    }
+   ],
+   "skipped": [],
+   "stale_parts_removed": 0,
+   "temp_files_left": [],
+   "thumbnails_cleared": [],
+   "thumbnails_moved": [],
+   "thumbnails_not_moved": []
+  },
+  "rows": [
+   [
+    1,
+    "<root>/xx-test-s1/captures/A.CR2",
+    "A.CR2",
+    null,
+    null
+   ],
+   [
+    2,
+    "<root>/xx-test-s1/captures/B.CR2",
+    "B.CR2",
+    null,
+    null
+   ],
+   [
+    3,
+    "<root>/xx-test-s1/captures/C.jpg",
+    "C.jpg",
+    null,
+    null
+   ],
+   [
+    4,
+    "<root>/xx-test-s1/captures/C_img4.raw",
+    "C_img4.raw",
+    null,
+    null
+   ],
+   [
+    5,
+    "<root>/xx-test-s1/captures/D2.CR2",
+    "D2.CR2",
+    null,
+    null
+   ],
+   [
+    6,
+    "<root>/xx-test-s1/captures/E.jpg",
+    "E.jpg",
+    null,
+    null
+   ],
+   [
+    7,
+    "<root>/xx-test-s1/captures/F.CR2",
+    "F.CR2",
+    null,
+    null
+   ],
+   [
+    8,
+    "<root>/xx-test-s1/captures/G.CR2",
+    "G.CR2",
+    null,
+    null
+   ],
+   [
+    9,
+    "<root>/xx-test-s1/captures/H.CR2",
+    "H.CR2",
+    null,
+    null
+   ],
+   [
+    10,
+    "<root>/xx-test-s1/captures/I.CR2",
+    "I.CR2",
+    null,
+    null
+   ]
+  ]
+ }
+]

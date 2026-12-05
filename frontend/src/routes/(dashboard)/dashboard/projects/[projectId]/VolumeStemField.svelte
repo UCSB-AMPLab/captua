@@ -14,7 +14,7 @@
 	// fills the field with its reference code and tells the form (`onchoose`).
 	// The admin can still type a whole code; saving checks it as before.
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 	import { onDestroy, untrack } from 'svelte';
 	import { m } from '$lib/i18n';
 	import { fisquaApi } from '$lib/api';
@@ -136,17 +136,8 @@
 
 	function onKeydown(event: KeyboardEvent) {
 		if (!search) return;
-		const count = view.results.length;
-		if (event.key === 'ArrowDown') {
-			if (count === 0) return;
-			event.preventDefault();
-			if (!open) {
-				open = true;
-				active = -1;
-				return;
-			}
-			show(Math.min(active + 1, count - 1));
-		} else if (event.key === 'ArrowUp') {
+		if (event.key === 'ArrowDown') arrowDown(event);
+		else if (event.key === 'ArrowUp') {
 			if (!expanded) return;
 			event.preventDefault();
 			show(Math.max(active - 1, 0));
@@ -154,14 +145,31 @@
 			if (!expanded || active < 0) return;
 			event.preventDefault();
 			choose(view.results[active]);
-		} else if (event.key === 'Escape') {
-			dropPending();
-			if (!expanded) return;
-			event.preventDefault();
-			event.stopPropagation();
-			open = false;
+		} else if (event.key === 'Escape') escape(event);
+	}
+
+	// Down opens a closed list with nothing marked, then marks the next match.
+	function arrowDown(event: KeyboardEvent) {
+		const count = view.results.length;
+		if (count === 0) return;
+		event.preventDefault();
+		if (!open) {
+			open = true;
 			active = -1;
+			return;
 		}
+		show(Math.min(active + 1, count - 1));
+	}
+
+	// Escape drops a search still waiting, and closes an open list without
+	// letting the key reach the dialog.
+	function escape(event: KeyboardEvent) {
+		dropPending();
+		if (!expanded) return;
+		event.preventDefault();
+		event.stopPropagation();
+		open = false;
+		active = -1;
 	}
 
 	// An empty required field shows its message from the start, since it is

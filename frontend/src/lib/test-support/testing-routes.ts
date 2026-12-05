@@ -146,6 +146,7 @@ export const ROUTES: [Method, string, boolean][] = [
 	['GET', '/auth/users/{user_id}', false],
 	['PATCH', '/auth/users/{user_id}/role', false],
 	['PATCH', '/auth/users/{user_id}/active', false],
+	['PATCH', '/auth/users/{user_id}/quick-scan', false],
 	['PUT', '/auth/users/{user_id}/password', false],
 	['DELETE', '/auth/users/{user_id}', false],
 	['GET', '/users/me', true],
@@ -198,7 +199,18 @@ export const ROUTES: [Method, string, boolean][] = [
 	['GET', '/network/wifi', true],
 	['GET', '/network/wifi/join', true],
 	['POST', '/network/wifi/join', false],
-	['DELETE', '/network/wifi/saved/{uuid}', false]
+	['DELETE', '/network/wifi/saved/{uuid}', false],
+
+	// Quick scan (NEH-354): no route admits the testing account.
+	['GET', '/quick-scan/session', false],
+	['POST', '/quick-scan/session', false],
+	['POST', '/quick-scan/sessions/{session_id}/capture', false],
+	['GET', '/quick-scan/sessions/{session_id}/images/{seq}/thumbnail', false],
+	['GET', '/quick-scan/sessions/{session_id}/images/{seq}/file', false],
+	['DELETE', '/quick-scan/sessions/{session_id}/images/{seq}', false],
+	['GET', '/quick-scan/sessions/{session_id}/download', false],
+	['POST', '/quick-scan/sessions/{session_id}/collected', false],
+	['POST', '/quick-scan/sessions/{session_id}/discard', false]
 ];
 
 const API_BASE = 'http://localhost:8000';
