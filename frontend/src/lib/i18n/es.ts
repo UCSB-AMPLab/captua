@@ -599,6 +599,8 @@ export const es = {
 		`Captua subió el contador de capturas de ${s}.`,
 	log_event_capture_format_mismatch: (a: string, s: string): string =>
 		`Una cámara capturó en un formato distinto del configurado (${s}).`,
+	log_event_capture_format_restore_failed: (a: string, s: string): string =>
+		`Captua no pudo volver a poner una cámara en el formato que tenía antes de una foto de captura rápida (${s}).`,
 	log_event_volume_rebuilt: (a: string, s: string): string =>
 		`Captua reconstruyó los registros de ${s} a partir de sus archivos.`,
 	log_event_preview_digests_backfilled: (a: string, s: string): string =>
@@ -785,6 +787,8 @@ export const es = {
 	qs_err_root_changed:
 		'Captua ahora guarda las capturas en otro disco. Recoge estas fotos y luego toma otras.',
 	qs_err_capture_failed: 'No se pudo tomar la foto. Revisa las cámaras y vuelve a intentarlo.',
+	qs_err_format_unavailable:
+		'Captua no pudo configurar una cámara en JPEG y no tomó ninguna foto. Revisa las cámaras y vuelve a intentarlo.',
 	qs_err_other: 'Algo salió mal. Vuelve a intentarlo.',
 
 	// ── Users ────────────────────────────────────────────────────────────────
@@ -1715,6 +1719,13 @@ export const es = {
 	lv_af_capture_anyway: 'Capturar de todos modos',
 	lv_err_lens_af: (side: 'left' | 'right' | 'both' | 'single'): string =>
 		`Captua no hizo la captura: ${side === 'left' ? 'la cámara derecha marca' : side === 'right' ? 'la cámara izquierda marca' : side === 'both' ? 'las dos cámaras marcan' : 'la cámara marca'} AF`,
+	// A capture refused because Captua could not set a camera back to its own
+	// format after a quick scan picture. `side` is the page a camera takes, as
+	// in lv_err_lens_af.
+	lv_err_format_not_restored: (side: 'left' | 'right' | 'both' | 'single'): string =>
+		side === 'both'
+			? 'Captua no hizo la captura: después de una foto de captura rápida, Captua no pudo volver a poner las dos cámaras en su formato. Vuelve a capturar; si se repite, apágalas y préndelas.'
+			: `Captua no hizo la captura: después de una foto de captura rápida, Captua no pudo volver a poner ${side === 'left' ? 'la cámara derecha' : side === 'right' ? 'la cámara izquierda' : 'la cámara'} en su formato. Vuelve a capturar; si se repite, apágala y préndela.`,
 	// NEH-462: a capture refused while a camera's recorded alignment needs
 	// adjusting. `side` is the page a camera takes, as in lv_af_body.
 	lv_align_title: (both: boolean): string =>

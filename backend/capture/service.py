@@ -38,7 +38,7 @@ if str(backend_dir) not in sys.path:
 from .utils import setup_rotating_logger, atomic_write
 from .camera import CameraConfig, IMG_SIZES
 from .backends.base import preview_request
-from .backends.errors import CameraNotConnectedError
+from .backends.errors import CameraNotConnectedError, CaptureFormatUnavailableError
 from .manifestHandler import generate_manifest_record, append_manifest_record
 from .backends import (
     CameraBackend,
@@ -648,7 +648,10 @@ def quick_scan_capture(configs: list, output_paths: list, stagger_ms: int = 20) 
     A name some file already carries, under any suffix, is never written
     over (FileExistsError for that camera). When any camera fails, every
     file carrying the stem of a camera that did not fail for that reason is
-    removed, and RuntimeError is raised naming each failure.
+    removed, and RuntimeError is raised naming each failure:
+    CaptureFormatUnavailableError when every failure is one (a camera that
+    could not be set to the required format before its shutter), so the
+    route can say so.
 
     Returns the path each backend reported for its picture, in the order of
     `configs`: the master of a multi-format capture.
@@ -690,10 +693,11 @@ def quick_scan_capture(configs: list, output_paths: list, stagger_ms: int = 20) 
                     target.unlink(missing_ok=True)
                 except OSError:
                     subprocess_logger.warning(f"Could not remove {target} after a failed quick scan capture")
-        raise RuntimeError(
-            "Quick scan capture failed on camera(s) "
-            + "; ".join(f"cam{configs[n].camera_index}: {e}" for n, e in sorted(errors.items()))
-        )
+        message = ("Quick scan capture failed on camera(s) "
+                   + "; ".join(f"cam{configs[n].camera_index}: {e}" for n, e in sorted(errors.items())))
+        if all(isinstance(e, CaptureFormatUnavailableError) for e in errors.values()):
+            raise CaptureFormatUnavailableError(message)
+        raise RuntimeError(message)
 
     subprocess_logger.info(
         f"Quick scan capture: cameras {[c.camera_index for c in configs]}, {time.time() - started:.3f}s"

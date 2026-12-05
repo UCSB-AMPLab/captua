@@ -175,12 +175,15 @@ def capture(
     a camera (409 `quick_scan_camera_missing`); the numbers are reserved in
     a commit of their own (409 `quick_scan_full`), so a capture that fails or
     stops after the shutter leaves them used; the storage reserve holds
-    (507 `storage_reserve`). Then the shutter. A camera that fails leaves no
-    file (500 `quick_scan_capture_failed`); a file that is not the one JPEG
+    (507 `storage_reserve`). Then the shutter. A camera that could not be
+    set to JPEG before its shutter refuses the capture (409
+    `quick_scan_format_unavailable`); a camera that fails leaves no file
+    (500 `quick_scan_capture_failed`); a file that is not the one JPEG
     asked for refuses the capture and is removed (409 `quick_scan_not_jpeg`).
     """
     from app.api.cameras import _refuse_a_capture_while_camera_setup_is_needed
     from app.core.storage_override import refuse_below_storage_reserve
+    from capture.backends.errors import CaptureFormatUnavailableError
     from capture.service import quick_scan_capture
 
     with _refusals():
@@ -198,6 +201,11 @@ def capture(
     outputs = [folder / qs.picture_name(seq) for seq in seqs]
     try:
         masters = quick_scan_capture([_config(index) for _, index in sides], outputs)
+    except CaptureFormatUnavailableError as exc:
+        db.rollback()
+        logger.warning(f"Quick scan capture refused in {session_id}: {exc}")
+        raise HTTPException(status_code=409, detail={"code": qs.FORMAT_UNAVAILABLE,
+                                                     "message": qs.FORMAT_UNAVAILABLE_MESSAGE})
     except Exception as exc:
         db.rollback()
         logger.exception(f"Quick scan capture failed in {session_id}: {exc}")

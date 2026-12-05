@@ -93,8 +93,11 @@ class CameraConfig:
     # be taken in image_format ("JPEG") whatever the unit stores for the body,
     # and nothing is written to the stored format. A volume capture leaves it
     # False. CHDK and picamera2 take the format from the config on every
-    # capture already; a file in another format is refused afterwards
-    # (app.core.quick_scan.refuse_what_is_not_jpeg).
+    # capture already; gphoto2 writes it under the camera lock and writes the
+    # camera's own value back after the capture
+    # (GPhoto2Backend._require_format_locked), or refuses before the shutter
+    # (CaptureFormatUnavailableError). A file in another format is refused
+    # afterwards (app.core.quick_scan.refuse_what_is_not_jpeg).
     image_format_required = False
 
     def to_dict(self):
