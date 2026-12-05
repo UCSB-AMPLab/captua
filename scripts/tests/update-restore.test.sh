@@ -302,12 +302,18 @@ if [ "$1" = compose ]; then
                             [ -z "${FAKE_DB_UNREACHABLE:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
                             [ -n "${FAKE_NO_STEM_COLUMN:-}" ] || echo 1
                             exit 0 ;;
+                        *volumes_tables*)
+                            [ -z "${FAKE_IDS_FAIL:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                            printf '%s\n' "${FAKE_VOLUMES_TABLES-collections}"
+                            exit 0 ;;
                         *record_images_last_id*)
+                            printf '%s\n' "$*" >> "$CASE_DIR/id-queries"
                             echo "images last id read from: $(cat "$CASE_DIR/db_state" 2>/dev/null)" >> "$CASE_DIR/log"
                             [ -z "${FAKE_IDS_FAIL:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
                             printf '%s\n' "${FAKE_IMAGES_LAST_ID:-}"
                             exit 0 ;;
                         *volumes_last_id*)
+                            printf '%s\n' "$*" >> "$CASE_DIR/id-queries"
                             echo "volumes last id read from: $(cat "$CASE_DIR/db_state" 2>/dev/null)" >> "$CASE_DIR/log"
                             [ -z "${FAKE_IDS_FAIL:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
                             printf '%s\n' "${FAKE_VOLUMES_LAST_ID:-}"
@@ -1960,6 +1966,57 @@ present "$EXPORTS/collection_9_20261201T100000Z.zip.part"
 present "$CASE_DIR/elsewhere/thumbnails/img99_1600.jpg"
 has "✓ Removed 2 reduced preview(s) of images whose ids the restored database has not given yet (above 7)."
 has "✓ Removed 3 export(s) of volumes whose ids the restored database has not given yet (above 6)."
+# The value is never below the largest id in the table: a sequence set
+# below it (setval) would otherwise take rows' files. Only a real database
+# evaluates the query; the fake shows that each read asks for both.
+query_has() { if grep -qF -- "$1" "$CASE_DIR/id-queries" 2>/dev/null; then ok "the id query has: $1"; else fail "the id query lacks: $1"; fi; }
+query_has "GREATEST("
+query_has "(SELECT COALESCE(max(id), 0) FROM public.record_images)"
+query_has "(SELECT COALESCE(max(id), 0) FROM public.collections)"
+query_has "pg_get_serial_sequence('public.collections', 'id')"
+
+# After the rename the volumes table is `volumes`.
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "volumes table after the rename"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+id_files
+CASE="volumes table after the rename: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_VOLUMES_TABLES=volumes FAKE_IMAGES_LAST_ID=7 FAKE_VOLUMES_LAST_ID=6 \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+query_has "(SELECT COALESCE(max(id), 0) FROM public.volumes)"
+query_has "pg_get_serial_sequence('public.volumes', 'id')"
+absent "$EXPORTS/collection_7_20261201T100000Z.zip"; present "$EXPORTS/collection_6_20261201T100000Z.zip"
+
+# Both tables: which one holds the volumes cannot be told, so no export goes.
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "both volumes and collections tables"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+id_files
+CASE="both volumes and collections tables: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_VOLUMES_TABLES="volumes collections" FAKE_IMAGES_LAST_ID=7 FAKE_VOLUMES_LAST_ID=1 \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+unlogged "volumes last id read from"
+for n in 6 7 8 12; do present "$EXPORTS/collection_${n}_20261201T100000Z.zip"; done
+absent "$THUMBS/img8_1600.jpg"
+has "⚠ The restored database has both a volumes and a collections table; no export was removed."
+
+# Neither table.
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "no volumes table"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+id_files
+CASE="no volumes table: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_VOLUMES_TABLES="" FAKE_IMAGES_LAST_ID=7 FAKE_VOLUMES_LAST_ID=1 \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+unlogged "volumes last id read from"
+for n in 6 7 8 12; do present "$EXPORTS/collection_${n}_20261201T100000Z.zip"; done
+has "⚠ Could not read the last volume id of the restored database; no export was removed."
 
 FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
 FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \

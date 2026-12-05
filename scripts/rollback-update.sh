@@ -2237,21 +2237,46 @@ set +o pipefail
 echo "  ✓ Database restored from backup."
 # The last ids the restored database has given (4a), read now: the database
 # container is stopped below, and the rename that follows changes the role.
-# A sequence never called has given no id (start_value - 1). A value the
-# role may not read is NULL, and is not taken as one.
+#
+# restored_last_id <alias> <table>: the larger of the id sequence's value
+# and the largest id in <table> (public.<table>, one of a fixed set). The
+# sequence's value is its last_value, or start_value - 1 when it was never
+# called (it has given no id). Each failure errs towards removing less:
+#   - The larger of the two is taken because a sequence set below the
+#     table's ids (setval) would otherwise take the files of rows that are
+#     there. A value too high leaves files of ids not given yet; it never
+#     removes a file of a row in the table.
+#   - A sequence the role may not read has a NULL last_value, and is not
+#     read as never called: the whole value is NULL, the read fails and
+#     nothing of that kind is removed. max(id) alone is not used in its
+#     place: ids above it may have been given before the dump and their rows
+#     deleted, and only the sequence records how far the ids went.
+#   - A query that fails, or answers anything but a plain number, removes
+#     nothing of that kind.
 restored_last_id() {
     local alias="$1" table="$2" value
     value="$($COMPOSE exec -T db psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -At -v ON_ERROR_STOP=1 \
-        -c "SELECT CASE WHEN s.last_value IS NOT NULL THEN s.last_value WHEN has_sequence_privilege(format('%I.%I', s.schemaname, s.sequencename), 'SELECT') THEN s.start_value - 1 END AS $alias FROM pg_sequences s WHERE format('%I.%I', s.schemaname, s.sequencename) = pg_get_serial_sequence($table, 'id')" \
+        -c "SELECT CASE WHEN s.last_value IS NOT NULL THEN GREATEST(s.last_value, (SELECT COALESCE(max(id), 0) FROM public.$table)) WHEN has_sequence_privilege(format('%I.%I', s.schemaname, s.sequencename), 'SELECT') THEN GREATEST(s.start_value - 1, (SELECT COALESCE(max(id), 0) FROM public.$table)) END AS $alias FROM pg_sequences s WHERE format('%I.%I', s.schemaname, s.sequencename) = pg_get_serial_sequence('public.$table', 'id')" \
         2>/dev/null)" || return 1
     # A plain decimal number, no sign or leading zero, that bash can compare.
     case "$value" in ''|*[!0-9]*|0?*) return 1 ;; esac
     [ "${#value}" -le 18 ] || return 1
     printf '%s' "$value"
 }
-IMAGES_LAST_ID="$(restored_last_id record_images_last_id "'public.record_images'")" || IMAGES_LAST_ID=""
+IMAGES_LAST_ID="$(restored_last_id record_images_last_id record_images)" || IMAGES_LAST_ID=""
 # The volumes table is `collections` before its rename and `volumes` after.
-VOLUMES_LAST_ID="$(restored_last_id volumes_last_id "COALESCE(to_regclass('public.volumes'), to_regclass('public.collections'))::text")" || VOLUMES_LAST_ID=""
+# With both, which one holds the volumes cannot be told: no export is removed.
+VOLUMES_LAST_ID=""
+VOLUMES_TABLES_BOTH=0
+VOLUMES_TABLES="$($COMPOSE exec -T db psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -At -v ON_ERROR_STOP=1 \
+    -c "SELECT concat_ws(' ', CASE WHEN to_regclass('public.volumes') IS NOT NULL THEN 'volumes' END, CASE WHEN to_regclass('public.collections') IS NOT NULL THEN 'collections' END) AS volumes_tables" \
+    2>/dev/null)" || VOLUMES_TABLES=""
+case "$VOLUMES_TABLES" in
+    volumes|collections)
+        VOLUMES_LAST_ID="$(restored_last_id volumes_last_id "$VOLUMES_TABLES")" || VOLUMES_LAST_ID="" ;;
+    "volumes collections")
+        VOLUMES_TABLES_BOTH=1 ;;
+esac
 # The role and the stored paths brought to the names on disk before the old
 # version starts.
 if [ "$RB" -eq 1 ]; then
@@ -2336,6 +2361,11 @@ remove_reduced_previews_above() {
 # exports_dir: EXPORTS_DIR, or <CAPTUA_DATA_DIR>/exports).
 remove_exports_above() {
     local dir f removed=0
+    if [ "$VOLUMES_TABLES_BOTH" -eq 1 ]; then
+        echo "  ⚠ The restored database has both a volumes and a collections table; no export was removed."
+        echo "    A new volume given an id used since the backup can be offered that earlier volume's export."
+        return 0
+    fi
     if [ -z "$VOLUMES_LAST_ID" ]; then
         echo "  ⚠ Could not read the last volume id of the restored database; no export was removed."
         echo "    A new volume given an id used since the backup can be offered that earlier volume's export."
