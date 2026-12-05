@@ -693,12 +693,81 @@ def test_a_set_number_in_the_manifest_is_not_given_again(card):
 def test_a_set_number_is_read_back_from_every_name_a_shot_leaves():
     from app.core.colour_card import shot_set_number, shot_stem
     name = shot_stem("xx-card-1", 7, 1)
-    for tail in (".jpg", ".cr2", "_preview.jpg", ".old-0a1b2c3d.jpg", ".part-0a1b2c3d.jpg", ""):
+    for tail in (".jpg", ".JPG", ".cr2", ".CR3", ".dng", ".png", ".raw", "_preview.jpg", ".old-0a1b2c3d.jpg",
+                 ".old-0a1b2c3d.cr2", "_preview.old-0a1b2c3d.jpg", ".part-0a1b2c3d.jpg", ".part-0a1b2c3d.cr2",
+                 ".part-0a1b2c3d_preview.jpg", ".part-0a1b2c3d.raw"):
         assert shot_set_number("xx-card-1", name + tail) == 7
     assert shot_set_number("xx-card-1", shot_stem("xx-card-1", 123, 0) + ".jpg") == 123
     for other in ("xx-card-1-cal_7_c1.jpg", "xx-card-2-cal_07_c1.jpg", "xx-card-1-cal_07_c.jpg",
-                  "xx-card-1-cal_07_c1x.jpg", "notes.txt", "xx-card-1-cal_0a_c1.jpg"):
+                  "xx-card-1-cal_07_c1x.jpg", "notes.txt", "xx-card-1-cal_0a_c1.jpg",
+                  name, name + "_notes.txt", name + ".txt", name + ".jpg.bak", name + "_preview.png",
+                  name + ".old-0a1b2c3d", name + ".old-xyz.jpg", name + ".part-0a1b2c3d",
+                  "xx-card-1-cal_007_c1.jpg", "xx-card-1-cal_07_c01.jpg"):
         assert shot_set_number("xx-card-1", other) is None
+
+
+@pytest.mark.unit
+def test_a_three_digit_set_number_is_read_back():
+    from app.core.colour_card import shot_set_number, shot_stem
+    for number in (99, 100, 101, 1000):
+        for tail in (".jpg", "_preview.jpg", ".old-0a1b2c3d.jpg"):
+            assert shot_set_number("xx-card-1", shot_stem("xx-card-1", number, 0) + tail) == number
+
+
+@pytest.mark.unit
+def test_a_set_number_the_column_cannot_hold_is_not_read_back():
+    from app.core.colour_card import shot_set_number, shot_stem
+    assert shot_set_number("tomo", "tomo-cal_202612051530_c0_notes.txt") is None
+    assert shot_set_number("tomo", shot_stem("tomo", 202612051530, 0) + ".jpg") is None
+    assert shot_set_number("tomo", shot_stem("tomo", 2 ** 31 - 1, 0) + ".jpg") is None
+    assert shot_set_number("tomo", shot_stem("tomo", 2 ** 31 - 2, 0) + ".jpg") == 2 ** 31 - 2
+
+
+def _calibration_folder(card, v):
+    folder = card.root / v.filename_stem / "calibration"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("route", ["open", "skip"])
+def test_a_note_in_the_calibration_folder_does_not_number_a_set(card, route):
+    """A file whose name begins like a shot but is not one Captua writes is ignored (a note, a long number)."""
+    v = _volume(card)
+    folder = _calibration_folder(card, v)
+    (folder / "xx-card-1-cal_202612051530_c0_notes.txt").write_bytes(b"notes")
+    (folder / "xx-card-1-cal_2147483647_c0.jpg").write_bytes(b"not a shot of ours")
+    (folder / "xx-card-1-cal_09_c0.txt").write_bytes(b"notes")
+    resp = (_open(card, v.id) if route == "open"
+            else card.post("operator", f"/collections/{v.id}/colour-card/skip"))
+    assert _ok(resp)["number"] == 1
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("tail", [".old-0a1b2c3d.jpg", "_preview.old-0a1b2c3d.jpg"])
+def test_a_kept_file_still_numbers_the_next_set(card, tail):
+    v = _volume(card)
+    (_calibration_folder(card, v) / f"xx-card-1-cal_04_c0{tail}").write_bytes(b"kept")
+    assert _ok(_open(card, v.id))["number"] == 5
+
+
+@pytest.mark.unit
+def test_a_three_digit_set_on_disk_numbers_the_next_set(card):
+    v = _volume(card)
+    (_calibration_folder(card, v) / "xx-card-1-cal_100_c0.jpg").write_bytes(b"shot")
+    assert _ok(_open(card, v.id))["number"] == 101
+
+
+@pytest.mark.unit
+def test_a_manifest_set_number_out_of_range_or_not_an_integer_is_ignored(card):
+    v = _volume(card)
+    metadata = card.root / v.filename_stem / "metadata"
+    metadata.mkdir(parents=True, exist_ok=True)
+    lines = [{"record_type": "calibration", "set_number": n}
+             for n in (2 ** 31 - 1, 202612051530, -5, "6", 6.0, True, None)]
+    lines.append({"record_type": "calibration", "set_number": 3})
+    (metadata / "manifest.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
+    assert _ok(_open(card, v.id))["number"] == 4
 
 
 @pytest.mark.unit
