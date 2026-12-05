@@ -174,6 +174,54 @@ def test_a_picture_gone_before_it_is_stored_is_a_failed_capture(client, db_sessi
     assert qs.capture_running(sid) is False
 
 
+@pytest.mark.unit
+def test_a_capture_that_loses_the_race_with_a_removal_is_not_found_and_leaves_no_folder(
+        client, db_session, people, cams, override_projects_root, monkeypatch):
+    """The verifier's X4: the discard completes while the capture is in its camera set-up checks."""
+    import app.api.quick_scan as api
+    from fastapi.testclient import TestClient
+    from app.core import quick_scan as qs
+    from app.main import app
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    real = api._sides_and_indices
+
+    def discard_meanwhile(raw_devices, cameras):
+        out = real(raw_devices, cameras)
+        assert client.post(f"/quick-scan/sessions/{sid}/discard", headers=h).status_code == 200
+        return out
+
+    monkeypatch.setattr(api, "_sides_and_indices", discard_meanwhile)
+    shots = len(cams.configs)
+    resp = TestClient(app, raise_server_exceptions=False).post(
+        f"/quick-scan/sessions/{sid}/capture", headers=h, json={"cameras": "left"})
+    assert resp.status_code == 404, resp.text
+    assert resp.json()["detail"]["code"] == "not_found"
+    assert not _folder(override_projects_root, sid).exists()
+    assert len(cams.configs) == shots
+    assert qs.capture_running(sid) is False
+
+
+@pytest.mark.unit
+def test_a_reservation_on_a_removed_session_is_not_found(client, db_session, people, cams,
+                                                         override_projects_root):
+    """The verifier's X3: the capture read the session open, then a removal deleted it."""
+    from app.core import quick_scan as qs
+    h, ana = people["operator"][1], people["operator"][0]
+    sid = _start(client, h)["id"]
+    assert _capture(client, h, sid).status_code == 200
+    x, sess = _x_session(ana, sid)
+    try:
+        _ = (sess.id, sess.root)
+        assert client.post(f"/quick-scan/sessions/{sid}/discard", headers=h).status_code == 200
+        with pytest.raises(qs.QuickScanRefused) as refused:
+            qs.reserve_numbers(x, sess, 1)
+    finally:
+        x.close()
+    assert (refused.value.status, refused.value.code) == (404, "not_found")
+    assert not _folder(override_projects_root, sid).exists()
+
+
 # ---------------------------------------------------------------------------
 # B. The download's revision
 # ---------------------------------------------------------------------------

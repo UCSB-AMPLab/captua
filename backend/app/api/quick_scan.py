@@ -172,13 +172,14 @@ def capture(
     client_capture_id is answered from its pictures; the active root is the
     session's (409 `quick_scan_root_changed`); the camera set-up is done
     (409 `camera_setup_needed`, as for a page) and the sides asked for have
-    a camera (409 `quick_scan_camera_missing`); the session's folder opens
-    through the descriptor chain (409 `quick_scan_root_unknown`,
-    `quick_scan_folder_refused`); the session is marked as having a capture
-    in flight, so collection and discard wait for it; the numbers are
-    reserved in a commit of their own (409 `quick_scan_full`, or
-    `quick_scan_removing` for a session being removed), so a capture that
-    fails or stops after the shutter leaves them used; the storage reserve holds
+    a camera (409 `quick_scan_camera_missing`); the session is marked as
+    having a capture in flight, so collection and discard wait for it; the
+    numbers are reserved in a commit of their own (409 `quick_scan_full`,
+    `quick_scan_removing` for a session being removed, or 404 for one a
+    removal deleted), so a capture that fails or stops after the shutter
+    leaves them used; the session's folder opens through the descriptor
+    chain, made where missing (409 `quick_scan_root_unknown`,
+    `quick_scan_folder_refused`); the storage reserve holds
     (507 `storage_reserve`). Then the shutter. A camera that could not be
     set to JPEG before its shutter refuses the capture (409
     `quick_scan_format_unavailable`); a camera that fails leaves no file
@@ -202,22 +203,26 @@ def capture(
     # or the capture's files removed: a removal refuses the session meanwhile.
     qs.capture_started(session_id)
     try:
+        # The reservation comes before the folder is opened with create, so
+        # a session a removal deleted meanwhile is answered 404 and no folder
+        # is made again for it. A folder refused after the reservation leaves
+        # the reserved numbers used.
         with _refusals():
+            seqs, capture_no = qs.reserve_numbers(db, session, len(sides))
             folder = qs.capture_folder(session)
         with folder:
-            return _take(db, current_user, session_id, session, sides, folder, body)
+            return _take(db, current_user, session_id, session, sides, folder, body, seqs, capture_no)
     finally:
         qs.capture_ended(session_id)
 
 
-def _take(db: Session, current_user: User, session_id: str, session, sides: list, folder, body: CaptureBody):
-    """The capture from the reservation on, with the session's folder opened (capture's own steps, in order)."""
+def _take(db: Session, current_user: User, session_id: str, session, sides: list, folder, body: CaptureBody,
+          seqs: list, capture_no: int):
+    """The capture from the reservation on, with its numbers reserved and the session's folder opened."""
     from app.core.storage_override import refuse_below_storage_reserve
     from capture.backends.errors import CaptureFormatUnavailableError
     from capture.service import quick_scan_capture
 
-    with _refusals():
-        seqs, capture_no = qs.reserve_numbers(db, session, len(sides))
     directory = qs.session_dir(session)
     refuse_below_storage_reserve(directory)
     outputs = [directory / qs.picture_name(seq) for seq in seqs]
