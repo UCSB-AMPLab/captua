@@ -194,108 +194,174 @@ def build_fixity_index(projects_dir: Path, include=None) -> FixityIndex:
     volume reads the manifests of that volume's space only. Without it,
     every manifest is read, as the whole-card integrity report and the
     startup layout migration read them.
+
+    Each manifest is read by _index_manifest; the chains and the sidecar
+    moves it gathers are followed once every manifest has been read
+    (_follow_chains, then _follow_sidecar_moves for the previews and for
+    the `.raw` buffers).
     """
-    from capture.manifestHandler import CALIBRATION_RECORD_TYPE, PREVIEW_DIGEST_RECORD_TYPE
     index = FixityIndex()
     if not projects_dir.exists():
         return index
-    chains: List[List[Tuple[str, str, str]]] = []  # per manifest, in line order: (capture_id, from abs, to abs)
-    preview_moves: List[Tuple[str, str, str]] = []  # (capture_id, preview of from, preview of to), absolute
-    raw_moves: List[Tuple[str, str, str]] = []  # (capture_id, raw buffer of from, raw buffer of to), absolute
-
+    moves = _Moves()
     for manifest in _manifests(projects_dir):
         if include is not None and not include(manifest):
             continue
-        project_root = manifest_base(manifest, projects_dir)
+        _index_manifest(index, moves, manifest, manifest_base(manifest, projects_dir))
+    _follow_chains(index, moves.chains)
+    _follow_sidecar_moves(index, moves.previews, previews=True)
+    _follow_sidecar_moves(index, moves.raw_buffers, previews=False)
+    return index
+
+
+@dataclass
+class _Moves:
+    """The renames build_fixity_index follows once every manifest has been read."""
+    # Per manifest, in line order: (capture_id, from abs, to abs), from the relocation records with no image id.
+    chains: List[List[Tuple[str, str, str]]] = field(default_factory=list)
+    # (capture_id, preview of from, preview of to), absolute: every relocation record of a RAW master.
+    previews: List[Tuple[str, str, str]] = field(default_factory=list)
+    # (capture_id, raw buffer of from, raw buffer of to), absolute: every relocation record of a JPEG master.
+    raw_buffers: List[Tuple[str, str, str]] = field(default_factory=list)
+
+
+def _index_manifest(index: FixityIndex, moves: _Moves, manifest: Path, project_root: Path) -> None:
+    """Read one manifest into `index` and `moves` (build_fixity_index); an unreadable one is passed over.
+
+    Blank lines, lines that are not JSON objects and records with no
+    capture id are skipped. The lines that do not parse (a write a power cut
+    tore) are counted with the undecodable ones and logged once.
+    """
+    try:
+        lines, unparsed = read_manifest_lines(manifest)
+    except OSError:
+        return
+    chain: List[Tuple[str, str, str]] = []
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
         try:
-            lines, unparsed = read_manifest_lines(manifest)
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            # A line a power cut tore: the appends start a new line after it.
+            unparsed += 1
+            continue
+        if isinstance(rec, dict) and rec.get("capture_id"):
+            _index_record(index, moves, chain, rec, project_root)
+    if unparsed:
+        logger.warning(f"Capture manifest {manifest}: skipped {unparsed} line(s) that are not JSON or not "
+                       "UTF-8 (torn writes)")
+    if chain:
+        moves.chains.append(chain)
+
+
+def _index_record(index: FixityIndex, moves: _Moves, chain: List[Tuple[str, str, str]], rec: dict,
+                  project_root: Path) -> None:
+    """Read one record with a capture id: a relocation, a colour card shot, or a record of files and their digests."""
+    from capture.manifestHandler import CALIBRATION_RECORD_TYPE
+
+    if rec.get("record_type") == "relocation":
+        _index_relocation(index, moves, chain, rec, project_root)
+    elif rec.get("record_type") == CALIBRATION_RECORD_TYPE:
+        _index_calibration(index, rec, project_root)
+    else:
+        _index_files(index, rec, project_root)
+
+
+def _index_relocation(index: FixityIndex, moves: _Moves, chain: List[Tuple[str, str, str]], rec: dict,
+                      project_root: Path) -> None:
+    """A relocation record: its sidecars' moves, then its image's digest, or a link of `chain` when it names no image."""
+    cid = rec.get("capture_id")
+    _note_preview_move(moves.previews, cid, project_root, rec.get("from"), rec.get("to"))
+    _note_raw_buffer_move(moves.raw_buffers, cid, project_root, rec.get("from"), rec.get("to"))
+    image_id, sha = rec.get("image_id"), rec.get("sha256")
+    if isinstance(image_id, int) and sha:
+        _note_image_digest(index, cid, image_id, sha)
+        return
+    frm, to = rec.get("from"), rec.get("to")
+    if frm and to:
+        try:
+            chain.append((cid, str((project_root / frm).resolve()), str((project_root / to).resolve())))
+        except OSError:
+            pass
+
+
+def _note_image_digest(index: FixityIndex, cid: str, image_id: int, sha: str) -> None:
+    """Give an image the digest its relocation record carries; two records that disagree leave None, and a WARNING."""
+    key = (cid, image_id)
+    if key in index.by_image and index.by_image[key] != sha:
+        logger.warning(f"Relocation records of image {image_id} (capture {cid}) disagree on its sha256")
+        index.by_image[key] = None
+    elif key not in index.by_image:
+        index.by_image[key] = sha
+
+
+def _index_calibration(index: FixityIndex, rec: dict, project_root: Path) -> None:
+    """A colour card shot's record: never a capture, and its digest is its row's, so only its paths are kept."""
+    for f in rec.get("files", []) or []:
+        if isinstance(f, dict) and f.get("relative_path"):
+            try:
+                index.calibration.add(str((project_root / f["relative_path"]).resolve()))
+            except OSError:
+                pass
+
+
+def _index_files(index: FixityIndex, rec: dict, project_root: Path) -> None:
+    """A capture, upload or preview_digest record: each file's digest by path and by name, and the previews' paths."""
+    from capture.manifestHandler import PREVIEW_DIGEST_RECORD_TYPE
+
+    cid = rec.get("capture_id")
+    backfilled = rec.get("record_type") == PREVIEW_DIGEST_RECORD_TYPE
+    if not backfilled:
+        index.captured.add(cid)
+    for f in rec.get("files", []) or []:
+        if not isinstance(f, dict):
+            continue
+        sha = f.get("sha256")
+        rel = f.get("relative_path")
+        if not sha or not rel:
+            continue
+        try:
+            abs_path = str((project_root / rel).resolve())
         except OSError:
             continue
-        chain: List[Tuple[str, str, str]] = []
-        for line in lines:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                rec = json.loads(line)
-            except json.JSONDecodeError:
-                # A line a power cut tore: the appends start a new line after it.
-                unparsed += 1
-                continue
-            if not isinstance(rec, dict):
-                continue
-            cid = rec.get("capture_id")
-            if not cid:
-                continue
-            if rec.get("record_type") == "relocation":
-                _note_preview_move(preview_moves, cid, project_root, rec.get("from"), rec.get("to"))
-                _note_raw_buffer_move(raw_moves, cid, project_root, rec.get("from"), rec.get("to"))
-                image_id, sha = rec.get("image_id"), rec.get("sha256")
-                if isinstance(image_id, int) and sha:
-                    key = (cid, image_id)
-                    if key in index.by_image and index.by_image[key] != sha:
-                        logger.warning(f"Relocation records of image {image_id} (capture {cid}) disagree on its sha256")
-                        index.by_image[key] = None
-                    elif key not in index.by_image:
-                        index.by_image[key] = sha
-                    continue
-                frm, to = rec.get("from"), rec.get("to")
-                if frm and to:
-                    try:
-                        chain.append((cid, str((project_root / frm).resolve()), str((project_root / to).resolve())))
-                    except OSError:
-                        pass
-                continue
-            if rec.get("record_type") == CALIBRATION_RECORD_TYPE:
-                # A colour card shot: never a capture, and its digest is its row's.
-                for f in rec.get("files", []) or []:
-                    if isinstance(f, dict) and f.get("relative_path"):
-                        try:
-                            index.calibration.add(str((project_root / f["relative_path"]).resolve()))
-                        except OSError:
-                            pass
-                continue
-            backfilled = rec.get("record_type") == PREVIEW_DIGEST_RECORD_TYPE
-            if not backfilled:
-                index.captured.add(cid)
-            for f in rec.get("files", []) or []:
-                if not isinstance(f, dict):
-                    continue
-                sha = f.get("sha256")
-                rel = f.get("relative_path")
-                if not sha or not rel:
-                    continue
-                try:
-                    abs_path = str((project_root / rel).resolve())
-                except OSError:
-                    continue
-                index.by_path.setdefault(cid, {})[abs_path] = sha
-                index.by_name.setdefault(cid, {})[Path(rel).name] = sha
-                if backfilled or str(f.get("role", "")).endswith("_preview"):
-                    index.previews.add(abs_path)
-        if unparsed:
-            logger.warning(f"Capture manifest {manifest}: skipped {unparsed} line(s) that are not JSON or not "
-                           "UTF-8 (torn writes)")
-        if chain:
-            chains.append(chain)
+        index.by_path.setdefault(cid, {})[abs_path] = sha
+        index.by_name.setdefault(cid, {})[Path(rel).name] = sha
+        if backfilled or str(f.get("role", "")).endswith("_preview"):
+            index.previews.add(abs_path)
 
+
+def _digest_at(index: FixityIndex, cid: str, path: str) -> Optional[str]:
+    """The digest held for `path` under its capture id: by path, then by name (the record may predate an SD re-clone)."""
+    return index.by_path.get(cid, {}).get(path) or index.by_name.get(cid, {}).get(Path(path).name)
+
+
+def _set_digest(index: FixityIndex, cid: str, path: str, sha: str) -> None:
+    index.by_path.setdefault(cid, {})[path] = sha
+    index.by_name.setdefault(cid, {})[Path(path).name] = sha
+
+
+def _follow_chains(index: FixityIndex, chains: List[List[Tuple[str, str, str]]]) -> None:
+    """Give each link's `to` the digest its `from` has, sweeping up to once per manifest until nothing changes."""
     for _ in range(len(chains)):
         changed = False
         for chain in chains:
             for cid, frm, to in chain:
-                sha = index.by_path.get(cid, {}).get(frm) or index.by_name.get(cid, {}).get(Path(frm).name)
-                if not sha:
-                    continue
-                if index.by_path.get(cid, {}).get(to) != sha or index.by_name.get(cid, {}).get(Path(to).name) != sha:
-                    index.by_path.setdefault(cid, {})[to] = sha
-                    index.by_name.setdefault(cid, {})[Path(to).name] = sha
-                    changed = True
+                changed |= _carry_chain_digest(index, cid, frm, to)
         if not changed:
             break
 
-    _follow_sidecar_moves(index, preview_moves, previews=True)
-    _follow_sidecar_moves(index, raw_moves, previews=False)
-    return index
+
+def _carry_chain_digest(index: FixityIndex, cid: str, frm: str, to: str) -> bool:
+    """Give `to` the digest `frm` has, by path and by name; whether anything changed."""
+    sha = _digest_at(index, cid, frm)
+    if not sha:
+        return False
+    if index.by_path.get(cid, {}).get(to) == sha and index.by_name.get(cid, {}).get(Path(to).name) == sha:
+        return False
+    _set_digest(index, cid, to, sha)
+    return True
 
 
 def _follow_sidecar_moves(index: FixityIndex, moves: List[Tuple[str, str, str]], previews: bool) -> None:
@@ -307,19 +373,22 @@ def _follow_sidecar_moves(index: FixityIndex, moves: List[Tuple[str, str, str]],
     for _ in range(len(moves) + 1):
         changed = False
         for cid, frm, to in moves:
-            # By path, then by name under the capture id, as a master is
-            # found: the record's paths may predate an SD re-clone.
-            sha = index.by_path.get(cid, {}).get(frm) or index.by_name.get(cid, {}).get(Path(frm).name)
-            if not sha:
-                continue
-            if index.by_path.get(cid, {}).get(to) != sha or (previews and to not in index.previews):
-                index.by_path.setdefault(cid, {})[to] = sha
-                index.by_name.setdefault(cid, {})[Path(to).name] = sha
-                if previews:
-                    index.previews.add(to)
-                changed = True
+            changed |= _carry_sidecar_digest(index, cid, frm, to, previews)
         if not changed:
             break
+
+
+def _carry_sidecar_digest(index: FixityIndex, cid: str, frm: str, to: str, previews: bool) -> bool:
+    """Give a sidecar's `to` the digest its `from` has, found as a master's is; whether anything changed."""
+    sha = _digest_at(index, cid, frm)
+    if not sha:
+        return False
+    if index.by_path.get(cid, {}).get(to) == sha and not (previews and to not in index.previews):
+        return False
+    _set_digest(index, cid, to, sha)
+    if previews:
+        index.previews.add(to)
+    return True
 
 
 def _note_preview_move(moves: list, cid: str, project_root: Path, frm, to) -> None:
