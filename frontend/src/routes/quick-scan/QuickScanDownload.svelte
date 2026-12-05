@@ -36,7 +36,7 @@
 		<p class="qs-collect-question" role="status">{$m.qs_confirm_question(session.count)}</p>
 		<div class="qs-collect-actions">
 			<button class="btn btn-primary" onclick={onConfirm} disabled={busy}>
-				{$m.qs_confirm_yes}
+				{$m.qs_confirm_yes(session.count)}
 			</button>
 			<a class="btn btn-ghost" {href} download onclick={onDownload}>{$m.qs_download_again}</a>
 		</div>

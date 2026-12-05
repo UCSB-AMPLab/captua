@@ -84,8 +84,16 @@ describe('the quick scan catalogue keys', () => {
 		expect(en.qs_count(1)).toBe('1 picture');
 		expect(en.qs_count(1200)).toBe('1,200 pictures');
 		expect(es.qs_count(1200)).toBe('1200 fotos');
-		expect(en.qs_confirm_question(3)).toBe('Did the ZIP file open with all 3 pictures?');
-		expect(es.qs_confirm_question(3)).toBe('¿El archivo ZIP se abrió con las 3 fotos?');
+		expect(en.qs_confirm_question(1)).toBe('Can you open the ZIP file and see the picture?');
+		expect(en.qs_confirm_question(3)).toBe('Can you open the ZIP file and see all 3 pictures?');
+		expect(es.qs_confirm_question(1)).toBe('¿Pudiste abrir el archivo ZIP y ver la foto?');
+		expect(es.qs_confirm_question(3)).toBe('¿Pudiste abrir el archivo ZIP y ver las 3 fotos?');
+		expect(en.qs_confirm_yes(1)).toBe('Yes, remove it from the unit');
+		expect(en.qs_confirm_yes(2)).toBe('Yes, remove them from the unit');
+		expect(es.qs_confirm_yes(1)).toBe('Sí, borrarla del equipo');
+		expect(es.qs_confirm_yes(2)).toBe('Sí, borrarlas del equipo');
+		expect(en.qs_removed(1)).toBe('Captua removed the picture from the unit.');
+		expect(es.qs_removed(2)).toBe('Captua borró las fotos del equipo.');
 		expect(es.qs_err_full).toContain('9999');
 		expect(en.qs_err_full).toContain('9,999');
 	});

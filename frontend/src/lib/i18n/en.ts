@@ -647,7 +647,8 @@ export const en: Messages = {
 		from && to
 			? `${a} changed the role of ${s} from ${from} to ${to}.`
 			: `${a} changed the role of ${s}.`,
-	log_event_user_quick_scan_changed: (a: string, s: string) => `${a} changed quick scan for ${s}.`,
+	log_event_user_quick_scan_changed: (a: string, s: string) =>
+		`${a} changed ${s}'s access to quick scan.`,
 	log_event_quick_scan_collected: (a: string, s: string) =>
 		`${a} confirmed the download of the quick-scan pictures of ${s}, and Captua removed them from the unit.`,
 	log_event_quick_scan_discarded: (a: string, s: string) =>
@@ -711,9 +712,10 @@ export const en: Messages = {
 	qs_download: 'Download (ZIP)',
 	qs_confirm_question: (n: number) =>
 		n === 1
-			? 'Did the ZIP file open with the picture?'
-			: `Did the ZIP file open with all ${formatCount(n, 'en')} pictures?`,
-	qs_confirm_yes: 'Yes, remove them from the unit',
+			? 'Can you open the ZIP file and see the picture?'
+			: `Can you open the ZIP file and see all ${formatCount(n, 'en')} pictures?`,
+	qs_confirm_yes: (n: number) =>
+		n === 1 ? 'Yes, remove it from the unit' : 'Yes, remove them from the unit',
 	qs_download_again: 'Download again',
 	qs_discard: 'Remove without collecting',
 	qs_discard_question: (n: number) =>
@@ -721,15 +723,18 @@ export const en: Messages = {
 			? 'Remove this picture from the unit without collecting it? This cannot be undone.'
 			: `Remove these ${formatCount(n, 'en')} pictures from the unit without collecting them? This cannot be undone.`,
 	qs_discard_yes: 'Remove',
-	qs_removed: 'The pictures were removed from the unit.',
+	qs_removed: (n: number) =>
+		n === 1
+			? 'Captua removed the picture from the unit.'
+			: 'Captua removed the pictures from the unit.',
 	qs_err_setup_needed:
-		'The cameras are not set up. Ask an operator or an administrator to set them up.',
+		'The cameras are not set up. Only an operator or an administrator can set them up.',
 	qs_err_camera_missing: 'Captua cannot find this camera. Check that it is connected and on.',
 	qs_err_not_jpeg:
-		'The camera did not take a JPEG picture, so Captua removed it. Set the camera to JPEG, then take the picture again.',
+		'The picture the camera took is not a JPEG, so Captua removed it. Set the camera to JPEG and take the picture again.',
 	qs_err_full: `This quick scan holds ${formatCount(9999, 'en')} pictures, the most it can. Collect them, then take more.`,
 	qs_err_reserve:
-		'Captua took no picture: the storage is nearly full and Captua needs what is left to keep working. Collect or remove pictures, or ask an administrator to free space.',
+		'Captua took no picture: the storage is nearly full and Captua needs what is left to keep working. Collect or remove pictures. If that is not enough, an administrator or an operator has to free space.',
 	qs_err_root_changed:
 		'Captua now stores captures on another drive. Collect these pictures, then take new ones.',
 	qs_err_capture_failed: 'The picture could not be taken. Check the cameras, then try again.',
@@ -754,7 +759,7 @@ export const en: Messages = {
 	// Quick scan, switched on per administrator or operator (NEH-354).
 	users_col_quick_scan: 'Quick scan',
 	users_quick_scan_for: (name: string) => `Quick scan for ${name}`,
-	users_err_quick_scan: 'Could not change quick scan for this user.',
+	users_err_quick_scan: "Captua could not change this user's access to quick scan.",
 	users_modal_edit_title: 'Edit user',
 	users_modal_create_title: 'Create new user',
 	users_modal_edit_subtitle: 'Edit the user’s details',

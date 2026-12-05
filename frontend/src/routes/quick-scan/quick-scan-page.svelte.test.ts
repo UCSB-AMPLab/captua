@@ -188,13 +188,13 @@ describe('the quick scan screen', () => {
 		await download.click();
 		expect(screen.container.textContent).not.toContain(en.qs_confirm_question(2));
 		backend.session = session(2, '2026-12-04T15:05:00');
-		const yes = screen.getByRole('button', { name: en.qs_confirm_yes });
+		const yes = screen.getByRole('button', { name: en.qs_confirm_yes(2) });
 		await expect.element(yes, { timeout: 6000 }).toBeVisible();
 		await expect.element(screen.getByText(en.qs_confirm_question(2))).toBeVisible();
 		await expect.element(screen.getByRole('link', { name: en.qs_download_again })).toBeVisible();
 		expect(backend.calls.some((c) => c.path.endsWith('/collected'))).toBe(false);
 		await yes.click();
-		await expect.element(screen.getByText(en.qs_removed)).toBeVisible();
+		await expect.element(screen.getByText(en.qs_removed(2))).toBeVisible();
 		expect(
 			backend.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/collected'))
 		).toHaveLength(1);

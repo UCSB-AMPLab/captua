@@ -68,6 +68,8 @@
 	let step = $state<CollectStep>('idle');
 	let enlarged = $state<number | null>(null);
 	let confirmDiscard = $state(false);
+	// How many pictures the last removal took off the unit, for its line.
+	let removedCount = $state(0);
 
 	// The id of a capture that got no answer, sent again with the next press.
 	let pendingCaptureId: string | null = null;
@@ -184,8 +186,11 @@
 		busy = true;
 		error = '';
 		try {
-			if (how === 'collected') await quickScanApi.collected(session.id);
-			else await quickScanApi.discard(session.id);
+			const removed =
+				how === 'collected'
+					? await quickScanApi.collected(session.id)
+					: await quickScanApi.discard(session.id);
+			removedCount = removed.removed;
 			session = null;
 			step = 'removed';
 			confirmDiscard = false;
@@ -296,7 +301,7 @@
 			<p class="qs-message" role="alert">{error}</p>
 		{/if}
 		{#if step === 'removed'}
-			<p class="qs-notice" role="status">{$m.qs_removed}</p>
+			<p class="qs-notice" role="status">{$m.qs_removed(removedCount)}</p>
 		{/if}
 
 		{#if session && images.length > 0}
