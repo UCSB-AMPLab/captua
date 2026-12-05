@@ -1519,7 +1519,7 @@ def get_image_full_size_file(
 	img = db.query(RecordImage).filter(RecordImage.id == img_id).first()
 	if not img:
 		raise HTTPException(status_code=404, detail="Image not found")
-	present = full_size_fetch.temporary_file(img)
+	present = full_size_fetch.temporary_file(db, img)
 	filename = img.filename
 	db.commit()
 	if present is None:

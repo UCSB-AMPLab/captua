@@ -9,8 +9,10 @@ restore reads it, so every copy is a real rclone call.
 Version: 0.5.0
 """
 
+import hashlib
 import os
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -81,7 +83,8 @@ def test_an_operator_fetches_a_freed_jpeg_for_a_day_and_the_volume_stays_freed(
     assert fetched.status_code == 200 and fetched.content == master_bytes
     assert fetched.headers["content-type"] == "image/jpeg"
     # Outside the volume's folder; the volume and the row are as the free left them.
-    assert [p.name for p in _temp(override_projects_root).iterdir()] == [f"img{img.id}-capture.jpg"]
+    assert [p.name for p in _temp(override_projects_root).iterdir()] == [
+        f"img{img.id}-capture-{_sha1(master_bytes)}.jpg"]
     assert not (override_projects_root / STEM / "captures" / "f2.jpg").exists()
     row = _image_row(db_session, img.id)
     assert row.master_freed_at is not None and row.master_freed_bytes == len(master_bytes)
@@ -225,7 +228,8 @@ def test_after_24_hours_it_is_not_shown_and_the_sweep_removes_it(
     vol, img = _freed_volume(db_session, override_projects_root)
     _as("operator")
     _fetched(client, img)
-    path = _temp(override_projects_root) / f"img{img.id}-capture.jpg"
+    master_bytes = (read_remote.root / TENANT / STEM / "captures" / "f2.jpg").read_bytes()
+    path = _temp(override_projects_root) / f"img{img.id}-capture-{_sha1(master_bytes)}.jpg"
     old = time.time() - full_size_fetch.TTL_SECONDS - 1
     os.utime(path, (old, old))
 
@@ -263,7 +267,7 @@ def test_the_storage_figures_count_the_temporary_files(read_remote, client, db_s
 
     _fetched(client, img)
 
-    size = (_temp(override_projects_root) / f"img{img.id}-capture.jpg").stat().st_size
+    size = next(_temp(override_projects_root).iterdir()).stat().st_size
     assert client.get("/system/storage").json()["temporary_full_size"] == {"files": 1, "bytes": size}
 
 
@@ -294,3 +298,145 @@ def test_the_integrity_scan_does_not_read_the_temporary_files_as_images(override
 def test_startup_sweeps_the_temporary_files(backend_root):
     text = (backend_root / "app" / "main.py").read_text()
     assert "full_size_fetch.sweep(at_startup=True)" in text
+
+
+# ---------------------------------------------------------------------------
+# A cached copy belongs to the image it was fetched for, not only to its id
+# ---------------------------------------------------------------------------
+
+def _sha1(data: bytes) -> str:
+    return hashlib.sha1(data).hexdigest()
+
+
+def _restore_drops(db, img):
+    """What a database restore from an earlier dump does to the image: its rows are gone, its files are not."""
+    from sqlalchemy import text
+
+    image_id = img.id
+    db.execute(text("DELETE FROM offsite_objects WHERE record_image_id = :i"), {"i": image_id})
+    db.execute(text("DELETE FROM record_images WHERE id = :i"), {"i": image_id})
+    db.commit()
+    db.expire_all()
+    return image_id
+
+
+def _new_freed_row(db, image_id, record_id, root, stem, name, data, *, offsite_key=None):
+    """Another image given the same id after the restore: freed, with a verified offsite object of other bytes."""
+    from app.models.offsite_object import OffsiteObject
+    from app.models.record import RecordImage
+
+    master = root / stem / "captures" / name
+    master.parent.mkdir(parents=True, exist_ok=True)
+    now = datetime.now(timezone.utc)
+    img = RecordImage(id=image_id, record_id=record_id, filename=name, file_path=str(master), format="JPG",
+                      master_freed_at=now, master_freed_bytes=len(data))
+    db.add(img)
+    db.commit()
+    if offsite_key is not None:
+        db.add(OffsiteObject(record_image_id=image_id, kind="capture", object_key=offsite_key,
+                             local_sha1=_sha1(data), uploaded_at=now, verified_at=now))
+        db.commit()
+    db.refresh(img)
+    return img
+
+
+@pytest.mark.unit
+def test_a_cached_copy_of_an_earlier_image_with_the_same_id_is_not_served(
+        read_remote, client, db_session, override_projects_root):
+    vol, img = _freed_volume(db_session, override_projects_root)
+    record_id = img.record_id
+    _as("operator")
+    _fetched(client, img)
+    earlier = client.get(f"/records/images/{img.id}/full-size/file").content
+    image_id = _restore_drops(db_session, img)
+    # After the restore another page is captured, freed and given the same id.
+    other = jpeg(1700, 2300)
+    assert other != earlier
+    key = f"{TENANT}/{STEM}/captures/f9.jpg"
+    read_remote.put(key, other)
+    new = _new_freed_row(db_session, image_id, record_id, override_projects_root, STEM, "f9.jpg", other,
+                         offsite_key=key)
+    assert new.id == image_id
+
+    assert client.get(f"/records/images/{image_id}/full-size/file").status_code == 404
+    assert client.get(f"/records/images/{image_id}/full-size").json()["state"] == "none"
+    assert list(_temp(override_projects_root).iterdir()) == []
+
+    assert client.post(f"/records/images/{image_id}/full-size").status_code == 202
+    assert _wait(client, image_id)["state"] == "ready"
+    fetched = client.get(f"/records/images/{image_id}/full-size/file")
+    assert fetched.status_code == 200 and fetched.content == other
+
+
+@pytest.mark.unit
+def test_a_start_does_not_take_an_earlier_images_cached_copy_for_its_own(
+        read_remote, client, db_session, override_projects_root):
+    vol, img = _freed_volume(db_session, override_projects_root)
+    record_id = img.record_id
+    _as("operator")
+    _fetched(client, img)
+    image_id = _restore_drops(db_session, img)
+    other = jpeg(1700, 2300)
+    key = f"{TENANT}/{STEM}/captures/f9.jpg"
+    read_remote.put(key, other)
+    _new_freed_row(db_session, image_id, record_id, override_projects_root, STEM, "f9.jpg", other, offsite_key=key)
+    calls_before = len(read_remote.calls("copyto"))
+
+    body = client.post(f"/records/images/{image_id}/full-size").json()
+
+    assert body["state"] in ("fetching", "ready")
+    assert _wait(client, image_id)["state"] == "ready"
+    assert len(read_remote.calls("copyto")) == calls_before + 1
+
+
+@pytest.mark.unit
+def test_a_cached_copy_whose_digest_matches_is_served_without_a_fetch(
+        read_remote, client, db_session, override_projects_root):
+    vol, img = _freed_volume(db_session, override_projects_root)
+    master_bytes = (read_remote.root / TENANT / STEM / "captures" / "f2.jpg").read_bytes()
+    _as("operator")
+    _fetched(client, img)
+    calls_before = len(read_remote.calls("copyto"))
+
+    for _ in range(2):
+        fetched = client.get(f"/records/images/{img.id}/full-size/file")
+        assert fetched.status_code == 200 and fetched.content == master_bytes
+    again = client.post(f"/records/images/{img.id}/full-size")
+
+    assert again.status_code == 202 and again.json()["state"] == "ready"
+    assert len(read_remote.calls("copyto")) == calls_before
+    assert [p.name for p in _temp(override_projects_root).iterdir()] == [
+        f"img{img.id}-capture-{_sha1(master_bytes)}.jpg"]
+
+
+@pytest.mark.unit
+def test_the_testing_account_is_not_served_an_archival_page_cached_under_its_images_id(
+        read_remote, client, db_session, override_projects_root):
+    from app.models.collection import Collection
+    from app.models.project import Project
+    from app.models.record import Record
+
+    vol, img = _freed_volume(db_session, override_projects_root)
+    _as("operator")
+    _fetched(client, img)
+    image_id = _restore_drops(db_session, img)
+    # The testing account captures after the restore; its image takes the archival image's id.
+    project = Project(name="captua-testing--Pruebas", testing=True)
+    db_session.add(project)
+    db_session.commit()
+    stem = "captua-testing-pruebas-1"
+    tvol = Collection(name="Tomo de prueba", filename_stem=stem, project_id=project.id, kept_on_unit=True)
+    db_session.add(tvol)
+    db_session.commit()
+    rec = Record(title="prueba", collection_id=tvol.id, capture_mode="single")
+    db_session.add(rec)
+    db_session.commit()
+    testing_img = _new_freed_row(db_session, image_id, rec.id, override_projects_root, stem, "t1.jpg", jpeg(900, 1200))
+    assert testing_img.id == image_id
+    _as("testing")
+
+    response = client.get(f"/records/images/{image_id}/full-size/file")
+
+    assert response.status_code == 404
+    assert client.get(f"/records/images/{image_id}/full-size").json()["state"] == "none"
+    assert list(_temp(override_projects_root).iterdir()) == []

@@ -11,9 +11,18 @@ it; the restore of the volume brings it back.
 Where it goes and how long it stays:
 
 * In `<projects root>/.captua-full-size/` (app.core.paths.FULL_SIZE_TEMP_DIR),
-  named `img<image id>-<kind><suffix>`, never in the volume's folder. The
+  named `img<image id>-<kind>-<sha1><suffix>`, never in the volume's folder.
+  The SHA1 is the one the image's verified offsite object records
+  (`offsite_objects.local_sha1`), which the copy was checked against. The
   image's freed state, its row and its volume are not changed: the volume
   stays freed, and a free, a restore or an export reads nothing here.
+* A file is shown only for the image whose offsite object records its SHA1.
+  An id alone does not name one image for good: a database restored from an
+  earlier dump (scripts/rollback-update.sh, or by hand) gives the ids taken
+  since to the next images, while this directory stays as it was. A file of
+  the image's id whose SHA1 is not the one its offsite object records now,
+  or of an image with no verified offsite object (a testing image has none),
+  is another image's: it is removed, and the image has no temporary file.
 * For TTL_SECONDS after the fetch. The file's modification time is set to
   the moment it was put in place, and is the fetch time. A file older than
   that is not shown, and is removed by the next sweep: at every start of the
@@ -128,9 +137,9 @@ def shown_kind(master: Path) -> Optional[str]:
     return None
 
 
-def _name(image_id: int, kind: str, master: Path) -> str:
+def _name(image_id: int, kind: str, master: Path, sha1: str) -> str:
     suffix = ".jpg" if kind == "preview" else master.suffix.lower()
-    return f"img{int(image_id)}-{kind}{suffix}"
+    return f"img{int(image_id)}-{kind}-{sha1}{suffix}"
 
 
 def files_of(image_id: int) -> list:
@@ -147,13 +156,36 @@ def _expires(mtime: float) -> datetime:
     return datetime.fromtimestamp(mtime + TTL_SECONDS, tz=timezone.utc)
 
 
-def temporary_file(image) -> Optional[tuple]:
-    """(path, fetched at, expires at, bytes) of the image's temporary full-size file while it has not expired; else None."""
+def _remove_others(image_id: int, keep: Optional[Path]) -> None:
+    """Remove the files of this id other than `keep`: they were fetched for another image that had the id."""
+    for other in files_of(image_id):
+        if keep is not None and other.name == keep.name:
+            continue
+        try:
+            other.unlink()
+            logger.warning("Removed the temporary full-size file %s: it is not image %s's", other.name, image_id)
+        except OSError as exc:
+            logger.warning("Could not remove the temporary full-size file %s: %s", other, exc)
+
+
+def temporary_file(db: Session, image) -> Optional[tuple]:
+    """(path, fetched at, expires at, bytes) of the image's temporary full-size file while it has not expired; else None.
+
+    The file is the image's only when its name carries the SHA1 of the
+    image's verified offsite object; any other file of the image's id is
+    removed (module header).
+    """
     master = resolve_within_storage(image.file_path)
     kind = shown_kind(master) if master is not None else None
     if kind is None:
+        _remove_others(image.id, None)
         return None
-    path = resolve_within_storage(str(temp_dir() / _name(image.id, kind, master)))
+    row = _offsite_row(db, image.id, kind)
+    if row is None:
+        _remove_others(image.id, None)
+        return None
+    path = resolve_within_storage(str(temp_dir() / _name(image.id, kind, master, row.local_sha1)))
+    _remove_others(image.id, path)
     if path is None:
         return None
     try:
@@ -320,7 +352,7 @@ fetches = _Registry()
 
 def status(db: Session, image, role: Optional[str]) -> dict:
     """What GET /records/images/{id}/full-size answers: the temporary file, a fetch in progress or failed, and whether one may start."""
-    present = temporary_file(image)
+    present = temporary_file(db, image)
     fetch = fetches.get(image.id)
     code = refusal(db, image, role)
     image_id = image.id
@@ -366,7 +398,7 @@ def start(db: Session, image, role: Optional[str], actor: Optional[str]) -> dict
     """Start fetching the image's full-size file in the background; its status. Raises FetchRefused, or HTTPException 507/503."""
     from app.core.storage_override import refuse_writes_under_unusable_root
 
-    if temporary_file(image) is not None:
+    if temporary_file(db, image) is not None:
         return status(db, image, role)
     code = refusal(db, image, role)
     if code is not None:
@@ -384,7 +416,7 @@ def start(db: Session, image, role: Optional[str], actor: Optional[str]) -> dict
     _refuse_below_reserve(directory.parent, needed)
     fetch = fetches.reserve(image_id)
     if fetch is not None:
-        target = directory / _name(image_id, kind, master)
+        target = directory / _name(image_id, kind, master, sha1)
         try:
             threading.Thread(target=_work, args=(fetch, kind, key, sha1, target, actor),
                              name="full-size-fetch", daemon=True).start()
