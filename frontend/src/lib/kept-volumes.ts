@@ -6,7 +6,7 @@
 // No import of api.ts, so the tests run in plain node: errors are matched by
 // shape (`status`, `detail`), as volume-errors.ts does.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type { Messages } from './i18n';
 import type { VolumeOffsiteState } from '$lib/api';
@@ -38,6 +38,14 @@ export function keptActionOf(
 	return 'keep';
 }
 
+/** The code of a 409's object detail; undefined for any other error. */
+function conflictCode(error: unknown): unknown {
+	if (typeof error !== 'object' || error === null) return undefined;
+	const e = error as { status?: unknown; detail?: unknown };
+	if (e.status !== 409 || typeof e.detail !== 'object' || e.detail === null) return undefined;
+	return (e.detail as { code?: unknown }).code;
+}
+
 /**
  * The message for a refused keep or release. A keep or a release applies to
  * the volume and every volume inside it; a release is refused with
@@ -48,16 +56,16 @@ export function keptActionOf(
 export function keptActionErrorText(error: unknown, msgs: Messages): string {
 	const fisqua = fisquaVolumeRefusal(error);
 	if (fisqua) return fisquaRefusalText(fisqua, msgs);
-	if (typeof error === 'object' && error !== null) {
-		const e = error as { status?: unknown; detail?: unknown };
-		const code =
-			typeof e.detail === 'object' && e.detail !== null
-				? (e.detail as { code?: unknown }).code
-				: undefined;
-		if (e.status === 409 && code === 'already_left_unit') return msgs.kept_err_already_left;
-		if (e.status === 409 && code === 'already_kept_on_unit') return msgs.kept_err_already_kept;
-		if (e.status === 409 && code === 'not_kept_on_unit') return msgs.kept_err_not_kept;
-		if (e.status === 409 && code === 'kept_parent') return msgs.kept_err_kept_parent;
+	switch (conflictCode(error)) {
+		case 'already_left_unit':
+			return msgs.kept_err_already_left;
+		case 'already_kept_on_unit':
+			return msgs.kept_err_already_kept;
+		case 'not_kept_on_unit':
+			return msgs.kept_err_not_kept;
+		case 'kept_parent':
+			return msgs.kept_err_kept_parent;
+		default:
+			return msgs.kept_err_other;
 	}
-	return msgs.kept_err_other;
 }
