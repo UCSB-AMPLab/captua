@@ -263,6 +263,24 @@ def test_settle_exposure_with_nothing_confirmed_logs_no_summary(monkeypatch, cap
     assert [lvl for lvl, _ in _logs(caplog)] == ["WARNING"]
 
 
+def test_settle_exposure_when_the_camera_returns_no_settings_tree(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    events = []
+    session = _session(monkeypatch, events, read={"iso": "100", "aperture": "8"})
+    monkeypatch.undo()
+    session._cam = types.SimpleNamespace(get_config=lambda: None)
+    monkeypatch.setattr(gb, "_wait_log", lambda port, reason: contextlib.nullcontext())
+
+    session.settle_exposure({"iso": "200", "aperture": "8"})
+
+    # A None tree is not a read: what was read at open stands, as when the
+    # fetch raises, and a setting written is unconfirmed.
+    assert session.exposure_read == {"iso": "100", "aperture": "8"}
+    assert session.exposure_choices == {"iso": ["100", "200"], "aperture": ["4"]}
+    assert session.exposure_set == {"aperture": "8"}
+    assert session.exposure_unconfirmed == ["iso"]
+
+
 # ---------------------------------------------------------------------------
 # capture_image
 # ---------------------------------------------------------------------------
