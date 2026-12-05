@@ -491,6 +491,134 @@ def s_early_returns(client, db, root, tracer, run, monkeypatch):
     run.send(_transport(tracer))
     run.poll(_transport(tracer))
 
+def _decisions_volume(client, db, root):
+    """A volume of three pairs, a dual record with only its left image and a single record, delivered."""
+    v = Volume(db, root, stem="xx-trace-001", external_id="xx-trace-001", name="Tomo 1")
+    recs = [v.record(status="captured", sequence=n) for n in (1, 2, 3)]
+    lone = v.record(status="captured", sequence=4, layout=("left",))
+    lone.capture_mode = "dual"
+    single = v.record(status="captured", sequence=5, layout=("single",))
+    db.commit()
+    resp = _as(client, "operator").post(f"/collections/{v.col.id}/promote")
+    assert resp.status_code == 200, resp.text
+    return v, (*recs, lone, single)
+
+
+def _decision(rec_id, decision, **extra):
+    return {"captuaRecordId": rec_id, "decision": decision, "decidedBy": " Ana Gómez ",
+            "decidedAt": "2026-12-01T11:00:00Z", **extra}
+
+
+def s_decisions(client, db, root, tracer, run, monkeypatch):
+    """Two decisions sets with every kind of decision, request and skip, then one Fisqua repeats."""
+    from app.models.fisqua import FisquaOutbox
+    v, (a, b, c, lone, single) = _decisions_volume(client, db, root)
+    run.send(_transport(tracer, sends=[_result("delivered", external_id="fq-1", response={})]))
+    mid = db.query(FisquaOutbox.manifest_id).scalar()
+    left_a = next(i for i in a.images if i.role == "left")
+    first = {"decisionsId": "d-1", "decidedAt": "2026-12-01T11:30:00Z", "manifestId": mid, "records": [
+        _decision(a.id, "approved", rotations=[
+            {"captureId": left_a.capture_id, "role": "left", "quarterTurns": 1},
+            {"captureId": left_a.capture_id, "role": "middle", "quarterTurns": 1},
+            {"captureId": "nope", "role": "left", "quarterTurns": 2},
+            {"captureId": left_a.capture_id, "role": "left", "quarterTurns": True},
+            "not a rotation"]),
+        _decision(b.id, "rejected", reason="blur", note=" movida ", side="left"),
+        _decision(c.id, "excluded", note="duplicado"),
+        _decision(lone.id, "missing_page", side="right", note="arrancada"),
+        _decision(single.id, "approved", rotations="not a list"),
+        _decision(single.id, "excluded", reason="blur"),
+        _decision(single.id, "maybe"),
+        _decision(str(b.id), "rejected", reason="other"),
+        _decision(b.id, "rejected", reason="nonsense"),
+        _decision(lone.id, "missing_page", side="right", note="x" * 3000),
+        _decision(99999, "approved"),
+        _decision(None, "approved"),
+        "not a decision",
+    ], "requests": [
+        {"requestId": "r-1", "kind": "missing_opening", "afterRecordId": a.id, "count": 2,
+         "expected": " f. 12r ", "note": "falta", "requestedBy": "Ana", "requestedAt": "2026-12-01T11:20:00Z"},
+        {"requestId": "r-2", "kind": "missing_page", "afterRecordId": a.id},
+        {"requestId": "r-3", "kind": "missing_opening", "afterRecordId": 99999},
+        {"requestId": "r-4", "kind": "missing_opening", "afterRecordId": a.id, "count": 0},
+        "not a request",
+    ]}
+    entry = {"ref": v.stem, "manifestId": mid, "state": "review_pending", "decisionsId": "d-1"}
+    run.poll(_transport(tracer, statuses=[_result("status", volumes=[entry])],
+                        decisions=[_result("decisions", response=first)]))
+    tracer.events.append(["report", _report(db, v.col.id)])
+    second = {"decisionsId": "d-2", "decidedAt": "2026-12-01T12:30:00Z", "manifestId": mid, "records": [
+        _decision(a.id, "rejected", reason="glare", note="reflejo"),
+        _decision(b.id, "rejected", reason="blur", note="movida", side="left"),
+        _decision(c.id, "approved"),
+        _decision(single.id, "approved"),
+    ]}
+    entry = {**entry, "decisionsId": "d-2"}
+    run.poll(_transport(tracer, statuses=[_result("status", volumes=[entry])],
+                        decisions=[_result("decisions", response=second)]), now=NOW + timedelta(minutes=10))
+    tracer.events.append(["report", _report(db, v.col.id)])
+    run.poll(_transport(tracer, statuses=[_result("status", volumes=[entry])],
+                        decisions=[_result("decisions", response=second)]), now=NOW + timedelta(minutes=20))
+
+
+def s_decisions_that_cannot_apply(client, db, root, tracer, run, monkeypatch):
+    """Sets with no id, a transition refused part-way, a set that raises, and one for a volume with no status."""
+    from fastapi import HTTPException
+
+    from app.api import records as records_api
+    from app.core.fisqua_decisions import apply_decisions
+    from app.models.fisqua import FisquaOutbox
+    v, (a, b, c, lone, single) = _decisions_volume(client, db, root)
+    run.send(_transport(tracer, sends=[_result("delivered", external_id="fq-1", response={})]))
+    mid = db.query(FisquaOutbox.manifest_id).scalar()
+
+    def apply(body, now=NOW):
+        tracer.events.append(["step", "apply"])
+        tracer.on = True
+        try:
+            tracer.events.append(["result", apply_decisions(db, v.col.id, body, now)])
+        finally:
+            tracer.on = False
+
+    apply("not a body")
+    apply({"decisionsId": 5, "records": []})
+    apply({"decisionsId": "d-0", "records": {}})
+    apply({"decisionsId": "d-0", "manifestId": "another", "records": []})
+    real = records_api._apply_status_change
+
+    def refuse_approvals(db_, rec, status, *args, **kwargs):
+        if status == "approved":
+            raise HTTPException(status_code=409, detail="refused")
+        return real(db_, rec, status, *args, **kwargs)
+
+    with monkeypatch.context() as m:
+        m.setattr(records_api, "_apply_status_change", refuse_approvals)
+        apply({"decisionsId": "d-1", "manifestId": mid, "records": [_decision(a.id, "approved"),
+                                                                     _decision(b.id, "excluded")]})
+    with monkeypatch.context() as m:
+        m.setattr(records_api, "reject_locked_record",
+                  lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("raised while rejecting")))
+        apply({"decisionsId": "d-2", "manifestId": mid, "records": [_decision(c.id, "rejected", reason="blur")]})
+    apply({"decisionsId": "d-1", "manifestId": mid, "records": []})
+    tracer.events.append(["report", _report(db, v.col.id)])
+
+
+def _report(db, collection_id):
+    from app.models.fisqua import FisquaStatus
+    from app.models.record import Record
+    db.expire_all()
+    status = db.get(FisquaStatus, collection_id)
+    records = [[r.id, r.status, r.sequence, r.missing_side, r.missing_request_id,
+                [[i.role, i.rotation_correction_quarter_turns] for i in sorted(r.images, key=lambda i: i.id)
+                 if i.is_current],
+                [[j.predefined_reason, j.comment, j.rejected_by, j.side] for j in sorted(r.rejections,
+                                                                                         key=lambda j: j.id)]]
+               for r in db.query(Record).filter(Record.collection_id == collection_id).order_by(Record.id)]
+    return {"decisions_id": status.decisions_id if status else None,
+            "stale_id": status.decisions_stale_id if status else None,
+            "report": status.decisions_report if status else None, "records": records}
+
+
 SCENARIOS = {name[2:]: fn for name, fn in globals().items() if name.startswith("s_") and callable(fn)}
 
 
