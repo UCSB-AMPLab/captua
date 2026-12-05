@@ -32,11 +32,10 @@
 	import { onMount } from 'svelte';
 	import { usersApi, type UserRead } from '$lib/api';
 	import { m, locale, roleLabel } from '$lib/i18n';
-	import { normalizeEmail, emailFormatError } from '$lib/email-field';
+	import { newUserBody, newUserFormError } from '$lib/user-form';
 	import { dismissible, trapFocus } from '$lib/dialog';
 	import { authStore } from '$lib/stores/auth';
 	import { setsUserPasswords } from '$lib/unit-mode';
-	import { PASSWORD_MIN_LENGTH, passwordTooShort } from '$lib/password-rule';
 	import { userRefusalText } from '$lib/user-refusal';
 	import { formatApiDate } from '$lib/format-date';
 	import SetPasswordDialog from './SetPasswordDialog.svelte';
@@ -199,66 +198,58 @@
 
 	async function handleSaveUser() {
 		formError = '';
+		if (isEditMode) await saveEditedUser();
+		else await createUser();
+	}
 
-		if (isEditMode) {
-			// Edit: only role and active status can change
-			if (!editingUserId) return;
-			isSaving = true;
-			try {
-				const original = users.find((u) => u.id === editingUserId)!;
-				if (formRole !== original.role) {
-					await usersApi.updateRole(editingUserId, formRole);
-				}
-				if (formIsActive !== original.is_active) {
-					await usersApi.setActive(editingUserId, formIsActive);
-				}
-				await loadUsers();
-				showUserModal = false;
-			} catch (err) {
-				console.error('[Users] Error saving:', err);
-				formError = userRefusalText(err, $m, $m.users_err_save);
-			} finally {
-				isSaving = false;
+	// Edit: only the role and the active status can change, each sent only
+	// when it changed, the role first.
+	async function saveEditedUser() {
+		if (!editingUserId) return;
+		isSaving = true;
+		try {
+			const original = users.find((u) => u.id === editingUserId)!;
+			if (formRole !== original.role) {
+				await usersApi.updateRole(editingUserId, formRole);
 			}
-		} else {
-			// Create: validate then call API
-			if (!formUsername.trim()) {
-				formError = $m.users_val_username_required;
-				return;
+			if (formIsActive !== original.is_active) {
+				await usersApi.setActive(editingUserId, formIsActive);
 			}
-			if (emailFormatError(formEmail)) {
-				formError = $m.users_val_email_format;
-				return;
-			}
-			if (!formPassword.trim()) {
-				formError = $m.users_val_password_required;
-				return;
-			}
-			if (passwordTooShort(formPassword)) {
-				formError = $m.common_password_too_short(PASSWORD_MIN_LENGTH);
-				return;
-			}
-			if (formPassword !== formConfirm) {
-				formError = $m.users_val_password_mismatch;
-				return;
-			}
+			await loadUsers();
+			showUserModal = false;
+		} catch (err) {
+			console.error('[Users] Error saving:', err);
+			formError = userRefusalText(err, $m, $m.users_err_save);
+		} finally {
+			isSaving = false;
+		}
+	}
 
-			isSaving = true;
-			try {
-				await usersApi.create({
-					username: formUsername.trim(),
-					email: normalizeEmail(formEmail),
-					password: formPassword,
-					role: formRole
-				});
-				await loadUsers();
-				showUserModal = false;
-			} catch (err) {
-				console.error('[Users] Error creating:', err);
-				formError = userRefusalText(err, $m, $m.users_err_create);
-			} finally {
-				isSaving = false;
-			}
+	// Create: the form is checked (newUserFormError), then sent.
+	async function createUser() {
+		const values = {
+			username: formUsername,
+			email: formEmail,
+			password: formPassword,
+			confirm: formConfirm,
+			role: formRole
+		};
+		const invalid = newUserFormError(values, $m);
+		if (invalid) {
+			formError = invalid;
+			return;
+		}
+
+		isSaving = true;
+		try {
+			await usersApi.create(newUserBody(values));
+			await loadUsers();
+			showUserModal = false;
+		} catch (err) {
+			console.error('[Users] Error creating:', err);
+			formError = userRefusalText(err, $m, $m.users_err_create);
+		} finally {
+			isSaving = false;
 		}
 	}
 
