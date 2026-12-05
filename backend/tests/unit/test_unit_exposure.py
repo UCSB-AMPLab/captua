@@ -1,0 +1,671 @@
+"""The unit's exposure: one white balance, ISO, shutter speed and aperture for every camera (NEH-346, NEH-412).
+
+An administrator chooses the values once for the unit, from the choices the
+cameras offer, and the unit stores them in the camera registry. Until then
+nothing is stored and every camera keeps its own settings. A gphoto2 session
+sets the chosen values when it opens and reads them back, offers each
+widget's own list of choices, and names in its device row a value it could
+not set; nothing of this stops a capture. Every capture's configuration
+carries the values chosen at the time, so the image's camera_settings row and
+the manifest hold them; a CHDK capture passes the ISO and shutter speed to
+the camera. The colour card set's answer names, for each camera, the
+settings it read as automatic, except those the unit chose.
+
+The gphoto2 tests run a real _PTPSession against a fake libgphoto2 whose
+widgets carry their own lists of choices, as test_gphoto2_stored_format.py
+does without choices.
+
+Version: 0.5.0
+"""
+
+import logging
+import types
+from pathlib import Path
+
+import pytest
+
+import capture.backends.gphoto2_backend as gb
+import capture.backends.chdk_backend as cb
+from capture import exposure
+from capture.camera import CameraConfig
+from capture.camera_registry import CameraRegistry
+
+from .chdk_fakes import Body, make_backend as make_chdk_backend, make_pychdk
+
+
+ABILITIES = "Canon EOS 1500D"
+PORT_A = "usb:001,004"
+PORT_B = "usb:001,005"
+SERIAL_A = "1111111"
+SERIAL_B = "2222222"
+HW_A = f"canoneos1500d_{SERIAL_A}"
+HW_B = f"canoneos1500d_{SERIAL_B}"
+
+WB_CHOICES = ["Auto", "AWB White", "Daylight", "Shadow", "Cloudy", "Tungsten", "Fluorescent", "Flash", "Manual"]
+ISO_CHOICES = ["Auto", "100", "200", "400", "800"]
+SHUTTER_CHOICES = ["auto", "1/60", "1/100", "1/125", "1/250"]
+APERTURE_CHOICES = ["implicit auto", "5.6", "8", "11"]
+
+CHOSEN = {"white_balance": "Daylight", "iso": "100", "shutter_speed": "1/125", "aperture": "8"}
+
+
+class _GPhoto2Error(Exception):
+    pass
+
+
+class _Rig:
+    def __init__(self):
+        self.detected = []
+        self.bodies = {}
+        self.writes = []
+        self.refused = {}
+        self.ignored = set()
+
+    def add(self, port, serial, auto=True):
+        self.bodies[port] = {
+            "capturetarget": "Internal RAM",
+            "reviewtime": "None",
+            "autopoweroff": "0",
+            "flashmode": "Off",
+            "focusmode": "Manual",
+            "cameramodel": "Canon EOS Rebel T7",
+            "serialnumber": f"  {serial}  ",
+            "imageformat": "L",
+            "whitebalance": "Auto" if auto else "Daylight",
+            "iso": "Auto" if auto else "100",
+            "shutterspeed": "auto" if auto else "1/125",
+            "aperture": "implicit auto" if auto else "8",
+        }
+        self.detected.append((ABILITIES, port))
+
+    def written(self, port, widget):
+        return [change[widget] for p, change in self.writes if p == port and widget in change]
+
+
+CHOICES = {
+    "whitebalance": WB_CHOICES,
+    "iso": ISO_CHOICES,
+    "shutterspeed": SHUTTER_CHOICES,
+    "aperture": APERTURE_CHOICES,
+}
+
+
+def _fake_gp(rig):
+    class Widget:
+        def __init__(self, config, name):
+            self._config = config
+            self._name = name
+
+        def get_value(self):
+            if self._name in self._config.pending:
+                return self._config.pending[self._name]
+            return rig.bodies[self._config.port][self._name]
+
+        def set_value(self, value):
+            self._config.pending[self._name] = value
+
+        def count_choices(self):
+            return len(CHOICES.get(self._name, []))
+
+        def get_choice(self, i):
+            return CHOICES[self._name][i]
+
+    class Config:
+        def __init__(self, port):
+            self.port = port
+            self.pending = {}
+
+        def get_child_by_name(self, name):
+            if name not in rig.bodies[self.port]:
+                raise _GPhoto2Error(f"-2: no widget {name}")
+            return Widget(self, name)
+
+    class Camera:
+        def __init__(self):
+            self.port = None
+
+        @staticmethod
+        def autodetect():
+            return list(rig.detected)
+
+        def set_abilities(self, abilities):
+            pass
+
+        def set_port_info(self, info):
+            self.port = info
+
+        def wait_for_event(self, timeout_ms):
+            return 1, None
+
+        def init(self):
+            pass
+
+        def exit(self):
+            pass
+
+        def get_config(self):
+            return Config(self.port)
+
+        def set_config(self, cfg):
+            for name, value in cfg.pending.items():
+                if value in rig.refused.get((self.port, name), ()):
+                    raise _GPhoto2Error(f"-1: {name}={value!r} refused")
+            applied = {
+                name: value for name, value in cfg.pending.items()
+                if (self.port, name, value) not in rig.ignored
+            }
+            rig.bodies[self.port].update(applied)
+            rig.writes.append((self.port, dict(cfg.pending)))
+
+    class AbilitiesList:
+        def load(self):
+            pass
+
+        def lookup_model(self, model):
+            return 0
+
+        def __getitem__(self, idx):
+            return object()
+
+    class PortInfoList:
+        def load(self):
+            pass
+
+        def lookup_path(self, path):
+            return path
+
+        def __getitem__(self, path):
+            return path
+
+    return types.SimpleNamespace(
+        GP_EVENT_TIMEOUT=1, GP_EVENT_FILE_ADDED=2,
+        GPhoto2Error=_GPhoto2Error,
+        Camera=Camera,
+        CameraAbilitiesList=AbilitiesList,
+        PortInfoList=PortInfoList,
+    )
+
+
+@pytest.fixture
+def rig(monkeypatch, tmp_path):
+    from app.core.config import settings
+
+    root = tmp_path / "projects"
+    root.mkdir()
+    monkeypatch.setattr(settings, "PROJECTS_ROOT", str(root))
+    rig = _Rig()
+
+    def stub_capture(self, outpath, retry=None, retry_delay=None, focus_check=False):
+        outpath.parent.mkdir(parents=True, exist_ok=True)
+        outpath.write_bytes(b"jpeg")
+        return 0.0, outpath
+
+    monkeypatch.setattr(gb, "gp", _fake_gp(rig))
+    monkeypatch.setattr(gb, "_GP_AVAILABLE", True)
+    monkeypatch.setattr(gb._PTPSession, "capture", stub_capture)
+    return rig
+
+
+@pytest.fixture
+def registry(tmp_path):
+    return CameraRegistry(registry_path=tmp_path / "cameras.json")
+
+
+@pytest.fixture
+def backend(rig, registry):
+    backend = gb.GPhoto2Backend(logging.getLogger("test-unit-exposure"))
+    backend._registry_factory = lambda: CameraRegistry(registry_path=registry.registry_path)
+    backend._system_log = lambda **row: None
+    yield backend
+    backend.cleanup()
+
+
+def _capture(backend, tmp_path, index, **fields):
+    config = types.SimpleNamespace(camera_index=index, **fields)
+    path, _meta = backend.capture_image(tmp_path / f"cam{index}.jpg", config)
+    return Path(path)
+
+
+def _row(backend, index):
+    return next(r for r in backend.list_devices() if r["index"] == index)
+
+
+# --- the registry ------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_nothing_is_chosen_until_an_administrator_chooses(registry):
+    assert registry.get_exposure() is None
+
+    stored = registry.set_exposure({**CHOSEN, "aperture": None}, "admin")
+
+    assert stored["white_balance"] == "Daylight"
+    assert stored["aperture"] is None
+    assert stored["set_by"] == "admin"
+    assert CameraRegistry(registry_path=registry.registry_path).get_exposure() == stored
+
+
+@pytest.mark.unit
+def test_a_value_that_is_not_a_camera_choice_name_is_refused(registry):
+    with pytest.raises(ValueError):
+        registry.set_exposure({"iso": 100}, "admin")
+    with pytest.raises(ValueError):
+        registry.set_exposure({"white_balance": "x" * 65}, "admin")
+    assert registry.get_exposure() is None
+
+
+# --- reading a value as automatic --------------------------------------------
+
+
+@pytest.mark.unit
+def test_a_canon_body_on_automatic_exposure_reads_as_automatic():
+    read = {"white_balance": "AWB White", "iso": "Auto", "shutter_speed": "auto", "aperture": "implicit auto"}
+
+    assert exposure.automatic_keys(read) == ["white_balance", "iso", "shutter_speed", "aperture"]
+    assert exposure.automatic_keys({**read, "iso": "100", "shutter_speed": "1/125"}) == [
+        "white_balance", "aperture"
+    ]
+
+
+@pytest.mark.unit
+def test_a_setting_the_unit_chose_as_the_camera_reads_it_is_not_called_automatic():
+    read = {"white_balance": "Daylight", "iso": "Auto", "shutter_speed": "1/125", "aperture": "8"}
+
+    assert exposure.automatic_keys(read, {**CHOSEN, "iso": "Auto"}) == []
+    assert exposure.automatic_keys(read, CHOSEN) == ["iso"]
+
+
+# --- a gphoto2 session --------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_with_nothing_chosen_the_camera_keeps_its_own_settings(rig, backend, tmp_path):
+    rig.add(PORT_A, SERIAL_A, auto=True)
+
+    _capture(backend, tmp_path, 0)
+
+    for widget in ("whitebalance", "iso", "shutterspeed", "aperture"):
+        assert rig.written(PORT_A, widget) == []
+    row = _row(backend, 0)
+    assert row["exposure"]["read"] == {
+        "white_balance": "Auto", "iso": "Auto", "shutter_speed": "auto", "aperture": "implicit auto"
+    }
+    assert row["exposure"]["unconfirmed"] == []
+
+
+@pytest.mark.unit
+def test_the_chosen_values_are_set_when_a_session_opens_and_read_back(rig, backend, registry, tmp_path):
+    rig.add(PORT_A, SERIAL_A, auto=True)
+    rig.add(PORT_B, SERIAL_B, auto=True)
+    registry.set_exposure(CHOSEN, "admin")
+
+    _capture(backend, tmp_path, 0)
+    _capture(backend, tmp_path, 1)
+
+    for port in (PORT_A, PORT_B):
+        assert rig.bodies[port]["whitebalance"] == "Daylight"
+        assert rig.bodies[port]["iso"] == "100"
+        assert rig.bodies[port]["shutterspeed"] == "1/125"
+        assert rig.bodies[port]["aperture"] == "8"
+    for index in (0, 1):
+        row = _row(backend, index)
+        assert row["exposure"]["read"] == CHOSEN
+        assert row["exposure"]["unconfirmed"] == []
+
+
+@pytest.mark.unit
+def test_the_choices_offered_are_the_cameras_own_lists(rig, backend, tmp_path):
+    rig.add(PORT_A, SERIAL_A)
+
+    brief = _row(backend, 0)
+    _capture(backend, tmp_path, 0)
+    opened = _row(backend, 0)
+
+    for row in (brief, opened):
+        assert row["exposure"]["choices"] == {
+            "white_balance": WB_CHOICES,
+            "iso": ISO_CHOICES,
+            "shutter_speed": SHUTTER_CHOICES,
+            "aperture": APERTURE_CHOICES,
+        }
+
+
+@pytest.mark.unit
+def test_a_value_the_camera_refuses_is_reported_and_the_capture_goes_on(rig, backend, registry, tmp_path, caplog):
+    rig.add(PORT_A, SERIAL_A, auto=True)
+    rig.refused[(PORT_A, "whitebalance")] = {"Daylight"}
+    rig.ignored.add((PORT_A, "iso", "100"))
+    registry.set_exposure(CHOSEN, "admin")
+
+    with caplog.at_level(logging.WARNING):
+        path = _capture(backend, tmp_path, 0)
+
+    assert path.exists()
+    row = _row(backend, 0)
+    assert row["exposure"]["unconfirmed"] == ["white_balance", "iso"]
+    assert row["exposure"]["read"]["shutter_speed"] == "1/125"
+    warnings = " ".join(r.getMessage() for r in caplog.records if r.levelno == logging.WARNING)
+    assert "white_balance" in warnings and "iso" in warnings
+
+
+@pytest.mark.unit
+def test_a_capture_writes_a_value_again_only_when_it_differs_from_the_one_set(rig, backend, registry, tmp_path):
+    rig.add(PORT_A, SERIAL_A, auto=True)
+    registry.set_exposure(CHOSEN, "admin")
+
+    _capture(backend, tmp_path, 0, white_balance="Daylight", iso=100, shutter_speed="1/125", aperture="8")
+    _capture(backend, tmp_path, 0, white_balance="Daylight", iso=100, shutter_speed="1/125", aperture="8")
+    assert rig.written(PORT_A, "iso") == ["100"]
+    assert rig.written(PORT_A, "whitebalance") == ["Daylight"]
+
+    _capture(backend, tmp_path, 0, white_balance="Tungsten", iso=200)
+    assert rig.written(PORT_A, "iso") == ["100", "200"]
+    assert rig.written(PORT_A, "whitebalance") == ["Daylight", "Tungsten"]
+
+
+@pytest.mark.unit
+def test_a_change_of_choice_is_set_on_the_open_sessions(rig, backend, registry, tmp_path):
+    rig.add(PORT_A, SERIAL_A, auto=False)
+    _capture(backend, tmp_path, 0)
+
+    registry.set_exposure({**CHOSEN, "white_balance": "Tungsten"}, "admin")
+    backend.settle_unit_exposure()
+
+    assert rig.bodies[PORT_A]["whitebalance"] == "Tungsten"
+    assert backend.held_exposure()[0]["read"]["white_balance"] == "Tungsten"
+    assert backend.held_exposure()[0]["hardware_id"] == HW_A
+
+
+@pytest.mark.unit
+def test_the_settings_read_includes_white_balance(rig, backend):
+    rig.add(PORT_A, SERIAL_A, auto=False)
+
+    assert backend.get_dslr_settings(0)["white_balance"] == "Daylight"
+
+
+# --- every capture's configuration -------------------------------------------
+
+
+@pytest.mark.unit
+def test_a_capture_configuration_carries_the_values_chosen_now(monkeypatch, registry):
+    from capture.project_manager import default_camera_config_from_registry
+
+    config, _hw = default_camera_config_from_registry(0, "medium", registry=registry)
+    assert not {"white_balance", "iso", "shutter_speed", "aperture"} & set(config)
+
+    registry.set_exposure({**CHOSEN, "iso": "Auto"}, "admin")
+    config, _hw = default_camera_config_from_registry(0, "medium", registry=registry)
+
+    camera_config = CameraConfig(**config)
+    assert camera_config.white_balance == "Daylight"
+    assert camera_config.iso is None
+    assert camera_config.shutter_speed == "1/125"
+    assert camera_config.aperture == "8"
+    assert camera_config.to_dict()["white_balance"] == "Daylight"
+
+
+@pytest.mark.unit
+def test_an_image_row_records_the_values_its_capture_was_taken_with():
+    from app.core.unit_exposure import camera_settings_columns
+
+    taken = CameraConfig(camera_index=0, white_balance="Daylight", iso=100, shutter_speed="1/125", aperture="8")
+    assert camera_settings_columns(taken) == {
+        "iso": 100, "aperture": 8.0, "shutter_speed": "1/125", "white_balance": "Daylight"
+    }
+    left_to_camera = CameraConfig(camera_index=0, awb="indoor")
+    assert camera_settings_columns(left_to_camera) == {
+        "iso": None, "aperture": None, "shutter_speed": None, "white_balance": "indoor"
+    }
+
+
+# --- CHDK ---------------------------------------------------------------------
+
+
+EVEN_CARD = b"EVEN\nid=aaaaaaaaaaaa\n"
+JPEG = b"\xff\xd8\xff\xe0 page \xff\xd9"
+
+
+@pytest.mark.unit
+def test_a_chdk_capture_passes_the_chosen_iso_and_shutter_speed(monkeypatch, tmp_path, registry):
+    from capture.project_manager import default_camera_config_from_registry
+
+    registry.set_exposure(CHOSEN, "admin")
+    body = Body(serial="AAA111", card=EVEN_CARD, image=JPEG)
+    backend = make_chdk_backend(monkeypatch, make_pychdk(body))
+    backend.list_devices()
+
+    config, _hw = default_camera_config_from_registry(0, "medium", registry=registry)
+    backend.capture_image(tmp_path / "one.jpg", CameraConfig(**config))
+
+    assert body.shots[-1]["market_iso"] == 100
+    assert body.shots[-1]["shutter_speed"] == pytest.approx(1 / 125)
+
+
+@pytest.mark.unit
+def test_chdk_sets_nothing_on_opening_until_its_table_has_entries(monkeypatch, tmp_path, registry):
+    registry.set_exposure(CHOSEN, "admin")
+    body = Body(serial="AAA111", card=EVEN_CARD, image=JPEG)
+    backend = make_chdk_backend(monkeypatch, make_pychdk(body), registry=registry)
+    backend.list_devices()
+
+    backend.capture_image(tmp_path / "one.jpg", CameraConfig(camera_index=0))
+
+    assert backend.exposure_keys() == ()
+    row = next(r for r in backend.list_devices() if r["index"] == 0)
+    assert row["exposure"] == {"read": {}, "choices": {}, "unconfirmed": []}
+
+
+@pytest.mark.unit
+def test_chdk_takes_the_chosen_value_through_its_table_of_opening_settings(monkeypatch, tmp_path, registry):
+    registry.set_exposure(CHOSEN, "admin")
+    body = Body(serial="AAA111", card=EVEN_CARD, image=JPEG)
+    real = body._answer
+    held = {}
+
+    def answer(code):
+        if code.startswith("test_set_wb("):
+            held["wb"] = code[len("test_set_wb("):-1]
+            return None
+        if code == "return (test_get_wb())":
+            return held.get("wb")
+        return real(code)
+
+    body._answer = answer
+    table = {
+        "white_balance": lambda value: cb._OpenSetting(
+            "white_balance", f"test_set_wb({value})", "return (test_get_wb())", value
+        )
+    }
+    monkeypatch.setattr(cb, "_EXPOSURE_OPEN_SETTINGS", table)
+    backend = make_chdk_backend(monkeypatch, make_pychdk(body), registry=registry)
+    backend.list_devices()
+
+    backend.capture_image(tmp_path / "one.jpg", CameraConfig(camera_index=0))
+
+    assert "test_set_wb(Daylight)" in body.lua_calls
+    assert backend.exposure_keys() == ("white_balance",)
+    row = next(r for r in backend.list_devices() if r["index"] == 0)
+    assert row["exposure"]["unconfirmed"] == []
+    assert row["settings_unconfirmed"] == []
+
+
+# --- GET and PUT /cameras/exposure --------------------------------------------
+
+
+class _ExposureBackend:
+    """Holds two open cameras with the given exposure; records settle calls."""
+
+    def __init__(self, held, keys=exposure.KEYS):
+        self._held = held
+        self._keys = keys
+        self.settled = 0
+
+    def exposure_keys(self):
+        return self._keys
+
+    def held_exposure(self):
+        return self._held
+
+    def settle_unit_exposure(self):
+        self.settled += 1
+
+    def get_backend_name(self):
+        return "gphoto2"
+
+
+def _held(read=None, unconfirmed=()):
+    choices = {"white_balance": WB_CHOICES, "iso": ISO_CHOICES,
+               "shutter_speed": SHUTTER_CHOICES, "aperture": APERTURE_CHOICES}
+    return {
+        0: {"hardware_id": HW_A, "read": dict(read or {}), "choices": choices, "unconfirmed": list(unconfirmed)},
+        1: {"hardware_id": HW_B, "read": dict(read or {}), "choices": choices, "unconfirmed": []},
+    }
+
+
+def _as(client, role):
+    from app.main import app
+    from app.api.auth import get_current_user
+    from app.models.user import User
+
+    app.dependency_overrides[get_current_user] = lambda: User(
+        username=f"a-{role}", email=f"{role}@example.com", hashed_password="x", role=role, is_active=True
+    )
+    return client
+
+
+def _install(monkeypatch, backend):
+    import capture.service as capture_service
+
+    monkeypatch.setattr(capture_service, "get_backend", lambda: backend)
+    monkeypatch.setattr(capture_service, "_backend", backend)
+    return backend
+
+
+@pytest.mark.unit
+def test_until_an_administrator_chooses_the_report_says_not_set(client, monkeypatch):
+    _install(monkeypatch, _ExposureBackend(_held({"iso": "Auto"})))
+
+    body = _as(client, "operator").get("/cameras/exposure").json()
+
+    assert body["state"] == "not_set"
+    assert body["values"] is None
+    assert body["choices"]["white_balance"] == WB_CHOICES
+    assert [c["index"] for c in body["cameras"]] == [0, 1]
+    assert body["cameras"][0]["automatic"] == ["iso"]
+
+
+@pytest.mark.unit
+def test_an_administrator_chooses_from_the_cameras_choices(client, monkeypatch):
+    backend = _install(monkeypatch, _ExposureBackend(_held()))
+    api = _as(client, "admin")
+
+    resp = api.put("/cameras/exposure", json=CHOSEN)
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["state"] == "set"
+    assert resp.json()["values"] == CHOSEN
+    assert resp.json()["set_by"] == "a-admin"
+    assert backend.settled == 1
+    assert CameraRegistry().get_exposure()["white_balance"] == "Daylight"
+
+
+@pytest.mark.unit
+def test_only_an_administrator_chooses(client, monkeypatch):
+    _install(monkeypatch, _ExposureBackend(_held()))
+
+    resp = _as(client, "operator").put("/cameras/exposure", json=CHOSEN)
+
+    assert resp.status_code == 403
+    assert CameraRegistry().get_exposure() is None
+
+
+@pytest.mark.unit
+def test_a_value_the_cameras_do_not_offer_is_refused(client, monkeypatch):
+    _install(monkeypatch, _ExposureBackend(_held()))
+
+    resp = _as(client, "admin").put("/cameras/exposure", json={**CHOSEN, "iso": "12800"})
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["code"] == "exposure_choice_refused"
+    assert resp.json()["detail"]["settings"] == ["iso"]
+
+
+@pytest.mark.unit
+def test_with_no_open_camera_a_value_cannot_be_chosen(client, monkeypatch):
+    _install(monkeypatch, _ExposureBackend({}))
+
+    resp = _as(client, "admin").put("/cameras/exposure", json=CHOSEN)
+
+    assert resp.status_code == 409
+    assert resp.json()["detail"]["code"] == "exposure_choices_unknown"
+
+
+@pytest.mark.unit
+def test_a_camera_that_did_not_take_a_value_is_reported_with_its_role(client, monkeypatch):
+    registry = CameraRegistry()
+    for hw in (HW_A, HW_B):
+        registry.register_resolved(hw, {"model": ABILITIES}, 0)
+    registry.set_roles(HW_A, HW_B, ports={}, backend="gphoto2", confirmed_by="op")
+    registry.set_exposure(CHOSEN, "admin")
+    _install(monkeypatch, _ExposureBackend(_held({**CHOSEN, "iso": "400"}, unconfirmed=["iso"])))
+
+    body = _as(client, "admin").get("/cameras/exposure").json()
+
+    assert body["state"] == "set"
+    left_page = body["cameras"][0]
+    assert left_page["role"] == "left"
+    assert left_page["unconfirmed"] == ["iso"]
+    assert left_page["differs"] == ["iso"]
+
+
+@pytest.mark.unit
+def test_a_backend_that_sets_no_exposure_reports_unsupported(client, monkeypatch):
+    _install(monkeypatch, _ExposureBackend({}, keys=()))
+
+    body = _as(client, "admin").get("/cameras/exposure").json()
+
+    assert body["state"] == "unsupported"
+    assert body["settable"] == []
+
+
+@pytest.mark.unit
+def test_the_device_rows_mark_a_value_that_differs_from_the_choice(client, monkeypatch):
+    CameraRegistry().set_exposure(CHOSEN, "admin")
+    backend = _ExposureBackend({})
+    rows = [
+        {"index": 0, "model": ABILITIES, "hardware_id": HW_A,
+         "exposure": {"read": CHOSEN, "choices": {}, "unconfirmed": []}},
+        {"index": 1, "model": ABILITIES, "hardware_id": HW_B,
+         "exposure": {"read": {**CHOSEN, "white_balance": "Auto"}, "choices": {}, "unconfirmed": []}},
+    ]
+    backend.list_devices = lambda: [dict(r) for r in rows]
+    _install(monkeypatch, backend)
+
+    devices = _as(client, "operator").get("/cameras/devices").json()
+
+    assert devices[0]["exposure"]["differs"] == []
+    assert devices[1]["exposure"]["differs"] == ["white_balance"]
+    assert devices[1]["exposure"]["automatic"] == ["white_balance"]
+    assert devices[1]["exposure"]["settable"] == list(exposure.KEYS)
+
+
+# --- the colour card step (NEH-412) -------------------------------------------
+
+
+@pytest.mark.unit
+def test_a_colour_card_set_names_the_settings_a_camera_read_as_automatic(monkeypatch):
+    from app.core import colour_card as cc
+
+    cameras = [
+        {"camera_index": 0, "settings": {"iso": "Auto", "shutter_speed": "auto", "aperture": "implicit auto"}},
+        {"camera_index": 1, "settings": {"iso": "100", "shutter_speed": "1/125", "aperture": "8",
+                                         "white_balance": "Daylight"}},
+        {"camera_index": 2, "settings": None},
+    ]
+    monkeypatch.setattr(cc, "_unit_exposure", lambda: None)
+    out = cc._cameras_with_automatic(cameras)
+    assert [c["automatic"] for c in out] == [["iso", "shutter_speed", "aperture"], [], []]
+
+    monkeypatch.setattr(cc, "_unit_exposure", lambda: {**CHOSEN, "iso": "Auto"})
+    out = cc._cameras_with_automatic(cameras)
+    assert out[0]["automatic"] == ["shutter_speed", "aperture"]

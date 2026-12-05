@@ -211,6 +211,15 @@ export const en: Messages = {
 		n === 1
 			? `1 record of ${name} was sent to review.`
 			: `${formatCount(n, 'en')} records of ${name} were sent to review.`,
+	// "Needs attention", administrators only (NEH-346): the unit's exposure
+	// is not chosen, or a camera did not take a chosen value.
+	dash_exposure_not_set_title: 'The exposure is not set',
+	dash_exposure_not_set_body:
+		'Each camera chooses its own white balance, ISO and shutter speed, so the two cameras can give different colors. Choose the values in Settings.',
+	dash_exposure_unconfirmed_title: 'The exposure could not be set',
+	dash_exposure_unconfirmed_camera: (camera: string, settings: string) => `${camera}: ${settings}.`,
+	dash_exposure_unconfirmed_body: "Captures go on with the cameras' own settings.",
+	dash_exposure_link: 'Open the camera settings',
 	dash_storage_alert_p1: 'Storage is at ',
 	dash_storage_alert_p2: (used: string, total: string) => ` (${used} / ${total}). See `,
 	dash_storage_alert_p3: ' to free up space.',
@@ -1676,6 +1685,11 @@ export const en: Messages = {
 	camcheck_connected: 'Connected',
 	camcheck_cannot_reach: 'Captua cannot reach it',
 	camcheck_model: 'Model',
+	// The camera details' exposure rows (NEH-346): a value that is not the
+	// unit's choice, or that Captua could not set, is marked.
+	camcheck_exposure_differs: "not the unit's choice",
+	camcheck_exposure_unconfirmed: 'could not be set',
+	camcheck_exposure_not_set: 'Captua does not set the exposure on this kind of camera yet.',
 	camcheck_turn_aria: (side: 'left' | 'right') =>
 		`Turn the capture of the ${side === 'left' ? 'even/verso' : 'odd/recto'} page 90° clockwise`,
 	camcheck_turn_title: 'Turn 90° clockwise',
@@ -3026,6 +3040,10 @@ export const en: Messages = {
 	cc_take_again: 'Take again',
 	cc_taking: 'Taking the shot…',
 	cc_no_shot: 'No shot yet',
+	// A camera on automatic exposure (NEH-412): named, with what is automatic;
+	// the shots are not refused.
+	cc_exposure_automatic: (camera: string, settings: string, n: number) =>
+		`${camera}: ${settings} ${n === 1 ? 'is' : 'are'} on automatic, so the exposure can change between this shot and the pages.`,
 	cc_shot_raw: 'The shot was saved. It is a RAW file and cannot be shown here.',
 	cc_shot_unshown: 'The shot was saved, but Captua could not show it here.',
 	cc_shot_alt: (camera: string) => `Color card shot from ${camera}`,
@@ -3077,6 +3095,49 @@ export const en: Messages = {
 	cc_setting_desc:
 		'When this is on, the capture screen asks for a shot of the color card with each camera at the start of each volume and whenever the camera settings are changed. Captua sends volumes captured while it is off to Fisqua with a mark saying that they have no color card shots.',
 	cc_setting_error: 'Captua could not save the change. Try again.',
+
+	// ── Settings > Cameras, "Exposure" (NEH-346): the white balance, ISO,
+	// shutter speed and aperture Captua sets on both cameras. Camera names
+	// are the cameras', not the pages'. exposure_names writes a list of
+	// settings inside a sentence.
+	exposure_setting_title: 'Exposure',
+	exposure_setting_desc:
+		'The white balance, ISO, shutter speed and aperture that Captua sets on both cameras when it opens them. A setting left to the camera is not changed.',
+	exposure_setting_not_set: 'No exposure has been chosen yet: each camera keeps its own settings.',
+	exposure_white_balance: 'White balance',
+	exposure_iso: 'ISO',
+	exposure_shutter_speed: 'Shutter speed',
+	exposure_aperture: 'Aperture',
+	exposure_left_to_camera: 'Left to the camera',
+	exposure_save: 'Save',
+	exposure_saved: 'Saved. Captua has set these values on the cameras that are open.',
+	exposure_save_failed: 'The exposure was not saved. Try again.',
+	exposure_read_failed: 'Captua could not read the exposure settings.',
+	exposure_refused: 'A value is not one the cameras offer. Choose again from the lists.',
+	exposure_no_choices:
+		"Captua has not read the cameras' choices yet. Open the capture screen, then come back here.",
+	exposure_unsupported:
+		'Captua does not set the exposure of these cameras yet: each camera keeps its own settings.',
+	exposure_camera_left: 'Left camera',
+	exposure_camera_right: 'Right camera',
+	exposure_camera_n: (n: number) => `Camera ${n}`,
+	exposure_camera_not_read: 'Not read yet.',
+	exposure_camera_differs: (settings: string) => `Not the unit's choice: ${settings}.`,
+	exposure_camera_unconfirmed: (settings: string) => `Captua could not set: ${settings}.`,
+	exposure_names: (keys: string[]) => {
+		const names = keys.map(
+			(k) =>
+				({
+					white_balance: 'white balance',
+					iso: 'ISO',
+					shutter_speed: 'shutter speed',
+					aperture: 'aperture'
+				})[k] ?? k
+		);
+		return names.length <= 1
+			? (names[0] ?? '')
+			: `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+	},
 
 	// ── Moving a hand-made volume's captures into a volume from Fisqua (NEH-419),
 	// and a move the unit could not settle (NEH-420) ─────────────────────────

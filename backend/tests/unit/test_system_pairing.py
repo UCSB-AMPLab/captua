@@ -9,7 +9,7 @@ and scanned.
 
     python -m pytest tests/unit/test_system_pairing.py
 
-Version: 0.4.0
+Version: 0.5.0
 """
 
 import json
@@ -353,7 +353,7 @@ TRACKED_CAMERA_ROUTES = {
     ("POST", "/capture"), ("POST", "/capture/dual"), ("POST", "/test-capture/{camera_index}"),
     ("POST", "/focus/{camera_index}"), ("POST", "/focus-lock/{camera_index}"),
     ("POST", "/settings/{camera_index}"), ("POST", "/calibrate"), ("POST", "/calibrate/white-balance"),
-    ("PUT", "/dslr/{camera_index}/settings"), ("POST", "/rescan"),
+    ("PUT", "/dslr/{camera_index}/settings"), ("POST", "/rescan"), ("PUT", "/exposure"),
 }
 
 

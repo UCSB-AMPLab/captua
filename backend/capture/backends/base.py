@@ -3,7 +3,7 @@ Abstract base class for camera backends.
 
 Defines the interface that all camera backend implementations must follow.
 
-Version: 0.4.0
+Version: 0.5.0
 """
 
 import contextvars
@@ -321,5 +321,30 @@ class CameraBackend(ABC):
         that stores a format per body (CHDK, and the gphoto2 DSLR, which then
         sets it on the camera) returns the format stored for the body at the
         index.
+        """
+        return None
+
+    # The unit's exposure (capture.exposure). The defaults are those of a
+    # backend that sets none of it: the Pi cameras.
+
+    def exposure_keys(self) -> tuple:
+        """The settings of the unit's exposure Captua sets on this backend's cameras.
+
+        Empty, the default: every camera keeps its own settings.
+        """
+        return ()
+
+    def held_exposure(self) -> dict:
+        """Each held camera's exposure, by index: {"read", "choices", "unconfirmed", "hardware_id"}.
+
+        Read from what the backend holds, without asking a camera. Empty,
+        the default, when the backend holds none.
+        """
+        return {}
+
+    def settle_unit_exposure(self) -> None:
+        """Set the unit's exposure on the cameras the backend holds open now.
+
+        Nothing, the default.
         """
         return None

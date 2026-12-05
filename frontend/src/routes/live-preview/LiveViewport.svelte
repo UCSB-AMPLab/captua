@@ -132,6 +132,7 @@
 	import { powerControlOpen } from '$lib/stores/power';
 	import PageCameraLabel from '$lib/components/PageCameraLabel.svelte';
 	import PowerControl from '$lib/components/PowerControl.svelte';
+	import ExposureLine from './ExposureLine.svelte';
 
 	// The notice for a connected camera that sends no image: Canon cameras
 	// (gphoto2, chdk) have a power switch and a USB cable, so their text asks
@@ -145,9 +146,6 @@
 
 	let {
 		cameraMode,
-		shutterSpeed,
-		iso,
-		aperture,
 		projectId,
 		projectName,
 		collectionId,
@@ -181,9 +179,6 @@
 		retakeLastId = null
 	}: {
 		cameraMode: 'single' | 'double';
-		shutterSpeed: string;
-		iso: string;
-		aperture: string;
 		projectId: number;
 		projectName: string;
 		collectionId: number;
@@ -1937,13 +1932,9 @@
 				</div>
 			{/if}
 
+			<!-- What each pane's camera is on, read from it (NEH-346). -->
 			<div class="metadata-bar">
-				<div class="metadata-values">
-					<span>ISO {iso}</span>
-					<span>{shutterSpeed}</span>
-					<span>f/{aperture}</span>
-					<span>50mm</span>
-				</div>
+				<ExposureLine {devices} indices={cameraMode === 'double' ? [leftIdx, rightIdx] : [0]} />
 			</div>
 		</div>
 		<!-- /camera-viewport -->
@@ -2623,14 +2614,6 @@
 		align-items: center;
 		padding: 0 16px;
 		z-index: 40;
-	}
-
-	.metadata-values {
-		display: flex;
-		gap: 16px;
-		font-family: monospace;
-		font-size: 10px;
-		color: var(--color-light-grey);
 	}
 
 	.floating-controls {

@@ -97,6 +97,8 @@ ROLE_LISTS_BEFORE = {
     ('POST', '/cameras/calibrate'): (('admin', 'operator'),),
     ('POST', '/cameras/calibrate/white-balance'): (('admin', 'operator'),),
     ('POST', '/cameras/calibrate/white-balance/manual'): (('admin', 'operator'),),
+    ('GET', '/cameras/exposure'): (('admin', 'operator', 'reviewer'),),
+    ('PUT', '/cameras/exposure'): (('admin',),),
     ('GET', '/cameras/dslr/{camera_index}/settings'): (('admin', 'operator', 'reviewer'),),
     ('PUT', '/cameras/dslr/{camera_index}/settings'): (('admin', 'operator'),),
     ('PUT', '/cameras/{camera_index}/orientation'): (('admin', 'operator'),),

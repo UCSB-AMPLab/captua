@@ -174,6 +174,9 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("POST", "/cameras/calibrate"): Entry(),
     ("POST", "/cameras/calibrate/white-balance"): Entry(),
     ("POST", "/cameras/calibrate/white-balance/manual"): Entry(),
+    # The unit's exposure (NEH-346, app.core.unit_exposure).
+    ("GET", "/cameras/exposure"): Entry(),
+    ("PUT", "/cameras/exposure"): Entry(),
     ("GET", "/cameras/dslr/{camera_index}/settings"): Entry(testing=True),
     ("PUT", "/cameras/dslr/{camera_index}/settings"): Entry(),
     ("PUT", "/cameras/{camera_index}/orientation"): Entry(),

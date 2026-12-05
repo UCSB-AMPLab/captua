@@ -18,7 +18,7 @@
 // No static import of api.ts, so this file is tested in plain node; an
 // error is read by its `status` and `detail`, as capture-errors.ts does.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type { Messages } from './i18n';
 
@@ -46,6 +46,10 @@ export interface ColourCardSet {
 	capture_mode: 'single' | 'dual';
 	// The cameras of the set's mode, by index.
 	cameras: number[];
+	// For each camera index, the settings it read as automatic when the set
+	// opened, except those the unit chose so (NEH-412): the step says so.
+	// Absent for a camera with none, and from a backend that predates it.
+	automatic?: Record<number, string[]>;
 	opened_at: string | null;
 	opened_by: string | null;
 	completed_at: string | null;
@@ -94,6 +98,14 @@ export function readColourCardSet(raw: unknown): ColourCardSet | null {
 				isObj(c) && typeof c.camera_index === 'number' ? [c.camera_index] : []
 			)
 		: [];
+	const automatic: Record<number, string[]> = {};
+	if (Array.isArray(raw.cameras)) {
+		for (const c of raw.cameras) {
+			if (!isObj(c) || typeof c.camera_index !== 'number' || !Array.isArray(c.automatic)) continue;
+			const listed = c.automatic.filter((k): k is string => typeof k === 'string');
+			if (listed.length) automatic[c.camera_index] = listed;
+		}
+	}
 	const shots = Array.isArray(raw.shots)
 		? raw.shots.flatMap((s) => {
 				const shot = readShot(s);
@@ -111,6 +123,7 @@ export function readColourCardSet(raw: unknown): ColourCardSet | null {
 		outcome,
 		capture_mode: raw.capture_mode === 'single' ? 'single' : 'dual',
 		cameras,
+		...(Object.keys(automatic).length ? { automatic } : {}),
 		opened_at: str(raw.opened_at),
 		opened_by: str(raw.opened_by),
 		completed_at: str(raw.completed_at),

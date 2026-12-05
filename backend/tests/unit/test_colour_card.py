@@ -334,6 +334,42 @@ def test_a_dslrs_exposure_is_read_only_when_asked(card):
     assert (state["needed"], state["reason"]) == (True, "settings_changed")
 
 
+@pytest.mark.unit
+def test_a_changed_white_balance_asks_again(card):
+    card.backend.name = "gphoto2"
+    for cam in (0, 1):
+        card.backend.exposure[cam]["white_balance"] = "Daylight"
+    v = _volume(card)
+    _take_set(card, v.id)
+    assert _state(card, v.id, read_cameras=1)["needed"] is False
+    card.backend.exposure[0]["white_balance"] = "Tungsten"
+    state = _state(card, v.id, read_cameras=1)
+    assert (state["needed"], state["reason"]) == (True, "settings_changed")
+
+
+@pytest.mark.unit
+def test_a_set_recorded_without_a_white_balance_is_not_asked_again_for_one(card):
+    card.backend.name = "gphoto2"
+    v = _volume(card)
+    taken = _take_set(card, v.id)
+    assert all("white_balance" not in (c["settings"] or {}) or c["settings"]["white_balance"] is None
+               for c in taken["cameras"])
+    for cam in (0, 1):
+        card.backend.exposure[cam]["white_balance"] = "Daylight"
+    assert _state(card, v.id, read_cameras=1)["needed"] is False
+
+
+@pytest.mark.unit
+def test_an_automatic_white_balance_compares_equal_and_is_named(card):
+    card.backend.name = "gphoto2"
+    for cam in (0, 1):
+        card.backend.exposure[cam]["white_balance"] = "Auto"
+    v = _volume(card)
+    taken = _take_set(card, v.id)
+    assert all("white_balance" in c["automatic"] for c in taken["cameras"])
+    assert _state(card, v.id, read_cameras=1)["needed"] is False
+
+
 # ---------------------------------------------------------------------------
 # Refusals
 # ---------------------------------------------------------------------------

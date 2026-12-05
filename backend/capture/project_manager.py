@@ -1,4 +1,4 @@
-# Version: 0.4.0
+# Version: 0.5.0
 
 from pathlib import Path
 import sys
@@ -245,6 +245,18 @@ def default_camera_config_from_registry(
         subprocess_logger.info(
             f"No saved orientation for camera {camera_index} ({hw_id}): "
             f"rotate_deg={config['rotate_deg']} (default, role={role})"
+        )
+
+    # The unit's exposure as chosen now (capture.exposure.config_fields):
+    # nothing when no administrator has chosen, so the camera keeps its own
+    # settings. A registry that cannot be read leaves them too.
+    try:
+        from .exposure import config_fields
+        config.update(config_fields(registry.get_exposure()))
+    except Exception as exc:
+        subprocess_logger.warning(
+            f"Camera {camera_index}: the unit's exposure could not be read ({exc!r}); "
+            "the camera keeps its own settings"
         )
 
     return config, hw_id
