@@ -303,13 +303,13 @@ describe('ImageViewer — the spread names each camera and page (NEH-379)', () =
 		const sides = [...screen.container.querySelectorAll('.spread-side')].map(
 			(s) => s.getAttribute('aria-label') ?? s.textContent?.trim()
 		);
-		expect(sides).toEqual([es.col_left_page_short, es.col_right_page_short]);
+		expect(sides).toEqual([es.vol_left_page_short, es.vol_right_page_short]);
 		expect(sides).toEqual(['Cámara derecha · par/verso', 'Cámara izquierda · impar/recto']);
 		expect(screen.container.querySelector('img.spread-image.left')?.getAttribute('alt')).toBe(
-			es.col_left_page_short
+			es.vol_left_page_short
 		);
 		expect(screen.container.querySelector('img.spread-image.right')?.getAttribute('alt')).toBe(
-			es.col_right_page_short
+			es.vol_right_page_short
 		);
 	});
 
@@ -322,7 +322,7 @@ describe('ImageViewer — the spread names each camera and page (NEH-379)', () =
 		await expect.poll(() => screen.container.querySelector('img.spread-image.left')).not.toBeNull();
 		expect(screen.container.querySelector('.spread-side')).toBeNull();
 		expect(screen.container.querySelector('img.spread-image.left')?.getAttribute('alt')).toBe(
-			es.col_image_alt(5)
+			es.vol_image_alt(5)
 		);
 	});
 });

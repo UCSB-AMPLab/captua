@@ -102,7 +102,7 @@ describe('volume top bar, testing account', () => {
 	it('shows Capture and the removal date, and no offsite line, and requests nothing refused', async () => {
 		rec = recordRequests(handlers());
 		const screen = render(Layout, { children });
-		await expect.element(page.getByRole('button', { name: en.col_live_preview })).toBeVisible();
+		await expect.element(page.getByRole('button', { name: en.vol_live_preview })).toBeVisible();
 		const when = formatApiDate(nav.data.volumeTestingExpiresAt as string, 'en', {
 			day: 'numeric',
 			month: 'long',
@@ -115,7 +115,7 @@ describe('volume top bar, testing account', () => {
 		await new Promise((r) => setTimeout(r, 150));
 		expect(screen.container.querySelector('.offsite-indicator')).toBeNull();
 		expect(rec.refusedList()).toEqual([]);
-		await page.getByRole('button', { name: en.col_live_preview }).click();
+		await page.getByRole('button', { name: en.vol_live_preview }).click();
 		expect(nav.goto).toHaveBeenCalledWith('/live-preview?projectId=1&volumeId=7');
 	});
 
@@ -149,7 +149,7 @@ describe('volume page, testing account', () => {
 		await expect
 			.element(page.getByRole('button', { name: en.testing_download_pictures }))
 			.toBeVisible();
-		expect(page.getByRole('button', { name: en.col_export }).elements()).toHaveLength(0);
+		expect(page.getByRole('button', { name: en.vol_export }).elements()).toHaveLength(0);
 		expect(slot.actions).toBeNull();
 		expect(rec.refusedList()).toEqual([]);
 	});
@@ -171,8 +171,8 @@ describe('volume page, testing account', () => {
 		renderPage();
 		await expect.element(page.getByText('Folio 2')).toBeInTheDocument();
 		await page.getByText('Folio 1').click();
-		await expect.element(page.getByRole('button', { name: en.col_tab_info })).toBeVisible();
-		expect(page.getByRole('button', { name: en.col_tab_comments }).elements()).toHaveLength(0);
+		await expect.element(page.getByRole('button', { name: en.vol_tab_info })).toBeVisible();
+		expect(page.getByRole('button', { name: en.vol_tab_comments }).elements()).toHaveLength(0);
 		await new Promise((r) => setTimeout(r, 100));
 		expect(rec.refusedList()).toEqual([]);
 	});
@@ -186,7 +186,7 @@ describe('volume page, operator, unchanged', () => {
 	it('the top bar reads the offsite copy and shows no removal date', async () => {
 		rec = recordRequests(handlers());
 		const screen = render(Layout, { children });
-		await expect.element(page.getByRole('button', { name: en.col_live_preview })).toBeVisible();
+		await expect.element(page.getByRole('button', { name: en.vol_live_preview })).toBeVisible();
 		await expect.poll(() => rec.to('GET /volumes/{volume_id}/offsite').length).toBeGreaterThan(0);
 		await expect.poll(() => screen.container.querySelector('.offsite-indicator')).not.toBeNull();
 		expect(screen.container.querySelector('.testing-expiry')).toBeNull();
@@ -198,12 +198,12 @@ describe('volume page, operator, unchanged', () => {
 		render(VolumePage, { context: volumeTopbarContext(slot) });
 		await expect.element(page.getByText('Folio 2')).toBeInTheDocument();
 		await expect.poll(() => rec.to('GET /records/to-retake/summary').length).toBeGreaterThan(0);
-		await expect.element(page.getByRole('button', { name: en.col_export })).toBeVisible();
+		await expect.element(page.getByRole('button', { name: en.vol_export })).toBeVisible();
 		expect(
 			page.getByRole('button', { name: en.testing_download_pictures }).elements()
 		).toHaveLength(0);
 		await expect.poll(() => slot.actions).not.toBeNull();
 		await page.getByText('Folio 1').click();
-		await expect.element(page.getByRole('button', { name: en.col_tab_comments })).toBeVisible();
+		await expect.element(page.getByRole('button', { name: en.vol_tab_comments })).toBeVisible();
 	});
 });

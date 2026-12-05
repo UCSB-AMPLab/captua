@@ -86,7 +86,7 @@ describe('ListView: the files, who captured them and when (NEH-224)', () => {
 		});
 		await expect.element(screen.getByText('Folio 3')).toBeVisible();
 		const header = document.querySelector('.list-header')!.textContent ?? '';
-		expect(header).toContain(es.col_col_captured_at);
+		expect(header).toContain(es.vol_col_captured_at);
 		const row = document.querySelector('.list-row')!;
 		// The even/verso page (role left) first, as the thumbnails show them.
 		expect(row.querySelector('.row-files')!.textContent?.trim()).toBe(

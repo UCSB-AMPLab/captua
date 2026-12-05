@@ -45,14 +45,14 @@ describe('LeftSidebar position', () => {
 	it('formats the position and the total alike in English', async () => {
 		locale.set('en');
 		const screen = render(LeftSidebar, props(1786, 1786));
-		await screen.getByRole('button', { name: en.col_tab_info }).click();
+		await screen.getByRole('button', { name: en.vol_tab_info }).click();
 		await expect.element(screen.getByText('1,786 / 1,786')).toBeInTheDocument();
 	});
 
 	it('formats the position and the total alike in Spanish', async () => {
 		locale.set('es');
 		const screen = render(LeftSidebar, props(12345, 12345));
-		await screen.getByRole('button', { name: es.col_tab_info }).click();
+		await screen.getByRole('button', { name: es.vol_tab_info }).click();
 		await expect.element(screen.getByText('12.345 / 12.345')).toBeInTheDocument();
 	});
 });

@@ -154,9 +154,9 @@ describe('Fisqua mode', () => {
 		expect(text('es', k.where)).toBe('Ve a Cola.');
 		expect(text('en', k.where)).toBe('Go to Queue.');
 		expect(text('es', k.body)).toContain(es.nav_queue);
-		expect(text('es', k.body)).toContain(es.col_live_preview);
+		expect(text('es', k.body)).toContain(es.vol_live_preview);
 		expect(text('en', k.body)).toContain(en.nav_queue);
-		expect(text('en', k.body)).toContain(en.col_live_preview);
+		expect(text('en', k.body)).toContain(en.vol_live_preview);
 	});
 
 	it('keeps the send step on the volume page, from Volúmenes', () => {

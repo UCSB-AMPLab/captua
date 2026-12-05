@@ -76,8 +76,8 @@ async function startExport(records: ApiRecord[]) {
 	const slot: VolumeTopbarSlot = { actions: null, reloadRecords: null };
 	render(VolumePage, { context: volumeTopbarContext(slot) });
 	await expect.element(page.getByText('Folio 2').first()).toBeInTheDocument();
-	await page.getByRole('button', { name: es.col_export }).click();
-	await page.getByText(es.col_bagit_option_title).click();
+	await page.getByRole('button', { name: es.vol_export }).click();
+	await page.getByText(es.vol_bagit_option_title).click();
 }
 
 describe('BagIt export with excluded records', () => {
@@ -85,13 +85,13 @@ describe('BagIt export with excluded records', () => {
 		await startExport([rec(1, 'approved'), rec(2, 'excluded'), rec(3, 'approved')]);
 		await expect.poll(() => exportSpy.mock.calls.length).toBe(1);
 		expect(exportSpy).toHaveBeenCalledWith(7);
-		await expect.element(page.getByText(es.col_export_blocked_title)).not.toBeInTheDocument();
+		await expect.element(page.getByText(es.vol_export_blocked_title)).not.toBeInTheDocument();
 	});
 
 	it('still shows a record in review as the blocker, and asks the backend nothing', async () => {
 		await startExport([rec(1, 'approved'), rec(2, 'excluded'), rec(3, 'in_review')]);
 		const dialog = page.getByRole('dialog');
-		await expect.element(dialog.getByText(es.col_export_blocked_title)).toBeInTheDocument();
+		await expect.element(dialog.getByText(es.vol_export_blocked_title)).toBeInTheDocument();
 		await expect.element(dialog.getByRole('button', { name: 'Folio 3' })).toBeInTheDocument();
 		await expect.element(dialog.getByRole('button', { name: 'Folio 2' })).not.toBeInTheDocument();
 		expect(exportSpy).not.toHaveBeenCalled();
@@ -108,7 +108,7 @@ describe('the export job', () => {
 			.mockResolvedValueOnce(job({ done: 1 }) as never)
 			.mockResolvedValue(job({ state: 'done', done: 3, zip_filename: 'co-x.zip' }) as never);
 		await startExport([rec(1, 'approved'), rec(2, 'approved')]);
-		await expect.element(page.getByText(es.col_export_done)).toBeInTheDocument();
+		await expect.element(page.getByText(es.vol_export_done)).toBeInTheDocument();
 		await expect.element(page.getByText('co-x.zip')).toBeInTheDocument();
 		expect(statusSpy).toHaveBeenCalledTimes(2);
 		expect(statusSpy).toHaveBeenCalledWith(7, 'j1');
@@ -120,7 +120,7 @@ describe('the export job', () => {
 			job({ state: 'failed', error: 'Disk full' }) as never
 		);
 		await startExport([rec(1, 'approved'), rec(2, 'approved')]);
-		await expect.element(page.getByText(es.col_err_export)).toBeInTheDocument();
+		await expect.element(page.getByText(es.vol_err_export)).toBeInTheDocument();
 		await expect.element(page.getByText('Disk full')).toBeInTheDocument();
 	});
 
@@ -132,7 +132,7 @@ describe('the export job', () => {
 		await startExport([rec(1, 'approved'), rec(2, 'approved')]);
 		// The title, and the same line as the message.
 		await expect
-			.poll(() => page.getByText(es.col_err_export, { exact: true }).elements())
+			.poll(() => page.getByText(es.vol_err_export, { exact: true }).elements())
 			.toHaveLength(2);
 	});
 
@@ -141,15 +141,15 @@ describe('the export job', () => {
 			new ApiError('blocked', { blocking_record_ids: [2] }, 422) as never
 		);
 		await startExport([rec(1, 'approved'), rec(2, 'approved')]);
-		await expect.element(page.getByText(es.col_export_blocked_title)).toBeInTheDocument();
+		await expect.element(page.getByText(es.vol_export_blocked_title)).toBeInTheDocument();
 		expect(vi.mocked(recordsApi.listAll).mock.calls.length).toBeGreaterThanOrEqual(2);
-		await expect.element(page.getByText(es.col_export_done)).not.toBeInTheDocument();
+		await expect.element(page.getByText(es.vol_export_done)).not.toBeInTheDocument();
 	});
 
 	it('a start that fails otherwise: its message', async () => {
 		exportSpy.mockRejectedValue(new ApiError('Export busy', 'Export busy', 409) as never);
 		await startExport([rec(1, 'approved'), rec(2, 'approved')]);
-		await expect.element(page.getByText(es.col_err_export)).toBeInTheDocument();
+		await expect.element(page.getByText(es.vol_err_export)).toBeInTheDocument();
 		await expect.element(page.getByText('Export busy')).toBeInTheDocument();
 	});
 });

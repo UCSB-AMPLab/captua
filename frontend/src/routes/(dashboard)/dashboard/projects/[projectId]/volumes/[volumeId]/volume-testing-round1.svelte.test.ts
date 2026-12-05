@@ -99,8 +99,8 @@ async function startZip(role: 'testing' | 'operator') {
 	if (role === 'testing') {
 		await page.getByRole('button', { name: en.testing_download_pictures }).click();
 	} else {
-		await page.getByRole('button', { name: en.col_export }).click();
-		await page.getByText(en.col_images_option_title).click();
+		await page.getByRole('button', { name: en.vol_export }).click();
+		await page.getByText(en.vol_images_option_title).click();
 	}
 }
 
@@ -112,20 +112,20 @@ describe('ZIP download failures', () => {
 			'testing',
 			en.testing_err_not_found
 		],
-		['a 500, testing', () => json({ detail: 'boom' }, 500), 'testing', en.col_zip_error],
+		['a 500, testing', () => json({ detail: 'boom' }, 500), 'testing', en.vol_zip_error],
 		[
 			'a rejected fetch, testing',
 			() => Promise.reject(new TypeError('Failed to fetch')),
 			'testing',
-			en.col_zip_error
+			en.vol_zip_error
 		],
-		['a 404, operator', () => json({ detail: 'Not found.' }, 404), 'operator', en.col_zip_error],
-		['a 500, operator', () => json({ detail: 'boom' }, 500), 'operator', en.col_zip_error],
+		['a 404, operator', () => json({ detail: 'Not found.' }, 404), 'operator', en.vol_zip_error],
+		['a 500, operator', () => json({ detail: 'boom' }, 500), 'operator', en.vol_zip_error],
 		[
 			'a rejected fetch, operator',
 			() => Promise.reject(new TypeError('Failed to fetch')),
 			'operator',
-			en.col_zip_error
+			en.vol_zip_error
 		]
 	];
 	for (const [label, answer, role, message] of cases) {
@@ -138,7 +138,7 @@ describe('ZIP download failures', () => {
 			const dialog = () =>
 				screen.container.ownerDocument.querySelector('[role="dialog"]')?.textContent ?? '';
 			await expect.poll(dialog).toContain(message);
-			if (message !== en.col_zip_error) expect(dialog()).toContain(en.col_zip_error);
+			if (message !== en.vol_zip_error) expect(dialog()).toContain(en.vol_zip_error);
 			const text = document.body.textContent ?? '';
 			for (const leak of ['HTTP', '404', '500', 'Failed to fetch'])
 				expect(text).not.toContain(leak);
@@ -152,7 +152,7 @@ describe('the grid', () => {
 		serve();
 		renderPage();
 		await expect.element(page.getByText('Folio 2')).toBeInTheDocument();
-		await page.getByRole('button', { name: en.col_view_grid }).click();
+		await page.getByRole('button', { name: en.vol_view_grid }).click();
 		await expect.element(page.getByRole('list', { name: en.legend_title })).toBeVisible();
 		expect(page.getByRole('button', { name: en.common_filters }).elements()).toHaveLength(0);
 		expect(document.body.textContent).not.toContain(en.legend_rejected);
@@ -164,7 +164,7 @@ describe('the grid', () => {
 		serve();
 		renderPage();
 		await expect.element(page.getByText('Folio 2')).toBeInTheDocument();
-		await page.getByRole('button', { name: en.col_view_grid }).click();
+		await page.getByRole('button', { name: en.vol_view_grid }).click();
 		await expect.element(page.getByText(en.legend_rejected)).toBeVisible();
 		await page.getByRole('button', { name: en.common_filters }).click();
 		await expect.element(page.getByRole('button', { name: en.status_in_review })).toBeVisible();

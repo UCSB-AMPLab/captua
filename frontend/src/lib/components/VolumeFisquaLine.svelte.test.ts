@@ -226,9 +226,9 @@ describe('VolumeFisquaLine', () => {
 			(li) => li.textContent ?? ''
 		);
 		expect(items).toHaveLength(2);
-		expect(items[0]).toContain(es.col_manifest_rule_reference_code_differs);
-		expect(items[1]).toContain(es.col_manifest_rule_sequence_missing);
-		expect(items[1]).toContain(es.col_manifest_records([3]));
+		expect(items[0]).toContain(es.vol_manifest_rule_reference_code_differs);
+		expect(items[1]).toContain(es.vol_manifest_rule_sequence_missing);
+		expect(items[1]).toContain(es.vol_manifest_records([3]));
 		expect(
 			screen.container.querySelector('.fisqua-problems .fisqua-panel-heading')!.textContent
 		).toContain(es.fisqua_problems(2));
@@ -288,9 +288,9 @@ describe('VolumeFisquaLine', () => {
 		expect(items).toHaveLength(2);
 		expect(items[0]).toContain('rionegro/co-x/co-x_0001_L.jpg');
 		expect(items[0]).toContain('cap-1');
-		expect(items[0]).toContain(es.col_role_left);
+		expect(items[0]).toContain(es.vol_role_left);
 		expect(items[0]).toContain(es.fisqua_kind_capture);
-		expect(items[1]).toContain(es.col_role_right);
+		expect(items[1]).toContain(es.vol_role_right);
 		expect(items[1]).toContain(es.fisqua_kind_preview);
 		expect(
 			screen.container.querySelector('[data-fisqua]')!.classList.contains('fisqua-attention')

@@ -260,12 +260,12 @@ export function freedExportText(
 	const n = freedExportCount(error);
 	if (n === null) return null;
 	const detail = typeof error === 'string' ? jobDetail : (error as { detail?: unknown }).detail;
-	return restorableIn(detail) === false ? msgs.export_freed_no_restore : msgs.col_export_freed(n);
+	return restorableIn(detail) === false ? msgs.export_freed_no_restore : msgs.vol_export_freed(n);
 }
 
-/** The message for an image ZIP that met a freed file: col_zip_freed, unless the unit says it cannot restore. */
+/** The message for an image ZIP that met a freed file: vol_zip_freed, unless the unit says it cannot restore. */
 export function freedZipText(freed: { restorable?: boolean }, msgs: Messages): string {
-	return freed.restorable === false ? msgs.export_freed_no_restore : msgs.col_zip_freed;
+	return freed.restorable === false ? msgs.export_freed_no_restore : msgs.vol_zip_freed;
 }
 
 /** How often a free or a restore job's status is asked for, by its dialog and by the Storage section's watch. */

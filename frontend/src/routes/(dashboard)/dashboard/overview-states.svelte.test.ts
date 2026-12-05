@@ -128,7 +128,7 @@ describe('Overview, all in order', () => {
 		await storageSettled();
 		expect(camBlock()).toBeNull();
 		expect(served.listDevices).not.toHaveBeenCalled();
-		expect(buttonsNamed(es.col_live_preview)).toHaveLength(0);
+		expect(buttonsNamed(es.vol_live_preview)).toHaveLength(0);
 		expect(buttonsNamed(es.tb_go_to_review).length).toBeGreaterThan(0);
 	});
 
@@ -668,7 +668,7 @@ describe('Overview: volumes in progress', () => {
 		render(Overview);
 		await page.getByRole('button', { name: es.dash_view_board }).click();
 		await expect.element(page.getByRole('heading', { name: es.dash_stage_capture })).toBeVisible();
-		expect(buttonsNamed(es.col_live_preview)).toHaveLength(0);
+		expect(buttonsNamed(es.vol_live_preview)).toHaveLength(0);
 		await page.getByRole('button', { name: es.dash_view_table }).click();
 	});
 });

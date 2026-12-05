@@ -270,8 +270,8 @@ describe('freedExportText and freedZipText: restorable (NEH-380)', () => {
 					409
 				);
 			expect(freedExportText(with_(false), msgs)).toBe(msgs.export_freed_no_restore);
-			expect(freedExportText(with_(true), msgs)).toBe(msgs.col_export_freed(3));
-			expect(freedExportText(with_(), msgs)).toBe(msgs.col_export_freed(3));
+			expect(freedExportText(with_(true), msgs)).toBe(msgs.vol_export_freed(3));
+			expect(freedExportText(with_(), msgs)).toBe(msgs.vol_export_freed(3));
 		}
 	});
 
@@ -280,17 +280,17 @@ describe('freedExportText and freedZipText: restorable (NEH-380)', () => {
 			es.export_freed_no_restore
 		);
 		expect(freedExportText(freedText(2), es, { reason: 'freed_files', restorable: true })).toBe(
-			es.col_export_freed(2)
+			es.vol_export_freed(2)
 		);
-		expect(freedExportText(freedText(2), es, null)).toBe(es.col_export_freed(2));
+		expect(freedExportText(freedText(2), es, null)).toBe(es.vol_export_freed(2));
 		expect(freedExportText('Something else failed', es, { restorable: false })).toBeNull();
 		expect(freedExportText(new ApiError('x', {}, 409), es)).toBeNull();
 	});
 
 	it('the image ZIP: the restore message unless the unit cannot restore', () => {
 		expect(freedZipText({ restorable: false }, es)).toBe(es.export_freed_no_restore);
-		expect(freedZipText({ restorable: true }, es)).toBe(es.col_zip_freed);
-		expect(freedZipText({}, es)).toBe(es.col_zip_freed);
+		expect(freedZipText({ restorable: true }, es)).toBe(es.vol_zip_freed);
+		expect(freedZipText({}, es)).toBe(es.vol_zip_freed);
 	});
 });
 

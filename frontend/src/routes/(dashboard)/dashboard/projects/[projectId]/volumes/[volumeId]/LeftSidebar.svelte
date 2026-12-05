@@ -158,7 +158,7 @@
 			.catch((err) => {
 				if (cancelled) return;
 				console.error('[LeftSidebar] Error loading annotations:', err);
-				annotationsError = $m.col_annotation_load_error;
+				annotationsError = $m.vol_annotation_load_error;
 			});
 
 		return () => {
@@ -252,12 +252,12 @@
 		if (!pendingAction || !currentRecord) return '';
 		if (pendingAction === 'approve') {
 			return currentRecord.status === 'rejected'
-				? $m.col_review_confirm_undo_reject
-				: $m.col_review_confirm_approve;
+				? $m.vol_review_confirm_undo_reject
+				: $m.vol_review_confirm_approve;
 		}
 		return currentRecord.status === 'approved'
-			? $m.col_review_confirm_undo_approve
-			: $m.col_review_confirm_reject;
+			? $m.vol_review_confirm_undo_approve
+			: $m.vol_review_confirm_reject;
 	});
 
 	// "Done" under "Mark error": saves the marked error types as their own
@@ -282,7 +282,7 @@
 			isReasonCardExpanded = false;
 		} catch (err) {
 			console.error('[LeftSidebar] Error saving the error reason:', err);
-			annotationsError = $m.col_annotation_save_error;
+			annotationsError = $m.vol_annotation_save_error;
 		} finally {
 			isSavingAnnotation = false;
 		}
@@ -308,7 +308,7 @@
 			isNoteCardExpanded = false;
 		} catch (err) {
 			console.error('[LeftSidebar] Error saving the note:', err);
-			annotationsError = $m.col_annotation_save_error;
+			annotationsError = $m.vol_annotation_save_error;
 		} finally {
 			isSavingAnnotation = false;
 		}
@@ -377,7 +377,7 @@
 			await onRecordUpdated();
 		} catch (err) {
 			console.error('[LeftSidebar] Error approving the record:', err);
-			reviewError = $m.col_review_approve_error;
+			reviewError = $m.vol_review_approve_error;
 		} finally {
 			isApproving = false;
 		}
@@ -416,10 +416,10 @@
 	// The backend answers 422 to a comment over 2,000 characters, and to
 	// `other` without a comment; its own message is not the interface's.
 	function rejectErrorText(err: unknown): string {
-		if (isCommentTooLong(err)) return $m.col_reject_comment_too_long(REJECTION_COMMENT_MAX_LENGTH);
+		if (isCommentTooLong(err)) return $m.vol_reject_comment_too_long(REJECTION_COMMENT_MAX_LENGTH);
 		return err instanceof ApiError && err.status === 422 && firstFlaggedReason === 'other'
-			? $m.col_reject_other_note_error
-			: $m.col_reject_error;
+			? $m.vol_reject_other_note_error
+			: $m.vol_reject_error;
 	}
 
 	async function handleDeleteAnnotation(id: number) {
@@ -443,7 +443,7 @@
 			// so anything saved meanwhile is kept.
 			if (currentRecord?.id === recordId) {
 				if (removed) annotations = withAnnotation(annotations, removed);
-				annotationsError = $m.col_annotation_delete_error;
+				annotationsError = $m.vol_annotation_delete_error;
 			}
 		}
 	}
@@ -486,10 +486,10 @@
 	}
 
 	function roleName(img: RecordImage, i: number): string {
-		if (img.role === 'left') return $m.col_role_left;
-		if (img.role === 'right') return $m.col_role_right;
-		if (img.role === 'overview') return $m.col_role_overview;
-		return $m.col_image_n(i + 1);
+		if (img.role === 'left') return $m.vol_role_left;
+		if (img.role === 'right') return $m.vol_role_right;
+		if (img.role === 'overview') return $m.vol_role_overview;
+		return $m.vol_image_n(i + 1);
 	}
 </script>
 
@@ -501,8 +501,8 @@
 			class="strip-btn"
 			class:active={activeTab === 'info' && isExpanded}
 			onclick={() => toggleTab('info')}
-			aria-label={$m.col_tab_info}
-			title={$m.col_tab_info}
+			aria-label={$m.vol_tab_info}
+			title={$m.vol_tab_info}
 		>
 			<svg
 				width="20"
@@ -525,8 +525,8 @@
 			class="strip-btn"
 			class:active={activeTab === 'edit' && isExpanded}
 			onclick={() => toggleTab('edit')}
-			aria-label={$m.col_tab_edit}
-			title={$m.col_tab_edit}
+			aria-label={$m.vol_tab_edit}
+			title={$m.vol_tab_edit}
 		>
 			<svg
 				width="20"
@@ -546,8 +546,8 @@
 				class="strip-btn"
 				class:active={activeTab === 'comments' && isExpanded}
 				onclick={() => toggleTab('comments')}
-				aria-label={$m.col_tab_comments}
-				title={$m.col_tab_comments}
+				aria-label={$m.vol_tab_comments}
+				title={$m.vol_tab_comments}
 			>
 				<svg
 					width="20"
@@ -567,7 +567,7 @@
 		<div class="panel-content">
 			{#if activeTab === 'info'}
 				<div class="panel-section">
-					<h3 class="panel-title">{$m.col_tab_info}</h3>
+					<h3 class="panel-title">{$m.vol_tab_info}</h3>
 
 					{#if currentRecord}
 						<div class="record-overview">
@@ -578,7 +578,7 @@
 						</div>
 
 						{#if sortedImages.length === 0}
-							<p class="empty-text">{$m.col_no_images}</p>
+							<p class="empty-text">{$m.vol_no_images}</p>
 						{:else}
 							{#each sortedImages as img, i (img.id)}
 								{@const letter = cameraLetter(img)}
@@ -605,14 +605,14 @@
 									<div class="info-rows">
 										{#if img.format}
 											<div class="info-row">
-												<span class="info-label">{$m.col_info_format}</span>
+												<span class="info-label">{$m.vol_info_format}</span>
 												<span class="info-value">{img.format.toUpperCase()}</span>
 											</div>
 										{/if}
 
 										{#if img.resolution_width && img.resolution_height}
 											<div class="info-row">
-												<span class="info-label">{$m.col_info_dimensions}</span>
+												<span class="info-label">{$m.vol_info_dimensions}</span>
 												<span class="info-value"
 													>{img.resolution_width} × {img.resolution_height}</span
 												>
@@ -621,21 +621,21 @@
 
 										{#if img.file_size}
 											<div class="info-row">
-												<span class="info-label">{$m.col_info_size}</span>
+												<span class="info-label">{$m.vol_info_size}</span>
 												<span class="info-value">{formatBytes(img.file_size, $locale)}</span>
 											</div>
 										{/if}
 
 										{#if img.sequence != null}
 											<div class="info-row">
-												<span class="info-label">{$m.col_info_sequence}</span>
+												<span class="info-label">{$m.vol_info_sequence}</span>
 												<span class="info-value">{img.sequence}</span>
 											</div>
 										{/if}
 
 										{#if img.filename}
 											<div class="info-row">
-												<span class="info-label">{$m.col_info_file}</span>
+												<span class="info-label">{$m.vol_info_file}</span>
 												<span class="info-value filename-val" title={img.filename}
 													>{img.filename}</span
 												>
@@ -644,7 +644,7 @@
 
 										{#if img.created_at}
 											<div class="info-row">
-												<span class="info-label">{$m.col_info_captured}</span>
+												<span class="info-label">{$m.vol_info_captured}</span>
 												<span class="info-value">{formatDateTime(img.created_at)}</span>
 											</div>
 										{/if}
@@ -653,16 +653,16 @@
 							{/each}
 						{/if}
 					{:else}
-						<p class="empty-text">{$m.col_select_record}</p>
+						<p class="empty-text">{$m.vol_select_record}</p>
 					{/if}
 				</div>
 			{:else if activeTab === 'edit'}
 				<div class="panel-section">
 					<div class="preview-card">
-						<h3 class="panel-title">{$m.col_tab_edit}</h3>
+						<h3 class="panel-title">{$m.vol_tab_edit}</h3>
 
 						<div class="control-group">
-							<label class="control-label">{$m.col_rotate}</label>
+							<label class="control-label">{$m.vol_rotate}</label>
 							<div class="rotate-row">
 								<button class="rotate-btn" onclick={onRotateLeft}>
 									<svg
@@ -675,7 +675,7 @@
 									>
 										<path d="M2.5 2v6h6M2.66 15.57a10 10 0 1 0 .57-8.38" />
 									</svg>
-									<span>{$m.col_rotate_left}</span>
+									<span>{$m.vol_rotate_left}</span>
 								</button>
 								<button class="rotate-btn" onclick={onRotateRight}>
 									<svg
@@ -688,7 +688,7 @@
 									>
 										<path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38" />
 									</svg>
-									<span>{$m.col_rotate_right}</span>
+									<span>{$m.vol_rotate_right}</span>
 								</button>
 							</div>
 						</div>
@@ -725,15 +725,15 @@
 											y2="4.22"
 										/>
 									</svg>
-									<span>{$m.col_brightness}</span>
+									<span>{$m.vol_brightness}</span>
 								</div>
 								<button
 									class="slider-val"
 									class:is-set={brightness !== 0}
 									disabled={brightness === 0}
 									onclick={() => (brightness = 0)}
-									title={$m.col_slider_reset}
-									aria-label={$m.col_slider_reset}
+									title={$m.vol_slider_reset}
+									aria-label={$m.vol_slider_reset}
 									>{brightness > 0 ? `+${brightness}` : brightness}</button
 								>
 							</div>
@@ -765,15 +765,15 @@
 									>
 										<circle cx="12" cy="12" r="10" /><path d="M12 2a10 10 0 0 1 0 20V2z" />
 									</svg>
-									<span>{$m.col_contrast}</span>
+									<span>{$m.vol_contrast}</span>
 								</div>
 								<button
 									class="slider-val"
 									class:is-set={contrast !== 0}
 									disabled={contrast === 0}
 									onclick={() => (contrast = 0)}
-									title={$m.col_slider_reset}
-									aria-label={$m.col_slider_reset}
+									title={$m.vol_slider_reset}
+									aria-label={$m.vol_slider_reset}
 									>{contrast > 0 ? `+${contrast}` : contrast}</button
 								>
 							</div>
@@ -804,15 +804,15 @@
 									>
 										<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
 									</svg>
-									<span>{$m.col_saturation}</span>
+									<span>{$m.vol_saturation}</span>
 								</div>
 								<button
 									class="slider-val"
 									class:is-set={saturation !== 0}
 									disabled={saturation === 0}
 									onclick={() => (saturation = 0)}
-									title={$m.col_slider_reset}
-									aria-label={$m.col_slider_reset}
+									title={$m.vol_slider_reset}
+									aria-label={$m.vol_slider_reset}
 									>{saturation > 0 ? `+${saturation}` : saturation}</button
 								>
 							</div>
@@ -845,7 +845,7 @@
 								>
 									<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
 								</svg>
-								<h3 class="panel-title" style="margin:0">{$m.col_tab_comments}</h3>
+								<h3 class="panel-title" style="margin:0">{$m.vol_tab_comments}</h3>
 							</div>
 							<span class="annotation-count">{formatCount(annotations.length, $locale)}</span>
 						</div>
@@ -856,7 +856,7 @@
 
 						<div class="annotations-list">
 							{#if annotations.length === 0}
-								<p class="empty-text">{$m.col_no_annotations}</p>
+								<p class="empty-text">{$m.vol_no_annotations}</p>
 							{:else}
 								{#each annotations as ann (ann.id)}
 									<div class="annotation-card">
@@ -887,7 +887,7 @@
 												<button
 													class="delete-annotation-btn"
 													onclick={() => handleDeleteAnnotation(ann.id)}
-													aria-label={$m.col_delete_annotation}
+													aria-label={$m.vol_delete_annotation}
 												>
 													<svg
 														width="14"
@@ -922,7 +922,7 @@
 									aria-expanded={isReasonCardExpanded}
 								>
 									<span class="material-symbols-outlined icon-sm">warning</span>
-									<span>{$m.col_mark_error_btn}</span>
+									<span>{$m.vol_mark_error_btn}</span>
 								</button>
 
 								{#if isReasonCardExpanded}
@@ -965,7 +965,7 @@
 												isSavingAnnotation}
 											onclick={handleSaveErrors}
 										>
-											{$m.col_reason_done}
+											{$m.vol_reason_done}
 										</button>
 									</div>
 								{/if}
@@ -993,7 +993,7 @@
 											y2="12"
 										/></svg
 									>
-									<span>{$m.col_add_note}</span>
+									<span>{$m.vol_add_note}</span>
 								</button>
 
 								{#if isNoteCardExpanded}
@@ -1003,13 +1003,13 @@
 											bind:value={noteText}
 											maxlength={REJECTION_COMMENT_MAX_LENGTH}
 											placeholder={firstFlaggedReason === 'other'
-												? $m.col_annotation_note_required_placeholder
-												: $m.col_annotation_comment_placeholder}
+												? $m.vol_annotation_note_required_placeholder
+												: $m.vol_annotation_comment_placeholder}
 											disabled={!currentRecord}
 										></textarea>
 										{#if showsCommentCount(noteText.length)}
 											<p class="note-count" aria-live="polite">
-												{$m.col_annotation_note_count(
+												{$m.vol_annotation_note_count(
 													noteText.length,
 													REJECTION_COMMENT_MAX_LENGTH
 												)}
@@ -1020,7 +1020,7 @@
 											disabled={!noteText.trim() || !currentRecord || isSavingAnnotation}
 											onclick={handleSaveComment}
 										>
-											{$m.col_reason_done}
+											{$m.vol_reason_done}
 										</button>
 									</div>
 								{/if}
@@ -1048,10 +1048,10 @@
                      operator has not yet handed it over for review (NEH-260).
                      The touch screen has no tooltip. -->
 								{#if canReview && notReviewable && !isExcluded}
-									<p class="review-hint">{$m.col_review_not_sent_hint}</p>
+									<p class="review-hint">{$m.vol_review_not_sent_hint}</p>
 								{/if}
 								{#if canReview && rejectNeedsNote}
-									<p class="review-hint">{$m.col_reject_other_needs_note}</p>
+									<p class="review-hint">{$m.vol_reject_other_needs_note}</p>
 								{/if}
 
 								<div class="review-actions">
@@ -1061,7 +1061,7 @@
 											onclick={() => onRecapture(currentRecord!)}
 										>
 											<span class="material-symbols-outlined icon-sm">photo_camera</span>
-											{$m.col_recapture_btn}
+											{$m.vol_recapture_btn}
 										</button>
 									{:else if canReview}
 										<button
@@ -1074,7 +1074,7 @@
 											onclick={requestReject}
 										>
 											<span class="material-symbols-outlined icon-sm">cancel</span>
-											{$m.col_reject}
+											{$m.vol_reject}
 										</button>
 									{/if}
 									{#if canReview}
@@ -1088,7 +1088,7 @@
 											onclick={requestApprove}
 										>
 											<span class="material-symbols-outlined icon-sm">check_circle</span>
-											{$m.col_approve}
+											{$m.vol_approve}
 										</button>
 									{/if}
 								</div>
@@ -1119,7 +1119,7 @@
 {#if showNoReasonPopup}
 	<div class="confirm-backdrop" use:dismissible={{ onDismiss: closeNoReasonPopup }}>
 		<div class="confirm-card dialog-fit" role="dialog" aria-modal="true" use:trapFocus>
-			<p class="confirm-message">{$m.col_reject_needs_reason}</p>
+			<p class="confirm-message">{$m.vol_reject_needs_reason}</p>
 			<div class="confirm-actions">
 				<button class="modal-btn confirm" onclick={closeNoReasonPopup}>{$m.common_close}</button>
 			</div>

@@ -89,8 +89,8 @@
 	// even/verso page, photographed by the right camera; role `right` the
 	// odd/recto page, by the left camera. Any other image names neither.
 	function sideLabel(img: RecordImage | null): string | null {
-		if (img?.role === 'left') return $m.col_left_page_short;
-		if (img?.role === 'right') return $m.col_right_page_short;
+		if (img?.role === 'left') return $m.vol_left_page_short;
+		if (img?.role === 'right') return $m.vol_right_page_short;
 		return null;
 	}
 
@@ -288,7 +288,7 @@
 		class="nav-btn left"
 		onclick={onPrev}
 		disabled={selectedIndex <= 0}
-		aria-label={$m.col_prev}
+		aria-label={$m.vol_prev}
 	>
 		<svg
 			width="24"
@@ -333,7 +333,7 @@
 							<img
 								{src}
 								{onerror}
-								alt={sideLabel(spreadLeftImage) ?? $m.col_image_alt(spreadLeftImage?.id ?? '')}
+								alt={sideLabel(spreadLeftImage) ?? $m.vol_image_alt(spreadLeftImage?.id ?? '')}
 								class="spread-image left"
 								draggable="false"
 								bind:naturalWidth={leftNaturalW}
@@ -345,12 +345,12 @@
 					{#if isRejected}
 						<span class="pending-recapture-badge">
 							<span class="material-symbols-outlined icon-sm">refresh</span>
-							{$m.col_pending_recapture}
+							{$m.vol_pending_recapture}
 						</span>
 					{:else if isApproved}
 						<span class="approved-badge">
 							<span class="material-symbols-outlined icon-sm">check_circle</span>
-							{$m.col_approved_badge}
+							{$m.vol_approved_badge}
 						</span>
 					{/if}
 				{:else if missingSide === 'left' || missingSide === 'both'}
@@ -406,7 +406,7 @@
 							<img
 								{src}
 								{onerror}
-								alt={sideLabel(spreadRightImage) ?? $m.col_image_alt(spreadRightImage?.id ?? '')}
+								alt={sideLabel(spreadRightImage) ?? $m.vol_image_alt(spreadRightImage?.id ?? '')}
 								class="spread-image right"
 								draggable="false"
 								bind:naturalWidth={rightNaturalW}
@@ -418,12 +418,12 @@
 					{#if isRejected}
 						<span class="pending-recapture-badge">
 							<span class="material-symbols-outlined icon-sm">refresh</span>
-							{$m.col_pending_recapture}
+							{$m.vol_pending_recapture}
 						</span>
 					{:else if isApproved}
 						<span class="approved-badge">
 							<span class="material-symbols-outlined icon-sm">check_circle</span>
-							{$m.col_approved_badge}
+							{$m.vol_approved_badge}
 						</span>
 					{/if}
 				{:else if missingSide === 'right' || missingSide === 'both'}
@@ -461,7 +461,7 @@
 		class="nav-btn right"
 		onclick={onNext}
 		disabled={selectedIndex >= records.length - 1}
-		aria-label={$m.col_next}
+		aria-label={$m.vol_next}
 	>
 		<svg
 			width="24"

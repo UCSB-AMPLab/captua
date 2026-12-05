@@ -54,15 +54,15 @@ async function openChooser() {
 	const slot: VolumeTopbarSlot = { actions: null, reloadRecords: null };
 	render(VolumePage, { context: volumeTopbarContext(slot) });
 	await expect.element(page.getByText('Folio 2')).toBeInTheDocument();
-	await page.getByRole('button', { name: es.col_export }).click();
+	await page.getByRole('button', { name: es.vol_export }).click();
 	const dialog = page.getByRole('dialog');
 	// The admin sees all three options, the tallest form of the card.
-	await expect.element(dialog.getByText(es.col_manifest_option_title)).toBeInTheDocument();
+	await expect.element(dialog.getByText(es.vol_manifest_option_title)).toBeInTheDocument();
 	return dialog;
 }
 
 const chooserGone = () =>
-	document.body.textContent?.includes(es.col_download_choose_title) ?? false;
+	document.body.textContent?.includes(es.vol_download_choose_title) ?? false;
 
 describe('export chooser at 800×480', () => {
 	it('fits the screen and scrolls inside, with its title and Close button reachable', async () => {
@@ -73,7 +73,7 @@ describe('export chooser at 800×480', () => {
 		expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
 		expect(getComputedStyle(card).overflowY).toBe('auto');
 
-		const title = dialog.getByText(es.col_download_choose_title).element();
+		const title = dialog.getByText(es.vol_download_choose_title).element();
 		expect(title.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
 
 		const close = dialog.getByRole('button', { name: es.common_close });

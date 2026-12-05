@@ -324,7 +324,7 @@
 			// The backend's English text goes to the console only.
 			console.error('[Gallery] Error deleting record:', err);
 			deleteRecordError =
-				fileHoldText(err, $m) ?? excludedRefusalText(err, $m) ?? $m.col_delete_record_retry;
+				fileHoldText(err, $m) ?? excludedRefusalText(err, $m) ?? $m.vol_delete_record_retry;
 		} finally {
 			inspectedRecord = null;
 		}
@@ -395,7 +395,7 @@
 			if (st.state === 'failed') {
 				// A free that followed the request: the worker checks again (NEH-248);
 				// its detail says whether this unit can restore (NEH-380).
-				exportError = freedExportText(st.error, $m, st.detail) ?? st.error ?? $m.col_err_export;
+				exportError = freedExportText(st.error, $m, st.detail) ?? st.error ?? $m.vol_err_export;
 				return;
 			}
 		}
@@ -421,7 +421,7 @@
 				freedExportText(err, $m) ??
 				fileHoldText(err, $m) ??
 				(err as Error | undefined)?.message ??
-				$m.col_err_export;
+				$m.vol_err_export;
 		}
 	}
 
@@ -515,7 +515,7 @@
 	function zipErrorText(e: unknown): string {
 		if (e instanceof FreedFromCard)
 			return freedZipText({ restorable: volumeRestorable ?? e.restorable }, $m);
-		return e instanceof FileNotFound ? $m.testing_err_not_found : $m.col_zip_error;
+		return e instanceof FileNotFound ? $m.testing_err_not_found : $m.vol_zip_error;
 	}
 
 	// The volume's rejected records and those that miss a side (0.3.2) and
@@ -646,7 +646,7 @@
 
 	{#if renumberedCount !== null}
 		<div class="action-notice is-success" role="status">
-			<span class="action-notice-text">{$m.col_renumber_done(renumberedCount)}</span>
+			<span class="action-notice-text">{$m.vol_renumber_done(renumberedCount)}</span>
 			<button
 				class="action-notice-close"
 				onclick={() => (renumberedCount = null)}
@@ -681,7 +681,7 @@
 			{#if isLoading}
 				<div class="loading-state">
 					<div class="spinner"></div>
-					<span>{$m.col_loading_images}</span>
+					<span>{$m.vol_loading_images}</span>
 				</div>
 			{:else if viewMode === 'grid'}
 				<GridView
@@ -789,7 +789,7 @@
 		>
 			{#if isExporting}
 				<div class="spinner"></div>
-				<h3 class="export-modal-title">{$m.col_export_generating}</h3>
+				<h3 class="export-modal-title">{$m.vol_export_generating}</h3>
 				<p class="export-modal-subtitle">
 					{#if exportProgress && exportProgress.total > 0}
 						{formatCount(exportProgress.done, $locale)} / {formatCount(
@@ -797,17 +797,17 @@
 							$locale
 						)}
 					{:else}
-						{$m.col_export_copying}
+						{$m.vol_export_copying}
 					{/if}
 				</p>
 			{:else if exportResult}
 				<span class="material-symbols-outlined icon-lg export-success-icon">check_circle</span>
-				<h3 class="export-modal-title">{$m.col_export_done}</h3>
+				<h3 class="export-modal-title">{$m.vol_export_done}</h3>
 				<p class="export-modal-subtitle">{exportResult.zip_filename}</p>
 				<div class="export-modal-actions">
 					<a href={volumesApi.getExportDownloadUrl(volumeId)} download class="btn-primary">
 						<span class="material-symbols-outlined icon-sm">download</span>
-						{$m.col_download_zip}
+						{$m.vol_download_zip}
 					</a>
 					<button class="btn-secondary" onclick={() => (showExportModal = false)}
 						>{$m.common_close}</button
@@ -815,7 +815,7 @@
 				</div>
 			{:else if exportError}
 				<span class="material-symbols-outlined icon-lg export-error-icon">error</span>
-				<h3 class="export-modal-title">{$m.col_err_export}</h3>
+				<h3 class="export-modal-title">{$m.vol_err_export}</h3>
 				<p class="export-modal-subtitle">{exportError}</p>
 				<div class="export-modal-actions">
 					<button class="btn-secondary" onclick={() => (showExportModal = false)}
@@ -839,7 +839,7 @@
 			use:trapFocus
 		>
 			<span class="material-symbols-outlined icon-lg export-error-icon">error</span>
-			<h3 class="export-modal-title">{$m.col_delete_record_error_title}</h3>
+			<h3 class="export-modal-title">{$m.vol_delete_record_error_title}</h3>
 			<p class="export-modal-subtitle">{deleteRecordError}</p>
 			<div class="export-modal-actions">
 				<button class="btn-secondary" onclick={() => (deleteRecordError = null)}
@@ -862,8 +862,8 @@
 			use:trapFocus
 		>
 			<span class="material-symbols-outlined icon-lg export-error-icon">block</span>
-			<h3 class="export-modal-title">{$m.col_export_blocked_title}</h3>
-			<p class="export-modal-subtitle">{$m.col_export_blocked_desc}</p>
+			<h3 class="export-modal-title">{$m.vol_export_blocked_title}</h3>
+			<p class="export-modal-subtitle">{$m.vol_export_blocked_desc}</p>
 			<ul class="blockers-list">
 				{#each blockingRecords as r (r.id)}
 					<li>
@@ -900,8 +900,8 @@
 			tabindex="-1"
 			use:trapFocus
 		>
-			<h3 class="export-modal-title">{$m.col_download_choose_title}</h3>
-			<p class="export-modal-subtitle">{$m.col_download_choose_desc}</p>
+			<h3 class="export-modal-title">{$m.vol_download_choose_title}</h3>
+			<p class="export-modal-subtitle">{$m.vol_download_choose_desc}</p>
 			<div class="chooser-options">
 				<button
 					class="chooser-option"
@@ -912,11 +912,11 @@
 				>
 					<span class="material-symbols-outlined chooser-icon bagit">inventory_2</span>
 					<span class="chooser-text">
-						<span class="chooser-title">{$m.col_bagit_option_title}</span>
-						<span class="chooser-desc">{$m.col_bagit_option_desc}</span>
+						<span class="chooser-title">{$m.vol_bagit_option_title}</span>
+						<span class="chooser-desc">{$m.vol_bagit_option_desc}</span>
 						<span class="chooser-chip amber"
 							><span class="material-symbols-outlined">lock</span
-							>{$m.col_bagit_requires_approval}</span
+							>{$m.vol_bagit_requires_approval}</span
 						>
 					</span>
 				</button>
@@ -929,10 +929,10 @@
 				>
 					<span class="material-symbols-outlined chooser-icon images">image</span>
 					<span class="chooser-text">
-						<span class="chooser-title">{$m.col_images_option_title}</span>
-						<span class="chooser-desc">{$m.col_images_option_desc}</span>
+						<span class="chooser-title">{$m.vol_images_option_title}</span>
+						<span class="chooser-desc">{$m.vol_images_option_desc}</span>
 						<span class="chooser-chip green"
-							><span class="material-symbols-outlined">check</span>{$m.col_images_always}</span
+							><span class="material-symbols-outlined">check</span>{$m.vol_images_always}</span
 						>
 					</span>
 				</button>
@@ -946,10 +946,10 @@
 					>
 						<span class="material-symbols-outlined chooser-icon bagit">view_list</span>
 						<span class="chooser-text">
-							<span class="chooser-title">{$m.col_manifest_option_title}</span>
-							<span class="chooser-desc">{$m.col_manifest_option_desc}</span>
+							<span class="chooser-title">{$m.vol_manifest_option_title}</span>
+							<span class="chooser-desc">{$m.vol_manifest_option_desc}</span>
 							<span class="chooser-chip amber"
-								><span class="material-symbols-outlined">lock</span>{$m.col_manifest_requires}</span
+								><span class="material-symbols-outlined">lock</span>{$m.vol_manifest_requires}</span
 							>
 						</span>
 					</button>
@@ -981,13 +981,13 @@
 		>
 			{#if isZipping}
 				<div class="spinner"></div>
-				<h3 class="export-modal-title">{$m.col_zip_generating}</h3>
+				<h3 class="export-modal-title">{$m.vol_zip_generating}</h3>
 				<p class="export-modal-subtitle">{zipProgress}%</p>
 			{:else if zipError}
 				<span class="material-symbols-outlined icon-lg export-error-icon">error</span>
-				<h3 class="export-modal-title">{$m.col_zip_error}</h3>
+				<h3 class="export-modal-title">{$m.vol_zip_error}</h3>
 				<!-- The generic failure is the title alone. -->
-				{#if zipError !== $m.col_zip_error}<p class="export-modal-subtitle">{zipError}</p>{/if}
+				{#if zipError !== $m.vol_zip_error}<p class="export-modal-subtitle">{zipError}</p>{/if}
 				<div class="export-modal-actions">
 					<button class="btn-secondary" onclick={() => (zipError = null)}>{$m.common_close}</button>
 				</div>
@@ -1017,11 +1017,11 @@
 		>
 			{#if isManifestLoading}
 				<div class="spinner"></div>
-				<h3 class="export-modal-title">{$m.col_manifest_preparing}</h3>
+				<h3 class="export-modal-title">{$m.vol_manifest_preparing}</h3>
 			{:else if manifestRefusal}
 				<span class="material-symbols-outlined icon-lg export-error-icon">block</span>
-				<h3 class="export-modal-title">{$m.col_manifest_refused_title}</h3>
-				<p class="export-modal-subtitle">{$m.col_manifest_refused_body}</p>
+				<h3 class="export-modal-title">{$m.vol_manifest_refused_title}</h3>
+				<p class="export-modal-subtitle">{$m.vol_manifest_refused_body}</p>
 				<ul class="manifest-problems">
 					{#each manifestRefusal.problems as problem, i (i)}
 						<li>
@@ -1039,7 +1039,7 @@
 				</div>
 			{:else if manifestError}
 				<span class="material-symbols-outlined icon-lg export-error-icon">error</span>
-				<h3 class="export-modal-title">{$m.col_manifest_err_title}</h3>
+				<h3 class="export-modal-title">{$m.vol_manifest_err_title}</h3>
 				<p class="export-modal-subtitle">{manifestError}</p>
 				<div class="export-modal-actions">
 					<button class="btn-secondary" onclick={() => (manifestError = null)}

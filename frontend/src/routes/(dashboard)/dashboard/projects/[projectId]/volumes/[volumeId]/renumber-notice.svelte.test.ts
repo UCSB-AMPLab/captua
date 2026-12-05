@@ -66,10 +66,10 @@ afterEach(() => {
 });
 
 async function renumberFromGrid() {
-	await userEvent.click(page.getByRole('button', { name: es.col_view_grid }));
-	await userEvent.click(page.getByRole('button', { name: es.col_renumber, exact: true }));
+	await userEvent.click(page.getByRole('button', { name: es.vol_view_grid }));
+	await userEvent.click(page.getByRole('button', { name: es.vol_renumber, exact: true }));
 	// The second one is the confirm button in the modal.
-	await userEvent.click(page.getByRole('button', { name: es.col_renumber, exact: true }).last());
+	await userEvent.click(page.getByRole('button', { name: es.vol_renumber, exact: true }).last());
 }
 
 describe('volume page: renumber notice', () => {
@@ -81,12 +81,12 @@ describe('volume page: renumber notice', () => {
 		await expect.element(page.getByText('Folio 3')).toBeInTheDocument();
 		await renumberFromGrid();
 
-		const notice = page.getByRole('status').filter({ hasText: es.col_renumber_done(3) });
+		const notice = page.getByRole('status').filter({ hasText: es.vol_renumber_done(3) });
 		await expect.element(notice).toBeInTheDocument();
 		expect(listAll).toHaveBeenCalledTimes(2);
 
 		await userEvent.click(notice.getByRole('button', { name: es.common_close }));
-		await expect.element(page.getByText(es.col_renumber_done(3))).not.toBeInTheDocument();
+		await expect.element(page.getByText(es.vol_renumber_done(3))).not.toBeInTheDocument();
 	});
 });
 
@@ -105,16 +105,16 @@ describe('volume page: renumber result from a volume the operator left', () => {
 		pageStore.value!.set(pageAt('8'));
 		finish({ renumbered: 3 });
 		await new Promise((r) => setTimeout(r, 50));
-		await expect.element(page.getByText(es.col_renumber_done(3))).not.toBeInTheDocument();
+		await expect.element(page.getByText(es.vol_renumber_done(3))).not.toBeInTheDocument();
 	});
 });
 
-describe('col_renumber_done', () => {
+describe('vol_renumber_done', () => {
 	it('agrees in number in both languages', () => {
-		expect(es.col_renumber_done(1)).toBe('Se renumeró 1 registro.');
-		expect(es.col_renumber_done(12345)).toBe('Se renumeraron 12.345 registros.');
-		expect(es.col_renumber_done(0)).toBe('Este volumen no tiene registros para renumerar.');
-		expect(en.col_renumber_done(1)).toBe('1 record renumbered.');
-		expect(en.col_renumber_done(2)).toBe('2 records renumbered.');
+		expect(es.vol_renumber_done(1)).toBe('Se renumeró 1 registro.');
+		expect(es.vol_renumber_done(12345)).toBe('Se renumeraron 12.345 registros.');
+		expect(es.vol_renumber_done(0)).toBe('Este volumen no tiene registros para renumerar.');
+		expect(en.vol_renumber_done(1)).toBe('1 record renumbered.');
+		expect(en.vol_renumber_done(2)).toBe('2 records renumbered.');
 	});
 });

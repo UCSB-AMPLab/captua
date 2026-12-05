@@ -87,16 +87,16 @@ describe('volume page: refused reorder', () => {
 				detail: { items: [records[2], records[0], records[1]], info: {} }
 			})
 		);
-		await expect.element(page.getByText(es.col_loading_images)).toBeInTheDocument();
+		await expect.element(page.getByText(es.vol_loading_images)).toBeInTheDocument();
 		releaseReload();
 
 		await expect.element(page.getByText('Folio 3')).toBeInTheDocument();
 		expect(listAll).toHaveBeenCalledTimes(2);
-		const notice = page.getByRole('alert').filter({ hasText: es.col_reorder_stale });
+		const notice = page.getByRole('alert').filter({ hasText: es.vol_reorder_stale });
 		await expect.element(notice).toBeInTheDocument();
 
 		await userEvent.click(notice.getByRole('button', { name: es.common_close }));
-		await expect.element(page.getByText(es.col_reorder_stale)).not.toBeInTheDocument();
+		await expect.element(page.getByText(es.vol_reorder_stale)).not.toBeInTheDocument();
 	});
 
 	it('clears the notice once a later reorder is saved', async () => {
@@ -116,10 +116,10 @@ describe('volume page: refused reorder', () => {
 			);
 
 		drop();
-		await expect.element(page.getByText(es.col_reorder_stale)).toBeInTheDocument();
+		await expect.element(page.getByText(es.vol_reorder_stale)).toBeInTheDocument();
 		await expect.element(page.getByText('Folio 3')).toBeInTheDocument();
 		drop();
 		await vi.waitFor(() => expect(reorder).toHaveBeenCalledTimes(2));
-		await expect.element(page.getByText(es.col_reorder_stale)).not.toBeInTheDocument();
+		await expect.element(page.getByText(es.vol_reorder_stale)).not.toBeInTheDocument();
 	});
 });

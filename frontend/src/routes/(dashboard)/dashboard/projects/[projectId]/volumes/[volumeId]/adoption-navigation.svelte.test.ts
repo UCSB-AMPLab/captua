@@ -127,7 +127,7 @@ const signIn = () =>
 const bodyText = () => document.body.textContent ?? '';
 const camera = () =>
 	[...document.querySelectorAll('button')].find((b) =>
-		b.textContent?.includes(es.col_live_preview)
+		b.textContent?.includes(es.vol_live_preview)
 	);
 const buttonNamed = (name: string) =>
 	[...document.querySelectorAll<HTMLButtonElement>('button')].find(

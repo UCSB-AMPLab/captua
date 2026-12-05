@@ -293,10 +293,10 @@ describe('live-preview ImageViewerModal — thumbnails first, full size on reque
 			.toBe(PREVIEW);
 		expect(previewSpy).toHaveBeenCalledWith(1);
 		await expect
-			.element(screen.getByRole('button', { name: es.col_fit_screen_aria }))
+			.element(screen.getByRole('button', { name: es.vol_fit_screen_aria }))
 			.toBeVisible();
 		await expect
-			.element(screen.getByRole('button', { name: es.col_zoom_actual_aria }))
+			.element(screen.getByRole('button', { name: es.vol_zoom_actual_aria }))
 			.toBeVisible();
 
 		await screen.getByRole('button', { name: msg('lvm_thumbnails') }).click();

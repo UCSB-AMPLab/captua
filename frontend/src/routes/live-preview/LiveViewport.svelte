@@ -2146,8 +2146,8 @@
 				<button
 					class="float-btn"
 					onclick={resetZoom}
-					aria-label={$m.col_fit_screen_aria}
-					title={$m.col_fit_screen_aria}
+					aria-label={$m.vol_fit_screen_aria}
+					title={$m.vol_fit_screen_aria}
 				>
 					<svg
 						width="22"

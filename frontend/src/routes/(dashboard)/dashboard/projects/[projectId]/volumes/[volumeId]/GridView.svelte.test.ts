@@ -359,7 +359,7 @@ describe('GridView: Renumber and the keyboard focus (NEH-433)', () => {
 		it(`opens with the focus on Cancel and gives it back to Renumber (${close})`, async () => {
 			locale.set('en');
 			const screen = render(GridView, baseProps());
-			const open = screen.getByRole('button', { name: en.col_renumber });
+			const open = screen.getByRole('button', { name: en.vol_renumber });
 			(open.element() as HTMLElement).focus();
 			await userEvent.keyboard('{Enter}');
 			const dialog = screen.getByRole('dialog');

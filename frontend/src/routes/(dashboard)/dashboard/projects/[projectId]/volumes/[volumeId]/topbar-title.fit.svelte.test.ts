@@ -168,7 +168,7 @@ async function checkBar(
 	await expect
 		.poll(() =>
 			[...bar().querySelectorAll('button')].some((b) =>
-				b.textContent?.includes(msgs.col_live_preview)
+				b.textContent?.includes(msgs.vol_live_preview)
 			)
 		)
 		.toBe(true);

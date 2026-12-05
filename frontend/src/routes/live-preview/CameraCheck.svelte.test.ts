@@ -657,7 +657,7 @@ describe('CameraCheck: focus at full size', () => {
 		await expect.poll(() => scale(viewer()!.querySelectorAll('img')[0])).toBeGreaterThan(1);
 		const imgs = viewer()!.querySelectorAll('img');
 		expect(scale(imgs[1])).toBeCloseTo(scale(imgs[0]), 5);
-		await click(en.col_fit_screen_aria, viewer()!);
+		await click(en.vol_fit_screen_aria, viewer()!);
 		expect(scale(viewer()!.querySelectorAll('img')[0])).toBe(1);
 
 		await click(en.common_close, viewer()!);

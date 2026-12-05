@@ -58,8 +58,8 @@
 		class="tool-btn"
 		class:active={viewMode === 'list'}
 		onclick={() => onViewModeChange('list')}
-		title={$m.col_view_list}
-		aria-label={$m.col_view_list}
+		title={$m.vol_view_list}
+		aria-label={$m.vol_view_list}
 	>
 		{#if viewMode === 'list'}
 			<div class="active-indicator"></div>
@@ -71,8 +71,8 @@
 		class="tool-btn"
 		class:active={viewMode === 'spread'}
 		onclick={() => onViewModeChange('spread')}
-		title={$m.col_view_spread}
-		aria-label={$m.col_view_spread_aria}
+		title={$m.vol_view_spread}
+		aria-label={$m.vol_view_spread_aria}
 	>
 		{#if viewMode === 'spread'}
 			<div class="active-indicator"></div>
@@ -95,8 +95,8 @@
 		class="tool-btn"
 		class:active={viewMode === 'grid'}
 		onclick={() => onViewModeChange('grid')}
-		title={$m.col_view_grid}
-		aria-label={$m.col_view_grid}
+		title={$m.vol_view_grid}
+		aria-label={$m.vol_view_grid}
 	>
 		{#if viewMode === 'grid'}
 			<div class="active-indicator"></div>
@@ -124,8 +124,8 @@
 		<button
 			class="tool-btn"
 			onclick={handleZoomIn}
-			title={$m.col_zoom_in}
-			aria-label={$m.col_zoom_in}
+			title={$m.vol_zoom_in}
+			aria-label={$m.vol_zoom_in}
 		>
 			<svg
 				width="24"
@@ -146,8 +146,8 @@
 		<button
 			class="tool-btn"
 			onclick={handleZoomOut}
-			title={$m.col_zoom_out}
-			aria-label={$m.col_zoom_out}
+			title={$m.vol_zoom_out}
+			aria-label={$m.vol_zoom_out}
 		>
 			<svg
 				width="24"
@@ -167,8 +167,8 @@
 		<button
 			class="tool-btn"
 			onclick={handleFitScreen}
-			title={$m.col_fit_screen}
-			aria-label={$m.col_fit_screen_aria}
+			title={$m.vol_fit_screen}
+			aria-label={$m.vol_fit_screen_aria}
 		>
 			<svg
 				width="24"
@@ -187,8 +187,8 @@
 		<button
 			class="tool-btn"
 			onclick={handleActualSize}
-			title={$m.col_zoom_actual}
-			aria-label={$m.col_zoom_actual_aria}
+			title={$m.vol_zoom_actual}
+			aria-label={$m.vol_zoom_actual_aria}
 		>
 			<span class="one-to-one-glyph">1:1</span>
 		</button>
@@ -201,8 +201,8 @@
 			class:export-ready={canExport}
 			data-tour="exportar"
 			onclick={onExport}
-			title={canExport ? $m.col_export_available : $m.col_export_unavailable}
-			aria-label={$m.col_export}
+			title={canExport ? $m.vol_export_available : $m.vol_export_unavailable}
+			aria-label={$m.vol_export}
 		>
 			<span class="material-symbols-outlined icon-md">archive</span>
 		</button>

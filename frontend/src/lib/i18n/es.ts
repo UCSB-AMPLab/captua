@@ -222,7 +222,7 @@ export const es = {
 		'La alineación registrada de una cámara está por fuera de los límites. Mientras no se registre una alineación dentro de los límites, Captua solo permite capturar a un administrador. Ajusta la cámara y vuelve a fotografiar con ella la tarjeta de alineación.',
 	dash_align_go: 'Registrar la alineación',
 	// "Por resolver": volumes sent to review before with new records not
-	// sent (NEH-457). The row's button is col_handover_confirm_submit.
+	// sent (NEH-457). The row's button is vol_handover_confirm_submit.
 	dash_unsent_title: (n: number) =>
 		n === 1
 			? '1 volumen tiene registros que no se han enviado a revisión'
@@ -1168,67 +1168,67 @@ export const es = {
 		'Este volumen no se puede eliminar porque tiene raíz y ya tiene imágenes capturadas. Captua lo conserva para que esa raíz nunca se le asigne a otro volumen.',
 
 	// ── Volume workspace (review) ──────────────────────────────────
-	col_back_to_project: 'Volver al proyecto',
-	col_breadcrumb_nav: 'Navegación',
-	col_open_in_camera: 'Abrir la pantalla de captura para este volumen',
-	col_live_preview: 'Capturar',
-	col_current_user: 'Usuario actual',
-	col_loading_images: 'Cargando imágenes…',
+	vol_back_to_project: 'Volver al proyecto',
+	vol_breadcrumb_nav: 'Navegación',
+	vol_open_in_camera: 'Abrir la pantalla de captura para este volumen',
+	vol_live_preview: 'Capturar',
+	vol_current_user: 'Usuario actual',
+	vol_loading_images: 'Cargando imágenes…',
 	status_captured_plural: 'Capturados',
 	status_rejected_plural: 'Rechazados',
 	status_approved_plural: 'Aprobados',
-	col_no_records: 'Sin registros',
-	col_approve: 'Aprobar',
-	col_reject: 'Rechazar',
-	col_mark_error_btn: 'Marcar error',
-	col_add_note: 'Agregar nota',
-	col_reason_done: 'Listo',
-	col_reject_error: 'No se pudo rechazar el registro. Intenta de nuevo.',
-	col_reject_needs_reason: 'Debes seleccionar al menos un error.',
-	col_reject_other_needs_note:
+	vol_no_records: 'Sin registros',
+	vol_approve: 'Aprobar',
+	vol_reject: 'Rechazar',
+	vol_mark_error_btn: 'Marcar error',
+	vol_add_note: 'Agregar nota',
+	vol_reason_done: 'Listo',
+	vol_reject_error: 'No se pudo rechazar el registro. Intenta de nuevo.',
+	vol_reject_needs_reason: 'Debes seleccionar al menos un error.',
+	vol_reject_other_needs_note:
 		'Para rechazar por "Otro" hace falta una nota. Usa "Agregar nota" para describir el problema.',
-	col_reject_comment_too_long: (max: number): string =>
+	vol_reject_comment_too_long: (max: number): string =>
 		`No se pudo rechazar el registro: Fisqua guarda notas de hasta ${formatCount(max, 'es')} caracteres. Acorta la nota y vuelve a intentarlo.`,
-	col_annotation_note_count: (n: number, max: number): string =>
+	vol_annotation_note_count: (n: number, max: number): string =>
 		`${formatCount(n, 'es')} de ${formatCount(max, 'es')} caracteres`,
-	col_reject_other_note_error:
+	vol_reject_other_note_error:
 		'No se pudo rechazar el registro: si eliges "Otro", debes agregar una nota que describa el problema.',
-	col_review_approve_error: 'No se pudo aprobar el registro. Intenta de nuevo.',
+	vol_review_approve_error: 'No se pudo aprobar el registro. Intenta de nuevo.',
 	// ── Send for review (NEH-260) ───────────────────────────────────
-	col_handover_send: 'Enviar a revisión',
-	col_handover_send_new: (n: number) =>
+	vol_handover_send: 'Enviar a revisión',
+	vol_handover_send_new: (n: number) =>
 		n === 1 ? 'Enviar 1 registro nuevo' : `Enviar ${formatCount(n, 'es')} registros nuevos`,
-	col_handover_take_back: 'Retirar de revisión',
-	col_handover_confirm_title: '¿Enviar el volumen a revisión?',
-	col_handover_confirm_body: (n: number) =>
+	vol_handover_take_back: 'Retirar de revisión',
+	vol_handover_confirm_title: '¿Enviar el volumen a revisión?',
+	vol_handover_confirm_body: (n: number) =>
 		n === 1
 			? 'El registro capturado quedará en revisión. Mientras lo esté, no podrás moverlo a otro volumen.'
 			: `Los ${formatCount(n, 'es')} registros capturados quedarán en revisión. Mientras lo estén, no podrás moverlos a otro volumen.`,
-	col_handover_confirm_undo: (n: number): string =>
+	vol_handover_confirm_undo: (n: number): string =>
 		n === 1
 			? 'Si te equivocas, puedes retirarlo con "Retirar de revisión".'
 			: 'Si te equivocas, puedes retirarlos con "Retirar de revisión".',
-	col_handover_confirm_submit: 'Enviar',
-	col_handover_refused_title: 'No se pudo enviar el volumen',
-	col_handover_refused_body: (n: number) =>
+	vol_handover_confirm_submit: 'Enviar',
+	vol_handover_refused_title: 'No se pudo enviar el volumen',
+	vol_handover_refused_body: (n: number) =>
 		n === 1
 			? 'Hay un registro que todavía no se puede enviar porque le falta la imagen o la que tiene fue rechazada. Vuelve a capturar su imagen y envía el volumen de nuevo.'
 			: `Hay ${formatCount(n, 'es')} registros que todavía no se pueden enviar porque les falta la imagen o la que tienen fue rechazada. Vuelve a capturar sus imágenes y envía el volumen de nuevo.`,
-	col_handover_refused_unchanged: 'No se cambió el estado de ningún registro.',
-	col_handover_sent: (n: number) =>
+	vol_handover_refused_unchanged: 'No se cambió el estado de ningún registro.',
+	vol_handover_sent: (n: number) =>
 		n === 1
 			? 'Se envió 1 registro a revisión.'
 			: `Se enviaron ${formatCount(n, 'es')} registros a revisión.`,
-	col_handover_nothing_to_send: 'No había registros capturados para enviar.',
-	col_handover_send_error: 'No se pudo enviar el volumen a revisión. Intenta de nuevo.',
-	col_takeback_confirm_title: '¿Retirar el volumen de revisión?',
-	col_takeback_confirm_body: (n: number) =>
+	vol_handover_nothing_to_send: 'No había registros capturados para enviar.',
+	vol_handover_send_error: 'No se pudo enviar el volumen a revisión. Intenta de nuevo.',
+	vol_takeback_confirm_title: '¿Retirar el volumen de revisión?',
+	vol_takeback_confirm_body: (n: number) =>
 		n === 1
 			? 'El registro en revisión quedará otra vez en estado Capturado y podrás seguir trabajando en él.'
 			: `Los ${formatCount(n, 'es')} registros en revisión quedarán otra vez en estado Capturado y podrás seguir trabajando en ellos.`,
 	// Approved (a) and rejected (r) records that taking the volume back leaves
 	// alone. The component does not call this when a = r = 0.
-	col_takeback_confirm_kept: (a: number, r: number) => {
+	vol_takeback_confirm_kept: (a: number, r: number) => {
 		if (a > 0 && r > 0) {
 			const ap =
 				a === 1 ? 'El registro aprobado' : `Los ${formatCount(a, 'es')} registros aprobados`;
@@ -1241,68 +1241,68 @@ export const es = {
 			? `El registro ${word} se queda como está, porque ya se revisó.`
 			: `Los ${formatCount(n, 'es')} registros ${word}s se quedan como están, porque ya se revisaron.`;
 	},
-	col_takeback_confirm_submit: 'Retirar',
-	col_takeback_done: (n: number) =>
+	vol_takeback_confirm_submit: 'Retirar',
+	vol_takeback_done: (n: number) =>
 		n === 1
 			? 'Se retiró 1 registro de revisión.'
 			: `Se retiraron ${formatCount(n, 'es')} registros de revisión.`,
-	col_takeback_nothing: 'No había registros en revisión para retirar.',
-	col_takeback_error: 'No se pudo retirar el volumen de revisión. Intenta de nuevo.',
-	col_review_not_sent_hint:
+	vol_takeback_nothing: 'No había registros en revisión para retirar.',
+	vol_takeback_error: 'No se pudo retirar el volumen de revisión. Intenta de nuevo.',
+	vol_review_not_sent_hint:
 		'Este registro no está en revisión. Podrás aprobarlo o rechazarlo cuando se envíe a revisión.',
 	// Only after a send or take-back that succeeded.
-	col_records_reload_error:
+	vol_records_reload_error:
 		'El cambio se guardó, pero no se pudo actualizar la lista de registros. Recarga la página para ver el estado actual de los registros.',
-	col_recapture_btn: 'Recapturar imagen',
-	col_annotation_comment_placeholder: 'Agrega un comentario (opcional)…',
-	col_annotation_note_required_placeholder: 'Describe el problema (obligatorio para "Otro")…',
-	col_review_confirm_approve: '¿Confirmas que quieres aprobar esta imagen?',
-	col_review_confirm_reject: '¿Confirmas que quieres rechazar esta imagen?',
-	col_review_confirm_undo_approve: '¿Confirmas que quieres deshacer la aprobación de esta imagen?',
-	col_review_confirm_undo_reject: '¿Confirmas que quieres deshacer el rechazo de esta imagen?',
-	col_pending_recapture: 'Pendiente de recaptura',
-	col_approved_badge: 'Aprobada',
-	col_renumber: 'Renumerar',
-	col_reorder_done: 'Listo',
-	col_reorder: 'Reordenar',
-	col_thumb_size: 'Tamaño de las miniaturas',
-	col_columns_aria: 'Número de columnas',
-	col_filter_by_status: 'Filtrar por estado:',
-	col_clear_filter: '× Limpiar',
-	col_filters_disabled_reorder:
+	vol_recapture_btn: 'Recapturar imagen',
+	vol_annotation_comment_placeholder: 'Agrega un comentario (opcional)…',
+	vol_annotation_note_required_placeholder: 'Describe el problema (obligatorio para "Otro")…',
+	vol_review_confirm_approve: '¿Confirmas que quieres aprobar esta imagen?',
+	vol_review_confirm_reject: '¿Confirmas que quieres rechazar esta imagen?',
+	vol_review_confirm_undo_approve: '¿Confirmas que quieres deshacer la aprobación de esta imagen?',
+	vol_review_confirm_undo_reject: '¿Confirmas que quieres deshacer el rechazo de esta imagen?',
+	vol_pending_recapture: 'Pendiente de recaptura',
+	vol_approved_badge: 'Aprobada',
+	vol_renumber: 'Renumerar',
+	vol_reorder_done: 'Listo',
+	vol_reorder: 'Reordenar',
+	vol_thumb_size: 'Tamaño de las miniaturas',
+	vol_columns_aria: 'Número de columnas',
+	vol_filter_by_status: 'Filtrar por estado:',
+	vol_clear_filter: '× Limpiar',
+	vol_filters_disabled_reorder:
 		'Los filtros se desactivan durante el reordenamiento para no alterar la secuencia',
-	col_image_n: (i: number) => `Imagen ${i}`,
-	col_renumber_modal_title: '¿Renumerar los registros?',
-	col_renumber_desc:
+	vol_image_n: (i: number) => `Imagen ${i}`,
+	vol_renumber_modal_title: '¿Renumerar los registros?',
+	vol_renumber_desc:
 		'Captua numerará los registros de este volumen a partir de 1, en el orden en que aparecen ahora, sin cambiar el nombre de ningún archivo.',
-	col_renumbering: 'Renumerando…',
-	col_renumber_error: 'Captua no pudo renumerar los registros de este volumen. Intenta de nuevo.',
-	col_renumber_done: (n: number) =>
+	vol_renumbering: 'Renumerando…',
+	vol_renumber_error: 'Captua no pudo renumerar los registros de este volumen. Intenta de nuevo.',
+	vol_renumber_done: (n: number) =>
 		n === 0
 			? 'Este volumen no tiene registros para renumerar.'
 			: n === 1
 				? 'Se renumeró 1 registro.'
 				: `Se renumeraron ${formatCount(n, 'es')} registros.`,
-	col_reorder_stale:
+	vol_reorder_stale:
 		'Mientras reordenabas, se agregaron o se quitaron registros en este volumen, así que Captua no guardó el orden nuevo. Captua volvió a cargar el orden guardado.',
-	col_reorder_error:
+	vol_reorder_error:
 		'Captua no pudo guardar el orden nuevo. Captua volvió a cargar el orden guardado.',
-	col_delete_record_error_title: 'No se pudo eliminar el registro',
-	col_delete_record_retry: 'Intenta de nuevo en un momento.',
-	col_prev: 'Anterior',
-	col_next: 'Siguiente',
-	col_left_page_short: 'Cámara derecha · par/verso',
-	col_right_page_short: 'Cámara izquierda · impar/recto',
-	col_left_page: 'Página par/verso',
-	col_right_page: 'Página impar/recto',
-	col_image_alt: (id: number | string) => `Imagen ${id}`,
-	col_record_locked: (statusLabel: string) => `Registro bloqueado (${statusLabel})`,
-	col_status_in_review_lc: 'en revisión',
-	col_status_approved_lc: 'aprobado',
-	col_retake: 'Volver a capturar',
-	col_retake_confirm:
+	vol_delete_record_error_title: 'No se pudo eliminar el registro',
+	vol_delete_record_retry: 'Intenta de nuevo en un momento.',
+	vol_prev: 'Anterior',
+	vol_next: 'Siguiente',
+	vol_left_page_short: 'Cámara derecha · par/verso',
+	vol_right_page_short: 'Cámara izquierda · impar/recto',
+	vol_left_page: 'Página par/verso',
+	vol_right_page: 'Página impar/recto',
+	vol_image_alt: (id: number | string) => `Imagen ${id}`,
+	vol_record_locked: (statusLabel: string) => `Registro bloqueado (${statusLabel})`,
+	vol_status_in_review_lc: 'en revisión',
+	vol_status_approved_lc: 'aprobado',
+	vol_retake: 'Volver a capturar',
+	vol_retake_confirm:
 		'¿Volver a capturar este registro desde la pantalla de captura? Captua guardará las imágenes actuales como versiones anteriores.',
-	col_delete_record_confirm: '¿Eliminar permanentemente este registro y todas sus imágenes?',
+	vol_delete_record_confirm: '¿Eliminar permanentemente este registro y todas sus imágenes?',
 	// A picture of a page names the camera and the page. Role `right` is the
 	// odd/recto page, photographed by the left camera; role `left` is the
 	// even/verso page, photographed by the right camera.
@@ -1312,82 +1312,82 @@ export const es = {
 	page_term_even: 'par/verso',
 	badge_cam_left: 'I',
 	badge_cam_right: 'D',
-	col_err_blurry: 'Imagen movida',
-	col_err_glare: 'Reflejo/Brillo',
-	col_err_shadows: 'Sombras',
-	col_err_focus: 'Fuera de foco',
-	col_err_exposure: 'Exposición',
-	col_err_debris: 'Impurezas en superficie',
-	col_err_framing: 'Encuadre',
-	col_err_obstruction: 'Obstrucción',
-	col_err_other: 'Otro',
+	vol_err_blurry: 'Imagen movida',
+	vol_err_glare: 'Reflejo/Brillo',
+	vol_err_shadows: 'Sombras',
+	vol_err_focus: 'Fuera de foco',
+	vol_err_exposure: 'Exposición',
+	vol_err_debris: 'Impurezas en superficie',
+	vol_err_framing: 'Encuadre',
+	vol_err_obstruction: 'Obstrucción',
+	vol_err_other: 'Otro',
 	// One line beneath each reason in "Mark error", saying what it covers.
-	col_err_blurry_gloss:
+	vol_err_blurry_gloss:
 		'La cámara o la página se movió durante la captura y los trazos se ven arrastrados.',
-	col_err_glare_gloss: 'La luz rebota en la página y no deja ver una parte.',
-	col_err_shadows_gloss: 'Una sombra cae sobre la página y oscurece o tapa una parte.',
-	col_err_focus_gloss:
+	vol_err_glare_gloss: 'La luz rebota en la página y no deja ver una parte.',
+	vol_err_shadows_gloss: 'Una sombra cae sobre la página y oscurece o tapa una parte.',
+	vol_err_focus_gloss:
 		'La cámara enfocó por delante o por detrás de la página y por eso el texto no se ve nítido.',
-	col_err_exposure_gloss: 'Toda la imagen está tan oscura o tan clara que no se puede leer.',
-	col_err_debris_gloss:
+	vol_err_exposure_gloss: 'Toda la imagen está tan oscura o tan clara que no se puede leer.',
+	vol_err_debris_gloss:
 		'En la imagen se ve polvo, un pelo o suciedad que había en la página o delante del lente.',
-	col_err_framing_gloss:
+	vol_err_framing_gloss:
 		'Una parte de la página está por fuera del cuadro o la página está mal ubicada dentro del cuadro.',
-	col_err_obstruction_gloss: 'Un dedo, una pesa u otro objeto tapa parte de la página.',
-	col_err_other_gloss: 'Cualquier otro problema. Descríbelo en la nota.',
-	col_tab_info: 'Información de la imagen',
-	col_tab_edit: 'Controles de previsualización',
-	col_tab_comments: 'Anotaciones',
-	col_no_images: 'Sin imágenes',
-	col_info_format: 'Formato',
-	col_info_dimensions: 'Dimensiones',
-	col_info_size: 'Tamaño',
-	col_info_sequence: 'Secuencia',
-	col_info_file: 'Archivo',
-	col_info_captured: 'Capturada',
-	col_select_record: 'Selecciona un registro',
-	col_rotate: 'Girar',
-	col_rotate_left: 'Izquierda',
-	col_rotate_right: 'Derecha',
-	col_slider_reset: 'Volver a cero',
-	col_brightness: 'Brillo',
-	col_contrast: 'Contraste',
-	col_saturation: 'Saturación',
-	col_no_annotations: 'Sin anotaciones — agrega una nota o marca un error',
-	col_delete_annotation: 'Eliminar anotación',
-	col_annotation_load_error: 'No se pudieron cargar las anotaciones. Intenta de nuevo.',
-	col_annotation_save_error: 'No se pudo guardar la anotación. Intenta de nuevo.',
-	col_annotation_delete_error: 'No se pudo eliminar la anotación. Intenta de nuevo.',
-	col_role_left: 'Imagen de la página par/verso',
-	col_role_right: 'Imagen de la página impar/recto',
-	col_role_overview: 'Vista general',
-	col_empty_volume: 'Sin imágenes en este volumen',
-	col_col_title: 'Título',
-	col_col_images: 'Imágenes',
-	col_col_captures: 'Capturas',
+	vol_err_obstruction_gloss: 'Un dedo, una pesa u otro objeto tapa parte de la página.',
+	vol_err_other_gloss: 'Cualquier otro problema. Descríbelo en la nota.',
+	vol_tab_info: 'Información de la imagen',
+	vol_tab_edit: 'Controles de previsualización',
+	vol_tab_comments: 'Anotaciones',
+	vol_no_images: 'Sin imágenes',
+	vol_info_format: 'Formato',
+	vol_info_dimensions: 'Dimensiones',
+	vol_info_size: 'Tamaño',
+	vol_info_sequence: 'Secuencia',
+	vol_info_file: 'Archivo',
+	vol_info_captured: 'Capturada',
+	vol_select_record: 'Selecciona un registro',
+	vol_rotate: 'Girar',
+	vol_rotate_left: 'Izquierda',
+	vol_rotate_right: 'Derecha',
+	vol_slider_reset: 'Volver a cero',
+	vol_brightness: 'Brillo',
+	vol_contrast: 'Contraste',
+	vol_saturation: 'Saturación',
+	vol_no_annotations: 'Sin anotaciones — agrega una nota o marca un error',
+	vol_delete_annotation: 'Eliminar anotación',
+	vol_annotation_load_error: 'No se pudieron cargar las anotaciones. Intenta de nuevo.',
+	vol_annotation_save_error: 'No se pudo guardar la anotación. Intenta de nuevo.',
+	vol_annotation_delete_error: 'No se pudo eliminar la anotación. Intenta de nuevo.',
+	vol_role_left: 'Imagen de la página par/verso',
+	vol_role_right: 'Imagen de la página impar/recto',
+	vol_role_overview: 'Vista general',
+	vol_empty_volume: 'Sin imágenes en este volumen',
+	vol_col_title: 'Título',
+	vol_col_images: 'Imágenes',
+	vol_col_captures: 'Capturas',
 	// When and by whom the record's current images were captured (NEH-224).
-	col_col_captured_at: 'Última captura',
-	col_view_list: 'Vista lista',
-	col_view_spread: 'Vista libro',
-	col_view_spread_aria: 'Vista libro abierto',
-	col_view_grid: 'Vista cuadrícula',
-	col_zoom_in: 'Acercar',
-	col_zoom_out: 'Alejar',
-	col_fit_screen: 'Ajustar pantalla',
-	col_fit_screen_aria: 'Ajustar a pantalla',
-	col_zoom_actual: 'Tamaño real (1:1)',
-	col_zoom_actual_aria: 'Tamaño real (1:1)',
-	col_export_available: 'Exportar BagIt (todos aprobados)',
-	col_export_unavailable: 'Exportar BagIt (requiere todos aprobados)',
-	col_export: 'Exportar BagIt',
-	col_err_export: 'Error al exportar',
-	col_export_generating: 'Generando BagIt…',
+	vol_col_captured_at: 'Última captura',
+	vol_view_list: 'Vista lista',
+	vol_view_spread: 'Vista libro',
+	vol_view_spread_aria: 'Vista libro abierto',
+	vol_view_grid: 'Vista cuadrícula',
+	vol_zoom_in: 'Acercar',
+	vol_zoom_out: 'Alejar',
+	vol_fit_screen: 'Ajustar pantalla',
+	vol_fit_screen_aria: 'Ajustar a pantalla',
+	vol_zoom_actual: 'Tamaño real (1:1)',
+	vol_zoom_actual_aria: 'Tamaño real (1:1)',
+	vol_export_available: 'Exportar BagIt (todos aprobados)',
+	vol_export_unavailable: 'Exportar BagIt (requiere todos aprobados)',
+	vol_export: 'Exportar BagIt',
+	vol_err_export: 'Error al exportar',
+	vol_export_generating: 'Generando BagIt…',
 	// "Checksum" stays: it is the term BagIt and archival preservation use,
 	// and the rest of this catalogue uses it.
-	col_export_copying: 'Copiando imágenes y calculando checksums',
-	col_export_done: 'Exportación completada',
-	col_download_zip: 'Descargar ZIP',
-	col_download_image: 'Descargar imagen',
+	vol_export_copying: 'Copiando imágenes y calculando checksums',
+	vol_export_done: 'Exportación completada',
+	vol_download_zip: 'Descargar ZIP',
+	vol_download_image: 'Descargar imagen',
 	// NEH-139: RAW images in the inspection viewers
 	raw_preview_hint:
 		'El navegador no puede mostrar archivos RAW. Esta es la vista previa JPEG guardada junto al original.',
@@ -1442,82 +1442,82 @@ export const es = {
 	full_size_busy: 'Se están descargando otras imágenes. Vuelve a intentarlo en un momento.',
 	full_size_no_space:
 		'No hay suficiente espacio libre en el equipo para descargar la imagen en tamaño completo.',
-	col_export_blocked_title: 'Aún no se puede exportar',
-	col_export_blocked_desc:
+	vol_export_blocked_title: 'Aún no se puede exportar',
+	vol_export_blocked_desc:
 		'Todos los registros deben estar aprobados antes de exportar. Los siguientes aún no lo están:',
-	col_download_choose_title: 'Exportar o descargar',
-	col_download_choose_desc: 'Elige qué quieres obtener de este volumen',
-	col_bagit_option_title: 'Paquete de archivo (BagIt)',
-	col_bagit_option_desc: 'Versión final certificada: imágenes, checksums y manifiesto.',
-	col_bagit_requires_approval: 'Requiere todos aprobados',
-	col_images_option_title: 'Imágenes (ZIP)',
-	col_images_option_desc: 'Solo los archivos de imagen, sin metadatos de preservación.',
-	col_images_always: 'Disponible en cualquier momento',
-	col_zip_generating: 'Preparando ZIP de imágenes…',
-	col_zip_error: 'No se pudo generar el ZIP',
-	col_zip_freed:
+	vol_download_choose_title: 'Exportar o descargar',
+	vol_download_choose_desc: 'Elige qué quieres obtener de este volumen',
+	vol_bagit_option_title: 'Paquete de archivo (BagIt)',
+	vol_bagit_option_desc: 'Versión final certificada: imágenes, checksums y manifiesto.',
+	vol_bagit_requires_approval: 'Requiere todos aprobados',
+	vol_images_option_title: 'Imágenes (ZIP)',
+	vol_images_option_desc: 'Solo los archivos de imagen, sin metadatos de preservación.',
+	vol_images_always: 'Disponible en cualquier momento',
+	vol_zip_generating: 'Preparando ZIP de imágenes…',
+	vol_zip_error: 'No se pudo generar el ZIP',
+	vol_zip_freed:
 		'Algunas imágenes de este volumen están guardadas en la copia externa y ya no están en la tarjeta, así que no se pueden incluir en el ZIP. Un administrador puede restaurar el volumen desde "Espacio en la tarjeta".',
-	col_export_freed: (n: number): string =>
+	vol_export_freed: (n: number): string =>
 		`${n === 1 ? 'Un archivo de este volumen está guardado en la copia externa y ya no está' : `${formatCount(n, 'es')} archivos de este volumen están guardados en la copia externa y ya no están`} en la tarjeta, así que Captua no puede armar el paquete. Para exportar el volumen, primero un administrador debe restaurarlo desde "Espacio en la tarjeta", junto a la línea de la copia externa.`,
 	// ── Capture manifest for Fisqua ─────────────────────────────────────────
-	col_manifest_option_title: 'Manifiesto de captura (Fisqua)',
-	col_manifest_option_desc:
+	vol_manifest_option_title: 'Manifiesto de captura (Fisqua)',
+	vol_manifest_option_desc:
 		'Un archivo JSON que le indica a Fisqua qué páginas de este volumen están en la copia externa.',
-	col_manifest_requires: 'Requiere envío a revisión y copia externa completa',
-	col_manifest_preparing: 'Preparando el manifiesto de captura…',
-	col_manifest_refused_title: 'Todavía no se puede exportar el manifiesto de captura',
-	col_manifest_refused_body:
+	vol_manifest_requires: 'Requiere envío a revisión y copia externa completa',
+	vol_manifest_preparing: 'Preparando el manifiesto de captura…',
+	vol_manifest_refused_title: 'Todavía no se puede exportar el manifiesto de captura',
+	vol_manifest_refused_body:
 		'Fisqua rechazaría este archivo. Corrige lo siguiente y vuelve a exportarlo.',
-	col_manifest_records: (ids: number[]): string => {
+	vol_manifest_records: (ids: number[]): string => {
 		const shown = ids.slice(0, 20).join(', ');
 		const rest = ids.length - 20;
 		return `${ids.length === 1 ? 'Registro' : 'Registros'} ${shown}${rest > 0 ? ` y ${formatCount(rest, 'es')} más` : ''}`;
 	},
-	col_manifest_rule_tenant_missing:
+	vol_manifest_rule_tenant_missing:
 		'Este equipo no tiene configurada la carpeta de su institución en la copia externa, así que el manifiesto no puede indicar dónde está el volumen. Avisa al administrador: tiene que definir CAPTUA_OFFSITE_TENANT y reiniciar Captua.',
-	col_manifest_rule_tenant_invalid:
+	vol_manifest_rule_tenant_invalid:
 		'La carpeta de la institución configurada en este equipo para la copia externa no es válida. Avisa al administrador: tiene que corregir CAPTUA_OFFSITE_TENANT y reiniciar Captua.',
-	col_manifest_rule_no_stem:
+	vol_manifest_rule_no_stem:
 		'El volumen no tiene raíz, así que sus imágenes no tienen nombres que Fisqua pueda leer. Asígnale una raíz al volumen: su código de referencia en Fisqua.',
-	col_manifest_rule_no_project:
+	vol_manifest_rule_no_project:
 		'El volumen no pertenece a ningún proyecto, y el manifiesto tiene que indicar a cuál pertenece. Mueve el volumen a un proyecto.',
-	col_manifest_rule_records_captured:
+	vol_manifest_rule_records_captured:
 		'Algunos registros siguen en estado Capturado, así que el volumen todavía no está en revisión. Envíalo a revisión cuando termines de capturarlo.',
-	col_manifest_rule_sequence_missing:
+	vol_manifest_rule_sequence_missing:
 		'Algunos registros no tienen número de secuencia. Renumera el volumen.',
-	col_manifest_rule_sequence_repeated:
+	vol_manifest_rule_sequence_repeated:
 		'Algunos registros tienen el mismo número de secuencia. Renumera el volumen.',
-	col_manifest_rule_roles_invalid:
+	vol_manifest_rule_roles_invalid:
 		'Algunos registros no tienen una imagen única, ni tampoco una imagen de la página par/verso, una de la impar/recto o las dos. Vuelve a capturarlos para que cada uno tenga una imagen única o dos imágenes: una de la página par/verso y otra de la impar/recto.',
-	col_manifest_rule_capture_id_missing:
+	vol_manifest_rule_capture_id_missing:
 		'Algunas imágenes no tienen identificador de captura, así que el manifiesto de captura no tiene el checksum de esas imágenes. Vuelve a capturar esos registros.',
-	col_manifest_rule_not_uploaded:
+	vol_manifest_rule_not_uploaded:
 		'Algunas imágenes todavía no están verificadas en la copia externa. Espera a que Captua termine de copiarlas y verificarlas, y vuelve a exportar.',
-	col_manifest_rule_preview_not_uploaded:
+	vol_manifest_rule_preview_not_uploaded:
 		'Las vistas previas de algunas imágenes RAW todavía no están verificadas en la copia externa. Espera a que Captua termine de copiarlas y verificarlas, y vuelve a exportar.',
-	col_manifest_rule_raw_without_preview:
+	vol_manifest_rule_raw_without_preview:
 		'Algunas imágenes RAW no tienen vista previa, ni en la copia externa ni en la tarjeta. Fisqua no puede leer un archivo RAW, así que hay que volver a capturar esos registros.',
-	col_manifest_rule_upload_refused:
+	vol_manifest_rule_upload_refused:
 		'Captua no pudo subir algunos archivos a la copia externa: aparecen como "requieren atención" en la línea de la copia externa del volumen. Resuélvelos y vuelve a exportar.',
-	col_manifest_rule_key_outside:
+	vol_manifest_rule_key_outside:
 		'Algunos archivos están guardados en la copia externa fuera de las carpetas de este volumen. Captua nunca cambia el nombre de un archivo en la copia externa, así que hay que volver a capturar esos registros.',
-	col_manifest_rule_filename_form:
+	vol_manifest_rule_filename_form:
 		'Algunas imágenes están guardadas en la copia externa con nombres que no corresponden a los nombres de archivo de este volumen. Captua nunca cambia el nombre de un archivo en la copia externa, así que hay que volver a capturar esos registros.',
-	col_manifest_rule_page_key_repeated:
+	vol_manifest_rule_page_key_repeated:
 		'Hay más de una imagen guardada con el mismo nombre, y Fisqua usa ese nombre para identificar cada página. Hay que volver a capturar los registros de esas imágenes.',
-	col_manifest_rule_sha256_missing:
+	vol_manifest_rule_sha256_missing:
 		'El manifiesto de captura no tiene un checksum SHA-256 válido para algunas imágenes. Avisa al administrador: tiene que ejecutar en el equipo la verificación de integridad del volumen y resolver lo que encuentre.',
-	col_manifest_rule_preview_sha256_missing:
+	vol_manifest_rule_preview_sha256_missing:
 		'Las vistas previas de algunas imágenes RAW no tienen checksum SHA-256 registrado, porque esas imágenes se capturaron antes de que Captua empezara a registrarlo. Avisa al administrador: tiene que ejecutar backfill-preview-digests para este volumen en el equipo. Después, vuelve a exportar.',
-	col_manifest_rule_no_pages:
+	vol_manifest_rule_no_pages:
 		'Ningún registro en revisión o aprobado tiene imágenes, así que Fisqua no tiene páginas que registrar. Envía a revisión registros con imágenes.',
-	col_manifest_rule_reference_code_differs:
+	vol_manifest_rule_reference_code_differs:
 		'El código de referencia del volumen en Fisqua no coincide con la raíz del volumen, así que Captua no lo envía a Fisqua. Desde aquí no se puede cambiar el código de referencia. Avisa al administrador: tiene que hacer coincidir el código de referencia con la raíz. Después, retira el volumen con "Retirar de revisión" y vuelve a enviarlo a revisión.',
-	col_manifest_rule_other: 'Fisqua rechazaría el archivo por otro motivo.',
-	col_manifest_err_title: 'No se pudo descargar el manifiesto de captura',
-	col_manifest_err_not_found:
+	vol_manifest_rule_other: 'Fisqua rechazaría el archivo por otro motivo.',
+	vol_manifest_err_title: 'No se pudo descargar el manifiesto de captura',
+	vol_manifest_err_not_found:
 		'Captua no encontró este volumen. Vuelve al proyecto y ábrelo de nuevo.',
-	col_manifest_err: 'Captua no pudo preparar el manifiesto de captura. Intenta de nuevo.',
+	vol_manifest_err: 'Captua no pudo preparar el manifiesto de captura. Intenta de nuevo.',
 	bug_report_button: 'Reportar un problema',
 	bug_report_title: 'Reportar un problema',
 	bug_report_desc: 'Cuéntanos qué pasó. Se abrirá GitHub con un reporte prellenado.',
@@ -2998,7 +2998,7 @@ export const es = {
 	vols_col_stem: 'Raíz',
 	vols_empty: 'No hay volúmenes en este equipo.',
 	vols_load_error: 'Captua no pudo cargar los volúmenes.',
-	col_back_to_volumes: 'Volver a Volúmenes',
+	vol_back_to_volumes: 'Volver a Volúmenes',
 	// The volume form in Fisqua mode.
 	pd_field_stem_fisqua: 'RAÍZ (CÓDIGO DE REFERENCIA DE FISQUA)',
 	pd_fisqua_admin_note:

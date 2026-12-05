@@ -57,7 +57,7 @@
 	// app/api/records.py); its notice says why, in place of the lock message.
 	// The accessible name of a page picture: the title, then the camera and page it shows.
 	function imageAlt(img: { id: number; role?: string | null }): string {
-		const base = record.title || $m.col_image_alt(img.id);
+		const base = record.title || $m.vol_image_alt(img.id);
 		if (img.role === 'left') return `${base} · ${$m.cam_page_even}`;
 		if (img.role === 'right') return `${base} · ${$m.cam_page_odd}`;
 		return base;
@@ -318,8 +318,8 @@
 								e.stopPropagation();
 								handleFit();
 							}}
-							title={$m.col_fit_screen}
-							aria-label={$m.col_fit_screen_aria}
+							title={$m.vol_fit_screen}
+							aria-label={$m.vol_fit_screen_aria}
 						>
 							<span class="material-symbols-outlined icon-sm">fit_screen</span>
 						</button>
@@ -329,8 +329,8 @@
 								e.stopPropagation();
 								handleActualSize();
 							}}
-							title={$m.col_zoom_actual}
-							aria-label={$m.col_zoom_actual_aria}
+							title={$m.vol_zoom_actual}
+							aria-label={$m.vol_zoom_actual_aria}
 						>
 							<span class="one-to-one-glyph">1:1</span>
 						</button>
@@ -342,8 +342,8 @@
 							class="img-viewer-download"
 							href={recordsApi.getImageFileUrl(img.id)}
 							download
-							title={$m.col_download_image}
-							aria-label={$m.col_download_image}
+							title={$m.vol_download_image}
+							aria-label={$m.vol_download_image}
 							onclick={(e) => e.stopPropagation()}
 						>
 							<span class="material-symbols-outlined icon-sm">download</span>
@@ -377,10 +377,10 @@
 						{#if record.status !== 'excluded'}
 							<span class="img-viewer-locked-msg">
 								<span class="material-symbols-outlined icon-sm">lock</span>
-								{$m.col_record_locked(
+								{$m.vol_record_locked(
 									record.status === 'in_review'
-										? $m.col_status_in_review_lc
-										: $m.col_status_approved_lc
+										? $m.vol_status_in_review_lc
+										: $m.vol_status_approved_lc
 								)}
 							</span>
 						{/if}
@@ -388,7 +388,7 @@
 						{#if !isLocked}
 							<button class="btn btn-warning" onclick={() => (confirmAction = 'retake')}>
 								<span class="material-symbols-outlined icon-sm">refresh</span>
-								{$m.col_retake}
+								{$m.vol_retake}
 							</button>
 						{/if}
 						<button class="btn btn-danger" onclick={() => (confirmAction = 'delete')}>
@@ -399,7 +399,7 @@
 				</div>
 			{:else if confirmAction === 'retake'}
 				<span class="img-viewer-confirm-msg">
-					{$m.col_retake_confirm}
+					{$m.vol_retake_confirm}
 				</span>
 				<div class="img-viewer-confirm-btns">
 					<button class="btn btn-secondary" onclick={() => (confirmAction = null)}>
@@ -418,7 +418,7 @@
 				</div>
 			{:else if confirmAction === 'delete'}
 				<span class="img-viewer-confirm-msg">
-					{$m.col_delete_record_confirm}
+					{$m.vol_delete_record_confirm}
 				</span>
 				<div class="img-viewer-confirm-btns">
 					<button class="btn btn-secondary" onclick={() => (confirmAction = null)}>

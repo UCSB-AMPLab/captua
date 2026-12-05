@@ -156,11 +156,11 @@ describe('Volumes with records to send', () => {
 			.nth(0)
 			.getByRole('button', { name: es.dash_unsent_send_label('Notaría segunda, tomo 41') })
 			.click();
-		const dialog = page.getByRole('dialog', { name: es.col_handover_confirm_title });
+		const dialog = page.getByRole('dialog', { name: es.vol_handover_confirm_title });
 		await expect.element(dialog).toBeVisible();
-		await expect.element(dialog.getByText(es.col_handover_confirm_body(348))).toBeVisible();
+		await expect.element(dialog.getByText(es.vol_handover_confirm_body(348))).toBeVisible();
 		expect(promote).not.toHaveBeenCalled();
-		await dialog.getByRole('button', { name: es.col_handover_confirm_submit }).click();
+		await dialog.getByRole('button', { name: es.vol_handover_confirm_submit }).click();
 
 		await expect.poll(() => promote.mock.calls).toEqual([[41]]);
 		const one = page.getByRole('region', { name: es.dash_unsent_title(1) });
@@ -178,8 +178,8 @@ describe('Volumes with records to send', () => {
 			.getByRole('button', { name: es.dash_unsent_send_label('Juzgado civil, legajo 9') })
 			.click();
 		await page
-			.getByRole('dialog', { name: es.col_handover_confirm_title })
-			.getByRole('button', { name: es.col_handover_confirm_submit })
+			.getByRole('dialog', { name: es.vol_handover_confirm_title })
+			.getByRole('button', { name: es.vol_handover_confirm_submit })
 			.click();
 		await expect.poll(() => promote.mock.calls).toEqual([[41], [9]]);
 		await expect.poll(() => document.querySelector('[data-unsent-volumes]')).toBeNull();
@@ -199,8 +199,8 @@ describe('Volumes with records to send', () => {
 			.getByRole('button', { name: es.dash_unsent_send_label('Notaría segunda, tomo 41') })
 			.click();
 		await page
-			.getByRole('dialog', { name: es.col_handover_confirm_title })
-			.getByRole('button', { name: es.col_handover_confirm_submit })
+			.getByRole('dialog', { name: es.vol_handover_confirm_title })
+			.getByRole('button', { name: es.vol_handover_confirm_submit })
 			.click();
 		await expect
 			.poll(() => resultLine('status')?.textContent)
@@ -213,8 +213,8 @@ describe('Volumes with records to send', () => {
 			.getByRole('button', { name: es.dash_unsent_send_label('Juzgado civil, legajo 9') })
 			.click();
 		await page
-			.getByRole('dialog', { name: es.col_handover_confirm_title })
-			.getByRole('button', { name: es.col_handover_confirm_submit })
+			.getByRole('dialog', { name: es.vol_handover_confirm_title })
+			.getByRole('button', { name: es.vol_handover_confirm_submit })
 			.click();
 		await expect.poll(() => document.querySelector('[data-unsent-volumes]')).toBeNull();
 		await expect
@@ -245,8 +245,8 @@ describe('Volumes with records to send', () => {
 			.getByRole('button', { name: es.dash_unsent_send_label('Notaría segunda, tomo 41') })
 			.click();
 		await page
-			.getByRole('dialog', { name: es.col_handover_confirm_title })
-			.getByRole('button', { name: es.col_handover_confirm_submit })
+			.getByRole('dialog', { name: es.vol_handover_confirm_title })
+			.getByRole('button', { name: es.vol_handover_confirm_submit })
 			.click();
 
 		await expect.poll(() => served.toSend.mock.calls.length).toBe(2);
@@ -276,8 +276,8 @@ describe('Volumes with records to send', () => {
 			.getByRole('button', { name: es.dash_unsent_send_label('Juzgado civil, legajo 9') })
 			.click();
 		await page
-			.getByRole('dialog', { name: es.col_handover_confirm_title })
-			.getByRole('button', { name: es.col_handover_confirm_submit })
+			.getByRole('dialog', { name: es.vol_handover_confirm_title })
+			.getByRole('button', { name: es.vol_handover_confirm_submit })
 			.click();
 
 		await expect.poll(() => served.toSend.mock.calls.length).toBe(2);
@@ -306,8 +306,8 @@ describe('Volumes with records to send', () => {
 			.getByRole('button', { name: es.dash_unsent_send_label('Notaría segunda, tomo 41') })
 			.click();
 		await page
-			.getByRole('dialog', { name: es.col_handover_confirm_title })
-			.getByRole('button', { name: es.col_handover_confirm_submit })
+			.getByRole('dialog', { name: es.vol_handover_confirm_title })
+			.getByRole('button', { name: es.vol_handover_confirm_submit })
 			.click();
 		await expect.poll(() => served.toSend.mock.calls.length).toBe(2);
 		const other = entry().getByRole('button', {
@@ -336,7 +336,7 @@ describe('Volumes with records to send', () => {
 			.getByRole('button', { name: es.dash_unsent_send_label('Juzgado civil, legajo 9') })
 			.click();
 		await page
-			.getByRole('dialog', { name: es.col_handover_confirm_title })
+			.getByRole('dialog', { name: es.vol_handover_confirm_title })
 			.getByRole('button', { name: es.common_cancel })
 			.click();
 		await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
@@ -355,14 +355,14 @@ describe('Volumes with records to send', () => {
 			.getByRole('button', { name: es.dash_unsent_send_label('Juzgado civil, legajo 9') })
 			.click();
 		await page
-			.getByRole('dialog', { name: es.col_handover_confirm_title })
-			.getByRole('button', { name: es.col_handover_confirm_submit })
+			.getByRole('dialog', { name: es.vol_handover_confirm_title })
+			.getByRole('button', { name: es.vol_handover_confirm_submit })
 			.click();
-		const refused = page.getByRole('dialog', { name: es.col_handover_refused_title });
+		const refused = page.getByRole('dialog', { name: es.vol_handover_refused_title });
 		await expect.element(refused).toBeVisible();
-		await expect.element(refused.getByText(es.col_handover_refused_body(1))).toBeVisible();
+		await expect.element(refused.getByText(es.vol_handover_refused_body(1))).toBeVisible();
 		await expect.element(refused.getByText(es.record_fallback_title(77))).toBeVisible();
-		await expect.element(refused.getByText(es.col_handover_refused_unchanged)).toBeVisible();
+		await expect.element(refused.getByText(es.vol_handover_refused_unchanged)).toBeVisible();
 		await refused.getByRole('button', { name: es.common_close }).click();
 		await expect.poll(() => entry().getByRole('listitem').all().length).toBe(2);
 	});
@@ -390,8 +390,8 @@ describe('Volumes with records to send', () => {
 			.getByRole('button', { name: es.dash_unsent_send_label('Notaría segunda, tomo 41') })
 			.click();
 		await page
-			.getByRole('dialog', { name: es.col_handover_confirm_title })
-			.getByRole('button', { name: es.col_handover_confirm_submit })
+			.getByRole('dialog', { name: es.vol_handover_confirm_title })
+			.getByRole('button', { name: es.vol_handover_confirm_submit })
 			.click();
 		await expect
 			.poll(() => resultLine('status')?.textContent)
@@ -401,13 +401,13 @@ describe('Volumes with records to send', () => {
 			.getByRole('button', { name: es.dash_unsent_send_label('Juzgado civil, legajo 9') })
 			.click();
 		await page
-			.getByRole('dialog', { name: es.col_handover_confirm_title })
-			.getByRole('button', { name: es.col_handover_confirm_submit })
+			.getByRole('dialog', { name: es.vol_handover_confirm_title })
+			.getByRole('button', { name: es.vol_handover_confirm_submit })
 			.click();
-		const refused = page.getByRole('dialog', { name: es.col_handover_refused_title });
+		const refused = page.getByRole('dialog', { name: es.vol_handover_refused_title });
 		await expect.element(refused).toBeVisible();
 		await refused.getByRole('button', { name: es.common_close }).click();
-		await expect.poll(() => resultLine('alert')?.textContent).toBe(es.col_handover_refused_body(1));
+		await expect.poll(() => resultLine('alert')?.textContent).toBe(es.vol_handover_refused_body(1));
 		expect(resultLine('status')?.textContent).toBe('');
 	});
 
@@ -426,13 +426,13 @@ describe('Volumes with records to send', () => {
 			.getByRole('button', { name: es.dash_unsent_send_label('Juzgado civil, legajo 9') })
 			.click();
 		await page
-			.getByRole('dialog', { name: es.col_handover_confirm_title })
-			.getByRole('button', { name: es.col_handover_confirm_submit })
+			.getByRole('dialog', { name: es.vol_handover_confirm_title })
+			.getByRole('button', { name: es.vol_handover_confirm_submit })
 			.click();
 
 		const one = page.getByRole('region', { name: es.dash_unsent_title(1) });
 		await expect.poll(() => one.getByRole('listitem').all().length).toBe(1);
-		await expect.poll(() => resultLine('alert')?.textContent).toBe(es.col_handover_refused_body(1));
+		await expect.poll(() => resultLine('alert')?.textContent).toBe(es.vol_handover_refused_body(1));
 		await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
 		await expect
 			.element(
@@ -456,8 +456,8 @@ describe('Volumes with records to send', () => {
 			.getByRole('button', { name: es.dash_unsent_send_label('Juzgado civil, legajo 9') })
 			.click();
 		await page
-			.getByRole('dialog', { name: es.col_handover_confirm_title })
-			.getByRole('button', { name: es.col_handover_confirm_submit })
+			.getByRole('dialog', { name: es.vol_handover_confirm_title })
+			.getByRole('button', { name: es.vol_handover_confirm_submit })
 			.click();
 		await expect.element(page.getByRole('alert')).toHaveTextContent(es.err_recaptures_pending(3));
 	});
@@ -471,10 +471,10 @@ describe('Volumes with records to send', () => {
 			.getByRole('button', { name: es.dash_unsent_send_label('Juzgado civil, legajo 9') })
 			.click();
 		await page
-			.getByRole('dialog', { name: es.col_handover_confirm_title })
-			.getByRole('button', { name: es.col_handover_confirm_submit })
+			.getByRole('dialog', { name: es.vol_handover_confirm_title })
+			.getByRole('button', { name: es.vol_handover_confirm_submit })
 			.click();
-		await expect.element(page.getByRole('alert')).toHaveTextContent(es.col_handover_send_error);
+		await expect.element(page.getByRole('alert')).toHaveTextContent(es.vol_handover_send_error);
 		await expect.poll(() => entry().getByRole('listitem').all().length).toBe(2);
 	});
 

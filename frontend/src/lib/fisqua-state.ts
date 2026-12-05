@@ -136,8 +136,8 @@ function omittedOf(problems: FisquaProblem[] | null | undefined): number {
 
 function roleLabel(role: unknown, msgs: Messages): string | null {
 	if (typeof role !== 'string' || !role) return null;
-	if (role === 'left') return msgs.col_role_left;
-	if (role === 'right') return msgs.col_role_right;
+	if (role === 'left') return msgs.vol_role_left;
+	if (role === 'right') return msgs.vol_role_right;
 	if (role === 'single') return msgs.fisqua_role_single;
 	return role;
 }

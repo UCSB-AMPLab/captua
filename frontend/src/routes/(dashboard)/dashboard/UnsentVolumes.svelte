@@ -128,7 +128,7 @@
 										class="btn btn-primary us-row-cta"
 										disabled={busy || sending}
 										aria-label={$m.dash_unsent_send_label(v.name)}
-										onclick={open}>{$m.col_handover_confirm_submit}</button
+										onclick={open}>{$m.vol_handover_confirm_submit}</button
 									>
 								{/snippet}
 							</HandoverControls>

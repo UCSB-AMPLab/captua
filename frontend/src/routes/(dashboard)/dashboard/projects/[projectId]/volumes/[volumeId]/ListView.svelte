@@ -154,7 +154,7 @@
 				<circle cx="8.5" cy="8.5" r="1.5" />
 				<polyline points="21 15 16 10 5 21" />
 			</svg>
-			<span>{$m.col_empty_volume}</span>
+			<span>{$m.vol_empty_volume}</span>
 		</div>
 	{:else}
 		<!-- Reorder toggle and status counts. Unlike GridView there are no
@@ -180,7 +180,7 @@
 					/>
 				</svg>
 				<button class="reorder-btn" class:active={isReorderMode} onclick={toggleReorderMode}>
-					{isReorderMode ? $m.col_reorder_done : $m.col_reorder}
+					{isReorderMode ? $m.vol_reorder_done : $m.vol_reorder}
 				</button>
 			</div>
 
@@ -188,11 +188,11 @@
 		</div>
 
 		<div class="list-header">
-			<span class="col-thumb">{$m.col_col_images}</span>
-			<span class="col-title">{$m.col_col_title}</span>
+			<span class="col-thumb">{$m.vol_col_images}</span>
+			<span class="col-title">{$m.vol_col_title}</span>
 			<span class="col-status">{$m.common_status}</span>
-			<span class="col-count">{$m.col_col_captures}</span>
-			<span class="col-date">{$m.col_col_captured_at}</span>
+			<span class="col-count">{$m.vol_col_captures}</span>
+			<span class="col-date">{$m.vol_col_captured_at}</span>
 		</div>
 
 		<div

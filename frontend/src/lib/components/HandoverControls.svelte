@@ -154,7 +154,7 @@
 	// not be reloaded, in which case the counts on screen may be out of date.
 	async function reportChange(text: string, promoted?: number) {
 		const fresh = await onChanged();
-		showNotice(fresh ? 'success' : 'error', fresh ? text : $m.col_records_reload_error, promoted);
+		showNotice(fresh ? 'success' : 'error', fresh ? text : $m.vol_records_reload_error, promoted);
 	}
 
 	async function confirmSend() {
@@ -164,7 +164,7 @@
 			const { promoted } = await volumesApi.promote(volumeId);
 			dialog = null;
 			await reportChange(
-				promoted > 0 ? $m.col_handover_sent(promoted) : $m.col_handover_nothing_to_send,
+				promoted > 0 ? $m.vol_handover_sent(promoted) : $m.vol_handover_nothing_to_send,
 				promoted
 			);
 		} catch (err) {
@@ -174,7 +174,7 @@
 				await onChanged();
 				// A caller that draws its own result line gets the refusal too, so
 				// the line does not keep an earlier result; the dialog is shown as well.
-				onNotice?.({ kind: 'error', text: $m.col_handover_refused_body(ids.length) });
+				onNotice?.({ kind: 'error', text: $m.vol_handover_refused_body(ids.length) });
 				blockers = ids;
 				dialog = 'refused';
 				// The card stays mounted while its contents change, and the button
@@ -192,7 +192,7 @@
 				} else {
 					// Whatever the answer was, the records may have changed meanwhile.
 					await onChanged();
-					showNotice('error', $m.col_handover_send_error);
+					showNotice('error', $m.vol_handover_send_error);
 				}
 			}
 		} finally {
@@ -208,11 +208,11 @@
 			const { taken_back } = await volumesApi.takeBack(volumeId);
 			dialog = null;
 			await reportChange(
-				taken_back > 0 ? $m.col_takeback_done(taken_back) : $m.col_takeback_nothing
+				taken_back > 0 ? $m.vol_takeback_done(taken_back) : $m.vol_takeback_nothing
 			);
 		} catch {
 			dialog = null;
-			showNotice('error', $m.col_takeback_error);
+			showNotice('error', $m.vol_takeback_error);
 		} finally {
 			busy = false;
 			if (dialog === null) restoreFocus();
@@ -242,7 +242,7 @@
 				disabled={busy}
 				onclick={() => openDialog('take-back')}
 			>
-				{$m.col_handover_take_back}
+				{$m.vol_handover_take_back}
 			</button>
 		{/if}
 		{#if lockCount > 0}
@@ -267,7 +267,7 @@
 				disabled={busy}
 				onclick={() => openDialog('send')}
 			>
-				{offer.send === 'new' ? $m.col_handover_send_new(sendCount) : $m.col_handover_send}
+				{offer.send === 'new' ? $m.vol_handover_send_new(sendCount) : $m.vol_handover_send}
 			</button>
 		{/if}
 	{/if}
@@ -288,23 +288,23 @@
 			use:focusOnOpen
 		>
 			{#if dialog === 'send'}
-				<h3 id="handover-title" class="handover-title">{$m.col_handover_confirm_title}</h3>
-				<p class="handover-body">{$m.col_handover_confirm_body(sendCount)}</p>
-				<p class="handover-body">{$m.col_handover_confirm_undo(sendCount)}</p>
+				<h3 id="handover-title" class="handover-title">{$m.vol_handover_confirm_title}</h3>
+				<p class="handover-body">{$m.vol_handover_confirm_body(sendCount)}</p>
+				<p class="handover-body">{$m.vol_handover_confirm_undo(sendCount)}</p>
 				<div class="handover-actions">
 					<button class="btn btn-ghost" disabled={busy} onclick={closeDialog}
 						>{$m.common_cancel}</button
 					>
 					<button class="btn btn-primary" disabled={busy} onclick={confirmSend}
-						>{$m.col_handover_confirm_submit}</button
+						>{$m.vol_handover_confirm_submit}</button
 					>
 				</div>
 			{:else if dialog === 'take-back'}
-				<h3 id="handover-title" class="handover-title">{$m.col_takeback_confirm_title}</h3>
-				<p class="handover-body">{$m.col_takeback_confirm_body(counts.inReview)}</p>
+				<h3 id="handover-title" class="handover-title">{$m.vol_takeback_confirm_title}</h3>
+				<p class="handover-body">{$m.vol_takeback_confirm_body(counts.inReview)}</p>
 				{#if counts.approved + counts.rejected > 0}
 					<p class="handover-body">
-						{$m.col_takeback_confirm_kept(counts.approved, counts.rejected)}
+						{$m.vol_takeback_confirm_kept(counts.approved, counts.rejected)}
 					</p>
 				{/if}
 				<div class="handover-actions">
@@ -312,18 +312,18 @@
 						>{$m.common_cancel}</button
 					>
 					<button class="btn btn-primary" disabled={busy} onclick={confirmTakeBack}
-						>{$m.col_takeback_confirm_submit}</button
+						>{$m.vol_takeback_confirm_submit}</button
 					>
 				</div>
 			{:else if dialog === 'refused'}
-				<h3 id="handover-title" class="handover-title">{$m.col_handover_refused_title}</h3>
-				<p class="handover-body">{$m.col_handover_refused_body(blockers.length)}</p>
+				<h3 id="handover-title" class="handover-title">{$m.vol_handover_refused_title}</h3>
+				<p class="handover-body">{$m.vol_handover_refused_body(blockers.length)}</p>
 				<ul class="handover-blockers">
 					{#each blockerTitles as title, i (i)}
 						<li>{title}</li>
 					{/each}
 				</ul>
-				<p class="handover-body handover-muted">{$m.col_handover_refused_unchanged}</p>
+				<p class="handover-body handover-muted">{$m.vol_handover_refused_unchanged}</p>
 				<div class="handover-actions">
 					<button class="btn btn-ghost" onclick={closeDialog}>{$m.common_close}</button>
 				</div>

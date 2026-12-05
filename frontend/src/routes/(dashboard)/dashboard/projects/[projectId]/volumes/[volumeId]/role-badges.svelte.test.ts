@@ -180,7 +180,7 @@ for (const [lang, msgs] of langs) {
 				currentRecord: pairRecord(),
 				userRole: 'reviewer'
 			});
-			await screen.getByRole('button', { name: msgs.col_tab_info }).click();
+			await screen.getByRole('button', { name: msgs.vol_tab_info }).click();
 			const pills = [...screen.container.querySelectorAll<HTMLElement>('.role-pill')].map((p) => ({
 				letter: p.querySelector('.badge-letter')?.textContent?.trim(),
 				icon: p.querySelector('.material-symbols-outlined')?.textContent?.trim(),
@@ -199,7 +199,7 @@ for (const [lang, msgs] of langs) {
 			const titles = [...screen.container.querySelectorAll('.img-section-title')].map((t) =>
 				t.textContent?.trim()
 			);
-			expect(titles).toEqual([msgs.col_role_left, msgs.col_role_right]);
+			expect(titles).toEqual([msgs.vol_role_left, msgs.vol_role_right]);
 			// The pill is the one announcement of camera and page; the section title beside it is hidden from assistive technology.
 			const pillEls = [...screen.container.querySelectorAll<HTMLElement>('.role-pill')];
 			expect(pillEls.map((p) => [p.getAttribute('role'), p.getAttribute('aria-label')])).toEqual([

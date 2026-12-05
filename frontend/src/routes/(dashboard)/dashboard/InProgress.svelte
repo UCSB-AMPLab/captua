@@ -312,7 +312,7 @@
 											style="font-size:18px"
 											aria-hidden="true">photo_camera</span
 										>
-										<span>{$m.col_live_preview}</span>
+										<span>{$m.vol_live_preview}</span>
 									</button>
 								{/if}
 
@@ -383,7 +383,7 @@
 												style="font-size:18px"
 												aria-hidden="true">photo_camera</span
 											>
-											<span>{$m.col_live_preview}</span>
+											<span>{$m.vol_live_preview}</span>
 										</button>
 									{:else if stage === 'review'}
 										<button

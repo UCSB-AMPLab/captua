@@ -150,13 +150,13 @@ describe('volumeFisquaView', () => {
 		expect(view.kind).toBe('not_exportable');
 		expect(view.label).toBe(en.fisqua_out_not_exportable);
 		expect(view.problems).toEqual([
-			{ text: en.col_manifest_rule_reference_code_differs, records: null, fromFisqua: false },
+			{ text: en.vol_manifest_rule_reference_code_differs, records: null, fromFisqua: false },
 			{
-				text: en.col_manifest_rule_sha256_missing,
-				records: en.col_manifest_records([2, 4]),
+				text: en.vol_manifest_rule_sha256_missing,
+				records: en.vol_manifest_records([2, 4]),
 				fromFisqua: false
 			},
-			{ text: en.col_manifest_rule_other, records: null, fromFisqua: false }
+			{ text: en.vol_manifest_rule_other, records: null, fromFisqua: false }
 		]);
 		// The backend's English texts are not shown.
 		expect(JSON.stringify(view)).not.toContain('it is not sent');
@@ -173,7 +173,7 @@ describe('volumeFisquaView', () => {
 			en
 		)!;
 		expect(view.problems).toEqual([
-			{ text: en.col_manifest_rule_reference_code_differs, records: null, fromFisqua: false }
+			{ text: en.vol_manifest_rule_reference_code_differs, records: null, fromFisqua: false }
 		]);
 	});
 
@@ -234,7 +234,7 @@ describe('volumeFisquaView', () => {
 					key: 'rionegro/co-x/co-x_0001_L.cr2',
 					captureId: 'cap-1',
 					kind: en.fisqua_kind_capture,
-					role: en.col_role_left
+					role: en.vol_role_left
 				},
 				{
 					key: 'rionegro/co-x/co-x_0002.jpg',
@@ -649,7 +649,7 @@ describe('volumeFisquaView, edge cases', () => {
 			missing: [
 				{ key: 'k/1', captureId: null, kind: 'sidecar', role: 'top' },
 				{ key: 'k/2', captureId: null, kind: null, role: null },
-				{ key: 'k/3', captureId: null, kind: null, role: en.col_role_right }
+				{ key: 'k/3', captureId: null, kind: null, role: en.vol_role_right }
 			]
 		});
 		expect(view.problems).toEqual([]);

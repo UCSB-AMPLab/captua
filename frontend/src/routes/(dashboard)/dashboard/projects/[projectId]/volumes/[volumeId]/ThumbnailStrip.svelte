@@ -107,7 +107,7 @@
 					<circle cx="8.5" cy="8.5" r="1.5" />
 					<polyline points="21 15 16 10 5 21" />
 				</svg>
-				<span>{$m.col_empty_volume}</span>
+				<span>{$m.vol_empty_volume}</span>
 			</div>
 		{:else}
 			{#each thumbGroups as group, i (group.record.id)}

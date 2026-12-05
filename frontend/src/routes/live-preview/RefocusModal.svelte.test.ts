@@ -414,10 +414,10 @@ describe('RefocusModal: test pictures', () => {
 		expect(scaleOf(paneImg('right'))).toBeCloseTo(scaleOf(left), 5);
 		expect(left.getAttribute('style')).toContain('translate(0px, 0px)');
 
-		await click(en.col_fit_screen_aria);
+		await click(en.vol_fit_screen_aria);
 		expect(scaleOf(paneImg('left'))).toBe(1);
 		expect(scaleOf(paneImg('right'))).toBe(1);
-		await click(en.col_zoom_actual_aria);
+		await click(en.vol_zoom_actual_aria);
 		const oneToOne = scaleOf(paneImg('left'));
 		expect(oneToOne).toBeGreaterThan(1);
 		await click(en.lv_zoom_out);

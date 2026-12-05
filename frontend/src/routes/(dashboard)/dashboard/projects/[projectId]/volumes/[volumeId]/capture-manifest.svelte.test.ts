@@ -83,19 +83,19 @@ async function openChooser(role: UserRole) {
 	render(VolumePage, { context: volumeTopbarContext(slot) });
 	await expect.element(page.getByText('Folio 2')).toBeInTheDocument();
 	await page.getByRole('button', { name: 'Exportar BagIt' }).click();
-	await expect.element(page.getByText(es.col_bagit_option_title)).toBeInTheDocument();
+	await expect.element(page.getByText(es.vol_bagit_option_title)).toBeInTheDocument();
 }
 
 describe('capture manifest download', () => {
 	it.each(['admin', 'operator'] as const)('is offered to the %s', async (role) => {
 		await openChooser(role);
-		await expect.element(page.getByText(es.col_manifest_option_title)).toBeInTheDocument();
+		await expect.element(page.getByText(es.vol_manifest_option_title)).toBeInTheDocument();
 	});
 
 	it('is not offered to a reviewer', async () => {
 		await openChooser('reviewer');
-		await expect.element(page.getByText(es.col_images_option_title)).toBeInTheDocument();
-		expect(document.body.textContent).not.toContain(es.col_manifest_option_title);
+		await expect.element(page.getByText(es.vol_images_option_title)).toBeInTheDocument();
+		expect(document.body.textContent).not.toContain(es.vol_manifest_option_title);
 	});
 
 	it('saves the file under the name the server gives', async () => {
@@ -108,7 +108,7 @@ describe('capture manifest download', () => {
 			contentDisposition: 'attachment; filename="capture-manifest_tomo-55_2026-10-24.json"'
 		});
 		await openChooser('operator');
-		await page.getByText(es.col_manifest_option_title).click();
+		await page.getByText(es.vol_manifest_option_title).click();
 
 		await expect.poll(() => saved.length).toBe(1);
 		expect(download).toHaveBeenCalledWith(7);
@@ -116,7 +116,7 @@ describe('capture manifest download', () => {
 			download: 'capture-manifest_tomo-55_2026-10-24.json',
 			href: 'blob:manifest'
 		});
-		expect(document.body.textContent).not.toContain(es.col_manifest_err_title);
+		expect(document.body.textContent).not.toContain(es.vol_manifest_err_title);
 	});
 
 	it('lists each problem of a refusal, mapping known rules and falling back for unknown ones', async () => {
@@ -136,20 +136,20 @@ describe('capture manifest download', () => {
 			new ApiError(detail.message, detail, 409)
 		);
 		await openChooser('admin');
-		await page.getByText(es.col_manifest_option_title).click();
+		await page.getByText(es.vol_manifest_option_title).click();
 
 		const dialog = page.getByRole('dialog');
-		await expect.element(dialog.getByText(es.col_manifest_refused_title)).toBeInTheDocument();
-		await expect.element(dialog.getByText(es.col_manifest_rule_not_uploaded)).toBeInTheDocument();
-		await expect.element(dialog.getByText(es.col_manifest_records([1, 2]))).toBeInTheDocument();
-		await expect.element(dialog.getByText(es.col_manifest_rule_other)).toBeInTheDocument();
+		await expect.element(dialog.getByText(es.vol_manifest_refused_title)).toBeInTheDocument();
+		await expect.element(dialog.getByText(es.vol_manifest_rule_not_uploaded)).toBeInTheDocument();
+		await expect.element(dialog.getByText(es.vol_manifest_records([1, 2]))).toBeInTheDocument();
+		await expect.element(dialog.getByText(es.vol_manifest_rule_other)).toBeInTheDocument();
 		expect(document.body.textContent).not.toContain('English only.');
 		expect(document.body.textContent).not.toContain('not yet verified');
 		expect(saved).toHaveLength(0);
 
 		await dialog.getByRole('button', { name: es.common_close }).click();
 		await expect
-			.poll(() => document.body.textContent?.includes(es.col_manifest_refused_title))
+			.poll(() => document.body.textContent?.includes(es.vol_manifest_refused_title))
 			.toBe(false);
 	});
 
@@ -158,10 +158,10 @@ describe('capture manifest download', () => {
 			new ApiError('Volume 7 not found', undefined, 404)
 		);
 		await openChooser('admin');
-		await page.getByText(es.col_manifest_option_title).click();
+		await page.getByText(es.vol_manifest_option_title).click();
 
-		await expect.element(page.getByText(es.col_manifest_err_not_found)).toBeInTheDocument();
-		await expect.element(page.getByText(es.col_manifest_err_title)).toBeInTheDocument();
+		await expect.element(page.getByText(es.vol_manifest_err_not_found)).toBeInTheDocument();
+		await expect.element(page.getByText(es.vol_manifest_err_title)).toBeInTheDocument();
 		expect(document.body.textContent).not.toContain('Volume 7 not found');
 		expect(saved).toHaveLength(0);
 	});

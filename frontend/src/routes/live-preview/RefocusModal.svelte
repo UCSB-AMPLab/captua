@@ -498,16 +498,16 @@
 						<button
 							class="btn btn-secondary rf-icon-btn"
 							onclick={() => pz.fit()}
-							title={$m.col_fit_screen}
-							aria-label={$m.col_fit_screen_aria}
+							title={$m.vol_fit_screen}
+							aria-label={$m.vol_fit_screen_aria}
 						>
 							<span class="material-symbols-outlined icon-sm" aria-hidden="true">fit_screen</span>
 						</button>
 						<button
 							class="btn btn-secondary rf-icon-btn"
 							onclick={() => pz.oneToOne()}
-							title={$m.col_zoom_actual}
-							aria-label={$m.col_zoom_actual_aria}
+							title={$m.vol_zoom_actual}
+							aria-label={$m.vol_zoom_actual_aria}
 						>
 							<span class="rf-glyph" aria-hidden="true">1:1</span>
 						</button>

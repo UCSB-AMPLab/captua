@@ -74,15 +74,15 @@ export function isVolumeBusy(error: unknown): boolean {
 
 /** The message for a failed reorder. The caller reloads the order in every case. */
 export function reorderErrorText(error: unknown, msgs: Messages): string {
-	if (isReorderStale(error)) return msgs.col_reorder_stale;
+	if (isReorderStale(error)) return msgs.vol_reorder_stale;
 	if (isVolumeBusy(error)) return msgs.vol_err_volume_busy;
-	return msgs.col_reorder_error;
+	return msgs.vol_reorder_error;
 }
 
 /** The message for a failed renumber. */
 export function renumberErrorText(error: unknown, msgs: Messages): string {
 	if (isVolumeBusy(error)) return msgs.vol_err_volume_busy;
-	return msgs.col_renumber_error;
+	return msgs.vol_renumber_error;
 }
 
 /**

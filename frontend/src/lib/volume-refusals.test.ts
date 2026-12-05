@@ -48,8 +48,8 @@ describe('reorderErrorText', () => {
 	it('tells the person the order changed elsewhere for the 422 of a stale list', () => {
 		const err = new ApiError(REORDER_IDS, REORDER_IDS, 422);
 		expect(isReorderStale(err)).toBe(true);
-		expect(reorderErrorText(err, es)).toBe(es.col_reorder_stale);
-		expect(reorderErrorText(err, en)).toBe(en.col_reorder_stale);
+		expect(reorderErrorText(err, es)).toBe(es.vol_reorder_stale);
+		expect(reorderErrorText(err, en)).toBe(en.vol_reorder_stale);
 	});
 
 	it('maps the 409 of a volume that kept changing', () => {
@@ -67,7 +67,7 @@ describe('reorderErrorText', () => {
 			new Error('Failed to fetch'),
 			'boom'
 		]) {
-			expect(reorderErrorText(err, es)).toBe(es.col_reorder_error);
+			expect(reorderErrorText(err, es)).toBe(es.vol_reorder_error);
 		}
 	});
 });
@@ -85,9 +85,9 @@ describe('renumberErrorText', () => {
 			undefined,
 			500
 		);
-		expect(renumberErrorText(failed, es)).toBe(es.col_renumber_error);
-		expect(renumberErrorText(new Error('Failed to fetch'), en)).toBe(en.col_renumber_error);
-		expect(typeof es.col_renumber_error).toBe('string');
+		expect(renumberErrorText(failed, es)).toBe(es.vol_renumber_error);
+		expect(renumberErrorText(new Error('Failed to fetch'), en)).toBe(en.vol_renumber_error);
+		expect(typeof es.vol_renumber_error).toBe('string');
 	});
 });
 

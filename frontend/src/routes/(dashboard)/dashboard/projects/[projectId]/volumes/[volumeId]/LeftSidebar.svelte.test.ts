@@ -96,7 +96,7 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 		await expect.element(screen.getByRole('button', { name: 'Marcar error' })).toBeVisible();
 		await expect.element(screen.getByRole('button', { name: 'Agregar nota' })).toBeVisible();
 		await expect
-			.element(screen.getByRole('button', { name: es.col_err_blurry, exact: true }))
+			.element(screen.getByRole('button', { name: es.vol_err_blurry, exact: true }))
 			.not.toBeInTheDocument();
 		await expect
 			.element(screen.getByPlaceholder('Agrega un comentario (opcional)…'))
@@ -109,24 +109,24 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 		await openReasonCard(screen);
 
 		for (const label of [
-			es.col_err_blurry,
-			es.col_err_glare,
-			es.col_err_shadows,
-			es.col_err_focus,
-			es.col_err_exposure,
-			es.col_err_debris,
-			es.col_err_framing,
-			es.col_err_obstruction,
-			es.col_err_other
+			es.vol_err_blurry,
+			es.vol_err_glare,
+			es.vol_err_shadows,
+			es.vol_err_focus,
+			es.vol_err_exposure,
+			es.vol_err_debris,
+			es.vol_err_framing,
+			es.vol_err_obstruction,
+			es.vol_err_other
 		]) {
 			await expect.element(screen.getByRole('button', { name: label, exact: true })).toBeVisible();
 		}
 
-		await screen.getByRole('button', { name: es.col_err_blurry, exact: true }).click();
+		await screen.getByRole('button', { name: es.vol_err_blurry, exact: true }).click();
 		await openReasonCard(screen); // tap the header again — collapses
 
 		await expect
-			.element(screen.getByRole('button', { name: es.col_err_blurry, exact: true }))
+			.element(screen.getByRole('button', { name: es.vol_err_blurry, exact: true }))
 			.not.toBeInTheDocument();
 		expect(addAnnotationSpy).not.toHaveBeenCalled();
 	});
@@ -139,10 +139,10 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 
 		await expect.element(screen.getByRole('button', { name: 'Listo' })).toBeDisabled();
 
-		await screen.getByRole('button', { name: es.col_err_blurry, exact: true }).click();
+		await screen.getByRole('button', { name: es.vol_err_blurry, exact: true }).click();
 		await screen.getByRole('button', { name: 'Reflejo/Brillo', exact: true }).click();
 		// Untap blur — only "Reflejo/Brillo" should remain selected.
-		await screen.getByRole('button', { name: es.col_err_blurry, exact: true }).click();
+		await screen.getByRole('button', { name: es.vol_err_blurry, exact: true }).click();
 		await expect.element(screen.getByRole('button', { name: 'Listo' })).not.toBeDisabled();
 
 		await screen.getByRole('button', { name: 'Listo' }).click();
@@ -156,7 +156,7 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 		await openAnnotationsTab(screen);
 		await openReasonCard(screen);
 
-		await screen.getByRole('button', { name: es.col_err_blurry, exact: true }).click();
+		await screen.getByRole('button', { name: es.vol_err_blurry, exact: true }).click();
 		await screen.getByRole('button', { name: 'Reflejo/Brillo', exact: true }).click();
 		await screen.getByRole('button', { name: 'Listo' }).click();
 
@@ -168,7 +168,7 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 
 		// Collapsed again: the error rows are gone, only the toggle button remains.
 		await expect
-			.element(screen.getByRole('button', { name: es.col_err_blurry, exact: true }))
+			.element(screen.getByRole('button', { name: es.vol_err_blurry, exact: true }))
 			.not.toBeInTheDocument();
 		await expect.element(screen.getByRole('button', { name: 'Marcar error' })).toBeVisible();
 	});
@@ -505,7 +505,7 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 		await screen.getByRole('button', { name: 'Aprobar' }).click();
 		await screen.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
 
-		await expect.element(screen.getByText(es.col_review_approve_error)).toBeVisible();
+		await expect.element(screen.getByText(es.vol_review_approve_error)).toBeVisible();
 		await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
 		expect(onRecordUpdated).not.toHaveBeenCalled();
 		await expect.element(screen.getByRole('button', { name: 'Aprobar' })).toBeEnabled();
@@ -557,7 +557,7 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 			await screen.getByRole('button', { name: 'Rechazar' }).click();
 			await screen.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
 
-			await expect.element(screen.getByText(es.col_reject_error)).toBeVisible();
+			await expect.element(screen.getByText(es.vol_reject_error)).toBeVisible();
 			await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
 			expect(onRecordUpdated).not.toHaveBeenCalled();
 		});
@@ -611,14 +611,14 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 		const screen = render(LeftSidebar, baseProps());
 		await openAnnotationsTab(screen);
 		await openReasonCard(screen);
-		await screen.getByRole('button', { name: es.col_err_blurry, exact: true }).click();
+		await screen.getByRole('button', { name: es.vol_err_blurry, exact: true }).click();
 		await screen.getByRole('button', { name: 'Listo' }).click();
 
 		resolveLoad([created]);
 		await new Promise((r) => setTimeout(r, 0));
 		resolveAdd(created);
 
-		await expect.element(screen.getByText(es.col_err_blurry).first()).toBeVisible();
+		await expect.element(screen.getByText(es.vol_err_blurry).first()).toBeVisible();
 		await expect.poll(() => document.querySelectorAll('.annotation-card').length).toBe(1);
 	});
 
@@ -634,7 +634,7 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 		const screen = render(LeftSidebar, baseProps());
 		await openAnnotationsTab(screen);
 		await openReasonCard(screen);
-		await screen.getByRole('button', { name: es.col_err_blurry, exact: true }).click();
+		await screen.getByRole('button', { name: es.vol_err_blurry, exact: true }).click();
 		await screen.getByRole('button', { name: 'Listo' }).click();
 		await expect.poll(() => document.querySelectorAll('.annotation-card').length).toBe(1);
 
@@ -669,7 +669,7 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 
 		const screen = render(LeftSidebar, baseProps());
 		await openAnnotationsTab(screen);
-		await flag(screen, es.col_err_blurry);
+		await flag(screen, es.vol_err_blurry);
 		resolveLoad([b, a]);
 		await new Promise((r) => setTimeout(r, 0));
 		resolveAdd(a);
@@ -677,7 +677,7 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 		await expect.poll(() => cards().length).toBe(2);
 		// The oldest, which supplies the rejection reason, stays last.
 		expect(cards()[0]).toContain('Reflejo/Brillo');
-		expect(cards()[1]).toContain(es.col_err_blurry);
+		expect(cards()[1]).toContain(es.vol_err_blurry);
 	});
 
 	it('an annotation deleted while the first load is in flight does not come back with it', async () => {
@@ -695,7 +695,7 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 
 		const screen = render(LeftSidebar, baseProps());
 		await openAnnotationsTab(screen);
-		await flag(screen, es.col_err_blurry);
+		await flag(screen, es.vol_err_blurry);
 		await expect.poll(() => cards().length).toBe(1);
 		await screen.getByRole('button', { name: 'Eliminar anotación' }).click();
 		await expect.poll(() => cards().length).toBe(0);
@@ -729,7 +729,7 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 		rejectDelete(new Error('network'));
 		await expect.poll(() => cards().length).toBe(2);
 		expect(cards()[0]).toContain('Reflejo/Brillo');
-		expect(cards()[1]).toContain(es.col_err_blurry);
+		expect(cards()[1]).toContain(es.vol_err_blurry);
 		deleteSpy.mockRestore();
 	});
 
@@ -753,7 +753,7 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 
 		const screen = render(LeftSidebar, baseProps());
 		await openAnnotationsTab(screen);
-		await flag(screen, es.col_err_blurry);
+		await flag(screen, es.vol_err_blurry);
 		resolveLoad([a]);
 		await expect.poll(() => cards().length).toBe(1);
 		await screen.getByRole('button', { name: 'Eliminar anotación' }).click();
@@ -801,7 +801,7 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 		await openNoteCard(screen);
 		await screen.getByPlaceholder('Agrega un comentario (opcional)…').fill('a medio escribir');
 		await openReasonCard(screen);
-		await screen.getByRole('button', { name: es.col_err_blurry, exact: true }).click();
+		await screen.getByRole('button', { name: es.vol_err_blurry, exact: true }).click();
 
 		await screen.rerender(baseProps({ currentRecord: makeRecord({ id: 1 }) }));
 		await new Promise((r) => setTimeout(r, 0));
@@ -837,15 +837,15 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 		await openReasonCard(screen);
 
 		const pairs: [string, string][] = [
-			[es.col_err_blurry, es.col_err_blurry_gloss],
-			[es.col_err_glare, es.col_err_glare_gloss],
-			[es.col_err_shadows, es.col_err_shadows_gloss],
-			[es.col_err_focus, es.col_err_focus_gloss],
-			[es.col_err_exposure, es.col_err_exposure_gloss],
-			[es.col_err_debris, es.col_err_debris_gloss],
-			[es.col_err_framing, es.col_err_framing_gloss],
-			[es.col_err_obstruction, es.col_err_obstruction_gloss],
-			[es.col_err_other, es.col_err_other_gloss]
+			[es.vol_err_blurry, es.vol_err_blurry_gloss],
+			[es.vol_err_glare, es.vol_err_glare_gloss],
+			[es.vol_err_shadows, es.vol_err_shadows_gloss],
+			[es.vol_err_focus, es.vol_err_focus_gloss],
+			[es.vol_err_exposure, es.vol_err_exposure_gloss],
+			[es.vol_err_debris, es.vol_err_debris_gloss],
+			[es.vol_err_framing, es.vol_err_framing_gloss],
+			[es.vol_err_obstruction, es.vol_err_obstruction_gloss],
+			[es.vol_err_other, es.vol_err_other_gloss]
 		];
 		for (const [label, gloss] of pairs) {
 			expect(gloss).toBeTruthy();
@@ -863,8 +863,8 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 		const screen = render(LeftSidebar, baseProps());
 		await openAnnotationsTab(screen);
 
-		await expect.element(screen.getByText(es.col_err_blurry, { exact: true })).toBeVisible();
-		await expect.element(screen.getByText(es.col_err_blurry_gloss)).not.toBeInTheDocument();
+		await expect.element(screen.getByText(es.vol_err_blurry, { exact: true })).toBeVisible();
+		await expect.element(screen.getByText(es.vol_err_blurry_gloss)).not.toBeInTheDocument();
 	});
 
 	// "Otro" (other) needs a note saying what is wrong: the backend refuses
@@ -872,7 +872,7 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 	// still the oldest saved flag. For every reason, the comment is the note
 	// being typed, or else the newest saved note.
 	describe('rejecting for "Otro"', () => {
-		const OTHER_HINT = es.col_reject_other_needs_note;
+		const OTHER_HINT = es.vol_reject_other_needs_note;
 
 		it('saves "Otro" as an error annotation like any other reason', async () => {
 			addAnnotationSpy.mockResolvedValue(makeAnnotation({ error_types: ['other'] }));
@@ -880,7 +880,7 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 			await openAnnotationsTab(screen);
 			await openReasonCard(screen);
 
-			await screen.getByRole('button', { name: es.col_err_other, exact: true }).click();
+			await screen.getByRole('button', { name: es.vol_err_other, exact: true }).click();
 			await screen.getByRole('button', { name: 'Listo' }).click();
 
 			await expect.poll(() => addAnnotationSpy.mock.calls.length).toBe(1);
@@ -921,10 +921,10 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 
 			await openNoteCard(screen);
 			await expect
-				.element(screen.getByPlaceholder(es.col_annotation_comment_placeholder))
+				.element(screen.getByPlaceholder(es.vol_annotation_comment_placeholder))
 				.not.toBeInTheDocument();
 			await screen
-				.getByPlaceholder(es.col_annotation_note_required_placeholder)
+				.getByPlaceholder(es.vol_annotation_note_required_placeholder)
 				.fill('  página doblada  ');
 
 			await expect.element(screen.getByText(OTHER_HINT)).not.toBeInTheDocument();
@@ -947,10 +947,10 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 			await openNoteCard(screen);
 
 			await expect
-				.element(screen.getByPlaceholder(es.col_annotation_comment_placeholder))
+				.element(screen.getByPlaceholder(es.vol_annotation_comment_placeholder))
 				.toBeVisible();
 			await expect
-				.element(screen.getByPlaceholder(es.col_annotation_note_required_placeholder))
+				.element(screen.getByPlaceholder(es.vol_annotation_note_required_placeholder))
 				.not.toBeInTheDocument();
 		});
 
@@ -1003,7 +1003,7 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 			const screen = render(LeftSidebar, baseProps());
 			await openAnnotationsTab(screen);
 			await openNoteCard(screen);
-			await screen.getByPlaceholder(es.col_annotation_comment_placeholder).fill('escrita');
+			await screen.getByPlaceholder(es.vol_annotation_comment_placeholder).fill('escrita');
 
 			await screen.getByRole('button', { name: 'Rechazar' }).click();
 			await screen.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
@@ -1031,7 +1031,7 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 			await screen.getByRole('button', { name: 'Rechazar' }).click();
 			await screen.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
 
-			await expect.element(screen.getByText(es.col_reject_comment_too_long(2000))).toBeVisible();
+			await expect.element(screen.getByText(es.vol_reject_comment_too_long(2000))).toBeVisible();
 		});
 
 		it('the note field stops at 2,000 characters and shows its count near the limit', async () => {
@@ -1039,17 +1039,17 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 			const screen = render(LeftSidebar, baseProps());
 			await openAnnotationsTab(screen);
 			await openNoteCard(screen);
-			const field = screen.getByPlaceholder(es.col_annotation_comment_placeholder);
+			const field = screen.getByPlaceholder(es.vol_annotation_comment_placeholder);
 			await expect.element(field).toHaveAttribute('maxlength', '2000');
 
 			await field.fill('corta');
 			await expect
-				.element(screen.getByText(es.col_annotation_note_count(5, 2000)))
+				.element(screen.getByText(es.vol_annotation_note_count(5, 2000)))
 				.not.toBeInTheDocument();
 
 			await field.fill('x'.repeat(1900));
 			await expect
-				.element(screen.getByText(es.col_annotation_note_count(1900, 2000)))
+				.element(screen.getByText(es.vol_annotation_note_count(1900, 2000)))
 				.toBeVisible();
 		});
 
@@ -1068,7 +1068,7 @@ describe('LeftSidebar — review controls (NEH-anotaciones-rechazo: two independ
 			await screen.getByRole('button', { name: 'Rechazar' }).click();
 			await screen.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
 
-			await expect.element(screen.getByText(es.col_reject_other_note_error)).toBeVisible();
+			await expect.element(screen.getByText(es.vol_reject_other_note_error)).toBeVisible();
 			await expect
 				.element(screen.getByText('A rejection for other needs a comment'))
 				.not.toBeInTheDocument();

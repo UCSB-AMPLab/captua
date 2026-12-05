@@ -89,7 +89,7 @@ const signIn = (role: UserRole) =>
 	authStore.setSession({ id: 1, username: role, email: null, role, is_active: true });
 const camera = () =>
 	[...document.querySelectorAll('button')].find((b) =>
-		b.textContent?.includes(es.col_live_preview)
+		b.textContent?.includes(es.vol_live_preview)
 	);
 const bodyText = () => document.body.textContent ?? '';
 

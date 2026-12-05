@@ -64,13 +64,13 @@ describe('volume page top bar', () => {
 	it('starts the breadcrumb with a link to Volúmenes while projects are hidden', async () => {
 		vi.spyOn(systemApi, 'unit').mockResolvedValue(unit(false) as never);
 		const screen = render(Layout, { children });
-		const crumb = page.getByRole('navigation', { name: es.col_breadcrumb_nav });
+		const crumb = page.getByRole('navigation', { name: es.vol_breadcrumb_nav });
 		await expect
 			.element(crumb.getByRole('link', { name: es.nav_volumes }))
 			.toHaveAttribute('href', '/dashboard/volumes');
 		await expect.element(crumb.getByText('Tomo 097')).toBeInTheDocument();
 		expect(screen.container.textContent).not.toContain('AHR Digitalización 2026');
-		await userEvent.click(page.getByRole('button', { name: es.col_back_to_volumes }));
+		await userEvent.click(page.getByRole('button', { name: es.vol_back_to_volumes }));
 		expect(gotoMock).toHaveBeenCalledWith('/dashboard/volumes');
 	});
 
@@ -78,10 +78,10 @@ describe('volume page top bar', () => {
 		vi.spyOn(systemApi, 'unit').mockResolvedValue(unit(true) as never);
 		render(Layout, { children });
 		await vi.waitFor(() => expect(systemApi.unit).toHaveBeenCalled());
-		const crumb = page.getByRole('navigation', { name: es.col_breadcrumb_nav });
+		const crumb = page.getByRole('navigation', { name: es.vol_breadcrumb_nav });
 		await expect.element(crumb.getByText('AHR Digitalización 2026')).toBeInTheDocument();
 		expect(crumb.getByRole('link').elements()).toHaveLength(0);
-		await userEvent.click(page.getByRole('button', { name: es.col_back_to_project }));
+		await userEvent.click(page.getByRole('button', { name: es.vol_back_to_project }));
 		expect(gotoMock).toHaveBeenCalledWith('/dashboard/projects/7');
 	});
 

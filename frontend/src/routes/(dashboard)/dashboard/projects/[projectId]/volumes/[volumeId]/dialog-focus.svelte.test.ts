@@ -66,7 +66,7 @@ async function mount(status: string) {
 	const slot: VolumeTopbarSlot = { actions: null, reloadRecords: null };
 	render(VolumePage, { context: volumeTopbarContext(slot) });
 	await expect.element(page.getByText('Folio 2').first()).toBeInTheDocument();
-	return page.getByRole('button', { name: en.col_export });
+	return page.getByRole('button', { name: en.vol_export });
 }
 
 async function chooseInChooser(exportButton: Locator, title: string) {
@@ -88,7 +88,7 @@ describe('volume page: the dialogs and the keyboard focus', () => {
 		await expect
 			.element(
 				dialog.getByRole('button', {
-					name: new RegExp(en.col_bagit_option_title.replace(/[()]/g, '\\$&'))
+					name: new RegExp(en.vol_bagit_option_title.replace(/[()]/g, '\\$&'))
 				})
 			)
 			.toHaveFocus();
@@ -100,9 +100,9 @@ describe('volume page: the dialogs and the keyboard focus', () => {
 	it('the blockers, a record opened from them, and a failed delete there all return to Export', async () => {
 		const exportButton = await mount('captured');
 		vi.spyOn(recordsApi, 'delete').mockRejectedValue(new Error('refused'));
-		await chooseInChooser(exportButton, en.col_bagit_option_title);
+		await chooseInChooser(exportButton, en.vol_bagit_option_title);
 		const blockers = page.getByRole('dialog');
-		await expect.element(blockers).toHaveTextContent(en.col_export_blocked_title);
+		await expect.element(blockers).toHaveTextContent(en.vol_export_blocked_title);
 		await expect.poll(() => inDialog(blockers)).toBe(true);
 
 		// A record from the list: the list closes and the record opens.
@@ -115,12 +115,12 @@ describe('volume page: the dialogs and the keyboard focus', () => {
 		await expect.element(exportButton).toHaveFocus();
 
 		// Again, and delete it: the delete fails and its notice replaces the record.
-		await chooseInChooser(exportButton, en.col_bagit_option_title);
+		await chooseInChooser(exportButton, en.vol_bagit_option_title);
 		await press(page.getByRole('dialog').getByRole('button', { name: 'Folio 1' }));
 		await press(viewer.getByRole('button', { name: en.common_delete }));
 		await press(viewer.getByRole('button', { name: en.common_delete }));
 		const notice = page.getByRole('dialog');
-		await expect.element(notice).toHaveTextContent(en.col_delete_record_error_title);
+		await expect.element(notice).toHaveTextContent(en.vol_delete_record_error_title);
 		await expect.poll(() => inDialog(notice)).toBe(true);
 		await userEvent.keyboard('{Escape}');
 		await expect.element(notice).not.toBeInTheDocument();
@@ -130,9 +130,9 @@ describe('volume page: the dialogs and the keyboard focus', () => {
 	it('the export opens with the focus inside and gives it back to Export', async () => {
 		const exportButton = await mount('approved');
 		vi.spyOn(volumesApi, 'exportBagit').mockRejectedValue(new Error('disk full'));
-		await chooseInChooser(exportButton, en.col_bagit_option_title);
+		await chooseInChooser(exportButton, en.vol_bagit_option_title);
 		const dialog = page.getByRole('dialog');
-		await expect.element(dialog).toHaveTextContent(en.col_err_export);
+		await expect.element(dialog).toHaveTextContent(en.vol_err_export);
 		await expect.poll(() => inDialog(dialog)).toBe(true);
 		await userEvent.keyboard('{Escape}');
 		await expect.element(dialog).not.toBeInTheDocument();
@@ -141,9 +141,9 @@ describe('volume page: the dialogs and the keyboard focus', () => {
 
 	it('the image ZIP opens with the focus inside and gives it back to Export', async () => {
 		const exportButton = await mount('captured');
-		await chooseInChooser(exportButton, en.col_images_option_title);
+		await chooseInChooser(exportButton, en.vol_images_option_title);
 		const dialog = page.getByRole('dialog');
-		await expect.element(dialog).toHaveTextContent(en.col_zip_error);
+		await expect.element(dialog).toHaveTextContent(en.vol_zip_error);
 		await expect.poll(() => inDialog(dialog)).toBe(true);
 		await userEvent.keyboard('{Escape}');
 		await expect.element(dialog).not.toBeInTheDocument();
@@ -153,7 +153,7 @@ describe('volume page: the dialogs and the keyboard focus', () => {
 	it('the capture manifest opens with the focus inside and gives it back to Export', async () => {
 		const exportButton = await mount('captured');
 		vi.spyOn(volumesApi, 'downloadCaptureManifest').mockRejectedValue(new Error('down'));
-		await chooseInChooser(exportButton, en.col_manifest_option_title);
+		await chooseInChooser(exportButton, en.vol_manifest_option_title);
 		const dialog = page.getByRole('dialog');
 		await expect.element(dialog).toBeVisible();
 		await expect.poll(() => inDialog(dialog)).toBe(true);

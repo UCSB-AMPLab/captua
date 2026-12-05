@@ -199,14 +199,14 @@
 				bind:this={backEl}
 				class="btn-back"
 				onclick={() => goto(volumeBackPath($unitState, projectId))}
-				aria-label={projectsShownIn($unitState) ? $m.col_back_to_project : $m.col_back_to_volumes}
+				aria-label={projectsShownIn($unitState) ? $m.vol_back_to_project : $m.vol_back_to_volumes}
 			>
 				<span class="material-symbols-outlined" style="font-size:20px">arrow_back</span>
 			</button>
 
 			<!-- Breadcrumb, with the volume's offsite copy line below it (NEH-248) -->
 			<div class="topbar-title">
-				<nav class="breadcrumb" aria-label={$m.col_breadcrumb_nav}>
+				<nav class="breadcrumb" aria-label={$m.vol_breadcrumb_nav}>
 					{#if projectsShownIn($unitState)}
 						<span class="bc-item bc-project">{projectName}</span>
 					{:else}
@@ -276,15 +276,15 @@
 					class="btn-camera"
 					data-tour="capturar"
 					onclick={() => goto(`/live-preview?projectId=${projectId}&volumeId=${volumeId}`)}
-					title={$m.col_open_in_camera}
+					title={$m.vol_open_in_camera}
 				>
 					<span class="material-symbols-outlined" style="font-size:18px">photo_camera</span>
-					<span>{$m.col_live_preview}</span>
+					<span>{$m.vol_live_preview}</span>
 				</button>
 			{/if}
 
 			<!-- Identity and sign-out. The avatar opens the menu (NEH-234). -->
-			<UserMenu label={$m.col_current_user} />
+			<UserMenu label={$m.vol_current_user} />
 		</div>
 	</div>
 

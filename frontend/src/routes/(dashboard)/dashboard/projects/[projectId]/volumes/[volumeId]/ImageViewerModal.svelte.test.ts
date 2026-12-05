@@ -258,12 +258,12 @@ describe('ImageViewerModal — retake only for a captured or rejected record', (
 	for (const role of ['operator', 'admin']) {
 		for (const status of ['captured', 'rejected'] as const) {
 			it(`offers the retake to an ${role} on a ${status} record`, () => {
-				expect(footerButtons(status, role).some((t) => t.includes(es.col_retake))).toBe(true);
+				expect(footerButtons(status, role).some((t) => t.includes(es.vol_retake))).toBe(true);
 			});
 		}
 		for (const status of ['in_review', 'approved'] as const) {
 			it(`offers no retake to an ${role} on a record ${status}`, () => {
-				expect(footerButtons(status, role).some((t) => t.includes(es.col_retake))).toBe(false);
+				expect(footerButtons(status, role).some((t) => t.includes(es.vol_retake))).toBe(false);
 			});
 		}
 	}
@@ -309,14 +309,14 @@ describe('ImageViewerModal — a record Fisqua excluded', () => {
 	it('offers an operator neither retake nor delete, and shows the hint', async () => {
 		const screen = mount('operator');
 		await expect.element(screen.getByText(es.status_excluded_hint)).toBeInTheDocument();
-		expect(buttons(screen).some((t) => t.includes(es.col_retake))).toBe(false);
+		expect(buttons(screen).some((t) => t.includes(es.vol_retake))).toBe(false);
 		expect(buttons(screen).some((t) => t.includes(es.common_delete))).toBe(false);
 	});
 
 	it('lets an admin delete it, with no retake', async () => {
 		const screen = mount('admin');
 		await expect.element(screen.getByText(es.status_excluded_hint)).toBeInTheDocument();
-		expect(buttons(screen).some((t) => t.includes(es.col_retake))).toBe(false);
+		expect(buttons(screen).some((t) => t.includes(es.vol_retake))).toBe(false);
 		expect(buttons(screen).some((t) => t.includes(es.common_delete))).toBe(true);
 	});
 });
@@ -374,7 +374,7 @@ describe('ImageViewerModal — the footer at phone and monitor widths', () => {
 
 	it('keeps close, retake and delete on one row on a monitor', async () => {
 		const { buttons } = await renderFooter(1400);
-		expect(buttons.map((b) => b.textContent ?? '').some((t) => t.includes(es.col_retake))).toBe(
+		expect(buttons.map((b) => b.textContent ?? '').some((t) => t.includes(es.vol_retake))).toBe(
 			true
 		);
 		const tops = new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().top)));

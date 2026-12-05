@@ -286,7 +286,7 @@ describe('grid: the hover button and the legend (NEH-317, round 2)', () => {
 		await expect
 			.element(screen.getByRole('button', { name: es.hover_missing_here, exact: true }))
 			.not.toBeInTheDocument();
-		await screen.getByRole('button', { name: es.col_clear_filter }).click();
+		await screen.getByRole('button', { name: es.vol_clear_filter }).click();
 		await expect
 			.element(screen.getByRole('button', { name: es.hover_missing_here, exact: true }))
 			.toBeInTheDocument();

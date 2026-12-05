@@ -697,7 +697,7 @@
 							<button
 								class="float-btn ck-full"
 								aria-label={$m.camcheck_full_size_aria(side)}
-								title={$m.col_zoom_actual}
+								title={$m.vol_zoom_actual}
 								onclick={() => (viewerOpen = true)}
 								><span class="ck-glyph" aria-hidden="true">1:1</span></button
 							>

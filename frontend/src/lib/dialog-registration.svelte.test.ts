@@ -93,7 +93,7 @@ describe('pop-ups register as dialogs while open', () => {
 			onChanged: async () => true
 		});
 		expect(openDialogCount()).toBe(0);
-		await screen.getByRole('button', { name: en.col_handover_send }).click();
+		await screen.getByRole('button', { name: en.vol_handover_send }).click();
 		expect(openDialogCount()).toBe(1);
 
 		const event = pressEscape();

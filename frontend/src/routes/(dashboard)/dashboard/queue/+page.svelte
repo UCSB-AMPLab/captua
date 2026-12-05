@@ -473,9 +473,9 @@
 										? $m.retakes_sequence(pair.sequence)
 										: $m.queue_retake_record(pair.recordId)}</span
 								>
-								{#if pair.side === 'left'}<span class="q-pair-sequence">· {$m.col_left_page}</span>
+								{#if pair.side === 'left'}<span class="q-pair-sequence">· {$m.vol_left_page}</span>
 								{:else if pair.side === 'right'}<span class="q-pair-sequence"
-										>· {$m.col_right_page}</span
+										>· {$m.vol_right_page}</span
 									>{/if}
 							</li>
 						{/each}
@@ -531,7 +531,7 @@
 					<span class="material-symbols-outlined" style="font-size:18px" aria-hidden="true"
 						>{isLockedForTurn(item, retakeSet, turn?.state) ? 'lock' : 'photo_camera'}</span
 					>
-					<span>{$m.col_live_preview}</span>
+					<span>{$m.vol_live_preview}</span>
 				</button>
 			{/if}
 			{#if canMarkDone && !done}

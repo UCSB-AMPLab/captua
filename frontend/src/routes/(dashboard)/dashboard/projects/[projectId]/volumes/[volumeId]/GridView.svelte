@@ -321,7 +321,7 @@
 				<button
 					class="toolbar-btn"
 					disabled={isReorderMode}
-					title={isReorderMode ? $m.col_filters_disabled_reorder : undefined}
+					title={isReorderMode ? $m.vol_filters_disabled_reorder : undefined}
 					onclick={() => (showFilterPanel = !showFilterPanel)}
 				>
 					<svg
@@ -353,7 +353,7 @@
 					<line x1="9" y1="20" x2="15" y2="20" />
 					<line x1="12" y1="4" x2="12" y2="20" />
 				</svg>
-				<span>{$m.col_renumber}</span>
+				<span>{$m.vol_renumber}</span>
 			</button>
 
 			<div class="toolbar-divider"></div>
@@ -379,7 +379,7 @@
 				</svg>
 
 				<button class="reorder-btn" class:active={isReorderMode} onclick={toggleReorderMode}>
-					{isReorderMode ? $m.col_reorder_done : $m.col_reorder}
+					{isReorderMode ? $m.vol_reorder_done : $m.vol_reorder}
 				</button>
 			</div>
 
@@ -423,15 +423,15 @@
 				step="1"
 				bind:value={thumbSize}
 				class="columns-slider"
-				title={$m.col_thumb_size}
-				aria-label={$m.col_columns_aria}
+				title={$m.vol_thumb_size}
+				aria-label={$m.vol_columns_aria}
 			/>
 		</div>
 	</div>
 
 	{#if showFilterPanel && showsReview}
 		<div class="filter-panel">
-			<span class="filter-title">{$m.col_filter_by_status}</span>
+			<span class="filter-title">{$m.vol_filter_by_status}</span>
 			<div class="filter-chips">
 				{#each [{ id: 'captured', label: $m.status_captured }, { id: 'approved', label: $m.status_approved }, { id: 'rejected', label: $m.status_rejected }, { id: 'in_review', label: $m.status_in_review }, { id: 'excluded', label: $m.status_excluded }] as f (f.id)}
 					<button
@@ -444,7 +444,7 @@
 				{/each}
 				{#if activeStatusFilter}
 					<button class="filter-chip clear" onclick={() => (activeStatusFilter = null)}
-						>{$m.col_clear_filter}</button
+						>{$m.vol_clear_filter}</button
 					>
 				{/if}
 			</div>
@@ -505,7 +505,7 @@
 						</div>
 						<div class="card-meta pair-meta">
 							<span class="card-name pair-name" title={record.title}
-								>{record.title || $m.col_image_n(i + 1)}</span
+								>{record.title || $m.vol_image_n(i + 1)}</span
 							>
 							<div class="card-status-row">{@render statusPills(record)}</div>
 						</div>
@@ -535,7 +535,7 @@
 						</div>
 						<div class="card-meta">
 							<span class="card-name" title={record.title}
-								>{record.title || $m.col_image_n(i + 1)}</span
+								>{record.title || $m.vol_image_n(i + 1)}</span
 							>
 							<div class="card-status-row">{@render statusPills(record)}</div>
 						</div>
@@ -573,7 +573,7 @@
 
 							<div class="card-meta pair-meta">
 								<span class="card-name pair-name" title={record.title}
-									>{record.title || $m.col_image_n(i + 1)}</span
+									>{record.title || $m.vol_image_n(i + 1)}</span
 								>
 								<div class="card-status-row">
 									{@render statusPills(record)}
@@ -598,7 +598,7 @@
 
 							<div class="card-meta">
 								<span class="card-name" title={record.title}
-									>{record.title || $m.col_image_n(i + 1)}</span
+									>{record.title || $m.vol_image_n(i + 1)}</span
 								>
 								<div class="card-status-row">
 									{@render statusPills(record)}
@@ -719,8 +719,8 @@
 			aria-labelledby="renumber-title"
 			use:trapFocus
 		>
-			<h3 class="modal-title" id="renumber-title">{$m.col_renumber_modal_title}</h3>
-			<p class="modal-subtitle">{$m.col_renumber_desc}</p>
+			<h3 class="modal-title" id="renumber-title">{$m.vol_renumber_modal_title}</h3>
+			<p class="modal-subtitle">{$m.vol_renumber_desc}</p>
 			{#if renumberError}
 				<div class="modal-error-banner" role="alert" aria-live="polite">{renumberError}</div>
 			{/if}
@@ -730,14 +730,14 @@
 						<span class="spin material-symbols-outlined icon-sm" style="display:inline-block"
 							>progress_activity</span
 						>
-						{$m.col_renumbering}
+						{$m.vol_renumbering}
 					</span>
 				{:else}
 					<button class="modal-btn cancel" onclick={handleCloseRenumberModal}
 						>{$m.common_cancel}</button
 					>
 					<button class="modal-btn confirm" onclick={handleConfirmRenumber}
-						>{$m.col_renumber}</button
+						>{$m.vol_renumber}</button
 					>
 				{/if}
 			</div>
