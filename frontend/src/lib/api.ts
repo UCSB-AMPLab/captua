@@ -755,8 +755,6 @@ export interface QuickScanSession {
 	downloaded_at: string | null;
 	/** When the person finished taking pictures; null while the session can hold the cameras. */
 	finished_at: string | null;
-	/** Until when the session holds the cameras (UTC), unless its owner works again; null when it does not. */
-	hold_until: string | null;
 	/** The folder the ZIP holds, `quick-scan_<YYYYMMDD-HHMMSS>`. */
 	folder: string;
 	count: number;

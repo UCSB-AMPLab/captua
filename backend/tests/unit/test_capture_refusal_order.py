@@ -223,10 +223,12 @@ def _another_persons_hold(unit):
     from app.models.quick_scan import QuickScanSession
 
     now = utcnow()
-    unit.db.add(QuickScanSession(id="a" * 32, owner_id=unit.users["admin"].id, owner_username="u-admin",
-                                 root=str(unit.root), started_at=now, last_activity_at=now, hold_activity_at=now,
-                                 state="open"))
+    session = QuickScanSession(id="a" * 32, owner_id=unit.users["admin"].id, owner_username="u-admin",
+                               root=str(unit.root), started_at=now, last_activity_at=now, state="open")
+    unit.db.add(session)
     unit.db.commit()
+    from app.core import camera_hold
+    camera_hold.take(unit.db, session)
 
 
 @pytest.mark.unit

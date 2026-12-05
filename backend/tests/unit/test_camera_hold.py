@@ -17,10 +17,11 @@ C. The other way: a quick scan (start or capture) is refused while another
    person holds the cameras, and within five minutes of another person's
    camera work, not after; one's own camera work never refuses one's own
    quick scan; the live preview is not camera work.
-D. The end of a hold: after ten minutes without a picture; when the holder
-   finishes (and their next capture takes it again); when an administrator
-   releases it, logged. A start of the backend ends every hold, as does a
-   clock set back; a session with no owner holds nothing.
+D. The end of a hold: after ten minutes without a picture, on the
+   monotonic clock; when the holder finishes (and their next capture takes
+   it again); when an administrator releases it, logged. A start of the
+   backend ends every hold; a step of the wall clock changes nothing; a
+   session with no owner holds nothing.
 E. A quick-scan-only account holds the cameras, an operator is refused
    with its name, and it finishes; it cannot release a hold.
 F. Only picture-taking holds: a deletion, a download or a read renews
@@ -28,7 +29,9 @@ F. Only picture-taking holds: a deletion, a download or a read renews
    takes the hold nor unfinishes the session.
 G. What counts as camera work: only a request its route admitted (a 403 or
    a 422 notes nothing), from when its handler is entered to when it ends,
-   however long it runs.
+   for at most ten minutes while it runs.
+H. A replay of a stored capture is not camera work, whatever the case of
+   its id; a handler that carries the hold must be a plain function.
 
     python -m pytest tests/unit/test_camera_hold.py
 
@@ -81,18 +84,26 @@ def _url(path, volume_id):
 
 @pytest.fixture
 def clock(monkeypatch):
-    """camera_hold's clock, moved by `clock.later(minutes=...)`; the sessions keep the real time."""
+    """Time passing, `clock.later(minutes=...)`: the monotonic clock and the wall clock move together.
+    A step of the wall clock alone, `clock.step(minutes=...)`, as NTP or a battery-less boot gives."""
+    import time
+
     class Clock:
         def __init__(self):
             self.offset = timedelta()
+            self.wall = timedelta()
 
         def later(self, **kw):
             self.offset += timedelta(**kw)
 
+        def step(self, **kw):
+            self.wall += timedelta(**kw)
+
     c = Clock()
-    real = qs.utcnow
-    monkeypatch.setattr(qs, "utcnow", lambda: real() + c.offset)
-    monkeypatch.setattr(camera_hold, "_now", lambda: real() + c.offset)
+    real, start = qs.utcnow, time.monotonic()
+    monkeypatch.setattr(qs, "utcnow", lambda: real() + c.offset + c.wall)
+    monkeypatch.setattr(camera_hold, "_now", lambda: real() + c.offset + c.wall)
+    monkeypatch.setattr(camera_hold, "_monotonic", lambda: start + c.offset.total_seconds())
     yield c
     camera_hold._reset_for_tests()
 
@@ -172,7 +183,7 @@ def test_an_administrator_is_refused_on_every_held_route_with_the_holder_and_the
     until = datetime.fromisoformat(detail["until"])
     assert until.tzinfo is not None
     assert abs(until.replace(tzinfo=None) - (qs.utcnow() + timedelta(minutes=10))) < timedelta(seconds=30)
-    assert session["hold_until"] == detail["until"]
+    assert "hold_until" not in session
 
 
 @pytest.mark.unit
@@ -305,14 +316,14 @@ def test_finishing_ends_the_hold_and_the_next_capture_takes_it_again(client, uni
 
     resp = client.post("/quick-scan/session/finish", headers=unit["operator"][1])
     assert resp.status_code == 200, resp.text
-    assert resp.json()["finished_at"] is not None and resp.json()["hold_until"] is None
+    assert resp.json()["finished_at"] is not None
     assert _test_capture(client, unit["plain"][1]).status_code == 500
 
     unit["clock"].later(minutes=5, seconds=1)
     assert _capture(client, unit["operator"][1], sid).status_code == 200
     _held_by(_test_capture(client, unit["plain"][1]), "ana")
     session = client.get("/quick-scan/session", headers=unit["operator"][1]).json()["session"]
-    assert session["finished_at"] is None and session["hold_until"] is not None
+    assert session["finished_at"] is None
 
 
 @pytest.mark.unit
@@ -342,14 +353,11 @@ def test_an_administrator_releases_the_hold_and_the_pictures_stay(client, unit, 
 
 
 @pytest.mark.unit
-def test_a_hold_does_not_survive_a_start_of_the_backend_and_the_next_picture_takes_it_again(client, unit, monkeypatch):
+def test_a_hold_does_not_survive_a_start_of_the_backend_and_the_next_picture_takes_it_again(client, unit):
     sid = _hold(client, unit)["id"]
     _held_by(_test_capture(client, unit["plain"][1]), "ana")
 
-    # The backend starts again: a hold taken before its start holds nothing.
-    monkeypatch.setattr(camera_hold, "_started", camera_hold._now() + timedelta(seconds=1))
-    camera_hold._reset_for_tests()
-    unit["clock"].later(seconds=2)
+    camera_hold._reset_for_tests()  # what a start of the backend leaves: an empty table
     assert _test_capture(client, unit["plain"][1]).status_code == 500
     unit["clock"].later(minutes=5, seconds=1)
     assert _capture(client, unit["operator"][1], sid).status_code == 200
@@ -357,13 +365,21 @@ def test_a_hold_does_not_survive_a_start_of_the_backend_and_the_next_picture_tak
 
 
 @pytest.mark.unit
-def test_a_hold_taken_later_than_now_holds_nothing(client, unit):
-    """After an unclean power cut the clock can run behind the time the hold was taken."""
-    _hold(client, unit)
-    unit["clock"].later(minutes=-30)
+@pytest.mark.parametrize("minutes", [-60, -30, 11, 60])
+def test_a_step_of_the_wall_clock_in_either_direction_changes_nothing(client, unit, minutes):
+    """A unit with no battery clock boots up to an hour behind and NTP then steps it."""
+    sid = _hold(client, unit)["id"]
+    unit["clock"].step(minutes=minutes)
 
+    _held_by(_test_capture(client, unit["plain"][1]), "ana")
+    unit["clock"].later(minutes=10, seconds=1)
     assert _test_capture(client, unit["plain"][1]).status_code == 500
-    assert client.get("/quick-scan/session", headers=unit["operator"][1]).json()["session"]["hold_until"] is None
+    # A capture after the step takes the hold again, for 10 minutes on the monotonic clock.
+    unit["clock"].later(minutes=5, seconds=1)
+    assert _capture(client, unit["operator"][1], sid).status_code == 200
+    unit["clock"].step(minutes=-minutes)
+    unit["clock"].later(minutes=9, seconds=50)
+    _held_by(_test_capture(client, unit["plain"][1]), "ana")
 
 
 @pytest.mark.unit
@@ -401,7 +417,6 @@ def test_deleting_a_picture_after_the_hold_lapsed_refuses_nobody(client, unit):
     assert resp.status_code == 200, resp.text
 
     assert _test_capture(client, unit["plain"][1]).status_code == 500
-    assert client.get("/quick-scan/session", headers=unit["operator"][1]).json()["session"]["hold_until"] is None
 
 
 @pytest.mark.unit
@@ -418,8 +433,8 @@ def test_two_sessions_never_hold_at_once(client, unit, db_session):
 
     assert _capture(client, unit["other"][1], sid_o).status_code == 200
     db_session.expire_all()
-    holding = [s.owner_username for s in db_session.query(qs.QuickScanSession).all() if camera_hold.holds(s)]
-    assert holding == ["otto"]
+    assert camera_hold.holder(db_session).owner_username == "otto"
+    assert camera_hold.holder(db_session, unit["other"][0]) is None
 
 
 @pytest.mark.unit
@@ -477,20 +492,100 @@ def test_an_admitted_request_notes_camera_work(client, unit):
 
 
 @pytest.mark.unit
-def test_a_quick_scan_is_refused_while_another_persons_camera_work_runs_however_long(client, unit, monkeypatch):
+def test_a_quick_scan_is_refused_while_another_persons_camera_work_runs_up_to_ten_minutes(client, unit, monkeypatch):
     seen = []
 
     def slow(index, resolution, focus_check=False):
-        unit["clock"].later(minutes=30)
+        unit["clock"].later(minutes=9, seconds=59)
+        seen.append(camera_hold.other_camera_work(unit["operator"][0]))
+        # A request that never returns must not refuse quick scans until a restart.
+        unit["clock"].later(seconds=2)
         seen.append(camera_hold.other_camera_work(unit["operator"][0]))
         raise RuntimeError("no camera here")
 
     monkeypatch.setattr(capture_service, "test_capture_bytes", slow)
     assert _test_capture(client, unit["plain"][1]).status_code == 500
 
-    assert seen == ["beto"]
+    assert seen == ["beto", None]
+    # Its end is noted: five minutes from then.
+    assert camera_hold.other_camera_work(unit["operator"][0]) == "beto"
     unit["clock"].later(minutes=5, seconds=1)
     assert camera_hold.other_camera_work(unit["operator"][0]) is None
+
+
+@pytest.mark.unit
+def test_finishing_removing_and_releasing_take_the_session_out_of_the_table(client, unit):
+    sid = _hold(client, unit)["id"]
+    assert set(camera_hold._holds) == {sid}
+    client.post("/quick-scan/session/finish", headers=unit["operator"][1])
+    assert camera_hold._holds == {}
+
+    unit["clock"].later(minutes=5, seconds=1)
+    assert _capture(client, unit["operator"][1], sid).status_code == 200
+    assert client.post("/quick-scan/hold/release", headers=unit["admin"][1]).status_code == 200
+    assert camera_hold._holds == {}
+
+    assert _capture(client, unit["operator"][1], sid).status_code == 200
+    assert client.post(f"/quick-scan/sessions/{sid}/discard", headers=unit["operator"][1]).status_code == 200
+    assert camera_hold._holds == {}
+
+
+# ---------------------------------------------------------------------------
+# H. A replay is not camera work; held handlers are plain functions (round 3)
+# ---------------------------------------------------------------------------
+
+def _store_row(db, cid, space="real"):
+    from app.models.capture_request import StoredCaptureRequest
+    db.add(StoredCaptureRequest(client_capture_id=cid, space=space, kind="dual", collection_id=None,
+                                record_id=None, image_ids=[], request_fingerprint="0" * 64))
+    db.commit()
+
+
+@pytest.mark.unit
+def test_a_replay_during_a_hold_is_not_camera_work_and_the_holders_next_picture_is_taken(client, unit, db_session):
+    import uuid
+
+    sid = _start(client, unit["operator"][1])["id"]
+    cid = str(uuid.uuid4())
+    _store_row(db_session, cid)
+
+    resp = client.post("/cameras/capture/dual", headers=unit["plain"][1],
+                       json={"collection_id": unit["volume_id"], "project_name": "Proyecto",
+                             "client_capture_id": cid})
+
+    assert resp.json()["detail"]["code"] != "quick_scan_holds_cameras", resp.text
+    assert camera_hold.other_camera_work(unit["operator"][0]) is None
+    assert _capture(client, unit["operator"][1], sid).status_code == 200
+
+
+@pytest.mark.unit
+def test_an_upper_case_id_of_a_stored_capture_is_a_replay_too(client, unit, db_session):
+    import uuid
+
+    _start(client, unit["operator"][1])
+    cid = str(uuid.uuid4())
+    _store_row(db_session, cid)
+
+    resp = client.post("/cameras/capture/dual", headers=unit["plain"][1],
+                       json={"collection_id": unit["volume_id"], "project_name": "Proyecto",
+                             "client_capture_id": cid.upper()})
+
+    assert resp.json()["detail"]["code"] != "quick_scan_holds_cameras", resp.text
+    assert camera_hold.other_camera_work(unit["operator"][0]) is None
+
+
+@pytest.mark.unit
+def test_a_held_handler_must_be_a_plain_function():
+    from fastapi import APIRouter, Depends
+
+    router = APIRouter(route_class=camera_hold.CameraWorkRoute)
+
+    async def coroutine_handler(current_user=None):
+        return None
+
+    with pytest.raises(TypeError, match="plain function"):
+        router.add_api_route("/x", coroutine_handler, methods=["POST"],
+                             dependencies=[Depends(camera_hold.volume_camera_work)])
 
 
 # ---------------------------------------------------------------------------
@@ -509,5 +604,5 @@ def test_a_quick_scan_only_account_holds_the_cameras_and_finishes(client, unit):
 
     resp = client.post("/quick-scan/session/finish", headers=visitor)
     assert resp.status_code == 200, resp.text
-    assert resp.json()["hold_until"] is None
+    assert resp.json()["finished_at"] is not None
     assert _test_capture(client, unit["plain"][1]).status_code == 500
