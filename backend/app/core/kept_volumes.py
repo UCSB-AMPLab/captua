@@ -129,7 +129,7 @@ no other row lock in that transaction (its process-wide _queue_lock is a
 thread lock, not a row lock, and the settings row is not taken there), so
 it closes no cycle either.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 from __future__ import annotations
@@ -450,12 +450,12 @@ def keep(db: Session, collection_id: int, actor: Optional[str]):
             db.rollback()
             raise KeepRefused(409, ALREADY_KEPT, ALREADY_KEPT_MESSAGE)
         volumes = [locked[i] for i in sorted(tree)]
-        if any(_has_left_unit(db, volume) for volume in volumes):
+        if any(_has_left_unit(db, member) for member in volumes):
             db.rollback()
             raise KeepRefused(409, ALREADY_LEFT_UNIT, ALREADY_LEFT_UNIT_MESSAGE)
         with_it = [v.id for v in volumes if v.id != collection_id and not v.kept_on_unit]
-        for volume in volumes:
-            volume.kept_on_unit = True
+        for member in volumes:
+            member.kept_on_unit = True
         unit_mode._log_in_session(db, "volume_kept_on_unit", _with_detail(collection_id, "kept", with_it),
                                   actor=actor, subject=collection.name)
         db.commit()

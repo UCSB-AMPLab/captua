@@ -10,7 +10,7 @@ always queues its manifest, whatever the configuration.
 
     python -m pytest tests/unit/test_kept_on_unit.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import importlib.util
@@ -337,13 +337,13 @@ def test_a_kept_volumes_manifest_waits_and_is_sent_after_release(client, db_sess
 def test_a_kept_volume_made_in_fisqua_mode_is_neither_uploaded_nor_sent(client, db_session, link,
                                                                       override_projects_root):
     from app.core.image_upload import pending_work
-    from tests.unit.test_capture_manifest_export import Volume
+    from tests.unit.test_capture_manifest_export import StagedVolume
     _unit(db_session, "fisqua")
     resp = _create(client, "admin", _project(db_session, "P"), stem="xx-test-700", kept_on_unit=True)
     assert resp.status_code == 201, resp.text
     from app.models.collection import Collection
     col = db_session.get(Collection, resp.json()["id"])
-    v = Volume.__new__(Volume)  # the helper's record and capture methods, on the volume just created
+    v = StagedVolume.__new__(StagedVolume)  # the helper's record and capture methods, on the volume just created
     v.db, v.tenant, v.stem, v.col, v.ordinal = db_session, TENANT, col.filename_stem, col, 0
     v.root = override_projects_root / v.stem
     for sub in ("captures", "previews", "metadata"):
@@ -401,9 +401,9 @@ def test_a_handover_on_an_unconfigured_unit_queues_its_manifest_and_sends_nothin
 @pytest.mark.unit
 def test_a_kept_volume_counts_as_pending_nowhere(client, db_session, vol, override_projects_root):
     from app.core.image_upload import unit_upload_summary
-    from tests.unit.test_capture_manifest_export import Volume
+    from tests.unit.test_capture_manifest_export import StagedVolume
     vol.record(upload=False)                       # 2 files
-    other = Volume(db_session, override_projects_root, stem="xx-test-800", external_id="xx-test-800",
+    other = StagedVolume(db_session, override_projects_root, stem="xx-test-800", external_id="xx-test-800",
                    name="Other")
     other.record(upload=False)                     # 2 files, not kept
     _set_kept(db_session, vol.col)

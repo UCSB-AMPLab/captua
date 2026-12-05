@@ -39,7 +39,7 @@ of them.
 
     python -m pytest tests/unit/test_testing_space_isolation.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import json
@@ -266,8 +266,8 @@ def _ids_with_context(value, material, where, found):
 
 
 _URL_ID = re.compile(r"/(projects|collections|volumes|records|images)/(\d+)(?:/|$|\?)")
-_URL_KIND = {"projects": "project", "collections": "collection", "volumes": "collection",
-             "records": "record", "images": "image"}
+_URL_KIND = {"projects": "project", "records": "record", "images": "image",
+             **dict.fromkeys(("collections", "volumes"), "collection")}
 
 
 def _queued_rows(db):

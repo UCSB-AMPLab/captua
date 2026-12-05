@@ -18,7 +18,7 @@ D. A gphoto2 DSLR, through the routes, against tests/unit/test_gphoto2_stored_fo
 
     python -m pytest tests/unit/test_testing_space_capture_format.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import types
@@ -416,7 +416,7 @@ def test_a_testing_volume_whose_project_cannot_be_found_captures_jpeg(unit, came
     from app.core import storage_ops
     project = unit.project(capture_format="RAW+JPEG")
     volume = unit.volume(project_id=project["id"])
-    monkeypatch.setattr(storage_ops, "resolve_project", lambda db, collection: None)
+    monkeypatch.setattr(storage_ops, "resolve_project", lambda db, _volume: None)
     from app.api import cameras
     assert cameras._testing_capture_format(unit.db, volume["id"]) == "JPEG"
 

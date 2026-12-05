@@ -37,7 +37,7 @@ from pathlib import Path
 import pytest
 
 from tests.unit.test_capture_manifest_export import (  # noqa: F401  (tenant and vol are fixtures)
-    STEM, TENANT, Volume, _missing_side, _placeholder, _rotate, tenant, vol,
+    STEM, TENANT, StagedVolume, _missing_side, _placeholder, _rotate, tenant, vol,
 )
 from tests.unit.test_colour_card_manifest import card_set
 

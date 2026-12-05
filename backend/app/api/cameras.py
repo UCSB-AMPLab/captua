@@ -814,8 +814,8 @@ def _refuse_a_capture_while_a_focal_length_notice_is_open(db: Session, collectio
 	"""
 	from app.core import focal_length
 
-	volume_id = collection_id or (retake_record.collection_id if retake_record is not None else None)
-	focal_length.refuse_capture_while_open(db, volume_id)
+	target_volume_id = collection_id or (retake_record.collection_id if retake_record is not None else None)
+	focal_length.refuse_capture_while_open(db, target_volume_id)
 
 
 def _get_camera_registry():
@@ -1126,8 +1126,8 @@ def _refuse_a_capture_with_a_camera_to_adjust(db: Session, collection_id: Option
 	any lens is read, the unit's turn lock taken, any number taken or any
 	shutter fired.
 	"""
-	volume_id = collection_id or (retake_record.collection_id if retake_record is not None else None)
-	volume = db.get(Collection, volume_id) if volume_id is not None else None
+	target_volume_id = collection_id or (retake_record.collection_id if retake_record is not None else None)
+	volume = db.get(Collection, target_volume_id) if target_volume_id is not None else None
 	if volume is None or volume.testing:
 		return
 	if allowed:

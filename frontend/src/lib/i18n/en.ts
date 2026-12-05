@@ -974,12 +974,12 @@ export const en: Messages = {
 	// The sentence after proj_err_delete's colon, for each coded refusal of a delete.
 	// A part whose count is 0 is left out; the caller never passes 0 for both.
 	proj_err_delete_not_empty: (collections: number, records: number) => {
-		const volumes = collections === 1 ? '1 volume' : `${formatCount(collections, 'en')} volumes`;
+		const vols = collections === 1 ? '1 volume' : `${formatCount(collections, 'en')} volumes`;
 		const recs = records === 1 ? '1 record' : `${formatCount(records, 'en')} records`;
 		if (collections > 0 && records > 0)
-			return `it still has ${volumes} and ${recs}. Move or delete them first.`;
+			return `it still has ${vols} and ${recs}. Move or delete them first.`;
 		const count = collections > 0 ? collections : records;
-		return `it still has ${collections > 0 ? volumes : recs}. ${count === 1 ? 'Move or delete it first.' : 'Move or delete them first.'}`;
+		return `it still has ${collections > 0 ? vols : recs}. ${count === 1 ? 'Move or delete it first.' : 'Move or delete them first.'}`;
 	},
 	proj_err_delete_files_held:
 		'Captua still keeps files in this project that belong to other records. Move those records first.',

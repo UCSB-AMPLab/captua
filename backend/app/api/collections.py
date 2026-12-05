@@ -1752,7 +1752,7 @@ def delete_collection(
 # ==============================================================================
 
 @router.patch("/{collection_id}/records/reorder", status_code=200)
-def reorder_collection_records(
+def set_record_order(
     collection_id: int,
     payload: ReorderRecords,
     current_user: User = Depends(allow_contributor),

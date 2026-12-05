@@ -11,7 +11,7 @@ uploader leaves them.
 
     python -m pytest tests/unit/test_capture_manifest_export.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import hashlib
@@ -50,7 +50,7 @@ def _sha1(data: bytes) -> str:
     return hashlib.sha1(data).hexdigest()
 
 
-class Volume:
+class StagedVolume:
     """A stemmed volume on disk and in the catalogue, captured and uploaded as the unit leaves it."""
 
     def __init__(self, db, projects_dir: Path, stem=STEM, name="Tomo 55", external_id=STEM,
@@ -196,7 +196,7 @@ def tenant(db_session, monkeypatch):
 
 @pytest.fixture
 def vol(db_session, override_projects_root, tenant):
-    return Volume(db_session, override_projects_root)
+    return StagedVolume(db_session, override_projects_root)
 
 
 def _export(client, col, role="operator"):
@@ -298,7 +298,7 @@ def test_each_export_is_logged_with_volume_id_and_counts(client, vol, db_session
 def test_a_volume_with_no_recorded_reference_code_travels_with_its_stem(client, db_session, override_projects_root, tenant):
     # Contract 1.2 §8: a volume's filenameStem is its Fisqua reference code,
     # unchanged, so the stem stands in when external_id is not recorded.
-    v = Volume(db_session, override_projects_root, external_id=None)
+    v = StagedVolume(db_session, override_projects_root, external_id=None)
     v.record()
     resp = _export(client, v.col)
     assert resp.status_code == 200, resp.text
@@ -309,7 +309,7 @@ def test_a_volume_with_no_recorded_reference_code_travels_with_its_stem(client, 
 def test_a_recorded_reference_code_travels_as_it_is(client, db_session, override_projects_root, tenant):
     """The model refuses a code other than the stem (backend #140); a row that already holds one travels as recorded."""
     import sqlalchemy as sa
-    v = Volume(db_session, override_projects_root, external_id=None)
+    v = StagedVolume(db_session, override_projects_root, external_id=None)
     db_session.execute(sa.text("UPDATE collections SET external_id = 'xx-other-009' WHERE id = :id"), {"id": v.col.id})
     db_session.commit()
     db_session.expire_all()
