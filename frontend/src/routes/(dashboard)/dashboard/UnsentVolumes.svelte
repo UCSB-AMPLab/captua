@@ -28,7 +28,7 @@
 	// and to the line itself when no row is left.
 	// ============================================================================
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { tick } from 'svelte';
 	import type { VolumeToSend } from '$lib/api';
@@ -82,6 +82,12 @@
 		await tick();
 		if (!done || document.querySelector('[role="dialog"]')) return;
 		if (volumes?.some((row) => row.collectionId === done.collectionId)) return;
+		focusAfterRowGone(done.kind);
+	}
+
+	// The row that was answered has gone: the focus goes to the row now at its
+	// place in the list, or the last row, or else to the notice of the result.
+	function focusAfterRowGone(kind: 'success' | 'error') {
 		// The list element outlives the block for a moment when the last row goes: only a list still in the page counts.
 		const buttons = listEl?.isConnected
 			? listEl.querySelectorAll<HTMLButtonElement>('.us-row-cta')
@@ -89,7 +95,7 @@
 		if (buttons && buttons.length > 0 && answeredAt >= 0) {
 			buttons[Math.min(answeredAt, buttons.length - 1)].focus();
 		} else {
-			(done.kind === 'error' ? alertEl : statusEl)?.focus();
+			(kind === 'error' ? alertEl : statusEl)?.focus();
 		}
 	}
 </script>

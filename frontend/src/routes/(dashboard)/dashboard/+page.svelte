@@ -254,22 +254,8 @@
 		list: () => Promise<CameraDevice[]>,
 		keepOnFailure = false
 	) {
-		let devices: CameraDevice[] | null;
-		try {
-			devices = await list();
-		} catch (err) {
-			if (gen !== refreshGen) return;
-			if (keepOnFailure) {
-				// The view stays; an older refresh's kind answer, now dropped, is
-				// taken as failed.
-				if (!view.settled) view = { ...view, kind: null, settled: true };
-				throw err;
-			}
-			// A dead login is not a hardware failure; apiRequest redirects (NEH-64).
-			if (err instanceof AuthError && err.status === 401) return;
-			devices = null;
-		}
-		if (gen !== refreshGen) return;
+		const devices = await listDevices(gen, list, keepOnFailure);
+		if (devices === undefined || gen !== refreshGen) return;
 		const complete = devices !== null && isDeviceListComplete(devices, 'double');
 		if (!complete && attempt < DEVICE_RETRY_DELAYS_MS.length) {
 			view = { sides: NOT_KNOWN, kind: null, settled: false };
@@ -281,6 +267,30 @@
 		const kind = await readKind();
 		if (gen !== refreshGen) return;
 		view = { sides, kind, settled: true };
+	}
+
+	// The devices `list` gives, or null for a failed list that is not a dead
+	// session. Undefined when the refresh goes no further: an older refresh's
+	// failure, or a dead login, which is not a hardware failure (apiRequest
+	// redirects, NEH-64). With `keepOnFailure` the failure is thrown on and the
+	// view stays; an older refresh's kind answer, now dropped, is taken as
+	// failed.
+	async function listDevices(
+		gen: number,
+		list: () => Promise<CameraDevice[]>,
+		keepOnFailure: boolean
+	): Promise<CameraDevice[] | null | undefined> {
+		try {
+			return await list();
+		} catch (err) {
+			if (gen !== refreshGen) return undefined;
+			if (keepOnFailure) {
+				if (!view.settled) view = { ...view, kind: null, settled: true };
+				throw err;
+			}
+			if (err instanceof AuthError && err.status === 401) return undefined;
+			return null;
+		}
 	}
 
 	onDestroy(() => {
