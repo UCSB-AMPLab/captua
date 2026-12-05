@@ -1397,16 +1397,15 @@ def _records_to_copy(root: Path, wanted: Dict[int, Tuple[Path, Set[str]]]) -> Di
     file and the fixity index gets from the copy the checksum it gets from
     the source. A line the volume's manifest already holds is not copied
     again, so a replayed batch adds nothing.
+
+    Raises VolumeLayoutError when a volume's own manifest cannot be read. A
+    manifest to copy from that cannot be read is logged and passed over
+    (_copy_records_from).
     """
-    from app.core.integrity import _manifests, manifest_base, read_manifest_lines
+    from app.core.integrity import _manifests
 
     own = {cid: vol / "metadata" / "manifest.jsonl" for cid, (vol, _) in wanted.items()}
-    present: Dict[int, Set[str]] = {}
-    for cid, path in own.items():
-        try:
-            present[cid] = set(read_manifest_lines(path)[0]) if path.exists() else set()
-        except OSError as e:
-            raise VolumeLayoutError(f"The manifest {path} is unreadable: {e}") from e
+    present: Dict[int, Set[str]] = {cid: _lines_of_own_manifest(path) for cid, path in own.items()}
     by_capture: Dict[str, List[int]] = {}
     for cid, (_, ids) in wanted.items():
         for capture_id in ids:
@@ -1415,43 +1414,74 @@ def _records_to_copy(root: Path, wanted: Dict[int, Tuple[Path, Set[str]]]) -> Di
     if not by_capture:
         return out
     for manifest in sorted(_manifests(root)):
-        resolved = manifest.resolve()
-        base = manifest_base(manifest, root)
-        try:
-            lines, _ = read_manifest_lines(manifest)
-        except OSError as e:
-            logger.warning(f"Volume layout: could not read {manifest} to copy volumes' records: {e}")
-            continue
-        for line in lines:
-            try:
-                source = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(source, dict) or source.get("capture_id") not in by_capture:
-                continue
-            for cid in by_capture[source["capture_id"]]:
-                if resolved == own[cid].resolve():
-                    continue
-                vol = wanted[cid][0]
-                entry = json.loads(line)
-
-                def rebase(rel: str) -> str:
-                    return os.path.relpath(os.path.normpath(base / rel), vol)
-
-                if entry.get("record_type") == "relocation":
-                    for key in ("from", "to"):
-                        if isinstance(entry.get(key), str):
-                            entry[key] = rebase(entry[key])
-                else:
-                    for f in entry.get("files") or []:
-                        if isinstance(f, dict) and isinstance(f.get("relative_path"), str):
-                            f["relative_path"] = rebase(f["relative_path"])
-                entry.setdefault("copied_from", os.path.relpath(manifest, root))
-                copy = json.dumps(entry, ensure_ascii=False)
-                if copy not in present[cid]:
-                    present[cid].add(copy)
-                    out[cid].append(copy)
+        _copy_records_from(root, manifest, wanted, own, by_capture, present, out)
     return out
+
+
+def _lines_of_own_manifest(path: Path) -> Set[str]:
+    """The lines a volume's own manifest holds, none when it does not exist; VolumeLayoutError when it cannot be read."""
+    from app.core.integrity import read_manifest_lines
+
+    try:
+        return set(read_manifest_lines(path)[0]) if path.exists() else set()
+    except OSError as e:
+        raise VolumeLayoutError(f"The manifest {path} is unreadable: {e}") from e
+
+
+def _copy_records_from(root: Path, manifest: Path, wanted: Dict[int, Tuple[Path, Set[str]]], own: Dict[int, Path],
+                       by_capture: Dict[str, List[int]], present: Dict[int, Set[str]],
+                       out: Dict[int, List[str]]) -> None:
+    """Add to `out` the copies one manifest gives each volume of `wanted` that is not its own (_records_to_copy).
+
+    `present` holds each volume's lines and the copies added so far, so a
+    line is copied once.
+    """
+    from app.core.integrity import manifest_base, read_manifest_lines
+
+    resolved = manifest.resolve()
+    base = manifest_base(manifest, root)
+    try:
+        lines, _ = read_manifest_lines(manifest)
+    except OSError as e:
+        logger.warning(f"Volume layout: could not read {manifest} to copy volumes' records: {e}")
+        return
+    for line in lines:
+        try:
+            source = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(source, dict) or source.get("capture_id") not in by_capture:
+            continue
+        for cid in by_capture[source["capture_id"]]:
+            if resolved == own[cid].resolve():
+                continue
+            copy = _rebased_copy(line, base, wanted[cid][0], os.path.relpath(manifest, root))
+            if copy not in present[cid]:
+                present[cid].add(copy)
+                out[cid].append(copy)
+
+
+def _rebased_copy(line: str, base: Path, vol: Path, copied_from: str) -> str:
+    """A manifest line copied into `vol`'s manifest: its paths rebased from `base` onto `vol`, marked `copied_from`.
+
+    A line that is itself a copy keeps its `copied_from`.
+    """
+    entry = json.loads(line)
+    if entry.get("record_type") == "relocation":
+        for key in ("from", "to"):
+            if isinstance(entry.get(key), str):
+                entry[key] = _rebase(entry[key], base, vol)
+    else:
+        for f in entry.get("files") or []:
+            if isinstance(f, dict) and isinstance(f.get("relative_path"), str):
+                f["relative_path"] = _rebase(f["relative_path"], base, vol)
+    entry.setdefault("copied_from", copied_from)
+    return json.dumps(entry, ensure_ascii=False)
+
+
+def _rebase(rel: str, base: Path, vol: Path) -> str:
+    """A path relative to `base`, made relative to `vol` so it names the same file."""
+    return os.path.relpath(os.path.normpath(base / rel), vol)
 
 
 def _copy_volume_records(db: Session, root: Path, collection_id: int, report: dict) -> None:
