@@ -1281,15 +1281,6 @@
 		if (lastPair) showCapturedPair(imageIds);
 	}
 
-	// A capture whose request ended in a timeout, or in a 409
-	// capture_in_progress: the controls stay locked (isCapturing) while the
-	// backend is asked for `id`. A stored answer is the request's own answer,
-	// image ids in camera order. An unknown outcome reads the records again
-	// before the controls are free, and, while asking again can still learn
-	// it, the reconciler goes on asking in the background: a capture found
-	// then removes this attempt's message wherever it still shows, and goes
-	// through captureStored, as a success does, while mayReport allows it;
-	// after a newer capture it only reads the records again.
 	// The unit could not say whether the capture was stored: the records are
 	// read again, the banner says so, and, when the unit may still answer,
 	// the request is asked about in the background (keepAsking).
@@ -1339,6 +1330,15 @@
 		ownAsks.add(stop);
 	}
 
+	// A capture whose request ended in a timeout, or in a 409
+	// capture_in_progress: the controls stay locked (isCapturing) while the
+	// backend is asked for `id`. A stored answer is the request's own answer,
+	// image ids in camera order. An unknown outcome reads the records again
+	// before the controls are free, and, while asking again can still learn
+	// it, the reconciler goes on asking in the background: a capture found
+	// then removes this attempt's message wherever it still shows, and goes
+	// through captureStored, as a success does, while mayReport allows it;
+	// after a newer capture it only reads the records again.
 	async function checkTimedOut(
 		id: string,
 		dual: boolean,
