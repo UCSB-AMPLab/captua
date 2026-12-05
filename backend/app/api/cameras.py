@@ -1204,7 +1204,7 @@ class CameraRolesResponse(BaseModel):
 	setup: CameraSetupResponse
 
 
-@router.put("/roles", response_model=CameraRolesResponse)
+@router.put("/roles", response_model=CameraRolesResponse, dependencies=[_CAMERA_HOLD])
 def set_camera_roles(
 	request: CameraRolesRequest,
 	current_user: User = Depends(allow_contributor),

@@ -72,8 +72,8 @@
 	// receive that report.
 	//
 	// A capture refused because another person's quick scan holds the cameras
-	// (NEH-354) gets the banner's message with that person's name and the
-	// time; an administrator also gets "Release the cameras" in the banner,
+	// (NEH-354) gets the banner's message with that person's name; an
+	// administrator also gets "Release the cameras" in the banner,
 	// to end the hold (the person's pictures stay) and clear the banner.
 	//
 	// Version: 0.5.0

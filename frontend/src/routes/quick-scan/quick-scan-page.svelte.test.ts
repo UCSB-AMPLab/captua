@@ -244,9 +244,7 @@ describe('the quick scan screen', () => {
 		serve(backend);
 		const screen = render(QuickScanPage);
 		await screen.getByRole('button', { name: en.qs_capture }).click();
-		await expect
-			.element(screen.getByText(en.qs_err_holds_cameras('otto', new Date(until))))
-			.toBeVisible();
+		await expect.element(screen.getByText(en.qs_err_holds_cameras('otto'))).toBeVisible();
 		expect(backend.calls.some((c) => c.path.endsWith('/capture'))).toBe(false);
 	});
 });

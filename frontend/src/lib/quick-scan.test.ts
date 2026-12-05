@@ -86,15 +86,12 @@ describe('the camera hold', () => {
 		expect(cameraHoldOf(new Error('offline'))).toBeNull();
 	});
 
-	it('names the holder and the time in each language', () => {
-		const until = new Date(UNTIL);
-		const time = (locale: string) =>
-			until.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false });
+	it('names the holder in each language, with no clock time', () => {
 		expect(cameraHoldText(held({ username: 'ana', until: UNTIL }), en)).toBe(
-			`ana is using the cameras for a quick scan. You can capture again when they finish, or at ${time('en-US')}.`
+			'ana is using the cameras for a quick scan. You can capture when they finish, or after 10 minutes without a picture from them.'
 		);
 		expect(quickScanErrorText(held({ username: 'ana', until: UNTIL }), es)).toBe(
-			`ana está usando las cámaras para una captura rápida. Podrás capturar cuando termine, o a las ${time('es-CO')}.`
+			'ana está usando las cámaras para una captura rápida. Podrás capturar cuando termine, o después de 10 minutos sin que tome fotos.'
 		);
 		expect(cameraHoldText(new Error('offline'), en)).toBeNull();
 	});

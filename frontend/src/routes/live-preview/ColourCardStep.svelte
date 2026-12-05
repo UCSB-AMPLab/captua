@@ -45,12 +45,16 @@
 	//   ($lib/page-life): not after the step has gone, which the capture
 	//   screen does when the volume changes.
 	//
+	// An open, a shot or a skip refused because another person's quick scan
+	// holds the cameras (NEH-354) names that person.
+	//
 	// Version: 0.5.0
 
 	import { untrack } from 'svelte';
 	import ExposureAutomaticNote from './ExposureAutomaticNote.svelte';
 	import { colourCardApi } from '$lib/api';
 	import { m } from '$lib/i18n';
+	import { cameraHoldText } from '$lib/quick-scan';
 	import { userRole } from '$lib/stores/auth';
 	import { canFreeVolumes } from '$lib/unit-mode';
 	import { dismissible, toBody, trapFocus } from '$lib/dialog';
@@ -167,6 +171,11 @@
 		const kind = colourCardRefusal(err);
 		// The backend's English goes to the console only.
 		console.error('[ColourCard] Request refused or failed:', err);
+		const held = cameraHoldText(err, $m);
+		if (held !== null) {
+			error = held;
+			return;
+		}
 		const name = cam === null ? '' : cameraName(cam);
 		if (kind === 'not_enabled') {
 			onEvidence({ at: stamp(), need: false });

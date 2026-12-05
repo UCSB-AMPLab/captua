@@ -24,11 +24,13 @@
 // carries `cameras` (their indices) and `may_override` (the caller is an
 // administrator, who may "Capture anyway" with allow_misaligned_camera).
 // No import of api.ts, so the tests run in plain node: errors are matched
-// by shape (`status`, `detail`).
+// by shape (`status`, `detail`). A reading refused because another person's
+// quick scan holds the cameras (NEH-354) names that person.
 //
 // Version: 0.5.0
 
 import type { Messages } from './i18n';
+import { cameraHoldText } from './quick-scan';
 
 export type AlignmentBand = 'good' | 'acceptable' | 'adjust';
 
@@ -199,6 +201,9 @@ export function alignmentReadRefusal(
 
 /** What the alignment card dialog says of a read of the card that failed or was refused. */
 export function alignmentReadErrorText(error: unknown, msgs: Messages): string {
+	// Another person's quick scan holds the cameras (NEH-354): named.
+	const held = cameraHoldText(error, msgs);
+	if (held !== null) return held;
 	const refusal = alignmentReadRefusal(error);
 	if (refusal === 'alignment_unavailable') return msgs.align_unavailable;
 	if (refusal === 'alignment_role_unknown') return msgs.align_role_unknown;

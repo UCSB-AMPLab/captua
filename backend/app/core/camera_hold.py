@@ -17,9 +17,10 @@ HOLD_IDLE_MINUTES old. While another person holds them:
   (`until`, UTC). These routes
   carry `volume_camera_work` as a dependency: every route of
   app.api.cameras counted as camera work (app.core.unit_activity), the
-  three colour card POSTs of app.api.colour_card, and the two camera
-  writes that are not counted, DELETE /cameras/focus-lock/{i} and POST
-  /cameras/side/{i};
+  three colour card POSTs of app.api.colour_card, the two camera writes
+  that are not counted, DELETE /cameras/focus-lock/{i} and POST
+  /cameras/side/{i}, and PUT /cameras/roles, which changes which body a
+  quick scan reads as the left camera and which as the right;
 * starting a quick scan session, or capturing in one, is refused the same
   way, since two quick scans cannot share the cameras either.
 
@@ -34,9 +35,9 @@ they take the hold again. An administrator releases anyone's hold with POST
 
 Reads that drive no camera (the device list, the set-up, the capabilities,
 the status routes) are not refused. Nor is the live preview, GET
-/cameras/preview/{i}: the plan refuses the camera-busy routes, and the
-preview is not one of them (app.core.unit_activity explains why); the
-quick scan screen shows the holder's panes through it, and the other
+/cameras/preview/{i}, by decision: the plan refuses the camera-busy routes,
+and the preview is not one of them (app.core.unit_activity explains why);
+the quick scan screen shows the holder's panes through it, and the other
 person's preview keeps showing what the cameras see.
 
 **The other way.** `volume_camera_work` also notes, in memory, who did
@@ -48,9 +49,17 @@ YIELD_MINUTES. The live preview is not counted: watching is not working.
 **Who is refused.** The roles that can do camera work: administrators,
 operators and the testing account (whose routes app.api.space.enforce_space
 has already admitted). A reviewer is left to the route's own role check,
-so it is answered 403 there and is never told who holds the cameras. The
-testing account never holds the cameras: the quick scan routes do not
-admit it.
+so it is answered 403 there and is never told who holds the cameras. A
+quick-scan-only account (role `quick_scan`) holds the cameras as any quick
+scanner does, and finishes; it reaches no volume camera route, so this
+module never has its camera work to refuse. The testing account never
+holds the cameras: the quick scan routes do not admit it.
+
+**Not atomic, by decision.** The hold is checked when a request starts; it
+is not a lock. A volume request that passed the check a moment before
+someone started a quick scan runs to its end, so one request can overlap
+the first quick scan picture. The backends' per-camera locks still take
+the two shots one after the other.
 
 **A restart.** The hold is read from the database on every check, so it
 holds across a restart of the backend, with the same end. The record of
@@ -150,8 +159,8 @@ def _held_refusal(session: QuickScanSession) -> HTTPException:
     until = hold_until(session)
     return HTTPException(status_code=409, detail={
         "code": HOLDS_CAMERAS,
-        "message": (f"{session.owner_username} is using the cameras for a quick scan until "
-                    f"{until:%H:%M} UTC, or until they finish."),
+        "message": (f"{session.owner_username} is using the cameras for a quick scan. You can capture when "
+                    f"they finish, or after {HOLD_IDLE_MINUTES} minutes without a picture from them."),
         "username": session.owner_username,
         "until": _utc_iso(until),
     })

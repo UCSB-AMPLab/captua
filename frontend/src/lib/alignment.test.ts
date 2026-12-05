@@ -260,6 +260,15 @@ describe('alignmentRefusal', () => {
 		);
 		expect(alignmentReadErrorText(new TypeError('Failed to fetch'), en)).toBe(en.align_failed);
 	});
+
+	it('names whoever holds the cameras for a quick scan (NEH-354)', () => {
+		const held = new ApiError(
+			'x',
+			{ code: 'quick_scan_holds_cameras', username: 'vera', until: '2026-12-05T10:10:00+00:00' },
+			409
+		);
+		expect(alignmentReadErrorText(held, es)).toBe(es.qs_err_holds_cameras('vera'));
+	});
 });
 
 describe('captureErrorText: the alignment refusals', () => {

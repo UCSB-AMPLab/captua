@@ -9,7 +9,6 @@ import type { Messages } from './index';
 import { formatCount } from '../format-count';
 import { formatBytes } from '../format-bytes';
 import { formatDecimal } from '../format-number';
-import { clockTime } from '../clock-time';
 
 // The ordinal of Cola's sections (0.3.1): 1 to 3.
 const ORDINALS_EN = ['First', 'Second', 'Third'];
@@ -751,8 +750,8 @@ export const en: Messages = {
 		'Captua could not set a camera to JPEG and took no picture. Check the cameras, then try again.',
 	qs_err_other: 'Something went wrong. Try again.',
 	// The camera hold: one person at a time uses the cameras while someone quick scans.
-	qs_err_holds_cameras: (name: string, until: Date) =>
-		`${name} is using the cameras for a quick scan. You can capture again when they finish, or at ${clockTime(until, 'en')}.`,
+	qs_err_holds_cameras: (name: string) =>
+		`${name} is using the cameras for a quick scan. You can capture when they finish, or after 10 minutes without a picture from them.`,
 	qs_err_cameras_in_use: (name: string) =>
 		`${name} is capturing a volume. Try again in a few minutes.`,
 	qs_finish: 'Finish',

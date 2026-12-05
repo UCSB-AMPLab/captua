@@ -31,7 +31,7 @@
 //   `alignment_override_admin_only` for an override from anyone but an
 //   administrator (NEH-462, alignment.ts), and the 409
 //   `quick_scan_holds_cameras` while another person's quick scan holds the
-//   cameras, which names that person and the time (NEH-354, quick-scan.ts);
+//   cameras, which names that person (NEH-354, quick-scan.ts);
 // - a request answered 200 with `success: false`, which the capture screen
 //   turns into a CaptureFailed carrying the backend's `error`: a camera that
 //   is not connected, a camera Captua could not set back to its own format

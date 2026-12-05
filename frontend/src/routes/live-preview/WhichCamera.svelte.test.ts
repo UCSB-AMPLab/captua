@@ -5,9 +5,11 @@
 // role `right`, the other role `left`; "Confirm" saves both roles in one
 // request (PUT /cameras/roles). The wording follows the most specific reason the
 // backend reports, never its English. While set-up is needed nothing
-// dismisses the screen; opened by hand, "Cancel" and Escape do.
+// dismisses the screen; opened by hand, "Cancel" and Escape do. A save or a
+// reconnection refused because another person's quick scan holds the
+// cameras names that person (NEH-354).
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { tick } from 'svelte';
@@ -50,6 +52,14 @@ async function jpeg(w = 400, h = 600): Promise<Blob> {
 	c.height = h;
 	return new Promise((resolve) => c.toBlob((b) => resolve(b!), 'image/jpeg', 0.5));
 }
+
+// 409 quick_scan_holds_cameras: another person's quick scan holds the cameras (NEH-354).
+const HELD = {
+	code: 'quick_scan_holds_cameras',
+	message: 'English from the backend',
+	username: 'vera',
+	until: '2026-12-05T10:10:00+00:00'
+};
 
 function failure(status: number, detail?: unknown): Error {
 	return Object.assign(new Error('English from the backend'), { status, detail });
@@ -424,6 +434,17 @@ describe('WhichCamera: what cannot be answered here', () => {
 		expect(button(en.camwhich_check_again)?.disabled).toBe(false);
 	});
 
+	it("a reconnection refused because another person's quick scan holds the cameras names that person", async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		devices = [device(0)];
+		rescanSpy.mockRejectedValue(failure(409, HELD));
+		renderWhich();
+		await settle();
+		await click(en.camwhich_check_again);
+		expect(text()).toContain(en.qs_err_holds_cameras('vera'));
+		expect(text()).not.toContain(en.camwhich_rescan_failed);
+	});
+
 	it('an ambiguous identity says the same', async () => {
 		renderWhich({ setup: setup(['identity_ambiguous']) });
 		await settle();
@@ -513,6 +534,18 @@ describe('WhichCamera: a save refused', () => {
 		expect(view()).not.toBeNull();
 		// The choice stays, to try again.
 		expect(button(en.camwhich_confirm)?.disabled).toBe(false);
+	});
+
+	it("another person's quick scan holds the cameras: names that person, and stays", async () => {
+		rolesSpy.mockRejectedValueOnce(failure(409, HELD));
+		const { onSaved } = renderWhich();
+		await settle();
+		pick(0)!.click();
+		await settle();
+		await click(en.camwhich_confirm);
+		expect(text()).toContain(en.qs_err_holds_cameras('vera'));
+		expect(text()).not.toContain('English from the backend');
+		expect(onSaved).not.toHaveBeenCalled();
 	});
 
 	it('another refusal: the general message', async () => {

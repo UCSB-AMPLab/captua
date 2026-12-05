@@ -17,9 +17,13 @@
 	// An answer acts on this card only while its operation is current
 	// ($lib/page-life).
 	//
+	// A save refused because another person's quick scan holds the cameras
+	// (NEH-354) names that person.
+	//
 	// Version: 0.5.0
 
 	import { m } from '$lib/i18n';
+	import { cameraHoldText } from '$lib/quick-scan';
 	import { camerasApi } from '$lib/api';
 	import { authStore } from '$lib/stores/auth';
 	import { pageLife } from '$lib/page-life';
@@ -91,11 +95,15 @@
 		!!report && report.settable.some((k) => (report?.choices[k] ?? []).length > 0)
 	);
 
+	// The refusal's message when another person's quick scan holds the cameras.
+	let held = $state<string | null>(null);
+
 	async function save() {
 		if (saving || !report) return;
 		const op = life.begin('exposure-save');
 		saving = true;
 		outcome = null;
+		held = null;
 		try {
 			const next = readExposureReport(await camerasApi.setExposure(exposureChoiceBody(chosen)));
 			if (!op.current()) return;
@@ -104,6 +112,7 @@
 		} catch (error) {
 			if (!op.current()) return;
 			outcome = exposureSaveFailure(error);
+			held = cameraHoldText(error, $m);
 			console.error('[Settings] The exposure was not saved:', error);
 		}
 		saving = false;
@@ -146,11 +155,12 @@
 						<span class="exposure-outcome" role="status">{$m.exposure_saved}</span>
 					{:else if outcome}
 						<span class="exposure-outcome is-error" role="alert"
-							>{outcome === 'refused'
-								? $m.exposure_refused
-								: outcome === 'no_choices'
-									? $m.exposure_no_choices
-									: $m.exposure_save_failed}</span
+							>{held ??
+								(outcome === 'refused'
+									? $m.exposure_refused
+									: outcome === 'no_choices'
+										? $m.exposure_no_choices
+										: $m.exposure_save_failed)}</span
 						>
 					{/if}
 				</div>

@@ -6,8 +6,8 @@ quick scan is refused while another person did camera work in the last
 five minutes.
 
 A. Which routes are held: every route counted as camera work, the two
-   camera writes that are not counted, and the three colour card POSTs;
-   never the reads or the live preview.
+   camera writes that are not counted, the roles save, and the three
+   colour card POSTs; never the reads or the live preview.
 B. During another person's hold: an administrator, an operator and the
    testing account are refused with the holder and the time; a reviewer
    gets the route's own 403; the holder is never refused, on either of
@@ -20,6 +20,8 @@ D. The end of a hold: after ten minutes idle; when the holder finishes
    (and their next capture takes it again); when an administrator
    releases it, logged. The hold is read from the database, so it holds
    across a restart; the note of camera work does not.
+E. A quick-scan-only account holds the cameras, an operator is refused
+   with its name, and it finishes; it cannot release a hold.
 
     python -m pytest tests/unit/test_camera_hold.py
 
@@ -44,6 +46,7 @@ HELD_ROUTES = {
     ("POST", "/cameras/settings/{camera_index}"), ("POST", "/cameras/calibrate"),
     ("POST", "/cameras/calibrate/white-balance"), ("PUT", "/cameras/dslr/{camera_index}/settings"),
     ("POST", "/cameras/rescan"), ("PUT", "/cameras/exposure"), ("POST", "/cameras/side/{camera_index}"),
+    ("PUT", "/cameras/roles"),
     ("POST", "/cameras/alignment-check/{camera_index}"), ("POST", "/cameras/alignment/{camera_index}"),
     ("POST", "/collections/{collection_id}/colour-card/sets"),
     ("POST", "/collections/{collection_id}/colour-card/sets/{set_id}/shots"),
@@ -97,6 +100,7 @@ def unit(client, db_session, people, cams, clock, monkeypatch):  # noqa: F811
     from app.models.project import Project
 
     people["testing"] = _user(db_session, "pruebas", "testing")
+    people["visitor"] = _user(db_session, "vera", "quick_scan")
     project = Project(name="Proyecto")
     db_session.add(project)
     db_session.commit()
@@ -339,3 +343,23 @@ def test_the_hold_holds_across_a_restart_and_the_note_of_camera_work_does_not(cl
     assert client.post("/quick-scan/session", headers=unit["other"][1]).json()["detail"]["code"] == "cameras_in_use"
     camera_hold._reset_for_tests()
     assert client.post("/quick-scan/session", headers=unit["other"][1]).status_code == 201
+
+
+# ---------------------------------------------------------------------------
+# E. A quick-scan-only account
+# ---------------------------------------------------------------------------
+
+@pytest.mark.unit
+def test_a_quick_scan_only_account_holds_the_cameras_and_finishes(client, unit):
+    visitor = unit["visitor"][1]
+    sid = _hold(client, unit, who="visitor")["id"]
+    assert _capture(client, visitor, sid).status_code == 200
+
+    _held_by(_test_capture(client, unit["plain"][1]), "vera")
+    _held_by(client.post("/quick-scan/session", headers=unit["operator"][1]), "vera")
+    assert client.post("/quick-scan/hold/release", headers=visitor).status_code == 403
+
+    resp = client.post("/quick-scan/session/finish", headers=visitor)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["hold_until"] is None
+    assert _test_capture(client, unit["plain"][1]).status_code == 500

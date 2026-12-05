@@ -5,9 +5,11 @@
 // the pictures at 1:1 and, on a DSLR unit, the Refocus dialog; and a chip
 // for each camera with its details. Each capture is shown turned by its
 // camera's saved orientation, as Captua saves it, and "Turn" turns that
-// camera by 90° through the capture screen's own orientation writer.
+// camera by 90° through the capture screen's own orientation writer. A test
+// capture or a zoom step refused because another person's quick scan holds
+// the cameras names that person (NEH-354).
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { tick } from 'svelte';
@@ -70,6 +72,14 @@ async function shot(
 function failure(status: number, message = 'failed', detail?: unknown): Error {
 	return Object.assign(new Error(message), { status, detail });
 }
+
+// 409 quick_scan_holds_cameras: another person's quick scan holds the cameras (NEH-354).
+const HELD = {
+	code: 'quick_scan_holds_cameras',
+	message: 'English',
+	username: 'vera',
+	until: '2026-12-05T10:10:00+00:00'
+};
 
 const T7 = 'Canon EOS Rebel T7';
 const A2500 = 'Canon PowerShot A2500';
@@ -321,6 +331,25 @@ describe('CameraCheck: test captures', () => {
 		await click(en.camcheck_take);
 		await expect.poll(() => frame('left')?.textContent ?? '').toContain(en.camcheck_test_failed());
 		expect(text()).not.toContain('gphoto2');
+	});
+
+	it("a test capture refused because another person's quick scan holds the cameras names that person", async () => {
+		captureSpy.mockRejectedValue(failure(409, 'English', HELD));
+		renderCheck();
+		await settle();
+		await click(en.camcheck_take);
+		await expect
+			.poll(() => frame('left')?.textContent ?? '')
+			.toContain(en.camcheck_test_failed(en.qs_err_holds_cameras('vera')));
+		expect(text()).not.toContain('English');
+	});
+
+	it("a zoom step refused because another person's quick scan holds the cameras names that person", async () => {
+		renderCheck();
+		await settle();
+		zoomSpy.mockRejectedValueOnce(failure(409, 'English', HELD));
+		await press(zoomButton('both', 'in'));
+		await expect.poll(() => text()).toContain(en.qs_err_holds_cameras('vera'));
 	});
 
 	it('the pedal and the capture key take the test captures', async () => {

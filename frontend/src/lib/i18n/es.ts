@@ -18,7 +18,6 @@
 import { formatCount } from '../format-count';
 import { formatBytes } from '../format-bytes';
 import { formatDecimal } from '../format-number';
-import { clockTime } from '../clock-time';
 
 // The ordinal of Cola's sections (0.3.1): 1 to 3.
 const ORDINALS_ES = ['Primero', 'Segundo', 'Tercero'];
@@ -794,8 +793,8 @@ export const es = {
 		'Captua no pudo configurar una cámara en JPEG y no tomó ninguna foto. Revisa las cámaras y vuelve a intentarlo.',
 	qs_err_other: 'Algo salió mal. Vuelve a intentarlo.',
 	// El bloqueo de las cámaras: una sola persona las usa mientras alguien hace una captura rápida.
-	qs_err_holds_cameras: (name: string, until: Date): string =>
-		`${name} está usando las cámaras para una captura rápida. Podrás capturar cuando termine, o a las ${clockTime(until, 'es')}.`,
+	qs_err_holds_cameras: (name: string): string =>
+		`${name} está usando las cámaras para una captura rápida. Podrás capturar cuando termine, o después de 10 minutos sin que tome fotos.`,
 	qs_err_cameras_in_use: (name: string): string =>
 		`${name} está capturando un volumen. Vuelve a intentarlo en unos minutos.`,
 	qs_finish: 'Terminar',

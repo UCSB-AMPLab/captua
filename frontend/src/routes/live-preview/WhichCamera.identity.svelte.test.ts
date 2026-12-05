@@ -5,9 +5,10 @@
 // (POST /cameras/side/{n}), then the screen reads the set-up again. Anyone
 // else on a CHDK unit is told to ask the administrator, as before. On a
 // gphoto2 unit (EOS T7 bodies) the screen says the cameras are identified
-// by their serial, and offers no identity to give.
+// by their serial, and offers no identity to give. A write refused because
+// another person's quick scan holds the cameras names that person (NEH-354).
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { tick } from 'svelte';
@@ -197,6 +198,28 @@ describe('WhichCamera: giving a camera its identity (NEH-363)', () => {
 		expect(text()).not.toContain('English from the backend');
 		expect(listSpy).toHaveBeenCalled();
 		expect(button(en.camwhich_identity_assign)?.disabled).toBe(false);
+	});
+
+	it("a write refused because another person's quick scan holds the cameras names that person", async () => {
+		kind('chdk');
+		signIn('admin');
+		sideSpy.mockRejectedValue(
+			Object.assign(new Error('English from the backend'), {
+				status: 409,
+				detail: {
+					code: 'quick_scan_holds_cameras',
+					message: 'English from the backend',
+					username: 'vera',
+					until: '2026-12-05T10:10:00+00:00'
+				}
+			})
+		);
+		renderWhich();
+		await settle();
+		button(en.camwhich_identity_assign)!.click();
+		await settle();
+		expect(text()).toContain(en.qs_err_holds_cameras('vera'));
+		expect(text()).not.toContain(en.camwhich_identity_err_conflict);
 	});
 
 	it('once every camera has its ID, the set-up read again moves the screen on to the page question', async () => {

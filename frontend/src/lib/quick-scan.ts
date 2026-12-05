@@ -8,8 +8,8 @@
 // `storage_reserve` are the page capture's own refusals, given to a quick
 // scan as well. The camera hold's two refusals (app/core/camera_hold.py)
 // name a person: `quick_scan_holds_cameras`, while another person's quick
-// scan holds the cameras, with the time until which it holds them unless
-// that person works again (`until`, UTC); and `cameras_in_use`, while another person did
+// scan holds the cameras (the payload's `until`, UTC, is read but not shown:
+// it moves with each of that person's pictures); and `cameras_in_use`, while another person did
 // camera work for a volume in the last few minutes. The capture screen shows
 // the first one too (cameraHoldOf).
 //
@@ -62,7 +62,7 @@ export function cameraHoldOf(error: unknown): CameraHold | null {
 /** The message for a 409 `quick_scan_holds_cameras`; null for any other error. */
 export function cameraHoldText(error: unknown, msgs: Messages): string | null {
 	const hold = cameraHoldOf(error);
-	return hold ? msgs.qs_err_holds_cameras(hold.username, hold.until) : null;
+	return hold ? msgs.qs_err_holds_cameras(hold.username) : null;
 }
 
 /** The message for a quick scan refusal; `qs_err_other` for any other error. */

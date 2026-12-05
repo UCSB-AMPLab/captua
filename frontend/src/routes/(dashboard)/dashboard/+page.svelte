@@ -97,6 +97,7 @@
 		unitState
 	} from '$lib/unit-mode';
 	import { m, locale } from '$lib/i18n';
+	import { cameraHoldText } from '$lib/quick-scan';
 	import { formatCount } from '$lib/format-count';
 	import { sidesFromDevices } from '$lib/camera-sides';
 	import {
@@ -457,7 +458,8 @@
 			// has already cleared the session and redirects to /login (as in
 			// `checkCamerasStatus`, NEH-64).
 			if (err instanceof AuthError && err.status === 401) return;
-			rescanError = err instanceof Error ? err.message : String(err);
+			// Another person's quick scan holds the cameras (NEH-354): named.
+			rescanError = cameraHoldText(err, $m) ?? (err instanceof Error ? err.message : String(err));
 		} finally {
 			rescanInFlight = false;
 		}

@@ -3,7 +3,8 @@
 // "Save" sends the four values to PUT /cameras/exposure, and the answer is
 // shown. Each open camera's values are listed, with what is not the unit's
 // choice and what Captua could not set. A unit whose cameras take no choice
-// says so and offers no list.
+// says so and offers no list. A save refused because another person's quick
+// scan holds the cameras names that person (NEH-354).
 //
 // Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -103,6 +104,20 @@ describe('Settings > Cameras: Exposure', () => {
 		render(ExposureSetting);
 		await userEvent.click(page.getByRole('button', { name: en.exposure_save }));
 		await expect.element(page.getByText(en.exposure_refused)).toBeVisible();
+	});
+
+	it('names whoever holds the cameras for a quick scan when the save is refused', async () => {
+		vi.spyOn(camerasApi, 'getExposure').mockResolvedValue(report());
+		vi.spyOn(camerasApi, 'setExposure').mockRejectedValue(
+			new ApiError(
+				'English',
+				{ code: 'quick_scan_holds_cameras', username: 'vera', until: '2026-12-05T10:10:00+00:00' },
+				409
+			)
+		);
+		render(ExposureSetting);
+		await userEvent.click(page.getByRole('button', { name: en.exposure_save }));
+		await expect.element(page.getByText(en.qs_err_holds_cameras('vera'))).toBeVisible();
 	});
 
 	it('marks a camera that is not on the unit choice or did not take it', async () => {
