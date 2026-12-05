@@ -226,13 +226,13 @@ def test_expiry_days_alone_with_the_space_off_is_stored(client, db_session):
 @pytest.mark.unit
 def test_expiry_days_shifts_existing_volumes_expiry_by_the_difference(client, db_session):
     from datetime import datetime
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     p = _testing_project(db_session, "T1")
     vol = _volume(db_session, p, name="Top", stem=T + "b1",
                   testing_expires_at=datetime(2030, 1, 31))
     _switch_on(client, expiry_days=3)
     db_session.expire_all()
-    assert db_session.get(Collection, vol.id).testing_expires_at == datetime(2030, 1, 4)
+    assert db_session.get(Volume, vol.id).testing_expires_at == datetime(2030, 1, 4)
 
 
 @pytest.mark.unit
@@ -249,7 +249,7 @@ def test_unknown_fields_are_refused(client, db_session):
 
 @pytest.mark.unit
 def test_switching_off_makes_the_account_inactive_and_leaves_the_material(client, db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     _switch_on(client)
     p = _testing_project(db_session, "T1")
@@ -262,7 +262,7 @@ def test_switching_off_makes_the_account_inactive_and_leaves_the_material(client
     [user] = _account(db_session)
     assert not user.is_active
     assert _settings(db_session).testing_enabled is False
-    assert db_session.get(Project, p.id) is not None and db_session.get(Collection, vol.id) is not None
+    assert db_session.get(Project, p.id) is not None and db_session.get(Volume, vol.id) is not None
 
 
 @pytest.mark.unit

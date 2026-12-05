@@ -14,7 +14,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { m } from '$lib/i18n';
 	import { authStore } from '$lib/stores/auth';
-	import { collectionsApi, recordsApi, type Collection } from '$lib/api';
+	import { volumesApi, recordsApi, type Volume } from '$lib/api';
 	import { deleteRefused, stemConflict } from '$lib/volume-stem';
 	import { isNotEmptyRefusal, notEmptyCounts, volumeDeleteErrorText } from '$lib/volume-errors';
 	import { dismissible } from '$lib/dialog';
@@ -26,13 +26,13 @@
 		onClose,
 		onChanged
 	}: {
-		volume: Collection;
-		moveTargets: Collection[];
+		volume: Volume;
+		moveTargets: Volume[];
 		onClose: () => void;
 		onChanged: () => void | Promise<void>;
 	} = $props();
 
-	let deletingCol = $state<Collection>(untrack(() => volume));
+	let deletingCol = $state<Volume>(untrack(() => volume));
 	let deleteColRecordCount = $state(0);
 	let deleteMoveColTarget = $state<number | ''>('');
 	let isDeletingCol = $state(false);
@@ -53,9 +53,9 @@
 			return;
 		}
 		try {
-			deleteColRecordCount = await recordsApi.count({ collection_id: deletingCol.id });
+			deleteColRecordCount = await recordsApi.count({ volume_id: deletingCol.id });
 		} catch (err) {
-			console.error('[VolumeDelete] Error fetching collection info:', err);
+			console.error('[VolumeDelete] Error fetching volume info:', err);
 		} finally {
 			isLoadingDeleteColInfo = false;
 		}
@@ -67,7 +67,7 @@
 		deleteColError = '';
 		try {
 			if (deleteMoveColTarget !== '' && !(await moveRecordsFirst())) return;
-			await collectionsApi.delete(deletingCol.id);
+			await volumesApi.delete(deletingCol.id);
 			await onChanged();
 			onClose();
 		} catch (err) {
@@ -84,14 +84,14 @@
 	 * skipped once it reserves its stem: false, and nothing is deleted.
 	 */
 	async function moveRecordsFirst(): Promise<boolean> {
-		const fresh = await collectionsApi.get(deletingCol.id);
+		const fresh = await volumesApi.get(deletingCol.id);
 		if (deleteRefused(fresh)) {
 			deletingCol = fresh;
 			isDeletingCol = false;
 			await onChanged();
 			return false;
 		}
-		await collectionsApi.moveRecords(deletingCol.id, Number(deleteMoveColTarget));
+		await volumesApi.moveRecords(deletingCol.id, Number(deleteMoveColTarget));
 		return true;
 	}
 
@@ -131,9 +131,9 @@
 			// The modal opened believing the volume was empty, and it is not.
 			// The count is read again so the target select appears here.
 			try {
-				deleteColRecordCount = await recordsApi.count({ collection_id: deletingCol.id });
+				deleteColRecordCount = await recordsApi.count({ volume_id: deletingCol.id });
 			} catch (countErr) {
-				console.error('[VolumeDelete] Error fetching collection info:', countErr);
+				console.error('[VolumeDelete] Error fetching volume info:', countErr);
 			}
 			// The count could not be read, or the records left meanwhile.
 			if (deleteColRecordCount === 0) deleteColError = deleteErrorText(err);
@@ -150,7 +150,7 @@
 	<div class="modal-card delete-modal-card dialog-fit" role="dialog" aria-modal="true">
 		<div class="modal-header">
 			<div>
-				<h3 class="modal-title">{$m.pd_delete_collection_title}</h3>
+				<h3 class="modal-title">{$m.pd_delete_volume_title}</h3>
 				<p class="modal-subtitle">{deletingCol.name}</p>
 			</div>
 			<button class="modal-close" onclick={onClose}>
@@ -261,7 +261,7 @@
 					? $m.common_deleting
 					: deleteMoveColTarget !== ''
 						? $m.proj_move_and_delete
-						: $m.pd_delete_collection_title}
+						: $m.pd_delete_volume_title}
 			</button>
 		</div>
 	</div>
@@ -420,7 +420,7 @@
 		}
 	}
 
-	/* ── Delete collection modal ─────────────────────────────── */
+	/* ── Delete volume modal ─────────────────────────────── */
 	.delete-modal-card {
 		max-width: 460px;
 	}

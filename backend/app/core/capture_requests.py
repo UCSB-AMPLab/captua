@@ -324,7 +324,7 @@ def store(db: Session, request, kind: str, user, record_id: int, image_ids: List
 
     db.add(StoredCaptureRequest(
         client_capture_id=request.client_capture_id, space=space_of(user), kind=kind,
-        collection_id=request.collection_id, record_id=record_id, image_ids=list(image_ids),
+        volume_id=request.volume_id, record_id=record_id, image_ids=list(image_ids),
         request_fingerprint=fingerprint(kind, request)))
 
 

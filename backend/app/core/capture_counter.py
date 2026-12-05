@@ -2,7 +2,7 @@
 
 Exchange contract 1.1 makes `<nnnn>` in a volume's file names count every
 capture the volume has ever had, superseded ones included, and never reuse a
-number. collections.capture_counter is that count, and next_capture_number
+number. volumes.capture_counter is that count, and next_capture_number
 is the one place a capture raises it. raise_capture_counter is the
 operator's way to raise it past numbers taken outside this unit.
 
@@ -17,13 +17,13 @@ from sqlalchemy.orm.util import identity_key
 
 from app.core.volume_stem import locked_volume_query
 from app.core.stored_names import DETAIL_VOLUME_ID
-from app.models.collection import Collection
+from app.models.volume import Volume
 
 CATEGORY = "system"
 RAISE_ACTION = "capture_counter_raised"
 
 
-def next_capture_number(db: Session, collection_id: Optional[int]) -> Optional[int]:
+def next_capture_number(db: Session, volume_id: Optional[int]) -> Optional[int]:
     """Raise the volume's capture_counter by one and return the new value.
 
     Call it once per capture event, in the transaction that writes the
@@ -37,7 +37,7 @@ def next_capture_number(db: Session, collection_id: Optional[int]) -> Optional[i
     value, so no increment is lost and no number is handed out twice. The
     row stays locked until the transaction ends.
 
-    The statement goes around the ORM, so a Collection already loaded in
+    The statement goes around the ORM, so a Volume already loaded in
     this session is given the new value as its committed state; otherwise
     has_captured() and the never-decreases guard would read the old one.
 
@@ -45,17 +45,17 @@ def next_capture_number(db: Session, collection_id: Optional[int]) -> Optional[i
     record attached to a project directly), or when the volume does not
     exist.
     """
-    if collection_id is None:
+    if volume_id is None:
         return None
-    table = Collection.__table__
+    table = Volume.__table__
     value = db.execute(
         update(table)
-        .where(table.c.id == collection_id)
+        .where(table.c.id == volume_id)
         .values(capture_counter=table.c.capture_counter + 1)
         .returning(table.c.capture_counter)
     ).scalar_one_or_none()
     if value is not None:
-        loaded = db.identity_map.get(identity_key(Collection, collection_id))
+        loaded = db.identity_map.get(identity_key(Volume, volume_id))
         if loaded is not None:
             set_committed_value(loaded, "capture_counter", value)
     return value
@@ -87,9 +87,9 @@ def raise_capture_counter(db: Session, stem: str, n: int, *, apply: bool = False
     stem = (stem or "").strip()
     if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n <= MAX_CAPTURE_NUMBER:
         raise ValueError(f"the counter must be a whole number from 0 to {MAX_CAPTURE_NUMBER}, not {n!r}")
-    collection_id = (db.query(Collection.id).filter(Collection.filename_stem == stem).scalar()
+    volume_id = (db.query(Volume.id).filter(Volume.filename_stem == stem).scalar()
                      if stem else None)
-    volume = locked_volume_query(db, collection_id).first() if collection_id is not None else None
+    volume = locked_volume_query(db, volume_id).first() if volume_id is not None else None
     if volume is None or volume.filename_stem != stem:
         db.rollback()
         raise ValueError(f"no volume has the file name stem {stem!r}")
@@ -99,7 +99,7 @@ def raise_capture_counter(db: Session, stem: str, n: int, *, apply: bool = False
         db.rollback()
         raise ValueError(f"the capture counter of volume {stem!r} is already {before}; "
                          f"it never decreases, so it cannot be set to {n}")
-    report = {"stem": stem, "collection_id": volume.id, "counter_before": before,
+    report = {"stem": stem, "volume_id": volume.id, "counter_before": before,
               "counter_after": n, "raised": n > before, "applied": apply}
     if not apply or n == before:
         db.rollback()

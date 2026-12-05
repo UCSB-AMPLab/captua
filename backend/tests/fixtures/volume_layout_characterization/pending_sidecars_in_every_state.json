@@ -83,11 +83,11 @@
    "manifests_repaired": {},
    "moved": [
     {
-     "collection_id": 1,
      "from": "<root>/proj/ese/images/main/C.raw",
      "image_id": 4,
      "record_id": 4,
-     "to": "<root>/xx-test-s1/captures/C_img4.raw"
+     "to": "<root>/xx-test-s1/captures/C_img4.raw",
+     "volume_id": 1
     }
    ],
    "orphan_thumbnails_left": [],
@@ -301,11 +301,11 @@
    "manifests_repaired": {},
    "moved": [
     {
-     "collection_id": 1,
      "from": "<root>/proj/ese/images/main/C.raw",
      "image_id": 4,
      "record_id": 4,
-     "to": "<root>/xx-test-s1/captures/C_img4.raw"
+     "to": "<root>/xx-test-s1/captures/C_img4.raw",
+     "volume_id": 1
     }
    ],
    "orphan_thumbnails_left": [],

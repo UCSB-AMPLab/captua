@@ -29,9 +29,9 @@ from tests.unit.test_testing_space_capture import backend, lookups, unit  # noqa
 
 
 def _counter(unit):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     unit.db.expire_all()
-    return unit.db.get(Collection, unit.real_volume.id).capture_counter
+    return unit.db.get(Volume, unit.real_volume.id).capture_counter
 
 
 @pytest.fixture
@@ -54,8 +54,8 @@ def test_an_insert_whose_volume_keeps_changing_is_a_409_rolled_back_before_any_c
     from app.core.record_sequence import VOLUME_CHANGED_MESSAGE, VolumeChangedError
     locked = []
 
-    def refused(db, collection_id):
-        locked.append(collection_id)
+    def refused(db, volume_id):
+        locked.append(volume_id)
         raise VolumeChangedError("records kept being added")
 
     monkeypatch.setattr(cameras, "lock_volume_records", refused)

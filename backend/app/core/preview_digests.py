@@ -74,24 +74,24 @@ def backfill_preview_digests(db: Session, stem: str, *, apply: bool = False) -> 
     from app.core import audit
     from app.core.integrity import build_fixity_index
     from app.core.paths import is_raw_suffix
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
     from capture.manifestHandler import append_manifest_lines
 
     stem = (stem or "").strip()
-    collection = db.query(Collection).filter(Collection.filename_stem == stem).one_or_none() if stem else None
-    if collection is None:
+    volume = db.query(Volume).filter(Volume.filename_stem == stem).one_or_none() if stem else None
+    if volume is None:
         raise ValueError(f"no volume has the file name stem {stem!r}")
 
     projects_dir = config.settings.projects_dir.resolve()
     volume_dir = projects_dir / stem
     from app.core.testing_space import manifest_filter
-    index = build_fixity_index(projects_dir, include=manifest_filter(db, bool(collection.testing), projects_dir))
+    index = build_fixity_index(projects_dir, include=manifest_filter(db, bool(volume.testing), projects_dir))
 
     images = (db.query(RecordImage)
               .join(Record, RecordImage.record_id == Record.id)
-              .filter(Record.collection_id == collection.id)
+              .filter(Record.volume_id == volume.id)
               .order_by(RecordImage.id)
               .all())
     rows = {r.record_image_id: r for r in db.query(OffsiteObject).filter(
@@ -105,7 +105,7 @@ def backfill_preview_digests(db: Session, stem: str, *, apply: bool = False) -> 
     for img in images:
         if not img.file_path or not is_raw_suffix(Path(img.file_path)):
             continue
-        outcome, entry, line = _consider(db, img, collection.id, volume_dir, index, rows.get(img.id))
+        outcome, entry, line = _consider(db, img, volume.id, volume_dir, index, rows.get(img.id))
         if outcome == "already_recorded":
             report["already_recorded"] += 1
             continue
@@ -125,7 +125,7 @@ def backfill_preview_digests(db: Session, stem: str, *, apply: bool = False) -> 
     return report
 
 
-def _consider(db: Session, img, collection_id: int, volume_dir: Path, index, row) -> tuple:
+def _consider(db: Session, img, volume_id: int, volume_dir: Path, index, row) -> tuple:
     """(outcome, report entry, manifest line or None) for one RAW image of the volume.
 
     The outcome names the report list the entry goes in, or is
@@ -139,7 +139,7 @@ def _consider(db: Session, img, collection_id: int, volume_dir: Path, index, row
     # that read is used: it must still exist and still be in this
     # volume, and its path and capture id are the ones that count.
     state = _image_state(db, img.id)
-    outcome, preview = _locate_preview(db, img.id, state, collection_id, volume_dir, index, entry)
+    outcome, preview = _locate_preview(db, img.id, state, volume_id, volume_dir, index, entry)
     if outcome is not None:
         return outcome, entry, None
 
@@ -158,7 +158,7 @@ def _consider(db: Session, img, collection_id: int, volume_dir: Path, index, row
                           "bytes": size, "checked_against_offsite": row is not None}, line
 
 
-def _locate_preview(db: Session, image_id: int, state, collection_id: int, volume_dir: Path,
+def _locate_preview(db: Session, image_id: int, state, volume_id: int, volume_dir: Path,
                     index, entry: dict) -> tuple:
     """(outcome, None) for a preview that is not to be hashed, or (None, its path).
 
@@ -173,7 +173,7 @@ def _locate_preview(db: Session, image_id: int, state, collection_id: int, volum
     from app.core.paths import is_raw_suffix, preview_sidecar_of, resolve_within_storage
     from app.models.record import RecordImage
 
-    if state is None or state.collection_id != collection_id:
+    if state is None or state.volume_id != volume_id:
         return "changed", None
     if not state.file_path or not is_raw_suffix(Path(state.file_path)):
         return "changed", None

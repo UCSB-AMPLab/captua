@@ -20,32 +20,32 @@ def _contributor():
 @pytest.fixture
 def export_client(client, db_session):
     from app.main import app
-    import app.api.collections as collections
-    app.dependency_overrides[collections.allow_read_only] = lambda: _contributor()
+    import app.api.volumes as volumes
+    app.dependency_overrides[volumes.allow_read_only] = lambda: _contributor()
     yield client
 
 
-def _approved_collection(db_session):
+def _approved_volume(db_session):
     from app.models.project import Project
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record
     proj = Project(name="P")
     db_session.add(proj)
     db_session.commit()
-    col = Collection(name="C", project_id=proj.id)
+    col = Volume(name="C", project_id=proj.id)
     db_session.add(col)
     db_session.commit()
-    rec = Record(title="r", collection_id=col.id, status="approved", capture_mode="single")
+    rec = Record(title="r", volume_id=col.id, status="approved", capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     db_session.refresh(rec)
     return col, rec
 
 
-def _run_to_completion(client, collection_id, job_id, timeout=15.0):
+def _run_to_completion(client, volume_id, job_id, timeout=15.0):
     deadline = time.time() + timeout
     while time.time() < deadline:
-        r = client.get(f"/collections/{collection_id}/export/status/{job_id}")
+        r = client.get(f"/volumes/{volume_id}/export/status/{job_id}")
         assert r.status_code == 200, r.text
         st = r.json()
         if st["state"] in ("done", "failed"):
@@ -56,14 +56,14 @@ def _run_to_completion(client, collection_id, job_id, timeout=15.0):
 
 def test_export_rejects_missing_source_file(export_client, db_session):
     from app.models.record import RecordImage
-    col, rec = _approved_collection(db_session)
+    col, rec = _approved_volume(db_session)
     img = RecordImage(record_id=rec.id, filename="x.jpg", file_path="/nowhere/x.jpg",
                       format="jpg", role="single", is_current=True)
     db_session.add(img)
     db_session.commit()
     db_session.refresh(img)
 
-    resp = export_client.post(f"/collections/{col.id}/export")
+    resp = export_client.post(f"/volumes/{col.id}/export")
     assert resp.status_code == 202, resp.text
     st = _run_to_completion(export_client, col.id, resp.json()["job_id"])
     assert st["state"] == "failed"
@@ -86,14 +86,14 @@ def test_export_rejects_file_that_fails_capture_time_checksum(export_client, db_
         encoding="utf-8",
     )
 
-    col, rec = _approved_collection(db_session)
+    col, rec = _approved_volume(db_session)
     img = RecordImage(record_id=rec.id, filename="cap.jpg", file_path=str(img_file),
                       format="jpg", role="single", capture_id="cid1", is_current=True)
     db_session.add(img)
     db_session.commit()
     db_session.refresh(img)
 
-    resp = export_client.post(f"/collections/{col.id}/export")
+    resp = export_client.post(f"/volumes/{col.id}/export")
     assert resp.status_code == 202, resp.text
     st = _run_to_completion(export_client, col.id, resp.json()["job_id"])
     assert st["state"] == "failed"
@@ -124,12 +124,12 @@ def test_export_produces_valid_bag_with_manifest(export_client, db_session, over
         json.dumps({"capture_id": "cid1", "files": [
             {"role": "single", "relative_path": "images/cap.jpg", "sha256": sha}]}) + "\n")
 
-    col, rec = _approved_collection(db_session)
+    col, rec = _approved_volume(db_session)
     db_session.add(RecordImage(record_id=rec.id, filename="cap.jpg", file_path=str(f),
                                format="jpg", role="single", capture_id="cid1", is_current=True))
     db_session.commit()
 
-    resp = export_client.post(f"/collections/{col.id}/export")
+    resp = export_client.post(f"/volumes/{col.id}/export")
     assert resp.status_code == 202, resp.text
     st = _run_to_completion(export_client, col.id, resp.json()["job_id"])
     assert st["state"] == "done", st
@@ -189,12 +189,12 @@ def test_exported_bag_metadata_carries_capture_mode_and_a_schema_version(
         json.dumps({"capture_id": "cid1", "files": [
             {"role": "single", "relative_path": "images/cap.jpg", "sha256": sha}]}) + "\n")
 
-    col, rec = _approved_collection(db_session)
+    col, rec = _approved_volume(db_session)
     db_session.add(RecordImage(record_id=rec.id, filename="cap.jpg", file_path=str(f),
                                format="jpg", role="single", capture_id="cid1", is_current=True))
     db_session.commit()
 
-    resp = export_client.post(f"/collections/{col.id}/export")
+    resp = export_client.post(f"/volumes/{col.id}/export")
     assert resp.status_code == 202, resp.text
     st = _run_to_completion(export_client, col.id, resp.json()["job_id"])
     assert st["state"] == "done", st
@@ -226,7 +226,7 @@ def test_exported_bag_metadata_carries_capture_mode_and_a_schema_version(
 
 def _excluded(db_session, col, title="test shot", with_image=True):
     from app.models.record import Record, RecordImage
-    rec = Record(title=title, collection_id=col.id, status="excluded", capture_mode="single")
+    rec = Record(title=title, volume_id=col.id, status="excluded", capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     db_session.refresh(rec)
@@ -247,7 +247,7 @@ def test_the_workflow_gate_skips_excluded_records():
     assert exported_records([approved, excluded]) == [approved]
     assert workflow_blockers(exported_records([approved, excluded])) is None
     assert workflow_blockers(exported_records([excluded, review]))[1] == [3]
-    assert workflow_blockers(exported_records([excluded]))[0] == "Collection has no records to export."
+    assert workflow_blockers(exported_records([excluded]))[0] == "Volume has no records to export."
 
 
 def test_a_closed_missing_record_with_no_image_does_not_block_the_export():
@@ -279,17 +279,17 @@ def test_a_volume_with_no_current_image_left_has_nothing_to_export():
     assert workflow_blockers([bare]) == (NOTHING_TO_EXPORT_MESSAGE, [])
     assert workflow_blockers([closed_bare]) == (NOTHING_TO_EXPORT_MESSAGE, [])
     excluded = SimpleNamespace(id=3, status="excluded", missing_side=None, closed_reason=None, images=[])
-    assert workflow_blockers([excluded]) == ("Collection has no records to export.", [])
+    assert workflow_blockers([excluded]) == ("Volume has no records to export.", [])
     assert workflow_blockers([excluded, closed_bare]) == (NOTHING_TO_EXPORT_MESSAGE, [])
 
 
 def test_a_volume_of_closed_placeholders_only_answers_nothing_to_export(export_client, db_session):
     from app.core.export_service import NOTHING_TO_EXPORT_MESSAGE
     from app.models.record import Record
-    col, rec = _approved_collection(db_session)
+    col, rec = _approved_volume(db_session)
     rec.status, rec.capture_mode, rec.missing_side, rec.closed_reason = "in_review", "dual", "both", "foliation_skip"
     db_session.commit()
-    resp = export_client.post(f"/collections/{col.id}/export")
+    resp = export_client.post(f"/volumes/{col.id}/export")
     assert resp.status_code == 422, resp.text
     assert resp.json()["detail"]["message"] == NOTHING_TO_EXPORT_MESSAGE
 
@@ -333,13 +333,13 @@ def test_a_bag_with_a_closed_placeholder_builds_without_it_and_bags_a_closed_rec
              "sha256": hashlib.sha256(data).hexdigest()}]}))
     (proot / "metadata" / "manifest.jsonl").write_text("\n".join(lines) + "\n")
 
-    col, rec = _approved_collection(db_session)
+    col, rec = _approved_volume(db_session)
     rec.sequence = 1
     db_session.add(RecordImage(record_id=rec.id, filename="cap.jpg", file_path=str(paths["cap.jpg"]),
                                format="jpg", role="single", capture_id="cid-cap.jpg", is_current=True))
-    hole = Record(title="placeholder hole", collection_id=col.id, status="in_review", capture_mode="dual",
+    hole = Record(title="placeholder hole", volume_id=col.id, status="in_review", capture_mode="dual",
                   sequence=2, missing_side="both", closed_reason="foliation_skip")
-    half = Record(title="half", collection_id=col.id, status="approved", capture_mode="dual", sequence=3,
+    half = Record(title="half", volume_id=col.id, status="approved", capture_mode="dual", sequence=3,
                   missing_side="right", closed_reason="leaf_missing_from_volume")
     db_session.add_all([hole, half])
     db_session.commit()
@@ -347,7 +347,7 @@ def test_a_bag_with_a_closed_placeholder_builds_without_it_and_bags_a_closed_rec
                                format="jpg", role="left", capture_id="cid-half.jpg", is_current=True))
     db_session.commit()
 
-    resp = export_client.post(f"/collections/{col.id}/export")
+    resp = export_client.post(f"/volumes/{col.id}/export")
     assert resp.status_code == 202, resp.text
     st = _run_to_completion(export_client, col.id, resp.json()["job_id"])
     assert st["state"] == "done", st
@@ -385,14 +385,14 @@ def test_an_excluded_record_neither_blocks_the_export_nor_enters_the_bag(
         json.dumps({"capture_id": "cid1", "files": [
             {"role": "single", "relative_path": "images/cap.jpg", "sha256": sha}]}) + "\n")
 
-    col, rec = _approved_collection(db_session)
+    col, rec = _approved_volume(db_session)
     db_session.add(RecordImage(record_id=rec.id, filename="cap.jpg", file_path=str(f),
                                format="jpg", role="single", capture_id="cid1", is_current=True))
     db_session.commit()
     out = _excluded(db_session, col)
     _excluded(db_session, col, title="no image", with_image=False)
 
-    resp = export_client.post(f"/collections/{col.id}/export")
+    resp = export_client.post(f"/volumes/{col.id}/export")
     assert resp.status_code == 202, resp.text
     st = _run_to_completion(export_client, col.id, resp.json()["job_id"])
     assert st["state"] == "done", st
@@ -407,19 +407,19 @@ def test_an_excluded_record_neither_blocks_the_export_nor_enters_the_bag(
     bagit.Bag(str(ext / zname[:-4])).validate()
 
 
-def test_a_collection_of_excluded_records_only_has_nothing_to_export(export_client, db_session):
+def test_a_volume_of_excluded_records_only_has_nothing_to_export(export_client, db_session):
     from app.models.project import Project
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     proj = Project(name="P")
     db_session.add(proj)
     db_session.commit()
-    col = Collection(name="C", project_id=proj.id)
+    col = Volume(name="C", project_id=proj.id)
     db_session.add(col)
     db_session.commit()
     _excluded(db_session, col)
-    resp = export_client.post(f"/collections/{col.id}/export")
+    resp = export_client.post(f"/volumes/{col.id}/export")
     assert resp.status_code == 422, resp.text
-    assert resp.json()["detail"]["message"] == "Collection has no records to export."
+    assert resp.json()["detail"]["message"] == "Volume has no records to export."
 
 
 # ---------------------------------------------------------------------------
@@ -430,7 +430,7 @@ def _two_uploads_with_one_role(db_session, override_projects_root):
     """An approved volume with one record holding two current images of the same role (uploads, no capture record)."""
     from app.models.record import RecordImage
 
-    col, rec = _approved_collection(db_session)
+    col, rec = _approved_volume(db_session)
     d = override_projects_root / "uploads"
     d.mkdir(parents=True, exist_ok=True)
     imgs = []
@@ -445,13 +445,13 @@ def _two_uploads_with_one_role(db_session, override_projects_root):
 
 
 @pytest.mark.unit
-def test_the_worker_refuses_an_unknown_collection(db_session):
+def test_the_worker_refuses_an_unknown_volume(db_session):
     from app.core.export_jobs import ExportError, ExportJob
     from app.core.export_service import _do_export
 
     with pytest.raises(ExportError) as exc:
         _do_export(db_session, ExportJob(999), 999)
-    assert str(exc.value) == "Collection 999 not found"
+    assert str(exc.value) == "Volume 999 not found"
 
 
 @pytest.mark.unit

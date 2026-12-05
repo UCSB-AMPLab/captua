@@ -123,18 +123,18 @@ def _run(vl, db, snap, label, **kw):
 
 
 def _volume(db, project, stem, name=None):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    c = Collection(name=name or stem, project_id=project.id, filename_stem=stem)
+    c = Volume(name=name or stem, project_id=project.id, filename_stem=stem)
     db.add(c)
     db.commit()
     return c
 
 
-def _image(db, collection, path: Path, data=None, thumb=None, capture_id=None, **kw):
+def _image(db, volume, path: Path, data=None, thumb=None, capture_id=None, **kw):
     from app.models.record import Record, RecordImage
 
-    rec = Record(title="r", collection_id=collection.id, status="captured", capture_mode="single")
+    rec = Record(title="r", volume_id=volume.id, status="captured", capture_mode="single")
     db.add(rec)
     db.commit()
     if data is not None:
@@ -220,7 +220,7 @@ def test_rows_the_plan_passes_over_and_a_stem_dir_with_a_colour_card(db_session,
            thumb=str(root / "proj" / "uno" / "images" / "thumbnails" / "m1_thumb.jpg"))
     # The target holds a JPEG colour card shot and its `.raw` buffer, a stale manifest
     # part, a writer's temporary file and generated thumbnails no row owns.
-    card = ColourCardSet(collection_id=vol.id, number=1, outcome="taken", capture_mode="single", cameras=[],
+    card = ColourCardSet(volume_id=vol.id, number=1, outcome="taken", capture_mode="single", cameras=[],
                          opened_at=FREED, completed_at=FREED, after_image_id=0)
     db_session.add(card)
     db_session.commit()
@@ -253,8 +253,8 @@ def test_rows_the_plan_passes_over_and_a_stem_dir_with_a_colour_card(db_session,
 # A journal replayed after the rows, the files and the names changed under it
 # ---------------------------------------------------------------------------
 
-def _entry(img, collection, src: Path, dst: Path, **kw) -> dict:
-    e = {"image_id": img.id, "record_id": img.record_id, "collection_id": collection.id, "capture_id": img.capture_id,
+def _entry(img, volume, src: Path, dst: Path, **kw) -> dict:
+    e = {"image_id": img.id, "record_id": img.record_id, "collection_id": volume.id, "capture_id": img.capture_id,
          "file_path": img.file_path, "filename": img.filename, "adopt": False, "from": str(src), "to": str(dst),
          "sidecar_from": None, "sidecar_to": None, "raw_from": None, "raw_to": None, "thumb_from": None,
          "thumb_to": None, "thumb_clear": None, "freed": False, "preview_freed": False}

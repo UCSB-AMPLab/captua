@@ -1,5 +1,5 @@
 // Quick scan (NEH-354): who may use it, which body is the left camera and
-// which the right, the message for each refusal, the steps of the collection,
+// which the right, the message for each refusal, the steps of the volume,
 // and the catalogue keys of the screen in both languages; the camera hold's
 // two refusals, which name a person (NEH-354).
 //

@@ -55,8 +55,8 @@ def card_set(vol, outcome="taken", cameras=(0, 1), raw=False, upload=True, previ
     """
     from app.models.colour_card import ColourCardObject, ColourCardSet, ColourCardShot
     db = vol.db
-    number = db.query(ColourCardSet).filter(ColourCardSet.collection_id == vol.col.id).count() + 1
-    s = ColourCardSet(collection_id=vol.col.id, number=number, outcome=outcome,
+    number = db.query(ColourCardSet).filter(ColourCardSet.volume_id == vol.col.id).count() + 1
+    s = ColourCardSet(volume_id=vol.col.id, number=number, outcome=outcome,
                       capture_mode="dual" if len(cameras) == 2 else "single",
                       cameras=[{"camera_index": c, "hardware_id": f"hw{c}", "role": ("left", "right")[c % 2],
                                 "settings": {"zoom_step": 3}} for c in cameras],
@@ -256,8 +256,8 @@ def test_a_shot_preview_key_of_a_page_refuses_the_manifest(client, vol, asked, m
     vol.record(ext="cr2")
     real = colour_card.evaluate
 
-    def clash(db, collection, tenant, pages):
-        result = real(db, collection, tenant, pages)
+    def clash(db, volume, tenant, pages):
+        result = real(db, volume, tenant, pages)
         result.entries[0]["previewObjectKey"] = pages[0]["previewObjectKey"]
         return result
     monkeypatch.setattr(colour_card, "evaluate", clash)
@@ -549,7 +549,7 @@ def test_keeping_a_volume_whose_shot_is_offsite_is_a_409(client, db_session, vol
                                     uploaded_at=now if state != "pending" else None,
                                     verified_at=now if state == "verified" else None))
     db_session.commit()
-    resp = _as(client, "admin").post(f"/collections/{vol.col.id}/keep-on-unit")
+    resp = _as(client, "admin").post(f"/volumes/{vol.col.id}/keep-on-unit")
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"]["code"] == "already_left_unit"
 
@@ -563,7 +563,7 @@ def test_a_refused_shot_object_does_not_stop_a_keep(client, db_session, vol, ask
                                     object_key=f"{TENANT}/{vol.stem}/calibration/{shots[0].filename}",
                                     refused_at=datetime.now(timezone.utc), refusal="fixity"))
     db_session.commit()
-    assert _as(client, "admin").post(f"/collections/{vol.col.id}/keep-on-unit").status_code == 200
+    assert _as(client, "admin").post(f"/volumes/{vol.col.id}/keep-on-unit").status_code == 200
 
 
 @pytest.mark.unit
@@ -615,7 +615,7 @@ def test_a_deliverable_shot_not_yet_verified_keeps_the_volume_waiting(client, db
 
 def _delivery(client, vol):
     from tests.unit.test_capture_manifest_export import _as
-    resp = _as(client, "operator").get(f"/collections/{vol.col.id}/colour-card")
+    resp = _as(client, "operator").get(f"/volumes/{vol.col.id}/colour-card")
     assert resp.status_code == 200, resp.text
     return [(s["outcome"], s["delivery"], s["delivery_reason"]) for s in resp.json()["sets"]]
 

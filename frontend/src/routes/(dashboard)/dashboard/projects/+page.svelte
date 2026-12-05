@@ -25,7 +25,7 @@
 	import { authStore, userRole } from '$lib/stores/auth';
 	import {
 		projectsApi,
-		collectionsApi,
+		volumesApi,
 		recordsApi,
 		camerasApi,
 		type CaptureFormat,
@@ -95,7 +95,7 @@
 
 	let showDeleteModal = $state(false);
 	let deletingProject = $state<Project | null>(null);
-	let deleteCollectionCount = $state(0);
+	let deleteVolumeCount = $state(0);
 	let deleteImageCount = $state(0);
 	let deleteMoveTarget = $state<number | ''>('');
 	let isDeleting = $state(false);
@@ -234,16 +234,16 @@
 		deletingProject = project;
 		deleteMoveTarget = '';
 		deleteError = '';
-		deleteCollectionCount = 0;
+		deleteVolumeCount = 0;
 		deleteImageCount = 0;
 		showDeleteModal = true;
 		isLoadingDeleteInfo = true;
 		try {
 			const [colCount, imgs] = await Promise.all([
-				collectionsApi.count({ project_id: project.id }),
+				volumesApi.count({ project_id: project.id }),
 				recordsApi.count({ project_id: project.id })
 			]);
-			deleteCollectionCount = colCount;
+			deleteVolumeCount = colCount;
 			deleteImageCount = imgs;
 		} catch (err) {
 			console.error('[Projects] Error fetching project info:', err);
@@ -266,7 +266,7 @@
 		deleteError = '';
 		try {
 			if (deleteMoveTarget !== '') {
-				await projectsApi.moveCollections(deletingProject.id, deleteMoveTarget as number);
+				await projectsApi.moveVolumes(deletingProject.id, deleteMoveTarget as number);
 			}
 			await projectsApi.delete(deletingProject.id);
 			await loadProjects();
@@ -649,7 +649,7 @@
 					<div class="spinner"></div>
 					<span>{$m.proj_checking_contents}</span>
 				</div>
-			{:else if deleteCollectionCount > 0}
+			{:else if deleteVolumeCount > 0}
 				<div class="delete-warning">
 					<div class="delete-warning-icon">
 						<span class="material-symbols-outlined icon-md">warning</span>
@@ -657,9 +657,7 @@
 					<div>
 						<p class="delete-warning-title">{$m.proj_not_empty}</p>
 						<p class="delete-warning-body">
-							{$m.proj_contains_pre}<strong
-								>{$m.proj_collections_count(deleteCollectionCount)}</strong
-							>
+							{$m.proj_contains_pre}<strong>{$m.proj_volumes_count(deleteVolumeCount)}</strong>
 							{#if deleteImageCount > 0}
 								{$m.proj_contains_mid}<strong>{$m.proj_images_count(deleteImageCount)}</strong>
 							{/if}.
@@ -678,7 +676,7 @@
 					</select>
 					{#if deleteMoveTarget !== ''}
 						<p class="delete-move-hint">
-							{$m.proj_move_hint(deleteCollectionCount)}
+							{$m.proj_move_hint(deleteVolumeCount)}
 						</p>
 					{/if}
 				</div>
@@ -712,7 +710,7 @@
 				<button class="btn-ghost" onclick={closeDeleteModal} disabled={isDeleting}
 					>{$m.common_cancel}</button
 				>
-				{#if deleteCollectionCount > 0 && deleteMoveTarget !== ''}
+				{#if deleteVolumeCount > 0 && deleteMoveTarget !== ''}
 					<button class="btn-danger" onclick={executeDelete} disabled={isDeleting}>
 						{#if isDeleting}
 							<div class="spinner-sm"></div>
@@ -733,7 +731,7 @@
 							{$m.common_deleting}
 						{:else}
 							<span class="material-symbols-outlined icon-sm">delete</span>
-							{deleteCollectionCount > 0 ? $m.proj_delete_without_moving : $m.proj_delete_title}
+							{deleteVolumeCount > 0 ? $m.proj_delete_without_moving : $m.proj_delete_title}
 						{/if}
 					</button>
 				{/if}

@@ -20,7 +20,7 @@ import { locale } from '$lib/i18n';
 import { en } from '$lib/i18n/en';
 import { es } from '$lib/i18n/es';
 import { resetUnit } from '$lib/unit-mode';
-import { cameraKindApi, collectionsApi, recordsApi, systemApi } from '$lib/api';
+import { cameraKindApi, volumesApi, recordsApi, systemApi } from '$lib/api';
 import { cameraKind, readCameraKind, resetCameraKind } from '$lib/camera-kind';
 import '../../../app.css';
 import Overview from './+page.svelte';
@@ -128,7 +128,7 @@ describe('Overview, all in order', () => {
 		await storageSettled();
 		expect(camBlock()).toBeNull();
 		expect(served.listDevices).not.toHaveBeenCalled();
-		expect(buttonsNamed(es.col_live_preview)).toHaveLength(0);
+		expect(buttonsNamed(es.vol_live_preview)).toHaveLength(0);
 		expect(buttonsNamed(es.tb_go_to_review).length).toBeGreaterThan(0);
 	});
 
@@ -392,7 +392,7 @@ describe('Overview, figures not loaded', () => {
 		it(`${role}: the volume count fails; it shows the dash and its line, the record count still renders`, async () => {
 			signIn(role);
 			serveOverview('ok');
-			vi.mocked(collectionsApi.count).mockRejectedValue(new Error('down'));
+			vi.mocked(volumesApi.count).mockRejectedValue(new Error('down'));
 			render(Overview);
 			await expect.poll(numbers).toEqual(['—', '12.480']);
 			expect(lines()).toEqual([es.dash_kpi_failed, '']);
@@ -668,7 +668,7 @@ describe('Overview: volumes in progress', () => {
 		render(Overview);
 		await page.getByRole('button', { name: es.dash_view_board }).click();
 		await expect.element(page.getByRole('heading', { name: es.dash_stage_capture })).toBeVisible();
-		expect(buttonsNamed(es.col_live_preview)).toHaveLength(0);
+		expect(buttonsNamed(es.vol_live_preview)).toHaveLength(0);
 		await page.getByRole('button', { name: es.dash_view_table }).click();
 	});
 });

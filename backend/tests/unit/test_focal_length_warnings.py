@@ -175,11 +175,11 @@ class _Rig:
             return {"camera_index": camera_index, "rotate_deg": 0}, "hw"
 
         def fake_single(project_name, camera_config, check_camera=False, include_resolution=False,
-                        collection_name=None, stem=None, filename_index=None, root=None):
+                        volume_name=None, stem=None, filename_index=None, root=None):
             return write(camera_config.camera_index), f"cap-{rig.n}", None
 
         def fake_dual(project_name, cam1_config, cam2_config, check_camera=False, include_resolution=False,
-                      stagger_ms=0, collection_name=None, stem=None, filename_index=None, root=None, roles=None):
+                      stagger_ms=0, volume_name=None, stem=None, filename_index=None, root=None, roles=None):
             a, b = write(cam1_config.camera_index), write(cam2_config.camera_index)
             return a, b, f"cap-{rig.n}", f"pair-{rig.n}"
 
@@ -201,8 +201,8 @@ def rig(monkeypatch, tmp_path):
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
-    v = Collection(name="V", project_id=test_project.id, filename_stem="co-test-v")
+    from app.models.volume import Volume
+    v = Volume(name="V", project_id=test_project.id, filename_stem="co-test-v")
     db_session.add(v)
     db_session.commit()
     return v
@@ -216,13 +216,13 @@ def api(client):
 def _dual(api, project, volume, rig, cam0, cam1, **extra):
     rig.focal = {0: cam0, 1: cam1}
     return api.post("/cameras/capture/dual", json={
-        "project_name": project.name, "collection_id": volume.id, "left_camera_index": 0, **extra})
+        "project_name": project.name, "volume_id": volume.id, "left_camera_index": 0, **extra})
 
 
 def _single(api, project, volume, rig, focal, **extra):
     rig.focal = {0: focal, 1: None}
     return api.post("/cameras/capture", json={
-        "project_name": project.name, "camera_index": 0, "collection_id": volume.id, **extra})
+        "project_name": project.name, "camera_index": 0, "volume_id": volume.id, **extra})
 
 
 def _ok(resp):
@@ -238,13 +238,13 @@ def _record(db_session, record_id):
 
 
 def _notice(api, volume):
-    resp = api.get("/cameras/focal-length-notice", params={"collection_id": volume.id})
+    resp = api.get("/cameras/focal-length-notice", params={"volume_id": volume.id})
     assert resp.status_code == 200, resp.text
     return resp.json()["notice"]
 
 
 def _dismiss(api, volume):
-    resp = api.post("/cameras/focal-length-notice/dismiss", json={"collection_id": volume.id})
+    resp = api.post("/cameras/focal-length-notice/dismiss", json={"volume_id": volume.id})
     assert resp.status_code == 200, resp.text
     return resp.json()["dismissed"]
 
@@ -386,7 +386,7 @@ def test_a_reviewer_may_read_but_not_dismiss(client, api, db_session, test_proje
     _ok(_dual(api, test_project, volume, rig, 30, 18))
     reviewer = _client_as(client, "rev", "reviewer")
     assert _notice(reviewer, volume) is not None
-    resp = reviewer.post("/cameras/focal-length-notice/dismiss", json={"collection_id": volume.id})
+    resp = reviewer.post("/cameras/focal-length-notice/dismiss", json={"volume_id": volume.id})
     assert resp.status_code == 403
     assert _notice(reviewer, volume) is not None
 

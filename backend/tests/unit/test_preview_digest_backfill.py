@@ -23,7 +23,7 @@ class Vol:
     """A stemmed volume with RAW captures recorded without preview digests."""
 
     def __init__(self, db, root: Path, stem=STEM):
-        from app.models.collection import Collection
+        from app.models.volume import Volume
         from app.models.project import Project
 
         self.db = db
@@ -36,7 +36,7 @@ class Vol:
             p = Project(name="P")
             db.add(p)
             db.commit()
-        self.col = Collection(name=stem, project_id=p.id, filename_stem=stem)
+        self.col = Volume(name=stem, project_id=p.id, filename_stem=stem)
         db.add(self.col)
         db.commit()
         self.n = 0
@@ -49,7 +49,7 @@ class Vol:
         name = f"{self.stem}-img_{self.n:04d}_c0.{ext}"
         master = self.dir / "captures" / name
         data = _write(master, f"master {name}".encode())
-        rec = Record(title=name, collection_id=self.col.id, status=status, sequence=self.n, capture_mode="single")
+        rec = Record(title=name, volume_id=self.col.id, status=status, sequence=self.n, capture_mode="single")
         self.db.add(rec)
         self.db.commit()
         cid = f"cap-{self.n}" if capture_id else None

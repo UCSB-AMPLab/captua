@@ -12,7 +12,7 @@ import { flushSync } from 'svelte';
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 import { recordsApi, type Record as ApiRecord, type RecordImage } from '$lib/api';
-import GalleryModal from '../../routes/(dashboard)/dashboard/projects/[projectId]/collections/[collectionId]/ImageViewerModal.svelte';
+import GalleryModal from '../../routes/(dashboard)/dashboard/projects/[projectId]/volumes/[volumeId]/ImageViewerModal.svelte';
 import LiveModal from '../../routes/live-preview/ImageViewerModal.svelte';
 
 const FILE_URL = 'http://captua.invalid/records/images/1/file';

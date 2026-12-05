@@ -269,11 +269,11 @@ def test_the_free_route_answers_409_while_the_hold_exists(remote, hold, client, 
     _as("admin")
     vol, _, _ = _received(db_session, override_projects_root)
     hold.write_text("")
-    response = client.post(f"/collections/{vol.id}/offsite/free")
+    response = client.post(f"/volumes/{vol.id}/offsite/free")
     assert response.status_code == 409
     assert response.json()["detail"] == {"message": HOLD_MESSAGE, "hold_file": str(hold)}
     # The dry run changes nothing and is still answered.
-    assert client.get(f"/collections/{vol.id}/offsite/free").status_code == 200
+    assert client.get(f"/volumes/{vol.id}/offsite/free").status_code == 200
 
 
 @pytest.mark.unit
@@ -296,13 +296,13 @@ def test_the_status_routes_report_the_hold(remote, hold, client, db_session, ove
     body = client.get("/system/catalogue-backup").json()
     assert (body["held"], body["hold_file"]) == (False, str(hold))
     assert (body["images"]["held"], body["images"]["hold_file"]) == (False, str(hold))
-    vol_body = client.get(f"/collections/{vol.id}/offsite").json()
+    vol_body = client.get(f"/volumes/{vol.id}/offsite").json()
     assert (vol_body["held"], vol_body["hold_file"]) == (False, str(hold))
 
     hold.write_text("")
     body = client.get("/system/catalogue-backup").json()
     assert body["held"] is True and body["images"]["held"] is True
-    assert client.get(f"/collections/{vol.id}/offsite").json()["held"] is True
+    assert client.get(f"/volumes/{vol.id}/offsite").json()["held"] is True
 
     nostem = _volume(db_session, name="Sin raíz", stem=None)
-    assert client.get(f"/collections/{nostem.id}/offsite").json()["held"] is True
+    assert client.get(f"/volumes/{nostem.id}/offsite").json()["held"] is True

@@ -19,7 +19,7 @@ key its current file name and volume stem give. The stored-offsite check
 (image_upload.records_stored_offsite) also reads retired_image_id, so the
 record stays in its volume while its bytes are offsite only under the
 retired key. Read by key, it is still held: the old stem stays reserved
-(app.models.collection.offsite_keys_under_stem), no new upload or adoption
+(app.models.volume.offsite_keys_under_stem), no new upload or adoption
 takes its key (image_upload._key_holder, adopt_objects' held keys,
 adopt_rename_map), and the old volume counts it as copied
 (kept_volumes).
@@ -164,17 +164,17 @@ def retired_keys(db: Session) -> list:
     `preview`; a shot's are `colour_card_shot` and `colour_card_preview`.
     Pages' and shots' keys are in one list, by retirement time.
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
 
     current = aliased(OffsiteObject)
-    rows = (db.query(OffsiteObject, current, Collection.id, Collection.filename_stem)
+    rows = (db.query(OffsiteObject, current, Volume.id, Volume.filename_stem)
             .outerjoin(current, (current.record_image_id == OffsiteObject.retired_image_id)
                        & (current.kind == OffsiteObject.kind))
             .outerjoin(RecordImage, RecordImage.id == OffsiteObject.retired_image_id)
             .outerjoin(Record, Record.id == RecordImage.record_id)
-            .outerjoin(Collection, Collection.id == Record.collection_id)
+            .outerjoin(Volume, Volume.id == Record.volume_id)
             .filter(OffsiteObject.retired_at.isnot(None))
             .order_by(OffsiteObject.retired_at, OffsiteObject.id)
             .all())
@@ -187,16 +187,16 @@ def retired_keys(db: Session) -> list:
 
 def _card_keys(db: Session) -> list:
     """(retired_at, 1, id, entry) for every retired colour_card_objects row."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.colour_card import ColourCardObject, ColourCardSet, ColourCardShot
 
     current = aliased(ColourCardObject)
-    rows = (db.query(ColourCardObject, current, Collection.id, Collection.filename_stem)
+    rows = (db.query(ColourCardObject, current, Volume.id, Volume.filename_stem)
             .outerjoin(current, (current.shot_id == ColourCardObject.retired_shot_id)
                        & (current.kind == ColourCardObject.kind))
             .outerjoin(ColourCardShot, ColourCardShot.id == ColourCardObject.retired_shot_id)
             .outerjoin(ColourCardSet, ColourCardSet.id == ColourCardShot.set_id)
-            .outerjoin(Collection, Collection.id == ColourCardSet.collection_id)
+            .outerjoin(Volume, Volume.id == ColourCardSet.volume_id)
             .filter(ColourCardObject.retired_at.isnot(None))
             .order_by(ColourCardObject.retired_at, ColourCardObject.id)
             .all())

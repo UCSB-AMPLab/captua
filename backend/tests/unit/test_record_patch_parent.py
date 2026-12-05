@@ -29,10 +29,10 @@ def _stored(db, rec):
 def test_a_body_naming_both_parents_is_a_400(admin, db_session):
     a, _, rec, _ = _setup(db_session, stored=False)
 
-    resp = admin.patch(f"/records/{rec.id}", json={"project_id": a.project_id, "collection_id": a.id})
+    resp = admin.patch(f"/records/{rec.id}", json={"project_id": a.project_id, "volume_id": a.id})
 
     assert resp.status_code == 400, resp.text
-    assert resp.json()["detail"] == "A record cannot belong to both a project and a collection"
+    assert resp.json()["detail"] == "A record cannot belong to both a project and a volume"
 
 
 @pytest.mark.unit
@@ -43,20 +43,20 @@ def test_a_project_clears_the_volume(admin, db_session):
 
     assert resp.status_code == 200, resp.text
     stored = _stored(db_session, rec)
-    assert (stored.project_id, stored.collection_id) == (a.project_id, None)
+    assert (stored.project_id, stored.volume_id) == (a.project_id, None)
 
 
 @pytest.mark.unit
 def test_a_volume_clears_the_project_and_gives_the_next_sequence_there(admin, db_session):
     a, b, rec, other = _setup(db_session, stored=False)
-    other.collection_id, other.sequence = b.id, 7
+    other.volume_id, other.sequence = b.id, 7
     db_session.commit()
 
-    resp = admin.patch(f"/records/{rec.id}", json={"collection_id": b.id})
+    resp = admin.patch(f"/records/{rec.id}", json={"volume_id": b.id})
 
     assert resp.status_code == 200, resp.text
     stored = _stored(db_session, rec)
-    assert (stored.project_id, stored.collection_id, stored.sequence) == (None, b.id, 8)
+    assert (stored.project_id, stored.volume_id, stored.sequence) == (None, b.id, 8)
 
 
 @pytest.mark.unit
@@ -65,7 +65,7 @@ def test_the_same_volume_keeps_the_records_sequence(admin, db_session):
     rec.sequence = 5
     db_session.commit()
 
-    resp = admin.patch(f"/records/{rec.id}", json={"collection_id": a.id})
+    resp = admin.patch(f"/records/{rec.id}", json={"volume_id": a.id})
 
     assert resp.status_code == 200, resp.text
     assert _stored(db_session, rec).sequence == 5
@@ -77,12 +77,12 @@ def test_a_record_in_review_may_be_sent_its_own_parent_but_not_moved(admin, db_s
     rec.status = "in_review"
     db_session.commit()
 
-    same = admin.patch(f"/records/{rec.id}", json={"collection_id": a.id, "title": "folio 2"})
-    moved = admin.patch(f"/records/{rec.id}", json={"collection_id": b.id})
+    same = admin.patch(f"/records/{rec.id}", json={"volume_id": a.id, "title": "folio 2"})
+    moved = admin.patch(f"/records/{rec.id}", json={"volume_id": b.id})
 
     assert same.status_code == 200, same.text
     assert moved.status_code == 409, moved.text
-    assert _stored(db_session, rec).collection_id == a.id
+    assert _stored(db_session, rec).volume_id == a.id
 
 
 @pytest.mark.unit

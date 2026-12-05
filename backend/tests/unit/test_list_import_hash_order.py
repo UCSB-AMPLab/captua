@@ -30,13 +30,13 @@ def _hash_file(reports_root, doc):
 @pytest.mark.unit
 def test_a_list_refused_for_a_stem_directory_records_no_hash_and_the_corrected_file_imports(
         client, db_session, reports_root):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     p = Project(name="Otro")
     db_session.add(p)
     db_session.commit()
-    db_session.add(Collection(name="V", project_id=p.id, filename_stem="xx-test-cesta"))
+    db_session.add(Volume(name="V", project_id=p.id, filename_stem="xx-test-cesta"))
     db_session.commit()
     _as("adm", "admin")
     doc = _list_with([_item(code="xx-test-950", stem="xx-test-950")])

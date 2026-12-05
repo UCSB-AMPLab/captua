@@ -1932,7 +1932,7 @@ tr:hover .drag-handle {
 }
 
 /* ── BagIt export button ── */
-.save-collection-btn {
+.save-volume-btn {
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
@@ -1949,10 +1949,10 @@ tr:hover .drag-handle {
 	transition: all var(--transition-fast);
 }
 
-.save-collection-btn:hover {
+.save-volume-btn:hover {
 	background-color: rgba(111, 191, 115, 0.22);
 }
-.save-collection-btn:disabled {
+.save-volume-btn:disabled {
 	opacity: 0.35;
 	cursor: not-allowed;
 }

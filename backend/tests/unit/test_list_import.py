@@ -70,10 +70,10 @@ def _load(path):
 
 
 def _volumes(db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     db_session.expire_all()
-    return {c.external_id: c for c in db_session.query(Collection).all()}
+    return {c.external_id: c for c in db_session.query(Volume).all()}
 
 
 def _reasons(report):
@@ -104,7 +104,7 @@ def test_valid_list_creates_four_volumes_in_a_project_named_after_the_basket(cli
     assert report["projectId"] == project.id
     vols = _volumes(db_session)
     assert set(vols) == {"xx-test-001", "xx-test-002", "xx-test-003", "xx-test-largo-0000000000004"}
-    assert all(v.project_id == project.id and v.parent_collection_id is None for v in vols.values())
+    assert all(v.project_id == project.id and v.parent_volume_id is None for v in vols.values())
     assert db_session.query(Record).count() == 0
     assert sorted(v["captuaCollectionId"] for v in report["volumes"]) == sorted(v.id for v in vols.values())
 
@@ -252,13 +252,13 @@ def test_a_bad_stem_format_is_reported_before_the_equality_check(client, db_sess
 @pytest.mark.unit
 def test_a_stem_held_by_a_volume_without_a_reference_code_is_rejected(client, db_session, reports_root):
     """A volume created on the device may carry the stem with no external_id."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     p = Project(name="Local")
     db_session.add(p)
     db_session.commit()
-    db_session.add(Collection(name="local", project_id=p.id, filename_stem="xx-test-901"))
+    db_session.add(Volume(name="local", project_id=p.id, filename_stem="xx-test-901"))
     db_session.commit()
 
     _as("op", "admin")
@@ -373,7 +373,7 @@ def test_a_commit_refused_by_the_database_is_a_reject_not_an_error(client, db_se
     insert; the unique constraint refuses the flush.
     """
     from sqlalchemy import event
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     other = Project(name="Elsewhere")
@@ -385,9 +385,9 @@ def test_a_commit_refused_by_the_database_is_a_reject_not_an_error(client, db_se
     def race(session, flush_context, instances):
         if fired:
             return
-        if any(isinstance(o, Collection) and o.filename_stem == "xx-test-901" for o in session.new):
+        if any(isinstance(o, Volume) and o.filename_stem == "xx-test-901" for o in session.new):
             fired.append(True)
-            session.add(Collection(name="racer", project_id=other_id, filename_stem="xx-test-901"))
+            session.add(Volume(name="racer", project_id=other_id, filename_stem="xx-test-901"))
 
     event.listen(db_session, "before_flush", race)
     try:

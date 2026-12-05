@@ -1,5 +1,5 @@
 """
-Filesystem operations tied to project/collection/record moves and deletes.
+Filesystem operations tied to project/volume/record moves and deletes.
 
 These helpers keep the image files on disk consistent with the database when
 records are re-parented (move) or their container is removed (delete), and
@@ -24,7 +24,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, object_session
 
 from app.core import config
-from app.models.collection import Collection
+from app.models.volume import Volume
 from app.models.project import Project
 from app.models.record import Record, RecordImage
 from app.core.paths import is_raw_suffix, preview_sidecar_of, raw_buffer_of, raw_sidecar_of, resolve_within_storage
@@ -120,48 +120,48 @@ def _is_within(path: Path, directory: Path) -> bool:
         return False
 
 
-def collection_and_descendants(db: Session, collection_id: int) -> List[int]:
-    """Return a collection id together with all its nested child collection ids."""
+def volume_and_descendants(db: Session, volume_id: int) -> List[int]:
+    """Return a volume id together with all its nested child volume ids."""
     ids: List[int] = []
     seen: set[int] = set()
-    stack = [collection_id]
+    stack = [volume_id]
     while stack:
         cid = stack.pop()
-        if cid in seen:  # defend against a malformed cyclic collection tree
+        if cid in seen:  # defend against a malformed cyclic volume tree
             continue
         seen.add(cid)
         ids.append(cid)
-        children = db.query(Collection.id).filter(Collection.parent_collection_id == cid).all()
+        children = db.query(Volume.id).filter(Volume.parent_volume_id == cid).all()
         stack.extend(c[0] for c in children)
     return ids
 
 
-def collection_ids_under_project(db: Session, project_id: int) -> List[int]:
-    """Return every collection id belonging to a project, at any nesting depth."""
+def volume_ids_under_project(db: Session, project_id: int) -> List[int]:
+    """Return every volume id belonging to a project, at any nesting depth."""
     ids: List[int] = []
-    tops = db.query(Collection.id).filter(Collection.project_id == project_id).all()
+    tops = db.query(Volume.id).filter(Volume.project_id == project_id).all()
     for (cid,) in tops:
-        ids.extend(collection_and_descendants(db, cid))
+        ids.extend(volume_and_descendants(db, cid))
     return ids
 
 
-def resolve_project(db: Session, collection: Collection) -> Optional[Project]:
-    """Walk up parent collections to find the owning project, or None if there is none."""
+def resolve_project(db: Session, volume: Volume) -> Optional[Project]:
+    """Walk up parent volumes to find the owning project, or None if there is none."""
     seen: set[int] = set()
-    current: Optional[Collection] = collection
+    current: Optional[Volume] = volume
     while current is not None and current.id not in seen:
         seen.add(current.id)
         if current.project_id:
             return db.query(Project).filter(Project.id == current.project_id).first()
-        if not current.parent_collection_id:
+        if not current.parent_volume_id:
             return None
-        current = db.query(Collection).filter(Collection.id == current.parent_collection_id).first()
+        current = db.query(Volume).filter(Volume.id == current.parent_volume_id).first()
     return None
 
 
-def resolve_project_name(db: Session, collection: Collection) -> Optional[str]:
-    """Walk up parent collections to find the name of the owning project."""
-    project = resolve_project(db, collection)
+def resolve_project_name(db: Session, volume: Volume) -> Optional[str]:
+    """Walk up parent volumes to find the name of the owning project."""
+    project = resolve_project(db, volume)
     return project.name if project else None
 
 
@@ -169,25 +169,25 @@ def _projects_root_resolved() -> Path:
     return config.settings.projects_dir.resolve()
 
 
-def image_in_old_layout(collection: Collection, file_path: Optional[str]) -> bool:
-    """Whether an image of `collection` is still in the name-based layout, so a move of the volume moves it.
+def image_in_old_layout(volume: Volume, file_path: Optional[str]) -> bool:
+    """Whether an image of `volume` is still in the name-based layout, so a move of the volume moves it.
 
     Every image of a volume without a stem is, as before stems. For a volume
     with a stem, an image under the projects root but outside `<stem>/`: one
     the startup migration has not moved yet. Its files in `<stem>/`, and
     files outside the projects root (uploads in the data directory), are not.
     """
-    if not collection.filename_stem:
+    if not volume.filename_stem:
         return True
     resolved = resolve_within_storage(file_path)
     if resolved is None:
         return False
     root = _projects_root_resolved()
-    return resolved.is_relative_to(root) and not resolved.is_relative_to(root / collection.filename_stem)
+    return resolved.is_relative_to(root) and not resolved.is_relative_to(root / volume.filename_stem)
 
 
-def collections_in_old_layout(db: Session, collection_ids: Iterable[int]) -> List[int]:
-    """The ids among `collection_ids` of volumes whose files are, wholly or partly, in the name-based layout.
+def volumes_in_old_layout(db: Session, volume_ids: Iterable[int]) -> List[int]:
+    """The ids among `volume_ids` of volumes whose files are, wholly or partly, in the name-based layout.
 
     A volume without a stem, or a volume with a stem that still has an image
     under the projects root outside `<stem>/` (image_in_old_layout): a stem
@@ -196,51 +196,51 @@ def collections_in_old_layout(db: Session, collection_ids: Iterable[int]) -> Lis
     or a rename moves files of, and so holds against their exports. Two
     queries and a path check per image of the stemmed volumes among them.
     """
-    ids = list(collection_ids)
+    ids = list(volume_ids)
     if not ids:
         return []
-    cols = {c.id: c for c in db.query(Collection).filter(Collection.id.in_(ids)).all()}
+    cols = {c.id: c for c in db.query(Volume).filter(Volume.id.in_(ids)).all()}
     out = {cid for cid, c in cols.items() if not c.filename_stem}
     stemmed = [cid for cid, c in cols.items() if c.filename_stem]
     if stemmed:
-        rows = (db.query(Record.collection_id, RecordImage.file_path)
+        rows = (db.query(Record.volume_id, RecordImage.file_path)
                 .join(RecordImage, RecordImage.record_id == Record.id)
-                .filter(Record.collection_id.in_(stemmed)).all())
+                .filter(Record.volume_id.in_(stemmed)).all())
         for cid, fp in rows:
             if cid not in out and image_in_old_layout(cols[cid], fp):
                 out.add(cid)
     return sorted(out)
 
 
-def legacy_image_dir(db: Session, collection: Collection) -> Optional[Path]:
+def legacy_image_dir(db: Session, volume: Volume) -> Optional[Path]:
     """The name-based `<project>/<name>/images/main` of a volume, stem or not, or None with no project.
 
     Where a move puts the files of a volume still in the old layout.
     """
     from capture.project_manager import image_output_dir
 
-    project_name = resolve_project_name(db, collection)
-    return image_output_dir(project_name, collection.name) if project_name else None
+    project_name = resolve_project_name(db, volume)
+    return image_output_dir(project_name, volume.name) if project_name else None
 
 
-def collection_root_dir(db: Session, collection: Collection) -> Optional[Path]:
+def volume_root_dir(db: Session, volume: Volume) -> Optional[Path]:
     """A volume's own directory on disk, in the layout its stem decides, or None.
 
     `<projects root>/<stem>` for a volume with a stem (volume_root), wherever
     it sits in the catalogue. `<project dir>/<secure name>` for one without
-    (collection_capture_root), or None when it has no project to place it
+    (volume_capture_root), or None when it has no project to place it
     under.
     """
-    from capture.project_manager import collection_capture_root, volume_root
+    from capture.project_manager import volume_capture_root, volume_root
 
-    if collection.filename_stem:
-        return volume_root(collection.filename_stem)
-    project_name = resolve_project_name(db, collection)
-    return collection_capture_root(project_name, collection.name) if project_name else None
+    if volume.filename_stem:
+        return volume_root(volume.filename_stem)
+    project_name = resolve_project_name(db, volume)
+    return volume_capture_root(project_name, volume.name) if project_name else None
 
 
-def collection_image_dir(db: Session, collection: Collection) -> Optional[Path]:
-    """The directory a volume's masters belong in, or None (see collection_root_dir).
+def volume_image_dir(db: Session, volume: Volume) -> Optional[Path]:
+    """The directory a volume's masters belong in, or None (see volume_root_dir).
 
     `<stem>/captures` for a volume with a stem, `<project>/<name>/images/main`
     for one without: what capture writes into (image_output_dir) and what a
@@ -248,10 +248,10 @@ def collection_image_dir(db: Session, collection: Collection) -> Optional[Path]:
     """
     from capture.project_manager import image_output_dir
 
-    if collection.filename_stem:
-        return image_output_dir("", stem=collection.filename_stem)
-    project_name = resolve_project_name(db, collection)
-    return image_output_dir(project_name, collection.name) if project_name else None
+    if volume.filename_stem:
+        return image_output_dir("", stem=volume.filename_stem)
+    project_name = resolve_project_name(db, volume)
+    return image_output_dir(project_name, volume.name) if project_name else None
 
 
 def surviving_images_under(
@@ -848,7 +848,7 @@ def move_project_tree(old_root: Path, new_root: Path) -> bool:
     """Move an entire project directory tree from old_root to new_root.
 
     Renaming a project must move the whole tree as a unit (images, the manifest,
-    packages, and any collection subdirs) so nothing is stranded under the old
+    packages, and any volume subdirs) so nothing is stranded under the old
     name. Returns True if a move happened, False if old_root does not exist.
     Raises FileExistsError if new_root already exists (the caller must not
     clobber another project's directory) and OSError on filesystem failure.

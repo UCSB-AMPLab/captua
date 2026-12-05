@@ -32,7 +32,7 @@ const TINY_JPEG = Buffer.from(
 interface SetupResult {
 	token: string;
 	projectId: number;
-	collectionId: number;
+	volumeId: number;
 }
 
 async function login(request: APIRequestContext): Promise<string> {
@@ -60,18 +60,18 @@ async function setup(request: APIRequestContext): Promise<SetupResult> {
 	expect(projResp.ok(), await projResp.text()).toBeTruthy();
 	const project = await projResp.json();
 
-	const colResp = await request.post(`${API_BASE}/collections/`, {
+	const colResp = await request.post(`${API_BASE}/volumes/`, {
 		headers: authHeaders,
 		data: { name: `Gallery ${suffix}`, project_id: project.id, filename_stem: testStem() }
 	});
 	expect(colResp.ok(), await colResp.text()).toBeTruthy();
-	const collection = await colResp.json();
+	const volume = await colResp.json();
 
 	// A couple of records with images so the grid/list actually render cards.
 	for (const title of ['Record A', 'Record B']) {
 		const recResp = await request.post(`${API_BASE}/records/`, {
 			headers: authHeaders,
-			data: { title, collection_id: collection.id, capture_mode: 'single' }
+			data: { title, volume_id: volume.id, capture_mode: 'single' }
 		});
 		expect(recResp.ok(), await recResp.text()).toBeTruthy();
 		const record = await recResp.json();
@@ -83,29 +83,29 @@ async function setup(request: APIRequestContext): Promise<SetupResult> {
 		expect(imgResp.ok(), await imgResp.text()).toBeTruthy();
 	}
 
-	return { token, projectId: project.id, collectionId: collection.id };
+	return { token, projectId: project.id, volumeId: volume.id };
 }
 
 async function teardown(request: APIRequestContext, token: string, projectId: number) {
-	// Neither DELETE /projects/{id} nor DELETE /collections/{id} cascade —
+	// Neither DELETE /projects/{id} nor DELETE /volumes/{id} cascade —
 	// both 409 on anything non-empty — so records must go first, then
-	// collections, then the project itself.
+	// volumes, then the project itself.
 	const authHeaders = { Authorization: `Bearer ${token}` };
 
-	const colsResp = await request.get(`${API_BASE}/collections/?project_id=${projectId}`, {
+	const colsResp = await request.get(`${API_BASE}/volumes/?project_id=${projectId}`, {
 		headers: authHeaders
 	});
-	const collections = await colsResp.json();
+	const volumes = await colsResp.json();
 
-	for (const collection of collections) {
-		const recsResp = await request.get(`${API_BASE}/records/?collection_id=${collection.id}`, {
+	for (const volume of volumes) {
+		const recsResp = await request.get(`${API_BASE}/records/?volume_id=${volume.id}`, {
 			headers: authHeaders
 		});
 		const records = await recsResp.json();
 		for (const record of records) {
 			await request.delete(`${API_BASE}/records/${record.id}`, { headers: authHeaders });
 		}
-		await request.delete(`${API_BASE}/collections/${collection.id}`, { headers: authHeaders });
+		await request.delete(`${API_BASE}/volumes/${volume.id}`, { headers: authHeaders });
 	}
 
 	await request.delete(`${API_BASE}/projects/${projectId}`, { headers: authHeaders });
@@ -124,7 +124,7 @@ async function openGallery(page: Page, ctx: SetupResult) {
 			is_active: true
 		}
 	);
-	await page.goto(`/dashboard/projects/${ctx.projectId}/collections/${ctx.collectionId}`);
+	await page.goto(`/dashboard/projects/${ctx.projectId}/volumes/${ctx.volumeId}`);
 	// The records are fetched on the client after hydration, so a visible
 	// title means the toolbar's handlers are attached. A view switch clicked
 	// before that is lost, and the test then waits on a view that never opens.

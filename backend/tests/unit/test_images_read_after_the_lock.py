@@ -39,7 +39,7 @@ class _Statements:
 
 def _record_with_image(db_session, volume_id, status="captured"):
     from app.models.record import Record, RecordImage
-    rec = Record(title="folio", status=status, capture_mode="single", collection_id=volume_id)
+    rec = Record(title="folio", status=status, capture_mode="single", volume_id=volume_id)
     db_session.add(rec)
     db_session.commit()
     img = RecordImage(record_id=rec.id, filename="a.jpg", file_path="/a.jpg",
@@ -51,8 +51,8 @@ def _record_with_image(db_session, volume_id, status="captured"):
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
-    v = Collection(name="V", project_id=test_project.id, filename_stem="co-test-v")
+    from app.models.volume import Volume
+    v = Volume(name="V", project_id=test_project.id, filename_stem="co-test-v")
     db_session.add(v)
     db_session.commit()
     return v

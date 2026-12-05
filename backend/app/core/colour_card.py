@@ -178,10 +178,10 @@ def enabled(db: Session, volume, setting: Optional[bool] = None) -> bool:
     return setting_on(db) if setting is None else bool(setting)
 
 
-def _sets(db: Session, collection_id: int) -> list:
+def _sets(db: Session, volume_id: int) -> list:
     from app.models.colour_card import ColourCardSet
 
-    return (db.query(ColourCardSet).filter(ColourCardSet.collection_id == collection_id)
+    return (db.query(ColourCardSet).filter(ColourCardSet.volume_id == volume_id)
             .order_by(ColourCardSet.number).all())
 
 
@@ -189,21 +189,21 @@ def _completed(sets) -> list:
     return [s for s in sets if s.outcome is not None]
 
 
-def _page_image_ids(db: Session, collection_id: int) -> List[int]:
+def _page_image_ids(db: Session, volume_id: int) -> List[int]:
     """The ids of the volume's current page images, in capture order."""
     from app.models.record import Record, RecordImage
 
     return [i for (i,) in db.query(RecordImage.id)
             .join(Record, RecordImage.record_id == Record.id)
-            .filter(Record.collection_id == collection_id, RecordImage.is_current.is_(True))
+            .filter(Record.volume_id == volume_id, RecordImage.is_current.is_(True))
             .order_by(RecordImage.id).all()]
 
 
-def _has_pages(db: Session, collection_id: int) -> bool:
+def _has_pages(db: Session, volume_id: int) -> bool:
     from app.models.record import Record, RecordImage
 
     return db.query(RecordImage.id).join(Record, RecordImage.record_id == Record.id).filter(
-        Record.collection_id == collection_id).first() is not None
+        Record.volume_id == volume_id).first() is not None
 
 
 def _status_of(completed, first_page_id: Optional[int], undeliverable=frozenset()) -> str:
@@ -385,11 +385,11 @@ def _is_raw_name(name: str) -> bool:
     return is_raw_suffix(Path(name))
 
 
-def shot_url(collection_id: int, shot_id: int) -> str:
-    return f"/collections/{collection_id}/colour-card/shots/{shot_id}/preview"
+def shot_url(volume_id: int, shot_id: int) -> str:
+    return f"/volumes/{volume_id}/colour-card/shots/{shot_id}/preview"
 
 
-def shot_dict(shot, collection_id: int) -> dict:
+def shot_dict(shot, volume_id: int) -> dict:
     return {
         "id": shot.id,
         "camera_index": shot.camera_index,
@@ -407,7 +407,7 @@ def shot_dict(shot, collection_id: int) -> dict:
         "captured_at": shot.captured_at.isoformat() if shot.captured_at else None,
         "captured_by": shot.captured_by,
         "settings": shot.settings,
-        "url": shot_url(collection_id, shot.id),
+        "url": shot_url(volume_id, shot.id),
     }
 
 
@@ -483,7 +483,7 @@ def set_dict(card_set) -> dict:
         "opened_by": card_set.opened_by,
         "completed_at": card_set.completed_at.isoformat() if card_set.completed_at else None,
         "completed_by": card_set.completed_by,
-        "shots": [shot_dict(s, card_set.collection_id) for s in card_set.shots],
+        "shots": [shot_dict(s, card_set.volume_id) for s in card_set.shots],
         # Whether the taken set's shots are offsite (evaluate's limit: a set
         # that could not be delivered is carried by the volume's next handover).
         "delivery": state,
@@ -492,7 +492,7 @@ def set_dict(card_set) -> dict:
 
 
 def volume_answer(db: Session, volume, *, read_cameras: bool) -> dict:
-    """The GET /collections/{id}/colour-card body."""
+    """The GET /volumes/{id}/colour-card body."""
     if bool(getattr(volume, "testing", False)):
         return {"enabled": False, "needed": False, "reason": None, "status": NONE, "sets": []}
     on = enabled(db, volume)
@@ -507,7 +507,7 @@ def summaries(db: Session, volumes) -> Dict[int, dict]:
     A fixed number of queries whatever the number of volumes, and no file is
     looked at: the status is from the rows (sets taken and skipped, pages
     before the first set), so it can read `present` for a volume whose shot
-    file has since gone missing. GET /collections/{id}/colour-card, the
+    file has since gone missing. GET /volumes/{id}/colour-card, the
     manifest and integrity look at the files and report it.
     """
     from app.models.colour_card import ColourCardSet
@@ -522,14 +522,14 @@ def summaries(db: Session, volumes) -> Dict[int, dict]:
     if not asked:
         return out
     sets: Dict[int, list] = {}
-    for s in (db.query(ColourCardSet).filter(ColourCardSet.collection_id.in_(asked),
+    for s in (db.query(ColourCardSet).filter(ColourCardSet.volume_id.in_(asked),
                                              ColourCardSet.outcome.isnot(None))
               .order_by(ColourCardSet.number)):
-        sets.setdefault(s.collection_id, []).append(s)
-    firsts = dict(db.query(Record.collection_id, func.min(RecordImage.id))
+        sets.setdefault(s.volume_id, []).append(s)
+    firsts = dict(db.query(Record.volume_id, func.min(RecordImage.id))
                   .join(RecordImage, RecordImage.record_id == Record.id)
-                  .filter(Record.collection_id.in_(asked), RecordImage.is_current.is_(True))
-                  .group_by(Record.collection_id).all())
+                  .filter(Record.volume_id.in_(asked), RecordImage.is_current.is_(True))
+                  .group_by(Record.volume_id).all())
     for cid in asked:
         completed = sets.get(cid, [])
         out[cid] = {"enabled": True, "status": _status_of(completed, firsts.get(cid)),
@@ -541,7 +541,7 @@ def summaries(db: Session, volumes) -> Dict[int, dict]:
 # Requests
 # ---------------------------------------------------------------------------
 
-def _locked_volume(db: Session, collection_id: int):
+def _locked_volume(db: Session, volume_id: int):
     """The volume's row, locked; 409 `adoption_unfinished` while an adoption's journal names it.
 
     Every change to a volume's sets and shots (open_set, skip, complete,
@@ -550,7 +550,7 @@ def _locked_volume(db: Session, collection_id: int):
     is read again once the lock is held, in the transaction the change
     commits in: a request that waited for the lock while an adoption held it
     sees the journal the adoption left. The read before the lock only
-    refuses early. A volume an adoption closed (Collection.captures_adopted_at)
+    refuses early. A volume an adoption closed (Volume.captures_adopted_at)
     is refused `captures_adopted_away`, read under the same lock: its next
     set would be number 1 again, under a file name whose old key a retired
     row holds, and it exists only to be deleted.
@@ -558,17 +558,17 @@ def _locked_volume(db: Session, collection_id: int):
     from app.core import volume_stem
     from app.core.adopt_journal import refuse_if_adopted_away, refuse_if_journaled
 
-    refuse_if_journaled([collection_id])
-    volume = volume_stem.locked_volume_query(db, collection_id).first()
+    refuse_if_journaled([volume_id])
+    volume = volume_stem.locked_volume_query(db, volume_id).first()
     if volume is None:
-        raise HTTPException(status_code=404, detail=f"Collection {collection_id} not found")
+        raise HTTPException(status_code=404, detail=f"Volume {volume_id} not found")
     try:
-        refuse_if_journaled([collection_id])
+        refuse_if_journaled([volume_id])
     except HTTPException:
         db.rollback()
         raise
     try:
-        refuse_if_adopted_away(db, [collection_id])
+        refuse_if_adopted_away(db, [volume_id])
     except HTTPException:
         db.rollback()
         raise
@@ -590,7 +590,7 @@ def _capture_mode(db: Session, volume, requested: Optional[str]) -> str:
         return requested
     from app.models.record import Record
 
-    latest = (db.query(Record.capture_mode).filter(Record.collection_id == volume.id)
+    latest = (db.query(Record.capture_mode).filter(Record.volume_id == volume.id)
               .order_by(Record.id.desc()).first())
     if latest is not None and latest[0] in ("single", "dual"):
         return latest[0]
@@ -632,10 +632,10 @@ def _camera_entries(capture_mode: str, camera_index: Optional[int]) -> List[dict
     return entries
 
 
-def _open_set(db: Session, collection_id: int):
+def _open_set(db: Session, volume_id: int):
     from app.models.colour_card import ColourCardSet
 
-    return (db.query(ColourCardSet).filter(ColourCardSet.collection_id == collection_id,
+    return (db.query(ColourCardSet).filter(ColourCardSet.volume_id == volume_id,
                                            ColourCardSet.outcome.is_(None))
             .order_by(ColourCardSet.number.desc()).first())
 
@@ -692,7 +692,7 @@ def _next_number(db: Session, volume) -> int:
     from app.models.colour_card import ColourCardSet
     from app.core.storage_override import StorageUnavailableError
 
-    top = db.query(func.max(ColourCardSet.number)).filter(ColourCardSet.collection_id == volume.id).scalar()
+    top = db.query(func.max(ColourCardSet.number)).filter(ColourCardSet.volume_id == volume.id).scalar()
     try:
         on_disk = _numbers_on_disk(volume.filename_stem)
     except StorageUnavailableError:
@@ -711,25 +711,25 @@ def _last_image_id(db: Session) -> int:
     return db.query(func.max(RecordImage.id)).scalar() or 0
 
 
-def open_set(db: Session, collection_id: int, user, capture_mode: Optional[str] = None,
+def open_set(db: Session, volume_id: int, user, capture_mode: Optional[str] = None,
              camera_index: Optional[int] = None):
     """The volume's open set, or a new one recording the cameras' current settings; committed."""
     from app.models.colour_card import ColourCardSet
 
-    volume = _locked_volume(db, collection_id)
+    volume = _locked_volume(db, volume_id)
     _refuse_unless_asked(db, volume)
-    existing = _open_set(db, collection_id)
+    existing = _open_set(db, volume_id)
     if existing is not None:
         db.commit()
         return existing
     mode = _capture_mode(db, volume, capture_mode)
-    card_set = ColourCardSet(collection_id=collection_id, number=_next_number(db, volume),
+    card_set = ColourCardSet(volume_id=volume_id, number=_next_number(db, volume),
                              capture_mode=mode, cameras=_camera_entries(mode, camera_index),
                              opened_at=_now(), opened_by=user.username)
     db.add(card_set)
     db.commit()
     db.refresh(card_set)
-    logger.info(f"Colour card: set {card_set.number} opened in volume {collection_id} ({mode})")
+    logger.info(f"Colour card: set {card_set.number} opened in volume {volume_id} ({mode})")
     return card_set
 
 
@@ -755,18 +755,18 @@ def _shot_files(shot) -> list:
     return files
 
 
-def skip(db: Session, collection_id: int, user, capture_mode: Optional[str] = None,
+def skip(db: Session, volume_id: int, user, capture_mode: Optional[str] = None,
          camera_index: Optional[int] = None):
     """Record a skipped request: the open set, its shots removed, or a new set with the current settings; committed."""
     from app.models.colour_card import ColourCardSet
 
-    volume = _locked_volume(db, collection_id)
+    volume = _locked_volume(db, volume_id)
     _refuse_unless_asked(db, volume)
-    card_set = _open_set(db, collection_id)
+    card_set = _open_set(db, volume_id)
     removed = []
     if card_set is None:
         mode = _capture_mode(db, volume, capture_mode)
-        card_set = ColourCardSet(collection_id=collection_id, number=_next_number(db, volume),
+        card_set = ColourCardSet(volume_id=volume_id, number=_next_number(db, volume),
                                  capture_mode=mode, cameras=_camera_entries(mode, camera_index),
                                  opened_at=_now(), opened_by=user.username)
         db.add(card_set)
@@ -781,25 +781,25 @@ def skip(db: Session, collection_id: int, user, capture_mode: Optional[str] = No
     db.commit()
     db.refresh(card_set)
     _remove_files(removed)
-    logger.info(f"Colour card: set {card_set.number} skipped in volume {collection_id} by {user.username}")
+    logger.info(f"Colour card: set {card_set.number} skipped in volume {volume_id} by {user.username}")
     return card_set
 
 
-def _set_of(db: Session, collection_id: int, set_id: int):
+def _set_of(db: Session, volume_id: int, set_id: int):
     from app.models.colour_card import ColourCardSet
 
     card_set = db.get(ColourCardSet, set_id)
-    if card_set is None or card_set.collection_id != collection_id:
+    if card_set is None or card_set.volume_id != volume_id:
         db.rollback()
         raise refusal(404, SET_NOT_FOUND, SET_NOT_FOUND_MESSAGE)
     return card_set
 
 
-def complete(db: Session, collection_id: int, set_id: int, user):
+def complete(db: Session, volume_id: int, set_id: int, user):
     """Mark the set taken; refused unless every camera of its mode has a shot. Committed."""
-    volume = _locked_volume(db, collection_id)
+    volume = _locked_volume(db, volume_id)
     _refuse_unless_asked(db, volume)
-    card_set = _set_of(db, collection_id, set_id)
+    card_set = _set_of(db, volume_id, set_id)
     if card_set.outcome is not None:
         db.rollback()
         raise refusal(409, SET_CLOSED, SET_CLOSED_MESSAGE)
@@ -815,7 +815,7 @@ def complete(db: Session, collection_id: int, set_id: int, user):
     card_set.after_image_id = _last_image_id(db)
     db.commit()
     db.refresh(card_set)
-    logger.info(f"Colour card: set {card_set.number} taken in volume {collection_id}")
+    logger.info(f"Colour card: set {card_set.number} taken in volume {volume_id}")
     return card_set
 
 
@@ -885,7 +885,7 @@ def shot_set_number(stem: str, name: str) -> Optional[int]:
     return number
 
 
-def take_shot(db: Session, collection_id: int, set_id: int, camera_index: int, user,
+def take_shot(db: Session, volume_id: int, set_id: int, camera_index: int, user,
               resolution: str = "high"):
     """Photograph the colour card with one camera of an open set; returns the shot row (module header).
 
@@ -904,9 +904,9 @@ def take_shot(db: Session, collection_id: int, set_id: int, camera_index: int, u
     from capture.service import colour_card_capture, is_camera_connected
     from capture.utils import compute_sha256
 
-    volume = _locked_volume(db, collection_id)
+    volume = _locked_volume(db, volume_id)
     _refuse_unless_asked(db, volume)
-    card_set = _set_of(db, collection_id, set_id)
+    card_set = _set_of(db, volume_id, set_id)
     if card_set.outcome is not None:
         db.rollback()
         raise refusal(409, SET_CLOSED, SET_CLOSED_MESSAGE)
@@ -924,7 +924,7 @@ def take_shot(db: Session, collection_id: int, set_id: int, camera_index: int, u
             db.rollback()
             raise refusal(409, CAMERA_NOT_CONNECTED, CAMERA_NOT_CONNECTED_MESSAGE)
         config_dict, hw_id = default_camera_config_from_registry(camera_index, resolution)
-        _put_capture_format(db, config_dict, camera_index, collection_id)
+        _put_capture_format(db, config_dict, camera_index, volume_id)
         camera_config = CameraConfig(**config_dict)
         root = projects_root()
         folder = volume_root(volume.filename_stem, root) / CALIBRATION_DIR
@@ -1107,14 +1107,14 @@ def _save_shot(db, shot, card_set, camera_index, entry, hw_id, user, camera_conf
     return shot
 
 
-def shot_of(db: Session, collection_id: int, shot_id: int):
+def shot_of(db: Session, volume_id: int, shot_id: int):
     from app.models.colour_card import ColourCardSet, ColourCardShot
 
     shot = db.get(ColourCardShot, shot_id)
     if shot is None:
         raise refusal(404, SHOT_NOT_FOUND, SHOT_NOT_FOUND_MESSAGE)
     card_set = db.get(ColourCardSet, shot.set_id)
-    if card_set is None or card_set.collection_id != collection_id:
+    if card_set is None or card_set.volume_id != volume_id:
         raise refusal(404, SHOT_NOT_FOUND, SHOT_NOT_FOUND_MESSAGE)
     return shot
 
@@ -1123,21 +1123,21 @@ def shot_of(db: Session, collection_id: int, shot_id: int):
 # A volume's shots on disk
 # ---------------------------------------------------------------------------
 
-def volume_shots(db: Session, collection_id: int) -> list:
+def volume_shots(db: Session, volume_id: int) -> list:
     """Every shot of the volume, in set and camera order."""
     from app.models.colour_card import ColourCardSet, ColourCardShot
 
     return (db.query(ColourCardShot).join(ColourCardSet, ColourCardShot.set_id == ColourCardSet.id)
-            .filter(ColourCardSet.collection_id == collection_id)
+            .filter(ColourCardSet.volume_id == volume_id)
             .order_by(ColourCardSet.number, ColourCardShot.camera_index).all())
 
 
-def shot_file_paths(db: Session, collection_id: int) -> List[Path]:
+def shot_file_paths(db: Session, volume_id: int) -> List[Path]:
     """The resolved paths of every file of the volume's shots (master, preview, raw buffer), as stored."""
     from app.core.paths import resolve_within_storage
 
     out = []
-    for shot in volume_shots(db, collection_id):
+    for shot in volume_shots(db, volume_id):
         for raw in _shot_files(shot):
             p = resolve_within_storage(raw) if raw else None
             if p is not None:
@@ -1145,10 +1145,10 @@ def shot_file_paths(db: Session, collection_id: int) -> List[Path]:
     return out
 
 
-def remove_volume_shots(db: Session, collection_id: int) -> list:
+def remove_volume_shots(db: Session, volume_id: int) -> list:
     """Delete the volume's sets and shots (in the caller's transaction); return the files to remove after it commits."""
     files: list = []
-    for card_set in _sets(db, collection_id):
+    for card_set in _sets(db, volume_id):
         for shot in card_set.shots:
             files.extend(_shot_files(shot))
         db.delete(card_set)
@@ -1162,13 +1162,13 @@ remove_files = _remove_files
 # Offsite and the Fisqua manifest (contract 1.12 §13)
 # ---------------------------------------------------------------------------
 
-def _taken_shots(db: Session, collection_id: int) -> list:
+def _taken_shots(db: Session, volume_id: int) -> list:
     """(set, shot) for every shot of a taken set, in set and camera order."""
     from app.models.colour_card import ColourCardSet, ColourCardShot
 
     return (db.query(ColourCardSet, ColourCardShot)
             .join(ColourCardShot, ColourCardShot.set_id == ColourCardSet.id)
-            .filter(ColourCardSet.collection_id == collection_id, ColourCardSet.outcome == TAKEN)
+            .filter(ColourCardSet.volume_id == volume_id, ColourCardSet.outcome == TAKEN)
             .order_by(ColourCardSet.number, ColourCardShot.camera_index).all())
 
 
@@ -1193,9 +1193,9 @@ def _applies(card_set, completed, page_ids) -> Optional[int]:
     return next((i for i in page_ids if i > start and (end is None or i <= end)), None)
 
 
-def undeliverable_sets(db: Session, collection_id: int) -> set:
+def undeliverable_sets(db: Session, volume_id: int) -> set:
     """The ids of the volume's taken sets with a shot that cannot be delivered (_undeliverable_reason)."""
-    pairs = _taken_shots(db, collection_id)
+    pairs = _taken_shots(db, volume_id)
     rows = _objects(db, [shot.id for _s, shot in pairs])
     return {s.id for s, shot in pairs if _undeliverable_reason(shot, rows) is not None}
 
@@ -1238,7 +1238,7 @@ def _undeliverable_reason(shot, rows) -> Optional[str]:
     return None
 
 
-def evaluate(db: Session, collection, tenant: Optional[str], pages: List[dict]) -> Calibration:
+def evaluate(db: Session, volume, tenant: Optional[str], pages: List[dict]) -> Calibration:
     """The volume's calibrationStatus and `calibration`, and what they still wait for, from one read of the setting and the sets.
 
     `pages` are the manifest's image entries, each with its image's id under
@@ -1263,16 +1263,16 @@ def evaluate(db: Session, collection, tenant: Optional[str], pages: List[dict]) 
     A limit of this version: a volume sent as `skipped` because a shot
     could not be delivered is not sent again by itself when the shot later
     becomes deliverable; the volume's next handover carries it. GET
-    /collections/{id}/colour-card shows each taken set's `delivery`.
+    /volumes/{id}/colour-card shows each taken set's `delivery`.
     """
     from app.core import config
     from app.core.capture_manifest import ROTATE_DEGREES
 
-    if not enabled(db, collection):
+    if not enabled(db, volume):
         return Calibration(SKIPPED)
-    completed = _completed(_sets(db, collection.id))
+    completed = _completed(_sets(db, volume.id))
     by_id = {p["_image_id"]: p for p in sorted(pages, key=lambda p: p["_image_id"])}
-    pairs = _taken_shots(db, collection.id)
+    pairs = _taken_shots(db, volume.id)
     rows = _objects(db, [shot.id for _s, shot in pairs])
     prefix = f"{tenant}/" if tenant else ""
     result = Calibration(NONE)
@@ -1372,16 +1372,16 @@ def manifest_problems(stem: str, shots: List[dict], pages: List[dict]) -> Tuple[
     return keys, identity
 
 
-def uploadable_counts(db: Session, collection_ids) -> Dict[int, int]:
+def uploadable_counts(db: Session, volume_ids) -> Dict[int, int]:
     """Per volume, how many objects its taken shots have to copy offsite (each shot, and a RAW shot's preview)."""
     from app.models.colour_card import ColourCardSet, ColourCardShot
 
-    ids = list(collection_ids)
+    ids = list(volume_ids)
     out: Dict[int, int] = {}
     if not ids:
         return out
-    for cid, preview in (db.query(ColourCardSet.collection_id, ColourCardShot.preview_path)
+    for cid, preview in (db.query(ColourCardSet.volume_id, ColourCardShot.preview_path)
                          .join(ColourCardShot, ColourCardShot.set_id == ColourCardSet.id)
-                         .filter(ColourCardSet.collection_id.in_(ids), ColourCardSet.outcome == TAKEN)):
+                         .filter(ColourCardSet.volume_id.in_(ids), ColourCardSet.outcome == TAKEN)):
         out[cid] = out.get(cid, 0) + (2 if preview else 1)
     return out

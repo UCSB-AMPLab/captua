@@ -47,9 +47,9 @@ function serve(mode: string) {
 	rec = recordRequests({
 		'GET /system/unit': unit(mode),
 		'GET /projects/{project_id}': { id: 1, name: 'Rionegro', created_at: '2026-11-01T00:00:00' },
-		'GET /collections/': [vol],
+		'GET /volumes/': [vol],
 		'GET /records/count': { count: 0 },
-		'POST /collections/': { ...vol, id: 12 }
+		'POST /volumes/': { ...vol, id: 12 }
 	} as never);
 }
 
@@ -64,14 +64,14 @@ afterEach(() => {
 
 async function fillAndCreate(keep: boolean) {
 	await expect.element(page.getByText('Tomo 1')).toBeVisible();
-	await page.getByRole('button', { name: en.pd_new_collection }).click();
+	await page.getByRole('button', { name: en.pd_new_volume }).click();
 	await userEvent.fill(page.getByPlaceholder(en.pd_ph_title), 'Tomo 2');
 	await userEvent.fill(page.getByPlaceholder(en.pd_ph_stem), 'co-x-002');
 	await userEvent.fill(page.getByPlaceholder(en.pd_ph_refcode), 'S-2');
 	if (keep) await page.getByRole('checkbox', { name: en.pd_kept_on_unit }).click();
 	await page.getByRole('button', { name: en.pd_create_btn }).click();
-	await expect.poll(() => rec.to('POST /collections/').length).toBe(1);
-	return rec.to('POST /collections/')[0].body;
+	await expect.poll(() => rec.to('POST /volumes/').length).toBe(1);
+	return rec.to('POST /volumes/')[0].body;
 }
 
 describe('the volume form, ordinary roles', () => {
@@ -115,6 +115,6 @@ describe('the volume form, ordinary roles', () => {
 		await expect.element(page.getByText('Tomo 1')).toBeVisible();
 		await expect.poll(() => rec.to('GET /system/unit').length).toBe(1);
 		await new Promise((r) => setTimeout(r, 100));
-		expect(page.getByRole('button', { name: en.pd_new_collection }).elements()).toHaveLength(0);
+		expect(page.getByRole('button', { name: en.pd_new_volume }).elements()).toHaveLength(0);
 	});
 });

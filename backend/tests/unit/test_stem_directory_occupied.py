@@ -41,7 +41,7 @@ def test_a_stray_directory_named_like_the_stem_is_not_merged_into(db_session, le
 
     report = migrate_volume_layout(db_session)
 
-    moved_a1 = [m for m in report["moved"] if m["collection_id"] == legacy["a1"].id]
+    moved_a1 = [m for m in report["moved"] if m["volume_id"] == legacy["a1"].id]
     skipped = [s for s in report["skipped"] if s["image_id"] == legacy["i1"].id]
     assert moved_a1 == []
     assert [s["reason"] for s in skipped] == ["stem_dir_occupied"]
@@ -62,11 +62,11 @@ def test_a_single_foreign_file_stops_the_move(db_session, legacy, rel):
 
     report = migrate_volume_layout(db_session)
 
-    assert not [m for m in report["moved"] if m["collection_id"] == legacy["a2"].id]
+    assert not [m for m in report["moved"] if m["volume_id"] == legacy["a2"].id]
     foreign = {tuple(s["foreign"]) for s in report["skipped"] if s["reason"] == "stem_dir_occupied"}
     assert foreign == {(rel.split("/sub")[0] + "/sub",) if "/sub/" in rel else (rel,)}
     # The migration still moves the other volumes.
-    assert [m for m in report["moved"] if m["collection_id"] == legacy["a1"].id]
+    assert [m for m in report["moved"] if m["volume_id"] == legacy["a1"].id]
 
 
 @pytest.mark.unit
@@ -98,7 +98,7 @@ def test_the_volumes_own_files_and_manifest_do_not_stop_the_move(db_session, leg
     report = vl.migrate_volume_layout(db_session)
 
     assert not [s for s in report["skipped"] if s["reason"] == "stem_dir_occupied"]
-    assert [m for m in report["moved"] if m["collection_id"] == legacy["a1"].id]
+    assert [m for m in report["moved"] if m["volume_id"] == legacy["a1"].id]
 
 
 # ---------------------------------------------------------------------------
@@ -107,18 +107,18 @@ def test_the_volumes_own_files_and_manifest_do_not_stop_the_move(db_session, leg
 
 @pytest.mark.unit
 def test_setting_a_stem_whose_directory_holds_files_is_refused(client, db_session, legacy):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     stray = legacy["root"] / "xx-test-b" / "captures" / "old.jpg"
     stray.parent.mkdir(parents=True)
     stray.write_bytes(b"left by someone")
 
-    resp = _as_admin(client).patch(f"/collections/{legacy['u'].id}", json={"filename_stem": "xx-test-b"})
+    resp = _as_admin(client).patch(f"/volumes/{legacy['u'].id}", json={"filename_stem": "xx-test-b"})
 
     assert resp.status_code == 409, resp.text
     assert "xx-test-b" in resp.json()["detail"]["message"]
     db_session.expire_all()
-    assert db_session.get(Collection, legacy["u"].id).filename_stem is None
+    assert db_session.get(Volume, legacy["u"].id).filename_stem is None
 
 
 @pytest.mark.unit
@@ -126,7 +126,7 @@ def test_creating_a_volume_whose_stem_directory_holds_files_is_refused(client, d
     (legacy["root"] / "xx-test-new" / "metadata").mkdir(parents=True)
     (legacy["root"] / "xx-test-new" / "metadata" / "manifest.jsonl").write_text("{}\n")
 
-    resp = _as_admin(client).post("/collections/", json={"name": "N", "project_id": legacy["proj"].id,
+    resp = _as_admin(client).post("/volumes/", json={"name": "N", "project_id": legacy["proj"].id,
                                                          "filename_stem": "xx-test-new"})
 
     assert resp.status_code == 409, resp.text
@@ -134,11 +134,11 @@ def test_creating_a_volume_whose_stem_directory_holds_files_is_refused(client, d
 
 @pytest.mark.unit
 def test_a_writer_outside_the_routes_cannot_take_an_occupied_stem_directory(db_session, legacy):
-    from app.models.collection import Collection, StemDirectoryCollisionError
+    from app.models.volume import Volume, StemDirectoryCollisionError
 
     (legacy["root"] / "xx-test-new" / "x.txt").parent.mkdir(parents=True)
     (legacy["root"] / "xx-test-new" / "x.txt").write_text("x")
-    db_session.add(Collection(name="N", project_id=legacy["proj"].id, filename_stem="xx-test-new"))
+    db_session.add(Volume(name="N", project_id=legacy["proj"].id, filename_stem="xx-test-new"))
 
     with pytest.raises(StemDirectoryCollisionError):
         db_session.flush()
@@ -150,7 +150,7 @@ def test_an_empty_stem_directory_is_free(client, db_session, legacy):
     for d in ("captures", "previews", "thumbnails", "metadata"):
         (legacy["root"] / "xx-test-b" / d).mkdir(parents=True)
 
-    resp = _as_admin(client).patch(f"/collections/{legacy['u'].id}", json={"filename_stem": "xx-test-b"})
+    resp = _as_admin(client).patch(f"/volumes/{legacy['u'].id}", json={"filename_stem": "xx-test-b"})
 
     assert resp.status_code == 200, resp.text
 
@@ -171,7 +171,7 @@ def _jpeg() -> bytes:
     return buf.getvalue()
 
 
-def _new_layout_capture(db, root, collection_id, stem, name, cid):
+def _new_layout_capture(db, root, volume_id, stem, name, cid):
     from app.models.record import Record, RecordImage
 
     vol = root / stem
@@ -181,7 +181,7 @@ def _new_layout_capture(db, root, collection_id, stem, name, cid):
     f.write_bytes(_jpeg())
     with (vol / "metadata" / "manifest.jsonl").open("a") as m:
         m.write(json.dumps({"capture_id": cid, "files": [{"relative_path": f"captures/{name}", "sha256": _sha(f)}]}) + "\n")
-    rec = Record(title="n", collection_id=collection_id, status="captured", capture_mode="single")
+    rec = Record(title="n", volume_id=volume_id, status="captured", capture_mode="single")
     db.add(rec)
     db.commit()
     img = RecordImage(record_id=rec.id, filename=name, file_path=str(f), format="jpg", role="single", capture_id=cid)
@@ -197,7 +197,7 @@ def test_a_deleted_new_layout_capture_does_not_strand_the_volume_in_the_old_layo
     from app.core.volume_layout import migrate_volume_layout
     from app.models.record import RecordImage
 
-    r = _as_admin(client).patch(f"/collections/{legacy['u'].id}", json={"filename_stem": "xx-test-u"})
+    r = _as_admin(client).patch(f"/volumes/{legacy['u'].id}", json={"filename_stem": "xx-test-u"})
     assert r.status_code == 200, r.text
     img = _new_layout_capture(db_session, legacy["root"], legacy["u"].id, "xx-test-u", "BAD_c0.jpg", "cap-bad")
     r = _as_admin(client).delete(f"/records/images/{img.id}")
@@ -220,11 +220,11 @@ def test_a_volume_whose_records_moved_out_still_takes_a_reassigned_record_at_the
 
     _capture_records(db_session, legacy)
     migrate_volume_layout(db_session)
-    r = _as_admin(client).post(f"/collections/{legacy['a2'].id}/move-records",
-                               params={"target_collection_id": legacy["a1"].id})
+    r = _as_admin(client).post(f"/volumes/{legacy['a2'].id}/move-records",
+                               params={"target_volume_id": legacy["a1"].id})
     assert r.status_code == 200, r.text
     rec9 = db_session.get(RecordImage, legacy["i9"].id).record_id
-    r = _as_admin(client).patch(f"/records/{rec9}", json={"collection_id": legacy["a2"].id})
+    r = _as_admin(client).patch(f"/records/{rec9}", json={"volume_id": legacy["a2"].id})
     assert r.status_code == 200, r.text
 
     report = migrate_volume_layout(db_session)
@@ -251,7 +251,7 @@ def test_a_manifest_whose_records_point_into_another_volumes_directory_is_not_fo
 
     report = migrate_volume_layout(db_session)
 
-    assert [m for m in report["moved"] if m["collection_id"] == legacy["a1"].id]
+    assert [m for m in report["moved"] if m["volume_id"] == legacy["a1"].id]
     assert not [s for s in report["skipped"] if s["image_id"] == legacy["i1"].id]
 
 
@@ -265,7 +265,7 @@ def test_a_relocation_record_pointing_into_another_volumes_directory_is_not_fore
 
     report = migrate_volume_layout(db_session)
 
-    assert [m for m in report["moved"] if m["collection_id"] == legacy["a1"].id]
+    assert [m for m in report["moved"] if m["volume_id"] == legacy["a1"].id]
     assert not [s for s in report["skipped"] if s["image_id"] == legacy["i1"].id]
 
 
@@ -284,7 +284,7 @@ def test_a_record_of_this_volume_pointing_into_another_volumes_directory_is_not_
 
     report = migrate_volume_layout(db_session)
 
-    assert [m for m in report["moved"] if m["collection_id"] == legacy["a1"].id]
+    assert [m for m in report["moved"] if m["volume_id"] == legacy["a1"].id]
     assert not [s for s in report["skipped"] if s["reason"] == "stem_dir_occupied"]
 
 
@@ -303,7 +303,7 @@ def test_records_of_no_volume_pointing_at_a_project_or_at_this_stem_are_not_fore
 
     report = migrate_volume_layout(db_session)
 
-    assert [m for m in report["moved"] if m["collection_id"] == legacy["a1"].id]
+    assert [m for m in report["moved"] if m["volume_id"] == legacy["a1"].id]
     assert not [s for s in report["skipped"] if s["reason"] == "stem_dir_occupied"]
 
 
@@ -315,11 +315,11 @@ def test_a_manifest_whose_only_odd_records_are_unparsable_lines_is_not_foreign(d
 
     report = migrate_volume_layout(db_session)
 
-    assert [m for m in report["moved"] if m["collection_id"] == legacy["a1"].id]
+    assert [m for m in report["moved"] if m["volume_id"] == legacy["a1"].id]
     assert not [s for s in report["skipped"] if s["reason"] == "stem_dir_occupied"]
 
 
-def _capture_into(db, root, collection_id, stem, name, cid):
+def _capture_into(db, root, volume_id, stem, name, cid):
     from app.models.record import Record, RecordImage
 
     vol = root / stem
@@ -329,7 +329,7 @@ def _capture_into(db, root, collection_id, stem, name, cid):
     f.write_bytes(_jpeg())
     with (vol / "metadata" / "manifest.jsonl").open("a") as m:
         m.write(json.dumps({"capture_id": cid, "files": [{"relative_path": f"captures/{name}", "sha256": _sha(f)}]}) + "\n")
-    rec = Record(title="n", collection_id=collection_id, status="captured", capture_mode="single")
+    rec = Record(title="n", volume_id=volume_id, status="captured", capture_mode="single")
     db.add(rec)
     db.commit()
     img = RecordImage(record_id=rec.id, filename=name, file_path=str(f), format="jpg", role="single", capture_id=cid)
@@ -349,12 +349,12 @@ def test_a_record_that_passed_through_a_volume_twice_does_not_strand_it(client, 
     migrate_volume_layout(db_session)
     _capture_into(db_session, legacy["root"], legacy["a2"].id, STEMS["a2"], "NEW_c0.jpg", "cap-new")
     c = _as_admin(client)
-    assert c.post(f"/collections/{legacy['a2'].id}/move-records", params={"target_collection_id": legacy["a1"].id}).status_code == 200
+    assert c.post(f"/volumes/{legacy['a2'].id}/move-records", params={"target_volume_id": legacy["a1"].id}).status_code == 200
     r1 = migrate_volume_layout(db_session)  # a restart: a1's repair copies cap-new's record
     a1_manifest = (legacy["root"] / STEMS["a1"] / "metadata" / "manifest.jsonl").read_text()
-    assert c.post(f"/collections/{legacy['a1'].id}/move-records", params={"target_collection_id": legacy["tomo"].id}).status_code == 200
+    assert c.post(f"/volumes/{legacy['a1'].id}/move-records", params={"target_volume_id": legacy["tomo"].id}).status_code == 200
     rec9 = db_session.get(RecordImage, legacy["i9"].id).record_id
-    assert c.patch(f"/records/{rec9}", json={"collection_id": legacy["a1"].id}).status_code == 200
+    assert c.patch(f"/records/{rec9}", json={"volume_id": legacy["a1"].id}).status_code == 200
 
     report = migrate_volume_layout(db_session)
 
@@ -385,9 +385,9 @@ def test_a_stray_manifest_merged_into_does_no_harm(client, db_session, legacy):
         for n in (2, 3)) + "\n")
 
     report = migrate_volume_layout(db_session)
-    moved = sorted(m["image_id"] for m in report["moved"] if m["collection_id"] == legacy["a2"].id)
+    moved = sorted(m["image_id"] for m in report["moved"] if m["volume_id"] == legacy["a2"].id)
     db_session.expire_all()
-    imgs = db_session.query(RecordImage).join(Record).filter(Record.collection_id == legacy["a2"].id).all()
+    imgs = db_session.query(RecordImage).join(Record).filter(Record.volume_id == legacy["a2"].id).all()
     gate = verify_images_against_manifest(imgs)
     result = run_integrity_check(db_session, verify_hashes=True)
     _approve(db_session, legacy["a2"].id)
@@ -415,6 +415,6 @@ def test_a_stray_tree_with_an_unowned_file_in_captures_still_skips(db_session, l
 
     report = migrate_volume_layout(db_session)
 
-    assert not [m for m in report["moved"] if m["collection_id"] == legacy["a2"].id]
+    assert not [m for m in report["moved"] if m["volume_id"] == legacy["a2"].id]
     assert {tuple(s["foreign"]) for s in report["skipped"] if s["reason"] == "stem_dir_occupied"} == {
         ("captures/OTHER_0009.jpg",)}

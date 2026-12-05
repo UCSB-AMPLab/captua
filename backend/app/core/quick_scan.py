@@ -18,7 +18,7 @@ capture.service.quick_scan_capture).
   session holds at most MAX_PICTURES (`quick_scan_full`).
 * Captures in flight. The capture route marks its session while it runs
   (capture_started, capture_ended), from before its reservation until its
-  pictures are stored or its files removed. Collection and discard refuse
+  pictures are stored or its files removed. Volume and discard refuse
   a marked session (`quick_scan_capture_running`), and a reservation
   refuses a session being removed (`quick_scan_removing`), so a capture
   and a removal never overlap. The mark is kept in this process's memory:

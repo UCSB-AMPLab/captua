@@ -1297,9 +1297,9 @@ def _installed(client, monkeypatch, backend):
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    v = Collection(name="V", project_id=test_project.id, filename_stem="co-test-fmt")
+    v = Volume(name="V", project_id=test_project.id, filename_stem="co-test-fmt")
     db_session.add(v)
     db_session.commit()
     return v
@@ -1328,7 +1328,7 @@ def test_a_dual_capture_through_the_route_gives_each_body_its_own_format(
     api = _installed(client, monkeypatch, backend)
 
     resp = api.post("/cameras/capture/dual", json={
-        "project_name": test_project.name, "collection_id": volume.id,
+        "project_name": test_project.name, "volume_id": volume.id,
     })
 
     assert resp.status_code == 200, resp.text

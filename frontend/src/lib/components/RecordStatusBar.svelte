@@ -66,7 +66,7 @@
 			</div>
 		{/if}
 		{#if records.length === 0}
-			<span class="status-bar-item">{$m.col_no_records}</span>
+			<span class="status-bar-item">{$m.vol_no_records}</span>
 		{/if}
 	</div>
 </div>

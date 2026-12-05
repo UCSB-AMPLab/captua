@@ -114,7 +114,7 @@ def test_an_adoption_moves_every_file_and_row_and_the_upload_sends_them_again(re
     from app.core.image_upload import pending_work, run_image_upload, volume_upload_state
     from app.core.integrity import run_integrity_check
     from app.core.offsite_retired import retired_keys
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
 
@@ -144,10 +144,10 @@ def test_an_adoption_moves_every_file_and_row_and_the_upload_sends_them_again(re
         img = db_session.get(RecordImage, r.image_id)
         assert (img.filename, img.file_path, img.pair_id) == (r.new_name, str(r.new_path), r.new_pair_id)
         assert img.thumbnail_path == str(r.new_thumbnail_path) and Path(img.thumbnail_path).is_file()
-        assert db_session.get(Record, r.record_id).collection_id == tgt.id
-    assert db_session.query(Record).filter(Record.collection_id == src.id).count() == 0
-    assert sorted(r.sequence for r in db_session.query(Record).filter(Record.collection_id == tgt.id)) == [1, 2, 3, 4]
-    assert db_session.get(Collection, tgt.id).capture_counter == 5
+        assert db_session.get(Record, r.record_id).volume_id == tgt.id
+    assert db_session.query(Record).filter(Record.volume_id == src.id).count() == 0
+    assert sorted(r.sequence for r in db_session.query(Record).filter(Record.volume_id == tgt.id)) == [1, 2, 3, 4]
+    assert db_session.get(Volume, tgt.id).capture_counter == 5
     retired = db_session.query(OffsiteObject).filter(OffsiteObject.retired_at.isnot(None)).all()
     assert len(retired) == 14 and all(r.record_image_id is None for r in retired)
 
@@ -166,7 +166,7 @@ def test_an_adoption_moves_every_file_and_row_and_the_upload_sends_them_again(re
             row = db_session.query(OffsiteObject).filter(OffsiteObject.record_image_id == r.image_id,
                                                          OffsiteObject.kind == kind).one()
             assert row.object_key == key and row.verified_at is not None
-    assert volume_upload_state(db_session, db_session.get(Collection, tgt.id))["received"] is True
+    assert volume_upload_state(db_session, db_session.get(Volume, tgt.id))["received"] is True
     keys = retired_keys(db_session)
     assert len(keys) == 14 and all(k["deletable"] for k in keys)
     assert all(remote.files()[k] == v for k, v in old_bucket.items())
@@ -175,10 +175,10 @@ def test_an_adoption_moves_every_file_and_row_and_the_upload_sends_them_again(re
     assert report["missing_files"] == [] and report["manifest_mismatches"] == []
     assert report["manifest_missing_entry"] == []
 
-    for rec in db_session.query(Record).filter(Record.collection_id == tgt.id):
+    for rec in db_session.query(Record).filter(Record.volume_id == tgt.id):
         rec.status = "approved"
     db_session.commit()
-    doc = build_capture_manifest(db_session, db_session.get(Collection, tgt.id))
+    doc = build_capture_manifest(db_session, db_session.get(Volume, tgt.id))
     entries = [i for rec in doc["volumes"][0]["records"] for i in rec["images"]]
     assert len(entries) == 6
     for entry in entries:
@@ -606,10 +606,10 @@ def test_after_an_adoption_the_records_cannot_be_moved_before_the_new_upload(cli
     _as("admin")
     rec_id = images[(2, 0)].record_id
 
-    r = client.post(f"/collections/{tgt.id}/move-records", params={"target_collection_id": src_id})
+    r = client.post(f"/volumes/{tgt.id}/move-records", params={"target_volume_id": src_id})
     assert r.status_code == 409, r.text
     assert "stored offsite" in r.json()["detail"]["message"]
-    r = client.patch(f"/records/{rec_id}", json={"collection_id": src_id})
+    r = client.patch(f"/records/{rec_id}", json={"volume_id": src_id})
     assert r.status_code == 409, r.text
 
 
@@ -629,25 +629,25 @@ def test_a_record_added_between_the_record_locks_and_the_volume_lock_is_adopted_
     real = volume_stem.locked_volume_query
     added = []
 
-    def insert_at_the_first_lock(db, collection_id):
+    def insert_at_the_first_lock(db, volume_id):
         if not added:
             other = SessionLocal()
             try:
-                rec = Record(title="placeholder", collection_id=src.id, capture_mode="single", status="captured")
+                rec = Record(title="placeholder", volume_id=src.id, capture_mode="single", status="captured")
                 other.add(rec)
                 other.commit()
                 added.append(rec.id)
             finally:
                 other.close()
-        return real(db, collection_id)
+        return real(db, volume_id)
 
     monkeypatch.setattr(volume_stem, "locked_volume_query", insert_at_the_first_lock)
     result = _adopt(db_session, src, tgt)
 
     assert result["records"] == 5
     db_session.expire_all()
-    assert db_session.query(Record).filter(Record.collection_id == src.id).count() == 0
-    assert db_session.get(Record, added[0]).collection_id == tgt.id
+    assert db_session.query(Record).filter(Record.volume_id == src.id).count() == 0
+    assert db_session.get(Record, added[0]).volume_id == tgt.id
 
 
 @pytest.mark.unit
@@ -662,9 +662,9 @@ def test_a_source_that_still_has_a_record_after_the_move_is_refused_and_put_back
     before = _snapshot(db_session, root)
     real = record_sequence.next_sequences
 
-    def add_one(db, collection_id, count):
-        db.add(Record(title="late", collection_id=src.id, capture_mode="single", status="captured"))
-        return real(db, collection_id, count)
+    def add_one(db, volume_id, count):
+        db.add(Record(title="late", volume_id=src.id, capture_mode="single", status="captured"))
+        return real(db, volume_id, count)
 
     monkeypatch.setattr(record_sequence, "next_sequences", add_one)
     with pytest.raises(AdoptRefused) as refused:
@@ -685,9 +685,9 @@ def test_the_bucket_is_listed_before_any_row_lock(db_session, override_projects_
     order = []
     real = volume_stem.locked_volume_query
 
-    def lock(db, collection_id):
+    def lock(db, volume_id):
         order.append("lock")
-        return real(db, collection_id)
+        return real(db, volume_id)
 
     def listing(tenant, stem):
         order.append("list")

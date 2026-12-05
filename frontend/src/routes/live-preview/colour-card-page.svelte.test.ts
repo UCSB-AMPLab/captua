@@ -1,6 +1,6 @@
 // NEH-340: the colour card step on the capture screen. Once the camera
 // set-up is known and needs nothing, the screen reads GET
-// /collections/{id}/colour-card?read_cameras=1, holding capture until that
+// /volumes/{id}/colour-card?read_cameras=1, holding capture until that
 // read has settled; when the answer is enabled and needed, the step opens
 // over the screen and no page capture is taken (button and capture key)
 // until it is answered. `needed: null` and `enabled: false` open nothing and
@@ -90,7 +90,7 @@ let recordsGate: Promise<void> | null;
 let setBodies: unknown[];
 let capsBody: Record<string, unknown>;
 // When set, the read of the volume waits for it.
-let collectionGate: Promise<void> | null;
+let volumeGate: Promise<void> | null;
 // While true, each read of the records fails.
 let recordsFail: boolean;
 // The answer to each colour card shot.
@@ -102,7 +102,7 @@ let dslrPutGate: Promise<void> | null;
 let dslrPuts: unknown[];
 // How many captures had been sent when each colour card read started.
 let capturesAtCardRead: number[];
-let collectionBody: Record<string, unknown>;
+let volumeBody: Record<string, unknown>;
 let setupAnswers: (() => Response)[];
 let setupAnswered: number;
 let cardAnswers: (() => Response | Promise<Response>)[];
@@ -171,9 +171,9 @@ function serve() {
 		if (/\/cameras\/\d\/orientation$/.test(path)) return json({});
 		if (path.endsWith('/records/to-retake/summary'))
 			return json({ pendingRecords: 0, volumes: [], turn: { state: 'free', unlockedBy: null } });
-		if (path.endsWith('/collections/9')) {
-			if (collectionGate) await collectionGate;
-			return json(collectionBody);
+		if (path.endsWith('/volumes/9')) {
+			if (volumeGate) await volumeGate;
+			return json(volumeBody);
 		}
 		if (path.endsWith('/projects/2')) return json({ id: 2, name: 'Rionegro' });
 		if (path.endsWith('/records/')) {
@@ -230,7 +230,7 @@ beforeEach(() => {
 		prerequisites: { backup: [], fisqua: [] },
 		colourCardShots: true
 	};
-	collectionBody = {
+	volumeBody = {
 		id: 9,
 		name: 'Tomo 6',
 		project_id: 2,
@@ -249,7 +249,7 @@ beforeEach(() => {
 	recordsBody = [];
 	recordsGate = null;
 	recordsFail = false;
-	collectionGate = null;
+	volumeGate = null;
 	completeGate = null;
 	dslrPutGate = null;
 	dslrPuts = [];
@@ -265,7 +265,7 @@ beforeEach(() => {
 	resetUnit();
 	locale.set('en');
 	recordFocusActivity(USER, Date.now());
-	current.url = 'http://localhost/live-preview?projectId=2&collectionId=9';
+	current.url = 'http://localhost/live-preview?projectId=2&volumeId=9';
 	signIn('operator');
 	serve();
 });
@@ -587,14 +587,14 @@ describe('capture screen: colour card shots', () => {
 
 	it('a read of the volume that answers after the screen has gone starts nothing', async () => {
 		let release!: () => void;
-		collectionGate = new Promise<void>((r) => (release = r));
+		volumeGate = new Promise<void>((r) => (release = r));
 		const screen = render(LivePreview);
 		await expect.poll(() => setupAnswered).toBeGreaterThanOrEqual(1);
 		await expect.poll(() => unitReads).toBeGreaterThanOrEqual(1);
 		screen.unmount();
 		const before = unitReads;
 		release();
-		await collectionGate;
+		await volumeGate;
 		await new Promise<void>((r) => realSetTimeout(r, 0));
 		await new Promise<void>((r) => realSetTimeout(r, 0));
 		expect(unitReads).toBe(before);
@@ -602,7 +602,7 @@ describe('capture screen: colour card shots', () => {
 	});
 
 	it('R4: arriving for a single-mode record, the check waits for the records and opens a single set', async () => {
-		current.url = 'http://localhost/live-preview?projectId=2&collectionId=9&recordId=42';
+		current.url = 'http://localhost/live-preview?projectId=2&volumeId=9&recordId=42';
 		let release!: () => void;
 		recordsGate = new Promise<void>((r) => (release = r));
 		recordsBody = [
@@ -778,7 +778,7 @@ describe('capture screen: colour card shots', () => {
 		[
 			'a testing volume',
 			() => {
-				collectionBody = { ...collectionBody, testing: true };
+				volumeBody = { ...volumeBody, testing: true };
 			}
 		],
 		['the testing account', () => signIn('testing')]

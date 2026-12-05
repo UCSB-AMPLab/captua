@@ -16,7 +16,7 @@ vi.mock('$app/stores', async () => {
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 import {
-	collectionsApi,
+	volumesApi,
 	projectsApi,
 	usersApi,
 	type Record as ApiRecord,
@@ -86,14 +86,14 @@ describe('pop-ups register as dialogs while open', () => {
 		const records = [
 			{ id: 1, title: 'Folio 1', status: 'captured', capture_mode: 'single', images: [] }
 		] as unknown as ApiRecord[];
-		const promote = vi.spyOn(collectionsApi, 'promote');
+		const promote = vi.spyOn(volumesApi, 'promote');
 		const screen = render(HandoverControls, {
 			records,
-			collectionId: 7,
+			volumeId: 7,
 			onChanged: async () => true
 		});
 		expect(openDialogCount()).toBe(0);
-		await screen.getByRole('button', { name: en.col_handover_send }).click();
+		await screen.getByRole('button', { name: en.vol_handover_send }).click();
 		expect(openDialogCount()).toBe(1);
 
 		const event = pressEscape();
@@ -105,7 +105,7 @@ describe('pop-ups register as dialogs while open', () => {
 
 	it('the offsite dialog: registered while open, closes on Escape and on its backdrop', async () => {
 		const offsite: VolumeOffsiteState = {
-			collection_id: 7,
+			volume_id: 7,
 			filename_stem: 'co-x',
 			uploadable: true,
 			total: 10,
@@ -119,7 +119,7 @@ describe('pop-ups register as dialogs while open', () => {
 			freed_bytes: 0
 		};
 		const screen = render(VolumeOffsiteActions, {
-			collectionId: 7,
+			volumeId: 7,
 			offsite,
 			canRestore: true,
 			onChanged: () => {}

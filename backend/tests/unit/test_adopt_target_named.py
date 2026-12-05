@@ -33,7 +33,7 @@ def empty_bucket(monkeypatch):
 def _adopted(client, db_session, root):
     src, tgt, _, _ = _setup(db_session, root)
     _as("admin")
-    r = client.post(f"/collections/{src.id}/adopt-into/{tgt.id}")
+    r = client.post(f"/volumes/{src.id}/adopt-into/{tgt.id}")
     assert r.status_code == 200, r.text
     db_session.expire_all()
     return src, tgt
@@ -45,8 +45,8 @@ def test_the_adoption_records_its_target_and_the_volume_read_names_it(
     src, tgt = _adopted(client, db_session, override_projects_root)
 
     expected = {"id": tgt.id, "name": tgt.name, "external_id": tgt.external_id, "deleted": False}
-    assert client.get(f"/collections/{src.id}").json()["captures_adopted_into"] == expected
-    listed = {c["id"]: c for c in client.get("/collections/").json()}
+    assert client.get(f"/volumes/{src.id}").json()["captures_adopted_into"] == expected
+    listed = {c["id"]: c for c in client.get("/volumes/").json()}
     assert listed[src.id]["captures_adopted_into"] == expected
     assert listed[tgt.id]["captures_adopted_into"] is None
 
@@ -59,7 +59,7 @@ def test_a_deleted_target_reads_as_deleted(client, db_session, override_projects
                   captures_adopted_at=datetime(2026, 11, 20), captures_adopted_into_id=987654)
     _as("admin")
 
-    body = client.get(f"/collections/{src.id}").json()
+    body = client.get(f"/volumes/{src.id}").json()
 
     assert body["captures_adopted_into"] == {"id": 987654, "name": None, "external_id": None, "deleted": True}
 
@@ -72,7 +72,7 @@ def test_a_volume_closed_before_the_target_was_recorded_reads_null(
     src = _volume(db_session, "Hecho a mano", "xx-hand-002", captures_adopted_at=datetime(2026, 11, 20))
     _as("admin")
 
-    body = client.get(f"/collections/{src.id}").json()
+    body = client.get(f"/volumes/{src.id}").json()
 
     assert body["captures_adopted_at"] is not None and body["captures_adopted_into"] is None
 

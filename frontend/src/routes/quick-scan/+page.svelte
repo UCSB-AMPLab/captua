@@ -51,7 +51,7 @@
 	// minutes after each one while the session is not finished, another
 	// person's camera work is refused (app/core/camera_hold.py). Starting a
 	// session holds nothing. Finish gives the cameras up and keeps the
-	// pictures for collection; the next picture takes the hold again. A start or a capture refused because another person holds
+	// pictures for volume; the next picture takes the hold again. A start or a capture refused because another person holds
 	// the cameras, or did camera work a few minutes ago, says who.
 	//
 	// While the session holds pictures, the screen says until when Captua

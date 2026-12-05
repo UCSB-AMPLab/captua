@@ -209,7 +209,7 @@ export const en: Messages = {
 		"A camera's recorded alignment is outside the limits. Until an alignment within the limits is recorded, only an administrator can capture. Adjust the camera, then photograph the alignment card with it again.",
 	dash_align_go: 'Record the alignment',
 	// "Needs attention": volumes sent to review before with new records not
-	// sent (NEH-457). The row's button is col_handover_confirm_submit.
+	// sent (NEH-457). The row's button is vol_handover_confirm_submit.
 	dash_unsent_title: (n: number) =>
 		n === 1
 			? '1 volume has records that have not been sent to review'
@@ -241,7 +241,7 @@ export const en: Messages = {
 	// After the storage sentence, admin and operator: the total of GET /system/storage/freeable.
 	dash_storage_can_free: (bytes: number) => `You can free ${formatBytes(bytes, 'en')}.`,
 	dash_kpi_active_projects: 'Active projects',
-	dash_kpi_collections: 'Volumes',
+	dash_kpi_volumes: 'Volumes',
 	dash_kpi_total_records: 'Total records',
 	dash_kpi_failed: 'Could not load this figure.',
 	dash_in_progress: 'Digitizations in progress',
@@ -977,13 +977,13 @@ export const en: Messages = {
 	proj_err_delete: (msg: string) => `Could not delete the project: ${msg}`,
 	// The sentence after proj_err_delete's colon, for each coded refusal of a delete.
 	// A part whose count is 0 is left out; the caller never passes 0 for both.
-	proj_err_delete_not_empty: (collections: number, records: number) => {
-		const vols = collections === 1 ? '1 volume' : `${formatCount(collections, 'en')} volumes`;
+	proj_err_delete_not_empty: (volumes: number, records: number) => {
+		const vols = volumes === 1 ? '1 volume' : `${formatCount(volumes, 'en')} volumes`;
 		const recs = records === 1 ? '1 record' : `${formatCount(records, 'en')} records`;
-		if (collections > 0 && records > 0)
+		if (volumes > 0 && records > 0)
 			return `it still has ${vols} and ${recs}. Move or delete them first.`;
-		const count = collections > 0 ? collections : records;
-		return `it still has ${collections > 0 ? vols : recs}. ${count === 1 ? 'Move or delete it first.' : 'Move or delete them first.'}`;
+		const count = volumes > 0 ? volumes : records;
+		return `it still has ${volumes > 0 ? vols : recs}. ${count === 1 ? 'Move or delete it first.' : 'Move or delete them first.'}`;
 	},
 	proj_err_delete_files_held:
 		'Captua still keeps files in this project that belong to other records. Move those records first.',
@@ -993,7 +993,7 @@ export const en: Messages = {
 	proj_checking_contents: 'Checking contents…',
 	proj_not_empty: 'This project is not empty',
 	proj_contains_pre: 'It contains ',
-	proj_collections_count: (n: number) => (n === 1 ? '1 volume' : `${formatCount(n, 'en')} volumes`),
+	proj_volumes_count: (n: number) => (n === 1 ? '1 volume' : `${formatCount(n, 'en')} volumes`),
 	proj_contains_mid: ' with ',
 	proj_images_count: (n: number) => (n === 1 ? '1 image' : `${formatCount(n, 'en')} images`),
 	proj_delete_warning:
@@ -1011,7 +1011,7 @@ export const en: Messages = {
 
 	// ── Project detail (volumes) ───────────────────────────────────
 	pd_subtitle: 'Manage this project’s volumes',
-	pd_new_collection: 'New volume',
+	pd_new_volume: 'New volume',
 	pd_back: 'Back to Projects',
 	pd_kpi_total_records: 'Total records',
 	pd_members: 'Collaborators',
@@ -1019,7 +1019,7 @@ export const en: Messages = {
 	pd_empty_search: 'No results',
 	pd_empty: 'No volumes yet',
 	pd_create_first: 'Create the first volume',
-	pd_col_collection: 'Volume',
+	pd_col_volume: 'Volume',
 	pd_col_records: 'No. of Records',
 	pd_col_date: 'Date',
 	pd_status_active: 'Active',
@@ -1046,8 +1046,8 @@ export const en: Messages = {
 	pd_val_end_date:
 		'Invalid end date. Use a year (YYYY), year-month (YYYY-MM), or full date (YYYY-MM-DD).',
 	pd_val_date_range: 'The end date cannot be earlier than the start date.',
-	pd_err_create_collection: 'Could not save the volume. Try again.',
-	pd_err_delete_collection: 'Could not delete the volume. Try again.',
+	pd_err_create_volume: 'Could not save the volume. Try again.',
+	pd_err_delete_volume: 'Could not delete the volume. Try again.',
 	pd_err_delete_has_subvolumes:
 		'This volume cannot be deleted because it still contains other volumes.',
 	pd_err_move_under_review: (n: number) =>
@@ -1087,7 +1087,7 @@ export const en: Messages = {
 	pd_member_add_btn: 'Add',
 	pd_err_member_add: 'Could not add collaborator',
 	pd_err_member_remove: 'Could not remove collaborator',
-	pd_delete_collection_title: 'Delete volume',
+	pd_delete_volume_title: 'Delete volume',
 	pd_delete_loading: 'Loading details…',
 	pd_col_not_empty: 'This volume is not empty',
 	pd_records_count: (n: number) => (n === 1 ? '1 record' : `${formatCount(n, 'en')} records`),
@@ -1118,65 +1118,65 @@ export const en: Messages = {
 		'This volume cannot be deleted: it has a stem and images have been captured into it. Captua keeps it so that the stem is never given to another volume.',
 
 	// ── Volume workspace (review) ──────────────────────────────────
-	col_back_to_project: 'Back to project',
-	col_breadcrumb_nav: 'Navigation',
-	col_open_in_camera: 'Open the capture screen for this volume',
-	col_live_preview: 'Capture',
-	col_current_user: 'Current user',
-	col_loading_images: 'Loading images…',
+	vol_back_to_project: 'Back to project',
+	vol_breadcrumb_nav: 'Navigation',
+	vol_open_in_camera: 'Open the capture screen for this volume',
+	vol_live_preview: 'Capture',
+	vol_current_user: 'Current user',
+	vol_loading_images: 'Loading images…',
 	status_captured_plural: 'Captured',
 	status_rejected_plural: 'Rejected',
 	status_approved_plural: 'Approved',
-	col_no_records: 'No records',
-	col_approve: 'Approve',
-	col_reject: 'Reject',
-	col_mark_error_btn: 'Mark error',
-	col_add_note: 'Add note',
-	col_reason_done: 'Done',
-	col_reject_error: 'Could not reject the record. Please try again.',
-	col_reject_needs_reason: 'You must select at least one error.',
-	col_reject_other_needs_note:
+	vol_no_records: 'No records',
+	vol_approve: 'Approve',
+	vol_reject: 'Reject',
+	vol_mark_error_btn: 'Mark error',
+	vol_add_note: 'Add note',
+	vol_reason_done: 'Done',
+	vol_reject_error: 'Could not reject the record. Please try again.',
+	vol_reject_needs_reason: 'You must select at least one error.',
+	vol_reject_other_needs_note:
 		'A rejection for "Other" needs a note. Describe the problem in Add note.',
-	col_reject_comment_too_long: (max: number): string =>
+	vol_reject_comment_too_long: (max: number): string =>
 		`Could not reject the record: the note can be at most ${formatCount(max, 'en')} characters long, which is what Fisqua keeps. Shorten it and try again.`,
-	col_annotation_note_count: (n: number, max: number): string =>
+	vol_annotation_note_count: (n: number, max: number): string =>
 		`${formatCount(n, 'en')} of ${formatCount(max, 'en')} characters`,
-	col_reject_other_note_error:
+	vol_reject_other_note_error:
 		'Could not reject the record: a rejection for "Other" needs a note that describes the problem.',
-	col_review_approve_error: 'Could not approve the record. Please try again.',
+	vol_review_approve_error: 'Could not approve the record. Please try again.',
 	// ── Send for review (NEH-260) ───────────────────────────────────
-	col_handover_send: 'Send for review',
-	col_handover_send_new: (n: number) =>
+	vol_handover_send: 'Send for review',
+	vol_handover_send_new: (n: number) =>
 		n === 1 ? 'Send 1 new record' : `Send ${formatCount(n, 'en')} new records`,
-	col_handover_take_back: 'Withdraw from review',
-	col_handover_confirm_title: 'Send the volume for review?',
-	col_handover_confirm_body: (n: number) =>
+	vol_handover_take_back: 'Withdraw from review',
+	vol_handover_confirm_title: 'Send the volume for review?',
+	vol_handover_confirm_body: (n: number) =>
 		n === 1
 			? 'The captured record will be in review. While it is, you cannot move it to another volume.'
 			: `The ${formatCount(n, 'en')} captured records will be in review. While they are, you cannot move them to another volume.`,
-	col_handover_confirm_undo: (n: number) =>
+	vol_handover_confirm_undo: (n: number) =>
 		n === 1
 			? 'If you make a mistake, you can withdraw it with "Withdraw from review".'
 			: 'If you make a mistake, you can withdraw them with "Withdraw from review".',
-	col_handover_confirm_submit: 'Send',
-	col_handover_refused_title: 'Could not send the volume',
-	col_handover_refused_body: (n: number) =>
+	vol_handover_confirm_submit: 'Send',
+	vol_handover_refused_title: 'Could not send the volume',
+	vol_handover_refused_body: (n: number) =>
 		n === 1
 			? 'One record cannot be sent yet because it has no image or its image was rejected. Capture its image again and send the volume again.'
 			: `${formatCount(n, 'en')} records cannot be sent yet because they have no image or their image was rejected. Capture their images again and send the volume again.`,
-	col_handover_refused_unchanged: 'No records were changed.',
-	col_handover_sent: (n: number) =>
+	vol_handover_refused_unchanged: 'No records were changed.',
+	vol_handover_sent: (n: number) =>
 		n === 1
 			? '1 record was sent for review.'
 			: `${formatCount(n, 'en')} records were sent for review.`,
-	col_handover_nothing_to_send: 'There were no captured records to send.',
-	col_handover_send_error: 'Could not send the volume for review. Please try again.',
-	col_takeback_confirm_title: 'Withdraw the volume from review?',
-	col_takeback_confirm_body: (n: number) =>
+	vol_handover_nothing_to_send: 'There were no captured records to send.',
+	vol_handover_send_error: 'Could not send the volume for review. Please try again.',
+	vol_takeback_confirm_title: 'Withdraw the volume from review?',
+	vol_takeback_confirm_body: (n: number) =>
 		n === 1
 			? 'The record in review will be Captured again, and you can keep working on it.'
 			: `The ${formatCount(n, 'en')} records in review will be Captured again, and you can keep working on them.`,
-	col_takeback_confirm_kept: (a: number, r: number) => {
+	vol_takeback_confirm_kept: (a: number, r: number) => {
 		if (a > 0 && r > 0) {
 			const ap = a === 1 ? 'The approved record' : `The ${formatCount(a, 'en')} approved records`;
 			const rp = r === 1 ? 'the rejected one' : `the ${formatCount(r, 'en')} rejected ones`;
@@ -1188,67 +1188,67 @@ export const en: Messages = {
 			? `The ${word} record stays as it is, because it has already been reviewed.`
 			: `The ${formatCount(n, 'en')} ${word} records stay as they are, because they have already been reviewed.`;
 	},
-	col_takeback_confirm_submit: 'Withdraw',
-	col_takeback_done: (n: number) =>
+	vol_takeback_confirm_submit: 'Withdraw',
+	vol_takeback_done: (n: number) =>
 		n === 1
 			? '1 record was withdrawn from review.'
 			: `${formatCount(n, 'en')} records were withdrawn from review.`,
-	col_takeback_nothing: 'There were no records in review to withdraw.',
-	col_takeback_error: 'Could not withdraw the volume from review. Please try again.',
-	col_review_not_sent_hint:
+	vol_takeback_nothing: 'There were no records in review to withdraw.',
+	vol_takeback_error: 'Could not withdraw the volume from review. Please try again.',
+	vol_review_not_sent_hint:
 		'This record is not in review. You can approve or reject it once it is sent for review.',
-	col_records_reload_error:
+	vol_records_reload_error:
 		'The change was saved, but the list of records could not be refreshed. Reload the page to see the records’ current state.',
-	col_recapture_btn: 'Recapture image',
-	col_annotation_comment_placeholder: 'Add a comment (optional)...',
-	col_annotation_note_required_placeholder: 'Describe the problem (required for "Other")...',
-	col_review_confirm_approve: 'Are you sure you want to approve this image?',
-	col_review_confirm_reject: 'Are you sure you want to reject this image?',
-	col_review_confirm_undo_approve: 'Are you sure you want to undo the approval of this image?',
-	col_review_confirm_undo_reject: 'Are you sure you want to undo the rejection of this image?',
-	col_pending_recapture: 'Pending recapture',
-	col_approved_badge: 'Approved',
-	col_renumber: 'Renumber',
-	col_reorder_done: 'Done',
-	col_reorder: 'Reorder',
-	col_thumb_size: 'Thumbnail size',
-	col_columns_aria: 'Number of columns',
-	col_filter_by_status: 'Filter by status:',
-	col_clear_filter: '× Clear',
-	col_filters_disabled_reorder:
+	vol_recapture_btn: 'Recapture image',
+	vol_annotation_comment_placeholder: 'Add a comment (optional)...',
+	vol_annotation_note_required_placeholder: 'Describe the problem (required for "Other")...',
+	vol_review_confirm_approve: 'Are you sure you want to approve this image?',
+	vol_review_confirm_reject: 'Are you sure you want to reject this image?',
+	vol_review_confirm_undo_approve: 'Are you sure you want to undo the approval of this image?',
+	vol_review_confirm_undo_reject: 'Are you sure you want to undo the rejection of this image?',
+	vol_pending_recapture: 'Pending recapture',
+	vol_approved_badge: 'Approved',
+	vol_renumber: 'Renumber',
+	vol_reorder_done: 'Done',
+	vol_reorder: 'Reorder',
+	vol_thumb_size: 'Thumbnail size',
+	vol_columns_aria: 'Number of columns',
+	vol_filter_by_status: 'Filter by status:',
+	vol_clear_filter: '× Clear',
+	vol_filters_disabled_reorder:
 		'Filters are disabled while reordering to avoid corrupting the sequence',
-	col_image_n: (i: number) => `Image ${i}`,
-	col_renumber_modal_title: 'Renumber the records?',
-	col_renumber_desc:
+	vol_image_n: (i: number) => `Image ${i}`,
+	vol_renumber_modal_title: 'Renumber the records?',
+	vol_renumber_desc:
 		"Captua will number this volume's records from 1, in the order they appear now, without renaming any file.",
-	col_renumbering: 'Renumbering…',
-	col_renumber_error: 'Captua could not renumber the records of this volume. Try again.',
-	col_renumber_done: (n: number) =>
+	vol_renumbering: 'Renumbering…',
+	vol_renumber_error: 'Captua could not renumber the records of this volume. Try again.',
+	vol_renumber_done: (n: number) =>
 		n === 0
 			? 'This volume has no records to renumber.'
 			: n === 1
 				? '1 record renumbered.'
 				: `${formatCount(n, 'en')} records renumbered.`,
-	col_reorder_stale:
+	vol_reorder_stale:
 		'Records were added to or removed from this volume while you were reordering it, so Captua did not save the new order. Captua has loaded the saved order again.',
-	col_reorder_error:
+	vol_reorder_error:
 		'Captua could not save the new order. Captua has loaded the saved order again.',
-	col_delete_record_error_title: 'Could not delete the record',
-	col_delete_record_retry: 'Try again in a moment.',
-	col_prev: 'Previous',
-	col_next: 'Next',
-	col_left_page_short: 'Right camera · even/verso',
-	col_right_page_short: 'Left camera · odd/recto',
-	col_left_page: 'Even/verso page',
-	col_right_page: 'Odd/recto page',
-	col_image_alt: (id: number | string) => `Image ${id}`,
-	col_record_locked: (statusLabel: string) => `Record locked (${statusLabel})`,
-	col_status_in_review_lc: 'in review',
-	col_status_approved_lc: 'approved',
-	col_retake: 'Retake',
-	col_retake_confirm:
+	vol_delete_record_error_title: 'Could not delete the record',
+	vol_delete_record_retry: 'Try again in a moment.',
+	vol_prev: 'Previous',
+	vol_next: 'Next',
+	vol_left_page_short: 'Right camera · even/verso',
+	vol_right_page_short: 'Left camera · odd/recto',
+	vol_left_page: 'Even/verso page',
+	vol_right_page: 'Odd/recto page',
+	vol_image_alt: (id: number | string) => `Image ${id}`,
+	vol_record_locked: (statusLabel: string) => `Record locked (${statusLabel})`,
+	vol_status_in_review_lc: 'in review',
+	vol_status_approved_lc: 'approved',
+	vol_retake: 'Retake',
+	vol_retake_confirm:
 		'Retake this record from the capture screen? Captua keeps the current images as earlier versions.',
-	col_delete_record_confirm: 'Permanently delete this record and all its images?',
+	vol_delete_record_confirm: 'Permanently delete this record and all its images?',
 	// A picture of a page names the camera and the page. Role `right` is the
 	// odd/recto page, photographed by the left camera; role `left` is the
 	// even/verso page, photographed by the right camera.
@@ -1258,77 +1258,77 @@ export const en: Messages = {
 	page_term_even: 'even/verso',
 	badge_cam_left: 'L',
 	badge_cam_right: 'R',
-	col_err_blurry: 'Motion blur',
-	col_err_glare: 'Glare/reflection',
-	col_err_shadows: 'Shadows',
-	col_err_focus: 'Out of focus',
-	col_err_exposure: 'Exposure',
-	col_err_debris: 'Debris on surface',
-	col_err_framing: 'Framing',
-	col_err_obstruction: 'Obstruction',
-	col_err_other: 'Other',
+	vol_err_blurry: 'Motion blur',
+	vol_err_glare: 'Glare/reflection',
+	vol_err_shadows: 'Shadows',
+	vol_err_focus: 'Out of focus',
+	vol_err_exposure: 'Exposure',
+	vol_err_debris: 'Debris on surface',
+	vol_err_framing: 'Framing',
+	vol_err_obstruction: 'Obstruction',
+	vol_err_other: 'Other',
 	// One line beneath each reason in "Mark error", saying what it covers.
-	col_err_blurry_gloss: 'The camera or the page moved during the shot, so the image is smeared.',
-	col_err_glare_gloss: 'Light reflects off the page and hides part of it.',
-	col_err_shadows_gloss: 'A shadow falls across the page and darkens or hides part of it.',
-	col_err_focus_gloss: 'The camera focused in front of or behind the page, so the text is soft.',
-	col_err_exposure_gloss: 'The whole image is too dark or too bright to read.',
-	col_err_debris_gloss:
+	vol_err_blurry_gloss: 'The camera or the page moved during the shot, so the image is smeared.',
+	vol_err_glare_gloss: 'Light reflects off the page and hides part of it.',
+	vol_err_shadows_gloss: 'A shadow falls across the page and darkens or hides part of it.',
+	vol_err_focus_gloss: 'The camera focused in front of or behind the page, so the text is soft.',
+	vol_err_exposure_gloss: 'The whole image is too dark or too bright to read.',
+	vol_err_debris_gloss:
 		'Dust, hair or dirt on the page or in front of the lens shows in the image.',
-	col_err_framing_gloss: 'Part of the page is cut off, or the page sits badly in the frame.',
-	col_err_obstruction_gloss: 'A finger, a weight or another object covers part of the page.',
-	col_err_other_gloss: 'Any other problem. Describe it in the note.',
-	col_tab_info: 'Image info',
-	col_tab_edit: 'Preview controls',
-	col_tab_comments: 'Annotations',
-	col_no_images: 'No images',
-	col_info_format: 'Format',
-	col_info_dimensions: 'Dimensions',
-	col_info_size: 'Size',
-	col_info_sequence: 'Sequence',
-	col_info_file: 'File',
-	col_info_captured: 'Captured',
-	col_select_record: 'Select a record',
-	col_rotate: 'Rotate',
-	col_rotate_left: 'Left',
-	col_rotate_right: 'Right',
-	col_slider_reset: 'Reset to zero',
-	col_brightness: 'Brightness',
-	col_contrast: 'Contrast',
-	col_saturation: 'Saturation',
-	col_no_annotations: 'No annotations — add a note or flag an error',
-	col_delete_annotation: 'Delete annotation',
-	col_annotation_load_error: 'Could not load annotations. Please try again.',
-	col_annotation_save_error: 'Could not save the annotation. Please try again.',
-	col_annotation_delete_error: 'Could not delete the annotation. Please try again.',
-	col_role_left: 'Image of the even/verso page',
-	col_role_right: 'Image of the odd/recto page',
-	col_role_overview: 'Overview',
-	col_empty_collection: 'No images in this volume',
-	col_col_title: 'Title',
-	col_col_images: 'Images',
-	col_col_captures: 'Captures',
+	vol_err_framing_gloss: 'Part of the page is cut off, or the page sits badly in the frame.',
+	vol_err_obstruction_gloss: 'A finger, a weight or another object covers part of the page.',
+	vol_err_other_gloss: 'Any other problem. Describe it in the note.',
+	vol_tab_info: 'Image info',
+	vol_tab_edit: 'Preview controls',
+	vol_tab_comments: 'Annotations',
+	vol_no_images: 'No images',
+	vol_info_format: 'Format',
+	vol_info_dimensions: 'Dimensions',
+	vol_info_size: 'Size',
+	vol_info_sequence: 'Sequence',
+	vol_info_file: 'File',
+	vol_info_captured: 'Captured',
+	vol_select_record: 'Select a record',
+	vol_rotate: 'Rotate',
+	vol_rotate_left: 'Left',
+	vol_rotate_right: 'Right',
+	vol_slider_reset: 'Reset to zero',
+	vol_brightness: 'Brightness',
+	vol_contrast: 'Contrast',
+	vol_saturation: 'Saturation',
+	vol_no_annotations: 'No annotations — add a note or flag an error',
+	vol_delete_annotation: 'Delete annotation',
+	vol_annotation_load_error: 'Could not load annotations. Please try again.',
+	vol_annotation_save_error: 'Could not save the annotation. Please try again.',
+	vol_annotation_delete_error: 'Could not delete the annotation. Please try again.',
+	vol_role_left: 'Image of the even/verso page',
+	vol_role_right: 'Image of the odd/recto page',
+	vol_role_overview: 'Overview',
+	vol_empty_volume: 'No images in this volume',
+	vol_col_title: 'Title',
+	vol_col_images: 'Images',
+	vol_col_captures: 'Captures',
 	// When and by whom the record's current images were captured (NEH-224).
-	col_col_captured_at: 'Last capture',
-	col_view_list: 'List view',
-	col_view_spread: 'Spread view',
-	col_view_spread_aria: 'Open-book view',
-	col_view_grid: 'Grid view',
-	col_zoom_in: 'Zoom in',
-	col_zoom_out: 'Zoom out',
-	col_fit_screen: 'Fit to screen',
-	col_fit_screen_aria: 'Fit to screen',
-	col_zoom_actual: 'Actual size (1:1)',
-	col_zoom_actual_aria: 'Actual size (1:1)',
-	col_export_available: 'Export BagIt (all approved)',
-	col_export_unavailable: 'Export BagIt (requires all records approved)',
-	col_export: 'Export BagIt',
-	col_err_export: 'Export failed',
-	col_export_generating: 'Generating BagIt…',
-	col_export_copying: 'Copying images and computing checksums',
-	col_export_done: 'Export complete',
-	col_download_zip: 'Download ZIP',
-	col_download_image: 'Download image',
+	vol_col_captured_at: 'Last capture',
+	vol_view_list: 'List view',
+	vol_view_spread: 'Spread view',
+	vol_view_spread_aria: 'Open-book view',
+	vol_view_grid: 'Grid view',
+	vol_zoom_in: 'Zoom in',
+	vol_zoom_out: 'Zoom out',
+	vol_fit_screen: 'Fit to screen',
+	vol_fit_screen_aria: 'Fit to screen',
+	vol_zoom_actual: 'Actual size (1:1)',
+	vol_zoom_actual_aria: 'Actual size (1:1)',
+	vol_export_available: 'Export BagIt (all approved)',
+	vol_export_unavailable: 'Export BagIt (requires all records approved)',
+	vol_export: 'Export BagIt',
+	vol_err_export: 'Export failed',
+	vol_export_generating: 'Generating BagIt…',
+	vol_export_copying: 'Copying images and computing checksums',
+	vol_export_done: 'Export complete',
+	vol_download_zip: 'Download ZIP',
+	vol_download_image: 'Download image',
 	// NEH-139: RAW images in the inspection viewers
 	raw_preview_hint:
 		'The browser cannot display RAW files. This is the JPEG preview stored beside the original.',
@@ -1381,80 +1381,80 @@ export const en: Messages = {
 	full_size_busy: 'Other images are being downloaded. Try again in a moment.',
 	full_size_no_space:
 		'There is not enough free space on the unit to download the image at full size.',
-	col_export_blocked_title: 'Cannot export yet',
-	col_export_blocked_desc:
+	vol_export_blocked_title: 'Cannot export yet',
+	vol_export_blocked_desc:
 		'All records must be approved before exporting. The following are not approved yet:',
-	col_download_choose_title: 'Export or download',
-	col_download_choose_desc: 'Choose what to get from this volume',
-	col_bagit_option_title: 'Archive package (BagIt)',
-	col_bagit_option_desc: 'Certified final version: images, checksums, and manifest.',
-	col_bagit_requires_approval: 'Requires all approved',
-	col_images_option_title: 'Images (ZIP)',
-	col_images_option_desc: 'Just the image files, no preservation metadata.',
-	col_images_always: 'Available anytime',
-	col_zip_generating: 'Preparing images ZIP…',
-	col_zip_error: 'Could not generate the ZIP',
-	col_zip_freed:
+	vol_download_choose_title: 'Export or download',
+	vol_download_choose_desc: 'Choose what to get from this volume',
+	vol_bagit_option_title: 'Archive package (BagIt)',
+	vol_bagit_option_desc: 'Certified final version: images, checksums, and manifest.',
+	vol_bagit_requires_approval: 'Requires all approved',
+	vol_images_option_title: 'Images (ZIP)',
+	vol_images_option_desc: 'Just the image files, no preservation metadata.',
+	vol_images_always: 'Available anytime',
+	vol_zip_generating: 'Preparing images ZIP…',
+	vol_zip_error: 'Could not generate the ZIP',
+	vol_zip_freed:
 		'Some images of this volume are stored offsite and are not on the SD card, so they cannot be included in the ZIP. An administrator can restore the volume from "Space on the SD card".',
-	col_export_freed: (n: number): string =>
+	vol_export_freed: (n: number): string =>
 		`${n === 1 ? 'One file of this volume is stored offsite and is not' : `${formatCount(n, 'en')} files of this volume are stored offsite and are not`} on the SD card, so Captua cannot build the package. To export the volume, an administrator must first restore it from "Space on the SD card", next to the offsite copy line.`,
 	// ── Capture manifest for Fisqua ─────────────────────────────────────────
-	col_manifest_option_title: 'Capture manifest (Fisqua)',
-	col_manifest_option_desc:
+	vol_manifest_option_title: 'Capture manifest (Fisqua)',
+	vol_manifest_option_desc:
 		'A JSON file that tells Fisqua which pages of this volume are in the offsite copy.',
-	col_manifest_requires: 'Requires sending for review and a complete offsite copy',
-	col_manifest_preparing: 'Preparing the capture manifest…',
-	col_manifest_refused_title: 'The capture manifest cannot be exported yet',
-	col_manifest_refused_body:
+	vol_manifest_requires: 'Requires sending for review and a complete offsite copy',
+	vol_manifest_preparing: 'Preparing the capture manifest…',
+	vol_manifest_refused_title: 'The capture manifest cannot be exported yet',
+	vol_manifest_refused_body:
 		'Fisqua would refuse this file. Resolve the following, then export it again.',
-	col_manifest_records: (ids: number[]): string => {
+	vol_manifest_records: (ids: number[]): string => {
 		const shown = ids.slice(0, 20).join(', ');
 		const rest = ids.length - 20;
 		return `${ids.length === 1 ? 'Record' : 'Records'} ${shown}${rest > 0 ? ` and ${formatCount(rest, 'en')} more` : ''}`;
 	},
-	col_manifest_rule_tenant_missing:
+	vol_manifest_rule_tenant_missing:
 		'No tenant is configured on this unit, so the manifest has no place in the offsite copy. Ask whoever manages the unit to set CAPTUA_OFFSITE_TENANT and restart Captua.',
-	col_manifest_rule_tenant_invalid:
+	vol_manifest_rule_tenant_invalid:
 		'The tenant configured on this unit is not valid. Ask whoever manages the unit to correct CAPTUA_OFFSITE_TENANT and restart Captua.',
-	col_manifest_rule_no_stem:
+	vol_manifest_rule_no_stem:
 		'The volume has no file name stem, so its images have no names Fisqua can read. Give the volume its stem (its Fisqua reference code).',
-	col_manifest_rule_no_project:
+	vol_manifest_rule_no_project:
 		'The volume is not in a project, and the manifest names its project. Move the volume into a project.',
-	col_manifest_rule_records_captured:
+	vol_manifest_rule_records_captured:
 		'Some records are still captured, so the volume has not been sent for review. Send it for review when its capture is finished.',
-	col_manifest_rule_sequence_missing: 'Some records have no sequence number. Renumber the volume.',
-	col_manifest_rule_sequence_repeated: 'Some records share a sequence number. Renumber the volume.',
-	col_manifest_rule_roles_invalid:
+	vol_manifest_rule_sequence_missing: 'Some records have no sequence number. Renumber the volume.',
+	vol_manifest_rule_sequence_repeated: 'Some records share a sequence number. Renumber the volume.',
+	vol_manifest_rule_roles_invalid:
 		'Some records have neither one single image nor an image of the even/verso page, one of the odd/recto page or both. Retake them so each has one single image or two images: one of the even/verso page and one of the odd/recto page.',
-	col_manifest_rule_capture_id_missing:
+	vol_manifest_rule_capture_id_missing:
 		'Some images have no capture id, so the capture manifest holds no checksum for them. Retake those records.',
-	col_manifest_rule_not_uploaded:
+	vol_manifest_rule_not_uploaded:
 		'Some images are not yet verified in the offsite copy. Wait for Captua to finish copying and verifying them, then export again.',
-	col_manifest_rule_preview_not_uploaded:
+	vol_manifest_rule_preview_not_uploaded:
 		'The previews of some RAW images are not yet verified in the offsite copy. Wait for Captua to finish copying and verifying them, then export again.',
-	col_manifest_rule_raw_without_preview:
+	vol_manifest_rule_raw_without_preview:
 		'Some RAW images have no preview, in the offsite copy or on the SD card. Fisqua cannot read a RAW file, so those records have to be captured again.',
-	col_manifest_rule_upload_refused:
+	vol_manifest_rule_upload_refused:
 		'Captua could not upload some files to the offsite copy: they are shown as "need attention" in the volume\'s offsite copy line. Resolve them, then export again.',
-	col_manifest_rule_key_outside:
+	vol_manifest_rule_key_outside:
 		"Some files are stored offsite outside this volume's folders. Captua never renames a file in the offsite copy, so those records have to be captured again.",
-	col_manifest_rule_filename_form:
+	vol_manifest_rule_filename_form:
 		"Some images are stored offsite under names that do not follow this volume's file names. Captua never renames a file in the offsite copy, so those records have to be captured again.",
-	col_manifest_rule_page_key_repeated:
+	vol_manifest_rule_page_key_repeated:
 		'More than one image is stored under the same name, and Fisqua names each page by it. Those records have to be captured again.',
-	col_manifest_rule_sha256_missing:
+	vol_manifest_rule_sha256_missing:
 		'The capture manifest holds no valid SHA-256 checksum for some images. Ask whoever manages the unit to run the integrity check on the volume and resolve what it reports.',
-	col_manifest_rule_preview_sha256_missing:
+	vol_manifest_rule_preview_sha256_missing:
 		'No SHA-256 checksum is recorded for the previews of some RAW images, which were captured before Captua recorded it. Ask whoever manages the unit to run backfill-preview-digests for this volume on the unit, then export again.',
-	col_manifest_rule_no_pages:
+	vol_manifest_rule_no_pages:
 		'No record sent for review or approved has an image, so Fisqua has no page to register. Send records with images for review.',
-	col_manifest_rule_reference_code_differs:
+	vol_manifest_rule_reference_code_differs:
 		"The volume's Fisqua reference code differs from its stem, so Captua does not send it to Fisqua. The reference code cannot be changed here: ask whoever manages the unit to make the reference code and the stem agree, then withdraw the volume from review and send it for review again.",
-	col_manifest_rule_other: 'Fisqua would refuse the file for another reason.',
-	col_manifest_err_title: 'Could not download the capture manifest',
-	col_manifest_err_not_found:
+	vol_manifest_rule_other: 'Fisqua would refuse the file for another reason.',
+	vol_manifest_err_title: 'Could not download the capture manifest',
+	vol_manifest_err_not_found:
 		'Captua could not find this volume. Go back to the project and open it again.',
-	col_manifest_err: 'Captua could not prepare the capture manifest. Try again.',
+	vol_manifest_err: 'Captua could not prepare the capture manifest. Try again.',
 	bug_report_button: 'Report a problem',
 	bug_report_title: 'Report a problem',
 	bug_report_desc: 'Tell us what happened. GitHub will open with a prefilled report.',
@@ -2830,7 +2830,7 @@ export const en: Messages = {
 	vols_col_stem: 'Stem',
 	vols_empty: 'There are no volumes on this unit.',
 	vols_load_error: "Captua couldn't load the volumes.",
-	col_back_to_volumes: 'Back to Volumes',
+	vol_back_to_volumes: 'Back to Volumes',
 	pd_field_stem_fisqua: 'FILE NAME STEM (FISQUA REFERENCE CODE)',
 	pd_fisqua_admin_note:
 		"The unit is in Fisqua mode. Volumes normally come from Fisqua's queue. The stem must be a reference code that exists in Fisqua; it is checked when you save, and the change is recorded in the log.",

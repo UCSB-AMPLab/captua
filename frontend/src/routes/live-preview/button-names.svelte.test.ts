@@ -243,7 +243,7 @@ describe('live-preview buttons have accessible names (NEH-256)', () => {
 				cameraMode,
 				projectId: 1,
 				projectName: 'P',
-				collectionId: 1,
+				volumeId: 1,
 				onCaptureDone: vi.fn(),
 				devices: [camera(0), camera(1)],
 				rotateDeg: { 0: 0, 1: 0 },
@@ -311,7 +311,7 @@ describe('live-preview buttons have accessible names (NEH-256)', () => {
 			onBack: vi.fn(),
 			onGoToReview: vi.fn(),
 			projectName: 'P',
-			collectionName: 'C'
+			volumeName: 'C'
 		});
 		await wait(50);
 		audit('topbar', seen);

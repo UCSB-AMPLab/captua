@@ -391,12 +391,12 @@ def test_a_session_is_limited_to_9999_pictures(client, db_session, people, cams)
 @pytest.mark.unit
 def test_nothing_is_written_to_the_volume_tables_or_any_manifest(client, db_session, people, cams,
                                                                  override_projects_root):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record, RecordImage
     h = people["operator"][1]
     sid = _start(client, h)["id"]
     assert _capture(client, h, sid).status_code == 200
-    for model in (Record, RecordImage, Collection):
+    for model in (Record, RecordImage, Volume):
         assert db_session.query(model).count() == 0, model
     assert list(override_projects_root.rglob("*.jsonl")) == []
 
@@ -412,7 +412,7 @@ def test_nothing_is_offered_for_upload_or_freeing_or_counted_in_activity(client,
     assert offsite_free.freeable_volumes(db_session)["volumes"] == []
     admin_h = people["admin"][1]
     assert all(day.get("captured", 0) == 0 for day in client.get("/activity/daily", headers=admin_h).json())
-    assert client.get("/activity/collections", headers=admin_h).json() == []
+    assert client.get("/activity/volumes", headers=admin_h).json() == []
 
 
 @pytest.mark.unit
@@ -815,11 +815,11 @@ def test_a_picture_replaced_by_a_symlink_is_neither_served_nor_zipped(client, db
 
 @pytest.mark.unit
 def test_the_layout_scan_skips_the_quick_scan_folder(client, db_session, people, cams, override_projects_root):
-    from app.core.volume_layout import _unreferenced_in_collection_dirs
+    from app.core.volume_layout import _unreferenced_in_volume_dirs
     h = people["operator"][1]
     sid = _start(client, h)["id"]
     assert _capture(client, h, sid).status_code == 200
-    assert _unreferenced_in_collection_dirs(db_session, override_projects_root, {}, set()) == []
+    assert _unreferenced_in_volume_dirs(db_session, override_projects_root, {}, set()) == []
 
 
 # Item 6: a removal a crash interrupted is open again at start.

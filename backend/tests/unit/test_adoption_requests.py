@@ -1,6 +1,6 @@
 """An adoption a client named with its own id: what it records, and what a repeat or a lookup answers.
 
-POST /collections/{source}/adopt-into/{target} may carry `client_request_id`
+POST /volumes/{source}/adopt-into/{target} may carry `client_request_id`
 (app.core.adoption_requests). The unit records the request when it takes
 ADOPTION_LOCK and its outcome when the request ends; a second POST with the
 same id never starts a second adoption; GET /system/adoption/requests/{id}
@@ -40,7 +40,7 @@ def kill():
 
 
 def _url(src, tgt):
-    return f"/collections/{src.id}/adopt-into/{tgt.id}"
+    return f"/volumes/{src.id}/adopt-into/{tgt.id}"
 
 
 def _post(client, src, tgt, rid=None):
@@ -181,7 +181,7 @@ def test_a_refused_request_is_recorded_and_a_repeat_answers_the_same_refusal(
     from app.core import adopt_captures
     from app.models.record import Record
 
-    db_session.query(Record).filter(Record.collection_id == tgt.id).delete()
+    db_session.query(Record).filter(Record.volume_id == tgt.id).delete()
     db_session.commit()
     plans = []
     real_plan = adopt_captures.plan_adopt_captures
@@ -222,7 +222,7 @@ def test_an_id_repeated_for_other_volumes_is_refused_and_names_nothing_of_its_re
     assert first.status_code == 200, first.text
     after = _snapshot(db_session, root)
 
-    r = client.post(f"/collections/{tgt.id}/adopt-into/{src.id}", json={"client_request_id": rid})
+    r = client.post(f"/volumes/{tgt.id}/adopt-into/{src.id}", json={"client_request_id": rid})
 
     assert r.status_code == 409, r.text
     assert r.json()["detail"]["codes"] == ["client_request_id_in_use"]
@@ -251,12 +251,12 @@ def _admin():
 
 
 def _route_post(src_id, tgt_id, rid):
-    """POST /collections/{src}/adopt-into/{tgt} as its handler runs it, on a session of its own; (status, body)."""
+    """POST /volumes/{src}/adopt-into/{tgt} as its handler runs it, on a session of its own; (status, body)."""
     from fastapi import HTTPException
 
-    from app.api.collections import adopt_into
+    from app.api.volumes import adopt_into
     from app.core.db import SessionLocal
-    from app.schemas.collection import AdoptRequest
+    from app.schemas.volume import AdoptRequest
 
     session = SessionLocal()
     try:
@@ -916,7 +916,7 @@ def test_a_committed_request_reads_applied_after_its_records_moved_on(
     kill.undo()
     # Another adoption moves the target's records on to a third volume (its row writes, as SQL).
     onward = _volume(db_session, "Siguiente", "xx-onward-003", external_id="xx-onward-003")
-    db_session.query(Record).filter(Record.collection_id == tgt.id).update({"collection_id": onward.id})
+    db_session.query(Record).filter(Record.volume_id == tgt.id).update({"volume_id": onward.id})
     db_session.commit()
 
     body = _lookup(client, rid).json()

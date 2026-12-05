@@ -30,13 +30,13 @@ from tests.unit.test_volume_layout_by_stem import (  # noqa: F401  (fixtures)
 
 
 def _volume(db_session, stem="xx-test-007"):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     project = Project(name="Fondo")
     db_session.add(project)
     db_session.commit()
-    volume = Collection(name="Tomo 7", project_id=project.id, filename_stem=stem)
+    volume = Volume(name="Tomo 7", project_id=project.id, filename_stem=stem)
     db_session.add(volume)
     db_session.commit()
     db_session.refresh(volume)
@@ -82,7 +82,7 @@ def test_creating_a_volume_logs_collection_created(client, db_session):
     db_session.commit()
     app.dependency_overrides[get_current_user] = lambda: User(
         username="adm", email="adm@example.com", hashed_password="x", role="admin", is_active=True)
-    resp = client.post("/collections/", json={"name": "Tomo 1", "project_id": project.id,
+    resp = client.post("/volumes/", json={"name": "Tomo 1", "project_id": project.id,
                                               "filename_stem": "xx-test-001"})
     assert resp.status_code in (200, 201), resp.text
     db_session.expire_all()
@@ -115,7 +115,7 @@ def test_the_turn_names_the_volume_of_a_completion_written_by_0_4(db_session):
     _log_row(db_session, COMPLETED_ACTION, f"collection_id={volume.id} filename_stem=xx-test-007")
 
     assert turn(db_session, pending=1) == {
-        "state": "new", "unlockedBy": {"collectionId": volume.id, "name": "Tomo 7"}}
+        "state": "new", "unlockedBy": {"volumeId": volume.id, "name": "Tomo 7"}}
 
 
 @pytest.mark.unit

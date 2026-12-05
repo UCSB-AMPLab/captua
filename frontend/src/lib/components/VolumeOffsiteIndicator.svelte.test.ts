@@ -10,14 +10,14 @@ import { render } from 'vitest-browser-svelte';
 
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
-import { collectionsApi, systemApi, type VolumeOffsiteState } from '$lib/api';
+import { volumesApi, systemApi, type VolumeOffsiteState } from '$lib/api';
 import { locale } from '$lib/i18n';
 import { es } from '$lib/i18n/es';
 import VolumeOffsiteIndicator from './VolumeOffsiteIndicator.svelte';
 
 function state(over: Partial<VolumeOffsiteState> = {}): VolumeOffsiteState {
 	return {
-		collection_id: 7,
+		volume_id: 7,
 		filename_stem: 'co-x',
 		uploadable: true,
 		total: 10,
@@ -48,7 +48,7 @@ describe('VolumeOffsiteIndicator — refresh', () => {
 	it('a refresh while a request is in flight asks again once it settles, and the later answer wins', async () => {
 		let resolveFirst!: (s: VolumeOffsiteState) => void;
 		offsiteSpy = vi
-			.spyOn(collectionsApi, 'getOffsiteState')
+			.spyOn(volumesApi, 'getOffsiteState')
 			.mockImplementationOnce(() => new Promise((r) => (resolveFirst = r)))
 			.mockResolvedValue(state({ freed_files: 9 }));
 		const onState = vi.fn();
@@ -56,7 +56,7 @@ describe('VolumeOffsiteIndicator — refresh', () => {
 		// once, which restarts the poll on its own and hides the case.
 		let refresh = $state(0);
 		render(VolumeOffsiteIndicator, {
-			collectionId: 7,
+			volumeId: 7,
 			get refresh() {
 				return refresh;
 			},
@@ -88,10 +88,10 @@ describe('VolumeOffsiteIndicator — a volume Captua keeps on the unit (NEH-320)
 			status: null,
 			decisions: null
 		};
-		vi.spyOn(collectionsApi, 'getOffsiteState').mockResolvedValue(
+		vi.spyOn(volumesApi, 'getOffsiteState').mockResolvedValue(
 			state({ kept_on_unit: true, verified: 0, pending: 0, received: false, fisqua } as never)
 		);
-		const screen = render(VolumeOffsiteIndicator, { collectionId: 7 });
+		const screen = render(VolumeOffsiteIndicator, { volumeId: 7 });
 		await expect.element(page.getByText(es.offsite_vol_kept)).toBeInTheDocument();
 		const line = screen.container.querySelector('.offsite-indicator');
 		expect(line?.getAttribute('data-kind')).toBe('kept');

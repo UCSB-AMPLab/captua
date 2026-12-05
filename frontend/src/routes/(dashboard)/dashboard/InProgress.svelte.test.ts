@@ -1,5 +1,5 @@
 // "Digitalizaciones en curso": the Tablero/Tabla switch, both views rendered
-// from mocked GET /activity/collections data, the actions on each card, and
+// from mocked GET /activity/volumes data, the actions on each card, and
 // what the block shows when the endpoint fails. Read again (reload), an
 // older answer that arrives last is dropped.
 //
@@ -15,8 +15,8 @@ vi.mock('$env/dynamic/public', () => ({ env: {} }));
 import {
 	activityApi,
 	ApiError,
-	type Collection,
-	type CollectionActivity,
+	type Volume,
+	type VolumeActivity,
 	type Project,
 	type StatusCounts
 } from '$lib/api';
@@ -29,7 +29,7 @@ const VIEW_KEY = 'captua_dashboard_in_progress_view';
 
 const projects: Project[] = [{ id: 1, name: 'Fondo Rionegro' } as Project];
 
-function coll(id: number, name: string, lastActivity: string | null): Collection {
+function coll(id: number, name: string, lastActivity: string | null): Volume {
 	return {
 		id,
 		name,
@@ -39,17 +39,17 @@ function coll(id: number, name: string, lastActivity: string | null): Collection
 	};
 }
 
-function act(id: number, c: Partial<StatusCounts>, at: string | null): CollectionActivity {
+function act(id: number, c: Partial<StatusCounts>, at: string | null): VolumeActivity {
 	const sc = { captured: 0, in_review: 0, rejected: 0, approved: 0, excluded: 0, ...c };
 	return {
-		collection_id: id,
+		volume_id: id,
 		status_counts: sc,
 		record_count: sc.captured + sc.in_review + sc.rejected + sc.approved,
 		last_status_change_at: at
 	};
 }
 
-const collections: Collection[] = [
+const volumes: Volume[] = [
 	coll(1, 'Tomo 1', '2026-10-22T10:00:00'),
 	coll(2, 'Tomo 2', '2026-10-21T10:00:00'),
 	coll(3, 'Tomo 3', '2026-10-20T10:00:00'),
@@ -57,7 +57,7 @@ const collections: Collection[] = [
 	coll(5, 'Tomo vacío', null)
 ];
 
-const activity: CollectionActivity[] = [
+const activity: VolumeActivity[] = [
 	act(1, { captured: 3, in_review: 10, rejected: 1, approved: 20 }, '2026-10-22T10:00:00'),
 	act(2, { rejected: 1, approved: 39 }, '2026-10-21T10:00:00'),
 	act(3, { in_review: 1 }, '2026-10-20T10:00:00'),
@@ -71,14 +71,14 @@ describe('InProgress', () => {
 	beforeEach(() => {
 		localStorage.removeItem(VIEW_KEY);
 		gotoMock.mockClear();
-		activitySpy = vi.spyOn(activityApi, 'collections').mockResolvedValue(activity);
+		activitySpy = vi.spyOn(activityApi, 'volumes').mockResolvedValue(activity);
 	});
 	afterEach(() => {
 		vi.restoreAllMocks();
 		localStorage.removeItem(VIEW_KEY);
 	});
 
-	const mount = () => render(InProgress, { collections, projects });
+	const mount = () => render(InProgress, { volumes, projects });
 
 	it('opens on Tabla, with the switch labelled Vista', async () => {
 		const screen = mount();
@@ -161,27 +161,27 @@ describe('InProgress', () => {
 
 	it('Tabla: lists at most the five most recently worked volumes', async () => {
 		const six = [
-			...collections.slice(0, 4),
+			...volumes.slice(0, 4),
 			coll(6, 'Tomo 6', '2026-10-18T10:00:00'),
 			coll(7, 'Tomo 7', '2026-10-17T10:00:00')
 		];
-		const screen = render(InProgress, { collections: six, projects });
+		const screen = render(InProgress, { volumes: six, projects });
 		await expect.element(screen.getByText('Tomo 6')).toBeVisible();
 		await expect.element(screen.getByText('Tomo 7')).not.toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Revisar' }).elements().length).toBe(5);
 	});
 
-	it('leaves out nested collections (project_id null) on both views, and no link carries null', async () => {
-		const nested: Collection = {
+	it('leaves out nested volumes (project_id null) on both views, and no link carries null', async () => {
+		const nested: Volume = {
 			id: 8,
 			name: 'Legajo anidado',
 			project_id: null,
-			parent_collection_id: 1,
+			parent_volume_id: 1,
 			created_at: '2026-01-01T00:00:00',
 			last_activity_at: '2026-10-23T10:00:00'
 		};
 		activitySpy.mockResolvedValue([...activity, act(8, { captured: 2 }, '2026-10-23T10:00:00')]);
-		const screen = render(InProgress, { collections: [...collections, nested], projects });
+		const screen = render(InProgress, { volumes: [...volumes, nested], projects });
 
 		await expect.element(screen.getByText('Tomo 1')).toBeVisible();
 		await expect.element(screen.getByText('Legajo anidado')).not.toBeInTheDocument();
@@ -210,7 +210,7 @@ describe('InProgress', () => {
 		// would show the next day.
 		expect(new Date('2026-10-23T03:00:00').getTimezoneOffset()).toBe(300);
 		const late = coll(9, 'Tomo tarde', '2026-10-23T03:00:00');
-		const screen = render(InProgress, { collections: [late], projects });
+		const screen = render(InProgress, { volumes: [late], projects });
 		const opts = { day: '2-digit', month: 'short', year: 'numeric' } as const;
 		const asUtc = new Date(Date.UTC(2026, 9, 23, 3)).toLocaleDateString('es', opts);
 		const asLocal = new Date('2026-10-23T03:00:00').toLocaleDateString('es', opts);
@@ -242,7 +242,7 @@ describe('InProgress', () => {
 		document.body.appendChild(host);
 		try {
 			host.style.width = `${54 * 16 + 1}px`;
-			const screen = render(InProgress, { target: host, props: { collections, projects } });
+			const screen = render(InProgress, { target: host, props: { volumes, projects } });
 			await expect.element(screen.getByText('34 registros')).toBeVisible();
 			const grid = host.querySelector('.in-progress') as HTMLElement;
 			const header = host.querySelector('.ip-h') as HTMLElement;
@@ -272,11 +272,11 @@ describe('InProgress', () => {
 			)
 			.toBeVisible();
 		await recapture.getByRole('button', { name: 'Capturar' }).click();
-		expect(gotoMock).toHaveBeenCalledWith('/live-preview?projectId=1&collectionId=2');
+		expect(gotoMock).toHaveBeenCalledWith('/live-preview?projectId=1&volumeId=2');
 
 		await expect.element(review.getByRole('button', { name: 'Capturar' })).not.toBeInTheDocument();
 		await review.getByRole('button', { name: 'Revisar' }).click();
-		expect(gotoMock).toHaveBeenCalledWith('/dashboard/projects/1/collections/3');
+		expect(gotoMock).toHaveBeenCalledWith('/dashboard/projects/1/volumes/3');
 
 		await expect.element(approved.getByRole('article', { name: 'Tomo 4' })).toBeVisible();
 		expect(approved.getByRole('button').elements().length).toBe(0);
@@ -329,9 +329,9 @@ describe('InProgress', () => {
 	it('drops an older answer that arrives after a newer one', async () => {
 		const screen = mount();
 		await expect.element(screen.getByText('34 registros')).toBeVisible();
-		const answers: Array<(a: CollectionActivity[]) => void> = [];
+		const answers: Array<(a: VolumeActivity[]) => void> = [];
 		activitySpy.mockImplementation(
-			() => new Promise<CollectionActivity[]>((resolve) => answers.push(resolve))
+			() => new Promise<VolumeActivity[]>((resolve) => answers.push(resolve))
 		);
 		const older = act(1, { captured: 3, in_review: 10, rejected: 1, approved: 20 }, null);
 		const newer = act(1, { in_review: 13, rejected: 1, approved: 20 }, null);

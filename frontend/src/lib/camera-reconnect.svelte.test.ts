@@ -16,7 +16,7 @@ vi.mock('$lib/stores/auth', () => ({
 
 import Dashboard from '../routes/(dashboard)/dashboard/+page.svelte';
 import CameraControls from '../routes/live-preview/CameraControls.svelte';
-import { camerasApi, projectsApi, collectionsApi, recordsApi, type CameraDevice } from './api';
+import { camerasApi, projectsApi, volumesApi, recordsApi, type CameraDevice } from './api';
 import { locale } from './i18n';
 import { setDeviceRetryScheduler } from './camera-orientation';
 import { immediateScheduler } from '../routes/(dashboard)/dashboard/overview-fixtures';
@@ -38,7 +38,7 @@ const devices: CameraDevice[] = [
 beforeEach(() => {
 	locale.set('en');
 	vi.spyOn(projectsApi, 'list').mockResolvedValue([]);
-	vi.spyOn(collectionsApi, 'count').mockResolvedValue(0);
+	vi.spyOn(volumesApi, 'count').mockResolvedValue(0);
 	vi.spyOn(recordsApi, 'count').mockResolvedValue(0);
 	vi.spyOn(camerasApi, 'getCapabilities').mockRejectedValue(new Error('not needed'));
 	// The Overview reads an empty device list again before it shows the

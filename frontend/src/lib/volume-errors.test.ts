@@ -25,7 +25,7 @@ class ApiError extends Error {
 }
 
 const notEmpty =
-	'Cannot delete a non-empty collection: 0 sub-collection(s) and 3 record(s) remain. Move or delete them first.';
+	'Cannot delete a non-empty volume: 0 sub-volume(s) and 3 record(s) remain. Move or delete them first.';
 
 describe('volumeSaveErrorText', () => {
 	it('names both values when the stem differs from the reference code', () => {
@@ -69,7 +69,7 @@ describe('volumeSaveErrorText', () => {
 
 	it('maps the 409s of a rename or re-parent refused while files are read', () => {
 		const subtree =
-			'An export of this collection, or of a collection inside it, is running. Wait for it to finish, then try again.';
+			'An export of this volume, or of a volume inside it, is running. Wait for it to finish, then try again.';
 		expect(volumeSaveErrorText(new ApiError(subtree, subtree, 409), es)).toBe(
 			es.vol_err_export_in_subtree
 		);
@@ -87,9 +87,9 @@ describe('volumeSaveErrorText', () => {
 			new Error('Failed to fetch'),
 			'boom'
 		]) {
-			expect(volumeSaveErrorText(err, es)).toBe(es.pd_err_create_collection);
+			expect(volumeSaveErrorText(err, es)).toBe(es.pd_err_create_volume);
 		}
-		expect(volumeSaveErrorText(new Error('x'), en)).toBe(en.pd_err_create_collection);
+		expect(volumeSaveErrorText(new Error('x'), en)).toBe(en.pd_err_create_volume);
 	});
 });
 
@@ -126,14 +126,14 @@ describe('volumeDeleteErrorText', () => {
 			records: 3
 		});
 		expect(
-			notEmptyCounts(new ApiError('Cannot delete a non-empty collection', undefined, 409))
+			notEmptyCounts(new ApiError('Cannot delete a non-empty volume', undefined, 409))
 		).toBeNull();
 		expect(notEmptyCounts(new Error('x'))).toBeNull();
 	});
 
 	it('says sub-volumes block the delete when there are no records', () => {
 		const subs =
-			'Cannot delete a non-empty collection: 2 sub-collection(s) and 0 record(s) remain. Move or delete them first.';
+			'Cannot delete a non-empty volume: 2 sub-volume(s) and 0 record(s) remain. Move or delete them first.';
 		expect(volumeDeleteErrorText(new ApiError(subs, undefined, 409), es)).toBe(
 			es.pd_err_delete_has_subvolumes
 		);
@@ -143,12 +143,12 @@ describe('volumeDeleteErrorText', () => {
 		const err = new ApiError('x', { code: 'kept_on_unit_move', message: 'English' }, 409);
 		expect(volumeDeleteErrorText(err, es)).toBe(es.pd_err_move_kept_line);
 		const other = new ApiError('x', { code: 'kept_on_unit_move', message: 'English' }, 500);
-		expect(volumeDeleteErrorText(other, es)).toBe(es.pd_err_delete_collection);
+		expect(volumeDeleteErrorText(other, es)).toBe(es.pd_err_delete_volume);
 	});
 
 	it('says records under review block a move, with their number', () => {
 		const message =
-			'Cannot move: 2 record(s) have been handed over for review: [4, 5]. Take this collection back first.';
+			'Cannot move: 2 record(s) have been handed over for review: [4, 5]. Take this volume back first.';
 		const err = new ApiError(message, { message, blocking_record_ids: [4, 5] }, 409);
 		expect(moveBlockedCount(err)).toBe(2);
 		expect(volumeDeleteErrorText(err, es)).toBe(es.pd_err_move_under_review(2));
@@ -171,8 +171,7 @@ describe('volumeDeleteErrorText', () => {
 	});
 
 	it('maps the 409s of a move refused while files are read', () => {
-		const running =
-			'An export of this collection is running. Wait for it to finish, then try again.';
+		const running = 'An export of this volume is running. Wait for it to finish, then try again.';
 		expect(volumeDeleteErrorText(new ApiError(running, running, 409), es)).toBe(
 			es.vol_err_export_running
 		);
@@ -194,18 +193,18 @@ describe('volumeDeleteErrorText', () => {
 
 	it('gives anything else the generic message, without the backend text', () => {
 		const files =
-			'Collection directory still holds files referenced by other records. Move those records first.';
+			'Volume directory still holds files referenced by other records. Move those records first.';
 		for (const err of [
 			new ApiError(files, undefined, 409),
 			new ApiError(notEmpty, undefined, 500),
 			new Error('x')
 		]) {
-			expect(volumeDeleteErrorText(err, es)).toBe(es.pd_err_delete_collection);
+			expect(volumeDeleteErrorText(err, es)).toBe(es.pd_err_delete_volume);
 		}
 	});
 });
 
-// Fisqua mode (NEH-311): the refusals of app/api/collections.py, each with
+// Fisqua mode (NEH-311): the refusals of app/api/volumes.py, each with
 // its own message; the backend's English never reaches the form.
 describe('fisquaVolumeRefusal', () => {
 	const fromFisqua = new ApiError(

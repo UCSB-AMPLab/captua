@@ -12,7 +12,7 @@ Version: 0.5.0
 """
 
 # System log actions (system_logs.action) for a volume's life, written by
-# app.api.collections and app.api.projects. Stored on units and read back
+# app.api.volumes and app.api.projects. Stored on units and read back
 # by the system log screen, whose catalogue keys are log_event_<action>.
 # The values must not change with the rename.
 ACTION_VOLUME_CREATED = "collection_created"

@@ -115,8 +115,8 @@
    "left_unreferenced": [],
    "manifest_copy_failed": [
     {
-     "collection_id": 2,
-     "error": "[Errno 28] No space left on device"
+     "error": "[Errno 28] No space left on device",
+     "volume_id": 2
     }
    ],
    "manifest_records_copied": 0,

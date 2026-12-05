@@ -270,8 +270,8 @@ describe('freedExportText and freedZipText: restorable (NEH-380)', () => {
 					409
 				);
 			expect(freedExportText(with_(false), msgs)).toBe(msgs.export_freed_no_restore);
-			expect(freedExportText(with_(true), msgs)).toBe(msgs.col_export_freed(3));
-			expect(freedExportText(with_(), msgs)).toBe(msgs.col_export_freed(3));
+			expect(freedExportText(with_(true), msgs)).toBe(msgs.vol_export_freed(3));
+			expect(freedExportText(with_(), msgs)).toBe(msgs.vol_export_freed(3));
 		}
 	});
 
@@ -280,17 +280,17 @@ describe('freedExportText and freedZipText: restorable (NEH-380)', () => {
 			es.export_freed_no_restore
 		);
 		expect(freedExportText(freedText(2), es, { reason: 'freed_files', restorable: true })).toBe(
-			es.col_export_freed(2)
+			es.vol_export_freed(2)
 		);
-		expect(freedExportText(freedText(2), es, null)).toBe(es.col_export_freed(2));
+		expect(freedExportText(freedText(2), es, null)).toBe(es.vol_export_freed(2));
 		expect(freedExportText('Something else failed', es, { restorable: false })).toBeNull();
 		expect(freedExportText(new ApiError('x', {}, 409), es)).toBeNull();
 	});
 
 	it('the image ZIP: the restore message unless the unit cannot restore', () => {
 		expect(freedZipText({ restorable: false }, es)).toBe(es.export_freed_no_restore);
-		expect(freedZipText({ restorable: true }, es)).toBe(es.col_zip_freed);
-		expect(freedZipText({}, es)).toBe(es.col_zip_freed);
+		expect(freedZipText({ restorable: true }, es)).toBe(es.vol_zip_freed);
+		expect(freedZipText({}, es)).toBe(es.vol_zip_freed);
 	});
 });
 
@@ -322,7 +322,7 @@ describe('freedExportCount', () => {
 describe('pollOffsiteJob', () => {
 	const status = (state: OffsiteJobStatus['state']): OffsiteJobStatus => ({
 		job_id: 'j',
-		collection_id: 7,
+		volume_id: 7,
 		action: 'free',
 		state,
 		result: null,
@@ -392,7 +392,7 @@ describe('pollOffsiteJob', () => {
 
 describe('offsiteOffer', () => {
 	const state = (over: Partial<VolumeOffsiteState> = {}): VolumeOffsiteState => ({
-		collection_id: 7,
+		volume_id: 7,
 		filename_stem: 'co-x',
 		uploadable: true,
 		total: 10,
@@ -442,7 +442,7 @@ describe('offsiteOffer', () => {
 
 describe('planSummary', () => {
 	const plan = (files: number, bytes: number, refused: OffsiteFileEntry[] = []): FreePlan => ({
-		collection_id: 7,
+		volume_id: 7,
 		filename_stem: 'co-x',
 		would_free: { files, bytes },
 		files: [],
@@ -479,7 +479,7 @@ describe('planSummary', () => {
 
 describe('resultSummary', () => {
 	const result = (over: Partial<OffsiteJobResult>): OffsiteJobResult => ({
-		collection_id: 7,
+		volume_id: 7,
 		filename_stem: 'co-x',
 		files: [],
 		refused: [],
@@ -526,7 +526,7 @@ describe('runOffsiteJob', () => {
 		over: Partial<OffsiteJobStatus> = {}
 	): OffsiteJobStatus => ({
 		job_id: 'j1',
-		collection_id: 7,
+		volume_id: 7,
 		action: 'free',
 		state,
 		result: null,
@@ -538,14 +538,14 @@ describe('runOffsiteJob', () => {
 			job_id: 'j1',
 			state: 'queued',
 			action: 'free',
-			status_url: '/collections/7/offsite/jobs/j1'
+			status_url: '/volumes/7/offsite/jobs/j1'
 		});
 	const opts = { intervalMs: 10, wait: () => Promise.resolve() };
 
 	it('starts the job, polls it by its id and returns its result', async () => {
 		const done = job('done', {
 			result: {
-				collection_id: 7,
+				volume_id: 7,
 				filename_stem: 'co-x',
 				freed: { files: 1, bytes: 9 },
 				files: [],
@@ -595,8 +595,8 @@ describe('runOffsiteJob', () => {
 });
 
 describe('freedCountsChanged', () => {
-	const counts = (collectionId: number, files: number, bytes: number) => ({
-		collectionId,
+	const counts = (volumeId: number, files: number, bytes: number) => ({
+		volumeId,
 		files,
 		bytes
 	});
@@ -624,17 +624,17 @@ describe('freedCountsChanged', () => {
 describe('freedCountsOf', () => {
 	it('reads a backend without the freed counts as nothing freed', () => {
 		const s = {
-			collection_id: 7,
+			volume_id: 7,
 			freed_files: undefined,
 			freed_bytes: undefined
 		} as unknown as VolumeOffsiteState;
-		expect(freedCountsOf(s)).toEqual({ collectionId: 7, files: 0, bytes: 0 });
+		expect(freedCountsOf(s)).toEqual({ volumeId: 7, files: 0, bytes: 0 });
 	});
 });
 
 describe('freedAfterRead', () => {
-	const counts = (collectionId: number, files: number, bytes: number) => ({
-		collectionId,
+	const counts = (volumeId: number, files: number, bytes: number) => ({
+		volumeId,
 		files,
 		bytes
 	});
@@ -691,7 +691,7 @@ describe('freedAfterRead', () => {
 describe('pollOffsiteJob, timing and stops', () => {
 	const status = (state: OffsiteJobStatus['state']): OffsiteJobStatus => ({
 		job_id: 'j',
-		collection_id: 7,
+		volume_id: 7,
 		action: 'free',
 		state,
 		result: null,
@@ -824,7 +824,7 @@ describe('pollOffsiteJob, with a request that never answers', () => {
 	it('asks again after a timed-out request and returns the answer that follows', async () => {
 		const done: OffsiteJobStatus = {
 			job_id: 'j',
-			collection_id: 7,
+			volume_id: 7,
 			action: 'free',
 			state: 'done',
 			result: null,
@@ -864,7 +864,7 @@ describe('runOffsiteJob, closed while a request hangs', () => {
 			job_id: 'j1',
 			state: 'queued',
 			action: 'restore',
-			status_url: '/collections/7/offsite/jobs/j1'
+			status_url: '/volumes/7/offsite/jobs/j1'
 		});
 
 	it('settles as aborted when the poll request hangs', async () => {

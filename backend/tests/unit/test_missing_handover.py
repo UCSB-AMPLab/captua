@@ -1,6 +1,6 @@
 """A volume handed over again after its missing records change (contract 1.9 §10.4).
 
-Inserting placeholders (POST /collections/{id}/records/missing-opening or a
+Inserting placeholders (POST /volumes/{id}/records/missing-opening or a
 Fisqua request), marking a page missing (POST /records/{id}/missing-page or
 a Fisqua missing_page decision) and closing a missing record (POST
 /records/{id}/close-missing) each hand the volume over again, in the same
@@ -32,7 +32,7 @@ def _states(db, vol):
 
 def _placeholder(vol, status="captured", sequence=None):
     from app.models.record import Record
-    rec = Record(title="p", collection_id=vol.col.id, status=status, capture_mode="dual",
+    rec = Record(title="p", volume_id=vol.col.id, status=status, capture_mode="dual",
                  sequence=sequence or len(vol.col.records) + 1, missing_side="both")
     vol.db.add(rec)
     vol.db.commit()
@@ -72,7 +72,7 @@ def test_placeholders_in_a_volume_handed_over_before_hand_it_over_again(client, 
     a = vol.record(status="captured")
     _handover(client, vol.col)
     assert _states(db_session, vol) == ["waiting_for_upload"]
-    resp = _as(client, "operator").post(f"/collections/{vol.col.id}/records/missing-opening",
+    resp = _as(client, "operator").post(f"/volumes/{vol.col.id}/records/missing-opening",
                                         json={"afterRecordId": a.id})
     assert resp.status_code == 200, resp.text
     assert _states(db_session, vol) == ["superseded", "waiting_for_upload"]
@@ -81,7 +81,7 @@ def test_placeholders_in_a_volume_handed_over_before_hand_it_over_again(client, 
 @pytest.mark.unit
 def test_placeholders_in_a_volume_never_handed_over_hand_nothing_over(client, db_session, vol, fisqua):
     a = vol.record(status="captured")
-    resp = _as(client, "operator").post(f"/collections/{vol.col.id}/records/missing-opening",
+    resp = _as(client, "operator").post(f"/volumes/{vol.col.id}/records/missing-opening",
                                         json={"afterRecordId": a.id})
     assert resp.status_code == 200, resp.text
     assert _states(db_session, vol) == []
@@ -92,7 +92,7 @@ def test_another_captured_record_holds_the_handover_back(client, db_session, vol
     a = vol.record(status="captured")
     _handover(client, vol.col)
     vol.record(status="captured")  # captured after the handover, not yet promoted
-    resp = _as(client, "operator").post(f"/collections/{vol.col.id}/records/missing-opening",
+    resp = _as(client, "operator").post(f"/volumes/{vol.col.id}/records/missing-opening",
                                         json={"afterRecordId": a.id})
     assert resp.status_code == 200, resp.text
     assert _states(db_session, vol) == ["waiting_for_upload"]
@@ -103,7 +103,7 @@ def test_a_record_waiting_for_a_retake_holds_the_handover_back(client, db_sessio
     a = vol.record(status="captured")
     _handover(client, vol.col)
     vol.record(status="rejected", rejection=("blur", None))
-    resp = _as(client, "operator").post(f"/collections/{vol.col.id}/records/missing-opening",
+    resp = _as(client, "operator").post(f"/volumes/{vol.col.id}/records/missing-opening",
                                         json={"afterRecordId": a.id})
     assert resp.status_code == 200, resp.text
     assert _states(db_session, vol) == ["waiting_for_upload"]
@@ -240,7 +240,7 @@ def test_a_set_with_no_missing_change_hands_nothing_over(db_session, delivered):
 # ---------------------------------------------------------------------------
 
 def _manifest_entry(client, vol, rec):
-    resp = _as(client, "operator").get(f"/collections/{vol.col.id}/capture-manifest")
+    resp = _as(client, "operator").get(f"/volumes/{vol.col.id}/capture-manifest")
     assert resp.status_code == 200, resp.text
     [entry] = [r for r in resp.json()["volumes"][0]["records"] if r["captuaRecordId"] == rec.id]
     return entry
@@ -315,7 +315,7 @@ def test_a_single_record_is_skipped_and_refused(client, db_session, vol, fisqua)
     fake.status = {"volumeId": "fq-v1", "manifestId": row.manifest_id, "state": "review_pending", "problems": []}
     _decide(fake, row, [_missing_page(single, "left")])
     _poll(db_session, fake)
-    state = _as(client, "reviewer").get(f"/collections/{vol.col.id}/offsite").json()["fisqua"]["decisions"]
+    state = _as(client, "reviewer").get(f"/volumes/{vol.col.id}/offsite").json()["fisqua"]["decisions"]
     assert state["skipped"] == [{"captua_record_id": single.id, "reason": "missing_page_single_record"}]
     resp = _as(client, "operator").post(f"/records/{single.id}/missing-page", json={"side": "left"})
     assert resp.status_code == 409 and resp.json()["detail"]["code"] == "missing_page_single_record"
@@ -339,7 +339,7 @@ def test_a_side_already_marked_on_a_rejected_record_is_unchanged_and_hands_nothi
     fake.status = {"volumeId": "fq-v1", "manifestId": row.manifest_id, "state": "review_pending", "problems": []}
     _decide(fake, row, [_missing_page(rec, "right")])
     _poll(db_session, fake)
-    counts = _as(client, "reviewer").get(f"/collections/{vol.col.id}/offsite").json()["fisqua"]["decisions"]["counts"]
+    counts = _as(client, "reviewer").get(f"/volumes/{vol.col.id}/offsite").json()["fisqua"]["decisions"]["counts"]
     assert (counts["missing_pages"], counts["unchanged"], counts["skipped"]) == (0, 1, 0)
     assert _status(db_session, rec) == "rejected"
     assert _current_roles(db_session, rec) == ["left"]
@@ -403,21 +403,21 @@ def test_closing_a_record_waiting_for_a_retake_closes_it_and_leaves_its_status(c
 
 @pytest.mark.unit
 def test_take_back_locks_the_volume_before_history_and_the_outbox(client, db_session, vol, fisqua, monkeypatch):
-    import app.api.collections as collections_api
+    import app.api.volumes as volumes_api
     from app.core import fisqua_outbox
     vol.record(status="captured")
     _handover(client, vol.col)
     order = []
-    real_volume = collections_api.locked_volume_query
-    real_history = collections_api.record_bulk_status_changes
+    real_volume = volumes_api.locked_volume_query
+    real_history = volumes_api.record_bulk_status_changes
     real_withdraw = fisqua_outbox.withdraw_unsent
-    monkeypatch.setattr(collections_api, "locked_volume_query",
+    monkeypatch.setattr(volumes_api, "locked_volume_query",
                         lambda db, cid: (order.append("volume"), real_volume(db, cid))[1])
-    monkeypatch.setattr(collections_api, "record_bulk_status_changes",
+    monkeypatch.setattr(volumes_api, "record_bulk_status_changes",
                         lambda *a, **k: (order.append("history"), real_history(*a, **k))[1])
     monkeypatch.setattr(fisqua_outbox, "withdraw_unsent",
                         lambda *a, **k: (order.append("outbox"), real_withdraw(*a, **k))[1])
-    resp = _as(client, "operator").post(f"/collections/{vol.col.id}/take-back")
+    resp = _as(client, "operator").post(f"/volumes/{vol.col.id}/take-back")
     assert resp.status_code == 200, resp.text
     assert resp.json()["taken_back"] == 1
     assert order == ["volume", "history", "outbox"]
@@ -439,7 +439,7 @@ def test_a_decision_that_reopens_a_closed_record_reports_and_logs_it(client, db_
     _decide(fake, row, [_missing_page(rec, "right")])
     _poll(db_session, fake)
 
-    state = _as(client, "reviewer").get(f"/collections/{vol.col.id}/offsite").json()["fisqua"]["decisions"]
+    state = _as(client, "reviewer").get(f"/volumes/{vol.col.id}/offsite").json()["fisqua"]["decisions"]
     assert state["reopened"] == [{"recordId": rec.id, "reason": "other", "note": "hoja suelta"}]
     assert state["counts"]["reopened"] == 1
     db_session.expire_all()

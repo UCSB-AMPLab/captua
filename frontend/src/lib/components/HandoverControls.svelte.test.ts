@@ -8,7 +8,7 @@ import { render } from 'vitest-browser-svelte';
 
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
-import { collectionsApi, ApiError, type Record as ApiRecord } from '$lib/api';
+import { volumesApi, ApiError, type Record as ApiRecord } from '$lib/api';
 import HandoverControls from './HandoverControls.svelte';
 import { buttonDialogTabCases, outsideButton, press } from '$lib/test-support/button-dialog-tab';
 
@@ -37,8 +37,8 @@ describe('HandoverControls', () => {
 
 	beforeEach(() => {
 		nextId = 1;
-		promoteSpy = vi.spyOn(collectionsApi, 'promote');
-		takeBackSpy = vi.spyOn(collectionsApi, 'takeBack');
+		promoteSpy = vi.spyOn(volumesApi, 'promote');
+		takeBackSpy = vi.spyOn(volumesApi, 'takeBack');
 		onChanged = vi.fn<() => Promise<boolean>>().mockResolvedValue(true);
 	});
 	afterEach(() => {
@@ -47,7 +47,7 @@ describe('HandoverControls', () => {
 	});
 
 	const mount = (records: ApiRecord[]) =>
-		render(HandoverControls, { records, collectionId: 7, onChanged });
+		render(HandoverControls, { records, volumeId: 7, onChanged });
 
 	it('a captured volume offers "Enviar a revisión" and no take-back', async () => {
 		const screen = mount(recs({ captured: 3 }));
@@ -72,7 +72,7 @@ describe('HandoverControls', () => {
 	});
 
 	it('send: confirms with the count, calls promote, reports the result and reloads', async () => {
-		promoteSpy.mockResolvedValue({ collection_id: 7, promoted: 37 });
+		promoteSpy.mockResolvedValue({ volume_id: 7, promoted: 37 });
 		const screen = mount(recs({ captured: 37 }));
 		await screen.getByRole('button', { name: 'Enviar a revisión' }).click();
 
@@ -185,7 +185,7 @@ describe('HandoverControls', () => {
 	it('takes the pending count it is given, which counts records prepared for retake too', async () => {
 		const screen = render(HandoverControls, {
 			records: recs({ captured: 3 }),
-			collectionId: 7,
+			volumeId: 7,
 			onChanged,
 			pending: 2
 		});
@@ -198,7 +198,7 @@ describe('HandoverControls', () => {
 	it('with a pending count of 0 and no rejected record, offers the send', async () => {
 		const screen = render(HandoverControls, {
 			records: recs({ captured: 3 }),
-			collectionId: 7,
+			volumeId: 7,
 			onChanged,
 			pending: 0
 		});
@@ -208,7 +208,7 @@ describe('HandoverControls', () => {
 	it('takes the pending count it is given over the rejected records it shows', async () => {
 		const screen = render(HandoverControls, {
 			records: recs({ captured: 2, rejected: 1 }),
-			collectionId: 7,
+			volumeId: 7,
 			onChanged,
 			pending: 0
 		});
@@ -226,7 +226,7 @@ describe('HandoverControls', () => {
 			const records = [missing('left'), missing('right'), ...recs({ approved: 3 })];
 			const screen = render(HandoverControls, {
 				records,
-				collectionId: 7,
+				volumeId: 7,
 				onChanged,
 				pending: 2,
 				missingSide: 2
@@ -240,7 +240,7 @@ describe('HandoverControls', () => {
 		it('without the summary, counts them from the records', async () => {
 			const screen = render(HandoverControls, {
 				records: [missing('left')],
-				collectionId: 7,
+				volumeId: 7,
 				onChanged
 			});
 			await expect
@@ -250,11 +250,11 @@ describe('HandoverControls', () => {
 		});
 
 		it('they do not hold back the send of the other captured records, which names only those', async () => {
-			promoteSpy.mockResolvedValue({ collection_id: 7, promoted: 3 });
+			promoteSpy.mockResolvedValue({ volume_id: 7, promoted: 3 });
 			const records = [missing('left'), ...recs({ captured: 3 })];
 			const screen = render(HandoverControls, {
 				records,
-				collectionId: 7,
+				volumeId: 7,
 				onChanged,
 				pending: 1,
 				missingSide: 1
@@ -274,7 +274,7 @@ describe('HandoverControls', () => {
 			const records = [missing('left'), ...recs({ captured: 3, rejected: 1 })];
 			const screen = render(HandoverControls, {
 				records,
-				collectionId: 7,
+				volumeId: 7,
 				onChanged,
 				pending: 2,
 				missingSide: 1
@@ -305,7 +305,7 @@ describe('HandoverControls', () => {
 	});
 
 	it('take-back: states what returns and what stays, calls take-back, reports the result', async () => {
-		takeBackSpy.mockResolvedValue({ collection_id: 7, taken_back: 24 });
+		takeBackSpy.mockResolvedValue({ volume_id: 7, taken_back: 24 });
 		const screen = mount(recs({ in_review: 24, approved: 9, rejected: 4 }));
 		await screen.getByRole('button', { name: 'Retirar de revisión' }).click();
 
@@ -348,7 +348,7 @@ describe('HandoverControls', () => {
 	});
 
 	it('a change that succeeds but cannot be reloaded says so, instead of reporting stale counts as current', async () => {
-		promoteSpy.mockResolvedValue({ collection_id: 7, promoted: 2 });
+		promoteSpy.mockResolvedValue({ volume_id: 7, promoted: 2 });
 		onChanged.mockResolvedValue(false);
 		const screen = mount(recs({ captured: 2 }));
 		await screen.getByRole('button', { name: 'Enviar a revisión' }).click();

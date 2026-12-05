@@ -380,7 +380,7 @@ def write_dump(dest: Path) -> tuple[int, str]:
     """Stream the catalogue dump through gzip into `dest`.
 
     Returns the uncompressed byte count and the gzip file's SHA1. Streamed
-    rather than buffered: a catalogue grows with the collection, and the
+    rather than buffered: a catalogue grows with the volume, and the
     appliance has little memory to spare. Every failure is a BackupError,
     a dump under _MIN_DUMP_BYTES among them.
     """

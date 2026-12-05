@@ -1,6 +1,6 @@
 // Exchanging the odd and even pages of a volume (NEH-408): the text of the
 // counts, of the result's manifest note, and of each refusal of GET and POST
-// /collections/{id}/exchange-pages (backend app/core/page_exchange.py). The
+// /volumes/{id}/exchange-pages (backend app/core/page_exchange.py). The
 // backend's English text is never shown.
 //
 // No import of api.ts, so the tests run in plain node: errors are matched by

@@ -71,7 +71,7 @@ QUERY = "query"
 BODY = "body"
 
 PROJECT = "project"
-COLLECTION = "collection"
+VOLUME = "volume"
 RECORD = "record"
 IMAGE = "image"
 ANNOTATION = "annotation"
@@ -83,7 +83,7 @@ CAPTURE = "capture"
 # The role of a quick-scan-only account (NEH-354): admitted where an entry has quick_scan=True only.
 QUICK_SCAN_ROLE = "quick_scan"
 
-KINDS = frozenset({PROJECT, COLLECTION, RECORD, IMAGE, ANNOTATION, CAMERA_SETTINGS, PROJECT_NAME,
+KINDS = frozenset({PROJECT, VOLUME, RECORD, IMAGE, ANNOTATION, CAMERA_SETTINGS, PROJECT_NAME,
                    RECORD_LIST, CAPTURE})
 
 
@@ -125,7 +125,7 @@ QUICK_SCAN = Entry(quick_scan=True)
 _REC = _p("rec_id", RECORD)
 _IMG = _p("img_id", IMAGE)
 _PROJ = _p("project_id", PROJECT)
-_COL = _p("collection_id", COLLECTION)
+_COL = _p("volume_id", VOLUME)
 _CAM_SETTINGS = _p("id", CAMERA_SETTINGS)
 
 ROUTES: Dict[Tuple[str, str], Entry] = {
@@ -137,17 +137,17 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("GET", "/health"): PUBLIC,
 
     # Records and their images.
-    ("POST", "/records/"): Entry(testing=True, targets=(_b("project_id", PROJECT), _b("collection_id", COLLECTION))),
+    ("POST", "/records/"): Entry(testing=True, targets=(_b("project_id", PROJECT), _b("volume_id", VOLUME))),
     ("GET", "/records/"): Entry(testing=True, lists="Record",
-                                targets=(_q("project_id", PROJECT), _q("collection_id", COLLECTION))),
+                                targets=(_q("project_id", PROJECT), _q("volume_id", VOLUME))),
     ("GET", "/records/count"): Entry(testing=True, lists="Record",
-                                     targets=(_q("project_id", PROJECT), _q("collection_id", COLLECTION))),
+                                     targets=(_q("project_id", PROJECT), _q("volume_id", VOLUME))),
     ("GET", "/records/to-retake"): Entry(lists="Record"),
     ("GET", "/records/to-retake/count"): Entry(lists="Record"),
     ("GET", "/records/to-retake/summary"): Entry(lists="Record"),
     ("GET", "/records/{rec_id}"): Entry(testing=True, admin_reads_testing=True, targets=(_REC,)),
     ("PATCH", "/records/{rec_id}"): Entry(testing=True, targets=(
-        _REC, _b("project_id", PROJECT), _b("collection_id", COLLECTION))),
+        _REC, _b("project_id", PROJECT), _b("volume_id", VOLUME))),
     ("DELETE", "/records/{rec_id}"): Entry(testing=True, targets=(_REC,)),
     # capture_id names the capture the upload joins: the images and manifest lines that carry it.
     ("POST", "/records/{rec_id}/images"): Entry(testing=True, targets=(_REC, _q("capture_id", CAPTURE))),
@@ -201,17 +201,17 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("POST", "/cameras/alignment-check/{camera_index}"): Entry(testing=True),
     ("POST", "/cameras/alignment/{camera_index}"): Entry(),
     ("POST", "/cameras/capture"): Entry(testing=True, targets=(
-        _b("project_name", PROJECT_NAME), _b("record_id", RECORD), _b("collection_id", COLLECTION))),
+        _b("project_name", PROJECT_NAME), _b("record_id", RECORD), _b("volume_id", VOLUME))),
     ("POST", "/cameras/capture/dual"): Entry(testing=True, targets=(
-        _b("project_name", PROJECT_NAME), _b("record_id", RECORD), _b("collection_id", COLLECTION),
+        _b("project_name", PROJECT_NAME), _b("record_id", RECORD), _b("volume_id", VOLUME),
         _b("after_record_id", RECORD))),
     # The answer is the stored capture's only when its record is in the caller's space; 404 otherwise.
     ("GET", "/cameras/capture-requests/{client_capture_id}"): Entry(testing=True),
     # A volume's focal length notice (app.core.focal_length), testing volumes included.
     ("GET", "/cameras/focal-length-notice"): Entry(testing=True, admin_reads_testing=True,
-                                                    targets=(_q("collection_id", COLLECTION),)),
+                                                    targets=(_q("volume_id", VOLUME),)),
     ("POST", "/cameras/focal-length-notice/dismiss"): Entry(testing=True, admin_reads_testing=True,
-                                                            targets=(_b("collection_id", COLLECTION),)),
+                                                            targets=(_b("volume_id", VOLUME),)),
     ("POST", "/cameras/calibrate"): Entry(),
     ("POST", "/cameras/calibrate/white-balance"): Entry(),
     ("POST", "/cameras/calibrate/white-balance/manual"): Entry(),
@@ -236,7 +236,7 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("POST", "/projects/{project_id}/add_record/{rec_id}"): Entry(targets=(_PROJ, _REC)),
     ("POST", "/projects/{project_id}/remove_record/{rec_id}"): Entry(targets=(_PROJ, _REC)),
     ("PUT", "/projects/{project_id}"): Entry(testing=True, targets=(_PROJ,)),
-    ("POST", "/projects/{project_id}/move-collections"): Entry(testing=True, targets=(
+    ("POST", "/projects/{project_id}/move-volumes"): Entry(testing=True, targets=(
         _PROJ, _b("target_project_id", PROJECT))),
     ("DELETE", "/projects/{project_id}"): Entry(testing=True, targets=(_PROJ,)),
     ("POST", "/projects/{project_id}/initialize"): Entry(targets=(_PROJ,)),
@@ -246,70 +246,70 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("DELETE", "/projects/{project_id}/members/{user_id}"): Entry(targets=(_PROJ,)),
 
     # Volumes.
-    ("POST", "/collections/"): Entry(testing=True, targets=(
-        _b("project_id", PROJECT), _b("parent_collection_id", COLLECTION))),
-    ("GET", "/collections/"): Entry(testing=True, lists="Collection", targets=(
-        _q("project_id", PROJECT), _q("parent_collection_id", COLLECTION))),
-    ("GET", "/collections/count"): Entry(testing=True, lists="Collection", targets=(
-        _q("project_id", PROJECT), _q("parent_collection_id", COLLECTION))),
-    ("GET", "/collections/to-send"): Entry(lists="Collection"),
-    ("GET", "/collections/{collection_id}"): Entry(testing=True, admin_reads_testing=True, targets=(_COL,)),
-    ("GET", "/collections/{collection_id}/offsite"): Entry(targets=(_COL,)),
-    ("POST", "/collections/{collection_id}/release-from-unit"): Entry(targets=(_COL,)),
-    ("POST", "/collections/{collection_id}/keep-on-unit"): Entry(targets=(_COL,)),
-    ("GET", "/collections/{collection_id}/offsite/free"): Entry(targets=(_COL,)),
-    ("POST", "/collections/{collection_id}/offsite/free"): Entry(targets=(_COL,)),
-    ("POST", "/collections/{collection_id}/offsite/restore"): Entry(targets=(_COL,)),
-    ("GET", "/collections/{collection_id}/offsite/jobs/{job_id}"): Entry(targets=(_COL,)),
-    ("GET", "/collections/{collection_id}/capture-manifest"): Entry(targets=(_COL,)),
+    ("POST", "/volumes/"): Entry(testing=True, targets=(
+        _b("project_id", PROJECT), _b("parent_volume_id", VOLUME))),
+    ("GET", "/volumes/"): Entry(testing=True, lists="Volume", targets=(
+        _q("project_id", PROJECT), _q("parent_volume_id", VOLUME))),
+    ("GET", "/volumes/count"): Entry(testing=True, lists="Volume", targets=(
+        _q("project_id", PROJECT), _q("parent_volume_id", VOLUME))),
+    ("GET", "/volumes/to-send"): Entry(lists="Volume"),
+    ("GET", "/volumes/{volume_id}"): Entry(testing=True, admin_reads_testing=True, targets=(_COL,)),
+    ("GET", "/volumes/{volume_id}/offsite"): Entry(targets=(_COL,)),
+    ("POST", "/volumes/{volume_id}/release-from-unit"): Entry(targets=(_COL,)),
+    ("POST", "/volumes/{volume_id}/keep-on-unit"): Entry(targets=(_COL,)),
+    ("GET", "/volumes/{volume_id}/offsite/free"): Entry(targets=(_COL,)),
+    ("POST", "/volumes/{volume_id}/offsite/free"): Entry(targets=(_COL,)),
+    ("POST", "/volumes/{volume_id}/offsite/restore"): Entry(targets=(_COL,)),
+    ("GET", "/volumes/{volume_id}/offsite/jobs/{job_id}"): Entry(targets=(_COL,)),
+    ("GET", "/volumes/{volume_id}/capture-manifest"): Entry(targets=(_COL,)),
     # Colour card shots (app.core.colour_card): a testing volume answers as not enabled.
-    ("GET", "/collections/{collection_id}/colour-card"): Entry(testing=True, admin_reads_testing=True,
+    ("GET", "/volumes/{volume_id}/colour-card"): Entry(testing=True, admin_reads_testing=True,
                                                                targets=(_COL,)),
-    ("POST", "/collections/{collection_id}/colour-card/sets"): Entry(testing=True, admin_reads_testing=True,
+    ("POST", "/volumes/{volume_id}/colour-card/sets"): Entry(testing=True, admin_reads_testing=True,
                                                                      targets=(_COL,)),
-    ("POST", "/collections/{collection_id}/colour-card/sets/{set_id}/shots"): Entry(
+    ("POST", "/volumes/{volume_id}/colour-card/sets/{set_id}/shots"): Entry(
         testing=True, admin_reads_testing=True, targets=(_COL,)),
-    ("POST", "/collections/{collection_id}/colour-card/sets/{set_id}/complete"): Entry(
+    ("POST", "/volumes/{volume_id}/colour-card/sets/{set_id}/complete"): Entry(
         testing=True, admin_reads_testing=True, targets=(_COL,)),
-    ("POST", "/collections/{collection_id}/colour-card/skip"): Entry(testing=True, admin_reads_testing=True,
+    ("POST", "/volumes/{volume_id}/colour-card/skip"): Entry(testing=True, admin_reads_testing=True,
                                                                      targets=(_COL,)),
-    ("GET", "/collections/{collection_id}/colour-card/shots/{shot_id}/preview"): Entry(
+    ("GET", "/volumes/{volume_id}/colour-card/shots/{shot_id}/preview"): Entry(
         testing=True, admin_reads_testing=True, targets=(_COL,)),
-    ("GET", "/collections/{collection_id}/hierarchy"): Entry(testing=True, admin_reads_testing=True,
+    ("GET", "/volumes/{volume_id}/hierarchy"): Entry(testing=True, admin_reads_testing=True,
                                                             targets=(_COL,)),
-    ("PATCH", "/collections/{collection_id}"): Entry(testing=True, targets=(
-        _COL, _b("parent_collection_id", COLLECTION))),
-    ("POST", "/collections/{collection_id}/move-records"): Entry(testing=True, targets=(
-        _COL, _q("target_collection_id", COLLECTION))),
-    ("DELETE", "/collections/{collection_id}"): Entry(testing=True, targets=(_COL,)),
-    ("PATCH", "/collections/{collection_id}/records/reorder"): Entry(testing=True, targets=(
+    ("PATCH", "/volumes/{volume_id}"): Entry(testing=True, targets=(
+        _COL, _b("parent_volume_id", VOLUME))),
+    ("POST", "/volumes/{volume_id}/move-records"): Entry(testing=True, targets=(
+        _COL, _q("target_volume_id", VOLUME))),
+    ("DELETE", "/volumes/{volume_id}"): Entry(testing=True, targets=(_COL,)),
+    ("PATCH", "/volumes/{volume_id}/records/reorder"): Entry(testing=True, targets=(
         _COL, _b("ordered_ids", RECORD_LIST))),
-    ("POST", "/collections/{collection_id}/records/missing-opening"): Entry(testing=True, targets=(
+    ("POST", "/volumes/{volume_id}/records/missing-opening"): Entry(testing=True, targets=(
         _COL, _b("afterRecordId", RECORD))),
-    ("POST", "/collections/{collection_id}/images/renumber"): Entry(testing=True, targets=(_COL,)),
-    ("POST", "/collections/{collection_id}/promote"): Entry(targets=(_COL,)),
-    ("POST", "/collections/{collection_id}/take-back"): Entry(targets=(_COL,)),
-    ("GET", "/collections/{collection_id}/exchange-pages"): Entry(targets=(_COL,)),
-    ("POST", "/collections/{collection_id}/exchange-pages"): Entry(targets=(_COL,)),
-    ("GET", "/collections/{collection_id}/status-changes"): Entry(testing=True, admin_reads_testing=True,
+    ("POST", "/volumes/{volume_id}/images/renumber"): Entry(testing=True, targets=(_COL,)),
+    ("POST", "/volumes/{volume_id}/promote"): Entry(targets=(_COL,)),
+    ("POST", "/volumes/{volume_id}/take-back"): Entry(targets=(_COL,)),
+    ("GET", "/volumes/{volume_id}/exchange-pages"): Entry(targets=(_COL,)),
+    ("POST", "/volumes/{volume_id}/exchange-pages"): Entry(targets=(_COL,)),
+    ("GET", "/volumes/{volume_id}/status-changes"): Entry(testing=True, admin_reads_testing=True,
                                                                  targets=(_COL,)),
     # The export bags approved records only, and no route takes a testing
     # record to approved: no one exports a testing volume.
-    ("POST", "/collections/{collection_id}/export"): Entry(targets=(_COL,)),
-    ("GET", "/collections/{collection_id}/export/status/{job_id}"): Entry(targets=(_COL,)),
-    ("GET", "/collections/{collection_id}/export/download"): Entry(targets=(_COL,)),
+    ("POST", "/volumes/{volume_id}/export"): Entry(targets=(_COL,)),
+    ("GET", "/volumes/{volume_id}/export/status/{job_id}"): Entry(targets=(_COL,)),
+    ("GET", "/volumes/{volume_id}/export/download"): Entry(targets=(_COL,)),
     # The adoption of a hand-made volume's captures into the volume Fisqua assigned: real work only,
     # both volumes. A testing volume is answered 404 here, and the plan refuses one besides
     # (app.core.adopt_captures, `source_testing_volume`, `target_testing_volume`).
-    ("GET", "/collections/{source_id}/adopt-into/{target_id}"): Entry(targets=(
-        _p("source_id", COLLECTION), _p("target_id", COLLECTION))),
-    ("POST", "/collections/{source_id}/adopt-into/{target_id}"): Entry(targets=(
-        _p("source_id", COLLECTION), _p("target_id", COLLECTION))),
+    ("GET", "/volumes/{source_id}/adopt-into/{target_id}"): Entry(targets=(
+        _p("source_id", VOLUME), _p("target_id", VOLUME))),
+    ("POST", "/volumes/{source_id}/adopt-into/{target_id}"): Entry(targets=(
+        _p("source_id", VOLUME), _p("target_id", VOLUME))),
     # The copy of a testing volume to a USB drive: the testing account and administrators,
     # who may name a testing volume here; the handler refuses a real volume to both.
-    ("POST", "/collections/{collection_id}/usb-copy"): Entry(testing=True, admin_reads_testing=True,
+    ("POST", "/volumes/{volume_id}/usb-copy"): Entry(testing=True, admin_reads_testing=True,
                                                             targets=(_COL,)),
-    ("GET", "/collections/{collection_id}/usb-copy/status/{job_id}"): Entry(
+    ("GET", "/volumes/{volume_id}/usb-copy/status/{job_id}"): Entry(
         testing=True, admin_reads_testing=True, targets=(_COL,)),
 
     # Sessions and users.
@@ -385,12 +385,12 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("DELETE", "/system/camera-kind"): Entry(),
 
     # Activity totals.
-    ("GET", "/activity/collections"): Entry(lists="Collection", targets=(_q("project_id", PROJECT),)),
+    ("GET", "/activity/volumes"): Entry(lists="Volume", targets=(_q("project_id", PROJECT),)),
     ("GET", "/activity/daily"): Entry(lists="RecordImage"),
 
     # Digitisation lists. The listing joins each item to the volume with its stem.
     ("POST", "/imports/digitisation-list"): Entry(),
-    ("GET", "/imports/digitisation-lists"): Entry(lists="Collection"),
+    ("GET", "/imports/digitisation-lists"): Entry(lists="Volume"),
     ("PUT", "/imports/digitisation-lists/{list_id}/items/{position}/done"): Entry(),
     ("GET", "/imports/digitisation-list/{list_id}/report"): Entry(),
 

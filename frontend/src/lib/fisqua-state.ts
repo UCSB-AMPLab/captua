@@ -1,6 +1,6 @@
 // Delivery to Fisqua: what the volume view and Configuración say about it.
 //
-// A volume's state is `fisqua` on GET /collections/{id}/offsite
+// A volume's state is `fisqua` on GET /volumes/{id}/offsite
 // (volume_fisqua_state in app/core/fisqua_outbox.py), null when the unit has
 // no Fisqua configured; the unit's is `fisqua` on GET /system/catalogue-backup
 // (unit_fisqua_summary in the same file).
@@ -136,8 +136,8 @@ function omittedOf(problems: FisquaProblem[] | null | undefined): number {
 
 function roleLabel(role: unknown, msgs: Messages): string | null {
 	if (typeof role !== 'string' || !role) return null;
-	if (role === 'left') return msgs.col_role_left;
-	if (role === 'right') return msgs.col_role_right;
+	if (role === 'left') return msgs.vol_role_left;
+	if (role === 'right') return msgs.vol_role_right;
 	if (role === 'single') return msgs.fisqua_role_single;
 	return role;
 }

@@ -1,7 +1,7 @@
 // Moving a hand-made volume's captures into a volume from Fisqua (NEH-419),
 // and the move the unit could not settle (NEH-420): which volume offers the
 // action and which volumes it can move into, the sentence for each refusal
-// of GET and POST /collections/{source}/adopt-into/{target}
+// of GET and POST /volumes/{source}/adopt-into/{target}
 // (app/core/adopt_captures.py, app/core/adopt_apply.py), how a failed POST
 // is read, and what the notice says for GET /system/adoption and each
 // answer of POST /system/adoption/repair (app/core/adopt_repair.py), and

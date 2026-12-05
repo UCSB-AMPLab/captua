@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The collection of quick-scan pictures by download (NEH-354): the link to
+	// The volume of quick-scan pictures by download (NEH-354): the link to
 	// the ZIP, and, once the backend has recorded a complete download, the
 	// question whether the ZIP opened with every picture. "Yes, remove them
 	// from the unit" confirms it (POST .../collected, through `onConfirm`);

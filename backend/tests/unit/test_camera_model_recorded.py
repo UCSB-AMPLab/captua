@@ -542,12 +542,12 @@ def _install_capture_fakes(monkeypatch, tmp_path, backend):
         return {"camera_index": camera_index, "rotate_deg": 0}, "hw"
 
     def fake_single(project_name, camera_config, check_camera=False,
-                    include_resolution=False, collection_name=None, stem=None,
+                    include_resolution=False, volume_name=None, stem=None,
                     filename_index=None, root=None):
         return str(tmp_path / f"cap_c{camera_config.camera_index}.jpg"), "cap-1", None
 
     def fake_dual(project_name, cam1_config, cam2_config, check_camera=False,
-                  include_resolution=False, stagger_ms=0, collection_name=None, stem=None,
+                  include_resolution=False, stagger_ms=0, volume_name=None, stem=None,
                   filename_index=None, root=None, roles=None):
         return (str(tmp_path / f"cap_c{cam1_config.camera_index}.jpg"),
                 str(tmp_path / f"cap_c{cam2_config.camera_index}.jpg"),
@@ -569,8 +569,8 @@ def _install_capture_fakes(monkeypatch, tmp_path, backend):
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
-    v = Collection(name="V", project_id=test_project.id, filename_stem="co-test-v")
+    from app.models.volume import Volume
+    v = Volume(name="V", project_id=test_project.id, filename_stem="co-test-v")
     db_session.add(v)
     db_session.commit()
     return v
@@ -598,7 +598,7 @@ def test_a_single_capture_stores_the_backends_model(client, db_session, test_pro
 
     resp = api.post("/cameras/capture", json={
         "project_name": test_project.name, "camera_index": camera_index,
-        "collection_id": volume.id,
+        "volume_id": volume.id,
     })
     assert resp.status_code == 200, resp.text
     body = resp.json()
@@ -619,7 +619,7 @@ def test_a_dual_capture_stores_each_cameras_model_on_its_own_image(
     api = _client_as(client, "op", "operator")
 
     resp = api.post("/cameras/capture/dual", json={
-        "project_name": test_project.name, "collection_id": volume.id,
+        "project_name": test_project.name, "volume_id": volume.id,
         "left_camera_index": left_camera_index,
     })
     assert resp.status_code == 200, resp.text
@@ -651,7 +651,7 @@ def test_an_unknown_or_failing_lookup_stores_null_and_the_capture_succeeds(
     api = _client_as(client, "op", "operator")
 
     single = api.post("/cameras/capture", json={
-        "project_name": test_project.name, "camera_index": 0, "collection_id": volume.id,
+        "project_name": test_project.name, "camera_index": 0, "volume_id": volume.id,
     })
     assert single.status_code == 200, single.text
     assert single.json()["success"], single.json()
@@ -660,7 +660,7 @@ def test_an_unknown_or_failing_lookup_stores_null_and_the_capture_succeeds(
     }
 
     dual = api.post("/cameras/capture/dual", json={
-        "project_name": test_project.name, "collection_id": volume.id,
+        "project_name": test_project.name, "volume_id": volume.id,
     })
     assert dual.status_code == 200, dual.text
     assert dual.json()["success"], dual.json()
@@ -679,10 +679,10 @@ def test_no_capture_stores_the_config_class_name(client, db_session, test_projec
     api = _client_as(client, "op", "operator")
 
     assert api.post("/cameras/capture", json={
-        "project_name": test_project.name, "camera_index": 0, "collection_id": volume.id,
+        "project_name": test_project.name, "camera_index": 0, "volume_id": volume.id,
     }).json()["success"]
     assert api.post("/cameras/capture/dual", json={
-        "project_name": test_project.name, "collection_id": volume.id,
+        "project_name": test_project.name, "volume_id": volume.id,
     }).json()["success"]
 
     models = [cs.camera_model for cs in db_session.query(CameraSettings).all()]

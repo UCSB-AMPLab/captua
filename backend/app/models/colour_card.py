@@ -7,7 +7,7 @@ no count. Their files are in the volume's `calibration/` folder
 
 **colour_card_sets**: one row per request for shots in a volume.
 
-- `collection_id` (column `volume_id`): the volume; its sets go with it
+- `volume_id` (column `volume_id`): the volume; its sets go with it
   (ON DELETE CASCADE).
 - `number`: the set's number in the volume, from 1, given when the set is
   opened or a request skipped; unique in the volume
@@ -114,7 +114,7 @@ class ColourCardSet(Base):
     __tablename__ = "colour_card_sets"
 
     id = Column(Integer, primary_key=True)
-    collection_id = Column("volume_id", Integer, ForeignKey("volumes.id", ondelete="CASCADE",
+    volume_id = Column(Integer, ForeignKey("volumes.id", ondelete="CASCADE",
                                                            name="colour_card_sets_volume_id_fkey"),
                            nullable=False, index=True)
     number = Column(Integer, nullable=False)

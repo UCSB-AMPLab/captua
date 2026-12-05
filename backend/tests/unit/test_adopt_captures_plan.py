@@ -77,9 +77,9 @@ def _project(db, name):
 
 
 def _volume(db, name, stem, external_id=None, project="Fondo 10", **fields):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    vol = Collection(name=name, project_id=_project(db, project).id, filename_stem=stem,
+    vol = Volume(name=name, project_id=_project(db, project).id, filename_stem=stem,
                      external_id=external_id, **fields)
     db.add(vol)
     db.commit()
@@ -89,7 +89,7 @@ def _volume(db, name, stem, external_id=None, project="Fondo 10", **fields):
 def _record(db, vol, title, status="captured", mode="dual"):
     from app.models.record import Record
 
-    rec = Record(title=title, collection_id=vol.id, capture_mode=mode, status=status)
+    rec = Record(title=title, volume_id=vol.id, capture_mode=mode, status=status)
     db.add(rec)
     db.commit()
     return rec
@@ -424,7 +424,7 @@ def test_planning_a_refused_adoption_changes_no_row_and_no_file(db_session, over
     root = override_projects_root
     src, tgt, images = _default(db_session, root)
     _record(db_session, tgt, "already here")
-    db_session.add(FisquaOutbox(collection_id=src.id, manifest_id=str(uuid.uuid4()), state="waiting_for_upload"))
+    db_session.add(FisquaOutbox(volume_id=src.id, manifest_id=str(uuid.uuid4()), state="waiting_for_upload"))
     db_session.commit()
     Path(images[(1, 0)].file_path).unlink()
     (root / SRC / "captures" / "stray.CR2").write_bytes(b"stray")
@@ -445,7 +445,7 @@ def test_planning_flushes_nothing_pending_in_the_session(db_session, override_pr
     from app.models.record import Record
 
     src, tgt, _ = _default(db_session, override_projects_root)
-    pending = Record(title="not yet", collection_id=tgt.id, capture_mode="single")
+    pending = Record(title="not yet", volume_id=tgt.id, capture_mode="single")
     db_session.add(pending)
     src.name = "renamed, not flushed"
 
@@ -479,7 +479,7 @@ def test_a_volume_adopted_into_itself_is_refused(db_session, override_projects_r
 
 def _testing_volume(db, stem):
     from app.core.project_names import TESTING_PREFIX, TESTING_PROJECT_PREFIX
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     name = TESTING_PROJECT_PREFIX + "Pruebas"
@@ -488,7 +488,7 @@ def _testing_volume(db, stem):
         project = Project(name=name, testing=True)
         db.add(project)
         db.commit()
-    vol = Collection(name="Tomo de prueba", project_id=project.id, filename_stem=TESTING_PREFIX + stem)
+    vol = Volume(name="Tomo de prueba", project_id=project.id, filename_stem=TESTING_PREFIX + stem)
     db.add(vol)
     db.commit()
     assert vol.testing
@@ -561,10 +561,10 @@ def test_an_imageless_record_among_records_with_images_is_allowed(db_session, ov
 
 @pytest.mark.unit
 def test_a_source_with_a_sub_volume_is_refused(db_session, override_projects_root, tenant):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     src, tgt, _ = _default(db_session, override_projects_root)
-    child = Collection(name="Legajo", parent_collection_id=src.id)
+    child = Volume(name="Legajo", parent_volume_id=src.id)
     db_session.add(child)
     db_session.commit()
 
@@ -583,7 +583,7 @@ def test_a_source_with_any_outbox_row_is_refused(db_session, override_projects_r
     fields = {"delivered_at": _now()} if state == "delivered" else {}
     if state == "refused":
         fields["refusal"] = "fisqua"
-    db_session.add(FisquaOutbox(collection_id=src.id, manifest_id=str(uuid.uuid4()), state=state, **fields))
+    db_session.add(FisquaOutbox(volume_id=src.id, manifest_id=str(uuid.uuid4()), state=state, **fields))
     db_session.commit()
 
     assert _plan(db_session, src, tgt).refusals == ["source_sent_to_fisqua"]
@@ -594,7 +594,7 @@ def test_a_source_with_a_fisqua_status_is_refused(db_session, override_projects_
     from app.models.fisqua import FisquaStatus
 
     src, tgt, _ = _default(db_session, override_projects_root)
-    db_session.add(FisquaStatus(collection_id=src.id, status_checked_at=_now()))
+    db_session.add(FisquaStatus(volume_id=src.id, status_checked_at=_now()))
     db_session.commit()
 
     assert _plan(db_session, src, tgt).refusals == ["source_sent_to_fisqua"]
@@ -607,9 +607,9 @@ def test_a_target_already_sent_to_fisqua_is_refused(db_session, override_project
 
     src, tgt, _ = _default(db_session, override_projects_root)
     if row == "outbox":
-        db_session.add(FisquaOutbox(collection_id=tgt.id, manifest_id=str(uuid.uuid4()), state="waiting_for_upload"))
+        db_session.add(FisquaOutbox(volume_id=tgt.id, manifest_id=str(uuid.uuid4()), state="waiting_for_upload"))
     else:
-        db_session.add(FisquaStatus(collection_id=tgt.id, status_checked_at=_now()))
+        db_session.add(FisquaStatus(volume_id=tgt.id, status_checked_at=_now()))
     db_session.commit()
 
     assert _plan(db_session, src, tgt).refusals == ["target_sent_to_fisqua"]
@@ -658,7 +658,7 @@ def _card_set(db, vol, number=1, outcome=None):
     """A colour card set of `vol`, open (`outcome` None), `taken` or `skipped`, with no shot."""
     from app.models.colour_card import ColourCardSet
 
-    card_set = ColourCardSet(collection_id=vol.id, number=number, outcome=outcome, capture_mode="dual",
+    card_set = ColourCardSet(volume_id=vol.id, number=number, outcome=outcome, capture_mode="dual",
                              cameras=[], opened_at=_now().replace(tzinfo=None),
                              completed_at=None if outcome is None else _now().replace(tzinfo=None))
     db.add(card_set)
@@ -1175,7 +1175,7 @@ def test_the_refusal_codes_are_in_this_order():
 def test_every_refusal_that_applies_is_given_in_the_fixed_order(db_session, override_projects_root, monkeypatch):
     from app.core import config
     from app.core.adopt_captures import REFUSAL_CODES
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.fisqua import FisquaStatus
     from app.models.record import Record
 
@@ -1186,8 +1186,8 @@ def test_every_refusal_that_applies_is_given_in_the_fixed_order(db_session, over
                   queue_hidden_at=_now())
     _record(db_session, tgt, "already here")
     src.kept_on_unit = True
-    db_session.add(Collection(name="Legajo", parent_collection_id=src.id))
-    db_session.add(FisquaStatus(collection_id=src.id, status_checked_at=_now()))
+    db_session.add(Volume(name="Legajo", parent_volume_id=src.id))
+    db_session.add(FisquaStatus(volume_id=src.id, status_checked_at=_now()))
     db_session.get(Record, images[(1, 0)].record_id).status = "in_review"
     images[(3, 0)].master_freed_at, images[(3, 0)].master_freed_bytes = _now(), 9
     db_session.commit()
@@ -1197,7 +1197,7 @@ def test_every_refusal_that_applies_is_given_in_the_fixed_order(db_session, over
                                "files": [{"relative_path": f"captures/{_name(SRC, 1, 2)}"}]})
     _capture(db_session, db_session.get(Record, images[(3, 0)].record_id), root, SRC, 4, digest=False,
              preview_digest=False)
-    db_session.add(FisquaStatus(collection_id=tgt.id, status_checked_at=_now()))
+    db_session.add(FisquaStatus(volume_id=tgt.id, status_checked_at=_now()))
     images[(1, 1)].thumbnail_path = images[(1, 0)].thumbnail_path
     db_session.commit()
     (config.settings.data_dir / "adopt-captures.journal").write_text("{}")

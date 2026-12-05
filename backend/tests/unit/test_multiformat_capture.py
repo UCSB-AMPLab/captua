@@ -78,8 +78,8 @@ def backend(monkeypatch):
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
-    v = Collection(name="Tomo 1", project_id=test_project.id, filename_stem=STEM)
+    from app.models.volume import Volume
+    v = Volume(name="Tomo 1", project_id=test_project.id, filename_stem=STEM)
     db_session.add(v)
     db_session.commit()
     return v
@@ -122,7 +122,7 @@ def _assert_jpeg_image(img):
 def test_a_single_multiformat_capture_records_the_jpeg(
         client, db_session, test_project, volume, backend, override_projects_root):
     out = _post(_client_as(client), "/cameras/capture",
-                {"project_name": test_project.name, "camera_index": 0, "collection_id": volume.id})
+                {"project_name": test_project.name, "camera_index": 0, "volume_id": volume.id})
 
     assert Path(out["file_path"]).suffix == ".jpg"
     images = _images(db_session, out["record_id"])
@@ -135,7 +135,7 @@ def test_a_single_multiformat_capture_records_the_jpeg(
 def test_a_dual_multiformat_capture_records_each_jpeg(
         client, db_session, test_project, volume, backend, override_projects_root):
     out = _post(_client_as(client), "/cameras/capture/dual",
-                {"project_name": test_project.name, "collection_id": volume.id})
+                {"project_name": test_project.name, "volume_id": volume.id})
 
     images = _images(db_session, out["record_id"])
     assert len(images) == 2
@@ -148,7 +148,7 @@ def test_deleting_the_image_removes_its_raw_sidecar(
         client, db_session, test_project, volume, backend, override_projects_root):
     api = _client_as(client)
     out = _post(api, "/cameras/capture",
-                {"project_name": test_project.name, "camera_index": 0, "collection_id": volume.id})
+                {"project_name": test_project.name, "camera_index": 0, "volume_id": volume.id})
     jpeg = Path(out["file_path"])
 
     resp = api.delete(f"/records/images/{out['image_ids'][0]}")
@@ -164,7 +164,7 @@ def test_deleting_the_record_removes_every_raw_sidecar(
         client, db_session, test_project, volume, backend, override_projects_root):
     api = _client_as(client)
     out = _post(api, "/cameras/capture/dual",
-                {"project_name": test_project.name, "collection_id": volume.id})
+                {"project_name": test_project.name, "volume_id": volume.id})
     jpegs = [Path(img.file_path) for img in _images(db_session, out["record_id"])]
     assert [j.suffix for j in jpegs] == [".jpg", ".jpg"]
     assert all(_raw_of(j).exists() for j in jpegs)
@@ -337,21 +337,21 @@ def layout_data_dir(override_projects_root, tmp_path, monkeypatch):
 
 def _volume_with_old_files(db_session, root, stem, names):
     """A stemmed volume whose JPEG masters, each with a `.raw` beside it, are still in the name-based layout."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
 
     proj = Project(name="Proj")
     db_session.add(proj)
     db_session.commit()
-    vol = Collection(name="Tomo", project_id=proj.id, filename_stem=stem)
+    vol = Volume(name="Tomo", project_id=proj.id, filename_stem=stem)
     db_session.add(vol)
     db_session.commit()
     old = root / "proj" / "tomo" / "images" / "main"
     old.mkdir(parents=True)
     images = []
     for name in names:
-        rec = Record(title="r", collection_id=vol.id, status="captured", capture_mode="single")
+        rec = Record(title="r", volume_id=vol.id, status="captured", capture_mode="single")
         db_session.add(rec)
         db_session.commit()
         jpeg = _jpeg_with_raw(old, name)
@@ -405,7 +405,7 @@ def test_the_layout_migration_renames_the_raw_with_a_renamed_master(
 def test_a_raw_sidecar_in_captures_is_the_volumes_own(db_session, override_projects_root, layout_data_dir):
     """A JPEG master's `.raw` in its volume's `captures/` is not foreign to the volume."""
     from app.core.volume_layout import _foreign_entries
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
 
@@ -413,13 +413,13 @@ def test_a_raw_sidecar_in_captures_is_the_volumes_own(db_session, override_proje
     proj = Project(name="Proj")
     db_session.add(proj)
     db_session.commit()
-    vol = Collection(name="Tomo", project_id=proj.id, filename_stem="xx-raw-3")
+    vol = Volume(name="Tomo", project_id=proj.id, filename_stem="xx-raw-3")
     db_session.add(vol)
     db_session.commit()
     captures = root / "xx-raw-3" / "captures"
     captures.mkdir(parents=True)
     jpeg = _jpeg_with_raw(captures, "xx-raw-3-img_0001_c0")
-    rec = Record(title="r", collection_id=vol.id, status="captured", capture_mode="single")
+    rec = Record(title="r", volume_id=vol.id, status="captured", capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     db_session.add(RecordImage(record_id=rec.id, filename=jpeg.name, file_path=str(jpeg), format="jpg"))
@@ -483,15 +483,15 @@ def _captured_then_moved(client, db_session, test_project, volume, rename):
     """
     from app.core.config import settings
     from app.core.storage_ops import relocate_image, write_relocation_records
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import RecordImage
 
     out = _post(_client_as(client), "/cameras/capture",
-                {"project_name": test_project.name, "camera_index": 0, "collection_id": volume.id})
+                {"project_name": test_project.name, "camera_index": 0, "volume_id": volume.id})
     img = db_session.get(RecordImage, out["image_ids"][0])
     raw_sha = _sha(_raw_of(img.file_path))
 
-    other = Collection(name="Tomo 2", project_id=test_project.id, filename_stem="co-test-multi-b")
+    other = Volume(name="Tomo 2", project_id=test_project.id, filename_stem="co-test-multi-b")
     db_session.add(other)
     db_session.commit()
     target = settings.projects_dir.resolve() / "co-test-multi-b" / "captures"
@@ -530,7 +530,7 @@ def test_a_stray_raw_with_no_master_is_still_an_orphan(
     from app.core.integrity import run_integrity_check
 
     out = _post(_client_as(client), "/cameras/capture",
-                {"project_name": test_project.name, "camera_index": 0, "collection_id": volume.id})
+                {"project_name": test_project.name, "camera_index": 0, "volume_id": volume.id})
     stray = Path(out["file_path"]).with_name("no-master_c0.raw")
     stray.write_bytes(b"stray raw")
 
@@ -544,9 +544,9 @@ def test_a_stray_raw_with_no_master_is_still_an_orphan(
 # A `<stem>.raw` that is a row's own master is never claimed as a sidecar (NEH-261)
 # ---------------------------------------------------------------------------
 
-def _record_with_master(db_session, path, data, collection_id=None, project_id=None):
+def _record_with_master(db_session, path, data, volume_id=None, project_id=None):
     from app.models.record import Record, RecordImage
-    rec = Record(title="r", collection_id=collection_id, project_id=project_id,
+    rec = Record(title="r", volume_id=volume_id, project_id=project_id,
                  status="captured", capture_mode="single")
     db_session.add(rec)
     db_session.commit()
@@ -562,16 +562,16 @@ def _record_with_master(db_session, path, data, collection_id=None, project_id=N
 def test_the_migration_leaves_a_raw_that_is_another_rows_master(
         db_session, override_projects_root, layout_data_dir):
     from app.core.volume_layout import migrate_volume_layout
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     root = override_projects_root
     _vol, old, images = _volume_with_old_files(db_session, root, "xx-raw-5", ["f_c0"])
     raw_master = old / "f_c0.raw"
-    other = Collection(name="Sin código", project_id=_vol.project_id)  # no stem: its files stay
+    other = Volume(name="Sin código", project_id=_vol.project_id)  # no stem: its files stay
     db_session.add(other)
     db_session.commit()
     _rec, raw_img = _record_with_master(db_session, raw_master, b"another row's RAW master",
-                                        collection_id=other.id)
+                                        volume_id=other.id)
 
     report = migrate_volume_layout(db_session)
 

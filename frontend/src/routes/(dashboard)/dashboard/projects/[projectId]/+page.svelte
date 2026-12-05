@@ -5,7 +5,7 @@
 	// filename stem rules (see `VolumeStemField`); the delete modal moves a
 	// volume's records to another volume first when it has any. The Status
 	// column shows the volume's pipeline stage, as Cola labels it, from one
-	// GET /activity/collections for the project. The volume form lives in
+	// GET /activity/volumes for the project. The volume form lives in
 	// VolumeFormModal, which Volúmenes opens too. In Fisqua mode (NEH-311) an
 	// operator has no Nuevo volumen, and the form keeps their stem
 	// read-only. While the unit hides projects (NEH-313) the page goes to
@@ -32,12 +32,12 @@
 	import { camerasApi, type CaptureFormat } from '$lib/api';
 	import {
 		projectsApi,
-		collectionsApi,
+		volumesApi,
 		recordsApi,
 		projectMembersApi,
 		activityApi,
 		type Project,
-		type Collection,
+		type Volume,
 		type ProjectMember,
 		type UserRead,
 		type StatusCounts
@@ -65,23 +65,23 @@
 	let projectId = $derived(Number($page.params.projectId) || 0);
 
 	let project = $state<Project | null>(null);
-	let collections = $state<Collection[]>([]);
+	let volumes = $state<Volume[]>([]);
 	let isLoading = $state(true);
 	let searchQuery = $state('');
 
-	// Records living directly under the project (no collection) — the
+	// Records living directly under the project (no volume) — the
 	// single-parent DB constraint means a record's project_id is NULL as
-	// soon as it's filed into a collection, so this alone undercounts.
+	// soon as it's filed into a volume, so this alone undercounts.
 	let directRecordCount = $state<number | null>(null);
 
-	// Total = direct records + each collection's own record_count (populated
-	// by GET /collections/, NEH-179). The UI does not nest collections, so
+	// Total = direct records + each volume's own record_count (populated
+	// by GET /volumes/, NEH-179). The UI does not nest volumes, so
 	// summing the flat, top-level list covers every record under the project
 	// without a recursive traversal.
 	let recordCount = $derived(
 		directRecordCount === null
 			? null
-			: directRecordCount + collections.reduce((sum, c) => sum + (c.record_count ?? 0), 0)
+			: directRecordCount + volumes.reduce((sum, c) => sum + (c.record_count ?? 0), 0)
 	);
 
 	// Editing: admin and operator. A new volume: the same, but no operator
@@ -134,12 +134,12 @@
 	let canManageMembers = $derived(membersManaged($authStore.user?.role));
 
 	let showCreateModal = $state(false);
-	let editingCollection = $state<Collection | null>(null);
+	let editingVolume = $state<Volume | null>(null);
 
-	let filteredCollections = $derived(
+	let filteredVolumes = $derived(
 		searchQuery.trim()
-			? collections.filter((c) => c.name.toLowerCase().includes(searchQuery.toLowerCase()))
-			: collections
+			? volumes.filter((c) => c.name.toLowerCase().includes(searchQuery.toLowerCase()))
+			: volumes
 	);
 
 	// False until the unit's state is read: while projects are hidden the
@@ -163,7 +163,7 @@
 		routeReady = true;
 		await Promise.all([
 			loadProject(),
-			loadCollections(),
+			loadVolumes(),
 			loadRecordCount(),
 			showsWorkflow ? loadMembers() : undefined,
 			showsExpiry ? loadFormatChoice() : undefined
@@ -176,8 +176,8 @@
 	function openRequestedForm() {
 		const editId = Number($page.url.searchParams.get('editVolume')) || 0;
 		if (!editId || !canCreate) return;
-		const target = collections.find((c) => c.id === editId);
-		if (target) openEditCollection(target);
+		const target = volumes.find((c) => c.id === editId);
+		if (target) openEditVolume(target);
 	}
 
 	async function loadProject() {
@@ -261,18 +261,18 @@
 		}
 	}
 
-	async function loadCollections() {
+	async function loadVolumes() {
 		try {
 			isLoading = true;
 			// The stages are reloaded with the list, so a volume created, or one
 			// that received records from a deleted volume, shows its current stage.
 			const [data] = await Promise.all([
-				collectionsApi.listAll({ project_id: projectId }),
+				volumesApi.listAll({ project_id: projectId }),
 				showsWorkflow ? loadStages() : undefined
 			]);
-			collections = data;
+			volumes = data;
 		} catch (err) {
-			console.error('[ProjectDetail] Error loading collections:', err);
+			console.error('[ProjectDetail] Error loading volumes:', err);
 		} finally {
 			isLoading = false;
 		}
@@ -280,34 +280,34 @@
 
 	function closeModal() {
 		showCreateModal = false;
-		editingCollection = null;
+		editingVolume = null;
 	}
 
-	function handleCollectionClick(collectionId: number) {
-		goto(`/dashboard/projects/${projectId}/collections/${collectionId}`);
+	function handleVolumeClick(volumeId: number) {
+		goto(`/dashboard/projects/${projectId}/volumes/${volumeId}`);
 	}
 
 	// The volume whose delete dialog is open (VolumeDeleteModal).
-	let deletingCol = $state<Collection | null>(null);
+	let deletingCol = $state<Volume | null>(null);
 
-	function startEditCollection(e: MouseEvent, col: Collection) {
+	function startEditVolume(e: MouseEvent, col: Volume) {
 		e.stopPropagation();
-		openEditCollection(col);
+		openEditVolume(col);
 	}
 
-	function openEditCollection(col: Collection) {
-		editingCollection = col;
+	function openEditVolume(col: Volume) {
+		editingVolume = col;
 		showCreateModal = true;
 	}
 
-	// Each volume's status counts, by collection id, from one request for the
+	// Each volume's status counts, by volume id, from one request for the
 	// project. A volume without an entry (the request failed) shows no stage.
 	let statusCounts = $state<Map<number, StatusCounts>>(new Map());
 
 	async function loadStages() {
 		try {
-			const rows = await activityApi.collections({ project_id: projectId });
-			statusCounts = new Map(rows.map((r) => [r.collection_id, r.status_counts]));
+			const rows = await activityApi.volumes({ project_id: projectId });
+			statusCounts = new Map(rows.map((r) => [r.volume_id, r.status_counts]));
 		} catch (err) {
 			console.error('[ProjectDetail] Error loading volume stages:', err);
 		}
@@ -330,12 +330,12 @@
 				<p class="page-subtitle">{$m.pd_subtitle}</p>
 			</div>
 			<!-- Only once volumes exist: the empty state has its own create button. -->
-			{#if canCreateNew && collections.length > 0}
+			{#if canCreateNew && volumes.length > 0}
 				<button
 					class="btn-primary"
 					data-tour="nuevo-volumen"
 					onclick={() => {
-						editingCollection = null;
+						editingVolume = null;
 						showCreateModal = true;
 					}}
 				>
@@ -349,7 +349,7 @@
 					>
 						<line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
 					</svg>
-					{$m.pd_new_collection}
+					{$m.pd_new_volume}
 				</button>
 			{/if}
 		</div>
@@ -390,8 +390,8 @@
 			<div class="kpi-row">
 				<div class="kpi-card">
 					<div class="kpi-line" style="background: var(--color-primary)"></div>
-					<div class="kpi-num">{formatCount(collections.length, $locale)}</div>
-					<div class="kpi-lbl">{$m.dash_kpi_collections}</div>
+					<div class="kpi-num">{formatCount(volumes.length, $locale)}</div>
+					<div class="kpi-lbl">{$m.dash_kpi_volumes}</div>
 				</div>
 
 				<div class="kpi-card">
@@ -439,7 +439,7 @@
 				<div class="spinner"></div>
 				<span>{$m.pd_loading}</span>
 			</div>
-		{:else if filteredCollections.length === 0}
+		{:else if filteredVolumes.length === 0}
 			<div class="empty-state">
 				<svg
 					width="36"
@@ -456,7 +456,7 @@
 					<button
 						class="btn-primary"
 						onclick={() => {
-							editingCollection = null;
+							editingVolume = null;
 							showCreateModal = true;
 						}}>{$m.pd_create_first}</button
 					>
@@ -464,10 +464,10 @@
 			</div>
 		{:else}
 			<div class="table-wrapper">
-				<table class="collections-table">
+				<table class="volumes-table">
 					<thead>
 						<tr>
-							<th>{$m.pd_col_collection}</th>
+							<th>{$m.pd_col_volume}</th>
 							<th>{$m.common_status}</th>
 							<th>{$m.pd_col_records}</th>
 							<th>{$m.pd_col_date}</th>
@@ -475,11 +475,11 @@
 						</tr>
 					</thead>
 					<tbody>
-						{#each filteredCollections as col (col.id)}
+						{#each filteredVolumes as col (col.id)}
 							{@const counts = statusCounts.get(col.id)}
 							{@const stage = counts ? placeVolume(counts) : null}
 
-							<tr class="table-row" onclick={() => handleCollectionClick(col.id)}>
+							<tr class="table-row" onclick={() => handleVolumeClick(col.id)}>
 								<td>
 									<div class="col-cell">
 										<div class="col-icon">
@@ -505,8 +505,7 @@
 															type="button"
 															class="no-stem-badge"
 															title={$m.pd_no_stem_title}
-															onclick={(e) => startEditCollection(e, col)}
-															>{$m.pd_no_stem_badge}</button
+															onclick={(e) => startEditVolume(e, col)}>{$m.pd_no_stem_badge}</button
 														>
 													{:else}
 														<span class="no-stem-badge" title={$m.pd_no_stem_title}
@@ -601,7 +600,7 @@
 									{#if canCreate}
 										<VolumeRowMenu
 											volume={col}
-											onEdit={openEditCollection}
+											onEdit={openEditVolume}
 											onDelete={(v) => (deletingCol = v)}
 										/>
 									{:else if canDelete}
@@ -619,11 +618,11 @@
 
 {#if showCreateModal}
 	<VolumeFormModal
-		editing={editingCollection}
+		editing={editingVolume}
 		{projectId}
 		projectName={project?.name ?? null}
 		onClose={closeModal}
-		onSaved={loadCollections}
+		onSaved={loadVolumes}
 		returnTo={volumeMenuTrigger}
 	/>
 {/if}
@@ -744,9 +743,9 @@
 	<div use:trapFocus={{ returnTo: volumeMenuTrigger }}>
 		<VolumeDeleteModal
 			volume={deletingCol}
-			moveTargets={collections}
+			moveTargets={volumes}
 			onClose={() => (deletingCol = null)}
-			onChanged={loadCollections}
+			onChanged={loadVolumes}
 		/>
 	</div>
 {/if}
@@ -964,32 +963,32 @@
 	}
 
 	/* Round table corners without overflow:hidden */
-	.collections-table thead tr:first-child th:first-child {
+	.volumes-table thead tr:first-child th:first-child {
 		border-top-left-radius: var(--radius-xl);
 	}
-	.collections-table thead tr:first-child th:last-child {
+	.volumes-table thead tr:first-child th:last-child {
 		border-top-right-radius: var(--radius-xl);
 	}
-	.collections-table tbody tr:last-child td:first-child {
+	.volumes-table tbody tr:last-child td:first-child {
 		border-bottom-left-radius: var(--radius-xl);
 	}
-	.collections-table tbody tr:last-child td:last-child {
+	.volumes-table tbody tr:last-child td:last-child {
 		border-bottom-right-radius: var(--radius-xl);
 	}
 
-	.collections-table {
+	.volumes-table {
 		width: 100%;
 		border-collapse: collapse;
 		font-size: var(--text-sm);
 		text-align: left;
 	}
 
-	.collections-table thead tr {
+	.volumes-table thead tr {
 		background-color: var(--color-surface-alt);
 		border-bottom: 1px solid var(--border-color);
 	}
 
-	.collections-table th {
+	.volumes-table th {
 		padding: 12px 20px;
 		font-size: 11px;
 		font-weight: var(--fw-bold);
@@ -999,15 +998,15 @@
 		white-space: nowrap;
 	}
 
-	.collections-table th.text-right {
+	.volumes-table th.text-right {
 		text-align: right;
 	}
-	.collections-table td {
+	.volumes-table td {
 		padding: 14px 20px;
 		border-bottom: 1px solid var(--border-color);
 		vertical-align: middle;
 	}
-	.collections-table tbody tr:last-child td {
+	.volumes-table tbody tr:last-child td {
 		border-bottom: none;
 	}
 
@@ -1597,7 +1596,7 @@
 		margin-left: 2px;
 	}
 
-	/* ── Delete collection modal ─────────────────────────────── */
+	/* ── Delete volume modal ─────────────────────────────── */
 	.delete-modal-card {
 		max-width: 460px;
 	}

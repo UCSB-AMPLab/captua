@@ -116,18 +116,18 @@ export class AuthError extends Error {
 // (login throttle) or a 5xx (backend still booting behind Nginx) from any
 // other failure. `retryAfter` is the raw `Retry-After` header, or null when
 // the response had none or the browser did not expose it.
-/** GET /collections/{id}/exchange-pages: the counts, and the refusal an exchange would meet now, or null. */
+/** GET /volumes/{id}/exchange-pages: the counts, and the refusal an exchange would meet now, or null. */
 export interface ExchangePagesPlan {
-	collection_id: number;
+	volume_id: number;
 	records: number;
 	images: number;
 	colour_card_shots: number;
 	refusal: { code: string; message: string } | null;
 }
 
-/** POST /collections/{id}/exchange-pages: the counts, and whether the volume's manifest was annotated. */
+/** POST /volumes/{id}/exchange-pages: the counts, and whether the volume's manifest was annotated. */
 export interface ExchangePagesResult {
-	collection_id: number;
+	volume_id: number;
 	records: number;
 	images: number;
 	colour_card_shots: number;
@@ -1061,13 +1061,13 @@ export const projectsApi = {
 	},
 
 	/**
-	 * Move all top-level collections from this project to another project.
+	 * Move all top-level volumes from this project to another project.
 	 */
-	async moveCollections(
+	async moveVolumes(
 		fromId: number,
 		toId: number
 	): Promise<{ moved: number; target_project_id: number }> {
-		return apiRequest(`/projects/${fromId}/move-collections`, {
+		return apiRequest(`/projects/${fromId}/move-volumes`, {
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS,
 			method: 'POST',
 			body: JSON.stringify({ target_project_id: toId })
@@ -1083,10 +1083,10 @@ export const projectsApi = {
 };
 
 // ============================================================================
-// COLLECTIONS API
+// VOLUMES API
 // ============================================================================
 
-export interface Collection {
+export interface Volume {
 	record_count?: number; // only some backend endpoints return it
 	// Date of the most recently modified record in the volume: when it was
 	// last worked on. Unlike updated_at, which changes only when the volume's
@@ -1095,14 +1095,14 @@ export interface Collection {
 	id: number;
 	name: string;
 	description?: string;
-	// Null for a nested collection, which belongs to its parent, not a project.
+	// Null for a nested volume, which belongs to its parent, not a project.
 	project_id?: number | null;
-	parent_collection_id?: number;
+	parent_volume_id?: number;
 	created_by?: string;
 	created_at: string;
 	updated_at?: string;
 	archival_metadata?: { [key: string]: string };
-	// Volume identity (exchange contract 1.1 §3), from CollectionRead.
+	// Volume identity (exchange contract 1.1 §3), from VolumeRead.
 	// filename_stem: the lowercase slug every file name in the volume starts
 	// with; null on a volume created before stems existed, which cannot
 	// capture until an operator gives it one.
@@ -1129,7 +1129,7 @@ export interface Collection {
 	// copying none of its images offsite and sending none of its manifests.
 	// Absent from an older backend.
 	kept_on_unit?: boolean;
-	// Read-only. True for a collection or volume of the testing role's; when
+	// Read-only. True for a volume or volume of the testing role's; when
 	// it is set, the instant after which the backend may remove it.
 	testing?: boolean;
 	testing_expires_at?: string | null;
@@ -1157,13 +1157,13 @@ export interface Collection {
 	adoption_unfinished?: boolean;
 }
 
-export interface CollectionWithChildren extends Collection {
-	child_collections: Collection[];
+export interface VolumeWithChildren extends Volume {
+	child_volumes: Volume[];
 	record_count?: number;
 }
 
-// The volume identity fields a create or update may carry (CollectionCreate /
-// CollectionUpdate on the backend). capture_counter and stem_reserved are
+// The volume identity fields a create or update may carry (VolumeCreate /
+// VolumeUpdate on the backend). capture_counter and stem_reserved are
 // read-only and absent here.
 export interface VolumeIdentityData {
 	filename_stem?: string | null;
@@ -1175,11 +1175,11 @@ export interface VolumeIdentityData {
 	custom_attributes?: string | null;
 }
 
-export interface CreateCollectionData extends VolumeIdentityData {
+export interface CreateVolumeData extends VolumeIdentityData {
 	name: string;
 	description?: string;
 	project_id?: number;
-	parent_collection_id?: number;
+	parent_volume_id?: number;
 	created_by?: string;
 	archival_metadata?: { [key: string]: string };
 	// Keep the new volume on the unit (NEH-320); admin only outside offline
@@ -1187,10 +1187,10 @@ export interface CreateCollectionData extends VolumeIdentityData {
 	kept_on_unit?: boolean;
 }
 
-export interface UpdateCollectionData extends VolumeIdentityData {
+export interface UpdateVolumeData extends VolumeIdentityData {
 	name?: string;
 	description?: string;
-	parent_collection_id?: number;
+	parent_volume_id?: number;
 	archival_metadata?: { [key: string]: string };
 }
 
@@ -1198,7 +1198,7 @@ export interface UpdateCollectionData extends VolumeIdentityData {
 // USB COPY (testing volumes)
 // ============================================================================
 // The shapes of GET /system/testing/usb and of the copy job's status
-// (app/api/system.py, app/api/collections.py in the backend). A field the
+// (app/api/system.py, app/api/volumes.py in the backend). A field the
 // backend names otherwise changes here only.
 
 /** One drive in the list GET /system/testing/usb gives (only drives that are not mounted). */
@@ -1215,8 +1215,8 @@ export interface UsbDrive {
 /** The GET /system/testing/usb body. */
 export interface UsbDriveList {
 	drives: UsbDrive[];
-	// The copy that is running, if any, whichever volume it is for; collection_id is null for a quick scan's copy.
-	active?: { collection_id: number | null; job_id: string } | null;
+	// The copy that is running, if any, whichever volume it is for; volume_id is null for a quick scan's copy.
+	active?: { volume_id: number | null; job_id: string } | null;
 }
 
 /** What the shared USB copy dialog reads of any copy's status, a testing volume's or a quick scan's. */
@@ -1248,7 +1248,7 @@ export interface UsbDriveChoice {
  */
 export interface UsbCopyStatus {
 	job_id: string;
-	collection_id: number;
+	volume_id: number;
 	state: 'queued' | 'running' | 'done' | 'failed';
 	done: number;
 	total: number;
@@ -1263,58 +1263,53 @@ export interface UsbCopyStatus {
 	unmounted: boolean;
 }
 
-export const collectionsApi = {
+export const volumesApi = {
 	/**
-	 * Get the count of collections matching the given filters.
+	 * Get the count of volumes matching the given filters.
 	 */
-	async count(params?: { project_id?: number; parent_collection_id?: number }): Promise<number> {
+	async count(params?: { project_id?: number; parent_volume_id?: number }): Promise<number> {
 		const queryParams = new URLSearchParams();
 		if (params?.project_id !== undefined)
 			queryParams.set('project_id', params.project_id.toString());
-		if (params?.parent_collection_id !== undefined)
-			queryParams.set('parent_collection_id', params.parent_collection_id.toString());
+		if (params?.parent_volume_id !== undefined)
+			queryParams.set('parent_volume_id', params.parent_volume_id.toString());
 		const query = queryParams.toString();
-		const result = await apiRequest<{ count: number }>(
-			`/collections/count${query ? '?' + query : ''}`
-		);
+		const result = await apiRequest<{ count: number }>(`/volumes/count${query ? '?' + query : ''}`);
 		return result.count;
 	},
 
 	/**
-	 * Get all collections (optionally filtered)
+	 * Get all volumes (optionally filtered)
 	 */
 	async list(params?: {
 		project_id?: number;
-		parent_collection_id?: number;
+		parent_volume_id?: number;
 		skip?: number;
 		limit?: number;
-	}): Promise<Collection[]> {
+	}): Promise<Volume[]> {
 		const queryParams = new URLSearchParams();
 		if (params?.project_id !== undefined)
 			queryParams.set('project_id', params.project_id.toString());
-		if (params?.parent_collection_id !== undefined)
-			queryParams.set('parent_collection_id', params.parent_collection_id.toString());
+		if (params?.parent_volume_id !== undefined)
+			queryParams.set('parent_volume_id', params.parent_volume_id.toString());
 		if (params?.skip !== undefined) queryParams.set('skip', params.skip.toString());
 		if (params?.limit !== undefined) queryParams.set('limit', params.limit.toString());
 
 		const query = queryParams.toString();
-		return apiRequest<Collection[]>(`/collections/${query ? '?' + query : ''}`);
+		return apiRequest<Volume[]>(`/volumes/${query ? '?' + query : ''}`);
 	},
 
 	/**
-	 * Get the complete set of collections matching the given filters.
+	 * Get the complete set of volumes matching the given filters.
 	 *
-	 * GET /collections/ is paginated (backend default limit=100, max 1000 per
+	 * GET /volumes/ is paginated (backend default limit=100, max 1000 per
 	 * page), so a bare list() call silently truncates any project past the
 	 * page size (NEH-121). Pages through skip/limit until a short page arrives.
 	 * Stable pagination relies on the backend's ORDER BY id.
 	 */
-	async listAll(params?: {
-		project_id?: number;
-		parent_collection_id?: number;
-	}): Promise<Collection[]> {
+	async listAll(params?: { project_id?: number; parent_volume_id?: number }): Promise<Volume[]> {
 		const PAGE = 1000; // backend's maximum page size
-		const all: Collection[] = [];
+		const all: Volume[] = [];
 		for (let skip = 0; ; skip += PAGE) {
 			const page = await this.list({ ...params, skip, limit: PAGE });
 			all.push(...page);
@@ -1323,24 +1318,24 @@ export const collectionsApi = {
 	},
 
 	/**
-	 * Get a single collection by ID
+	 * Get a single volume by ID
 	 */
-	async get(id: number): Promise<Collection> {
-		return apiRequest<Collection>(`/collections/${id}`);
+	async get(id: number): Promise<Volume> {
+		return apiRequest<Volume>(`/volumes/${id}`);
 	},
 
 	/**
-	 * Get collection with hierarchy (children, record counts)
+	 * Get volume with hierarchy (children, record counts)
 	 */
-	async getHierarchy(id: number): Promise<CollectionWithChildren> {
-		return apiRequest<CollectionWithChildren>(`/collections/${id}/hierarchy`);
+	async getHierarchy(id: number): Promise<VolumeWithChildren> {
+		return apiRequest<VolumeWithChildren>(`/volumes/${id}/hierarchy`);
 	},
 
 	/**
-	 * Create a new collection
+	 * Create a new volume
 	 */
-	async create(data: CreateCollectionData): Promise<Collection> {
-		return apiRequest<Collection>('/collections/', {
+	async create(data: CreateVolumeData): Promise<Volume> {
+		return apiRequest<Volume>('/volumes/', {
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS,
 			method: 'POST',
 			body: JSON.stringify(data)
@@ -1348,10 +1343,10 @@ export const collectionsApi = {
 	},
 
 	/**
-	 * Update a collection
+	 * Update a volume
 	 */
-	async update(id: number, data: UpdateCollectionData): Promise<Collection> {
-		return apiRequest<Collection>(`/collections/${id}`, {
+	async update(id: number, data: UpdateVolumeData): Promise<Volume> {
+		return apiRequest<Volume>(`/volumes/${id}`, {
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS,
 			method: 'PATCH',
 			body: JSON.stringify(data)
@@ -1359,24 +1354,24 @@ export const collectionsApi = {
 	},
 
 	/**
-	 * Move all records from one collection to another.
+	 * Move all records from one volume to another.
 	 * Call before delete() to preserve contents.
 	 */
 	async moveRecords(
 		fromId: number,
 		toId: number
-	): Promise<{ moved: number; target_collection_id: number }> {
-		return apiRequest(`/collections/${fromId}/move-records?target_collection_id=${toId}`, {
+	): Promise<{ moved: number; target_volume_id: number }> {
+		return apiRequest(`/volumes/${fromId}/move-records?target_volume_id=${toId}`, {
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS,
 			method: 'POST'
 		});
 	},
 
 	/**
-	 * Delete a collection
+	 * Delete a volume
 	 */
 	async delete(id: number): Promise<void> {
-		await apiRequest(`/collections/${id}`, {
+		await apiRequest(`/volumes/${id}`, {
 			method: 'DELETE'
 		});
 	},
@@ -1387,11 +1382,8 @@ export const collectionsApi = {
 	 * order; the backend sets their sequence to 1..N. A list that leaves a
 	 * record out, repeats one or names one from another volume is refused (422).
 	 */
-	async reorderRecords(
-		collectionId: number,
-		ordered_ids: number[]
-	): Promise<{ reordered: number }> {
-		return apiRequest(`/collections/${collectionId}/records/reorder`, {
+	async reorderRecords(volumeId: number, ordered_ids: number[]): Promise<{ reordered: number }> {
+		return apiRequest(`/volumes/${volumeId}/records/reorder`, {
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS,
 			method: 'PATCH',
 			body: JSON.stringify({ ordered_ids })
@@ -1405,8 +1397,8 @@ export const collectionsApi = {
 	 * placeholders, in order. 409 when the volume keeps changing meanwhile,
 	 * 422 for a record of another volume.
 	 */
-	async markMissingOpenings(collectionId: number, data: MissingOpeningsCreate): Promise<Record[]> {
-		return apiRequest<Record[]>(`/collections/${collectionId}/records/missing-opening`, {
+	async markMissingOpenings(volumeId: number, data: MissingOpeningsCreate): Promise<Record[]> {
+		return apiRequest<Record[]>(`/volumes/${volumeId}/records/missing-opening`, {
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS,
 			method: 'POST',
 			body: JSON.stringify(data)
@@ -1419,8 +1411,8 @@ export const collectionsApi = {
 	 * renamed. `renumbered` is the number of records. If the commit fails
 	 * (500), every sequence stays as it was.
 	 */
-	async renumberImages(collectionId: number): Promise<{ renumbered: number }> {
-		return apiRequest(`/collections/${collectionId}/images/renumber`, {
+	async renumberImages(volumeId: number): Promise<{ renumbered: number }> {
+		return apiRequest(`/volumes/${volumeId}/images/renumber`, {
 			method: 'POST',
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
 		});
@@ -1432,7 +1424,7 @@ export const collectionsApi = {
 	 * in the plan (`may_adopt` false, `refusals`), not an error.
 	 */
 	async planAdoptInto(sourceId: number, targetId: number): Promise<AdoptPlan> {
-		return apiRequest<AdoptPlan>(`/collections/${sourceId}/adopt-into/${targetId}`, {
+		return apiRequest<AdoptPlan>(`/volumes/${sourceId}/adopt-into/${targetId}`, {
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
 		});
 	},
@@ -1441,11 +1433,11 @@ export const collectionsApi = {
 	 * Move the source volume's captures into the target (NEH-419); admin only.
 	 * 409 or 503 with `detail.codes` when refused (nothing changed); 500 with
 	 * `detail.restored` when it failed after it began to move files
-	 * (app/api/collections.py adopt_into). Read by adoptFailureOf in adoption.ts.
+	 * (app/api/volumes.py adopt_into). Read by adoptFailureOf in adoption.ts.
 	 * `requestId`: the page's id for the move, a UUID (newClientCaptureId).
 	 */
 	async adoptInto(sourceId: number, targetId: number, requestId: string): Promise<AdoptResult> {
-		return apiRequest<AdoptResult>(`/collections/${sourceId}/adopt-into/${targetId}`, {
+		return apiRequest<AdoptResult>(`/volumes/${sourceId}/adopt-into/${targetId}`, {
 			method: 'POST',
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS,
 			// The page's id for this move (app/core/adoption_requests.py): a second POST with it
@@ -1455,32 +1447,32 @@ export const collectionsApi = {
 	},
 
 	/** The volume's offsite state (NEH-227). `signal` lets the caller abort it. */
-	async getOffsiteState(collectionId: number, signal?: AbortSignal): Promise<VolumeOffsiteState> {
-		return apiRequest<VolumeOffsiteState>(`/collections/${collectionId}/offsite`, { signal });
+	async getOffsiteState(volumeId: number, signal?: AbortSignal): Promise<VolumeOffsiteState> {
+		return apiRequest<VolumeOffsiteState>(`/volumes/${volumeId}/offsite`, { signal });
 	},
 
 	/**
 	 * Dry run of freeing the volume from the card (NEH-248): what would be
 	 * removed and what would stay, and why. Admin and operator. Changes nothing.
-	 * GET /collections/{id}/offsite/free (plan_free in app/core/offsite_free.py).
+	 * GET /volumes/{id}/offsite/free (plan_free in app/core/offsite_free.py).
 	 */
-	async planFree(collectionId: number): Promise<FreePlan> {
-		return apiRequest<FreePlan>(`/collections/${collectionId}/offsite/free`, {
+	async planFree(volumeId: number): Promise<FreePlan> {
+		return apiRequest<FreePlan>(`/volumes/${volumeId}/offsite/free`, {
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
 		});
 	},
 
 	/** Start freeing the volume from the card; 202 with a job to poll. Admin and operator. */
-	async startFree(collectionId: number): Promise<OffsiteJobStart> {
-		return apiRequest<OffsiteJobStart>(`/collections/${collectionId}/offsite/free`, {
+	async startFree(volumeId: number): Promise<OffsiteJobStart> {
+		return apiRequest<OffsiteJobStart>(`/volumes/${volumeId}/offsite/free`, {
 			method: 'POST',
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
 		});
 	},
 
 	/** Start copying the volume's freed files back to the card; 202 with a job to poll. Admin only. */
-	async startRestore(collectionId: number): Promise<OffsiteJobStart> {
-		return apiRequest<OffsiteJobStart>(`/collections/${collectionId}/offsite/restore`, {
+	async startRestore(volumeId: number): Promise<OffsiteJobStart> {
+		return apiRequest<OffsiteJobStart>(`/volumes/${volumeId}/offsite/restore`, {
 			method: 'POST',
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
 		});
@@ -1496,8 +1488,8 @@ export const collectionsApi = {
 	 * Fisqua first, and a refusal of any of them refuses the whole release, as
 	 * on create (`unknown_reference_code`, `fisqua_unreachable`, `fisqua_no_lookup`).
 	 */
-	async releaseFromUnit(collectionId: number): Promise<VolumeOffsiteState> {
-		return apiRequest<VolumeOffsiteState>(`/collections/${collectionId}/release-from-unit`, {
+	async releaseFromUnit(volumeId: number): Promise<VolumeOffsiteState> {
+		return apiRequest<VolumeOffsiteState>(`/volumes/${volumeId}/release-from-unit`, {
 			method: 'POST',
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
 		});
@@ -1511,8 +1503,8 @@ export const collectionsApi = {
 	 * `kept_volumes_changed` when the volumes inside it changed during the
 	 * request (try again).
 	 */
-	async keepOnUnit(collectionId: number): Promise<VolumeOffsiteState> {
-		return apiRequest<VolumeOffsiteState>(`/collections/${collectionId}/keep-on-unit`, {
+	async keepOnUnit(volumeId: number): Promise<VolumeOffsiteState> {
+		return apiRequest<VolumeOffsiteState>(`/volumes/${volumeId}/keep-on-unit`, {
 			method: 'POST',
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
 		});
@@ -1520,11 +1512,11 @@ export const collectionsApi = {
 
 	/** The state of a free or restore job, with its result once done: a free job for admin and operator, a restore job for admin. */
 	async getOffsiteJob(
-		collectionId: number,
+		volumeId: number,
 		jobId: string,
 		signal?: AbortSignal
 	): Promise<OffsiteJobStatus> {
-		return apiRequest<OffsiteJobStatus>(`/collections/${collectionId}/offsite/jobs/${jobId}`, {
+		return apiRequest<OffsiteJobStatus>(`/volumes/${volumeId}/offsite/jobs/${jobId}`, {
 			signal
 		});
 	},
@@ -1534,89 +1526,86 @@ export const collectionsApi = {
 	 * unchanged and its Content-Disposition (null when the browser may not read
 	 * it, cross-origin). Admins and operators only. Throws ApiError 409 with
 	 * detail {message, problems} when Fisqua would refuse the file
-	 * (export_capture_manifest in app/api/collections.py).
+	 * (export_capture_manifest in app/api/volumes.py).
 	 */
 	async downloadCaptureManifest(
-		collectionId: number
+		volumeId: number
 	): Promise<{ blob: Blob; contentDisposition: string | null }> {
-		const { blob, headers } = await apiRequestBlob(
-			`/collections/${collectionId}/capture-manifest`,
-			{
-				timeoutMs: SLOW_REQUEST_TIMEOUT_MS
-			}
-		);
+		const { blob, headers } = await apiRequestBlob(`/volumes/${volumeId}/capture-manifest`, {
+			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
+		});
 		return { blob, contentDisposition: headers.get('Content-Disposition') };
 	},
 
 	/**
-	 * Hand the collection over for review: every captured record becomes
+	 * Hand the volume over for review: every captured record becomes
 	 * in_review (NEH-260). Refuses with 422 if any of them still carries a
 	 * rejected image or has no image at all, naming all of them at once rather
 	 * than stopping at the first — nothing is changed when it refuses.
 	 */
-	async promote(collectionId: number): Promise<{ collection_id: number; promoted: number }> {
-		return apiRequest<{ collection_id: number; promoted: number }>(
-			`/collections/${collectionId}/promote`,
-			{ method: 'POST', timeoutMs: SLOW_REQUEST_TIMEOUT_MS }
-		);
-	},
-
-	/**
-	 * The volumes with new records to send to review (GET
-	 * /collections/to-send, NEH-457): those whose page offers "Send N new
-	 * records". Admin and operator only.
-	 */
-	async toSend(): Promise<VolumeToSend[]> {
-		return apiRequest<VolumeToSend[]>('/collections/to-send');
-	},
-
-	/**
-	 * The status history of the collection's records, newest first (GET
-	 * /collections/{id}/status-changes). A deleted record's rows stay, with
-	 * record_id null.
-	 */
-	async statusChanges(collectionId: number): Promise<RecordStatusChange[]> {
-		return apiRequest<RecordStatusChange[]>(`/collections/${collectionId}/status-changes`);
-	},
-
-	/**
-	 * Take the handover back: the collection's in_review records return to
-	 * captured, for an operator who handed a tomo over too early (NEH-260).
-	 * Records a reviewer has already approved or rejected are left alone.
-	 */
-	async takeBack(collectionId: number): Promise<{ collection_id: number; taken_back: number }> {
-		return apiRequest<{ collection_id: number; taken_back: number }>(
-			`/collections/${collectionId}/take-back`,
-			{ method: 'POST', timeoutMs: SLOW_REQUEST_TIMEOUT_MS }
-		);
-	},
-
-	/**
-	 * What exchanging the volume's pages would change, and the refusal it
-	 * would meet now (backend app.core.page_exchange); admin only.
-	 */
-	async exchangePagesPlan(collectionId: number): Promise<ExchangePagesPlan> {
-		return apiRequest<ExchangePagesPlan>(`/collections/${collectionId}/exchange-pages`);
-	},
-
-	/** Exchange the page roles of every record of the volume (NEH-408); admin only. */
-	async exchangePages(collectionId: number): Promise<ExchangePagesResult> {
-		return apiRequest<ExchangePagesResult>(`/collections/${collectionId}/exchange-pages`, {
+	async promote(volumeId: number): Promise<{ volume_id: number; promoted: number }> {
+		return apiRequest<{ volume_id: number; promoted: number }>(`/volumes/${volumeId}/promote`, {
 			method: 'POST',
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
 		});
 	},
 
 	/**
-	 * Trigger a BagIt export for the collection (all records must be approved).
+	 * The volumes with new records to send to review (GET
+	 * /volumes/to-send, NEH-457): those whose page offers "Send N new
+	 * records". Admin and operator only.
+	 */
+	async toSend(): Promise<VolumeToSend[]> {
+		return apiRequest<VolumeToSend[]>('/volumes/to-send');
+	},
+
+	/**
+	 * The status history of the volume's records, newest first (GET
+	 * /volumes/{id}/status-changes). A deleted record's rows stay, with
+	 * record_id null.
+	 */
+	async statusChanges(volumeId: number): Promise<RecordStatusChange[]> {
+		return apiRequest<RecordStatusChange[]>(`/volumes/${volumeId}/status-changes`);
+	},
+
+	/**
+	 * Take the handover back: the volume's in_review records return to
+	 * captured, for an operator who handed a tomo over too early (NEH-260).
+	 * Records a reviewer has already approved or rejected are left alone.
+	 */
+	async takeBack(volumeId: number): Promise<{ volume_id: number; taken_back: number }> {
+		return apiRequest<{ volume_id: number; taken_back: number }>(`/volumes/${volumeId}/take-back`, {
+			method: 'POST',
+			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
+		});
+	},
+
+	/**
+	 * What exchanging the volume's pages would change, and the refusal it
+	 * would meet now (backend app.core.page_exchange); admin only.
+	 */
+	async exchangePagesPlan(volumeId: number): Promise<ExchangePagesPlan> {
+		return apiRequest<ExchangePagesPlan>(`/volumes/${volumeId}/exchange-pages`);
+	},
+
+	/** Exchange the page roles of every record of the volume (NEH-408); admin only. */
+	async exchangePages(volumeId: number): Promise<ExchangePagesResult> {
+		return apiRequest<ExchangePagesResult>(`/volumes/${volumeId}/exchange-pages`, {
+			method: 'POST',
+			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
+		});
+	},
+
+	/**
+	 * Trigger a BagIt export for the volume (all records must be approved).
 	 * Returns metadata about the generated zip including a download_url.
 	 */
-	async exportBagit(collectionId: number): Promise<{
+	async exportBagit(volumeId: number): Promise<{
 		job_id: string;
 		state: string;
 		status_url: string;
 	}> {
-		return apiRequest(`/collections/${collectionId}/export`, {
+		return apiRequest(`/volumes/${volumeId}/export`, {
 			method: 'POST',
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
 		});
@@ -1626,7 +1615,7 @@ export const collectionsApi = {
 	 * Poll the state or progress of a background export job.
 	 */
 	async getExportStatus(
-		collectionId: number,
+		volumeId: number,
 		jobId: string
 	): Promise<{
 		job_id: string;
@@ -1638,14 +1627,14 @@ export const collectionsApi = {
 		detail: unknown;
 		download_url?: string;
 	}> {
-		return apiRequest(`/collections/${collectionId}/export/status/${jobId}`);
+		return apiRequest(`/volumes/${volumeId}/export/status/${jobId}`);
 	},
 
 	/**
 	 * Returns the URL to download the most recent BagIt export zip.
 	 */
-	getExportDownloadUrl(collectionId: number): string {
-		return `${getApiBase()}/collections/${collectionId}/export/download`;
+	getExportDownloadUrl(volumeId: number): string {
+		return `${getApiBase()}/volumes/${volumeId}/export/download`;
 	},
 
 	/**
@@ -1653,8 +1642,8 @@ export const collectionsApi = {
 	 * drive list gives it. 202 with the job's id; a refusal carries
 	 * `detail.code` (usb_not_eligible 422, usb_copy_busy 409).
 	 */
-	async startUsbCopy(collectionId: number, device: string): Promise<{ job_id: string }> {
-		return apiRequest(`/collections/${collectionId}/usb-copy`, {
+	async startUsbCopy(volumeId: number, device: string): Promise<{ job_id: string }> {
+		return apiRequest(`/volumes/${volumeId}/usb-copy`, {
 			method: 'POST',
 			body: JSON.stringify({ device }),
 			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
@@ -1662,8 +1651,8 @@ export const collectionsApi = {
 	},
 
 	/** Poll the state and progress of a copy to a USB drive. */
-	async getUsbCopyStatus(collectionId: number, jobId: string): Promise<UsbCopyStatus> {
-		return apiRequest(`/collections/${collectionId}/usb-copy/status/${jobId}`);
+	async getUsbCopyStatus(volumeId: number, jobId: string): Promise<UsbCopyStatus> {
+		return apiRequest(`/volumes/${volumeId}/usb-copy/status/${jobId}`);
 	}
 };
 
@@ -1728,14 +1717,14 @@ export interface Record {
 	date?: string;
 	custom_attributes?: string;
 	project_id?: number;
-	collection_id?: number;
+	volume_id?: number;
 	created_by?: string;
 	created_at?: string;
 	modified_at?: string;
 	images: RecordImage[];
 	// QA workflow. NEH-208 removed the "captured" resting state and sent a
 	// record straight into the queue; NEH-260 brought it back, because the
-	// handover is a deliberate act an operator performs on a whole collection
+	// handover is a deliberate act an operator performs on a whole volume
 	// rather than something that happens to each record as it is shot. A
 	// captured record is still the operator's: it is not in anyone's queue, and
 	// it is the only status a record can be MOVED from (`is_movable`,
@@ -1762,7 +1751,7 @@ export interface Record {
 	// answers 422). Absent from a backend before 0.3.2.
 	// Since contract 1.9 (NEH-316) it may also be 'both': a placeholder for a
 	// whole opening never captured, a dual record with no image, inserted by
-	// POST /collections/{id}/records/missing-opening. A dual capture into the
+	// POST /volumes/{id}/records/missing-opening. A dual capture into the
 	// record clears it.
 	missing_side?: MissingSide | null;
 	// What a placeholder should hold, the note on it and the Fisqua request
@@ -1796,7 +1785,7 @@ export const CLOSED_REASONS = [
 ] as const;
 export type ClosedReason = (typeof CLOSED_REASONS)[number];
 
-// POST /collections/{id}/records/missing-opening. `count` is 1 to 50, or
+// POST /volumes/{id}/records/missing-opening. `count` is 1 to 50, or
 // null when the number is not known, which the backend takes as one.
 export interface MissingOpeningsCreate {
 	afterRecordId: number;
@@ -1834,13 +1823,13 @@ export interface RejectRecordData {
 	comment?: string;
 }
 
-// One row of GET /collections/{id}/status-changes. `changed_at` is naive UTC
+// One row of GET /volumes/{id}/status-changes. `changed_at` is naive UTC
 // (read it with parseApiDate). `note` is null except on a change into
 // 'excluded', where it holds Fisqua's optional reason (contract 1.6).
 export interface RecordStatusChange {
 	id: number;
 	record_id: number | null;
-	collection_id: number | null;
+	volume_id: number | null;
 	from_status: RecordStatus;
 	to_status: RecordStatus;
 	changed_by: string | null;
@@ -1884,7 +1873,7 @@ export interface CreateRecordData {
 	date?: string;
 	custom_attributes?: string;
 	project_id?: number;
-	collection_id?: number;
+	volume_id?: number;
 	created_by?: string;
 }
 
@@ -1895,19 +1884,18 @@ export interface UpdateRecordData {
 	date?: string;
 	custom_attributes?: string;
 	project_id?: number | null;
-	collection_id?: number | null;
+	volume_id?: number | null;
 }
 
 export const recordsApi = {
 	/**
 	 * Get the count of records matching the given filters.
 	 */
-	async count(params?: { project_id?: number; collection_id?: number }): Promise<number> {
+	async count(params?: { project_id?: number; volume_id?: number }): Promise<number> {
 		const queryParams = new URLSearchParams();
 		if (params?.project_id !== undefined)
 			queryParams.set('project_id', params.project_id.toString());
-		if (params?.collection_id !== undefined)
-			queryParams.set('collection_id', params.collection_id.toString());
+		if (params?.volume_id !== undefined) queryParams.set('volume_id', params.volume_id.toString());
 		const query = queryParams.toString();
 		const result = await apiRequest<{ count: number }>(`/records/count${query ? '?' + query : ''}`);
 		return result.count;
@@ -1917,7 +1905,7 @@ export const recordsApi = {
 	 * Get all records (optionally filtered)
 	 */
 	async list(params?: {
-		collection_id?: number;
+		volume_id?: number;
 		project_id?: number;
 		orphaned?: boolean;
 		skip?: number;
@@ -1925,7 +1913,7 @@ export const recordsApi = {
 	}): Promise<Record[]> {
 		// In this order, each only when given.
 		const queryParams = new URLSearchParams();
-		for (const key of ['collection_id', 'project_id', 'orphaned', 'skip', 'limit'] as const) {
+		for (const key of ['volume_id', 'project_id', 'orphaned', 'skip', 'limit'] as const) {
 			const value = params?.[key];
 			if (value !== undefined) queryParams.set(key, value.toString());
 		}
@@ -1938,12 +1926,12 @@ export const recordsApi = {
 	 * Get the complete set of records matching the given filters.
 	 *
 	 * GET /records/ is paginated (backend default limit=100, max 1000 per page),
-	 * so a bare list() call silently truncates any collection past the page
+	 * so a bare list() call silently truncates any volume past the page
 	 * size (NEH-163). Pages through skip/limit until a short page arrives.
 	 * Stable pagination relies on the backend's ORDER BY id.
 	 */
 	async listAll(params?: {
-		collection_id?: number;
+		volume_id?: number;
 		project_id?: number;
 		orphaned?: boolean;
 	}): Promise<Record[]> {
@@ -2068,8 +2056,8 @@ export const recordsApi = {
 	 * in_review -> approved, approved/rejected -> in_review to undo a
 	 * mistake, and rejected -> captured (an operator or admin prepares a
 	 * retake, which is why this accepts 'captured'). in_review -> captured is deliberately absent: taking a handover
-	 * back is a whole-collection act, so it goes through
-	 * collectionsApi.takeBack() and not through here (NEH-260).
+	 * back is a whole-volume act, so it goes through
+	 * volumesApi.takeBack() and not through here (NEH-260).
 	 */
 	async updateStatus(id: number, status: 'captured' | 'in_review' | 'approved'): Promise<Record> {
 		return apiRequest<Record>(`/records/${id}/status`, {
@@ -2327,7 +2315,7 @@ export interface CaptureRequest {
 	rotate_deg?: number;
 	record_id?: number;
 	record_title?: string;
-	collection_id?: number;
+	volume_id?: number;
 	// With record_id: the current images the retake replaces; the backend
 	// refuses with 409 record_changed when they are not (NEH-388).
 	expected_image_ids?: number[];
@@ -2355,7 +2343,7 @@ export interface DualCaptureRequest {
 	record_id?: number;
 	record_title?: string;
 	sequence?: number;
-	collection_id?: number;
+	volume_id?: number;
 	left_camera_index?: number;
 	// Inserts the new record right after this record of the volume, moving
 	// every later record's sequence up one (NEH-316). Not with record_id.
@@ -2643,18 +2631,18 @@ export const camerasApi = {
 	 * open, the volume's page captures are refused with 409
 	 * focal_length_notice_open.
 	 */
-	async getFocalLengthNotice(collectionId: number): Promise<FocalLengthNotice | null> {
+	async getFocalLengthNotice(volumeId: number): Promise<FocalLengthNotice | null> {
 		const answer = await apiRequest<{ notice: FocalLengthNotice | null }>(
-			`/cameras/focal-length-notice?collection_id=${encodeURIComponent(String(collectionId))}`
+			`/cameras/focal-length-notice?volume_id=${encodeURIComponent(String(volumeId))}`
 		);
 		return answer?.notice ?? null;
 	},
 
 	/** Close the volume's open focal length notices (NEH-302); the records keep their flag. */
-	async dismissFocalLengthNotice(collectionId: number): Promise<{ dismissed: number }> {
+	async dismissFocalLengthNotice(volumeId: number): Promise<{ dismissed: number }> {
 		return apiRequest<{ dismissed: number }>('/cameras/focal-length-notice/dismiss', {
 			method: 'POST',
-			body: JSON.stringify({ collection_id: collectionId })
+			body: JSON.stringify({ volume_id: volumeId })
 		});
 	},
 
@@ -3049,7 +3037,7 @@ export interface CameraControlsRequest {
 // ACTIVITY API
 // ============================================================================
 
-// Records per status in one collection. All five keys are always present.
+// Records per status in one volume. All five keys are always present.
 // `excluded` counts the records Fisqua excluded (contract 1.6).
 export interface StatusCounts {
 	captured: number;
@@ -3059,12 +3047,12 @@ export interface StatusCounts {
 	excluded: number;
 }
 
-export interface CollectionActivity {
-	collection_id: number;
+export interface VolumeActivity {
+	volume_id: number;
 	status_counts: StatusCounts;
 	// Sum of the five status counts, excluded records included.
 	record_count: number;
-	// Newest status change among the collection's records (deleted records
+	// Newest status change among the volume's records (deleted records
 	// included), naive UTC ISO string; null when there has been none.
 	last_status_change_at: string | null;
 }
@@ -3079,16 +3067,16 @@ export interface DailyActivity {
 
 export const activityApi = {
 	/**
-	 * Per-collection status counts for every collection, or only the
-	 * project's when project_id is given. Collections with no records are
+	 * Per-volume status counts for every volume, or only the
+	 * project's when project_id is given. Volumes with no records are
 	 * included with zero counts.
 	 */
-	async collections(params?: { project_id?: number }): Promise<CollectionActivity[]> {
+	async volumes(params?: { project_id?: number }): Promise<VolumeActivity[]> {
 		const queryParams = new URLSearchParams();
 		if (params?.project_id !== undefined)
 			queryParams.set('project_id', params.project_id.toString());
 		const query = queryParams.toString();
-		return apiRequest<CollectionActivity[]>(`/activity/collections${query ? '?' + query : ''}`);
+		return apiRequest<VolumeActivity[]>(`/activity/volumes${query ? '?' + query : ''}`);
 	},
 
 	/**
@@ -3140,7 +3128,7 @@ export interface RecordToRetake {
 	title: string;
 	sequence: number | null;
 	// The volume and its project; null when the record has none.
-	collectionId: number | null;
+	volumeId: number | null;
 	projectId: number | null;
 	// The volume's name and stem.
 	name: string | null;
@@ -3164,11 +3152,11 @@ export interface RecordToRetake {
 
 export type PendingReason = 'rejected' | 'prepared' | 'missing_side';
 
-// GET /collections/to-send (NEH-457): a volume sent to review before that
+// GET /volumes/to-send (NEH-457): a volume sent to review before that
 // holds records promote would send, with no retake of a rejection left.
 // `toSend` is how many records promote would send; most first, then by name.
 export interface VolumeToSend {
-	collectionId: number;
+	volumeId: number;
 	projectId: number | null;
 	name: string;
 	filenameStem: string | null;
@@ -3190,7 +3178,7 @@ export interface VolumeToSend {
 // exceed `total` (read both through retakeProgress in $lib/recapture-turn).
 // The field is absent from a backend before 0.3.2.
 export interface RetakeSummaryVolume {
-	collectionId: number;
+	volumeId: number;
 	projectId: number;
 	name: string;
 	filenameStem: string | null;
@@ -3209,7 +3197,7 @@ export interface RetakeSummary {
 	volumes: RetakeSummaryVolume[];
 	// `unlockedBy` names the volume whose finished retakes opened a `new`
 	// turn; null otherwise.
-	turn: { state: RecaptureTurnState; unlockedBy: { collectionId: number; name: string } | null };
+	turn: { state: RecaptureTurnState; unlockedBy: { volumeId: number; name: string } | null };
 }
 
 // The 409 codes of the recapture turn (0.2.0), in `detail.code`: a capture
@@ -3220,7 +3208,7 @@ export interface RetakeSummary {
 export { RECAPTURE_TURN_CODE, RECAPTURES_PENDING_CODE } from './recapture-turn';
 
 // One item of an imported digitisation list, in list order. `action` is
-// the item's optional action field, unvalidated; `collectionId` the volume
+// the item's optional action field, unvalidated; `volumeId` the volume
 // on this unit whose stem is the item's, null when there is none, and
 // `status` that volume's record counts, null without a volume. `notes` is
 // the item's notes, or null when it has none.
@@ -3239,7 +3227,7 @@ export interface QueueItem {
 	title: string | null;
 	notes: string | null;
 	action: string | null;
-	collectionId: number | null;
+	volumeId: number | null;
 	projectId: number | null;
 	status: StatusCounts | null;
 	doneMark: QueueDoneMark | null;
@@ -3482,7 +3470,7 @@ export interface StorageInfo {
 
 /** One volume of GET /system/storage/freeable (app/core/offsite_free.py, freeable_volumes). */
 export interface FreeableVolume {
-	collection_id: number;
+	volume_id: number;
 	project_id: number | null;
 	name: string;
 	filename_stem: string;
@@ -3506,7 +3494,7 @@ export interface FreeableVolumes {
 	/** False in offline mode, where freeing is refused (`off_in_this_mode`). */
 	mode_allows: boolean;
 	/** The free jobs queued or running on the unit; absent from an older backend. */
-	jobs?: { collection_id: number; job_id: string; state: 'queued' | 'running' }[];
+	jobs?: { volume_id: number; job_id: string; state: 'queued' | 'running' }[];
 	/**
 	 * Whether freed files can be brought back to this unit: false when it has
 	 * no read access to the bucket (CAPTUA_OFFSITE_READ_REMOTE). Absent from an
@@ -3622,14 +3610,14 @@ export interface OffsiteRefusal {
 }
 
 /**
- * GET /collections/{id}/offsite: volume_upload_state in
+ * GET /volumes/{id}/offsite: volume_upload_state in
  * app/core/image_upload.py, the volume's received indicator. `received` is
  * true when the volume has objects to upload and every one is verified.
  */
 export interface VolumeOffsiteState {
 	/** Whether this unit can restore freed files (NEH-380); absent from an older backend. */
 	restorable?: boolean;
-	collection_id: number;
+	volume_id: number;
 	filename_stem: string | null;
 	uploadable: boolean;
 	total: number;
@@ -3762,10 +3750,10 @@ export interface OffsiteFileEntry {
 	reason?: string;
 }
 
-/** GET /collections/{id}/offsite/free: plan_free in app/core/offsite_free.py. */
+/** GET /volumes/{id}/offsite/free: plan_free in app/core/offsite_free.py. */
 // Moving a hand-made volume's captures into a volume from Fisqua (NEH-419):
-// the dry run, GET /collections/{source}/adopt-into/{target} (AdoptPlanRead
-// in app/schemas/collection.py), with the fields the dialog reads.
+// the dry run, GET /volumes/{source}/adopt-into/{target} (AdoptPlanRead
+// in app/schemas/volume.py), with the fields the dialog reads.
 export interface AdoptPlan {
 	source_id: number;
 	target_id: number;
@@ -3858,7 +3846,7 @@ export interface AdoptionRequestState {
 }
 
 export interface FreePlan {
-	collection_id: number;
+	volume_id: number;
 	filename_stem: string;
 	would_free: { files: number; bytes: number };
 	files: OffsiteFileEntry[];
@@ -3872,7 +3860,7 @@ export interface FreePlan {
 	restorable?: boolean;
 }
 
-/** The 202 of POST /offsite/free and /offsite/restore (_job_body in app/api/collections.py). */
+/** The 202 of POST /offsite/free and /offsite/restore (_job_body in app/api/volumes.py). */
 export interface OffsiteJobStart {
 	job_id: string;
 	state: OffsiteJobState;
@@ -3884,7 +3872,7 @@ export type OffsiteJobState = 'queued' | 'running' | 'done' | 'failed';
 
 /** The result of a finished job: _free_work's or _restore_work's in app/core/offsite_free.py. */
 export interface OffsiteJobResult {
-	collection_id: number;
+	volume_id: number;
 	filename_stem: string;
 	freed?: { files: number; bytes: number };
 	restored?: { files: number; bytes: number };
@@ -3899,10 +3887,10 @@ export interface OffsiteJobResult {
 	restorable?: boolean;
 }
 
-/** GET /collections/{id}/offsite/jobs/{job_id}: OffsiteJob.to_dict in app/core/offsite_free.py. */
+/** GET /volumes/{id}/offsite/jobs/{job_id}: OffsiteJob.to_dict in app/core/offsite_free.py. */
 export interface OffsiteJobStatus {
 	job_id: string;
-	collection_id: number;
+	volume_id: number;
 	action: 'free' | 'restore';
 	state: OffsiteJobState;
 	result: OffsiteJobResult | null;
@@ -4665,12 +4653,12 @@ function colourCardAnswer<T>(value: T | null): T {
 export const colourCardApi = {
 	/** Whether the volume is asked for shots now, its status and its sets; `readCameras` reads the cameras' settings. */
 	async state(
-		collectionId: number,
+		volumeId: number,
 		{ readCameras }: { readCameras: boolean },
 		signal?: AbortSignal
 	): Promise<ColourCardState> {
 		const raw = await apiRequest<unknown>(
-			`/collections/${collectionId}/colour-card${readCameras ? '?read_cameras=1' : ''}`,
+			`/volumes/${volumeId}/colour-card${readCameras ? '?read_cameras=1' : ''}`,
 			{ signal, timeoutMs: readCameras ? CAMERA_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS }
 		);
 		return colourCardAnswer(readColourCardState(raw));
@@ -4678,11 +4666,11 @@ export const colourCardApi = {
 
 	/** Open a set (the volume's open set if it has one). */
 	async openSet(
-		collectionId: number,
+		volumeId: number,
 		body: ColourCardSetRequest,
 		signal?: AbortSignal
 	): Promise<ColourCardSet> {
-		const raw = await apiRequest<unknown>(`/collections/${collectionId}/colour-card/sets`, {
+		const raw = await apiRequest<unknown>(`/volumes/${volumeId}/colour-card/sets`, {
 			method: 'POST',
 			body: JSON.stringify(body),
 			signal,
@@ -4693,32 +4681,25 @@ export const colourCardApi = {
 
 	/** Photograph the card with one camera of an open set; a second shot replaces the first. */
 	async takeShot(
-		collectionId: number,
+		volumeId: number,
 		setId: number,
 		cameraIndex: number,
 		signal?: AbortSignal
 	): Promise<ColourCardShot> {
-		const raw = await apiRequest<unknown>(
-			`/collections/${collectionId}/colour-card/sets/${setId}/shots`,
-			{
-				method: 'POST',
-				body: JSON.stringify({ camera_index: cameraIndex }),
-				signal,
-				timeoutMs: CAMERA_REQUEST_TIMEOUT_MS
-			}
-		);
+		const raw = await apiRequest<unknown>(`/volumes/${volumeId}/colour-card/sets/${setId}/shots`, {
+			method: 'POST',
+			body: JSON.stringify({ camera_index: cameraIndex }),
+			signal,
+			timeoutMs: CAMERA_REQUEST_TIMEOUT_MS
+		});
 		const set = readColourCardSet({ id: setId, shots: [raw] });
 		return colourCardAnswer(set?.shots[0] ?? null);
 	},
 
 	/** Mark the set taken; refused until every camera of its mode has a shot. */
-	async complete(
-		collectionId: number,
-		setId: number,
-		signal?: AbortSignal
-	): Promise<ColourCardSet> {
+	async complete(volumeId: number, setId: number, signal?: AbortSignal): Promise<ColourCardSet> {
 		const raw = await apiRequest<unknown>(
-			`/collections/${collectionId}/colour-card/sets/${setId}/complete`,
+			`/volumes/${volumeId}/colour-card/sets/${setId}/complete`,
 			{ method: 'POST', signal }
 		);
 		return colourCardAnswer(readColourCardSet(raw));
@@ -4726,11 +4707,11 @@ export const colourCardApi = {
 
 	/** Record a skipped request: the open set, or a new set with the cameras' current settings. */
 	async skip(
-		collectionId: number,
+		volumeId: number,
 		body: ColourCardSetRequest,
 		signal?: AbortSignal
 	): Promise<ColourCardSet> {
-		const raw = await apiRequest<unknown>(`/collections/${collectionId}/colour-card/skip`, {
+		const raw = await apiRequest<unknown>(`/volumes/${volumeId}/colour-card/skip`, {
 			method: 'POST',
 			body: JSON.stringify(body),
 			signal,
@@ -4740,7 +4721,7 @@ export const colourCardApi = {
 	},
 
 	/** The address of a shot's image as a browser shows it (GET .../shots/{id}/preview). */
-	shotImageUrl(_collectionId: number, shot: ColourCardShot): string {
+	shotImageUrl(_volumeId: number, shot: ColourCardShot): string {
 		return colourCardShotUrl(getApiBase(), shot);
 	}
 };

@@ -463,7 +463,7 @@ def capture_image(
         check_camera: bool = True,
         include_resolution: bool = False,
         capture_output: bool = False,
-        collection_name: Optional[str] = None,
+        volume_name: Optional[str] = None,
         stem: Optional[str] = None,
         root: Optional[Path] = None) -> str:
     """
@@ -476,7 +476,7 @@ def capture_image(
         check_camera (bool): Whether to check camera availability before capture (default is True).
         include_resolution (bool): Unused; the caller puts any resolution in output_filename.
         capture_output (bool): Capture stderr/stdout for debugging (default is False for performance).
-        collection_name (str): The volume's name, for a volume without a stem (name-based layout).
+        volume_name (str): The volume's name, for a volume without a stem (name-based layout).
         stem (str): The volume's file name stem; the image goes to `<stem>/captures/`.
         root (Path): The projects root, read once by the caller for the whole
             capture; read here when not given.
@@ -494,7 +494,7 @@ def capture_image(
     if stem:
         # All four, so the RAW backend finds `previews/` for the sidecar.
         ensure_volume_dirs(stem, root)
-    project_path = image_output_dir(project_name, collection_name, stem, root)
+    project_path = image_output_dir(project_name, volume_name, stem, root)
     project_path.mkdir(parents=True, exist_ok=True)
     
     if not output_filename:
@@ -535,7 +535,7 @@ def single_capture_image(
         camera_config: CameraConfig,
         check_camera: bool = True,
         include_resolution: bool = False,
-        collection_name: Optional[str] = None,
+        volume_name: Optional[str] = None,
         stem: Optional[str] = None,
         filename_index: Optional[str] = None,
         root: Optional[Path] = None) -> tuple:
@@ -580,7 +580,7 @@ def single_capture_image(
         ),
         check_camera=False,  # Already checked
         include_resolution=include_resolution,
-        collection_name=collection_name,
+        volume_name=volume_name,
         stem=stem,
         root=root
     )
@@ -918,7 +918,7 @@ def dual_capture_image(
         check_camera: bool = True,
         include_resolution: bool = False,
         stagger_ms: int = 20,
-        collection_name: Optional[str] = None,
+        volume_name: Optional[str] = None,
         stem: Optional[str] = None,
         filename_index: Optional[str] = None,
         root: Optional[Path] = None,
@@ -974,7 +974,7 @@ def dual_capture_image(
             check_camera=False,  # Already checked
             include_resolution=include_resolution,
             capture_output=False,  # Max performance
-            collection_name=collection_name,
+            volume_name=volume_name,
             stem=stem,
             root=root
         )
@@ -994,7 +994,7 @@ def dual_capture_image(
         # unlink it rather than leave a manifest-less orphan that looks like a page.
         for path, _elapsed, _meta in results.values():
             _unlink_capture_output(path)
-        output_dir = image_output_dir(project_name, collection_name, stem, root)
+        output_dir = image_output_dir(project_name, volume_name, stem, root)
         _remove_failed_pair_files(
             output_dir, filename_index, (cam1_config.camera_index, cam2_config.camera_index), errors)
         raise _dual_capture_error(errors)

@@ -1,7 +1,7 @@
 // Freeing a volume from the card and restoring it (NEH-248): the catalogue
 // messages for what the backend answers, and the polling of its jobs.
 //
-// The routes are in app/api/collections.py (/{id}/offsite/free, GET for the
+// The routes are in app/api/volumes.py (/{id}/offsite/free, GET for the
 // dry run and POST to start; /{id}/offsite/restore; /{id}/offsite/jobs/{job});
 // the work and its texts are in app/core/offsite_free.py. A refusal is a 409
 // whose detail is {message, ...}; a restore under a storage root that cannot
@@ -48,7 +48,7 @@ const JOB_RUNNING_MESSAGE =
 // A volume with a record still `captured` (not yet sent to review): the free, its dry run and the job.
 const UNSENT_RECORDS_MESSAGE =
 	'This volume has records that have not been sent to review. Send them before freeing space.';
-// FREED_EXPORT_MESSAGE, with its count: the export's 409 (app/api/collections.py)
+// FREED_EXPORT_MESSAGE, with its count: the export's 409 (app/api/volumes.py)
 // and the export job's failure when a free followed the request (app/core/export_service.py).
 const FREED_EXPORT =
 	/^(\d+) file\(s\) of this volume are stored offsite and freed from the card\. Restore the volume before exporting it\.$/;
@@ -260,12 +260,12 @@ export function freedExportText(
 	const n = freedExportCount(error);
 	if (n === null) return null;
 	const detail = typeof error === 'string' ? jobDetail : (error as { detail?: unknown }).detail;
-	return restorableIn(detail) === false ? msgs.export_freed_no_restore : msgs.col_export_freed(n);
+	return restorableIn(detail) === false ? msgs.export_freed_no_restore : msgs.vol_export_freed(n);
 }
 
-/** The message for an image ZIP that met a freed file: col_zip_freed, unless the unit says it cannot restore. */
+/** The message for an image ZIP that met a freed file: vol_zip_freed, unless the unit says it cannot restore. */
 export function freedZipText(freed: { restorable?: boolean }, msgs: Messages): string {
-	return freed.restorable === false ? msgs.export_freed_no_restore : msgs.col_zip_freed;
+	return freed.restorable === false ? msgs.export_freed_no_restore : msgs.vol_zip_freed;
 }
 
 /** How often a free or a restore job's status is asked for, by its dialog and by the Storage section's watch. */
@@ -492,16 +492,16 @@ export async function runOffsiteJob(
 	}
 }
 
-/** A volume's freed counts, as GET /collections/{id}/offsite reports them. */
+/** A volume's freed counts, as GET /volumes/{id}/offsite reports them. */
 export interface FreedCounts {
-	collectionId: number;
+	volumeId: number;
 	files: number;
 	bytes: number;
 }
 
 export function freedCountsOf(state: VolumeOffsiteState): FreedCounts {
 	return {
-		collectionId: state.collection_id,
+		volumeId: state.volume_id,
 		files: state.freed_files ?? 0,
 		bytes: state.freed_bytes ?? 0
 	};
@@ -519,8 +519,7 @@ export function freedCountsChanged(
 	next: FreedCounts,
 	currentId: number
 ): boolean {
-	if (prev === null || next.collectionId !== currentId || prev.collectionId !== next.collectionId)
-		return false;
+	if (prev === null || next.volumeId !== currentId || prev.volumeId !== next.volumeId) return false;
 	return prev.files !== next.files || prev.bytes !== next.bytes;
 }
 

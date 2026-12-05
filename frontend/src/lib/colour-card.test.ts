@@ -1,5 +1,5 @@
 // Colour card shots (NEH-340): what the capture screen, the volume and its
-// lists read from GET /collections/{id}/colour-card and the volume's
+// lists read from GET /volumes/{id}/colour-card and the volume's
 // `colour_card` summary, and how a refusal of the colour card routes is told
 // apart (app/api/colour_card.py, app/core/colour_card.py in the backend).
 //
@@ -36,7 +36,7 @@ const shot = (camera_index: number, over: Record<string, unknown> = {}) => ({
 	captured_at: '2026-11-22T10:00:00',
 	captured_by: 'operator',
 	settings: {},
-	url: `/collections/9/colour-card/shots/${10 + camera_index}/preview`,
+	url: `/volumes/9/colour-card/shots/${10 + camera_index}/preview`,
 	...over
 });
 
@@ -60,7 +60,7 @@ const set = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('readColourCardState', () => {
-	it('reads the answer of GET /collections/{id}/colour-card', () => {
+	it('reads the answer of GET /volumes/{id}/colour-card', () => {
 		const state = readColourCardState({
 			enabled: true,
 			needed: true,
@@ -128,7 +128,7 @@ describe('readColourCardSet', () => {
 					preview: true,
 					captured_at: '2026-11-22T10:00:00',
 					captured_by: 'operator',
-					url: '/collections/9/colour-card/shots/10/preview'
+					url: '/volumes/9/colour-card/shots/10/preview'
 				}
 			],
 			delivery: 'undeliverable',
@@ -220,7 +220,7 @@ describe('shotImageUrl', () => {
 	it('names the shot and the capture it holds, so a shot taken again is not the cached one', () => {
 		const a = readColourCardSet(set({ shots: [shot(0)] }))!.shots[0];
 		const b = readColourCardSet(set({ shots: [shot(0, { capture_id: 'c-new' })] }))!.shots[0];
-		expect(shotImageUrl('/api', a)).toBe('/api/collections/9/colour-card/shots/10/preview?v=c-0');
+		expect(shotImageUrl('/api', a)).toBe('/api/volumes/9/colour-card/shots/10/preview?v=c-0');
 		expect(shotImageUrl('/api', b)).not.toBe(shotImageUrl('/api', a));
 	});
 });

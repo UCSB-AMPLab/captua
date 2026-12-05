@@ -130,7 +130,7 @@ def remote(db_session, tmp_path, monkeypatch):
 
 
 def _volume(db, name="Tomo 1", stem=STEM):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     project = db.query(Project).filter(Project.name == "P").one_or_none()
@@ -138,7 +138,7 @@ def _volume(db, name="Tomo 1", stem=STEM):
         project = Project(name="P")
         db.add(project)
         db.commit()
-    vol = Collection(name=name, project_id=project.id, filename_stem=stem)
+    vol = Volume(name=name, project_id=project.id, filename_stem=stem)
     db.add(vol)
     db.commit()
     return vol
@@ -167,7 +167,7 @@ def _image(db, vol, root: Path, name: str, data: bytes, *, preview: bytes = None
         thumb = base / "thumbnails" / f"{Path(name).stem}_thumb.jpg"
         thumb.parent.mkdir(parents=True, exist_ok=True)
         thumb.write_bytes(b"thumb " + name.encode())
-    rec = Record(title=name, collection_id=vol.id, capture_mode="single")
+    rec = Record(title=name, volume_id=vol.id, capture_mode="single")
     db.add(rec)
     db.commit()
     img = RecordImage(record_id=rec.id, filename=name, file_path=str(master),
@@ -740,12 +740,12 @@ def test_the_volume_route_reports_counts_and_received(remote, client, db_session
     refused = _image(db_session, vol, override_projects_root, "f2.jpg", b"mine")
     remote.put(f"{TENANT}/{STEM}/captures/f2.jpg", b"theirs")
 
-    before = client.get(f"/collections/{vol.id}/offsite").json()
+    before = client.get(f"/volumes/{vol.id}/offsite").json()
     assert (before["total"], before["verified"], before["pending"], before["refused"]) == (3, 0, 3, 0)
     assert before["received"] is False and before["last_verified_at"] is None
 
     _run(db_session)
-    after = client.get(f"/collections/{vol.id}/offsite").json()
+    after = client.get(f"/volumes/{vol.id}/offsite").json()
     assert (after["total"], after["verified"], after["pending"], after["refused"]) == (3, 2, 0, 1)
     assert after["received"] is False
     assert after["last_verified_at"] is not None
@@ -762,12 +762,12 @@ def test_a_volume_is_received_when_every_object_is_verified(remote, client, db_s
     nostem = _volume(db_session, name="Sin raíz", stem=None)
     _run(db_session)
 
-    assert client.get(f"/collections/{vol.id}/offsite").json()["received"] is True
-    body = client.get(f"/collections/{empty.id}/offsite").json()
+    assert client.get(f"/volumes/{vol.id}/offsite").json()["received"] is True
+    body = client.get(f"/volumes/{empty.id}/offsite").json()
     assert body["total"] == 0 and body["received"] is False
-    body = client.get(f"/collections/{nostem.id}/offsite").json()
+    body = client.get(f"/volumes/{nostem.id}/offsite").json()
     assert body["uploadable"] is False and body["received"] is False
-    assert client.get("/collections/999999/offsite").status_code == 404
+    assert client.get("/volumes/999999/offsite").status_code == 404
 
 
 @pytest.mark.unit
@@ -1176,7 +1176,7 @@ def test_a_record_moved_out_of_every_volume_after_the_work_list_is_skipped(
     def then_move(db):
         work = real(db)
         db.query(Record).filter(Record.id == img.record_id).update(
-            {"collection_id": None, "project_id": vol.project_id})
+            {"volume_id": None, "project_id": vol.project_id})
         db.commit()
         return work
 
@@ -1200,7 +1200,7 @@ def test_the_key_takes_the_stem_of_the_volume_the_record_is_in_when_it_is_read(
 
     def then_move(db):
         work = real(db)
-        db.query(Record).filter(Record.id == img.record_id).update({"collection_id": other.id})
+        db.query(Record).filter(Record.id == img.record_id).update({"volume_id": other.id})
         db.commit()
         return work
 
@@ -1255,9 +1255,9 @@ def test_a_move_during_the_transfer_is_refused(remote, db_session, override_proj
 
     def move_during_copy(local, key):
         if path == "patch":
-            r = api.patch(f"/records/{rec_id}", json={"collection_id": other_id})
+            r = api.patch(f"/records/{rec_id}", json={"volume_id": other_id})
         else:
-            r = api.post(f"/collections/{vol_id}/move-records", params={"target_collection_id": other_id})
+            r = api.post(f"/volumes/{vol_id}/move-records", params={"target_volume_id": other_id})
         answers.append((r.status_code, r.text))
         return real(local, key)
 
@@ -1268,7 +1268,7 @@ def test_a_move_during_the_transfer_is_refused(remote, db_session, override_proj
     assert "stored offsite under this volume" in answers[0][1]
     assert result["uploaded"] == 1
     db_session.expire_all()
-    assert db_session.get(Record, rec_id).collection_id == vol_id
+    assert db_session.get(Record, rec_id).volume_id == vol_id
 
 
 @pytest.mark.unit
@@ -1326,7 +1326,7 @@ def test_a_crash_after_the_remote_copy_keeps_the_reserved_key(remote, db_session
     row = _rows(db_session)[(img_id, "capture")]
     assert row.object_key == key and row.uploaded_at is None and row.verified_at is None
     # Still blocks a move, and survives a rename on disk.
-    assert api.patch(f"/records/{rec_id}", json={"collection_id": other_id}).status_code == 409
+    assert api.patch(f"/records/{rec_id}", json={"volume_id": other_id}).status_code == 409
     old = Path(db_session.get(RecordImage, img_id).file_path)
     new = old.with_name("renamed.jpg")
     old.rename(new)
@@ -1373,7 +1373,7 @@ def test_no_key_is_reserved_for_a_record_that_moved_after_its_file_was_staged(
         out = real(path)
         if not done:
             done.append(1)
-            db_session.query(Record).filter(Record.id == img.record_id).update({"collection_id": other.id})
+            db_session.query(Record).filter(Record.id == img.record_id).update({"volume_id": other.id})
             db_session.commit()
         return out
 
@@ -1403,7 +1403,7 @@ def test_adoption_records_nothing_for_a_record_moved_after_its_check(remote, db_
         out = real(path)
         calls.append(path)
         if len(calls) == 2:  # a has passed its check; b is being hashed
-            db_session.query(Record).filter(Record.id == a_record).update({"collection_id": other_id})
+            db_session.query(Record).filter(Record.id == a_record).update({"volume_id": other_id})
             db_session.commit()
         return out
 

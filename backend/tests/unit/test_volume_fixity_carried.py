@@ -108,12 +108,12 @@ def test_a_relocation_record_of_an_earlier_rename_is_copied_too(db_session, lega
     import os
     from app.core.integrity import verify_images_against_manifest
     from app.core.volume_layout import migrate_volume_layout
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import RecordImage
     from tests.unit.earlier_renumber import rename_as_an_earlier_renumber
 
     _capture_records(db_session, legacy)
-    rename_as_an_earlier_renumber(db_session, db_session.get(Collection, legacy["a2"].id))
+    rename_as_an_earlier_renumber(db_session, db_session.get(Volume, legacy["a2"].id))
     migrate_volume_layout(db_session)
     (legacy["root"] / "proj" / "metadata" / "manifest.jsonl").unlink()
     db_session.expire_all()
@@ -173,15 +173,15 @@ def test_a_dry_run_copies_nothing(db_session, legacy):
 def test_the_bag_takes_one_record_per_capture(db_session, legacy):
     from app.core.export_service import _filtered_manifest_blob
     from app.core.volume_layout import migrate_volume_layout
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record
 
     manifest = _capture_records(db_session, legacy)
     migrate_volume_layout(db_session)
-    collection = db_session.get(Collection, legacy["a2"].id)
-    records = db_session.query(Record).filter(Record.collection_id == collection.id).all()
+    volume = db_session.get(Volume, legacy["a2"].id)
+    records = db_session.query(Record).filter(Record.volume_id == volume.id).all()
 
-    lines = _filtered_manifest_blob(db_session, collection, records).decode().splitlines()
+    lines = _filtered_manifest_blob(db_session, volume, records).decode().splitlines()
 
     assert sorted(json.loads(l)["capture_id"] for l in lines) == ["cap-i2", "cap-i3a", "cap-i3b"]
     # The capture-time record itself, not its copy.
@@ -210,7 +210,7 @@ def test_deleting_a_project_retires_its_manifest_and_the_index_keeps_reading_it(
     db_session.add(other)
     db_session.commit()
     api = _as_admin(client)
-    assert api.post(f"/projects/{legacy['proj'].id}/move-collections",
+    assert api.post(f"/projects/{legacy['proj'].id}/move-volumes",
                     json={"target_project_id": other.id}).status_code == 200
     for r in db_session.query(Record).filter(Record.project_id == legacy["proj"].id).all():
         for i in r.images:

@@ -53,12 +53,12 @@ def camera_calls(monkeypatch, tmp_path):
         return {"camera_index": camera_index, "rotate_deg": 0}, "hw"
 
     def fake_single(project_name, camera_config, check_camera=False,
-                    include_resolution=False, collection_name=None, stem=None, filename_index=None, root=None):
+                    include_resolution=False, volume_name=None, stem=None, filename_index=None, root=None):
         calls.append(("single",))
         return str(tmp_path / "cap.jpg"), "cap-1", None
 
     def fake_dual(project_name, cam1_config, cam2_config, check_camera=False,
-                  include_resolution=False, stagger_ms=0, collection_name=None, stem=None, filename_index=None, root=None, roles=None):
+                  include_resolution=False, stagger_ms=0, volume_name=None, stem=None, filename_index=None, root=None, roles=None):
         calls.append(("dual",))
         return (str(tmp_path / "cap_c0.jpg"), str(tmp_path / "cap_c1.jpg"),
                 "cap-2", "pair-1")
@@ -85,8 +85,8 @@ def upload_dir(monkeypatch, tmp_path):
 
 
 def _volume(db_session, project, name, stem):
-    from app.models.collection import Collection
-    v = Collection(name=name, project_id=project.id, filename_stem=stem)
+    from app.models.volume import Volume
+    v = Volume(name=name, project_id=project.id, filename_stem=stem)
     db_session.add(v)
     db_session.commit()
     return v
@@ -96,7 +96,7 @@ def _record(db_session, volume, mode, project=None):
     """A captured record in volume, or attached straight to project when volume is None."""
     from app.models.record import Record
     rec = Record(title="r", status="captured", capture_mode=mode,
-                 collection_id=volume.id if volume is not None else None,
+                 volume_id=volume.id if volume is not None else None,
                  project_id=project.id if volume is None else None)
     db_session.add(rec)
     db_session.commit()
@@ -106,7 +106,7 @@ def _record(db_session, volume, mode, project=None):
 def _single(api, project, volume_id=None, **extra):
     payload = {"project_name": project.name, "camera_index": 0}
     if volume_id is not None:
-        payload["collection_id"] = volume_id
+        payload["volume_id"] = volume_id
     payload.update(extra)
     return api.post("/cameras/capture", json=payload)
 
@@ -114,7 +114,7 @@ def _single(api, project, volume_id=None, **extra):
 def _dual(api, project, volume_id=None, **extra):
     payload = {"project_name": project.name}
     if volume_id is not None:
-        payload["collection_id"] = volume_id
+        payload["volume_id"] = volume_id
     payload.update(extra)
     return api.post("/cameras/capture/dual", json=payload)
 
@@ -125,12 +125,12 @@ def _capture(mode):
 
 def _state(db_session, volume_id):
     """Records, images and capture_counter, to show a refusal wrote nothing."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record, RecordImage
     db_session.expire_all()
     return (db_session.query(Record).count(),
             db_session.query(RecordImage).count(),
-            db_session.get(Collection, volume_id).capture_counter)
+            db_session.get(Volume, volume_id).capture_counter)
 
 
 def _assert_refused(resp, detail=STEM_REQUIRED_DETAIL):
@@ -283,7 +283,7 @@ def test_a_capture_into_an_unknown_volume_is_a_404_before_any_camera(client, db_
     resp = _capture(mode)(api, test_project, 999)
 
     assert resp.status_code == 404, resp.text
-    assert resp.json()["detail"] == "Collection 999 not found"
+    assert resp.json()["detail"] == "Volume 999 not found"
     assert camera_calls == [], "a capture into an unknown volume touches no camera"
     assert _counts(db_session) == before
 
@@ -424,7 +424,7 @@ def test_the_camera_test_works_while_a_volume_has_no_stem(client, db_session, te
 # The stem check holds the volume row
 # ---------------------------------------------------------------------------
 #
-# A PATCH clearing a stem (app/api/collections.py) takes the volume row under
+# A PATCH clearing a stem (app/api/volumes.py) takes the volume row under
 # SELECT ... FOR UPDATE. The stem check takes the same row the same way, so a
 # PATCH cannot land between the check and the capture's commit. The suite
 # runs on SQLite, which emits no lock clause, so these tests read the SQL
@@ -463,11 +463,11 @@ def test_every_stem_check_loads_the_volume_through_the_locked_loader():
     for fn in (cameras_api._refuse_capture_without_volume_or_stem, volume_stem.volume_lacks_stem):
         src = inspect.getsource(fn)
         assert "locked_volume_query(db, " in src, f"{fn.__name__} does not lock the volume row"
-        assert "db.query(Collection" not in src, f"{fn.__name__} loads the volume without the lock"
+        assert "db.query(Volume" not in src, f"{fn.__name__} loads the volume without the lock"
 
     from app.api import records as records_api
     src = inspect.getsource(records_api.add_image_to_record)
-    assert "volume_lacks_stem(db, rec.collection_id)" in src, "the upload does not run the locked stem check"
+    assert "volume_lacks_stem(db, rec.volume_id)" in src, "the upload does not run the locked stem check"
 
 
 # ---------------------------------------------------------------------------
@@ -493,7 +493,7 @@ def test_the_upload_locks_the_record_before_the_volume():
 
     src = inspect.getsource(records_api.add_image_to_record)
     assert "db.query(Record).filter(Record.id == rec_id)" not in src, "the upload loads its record unlocked"
-    assert _before(src, "_locked_record(db, rec_id", "volume_lacks_stem(db, rec.collection_id)")
+    assert _before(src, "_locked_record(db, rec_id", "volume_lacks_stem(db, rec.volume_id)")
 
 
 @pytest.mark.unit
@@ -503,4 +503,4 @@ def test_a_retake_locks_the_record_before_the_volume(name):
 
     src = inspect.getsource(getattr(cameras_api, name))
     assert _before(src, "_locked_record(db, request.record_id)",
-                   "_refuse_capture_without_volume_or_stem(db, request.collection_id, retake_record)")
+                   "_refuse_capture_without_volume_or_stem(db, request.volume_id, retake_record)")

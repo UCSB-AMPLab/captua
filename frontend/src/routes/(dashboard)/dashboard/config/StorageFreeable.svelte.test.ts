@@ -1,7 +1,7 @@
 // Settings > Storage for the operator and the list of volumes that can be
 // freed (NEH-380). Fixtures are shaped as get_storage_info and
 // list_freeable_volumes in app/api/system.py; the plan and the free job as
-// app/api/collections.py answers them.
+// app/api/volumes.py answers them.
 //
 // Version: 0.4.1
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,7 +44,7 @@ function storage(usedGB: number, totalGB: number) {
 }
 
 type Row = {
-	collection_id: number;
+	volume_id: number;
 	project_id: number;
 	name: string;
 	filename_stem: string;
@@ -55,7 +55,7 @@ type Row = {
 
 const ROWS: Row[] = [
 	{
-		collection_id: 11,
+		volume_id: 11,
 		project_id: 1,
 		name: 'Tomo grande',
 		filename_stem: 'co-big',
@@ -64,7 +64,7 @@ const ROWS: Row[] = [
 		unmeasured_files: 0
 	},
 	{
-		collection_id: 12,
+		volume_id: 12,
 		project_id: 1,
 		name: 'Tomo chico',
 		filename_stem: 'co-small',
@@ -137,10 +137,10 @@ function serve(
 		if (method === 'GET' && path === '/system/storage') return next(served.storageAnswers);
 		if (method === 'GET' && path === '/system/storage/freeable')
 			return next(served.freeableAnswers);
-		if (method === 'GET' && path === '/collections/11/offsite/free') {
+		if (method === 'GET' && path === '/volumes/11/offsite/free') {
 			if (planAnswer) return planAnswer();
 			return json(200, {
-				collection_id: 11,
+				volume_id: 11,
 				filename_stem: 'co-big',
 				would_free: { files: 40, bytes: 3_000_000_000 },
 				files: [],
@@ -148,25 +148,25 @@ function serve(
 				local_sha1_checked: false
 			});
 		}
-		if (method === 'POST' && path === '/collections/11/offsite/free') {
+		if (method === 'POST' && path === '/volumes/11/offsite/free') {
 			return json(202, {
 				job_id: 'j1',
 				state: 'queued',
 				action: 'free',
-				status_url: '/collections/11/offsite/jobs/j1'
+				status_url: '/volumes/11/offsite/jobs/j1'
 			});
 		}
-		if (method === 'GET' && path === '/collections/11/offsite/jobs/j1') {
+		if (method === 'GET' && path === '/volumes/11/offsite/jobs/j1') {
 			const state = served.jobStates.length > 1 ? served.jobStates.shift()! : served.jobStates[0];
 			if (state === 'done') served.doneServed = true;
 			return json(200, {
 				job_id: 'j1',
-				collection_id: 11,
+				volume_id: 11,
 				action: 'free',
 				state,
 				error: null,
 				result: {
-					collection_id: 11,
+					volume_id: 11,
 					filename_stem: 'co-big',
 					freed: { files: 40, bytes: 3_000_000_000 },
 					files: [],
@@ -413,7 +413,7 @@ describe('the list of volumes that can be freed (NEH-380)', () => {
 		await expect.element(dialog.getByText(en.offsite_free_done_title)).toBeVisible();
 		expect(served.calls.filter((c) => c === 'GET /system/storage/freeable')).toHaveLength(2);
 		expect(served.calls.filter((c) => c === 'GET /system/storage')).toHaveLength(2);
-		expect(served.calls).toContain('POST /collections/11/offsite/free');
+		expect(served.calls).toContain('POST /volumes/11/offsite/free');
 		expect(served.calls.some((c) => c.includes('/offsite/restore'))).toBe(false);
 	});
 });
@@ -438,7 +438,7 @@ describe('the section watches a free it started (NEH-380)', () => {
 		const dialog = browserPage.getByRole('dialog');
 		await dialog.getByRole('button', { name: en.offsite_free_action }).click();
 		await dialog.getByRole('button', { name: en.offsite_free_confirm, exact: true }).click();
-		await expect.poll(() => served.calls.includes('POST /collections/11/offsite/free')).toBe(true);
+		await expect.poll(() => served.calls.includes('POST /volumes/11/offsite/free')).toBe(true);
 		// Closed while the job runs.
 		await dialog.getByRole('button', { name: en.common_close }).click();
 		await expect.element(browserPage.getByRole('dialog')).not.toBeInTheDocument();
@@ -450,7 +450,7 @@ describe('the section watches a free it started (NEH-380)', () => {
 			})
 			.toBe('93.4\u00a0GB / 107\u00a0GB');
 		// The re-read came after the job's end was read.
-		const lastJob = served.calls.lastIndexOf('GET /collections/11/offsite/jobs/j1');
+		const lastJob = served.calls.lastIndexOf('GET /volumes/11/offsite/jobs/j1');
 		const lastList = served.calls.lastIndexOf('GET /system/storage/freeable');
 		expect(lastList).toBeGreaterThan(lastJob);
 	}, 30000);
@@ -492,7 +492,7 @@ describe('the section knows the work in progress from the unit (NEH-380)', () =>
 	it('leaving Storage while a free runs and coming back before it ends: the watch resumes, and the list and usage are read when it ends', async () => {
 		const holder: { served?: Served } = {};
 		const ended = () => holder.served?.doneServed === true;
-		const running = [{ collection_id: 11, job_id: 'j1', state: 'running' }];
+		const running = [{ volume_id: 11, job_id: 'j1', state: 'running' }];
 		const served = serve(
 			[
 				() =>
@@ -504,7 +504,7 @@ describe('the section knows the work in progress from the unit (NEH-380)', () =>
 									ROWS,
 									true,
 									undefined,
-									holder.served?.calls.includes('POST /collections/11/offsite/free') ? running : []
+									holder.served?.calls.includes('POST /volumes/11/offsite/free') ? running : []
 								)
 					)
 			],
@@ -521,7 +521,7 @@ describe('the section knows the work in progress from the unit (NEH-380)', () =>
 		const dialog = browserPage.getByRole('dialog');
 		await dialog.getByRole('button', { name: en.offsite_free_action }).click();
 		await dialog.getByRole('button', { name: en.offsite_free_confirm, exact: true }).click();
-		await expect.poll(() => served.calls.includes('POST /collections/11/offsite/free')).toBe(true);
+		await expect.poll(() => served.calls.includes('POST /volumes/11/offsite/free')).toBe(true);
 		await dialog.getByRole('button', { name: en.common_close }).click();
 
 		// Away to Network, then back to Storage before the job ends.

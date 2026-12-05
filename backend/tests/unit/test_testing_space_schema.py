@@ -4,8 +4,8 @@ A unit may hold a testing space beside its real work: testing projects and
 testing volumes, and one shared testing account with a role of its own.
 This file covers what holds whatever routes later reach them:
 
-- the migration: `projects.testing`, `collections.testing` (always kept on
-  the unit), `collections.testing_expires_at`, the `testing` role with at
+- the migration: `projects.testing`, `volumes.testing` (always kept on
+  the unit), `volumes.testing_expires_at`, the `testing` role with at
   most one account holding it, and the unit's testing settings;
 - the models: `testing` is fixed at insert and follows the volume's project
   or parent; a testing volume stays kept;
@@ -67,10 +67,10 @@ def _testing_project(db, name="Pruebas"):
 
 
 def _volume(db, project=None, parent=None, name="Tomo", stem=None, **extra):
-    from app.models.collection import Collection
-    col = Collection(name=name, filename_stem=stem,
+    from app.models.volume import Volume
+    col = Volume(name=name, filename_stem=stem,
                      project_id=project.id if project is not None else None,
-                     parent_collection_id=parent.id if parent is not None else None, **extra)
+                     parent_volume_id=parent.id if parent is not None else None, **extra)
     db.add(col)
     db.commit()
     db.refresh(col)
@@ -82,9 +82,9 @@ def _testing_volume(db, project=None, name="Prueba", stem=T + "t1"):
     return _volume(db, project, name=name, stem=stem)
 
 
-def _record(db, collection_id=None, project_id=None, title="r1"):
+def _record(db, volume_id=None, project_id=None, title="r1"):
     from app.models.record import Record
-    rec = Record(title=title, collection_id=collection_id, project_id=project_id, status="captured",
+    rec = Record(title=title, volume_id=volume_id, project_id=project_id, status="captured",
                  capture_mode="single", sequence=1)
     db.add(rec)
     db.commit()
@@ -286,7 +286,7 @@ def _quick_scan_role_check():
 @pytest.mark.unit
 def test_the_models_match_the_migration():
     from app.core.db import Base
-    import app.models.collection  # noqa: F401
+    import app.models.volume  # noqa: F401
     import app.models.project  # noqa: F401
     import app.models.unit_settings  # noqa: F401
     import app.models.user  # noqa: F401
@@ -354,10 +354,10 @@ def test_a_testing_volume_given_kept_false_at_insert_is_created_kept(db_session)
 @pytest.mark.unit
 @pytest.mark.parametrize("project_testing, asked", [(True, False), (False, True)])
 def test_a_volume_whose_testing_differs_from_its_projects_is_refused(db_session, project_testing, asked):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import TestingSpaceError
     p = _testing_project(db_session) if project_testing else _project(db_session, "Real")
-    db_session.add(Collection(name="X", project_id=p.id, testing=asked, kept_on_unit=True))
+    db_session.add(Volume(name="X", project_id=p.id, testing=asked, kept_on_unit=True))
     with pytest.raises(TestingSpaceError):
         db_session.commit()
     db_session.rollback()
@@ -366,11 +366,11 @@ def test_a_volume_whose_testing_differs_from_its_projects_is_refused(db_session,
 @pytest.mark.unit
 @pytest.mark.parametrize("parent_testing", [True, False])
 def test_a_sub_volume_whose_testing_differs_from_its_parents_is_refused(db_session, parent_testing):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import TestingSpaceError
     parent = _testing_volume(db_session) if parent_testing else _volume(
         db_session, _project(db_session, "Real"), stem="xx-test-r1")
-    db_session.add(Collection(name="X", parent_collection_id=parent.id, testing=not parent_testing,
+    db_session.add(Volume(name="X", parent_volume_id=parent.id, testing=not parent_testing,
                               kept_on_unit=True))
     with pytest.raises(TestingSpaceError):
         db_session.commit()
@@ -379,11 +379,11 @@ def test_a_sub_volume_whose_testing_differs_from_its_parents_is_refused(db_sessi
 
 @pytest.mark.unit
 def test_a_new_volume_under_a_new_testing_project_follows_it_in_one_flush(db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     p = Project(name=TP + "Both", testing=True)
-    col = Collection(name="C", project=p)
-    sub = Collection(name="S", parent_collection=col)
+    col = Volume(name="C", project=p)
+    sub = Volume(name="S", parent_volume=col)
     db_session.add_all([p, col, sub])
     db_session.commit()
     assert (col.testing, col.kept_on_unit, sub.testing, sub.kept_on_unit) == (True, True, True, True)
@@ -419,7 +419,7 @@ def test_a_real_volume_moved_under_a_testing_one_through_the_orm_is_refused(db_s
     from app.models.project import TestingSpaceError
     testing = _testing_volume(db_session)
     real = _volume(db_session, _project(db_session, "Real"), stem="xx-test-r1")
-    real.parent_collection_id, real.project_id = testing.id, None
+    real.parent_volume_id, real.project_id = testing.id, None
     with pytest.raises(TestingSpaceError):
         db_session.commit()
     db_session.rollback()
@@ -545,7 +545,7 @@ def test_the_operators_sent_to_fisqua_never_include_the_testing_account(db_sessi
 def test_a_testing_volume_is_never_released(client, db_session, mode):
     _unit(db_session, mode)
     col = _testing_volume(db_session)
-    _detail(_as(client, "admin").post(f"/collections/{col.id}/release-from-unit"), 409, "testing_volume")
+    _detail(_as(client, "admin").post(f"/volumes/{col.id}/release-from-unit"), 409, "testing_volume")
     db_session.expire_all()
     assert db_session.get(type(col), col.id).kept_on_unit is True
     assert _logs(db_session, "volume_released_from_unit") == []
@@ -555,7 +555,7 @@ def test_a_testing_volume_is_never_released(client, db_session, mode):
 def test_keeping_a_testing_volume_is_refused_as_a_testing_volume(client, db_session):
     _unit(db_session, "backup")
     col = _testing_volume(db_session)
-    _detail(_as(client, "admin").post(f"/collections/{col.id}/keep-on-unit"), 409, "testing_volume")
+    _detail(_as(client, "admin").post(f"/volumes/{col.id}/keep-on-unit"), 409, "testing_volume")
     assert _logs(db_session, "volume_kept_on_unit") == []
 
 
@@ -573,15 +573,15 @@ def test_testing_volumes_alone_need_no_kept_volumes_decision(client, db_session,
 
 @pytest.mark.unit
 def test_including_the_kept_volumes_leaves_the_testing_volumes_kept(client, db_session, link):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(db_session, "offline")
     testing = _testing_volume(db_session)
     kept = _volume(db_session, _project(db_session, "Real"), stem="xx-test-k1", kept_on_unit=True)
     resp = _as(client, "admin").put("/system/unit", json={"mode": "backup", "keptVolumes": "include"})
     assert resp.status_code == 200, resp.text
     db_session.expire_all()
-    assert db_session.get(Collection, testing.id).kept_on_unit is True
-    assert db_session.get(Collection, kept.id).kept_on_unit is False
+    assert db_session.get(Volume, testing.id).kept_on_unit is True
+    assert db_session.get(Volume, kept.id).kept_on_unit is False
     [log] = _logs(db_session, "kept_volumes_released")
     assert log.detail.startswith("1 volume(s)") and str(testing.id) not in log.detail.split("ids ")[1].split(", ")
 
@@ -605,7 +605,7 @@ def test_the_kept_files_count_leaves_out_the_testing_volumes(db_session, monkeyp
     testing = _testing_volume(db_session)
     kept = _volume(db_session, _project(db_session, "Real"), stem="xx-test-k1", kept_on_unit=True)
 
-    def counts(db, collection_ids=None):
+    def counts(db, volume_ids=None):
         return {cid: {"total": n, "verified": 0, "pending": n, "refused": 0, "last_verified_at": None,
                       "refusals": [], "freed_files": 0, "freed_bytes": 0, "received": False,
                       "kept_on_unit": True}
@@ -632,11 +632,11 @@ def test_move_records_across_the_testing_line_is_refused(client, db_session, fro
     from app.models.record import Record
     src, dst = _pair(db_session, from_testing)
     rec = _record(db_session, src.id)
-    resp = _as(client, "operator").post(f"/collections/{src.id}/move-records",
-                                        params={"target_collection_id": dst.id})
+    resp = _as(client, "operator").post(f"/volumes/{src.id}/move-records",
+                                        params={"target_volume_id": dst.id})
     _detail(resp, 409, "cross_space")
     db_session.expire_all()
-    assert db_session.get(Record, rec.id).collection_id == src.id
+    assert db_session.get(Record, rec.id).volume_id == src.id
 
 
 @pytest.mark.unit
@@ -645,8 +645,8 @@ def test_move_records_between_two_testing_volumes_goes_ahead(client, db_session)
     src = _volume(db_session, p, name="A", stem=T + "t1")
     dst = _volume(db_session, p, name="B", stem=T + "t2")
     _record(db_session, src.id)
-    resp = _as(client, "operator").post(f"/collections/{src.id}/move-records",
-                                        params={"target_collection_id": dst.id})
+    resp = _as(client, "operator").post(f"/volumes/{src.id}/move-records",
+                                        params={"target_volume_id": dst.id})
     assert resp.status_code == 200, resp.text
 
 
@@ -656,10 +656,10 @@ def test_patching_a_records_volume_across_the_testing_line_is_refused(client, db
     from app.models.record import Record
     src, dst = _pair(db_session, from_testing)
     rec = _record(db_session, src.id)
-    _detail(_as(client, "operator").patch(f"/records/{rec.id}", json={"collection_id": dst.id}),
+    _detail(_as(client, "operator").patch(f"/records/{rec.id}", json={"volume_id": dst.id}),
             409, "cross_space")
     db_session.expire_all()
-    assert db_session.get(Record, rec.id).collection_id == src.id
+    assert db_session.get(Record, rec.id).volume_id == src.id
 
 
 @pytest.mark.unit
@@ -698,32 +698,32 @@ def test_add_record_out_of_a_testing_volume_into_its_real_project_is_refused(cli
 @pytest.mark.unit
 @pytest.mark.parametrize("from_testing", [True, False])
 def test_reparenting_a_volume_across_the_testing_line_is_refused(client, db_session, from_testing):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     moving, parent = _pair(db_session, from_testing)
-    _detail(_as(client, "operator").patch(f"/collections/{moving.id}",
-                                          json={"parent_collection_id": parent.id}), 409, "cross_space")
+    _detail(_as(client, "operator").patch(f"/volumes/{moving.id}",
+                                          json={"parent_volume_id": parent.id}), 409, "cross_space")
     db_session.expire_all()
-    assert db_session.get(Collection, moving.id).parent_collection_id is None
+    assert db_session.get(Volume, moving.id).parent_volume_id is None
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("from_testing", [True, False])
 def test_moving_a_projects_volumes_across_the_testing_line_is_refused(client, db_session, from_testing):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     testing, real = _testing_project(db_session), _project(db_session, "Real")
     src, dst = (testing, real) if from_testing else (real, testing)
     col = _volume(db_session, src, stem=(T + "m1") if from_testing else "xx-test-m1")
-    _detail(_as(client, "operator").post(f"/projects/{src.id}/move-collections",
+    _detail(_as(client, "operator").post(f"/projects/{src.id}/move-volumes",
                                          json={"target_project_id": dst.id}), 409, "cross_space")
     db_session.expire_all()
-    assert db_session.get(Collection, col.id).project_id == src.id
+    assert db_session.get(Volume, col.id).project_id == src.id
 
 
 @pytest.mark.unit
 def test_moving_a_projects_volumes_between_two_real_projects_goes_ahead(client, db_session):
     a, b = _project(db_session, "A"), _project(db_session, "B")
     _volume(db_session, a, stem="xx-test-m1")
-    resp = _as(client, "operator").post(f"/projects/{a.id}/move-collections", json={"target_project_id": b.id})
+    resp = _as(client, "operator").post(f"/projects/{a.id}/move-volumes", json={"target_project_id": b.id})
     assert resp.status_code == 200, resp.text
 
 
@@ -733,7 +733,7 @@ def test_the_cross_space_helper_reads_the_volume_before_the_project(db_session):
     testing = _testing_volume(db_session)
     real = _project(db_session, "Real")
     # A volume's space is its own, whatever project id is passed beside it.
-    assert testing_space.is_testing(db_session, project_id=real.id, collection_id=testing.id) is True
+    assert testing_space.is_testing(db_session, project_id=real.id, volume_id=testing.id) is True
     assert testing_space.is_testing(db_session, project_id=real.id) is False
     assert testing_space.is_testing(db_session) is False
     testing_space.refuse_cross_space(db_session, (real.id, None), (None, None))
@@ -796,7 +796,7 @@ def test_removing_a_record_from_a_testing_project_is_refused(client, db_session)
     _detail(_as(client, "operator").post(f"/projects/{testing.id}/remove_record/{rec.id}"), 409, "cross_space")
     db_session.expire_all()
     stored = db_session.get(Record, rec.id)
-    assert (stored.project_id, stored.collection_id) == (testing.id, None)
+    assert (stored.project_id, stored.volume_id) == (testing.id, None)
 
 
 @pytest.mark.unit
@@ -817,7 +817,7 @@ def test_patching_a_record_out_of_a_testing_project_to_no_place_is_refused(clien
 
 
 # ---------------------------------------------------------------------------
-# POST /collections/ decides the new volume's space before any Fisqua lookup
+# POST /volumes/ decides the new volume's space before any Fisqua lookup
 # ---------------------------------------------------------------------------
 
 def _no_lookup(monkeypatch):
@@ -834,30 +834,30 @@ def test_a_volume_posted_into_a_testing_project_in_fisqua_mode_is_not_looked_up(
     # top-level volume posted in fisqua mode goes into the default project.
     # The seam shows them here to reach the route's order of decisions.
     from app.core import unit_mode
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(db_session, "fisqua", projects_enabled=True)
     monkeypatch.setattr(unit_mode.UnitState, "projects_shown", property(lambda self: True))
     asked = _no_lookup(monkeypatch)
     testing = _testing_project(db_session)
-    resp = _as(client, "admin").post("/collections/", json={
+    resp = _as(client, "admin").post("/volumes/", json={
         "name": "T", "project_id": testing.id, "filename_stem": T + "t9"})
     assert resp.status_code == 201, resp.text
     assert asked == []
-    col = db_session.get(Collection, resp.json()["id"])
+    col = db_session.get(Volume, resp.json()["id"])
     assert (col.testing, col.kept_on_unit) == (True, True)
 
 
 @pytest.mark.unit
 def test_a_sub_volume_of_a_testing_volume_in_fisqua_mode_is_not_looked_up(client, db_session, link, monkeypatch):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(db_session, "fisqua")
     asked = _no_lookup(monkeypatch)
     parent = _testing_volume(db_session)
-    resp = _as(client, "admin").post("/collections/", json={
-        "name": "S", "parent_collection_id": parent.id, "filename_stem": T + "t8"})
+    resp = _as(client, "admin").post("/volumes/", json={
+        "name": "S", "parent_volume_id": parent.id, "filename_stem": T + "t8"})
     assert resp.status_code == 201, resp.text
     assert asked == []
-    col = db_session.get(Collection, resp.json()["id"])
+    col = db_session.get(Volume, resp.json()["id"])
     assert (col.testing, col.kept_on_unit) == (True, True)
 
 
@@ -966,7 +966,7 @@ def test_the_prefix_is_defined_once():
 
 @pytest.mark.unit
 def test_the_prefix_leaves_room_for_a_stem_of_twelve_characters():
-    from app.models.collection import FILENAME_STEM_MAX_LENGTH, FILENAME_STEM_PATTERN
+    from app.models.volume import FILENAME_STEM_MAX_LENGTH, FILENAME_STEM_PATTERN
     assert FILENAME_STEM_MAX_LENGTH - len(T) == 12
     assert re.match(FILENAME_STEM_PATTERN, T + "a")
     assert re.match(FILENAME_STEM_PATTERN, T + "a" * 12) and len(T + "a" * 12) == FILENAME_STEM_MAX_LENGTH
@@ -1023,10 +1023,10 @@ def test_a_real_project_beside_the_namespace_is_allowed(db_session, name):
 @pytest.mark.unit
 @pytest.mark.parametrize("field", ["filename_stem", "external_id"])
 def test_a_testing_volumes_codes_begin_with_the_prefix(db_session, field):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import TestingSpaceError
     p = _testing_project(db_session)
-    db_session.add(Collection(name="X", project_id=p.id, **{field: "xx-test-t1"}))
+    db_session.add(Volume(name="X", project_id=p.id, **{field: "xx-test-t1"}))
     with pytest.raises(TestingSpaceError) as exc:
         db_session.commit()
     db_session.rollback()
@@ -1044,10 +1044,10 @@ def test_a_testing_volumes_codes_begin_with_the_prefix(db_session, field):
 @pytest.mark.unit
 @pytest.mark.parametrize("field", ["filename_stem", "external_id"])
 def test_a_real_volumes_codes_never_begin_with_the_prefix(db_session, field):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import TestingSpaceError
     p = _project(db_session, "Real")
-    db_session.add(Collection(name="X", project_id=p.id, **{field: T + "r1"}))
+    db_session.add(Volume(name="X", project_id=p.id, **{field: T + "r1"}))
     with pytest.raises(TestingSpaceError) as exc:
         db_session.commit()
     db_session.rollback()
@@ -1062,10 +1062,10 @@ def test_a_real_volumes_codes_never_begin_with_the_prefix(db_session, field):
 
 @pytest.mark.unit
 def test_a_sub_volume_of_a_testing_volume_follows_its_namespace_in_one_flush(db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import TestingSpaceError
     parent = _testing_volume(db_session)
-    db_session.add(Collection(name="S", parent_collection=parent, filename_stem="xx-test-s1"))
+    db_session.add(Volume(name="S", parent_volume=parent, filename_stem="xx-test-s1"))
     with pytest.raises(TestingSpaceError):
         db_session.commit()
     db_session.rollback()
@@ -1256,7 +1256,7 @@ def test_a_queue_item_in_the_testing_namespace_is_skipped_and_the_rest_created(d
     from datetime import datetime, timezone
 
     from app.core.fisqua_queue import apply_queue
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from tests.unit.test_fisqua_queue import _qitem
     _unit(db_session, "fisqua")
     body = {"listName": "Cola", "items": [_qitem("xx-test-901", sequence=1), _qitem(code, sequence=2),
@@ -1266,7 +1266,7 @@ def test_a_queue_item_in_the_testing_namespace_is_skipped_and_the_rest_created(d
         ack, report, _ = apply_queue(db_session, body, revision, datetime.now(timezone.utc))
         assert [(s["itemId"], s["reason"]) for s in ack["skipped"]] == [(reserved_id, "reference_code_reserved")]
     db_session.expire_all()
-    assert sorted(c.external_id for c in db_session.query(Collection).all()) == ["xx-test-901", "xx-test-903"]
+    assert sorted(c.external_id for c in db_session.query(Volume).all()) == ["xx-test-901", "xx-test-903"]
 
 
 # ---------------------------------------------------------------------------
@@ -1347,14 +1347,14 @@ def test_the_migration_refuses_a_projects_root_it_cannot_read(backend_root, tmp_
 @pytest.mark.unit
 @pytest.mark.parametrize("name", [T + "tomo", "Captua-Testing-Tomo", "ｃａｐｔｕａ-testing-tomo"])
 def test_a_real_volumes_name_is_never_in_the_testing_namespace(db_session, name):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import TestingSpaceError
     p = _project(db_session, "Real")
-    db_session.add(Collection(name=name, project_id=p.id))
+    db_session.add(Volume(name=name, project_id=p.id))
     with pytest.raises(TestingSpaceError) as exc:
         db_session.commit()
     db_session.rollback()
-    assert (exc.value.code, exc.value.field) == ("name_reserved", "collections.name")
+    assert (exc.value.code, exc.value.field) == ("name_reserved", "volumes.name")
     col = _volume(db_session, p, name="Tomo")
     col.name = name
     with pytest.raises(TestingSpaceError):

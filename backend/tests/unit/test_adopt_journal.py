@@ -140,7 +140,7 @@ def _assert_adopted(db, root, plan, tgt, inventory, target_lines_count=7):
             preview = preview_sidecar_of(master)
             assert capture_manifest._digest(index, r.capture_id, None, preview, preview.name) == \
                 hashlib.sha256(preview.read_bytes()).hexdigest()
-    records = db.query(Record).filter(Record.collection_id == tgt.id).all()
+    records = db.query(Record).filter(Record.volume_id == tgt.id).all()
     bag = [json.loads(l) for l in _filtered_manifest_blob(db, tgt, records).decode().splitlines()]
     assert bag and all(f"{TGT}-img_" in f["relative_path"] for line in bag for f in line["files"])
     assert not _journal().exists()
@@ -509,10 +509,10 @@ def test_a_journal_another_process_wrote_meanwhile_is_neither_overwritten_nor_re
     real = volume_stem.locked_volume_query
     foreign = b'{"version": 1, "run_id": "another process", "source_id": 98, "target_id": 99}'
 
-    def appear(db, collection_id):
+    def appear(db, volume_id):
         if not _journal().exists():
             _journal().write_bytes(foreign)
-        return real(db, collection_id)
+        return real(db, volume_id)
 
     kill.setattr(volume_stem, "locked_volume_query", appear)
     with pytest.raises(AdoptRefused) as refused:
@@ -880,7 +880,7 @@ def test_two_upload_records_of_one_capture_id_are_both_carried_and_appended_once
         img = db_session.get(RecordImage, r.image_id)
         assert index.expected(img.capture_id, None, Path(img.file_path).resolve()) == \
             hashlib.sha256(Path(img.file_path).read_bytes()).hexdigest()
-    records = db_session.query(Record).filter(Record.collection_id == tgt.id).all()
+    records = db_session.query(Record).filter(Record.volume_id == tgt.id).all()
     bag = [json.loads(l) for l in _filtered_manifest_blob(db_session, tgt, records).decode().splitlines()]
     assert sum(1 for line in bag if line.get("record_type") == "upload") == 2
 
@@ -920,7 +920,7 @@ def test_a_kill_before_the_commit_with_an_imageless_record_is_undone(db_session,
 
     assert _recover()["outcome"] == "reverted"
     db_session.expire_all()
-    assert db_session.get(Record, placeholder.id).collection_id == src.id
+    assert db_session.get(Record, placeholder.id).volume_id == src.id
     assert _inventory(root) == inventory and not _journal().exists()
 
 
@@ -938,7 +938,7 @@ def test_a_kill_after_the_commit_with_an_imageless_record_is_finished(db_session
 
     assert _recover()["outcome"] == "completed"
     db_session.expire_all()
-    assert db_session.get(Record, placeholder.id).collection_id == tgt.id
+    assert db_session.get(Record, placeholder.id).volume_id == tgt.id
     _assert_adopted(db_session, root, plan, tgt, inventory)
 
 
@@ -952,7 +952,7 @@ def test_records_split_between_the_volumes_are_unfinished(db_session, override_p
     with pytest.raises(Killed):
         _adopt(db_session, src, tgt)
     kill.undo()
-    db_session.get(Record, placeholder.id).collection_id = src.id
+    db_session.get(Record, placeholder.id).volume_id = src.id
     db_session.commit()
 
     assert _recover()["outcome"] == "unfinished"

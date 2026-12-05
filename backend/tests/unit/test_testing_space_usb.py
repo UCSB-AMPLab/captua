@@ -219,7 +219,7 @@ def _names():
 # ---------------------------------------------------------------------------
 
 def _capture(unit, project, volume_id, dual=True):
-    body = {"project_name": project["name"], "collection_id": volume_id}
+    body = {"project_name": project["name"], "volume_id": volume_id}
     if not dual:
         body["camera_index"] = 0
     resp = unit.post("testing", "/cameras/capture/dual" if dual else "/cameras/capture", body)
@@ -238,7 +238,7 @@ def _volume(unit, captures=2, name="Tomo"):
 def _rows(unit, volume_id):
     from app.models.record import Record, RecordImage
     unit.db.expire_all()
-    return unit.db.query(RecordImage).join(Record).filter(Record.collection_id == volume_id) \
+    return unit.db.query(RecordImage).join(Record).filter(Record.volume_id == volume_id) \
         .order_by(RecordImage.id).all()
 
 
@@ -271,7 +271,7 @@ def _expected(unit, volume_id, folder):
 
 
 def _start(unit, caller, volume_id, device="sda1"):
-    return unit.post(caller, f"/collections/{volume_id}/usb-copy", {"device": device})
+    return unit.post(caller, f"/volumes/{volume_id}/usb-copy", {"device": device})
 
 
 def _wait(job_id):
@@ -285,7 +285,7 @@ def _run(unit, volume_id, caller="testing", device="sda1"):
     resp = _start(unit, caller, volume_id, device)
     assert resp.status_code == 202, resp.text
     job = _wait(resp.json()["job_id"])
-    status = unit.get(caller, f"/collections/{volume_id}/usb-copy/status/{job.id}")
+    status = unit.get(caller, f"/volumes/{volume_id}/usb-copy/status/{job.id}")
     assert status.status_code == 200, status.text
     return status.json()
 
@@ -603,7 +603,7 @@ def test_the_drive_list_names_the_copy_that_holds_the_slot(unit, drives, outcome
     for caller in ("testing", "admin"):
         resp = unit.get(caller, "/system/testing/usb")
         assert resp.status_code == 200, resp.text
-        assert resp.json()["active"] == {"collection_id": volume["id"], "job_id": job_id}
+        assert resp.json()["active"] == {"volume_id": volume["id"], "job_id": job_id}
     drives.gate.set()
     assert _wait(job_id).state == outcome
     for caller in ("testing", "admin"):
@@ -639,7 +639,7 @@ def test_operators_and_reviewers_are_refused_every_usb_route(unit, drives, calle
     _project, volume = _volume(unit, captures=1)
     for vid in (volume["id"], unit.real_volume.id):
         assert _start(unit, caller, vid).status_code == 403
-        assert unit.get(caller, f"/collections/{vid}/usb-copy/status/x").status_code == 403
+        assert unit.get(caller, f"/volumes/{vid}/usb-copy/status/x").status_code == 403
     assert drives.calls == []
 
 
@@ -650,9 +650,9 @@ def test_a_status_is_not_found_for_another_volumes_job_or_an_unknown_one(unit, d
     resp = _start(unit, "testing", volume["id"])
     job_id = resp.json()["job_id"]
     _wait(job_id)
-    assert unit.get("testing", f"/collections/{other['id']}/usb-copy/status/{job_id}").status_code == 404
-    assert unit.get("testing", f"/collections/{volume['id']}/usb-copy/status/nope").status_code == 404
-    assert unit.get("admin", f"/collections/{volume['id']}/usb-copy/status/{job_id}").status_code == 200
+    assert unit.get("testing", f"/volumes/{other['id']}/usb-copy/status/{job_id}").status_code == 404
+    assert unit.get("testing", f"/volumes/{volume['id']}/usb-copy/status/nope").status_code == 404
+    assert unit.get("admin", f"/volumes/{volume['id']}/usb-copy/status/{job_id}").status_code == 200
 
 
 @pytest.mark.unit
@@ -718,9 +718,9 @@ def test_the_drive_is_checked_again_once_mounted(unit, drives, change):
 @pytest.mark.unit
 def test_a_volume_a_purge_has_marked_is_not_found(unit, drives):
     from app.core import testing_space
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _project, volume = _volume(unit, captures=1)
-    row = unit.db.get(Collection, volume["id"])
+    row = unit.db.get(Volume, volume["id"])
     row.testing_expires_at = testing_space.REMOVING_AT
     unit.db.commit()
     _code(_start(unit, "testing", volume["id"]), 404, "not_found")
@@ -741,7 +741,7 @@ def test_a_thread_that_cannot_start_releases_the_hold_and_the_slot(unit, drives,
 
     monkeypatch.setattr(usb_copy, "_start_thread", no_thread)
     client = TestClient(app, raise_server_exceptions=False)
-    resp = client.post(f"/collections/{volume['id']}/usb-copy", headers=unit.headers["testing"],
+    resp = client.post(f"/volumes/{volume['id']}/usb-copy", headers=unit.headers["testing"],
                        json={"device": "sda1"})
     assert resp.status_code == 500, resp.text
     assert usb_copy.usb_copies.running() is None
@@ -753,10 +753,10 @@ def test_a_thread_that_cannot_start_releases_the_hold_and_the_slot(unit, drives,
 @pytest.mark.unit
 def test_the_registry_keeps_the_twenty_most_recent_finished_jobs(unit, drives):
     from app.core import usb_copy
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _project, volume = _volume(unit, captures=1)
     registry = usb_copy.UsbCopyRegistry()
-    row = unit.db.get(Collection, volume["id"])
+    row = unit.db.get(Volume, volume["id"])
     jobs = []
     for _ in range(usb_copy.KEEP_FINISHED + 1):
         job = registry.start(unit.db, row, "sda1", "u-testing", work=lambda job: None)
@@ -771,7 +771,7 @@ def test_the_registry_keeps_the_twenty_most_recent_finished_jobs(unit, drives):
 # C. The copy
 # ---------------------------------------------------------------------------
 
-STATUS_KEYS = {"job_id", "collection_id", "state", "done", "total", "bytes_done", "bytes_total", "error",
+STATUS_KEYS = {"job_id", "volume_id", "state", "done", "total", "bytes_done", "bytes_total", "error",
                "message", "folder", "drive", "skipped", "unmounted"}
 
 
@@ -1241,29 +1241,29 @@ def test_one_copy_at_a_time(unit, drives):
 @pytest.mark.unit
 def test_purge_clear_delete_and_moves_leave_a_volume_being_copied(unit, drives):
     from app.core import testing_space
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     project, volume, job_id = _held_copy(unit, drives)
     sources = _sources(unit, volume["id"])
 
-    assert testing_space.purge_volume(unit.db, unit.db.get(Collection, volume["id"])) is False
+    assert testing_space.purge_volume(unit.db, unit.db.get(Volume, volume["id"])) is False
     later = testing_space._now() + timedelta(days=4000)
     assert testing_space.purge_expired(unit.db, later)["skipped"] >= 1
     result = testing_space.clear(unit.db, actor="u-admin")
     assert result["skipped"] >= 1 and result["volumes"] == 0, result
-    resp = unit.client.delete(f"/collections/{volume['id']}", headers=unit.headers["testing"])
+    resp = unit.client.delete(f"/volumes/{volume['id']}", headers=unit.headers["testing"])
     _code(resp, 409, "testing_volume_busy")
     assert "USB" in resp.json()["detail"]["message"]
     target = unit.volume(project_id=project["id"], name="Destino")
-    resp = unit.post("testing", f"/collections/{volume['id']}/move-records",
-                     params={"target_collection_id": target["id"]})
+    resp = unit.post("testing", f"/volumes/{volume['id']}/move-records",
+                     params={"target_volume_id": target["id"]})
     assert resp.status_code == 409, resp.text
     assert _sources(unit, volume["id"]) == sources
     unit.db.expire_all()
-    assert unit.db.get(Collection, volume["id"]).testing_expires_at != testing_space.REMOVING_AT
+    assert unit.db.get(Volume, volume["id"]).testing_expires_at != testing_space.REMOVING_AT
 
     drives.gate.set()
     assert _wait(job_id).state == "done"
-    assert testing_space.purge_volume(unit.db, unit.db.get(Collection, volume["id"])) is True
+    assert testing_space.purge_volume(unit.db, unit.db.get(Volume, volume["id"])) is True
 
 
 @pytest.mark.unit
@@ -1286,7 +1286,7 @@ def test_an_image_a_retake_superseded_during_a_copy_is_not_deleted_under_it(unit
     unit.db.get(Record, record_id).status = "rejected"
     unit.db.commit()
     retake = unit.post("testing", "/cameras/capture/dual",
-                       {"project_name": project["name"], "collection_id": volume["id"], "record_id": record_id})
+                       {"project_name": project["name"], "volume_id": volume["id"], "record_id": record_id})
     assert retake.status_code == 200 and retake.json()["success"], retake.text
     unit.db.expire_all()
     assert not [r for r in _rows(unit, volume["id"]) if r.id == image_id][0].is_current

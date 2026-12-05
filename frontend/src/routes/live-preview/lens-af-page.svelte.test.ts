@@ -25,7 +25,7 @@ const current = vi.hoisted(() => {
 		}
 	};
 });
-const BASE_URL = 'http://localhost/live-preview?projectId=2&collectionId=9';
+const BASE_URL = 'http://localhost/live-preview?projectId=2&volumeId=9';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/stores', () => ({
@@ -71,7 +71,7 @@ type Rec = {
 	status: string;
 	sequence: number;
 	capture_mode: string;
-	collection_id: number;
+	volume_id: number;
 	images: Img[];
 	missing_side: string | null;
 	missing_expected: string | null;
@@ -100,7 +100,7 @@ function rec(id: number, sequence: number, mode: 'dual' | 'single'): Rec {
 		status: 'captured',
 		sequence,
 		capture_mode: mode,
-		collection_id: 9,
+		volume_id: 9,
 		images:
 			mode === 'dual'
 				? [img(id * 10, id, 'left'), img(id * 10 + 1, id, 'right')]
@@ -213,7 +213,7 @@ function serve() {
 			return json({ pendingRecords: 0, volumes: [], turn: { state: 'free', unlockedBy: null } });
 		if (path.endsWith('/imports/digitisation-lists')) return json([]);
 		if (/\/records\/\d+\/rejections$/.test(path)) return json([]);
-		const volume = path.match(/\/collections\/(\d+)$/);
+		const volume = path.match(/\/volumes\/(\d+)$/);
 		if (volume && served.holdVolume) {
 			served.heldVolumeReads++;
 			await served.holdVolume;
@@ -544,7 +544,7 @@ describe('capture screen: a capture refused while a lens reads AF (NEH-335)', ()
 	// Each dialog belongs to one capture attempt: leaving the volume answers
 	// it "no", the gate is free again, nothing is sent again, and coming back
 	// shows neither the dialog nor the refusal.
-	const OTHER_URL = 'http://localhost/live-preview?projectId=2&collectionId=10';
+	const OTHER_URL = 'http://localhost/live-preview?projectId=2&volumeId=10';
 
 	it("another volume, and back: the capture button's question is gone, and nothing is resent", async () => {
 		serve();

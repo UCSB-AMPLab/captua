@@ -48,7 +48,7 @@ def pg(monkeypatch, tmp_path):
     from sqlalchemy.orm import sessionmaker
 
     from app.core.db import Base, DATABASE_URL, init_db
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
 
@@ -71,10 +71,10 @@ def pg(monkeypatch, tmp_path):
             p = Project(name="P")
             db.add(p)
             db.commit()
-            v = Collection(name="V", project_id=p.id, filename_stem="co-test-v")
+            v = Volume(name="V", project_id=p.id, filename_stem="co-test-v")
             db.add(v)
             db.commit()
-            r = Record(title="r", status="captured", capture_mode="single", collection_id=v.id)
+            r = Record(title="r", status="captured", capture_mode="single", volume_id=v.id)
             db.add(r)
             db.commit()
             a = RecordImage(record_id=r.id, filename="a.jpg", file_path="/a.jpg",
@@ -122,7 +122,7 @@ def _install_app(monkeypatch, tmp_path, Session):
             db.close()
 
     def fake_single(project_name, camera_config, check_camera=False,
-                    include_resolution=False, collection_name=None, **_kw):
+                    include_resolution=False, volume_name=None, **_kw):
         calls.append("single")
         return str(tmp_path / "cap.jpg"), "cap-1", None
 
@@ -262,7 +262,7 @@ def test_pg_a_retake_that_waited_for_another_retake_is_refused(pg):
         holder_pid = _pid(holder)
         client = TestClient(app, raise_server_exceptions=False)
         thread, done, out = _in_a_thread(lambda: client.post("/cameras/capture", json={
-            "project_name": "P", "camera_index": 0, "collection_id": pg["volume"],
+            "project_name": "P", "camera_index": 0, "volume_id": pg["volume"],
             "record_id": pg["record"], "expected_image_ids": [pg["image"]]}))
         # The request's session is opened, and its pid recorded, before it locks anything.
         _until(lambda: pg["request_pids"] or done.is_set(), "the retake to open its session")

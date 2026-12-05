@@ -165,7 +165,7 @@ def get_catalogue_backup_state(
         "object":           state["object"] if state else None,
         "detail":           state["detail"] if state else None,
         **hold_state(),
-        # Per-volume counts are on GET /collections/{id}/offsite.
+        # Per-volume counts are on GET /volumes/{id}/offsite.
         "images":           unit_upload_summary(db),
         # Delivery to Fisqua: configured, whether the mode allows the link, environment,
         # the unit-level configuration error while Fisqua refuses the configuration,
@@ -603,12 +603,12 @@ def list_testing_usb_drives(
     """The USB drives a testing volume can be copied to, and the copy running now.
 
     Admin and the testing account. {drives: [{name, label, size, fstype,
-    free_bytes}], active: {collection_id, job_id} | null}. `drives` is
+    free_bytes}], active: {volume_id, job_id} | null}. `drives` is
     app.core.usb_copy.eligible_drives: unmounted vfat or exFAT partitions of
     USB disks that are not the unit's own; `size` is in bytes and
     `free_bytes` is always null, since an offered drive is not mounted.
     `active` is the copy that holds the unit's one slot (queued or running),
-    whoever started it, and null otherwise; its `collection_id` is null for
+    whoever started it, and null otherwise; its `volume_id` is null for
     a quick scan's copy (app.api.quick_scan), which shares the slot. The testing account starts
     copies of testing volumes only, and the status route answers only for
     a volume the caller reaches.

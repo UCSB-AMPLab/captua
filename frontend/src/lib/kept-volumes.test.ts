@@ -10,7 +10,7 @@ import type { VolumeOffsiteState } from '$lib/api';
 
 function volume(over: Partial<VolumeOffsiteState> = {}): VolumeOffsiteState {
 	return {
-		collection_id: 7,
+		volume_id: 7,
 		filename_stem: 'co-ahrb-aht-003',
 		uploadable: true,
 		total: 12,

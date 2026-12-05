@@ -50,7 +50,7 @@ def pg(override_projects_root):
     from sqlalchemy.orm import sessionmaker
 
     from app.core.db import Base, DATABASE_URL, init_db
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.offsite_object import OffsiteObject
     from app.models.project import Project
     from app.models.record import Record, RecordImage
@@ -79,10 +79,10 @@ def pg(override_projects_root):
             p = Project(name="P")
             db.add(p)
             db.commit()
-            v = Collection(name="V", project_id=p.id, filename_stem=STEM)
+            v = Volume(name="V", project_id=p.id, filename_stem=STEM)
             db.add(v)
             db.commit()
-            r = Record(title="r", status="captured", capture_mode="single", collection_id=v.id)
+            r = Record(title="r", status="captured", capture_mode="single", volume_id=v.id)
             db.add(r)
             db.commit()
             now = datetime.now(timezone.utc)

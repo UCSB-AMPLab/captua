@@ -403,7 +403,7 @@ def test_unit_activity_counts():
 
 
 # ---------------------------------------------------------------------------
-# The workspace gate at collection
+# The workspace gate at volume
 # ---------------------------------------------------------------------------
 
 def test_other_workspace_refused(client, registry, linked, db_session, bodies):
@@ -889,7 +889,7 @@ def test_restore_route_answers_503_while_blocked(client):
     from app.core import unit_activity
 
     unit_activity.block_offsite_jobs()
-    resp = admin(client).post("/collections/1/offsite/restore")
+    resp = admin(client).post("/volumes/1/offsite/restore")
     assert resp.status_code == 503
     assert resp.json()["detail"]["code"] == "backend_restarting"
     assert "Retry-After" in resp.headers

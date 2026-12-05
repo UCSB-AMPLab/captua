@@ -203,7 +203,7 @@
 
 	// The accessible name of a page picture: the title, then the camera and page it shows.
 	function imageAlt(img: { id: number; role?: string | null }): string {
-		const base = record.title || $m.col_image_alt(img.id);
+		const base = record.title || $m.vol_image_alt(img.id);
 		if (img.role === 'left') return `${base} · ${$m.cam_page_even}`;
 		if (img.role === 'right') return `${base} · ${$m.cam_page_odd}`;
 		return base;
@@ -515,8 +515,8 @@
 											e.stopPropagation();
 											handleFit();
 										}}
-										title={$m.col_fit_screen}
-										aria-label={$m.col_fit_screen_aria}
+										title={$m.vol_fit_screen}
+										aria-label={$m.vol_fit_screen_aria}
 									>
 										<span class="material-symbols-outlined icon-sm" aria-hidden="true"
 											>fit_screen</span
@@ -528,8 +528,8 @@
 											e.stopPropagation();
 											handleActualSize();
 										}}
-										title={$m.col_zoom_actual}
-										aria-label={$m.col_zoom_actual_aria}
+										title={$m.vol_zoom_actual}
+										aria-label={$m.vol_zoom_actual_aria}
 									>
 										<span class="lv-one-to-one-glyph">1:1</span>
 									</button>

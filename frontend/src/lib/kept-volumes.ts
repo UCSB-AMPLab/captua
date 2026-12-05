@@ -1,6 +1,6 @@
 // Keeping a volume on the unit, and releasing it (NEH-320): which action the
 // volume page offers an administrator, and the message for each refusal of
-// POST /collections/{id}/keep-on-unit and /release-from-unit
+// POST /volumes/{id}/keep-on-unit and /release-from-unit
 // (app/core/kept_volumes.py). The backend's English text is never shown.
 //
 // No import of api.ts, so the tests run in plain node: errors are matched by

@@ -42,11 +42,11 @@
    "manifests_repaired": {},
    "moved": [
     {
-     "collection_id": 1,
      "from": "<root>/proj/erre/images/main/S.jpg",
      "image_id": 2,
      "record_id": 2,
-     "to": "<root>/xx-test-r1/captures/S.jpg"
+     "to": "<root>/xx-test-r1/captures/S.jpg",
+     "volume_id": 1
     }
    ],
    "orphan_thumbnails_left": [],

@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
 const current = vi.hoisted(() => ({ url: '' }));
-const BASE_URL = 'http://localhost/live-preview?projectId=2&collectionId=9';
+const BASE_URL = 'http://localhost/live-preview?projectId=2&volumeId=9';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 import { goto } from '$app/navigation';
@@ -56,7 +56,7 @@ type Rec = {
 	status: string;
 	sequence: number;
 	capture_mode: string;
-	collection_id: number;
+	volume_id: number;
 	images: Img[];
 	missing_side: string | null;
 	missing_expected: string | null;
@@ -85,7 +85,7 @@ function pair(id: number, sequence: number): Rec {
 		status: 'in_review',
 		sequence,
 		capture_mode: 'dual',
-		collection_id: 9,
+		volume_id: 9,
 		images: [img(id * 10, id, 'left'), img(id * 10 + 1, id, 'right')],
 		missing_side: null,
 		missing_expected: null,
@@ -103,7 +103,7 @@ function placeholder(id: number, sequence: number, requestId: string | null): Re
 		status: 'captured',
 		sequence,
 		capture_mode: 'dual',
-		collection_id: 9,
+		volume_id: 9,
 		images: [],
 		missing_side: 'both',
 		missing_expected: 'Folios 90v y 91r',
@@ -141,7 +141,7 @@ function serve() {
 						? []
 						: [
 								{
-									collectionId: 9,
+									volumeId: 9,
 									projectId: 2,
 									name: 'Tomo 17',
 									filenameStem: 'co-ahr-not-t017',
@@ -168,7 +168,7 @@ function serve() {
 			target.closed_note = body.note;
 			return json(target);
 		}
-		if (path.endsWith('/collections/9')) {
+		if (path.endsWith('/volumes/9')) {
 			return json({
 				id: 9,
 				name: 'Tomo 17',
@@ -452,7 +452,7 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 		expect(served.captures[1].body).toMatchObject({
 			afterRecordId: 42,
 			left_camera_index: 1,
-			collection_id: 9,
+			volume_id: 9,
 			project_name: 'AHR'
 		});
 		expect(String(served.captures[1].body.record_title)).toMatch(
@@ -660,9 +660,7 @@ describe('capture screen: capturing into a placeholder (NEH-317)', () => {
 			const dialog = screen.getByRole('dialog');
 			await dialog.getByRole('button', { name: 'Volver a capturar' }).click();
 			await dialog.getByRole('button', { name: 'Confirmar' }).click();
-			await vi.waitFor(() =>
-				expect(goto).toHaveBeenCalledWith('/dashboard/projects/2/collections/9')
-			);
+			await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/dashboard/projects/2/volumes/9'));
 			await expect.element(screen.getByRole('dialog')).toBeVisible();
 			arrive();
 			await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();

@@ -21,13 +21,13 @@ vi.mock('$env/dynamic/public', () => ({ env: {} }));
 import {
 	ApiError,
 	activityApi,
-	collectionsApi,
+	volumesApi,
 	fisquaApi,
 	projectMembersApi,
 	projectsApi,
 	recordsApi,
 	systemApi,
-	type Collection,
+	type Volume,
 	type DescriptionMatch,
 	type DescriptionSearchAnswer,
 	type Project
@@ -39,7 +39,7 @@ import { resetUnit } from '$lib/unit-mode';
 import '../../../../../app.css';
 import Volumes from '../../volumes/+page.svelte';
 
-function vol(id: number, name: string, extra: Partial<Collection> = {}): Collection {
+function vol(id: number, name: string, extra: Partial<Volume> = {}): Volume {
 	return { id, name, project_id: 1, created_at: '2026-10-01T00:00:00', record_count: 0, ...extra };
 }
 
@@ -87,7 +87,7 @@ const options = () => list().getByRole('option');
 
 async function openNew() {
 	render(Volumes);
-	await userEvent.click(page.getByRole('button', { name: es.pd_new_collection }));
+	await userEvent.click(page.getByRole('button', { name: es.pd_new_volume }));
 }
 
 let searchMock: ReturnType<typeof vi.fn>;
@@ -99,8 +99,8 @@ beforeEach(async () => {
 	vi.spyOn(projectsApi, 'get').mockResolvedValue({ id: 1, name: 'Rionegro' } as Project);
 	vi.spyOn(recordsApi, 'count').mockResolvedValue(0);
 	vi.spyOn(projectMembersApi, 'list').mockResolvedValue([]);
-	vi.spyOn(activityApi, 'collections').mockResolvedValue([]);
-	vi.spyOn(collectionsApi, 'listAll').mockResolvedValue([tomo]);
+	vi.spyOn(activityApi, 'volumes').mockResolvedValue([]);
+	vi.spyOn(volumesApi, 'listAll').mockResolvedValue([tomo]);
 	searchMock = vi
 		.spyOn(fisquaApi, 'searchDescriptions')
 		.mockResolvedValue({ results: MATCHES }) as never;
@@ -238,7 +238,7 @@ describe('the reference-code field searches Fisqua on a new volume', () => {
 	});
 
 	it('saving still sends the chosen code for the backend to check', async () => {
-		const create = vi.spyOn(collectionsApi, 'create').mockResolvedValue(vol(30, 'Caja 2'));
+		const create = vi.spyOn(volumesApi, 'create').mockResolvedValue(vol(30, 'Caja 2'));
 		await openNew();
 		await userEvent.fill(stem(), 'co-ahr-con');
 		await userEvent.click(options().nth(2));
@@ -254,7 +254,7 @@ describe('the reference-code field searches Fisqua on a new volume', () => {
 	});
 
 	it('the admin can still type a full code by hand', async () => {
-		const create = vi.spyOn(collectionsApi, 'create').mockResolvedValue(vol(30, 'Tomo'));
+		const create = vi.spyOn(volumesApi, 'create').mockResolvedValue(vol(30, 'Tomo'));
 		searchMock.mockResolvedValue({ results: [] });
 		await openNew();
 		await userEvent.fill(name(), 'Tomo');
@@ -387,7 +387,7 @@ describe('the lines under the field', () => {
 				new ApiError('English', { code, message: 'English' }, status, status === 429 ? '30' : null)
 			);
 			const screen = render(Volumes);
-			await userEvent.click(page.getByRole('button', { name: es.pd_new_collection }));
+			await userEvent.click(page.getByRole('button', { name: es.pd_new_volume }));
 			await userEvent.fill(stem(), 'co-ahr-con');
 			await expect.element(page.getByText(es.pd_search_unavailable)).toBeInTheDocument();
 			expect(screen.container.textContent).not.toContain('English');

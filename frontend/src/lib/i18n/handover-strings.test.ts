@@ -5,8 +5,8 @@ import { es } from './es';
 
 // NEH-260: the take-back note names what a reviewer has already ruled on,
 // leaves out a zero count, and agrees in number with each count.
-describe('col_takeback_confirm_kept', () => {
-	const kept = es.col_takeback_confirm_kept;
+describe('vol_takeback_confirm_kept', () => {
+	const kept = es.vol_takeback_confirm_kept;
 	it.each([
 		[
 			9,

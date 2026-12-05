@@ -184,7 +184,7 @@ describe('deleting a project', () => {
 	const serve = (extra: { [route: string]: Response | object } = {}) =>
 		(rec = recordRequests({
 			'GET /projects/': projects,
-			'GET /collections/count': { count: 0 },
+			'GET /volumes/count': { count: 0 },
 			'GET /records/count': { count: 0 },
 			'DELETE /projects/{project_id}': { detail: 'project deleted' },
 			...extra
@@ -236,7 +236,7 @@ describe('deleting a project', () => {
 			detail: {
 				code: 'project_not_empty',
 				message: 'Backend text that is never shown.',
-				collections: 2,
+				volumes: 2,
 				records: 9
 			}
 		},
@@ -283,7 +283,7 @@ describe('deleting a project', () => {
 			'the old English sentence without a code',
 			plain(
 				409,
-				'Cannot delete a non-empty project: 2 collection(s) and 9 record(s) remain. Move or delete them first.'
+				'Cannot delete a non-empty project: 2 volume(s) and 9 record(s) remain. Move or delete them first.'
 			),
 			'testing_err_other'
 		]
@@ -341,13 +341,13 @@ describe('deleting a project', () => {
 			.toBeVisible();
 	});
 
-	const coded = (collections: number, records: number) =>
+	const coded = (volumes: number, records: number) =>
 		json(
 			{
 				detail: {
 					code: 'project_not_empty',
 					message: 'Cannot delete a non-empty project: backend text.',
-					collections,
+					volumes,
 					records
 				}
 			},
@@ -442,7 +442,7 @@ describe('deleting a project', () => {
 					detail: {
 						code: 'project_not_empty',
 						message: backendText,
-						collections: '2',
+						volumes: '2',
 						records: null
 					}
 				},

@@ -42,12 +42,12 @@
    "failed": [],
    "freed_paths_moved": [
     {
-     "collection_id": 1,
      "from": "<root>/proj/uno/images/main/P1.CR2",
      "image_id": 4,
      "kind": "capture",
      "record_id": 4,
-     "to": "<root>/xx-test-c1/captures/P1.CR2"
+     "to": "<root>/xx-test-c1/captures/P1.CR2",
+     "volume_id": 1
     }
    ],
    "left_unreferenced": [],
@@ -56,11 +56,11 @@
    "manifests_repaired": {},
    "moved": [
     {
-     "collection_id": 1,
      "from": "<root>/proj/uno/images/main/M1.jpg",
      "image_id": 5,
      "record_id": 5,
-     "to": "<root>/xx-test-c1/captures/M1.jpg"
+     "to": "<root>/xx-test-c1/captures/M1.jpg",
+     "volume_id": 1
     }
    ],
    "orphan_thumbnails_left": [
@@ -191,20 +191,20 @@
    "failed": [],
    "freed_paths_moved": [
     {
-     "collection_id": 1,
      "from": "<root>/proj/uno/images/main/P1.CR2",
      "image_id": 4,
      "kind": "capture",
      "record_id": 4,
-     "to": "<root>/xx-test-c1/captures/P1.CR2"
+     "to": "<root>/xx-test-c1/captures/P1.CR2",
+     "volume_id": 1
     },
     {
-     "collection_id": 1,
      "from": "<root>/proj/uno/images/main/P1_preview.jpg",
      "image_id": 4,
      "kind": "preview",
      "record_id": 4,
-     "to": "<root>/xx-test-c1/previews/P1_preview.jpg"
+     "to": "<root>/xx-test-c1/previews/P1_preview.jpg",
+     "volume_id": 1
     }
    ],
    "left_unreferenced": [],
@@ -213,11 +213,11 @@
    "manifests_repaired": {},
    "moved": [
     {
-     "collection_id": 1,
      "from": "<root>/proj/uno/images/main/M1.jpg",
      "image_id": 5,
      "record_id": 5,
-     "to": "<root>/xx-test-c1/captures/M1.jpg"
+     "to": "<root>/xx-test-c1/captures/M1.jpg",
+     "volume_id": 1
     }
    ],
    "orphan_thumbnails_left": [

@@ -1,6 +1,6 @@
 // Quick scan (NEH-354): the catalogue message for each refusal the quick
 // scan routes give, which body is the left camera and which the right, and
-// the step of the collection the screen is at.
+// the step of the volume the screen is at.
 //
 // The refusals carry a `{code, message}` detail (app/core/quick_scan.py and
 // app/api/quick_scan.py in the backend); they are matched on the code and
@@ -114,7 +114,7 @@ export function cameraIndices(devices: readonly QuickScanDevice[]): {
 }
 
 /**
- * Where the collection of the pictures stands: `idle` before a download is
+ * Where the volume of the pictures stands: `idle` before a download is
  * started, `waiting` from the click until the backend records a complete
  * download, `confirm` once it has (the screen asks whether the ZIP opened),
  * and `removed` once the pictures were removed from the unit.

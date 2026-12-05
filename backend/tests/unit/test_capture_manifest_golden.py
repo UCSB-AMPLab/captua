@@ -151,14 +151,14 @@ def s_tenant_invalid(vol, mp):
 def s_no_stem_no_project(vol, mp):
     """A volume with no stem, whose project cannot be resolved, and whose one handed-over image is verified offsite."""
     from app.core import storage_ops
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record, RecordImage
     db = vol.db
-    mp.setattr(storage_ops, "resolve_project", lambda db, collection: None)
-    col = Collection(name="Tomo sin raiz", project_id=vol.project.id)
+    mp.setattr(storage_ops, "resolve_project", lambda db, volume: None)
+    col = Volume(name="Tomo sin raiz", project_id=vol.project.id)
     db.add(col)
     db.commit()
-    rec = Record(title="r1", collection_id=col.id, status="approved", sequence=1, capture_mode="single")
+    rec = Record(title="r1", volume_id=col.id, status="approved", sequence=1, capture_mode="single")
     db.add(rec)
     db.commit()
     path = vol.root / "captures" / "loose.jpg"

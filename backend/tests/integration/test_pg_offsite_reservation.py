@@ -37,7 +37,7 @@ def pg(monkeypatch):
     from sqlalchemy.orm import sessionmaker
 
     from app.core.db import Base, DATABASE_URL, init_db
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
 
@@ -61,11 +61,11 @@ def pg(monkeypatch):
             p = Project(name="P")
             db.add(p)
             db.commit()
-            v = Collection(name="V", project_id=p.id, filename_stem="co-test-v")
-            w = Collection(name="W", project_id=p.id, filename_stem="co-test-w")
+            v = Volume(name="V", project_id=p.id, filename_stem="co-test-v")
+            w = Volume(name="W", project_id=p.id, filename_stem="co-test-w")
             db.add_all([v, w])
             db.commit()
-            r = Record(title="r", status="captured", capture_mode="single", collection_id=v.id)
+            r = Record(title="r", status="captured", capture_mode="single", volume_id=v.id)
             db.add(r)
             db.commit()
             i = RecordImage(record_id=r.id, filename="f.jpg", file_path="/nonexistent/f.jpg", format="JPG")
@@ -118,9 +118,9 @@ def _move(pg, out, path):
 
     client = TestClient(app)
     if path == "patch":
-        r = client.patch(f"/records/{pg['record']}", json={"collection_id": pg["w"]})
+        r = client.patch(f"/records/{pg['record']}", json={"volume_id": pg["w"]})
     else:
-        r = client.post(f"/collections/{pg['v']}/move-records", params={"target_collection_id": pg["w"]})
+        r = client.post(f"/volumes/{pg['v']}/move-records", params={"target_volume_id": pg["w"]})
     out["move"] = r.status_code
 
 
@@ -139,7 +139,7 @@ def _state(pg):
     from app.models.record import Record
 
     with pg["Session"]() as db:
-        return (db.get(Record, pg["record"]).collection_id,
+        return (db.get(Record, pg["record"]).volume_id,
                 db.query(OffsiteObject).count())
 
 

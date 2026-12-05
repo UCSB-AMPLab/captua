@@ -279,7 +279,7 @@ def db_session(override_projects_root):
 
     # Import all models so their tables are registered on Base.metadata
     from app.models import (  # noqa: F401
-        user, project, project_member, collection, record, camera, system_log,
+        user, project, project_member, volume, record, camera, system_log,
         offsite_object, fisqua, unit_settings, capture_request, colour_card, adoption_request, quick_scan,
     )
     

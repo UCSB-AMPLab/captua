@@ -1,9 +1,9 @@
 <script lang="ts">
 	// Top bar of the capture page: the back button and the project / volume
 	// breadcrumb on the left, the go-to-review button and the user menu on the
-	// right. The breadcrumb mirrors the collection view's on purpose, so the
+	// right. The breadcrumb mirrors the volume view's on purpose, so the
 	// operator can see where the images are being stored while capturing.
-	// projectName and collectionName are '' while they load. With
+	// projectName and volumeName are '' while they load. With
 	// onCheckCameras, "Check cameras" opens the camera check (NEH-339), in the
 	// review button's shape, outlined so that it reads as secondary to Review;
 	// below 600px wide it shows its icon only. Without onGoToReview (the
@@ -22,7 +22,7 @@
 		onCheckCameras,
 		checkCamerasDisabled = false,
 		projectName = '',
-		collectionName = '',
+		volumeName = '',
 		testing = false
 	}: {
 		onBack: () => void;
@@ -32,7 +32,7 @@
 		onCheckCameras?: () => void;
 		checkCamerasDisabled?: boolean;
 		projectName?: string;
-		collectionName?: string;
+		volumeName?: string;
 	} = $props();
 </script>
 
@@ -53,16 +53,16 @@
 			</svg>
 		</button>
 
-		{#if projectName || collectionName}
+		{#if projectName || volumeName}
 			<nav class="breadcrumb" aria-label={$m.tb_breadcrumb_nav}>
 				{#if projectName}
 					<span class="bc-item bc-project">{projectName}</span>
 				{/if}
-				{#if projectName && collectionName}
+				{#if projectName && volumeName}
 					<span class="bc-item bc-sep" aria-hidden="true">/</span>
 				{/if}
-				{#if collectionName}
-					<span class="bc-item bc-collection">{collectionName}</span>
+				{#if volumeName}
+					<span class="bc-item bc-volume">{volumeName}</span>
 				{/if}
 			</nav>
 		{/if}
@@ -87,7 +87,7 @@
 			</button>
 		{/if}
 
-		<!-- Symmetric with the collection view's go-to-capture button: same
+		<!-- Symmetric with the volume view's go-to-capture button: same
          corner, same style, opposite direction. -->
 		{#if onGoToReview}
 			<button class="btn-review" onclick={onGoToReview} title={$m.tb_go_to_review_title}>
@@ -155,7 +155,7 @@
 		background-color: rgba(255, 255, 255, 0.08);
 	}
 
-	/* Mirrors .btn-camera in the collection view */
+	/* Mirrors .btn-camera in the volume view */
 	.btn-review {
 		display: flex;
 		align-items: center;
@@ -205,7 +205,7 @@
 		}
 	}
 
-	/* Same values as the collection view's breadcrumb */
+	/* Same values as the volume view's breadcrumb */
 	.breadcrumb {
 		display: flex;
 		align-items: center;
@@ -222,7 +222,7 @@
 	.bc-sep {
 		flex-shrink: 0;
 	}
-	.bc-collection {
+	.bc-volume {
 		color: var(--color-light);
 		font-weight: var(--fw-bold);
 	}

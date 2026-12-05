@@ -34,15 +34,15 @@ export const REJECTION_REASONS: RejectionReasonDef[] = [
 const REASON_KEYS: {
 	[K in PredefinedRejectionReason]: { label: keyof Messages; gloss: keyof Messages };
 } = {
-	blur: { label: 'col_err_blurry', gloss: 'col_err_blurry_gloss' },
-	glare: { label: 'col_err_glare', gloss: 'col_err_glare_gloss' },
-	shadow: { label: 'col_err_shadows', gloss: 'col_err_shadows_gloss' },
-	focus: { label: 'col_err_focus', gloss: 'col_err_focus_gloss' },
-	exposure: { label: 'col_err_exposure', gloss: 'col_err_exposure_gloss' },
-	dirt: { label: 'col_err_debris', gloss: 'col_err_debris_gloss' },
-	framing: { label: 'col_err_framing', gloss: 'col_err_framing_gloss' },
-	obstruction: { label: 'col_err_obstruction', gloss: 'col_err_obstruction_gloss' },
-	other: { label: 'col_err_other', gloss: 'col_err_other_gloss' }
+	blur: { label: 'vol_err_blurry', gloss: 'vol_err_blurry_gloss' },
+	glare: { label: 'vol_err_glare', gloss: 'vol_err_glare_gloss' },
+	shadow: { label: 'vol_err_shadows', gloss: 'vol_err_shadows_gloss' },
+	focus: { label: 'vol_err_focus', gloss: 'vol_err_focus_gloss' },
+	exposure: { label: 'vol_err_exposure', gloss: 'vol_err_exposure_gloss' },
+	dirt: { label: 'vol_err_debris', gloss: 'vol_err_debris_gloss' },
+	framing: { label: 'vol_err_framing', gloss: 'vol_err_framing_gloss' },
+	obstruction: { label: 'vol_err_obstruction', gloss: 'vol_err_obstruction_gloss' },
+	other: { label: 'vol_err_other', gloss: 'vol_err_other_gloss' }
 };
 
 /**

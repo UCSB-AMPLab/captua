@@ -19,7 +19,7 @@ from app.models.user import User
 
 router = APIRouter()
 
-# In fisqua mode only an admin can create a volume (app/api/collections.py,
+# In fisqua mode only an admin can create a volume (app/api/volumes.py,
 # volumes_from_fisqua), so only an admin searches.
 allow_admin = RoleChecker(["admin"])
 

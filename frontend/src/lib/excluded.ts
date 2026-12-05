@@ -1,7 +1,7 @@
 // Records Fisqua excluded (contract 1.6): Fisqua's third QC decision, for an
 // opening that is not a page of the volume. Only a Fisqua decision sets the
 // status, and the reason Fisqua gives is kept on the history row of the
-// change into "excluded" (GET /collections/{id}/status-changes), not on the
+// change into "excluded" (GET /volumes/{id}/status-changes), not on the
 // record. No import of api.ts, so the tests run in plain node.
 //
 // Version: 0.3.0

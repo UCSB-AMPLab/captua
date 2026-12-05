@@ -24,11 +24,11 @@ from tests.unit.test_image_upload import remote  # noqa: F401
 from tests.unit.test_offsite_free import _as
 
 
-def _sent_to_review(db, collection_id):
+def _sent_to_review(db, volume_id):
     """Send the volume's records to review, so the free's own rule (records not sent) does not refuse first."""
     from app.models.record import Record
 
-    db.query(Record).filter(Record.collection_id == collection_id).update({"status": "in_review"})
+    db.query(Record).filter(Record.volume_id == volume_id).update({"status": "in_review"})
     db.commit()
 
 
@@ -92,15 +92,15 @@ def test_the_routes_that_change_its_files_are_refused(client, db_session, journa
     _as("admin")
 
     responses = {
-        "move-records": client.post(f"/collections/{src.id}/move-records", params={"target_collection_id": other.id}),
-        "move-records into": client.post(f"/collections/{other.id}/move-records",
-                                         params={"target_collection_id": tgt.id}),
+        "move-records": client.post(f"/volumes/{src.id}/move-records", params={"target_volume_id": other.id}),
+        "move-records into": client.post(f"/volumes/{other.id}/move-records",
+                                         params={"target_volume_id": tgt.id}),
         "record delete": client.delete(f"/records/{placeholder.id}"),
         "image delete": client.delete(f"/records/images/{img_id}"),
         "image upload": client.post(f"/records/{rec_id}/images", files={"file": ("x.jpg", b"jpeg", "image/jpeg")}),
-        "volume delete": client.delete(f"/collections/{tgt.id}"),
-        "export": client.post(f"/collections/{src.id}/export"),
-        "record move": client.patch(f"/records/{placeholder.id}", json={"collection_id": other.id}),
+        "volume delete": client.delete(f"/volumes/{tgt.id}"),
+        "export": client.post(f"/volumes/{src.id}/export"),
+        "record move": client.patch(f"/records/{placeholder.id}", json={"volume_id": other.id}),
     }
 
     for name, r in responses.items():
@@ -122,7 +122,7 @@ def _write_journal(src_id, tgt_id):
 def test_move_records_reads_the_journal_again_under_its_locks(client, db_session, override_projects_root, tenant,
                                                               monkeypatch, named):
     """The journal is written once move-records holds its record locks and the target's row; it refuses, nothing moves."""
-    from app.api import collections as collections_api
+    from app.api import volumes as volumes_api
     from app.models.record import Record
     from tests.unit.test_adopt_captures_plan import _volume
 
@@ -130,22 +130,22 @@ def test_move_records_reads_the_journal_again_under_its_locks(client, db_session
     b = _volume(db_session, "Dos", "xx-move-002")
     rec = _record(db_session, a, "r")
     rec_id = rec.id
-    real = collections_api.next_sequences
+    real = volumes_api.next_sequences
 
-    def locked_then_adopted(db, collection_id, n):
-        out = real(db, collection_id, n)
+    def locked_then_adopted(db, volume_id, n):
+        out = real(db, volume_id, n)
         _write_journal(a.id if named == "source" else -1, b.id if named == "target" else -1)
         return out
 
-    monkeypatch.setattr(collections_api, "next_sequences", locked_then_adopted)
+    monkeypatch.setattr(volumes_api, "next_sequences", locked_then_adopted)
     _as("admin")
 
-    r = client.post(f"/collections/{a.id}/move-records", params={"target_collection_id": b.id})
+    r = client.post(f"/volumes/{a.id}/move-records", params={"target_volume_id": b.id})
 
     assert r.status_code == 409, r.text
     assert r.json()["detail"]["code"] == "adoption_unfinished"
     db_session.expire_all()
-    assert db_session.get(Record, rec_id).collection_id == a.id
+    assert db_session.get(Record, rec_id).volume_id == a.id
 
 
 @pytest.mark.unit
@@ -174,7 +174,7 @@ def test_an_export_request_that_passed_the_early_check_is_refused_when_the_job_w
 
     src, tgt, _ = journaled
     _journal().unlink()
-    for rec in db_session.query(Record).filter(Record.collection_id == src.id):
+    for rec in db_session.query(Record).filter(Record.volume_id == src.id):
         rec.status = "approved"
     db_session.commit()
     real = adopt_journal.refuse_if_journaled
@@ -186,7 +186,7 @@ def test_an_export_request_that_passed_the_early_check_is_refused_when_the_job_w
     monkeypatch.setattr(adopt_journal, "refuse_if_journaled", check_then_adoption)
     _as("admin")
 
-    r = client.post(f"/collections/{src.id}/export")
+    r = client.post(f"/volumes/{src.id}/export")
 
     assert r.status_code == 409, r.text
     assert r.json()["detail"]["code"] == "adoption_unfinished"
@@ -197,7 +197,7 @@ def test_a_rebuild_reads_the_journal_again_before_it_changes_anything(remote, db
                                                                       tmp_path, monkeypatch):
     """The journal appears after the rebuild's first check: nothing is raised or written."""
     from app.core import rebuild_volume as rv
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record
     from tests.unit.test_rebuild_volume import STEM, _bundle, _volume as _stem_volume
 
@@ -217,8 +217,8 @@ def test_a_rebuild_reads_the_journal_again_before_it_changes_anything(remote, db
         rv.rebuild_volume(db_session, STEM, str(bundle), apply=True)
 
     db_session.expire_all()
-    assert (db_session.get(Collection, vol_id).capture_counter or 0) == 0
-    assert db_session.query(Record).filter(Record.collection_id == vol_id).count() == 0
+    assert (db_session.get(Volume, vol_id).capture_counter or 0) == 0
+    assert db_session.query(Record).filter(Record.volume_id == vol_id).count() == 0
 
 
 @pytest.mark.unit
@@ -243,7 +243,7 @@ def test_a_free_that_passed_its_check_frees_nothing_while_a_journal_with_unchang
     src, tgt, _, plan = _setup(db_session, root)
     # The adoption below needs the source's records not yet handed over, which the free's own rule refuses
     # (_require_sent, tested in tests/unit/test_offsite_free.py); this test is of the journal guard alone.
-    monkeypatch.setattr(offsite_free, "_require_sent", lambda db, collection: None)
+    monkeypatch.setattr(offsite_free, "_require_sent", lambda db, volume: None)
     for row in db_session.query(OffsiteObject).all():
         folder = "captures" if row.kind == "capture" else "previews"
         remote.put(row.object_key, (root / SRC / folder / row.object_key.rsplit("/", 1)[1]).read_bytes())

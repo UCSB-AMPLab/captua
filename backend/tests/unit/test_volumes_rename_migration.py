@@ -40,7 +40,7 @@ BACKEND_ROOT = Path(__file__).resolve().parents[2]
 FRONTEND_LIB = BACKEND_ROOT.parent / "frontend" / "src" / "lib"
 REVISION = "600735f4205d"
 PARENT = "ece9d464c1db"
-MODEL_MODULES = ("record camera project collection user system_log project_member offsite_object fisqua "
+MODEL_MODULES = ("record camera project volume user system_log project_member offsite_object fisqua "
                  "unit_settings capture_request adoption_request colour_card quick_scan").split()
 
 # Every object the revision renames, by its new name: what a unit and a fresh install hold afterwards.
@@ -230,12 +230,12 @@ def test_the_models_name_every_object_as_the_migration_leaves_it():
     assert "collections" not in md.tables
     for table in tables.values():
         assert not [c.name for c in table.c if "collection" in c.name]
-    # Python names stay: the attributes keep the word collection.
-    from app.models.collection import Collection
+    # The models' attributes have the columns' new names.
+    from app.models.volume import Volume
     from app.models.record import Record
-    assert Collection.parent_collection_id.property.columns[0].name == "parent_volume_id"
-    assert Record.collection_id.property.columns[0].name == "volume_id"
-    assert not hasattr(Collection, "collection_type")
+    assert Volume.parent_volume_id.property.columns[0].name == "parent_volume_id"
+    assert Record.volume_id.property.columns[0].name == "volume_id"
+    assert not hasattr(Volume, "collection_type")
 
 
 # ---------------------------------------------------------------------------
@@ -662,14 +662,14 @@ def test_a_duplicate_stem_on_postgresql_is_refused_under_the_name_the_frontend_m
     from sqlalchemy.exc import IntegrityError
 
     from app.core import db_errors
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     mod = _load_migration()
     frontend_errors = (FRONTEND_LIB / "volume-errors.ts").read_text()
     with _postgresql_schema() as engine:
         _released_migrations_to(engine, PARENT)
         _run(engine, mod.upgrade)
-        volumes = Collection.__table__
+        volumes = Volume.__table__
         with engine.begin() as conn:
             conn.execute(sa.text(ROWS[0]))
             conn.execute(volumes.insert().values(name="Tomo 1", project_id=1, filename_stem="co-a-1",

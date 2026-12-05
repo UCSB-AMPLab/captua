@@ -121,7 +121,7 @@ function renderWhich(
 		setup: setup(['role_unconfirmed']),
 		cancellable: false,
 		projectName: 'Rionegro',
-		collectionName: 'Tomo 6',
+		volumeName: 'Tomo 6',
 		rotateDeg: { 0: 0, 1: 0 },
 		onSaved,
 		onCancel,

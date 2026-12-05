@@ -32,7 +32,7 @@ def _old_layout_image(db, vol, root, name, data, preview=None):
     master.write_bytes(data)
     if preview is not None:
         master.with_name(f"{master.stem}_preview.jpg").write_bytes(preview)
-    rec = Record(title=name, collection_id=vol.id, capture_mode="single")
+    rec = Record(title=name, volume_id=vol.id, capture_mode="single")
     db.add(rec)
     db.commit()
     img = RecordImage(record_id=rec.id, filename=name, file_path=str(master),

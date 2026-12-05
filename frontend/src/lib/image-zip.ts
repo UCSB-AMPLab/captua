@@ -27,7 +27,7 @@ export function zipEntryName(
 }
 
 /** The ZIP's own name, from the volume's. */
-export function zipArchiveName(collectionName: string | null | undefined, collectionId: number) {
-	const name = safe(collectionName || `volumen-${collectionId}`) || `volumen-${collectionId}`;
+export function zipArchiveName(volumeName: string | null | undefined, volumeId: number) {
+	const name = safe(volumeName || `volumen-${volumeId}`) || `volumen-${volumeId}`;
 	return `${name}-imagenes.zip`;
 }

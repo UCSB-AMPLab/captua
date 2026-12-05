@@ -127,7 +127,7 @@ logger = logging.getLogger(__name__)
 UNSENT = ("waiting_for_upload", "ready", "failed")
 
 # The problem recorded for a handover of a volume whose recorded Fisqua
-# reference code (collections.external_id) is not its file name stem, in the
+# reference code (volumes.external_id) is not its file name stem, in the
 # shape of capture_manifest's problems.
 def reference_code_differs_problem(stem: str, reference_code: str) -> dict:
     """The problem for a volume whose reference code is not its file name stem (contract 1.2 §8)."""
@@ -716,7 +716,7 @@ _decisions_cursor: Optional[str] = None
 # Enqueue, at handover and take-back
 # ---------------------------------------------------------------------------
 
-def enqueue_handover(db: Session, collection):
+def enqueue_handover(db: Session, volume):
     """Queue a new manifest for a volume just handed over; supersede its unsent ones.
 
     Does not commit: the caller commits it with the handover. Returns the new
@@ -731,15 +731,15 @@ def enqueue_handover(db: Session, collection):
     # if the configuration returns.
     db.execute(
         update(FisquaOutbox)
-        .where(FisquaOutbox.collection_id == collection.id, FisquaOutbox.state.in_(UNSENT))
+        .where(FisquaOutbox.volume_id == volume.id, FisquaOutbox.state.in_(UNSENT))
         .values(state="superseded", next_attempt_at=None)
         .execution_options(synchronize_session=False)
     )
-    _cancel_sending(db, collection.id, "superseded")
-    row = FisquaOutbox(collection_id=collection.id, manifest_id=str(uuid.uuid4()),
-                       stem=collection.filename_stem, state="waiting_for_upload", attempts=0,
+    _cancel_sending(db, volume.id, "superseded")
+    row = FisquaOutbox(volume_id=volume.id, manifest_id=str(uuid.uuid4()),
+                       stem=volume.filename_stem, state="waiting_for_upload", attempts=0,
                        created_at=_now())
-    problem = _reference_problem(collection)
+    problem = _reference_problem(volume)
     if problem is not None:
         row.state, row.refusal, row.problems = "refused", "not_exportable", [problem]
         row.last_error = problem["message"]
@@ -747,20 +747,20 @@ def enqueue_handover(db: Session, collection):
     return row
 
 
-def handed_over_before(db: Session, collection_id: Optional[int]) -> bool:
+def handed_over_before(db: Session, volume_id: Optional[int]) -> bool:
     """Whether the volume has been handed over to Fisqua before: it has an outbox row, whatever its state."""
     from app.models.fisqua import FisquaOutbox
 
-    if collection_id is None:
+    if volume_id is None:
         return False
-    return db.query(FisquaOutbox.id).filter(FisquaOutbox.collection_id == collection_id).first() is not None
+    return db.query(FisquaOutbox.id).filter(FisquaOutbox.volume_id == volume_id).first() is not None
 
 
-def hand_over_again_after_missing_change(db: Session, collection_id: Optional[int]):
+def hand_over_again_after_missing_change(db: Session, volume_id: Optional[int]):
     """Queue a new handover after a volume's missing records changed, when one is due (contract 1.9 §10.4).
 
     Called in the transaction of a change to a volume's missing records:
-    placeholders inserted (POST /collections/{id}/records/missing-opening or
+    placeholders inserted (POST /volumes/{id}/records/missing-opening or
     a Fisqua request), a page marked missing (POST /records/{id}/missing-page
     or a Fisqua decision), or a missing record closed (POST
     /records/{id}/close-missing), after that path's record locks, as
@@ -775,32 +775,32 @@ def hand_over_again_after_missing_change(db: Session, collection_id: Optional[in
     row, or None when none was queued.
     """
     from app.core.recapture_turn import open_missing_clause, retake_clause
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record
 
     from app.core import volume_stem
 
-    if collection_id is None:
+    if volume_id is None:
         return None
     # The volume's row, after the caller's record locks, so two missing
     # changes on one volume take turns and only one queues a live handover.
     # The routes and apply_decisions take it before any status change, so
     # here it is usually held already; kept for callers that came without it.
-    volume_stem.locked_volume_query(db, collection_id).first()
-    if not handed_over_before(db, collection_id):
+    volume_stem.locked_volume_query(db, volume_id).first()
+    if not handed_over_before(db, volume_id):
         return None
     db.flush()
     held = db.query(Record.id).filter(
-        Record.collection_id == collection_id,
+        Record.volume_id == volume_id,
         ((Record.status == "captured") & ~open_missing_clause()) | retake_clause(),
     ).first()
-    collection = db.get(Collection, collection_id)
-    if held is not None or collection is None:
+    volume = db.get(Volume, volume_id)
+    if held is not None or volume is None:
         return None
-    return enqueue_handover(db, collection)
+    return enqueue_handover(db, volume)
 
 
-def _reference_problem(collection) -> Optional[dict]:
+def _reference_problem(volume) -> Optional[dict]:
     """The reference_code_differs problem when the volume's recorded code is not its stem; else None.
 
     Contract 1.2 §8: the stem is the reference code, unchanged. Keys use the
@@ -810,18 +810,18 @@ def _reference_problem(collection) -> Optional[dict]:
     is refused for that when its manifest is built.
 
     The model refuses such a pair for every ORM writer
-    (app.models.collection, ReferenceCodeDiffersFromStemError), so the API
+    (app.models.volume, ReferenceCodeDiffersFromStemError), so the API
     cannot produce one. The check runs here, at handover and again when the
     manifest is built, for rows written before the model had that rule or
     around it (raw SQL).
     """
-    recorded = (collection.external_id or "").strip()
-    if collection.filename_stem is not None and recorded and recorded != collection.filename_stem:
-        return reference_code_differs_problem(collection.filename_stem, collection.external_id)
+    recorded = (volume.external_id or "").strip()
+    if volume.filename_stem is not None and recorded and recorded != volume.filename_stem:
+        return reference_code_differs_problem(volume.filename_stem, volume.external_id)
     return None
 
 
-def withdraw_unsent(db: Session, collection_id: int) -> None:
+def withdraw_unsent(db: Session, volume_id: int) -> None:
     """Withdraw a volume's unsent manifests when its handover is taken back. Does not commit.
 
     Whatever the configuration, so a row queued while Fisqua was configured
@@ -831,14 +831,14 @@ def withdraw_unsent(db: Session, collection_id: int) -> None:
 
     db.execute(
         update(FisquaOutbox)
-        .where(FisquaOutbox.collection_id == collection_id, FisquaOutbox.state.in_(UNSENT))
+        .where(FisquaOutbox.volume_id == volume_id, FisquaOutbox.state.in_(UNSENT))
         .values(state="withdrawn", next_attempt_at=None)
         .execution_options(synchronize_session=False)
     )
-    _cancel_sending(db, collection_id, "withdrawn")
+    _cancel_sending(db, volume_id, "withdrawn")
 
 
-def _cancel_sending(db: Session, collection_id: int, state: str) -> None:
+def _cancel_sending(db: Session, volume_id: int, state: str) -> None:
     """Mark the volume's row being sent, if any, to become `state` unless the send delivers it. Does not commit.
 
     The worker owns a `sending` row until the send ends, so the request asks
@@ -850,7 +850,7 @@ def _cancel_sending(db: Session, collection_id: int, state: str) -> None:
 
     db.execute(
         update(FisquaOutbox)
-        .where(FisquaOutbox.collection_id == collection_id, FisquaOutbox.state == "sending")
+        .where(FisquaOutbox.volume_id == volume_id, FisquaOutbox.state == "sending")
         .values(cancel_requested=state)
         .execution_options(synchronize_session=False)
     )
@@ -922,7 +922,7 @@ class _Run:
         return dict(self.__dict__)
 
 
-def _kept_now(db: Session, collection_id: int) -> bool:
+def _kept_now(db: Session, volume_id: int) -> bool:
     """Whether the volume is kept on the unit, read with its row FOR SHARE in a new transaction (NEH-320).
 
     Taken just before a waiting row is moved out of waiting_for_upload; the
@@ -930,13 +930,13 @@ def _kept_now(db: Session, collection_id: int) -> bool:
     takes the volume FOR NO KEY UPDATE) either committed before this read
     and is seen, or waits for the move's commit and then finds the row moved
     (a manifest on its way, so the keep is refused as already_left_unit).
-    One collection row only, taken before the outbox row's update, so it
+    One volume row only, taken before the outbox row's update, so it
     cannot close a cycle with the lockers in kept_volumes' "Lock order".
     A volume deleted meanwhile counts as kept: nothing is moved.
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    kept = (db.query(Collection.kept_on_unit).filter(Collection.id == collection_id)
+    kept = (db.query(Volume.kept_on_unit).filter(Volume.id == volume_id)
             .with_for_update(read=True).first())
     return kept is None or bool(kept.kept_on_unit)
 
@@ -953,32 +953,32 @@ def _promote(db: Session, row, result: _Run) -> None:
     the row waiting.
     """
     from app.core import capture_manifest
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    collection = db.get(Collection, row.collection_id)
-    if collection is None:
+    volume = db.get(Volume, row.volume_id)
+    if volume is None:
         return
-    if _waits_for_its_files(db, collection):
+    if _waits_for_its_files(db, volume):
         result.waiting += 1
         return
-    problem = _reference_problem(collection)
+    problem = _reference_problem(volume)
     if problem is not None:
         db.rollback()
-        _refuse_not_exportable(db, row, collection, [problem], problem["message"],
+        _refuse_not_exportable(db, row, volume, [problem], problem["message"],
                                "reference_code_differs", result)
         return
     try:
-        doc = _build_under_hold(db, row, collection)
+        doc = _build_under_hold(db, row, volume)
     except capture_manifest.ManifestRefused as exc:
         db.rollback()
-        _refuse_not_exportable(db, row, collection, [p.as_dict() for p in exc.problems], scrub(exc.message),
+        _refuse_not_exportable(db, row, volume, [p.as_dict() for p in exc.problems], scrub(exc.message),
                                ", ".join(p.rule for p in exc.problems), result)
         return
     if doc is None:
         result.waiting += 1
         return
     db.rollback()  # end the build's read transaction
-    if _kept_now(db, row.collection_id):
+    if _kept_now(db, row.volume_id):
         db.rollback()
         result.waiting += 1
         return
@@ -988,18 +988,18 @@ def _promote(db: Session, row, result: _Run) -> None:
         result.promoted += 1
 
 
-def _waits_for_its_files(db: Session, collection) -> bool:
+def _waits_for_its_files(db: Session, volume) -> bool:
     """Whether the volume's row waits: kept on the unit, or with objects not yet verified in the bucket."""
     from app.core.image_upload import volume_upload_state
 
-    if collection.kept_on_unit:
+    if volume.kept_on_unit:
         # Kept on the unit (app.core.kept_volumes): the row waits, whatever the volume's state.
         return True
-    state = volume_upload_state(db, collection)
+    state = volume_upload_state(db, volume)
     return state["uploadable"] and not state["received"]
 
 
-def _build_under_hold(db: Session, row, collection) -> Optional[dict]:
+def _build_under_hold(db: Session, row, volume) -> Optional[dict]:
     """The volume's manifest under the row's id, built under export_jobs.hold_for_reading; None when it waits.
 
     It waits while an adoption holds the volume or its journal names it,
@@ -1013,14 +1013,14 @@ def _build_under_hold(db: Session, row, collection) -> Optional[dict]:
 
     manifest_uuid = uuid.UUID(row.manifest_id)
     try:
-        with export_jobs.hold_for_reading([collection.id]):
+        with export_jobs.hold_for_reading([volume.id]):
             # Under the hold an adoption's own hold excludes: while an adoption runs this read is refused
             # (FilesChanging), and one that returned with its journal kept is seen here, so no manifest is
             # built from rows and files its startup recovery has still to finish or undo.
-            if journal_names_volume(collection.id):
+            if journal_names_volume(volume.id):
                 db.rollback()
                 return None
-            return capture_manifest.build_capture_manifest(db, collection, new_id=lambda: manifest_uuid)
+            return capture_manifest.build_capture_manifest(db, volume, new_id=lambda: manifest_uuid)
     except FilesChanging:
         db.rollback()
         return None
@@ -1031,10 +1031,10 @@ def _build_under_hold(db: Session, row, collection) -> Optional[dict]:
         return None
 
 
-def _refuse_not_exportable(db: Session, row, collection, problems: list, last_error: str, rules: str,
+def _refuse_not_exportable(db: Session, row, volume, problems: list, last_error: str, rules: str,
                            result: _Run) -> None:
     """Refuse a waiting row as not_exportable, with `problems`, unless the volume was kept meanwhile (_kept_now)."""
-    if _kept_now(db, row.collection_id):
+    if _kept_now(db, row.volume_id):
         db.rollback()
         result.waiting += 1
         return
@@ -1042,7 +1042,7 @@ def _refuse_not_exportable(db: Session, row, collection, problems: list, last_er
              problems=problems, last_error=last_error):
         result.not_exportable += 1
         logger.warning("Fisqua manifest %s for volume %s is not exportable: %s",
-                       row.manifest_id, collection.id, rules)
+                       row.manifest_id, volume.id, rules)
 
 
 def _redacted(answer: TransportResult) -> TransportResult:
@@ -1055,15 +1055,15 @@ def _redacted(answer: TransportResult) -> TransportResult:
                            reason=answer.reason)
 
 
-def _keep_status(db: Session, collection_id: int, manifest_id: Optional[str], state: Optional[str],
+def _keep_status(db: Session, volume_id: int, manifest_id: Optional[str], state: Optional[str],
                  entered_at: Optional[datetime], problems: Any, now: datetime) -> bool:
     """Keep Fisqua's latest word on a volume. Commits. True when its manifest, state or problems changed."""
     from app.models.fisqua import FisquaStatus
 
-    status = db.get(FisquaStatus, collection_id)
+    status = db.get(FisquaStatus, volume_id)
     changed = status is None or (status.manifest_id, status.status, status.problems) != (manifest_id, state, problems)
     if status is None:
-        status = FisquaStatus(collection_id=collection_id, status_checked_at=now)
+        status = FisquaStatus(volume_id=volume_id, status_checked_at=now)
         db.add(status)
     status.manifest_id = manifest_id
     status.status = state
@@ -1125,14 +1125,14 @@ def _resend_version_refusals(db: Session) -> int:
     """
     again = 0
     for row, _ in _version_refused_volumes(db):
-        collection = _lock_version_refused(db, row.collection_id, row.id)
-        if collection is None:
+        volume = _lock_version_refused(db, row.volume_id, row.id)
+        if volume is None:
             continue
-        enqueue_handover(db, collection)
+        enqueue_handover(db, volume)
         db.commit()
         again += 1
         logger.info("Volume %s handed to Fisqua again under a new manifest id after a version refusal",
-                    row.collection_id)
+                    row.volume_id)
     return again
 
 
@@ -1140,11 +1140,11 @@ def _version_refused_volumes(db: Session) -> list:
     """[(refused row, volume)], oldest row first, for each volume _resend_version_refusals would hand over again."""
     from sqlalchemy import func
 
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.fisqua import FisquaOutbox
 
-    newest = (db.query(FisquaOutbox.collection_id, func.max(FisquaOutbox.id))
-              .group_by(FisquaOutbox.collection_id).subquery())
+    newest = (db.query(FisquaOutbox.volume_id, func.max(FisquaOutbox.id))
+              .group_by(FisquaOutbox.volume_id).subquery())
     rows = (db.query(FisquaOutbox)
             .join(newest, FisquaOutbox.id == newest.c[1])
             .filter(FisquaOutbox.state == "refused", FisquaOutbox.refusal == "fisqua")
@@ -1153,14 +1153,14 @@ def _version_refused_volumes(db: Session) -> list:
     for row in rows:
         if not _version_refusal(row.problems):
             continue
-        collection = db.get(Collection, row.collection_id)
-        if _holds_captured(db, row.collection_id) or collection is None:
+        volume = db.get(Volume, row.volume_id)
+        if _holds_captured(db, row.volume_id) or volume is None:
             continue
-        found.append((row, collection))
+        found.append((row, volume))
     return found
 
 
-def _holds_captured(db: Session, collection_id: int) -> bool:
+def _holds_captured(db: Session, volume_id: int) -> bool:
     """Whether the volume holds a captured record other than an open missing one.
 
     An open missing record (a page or an opening never captured, and not
@@ -1172,12 +1172,12 @@ def _holds_captured(db: Session, collection_id: int) -> bool:
     from app.core.recapture_turn import open_missing_clause
     from app.models.record import Record
 
-    return db.query(Record.id).filter(Record.collection_id == collection_id,
+    return db.query(Record.id).filter(Record.volume_id == volume_id,
                                       Record.status == "captured",
                                       ~open_missing_clause()).first() is not None
 
 
-def _lock_version_refused(db: Session, collection_id: int, row_id: int):
+def _lock_version_refused(db: Session, volume_id: int, row_id: int):
     """The volume FOR UPDATE, if row_id is still its newest row and it still qualifies; else None, after a rollback.
 
     _version_refused_volumes chose the volume without a lock. A handover
@@ -1195,18 +1195,18 @@ def _lock_version_refused(db: Session, collection_id: int, row_id: int):
     from app.core import volume_stem
     from app.models.fisqua import FisquaOutbox
 
-    collection = volume_stem.locked_volume_query(db, collection_id).first()
+    volume = volume_stem.locked_volume_query(db, volume_id).first()
     newest = None
-    if collection is not None:
+    if volume is not None:
         newest_id = (db.query(func.max(FisquaOutbox.id))
-                     .filter(FisquaOutbox.collection_id == collection_id).scalar())
+                     .filter(FisquaOutbox.volume_id == volume_id).scalar())
         newest = (db.query(FisquaOutbox.state, FisquaOutbox.refusal, FisquaOutbox.problems)
                   .filter(FisquaOutbox.id == newest_id).first() if newest_id == row_id else None)
     if (newest is None or newest.state != "refused" or newest.refusal != "fisqua"
-            or not _version_refusal(newest.problems) or _holds_captured(db, collection_id)):
+            or not _version_refusal(newest.problems) or _holds_captured(db, volume_id)):
         db.rollback()
         return None
-    return collection
+    return volume
 
 
 def _retest_candidates(db: Session, retest_row: Optional[int]) -> list:
@@ -1234,7 +1234,7 @@ def _retest_candidates(db: Session, retest_row: Optional[int]) -> list:
                                           | (FisquaOutbox.state == "waiting_for_upload"))
                                   .all())
             if row_id != retest_row]
-    rest.extend(("hand_over", row.id, collection) for row, collection in _version_refused_volumes(db))
+    rest.extend(("hand_over", row.id, volume) for row, volume in _version_refused_volumes(db))
     return first + sorted(rest, key=lambda item: item[1])
 
 
@@ -1304,7 +1304,7 @@ def _retest_version_stop(db: Session, transport, clock: Callable[[], datetime], 
         db.rollback()
         return False
 
-    manifest_id, volume_id = row.manifest_id, row.collection_id
+    manifest_id, volume_id = row.manifest_id, row.volume_id
     logger.info("Fisqua version stop retest: sending manifest %s of volume %s", manifest_id, volume_id)
     _note_retest(fingerprint, now, row.id)
     _send(db, row, transport, clock, result)
@@ -1338,8 +1338,8 @@ def _first_sendable(db: Session, retest_row: Optional[int], result: "_Run"):
     """The first of _retest_candidates that is, or can now be, built and sent (`ready` or `failed`); None if none."""
     from app.models.fisqua import FisquaOutbox
 
-    for kind, row_id, collection in _retest_candidates(db, retest_row):
-        row_id = _built_candidate(db, kind, row_id, collection, result)
+    for kind, row_id, volume in _retest_candidates(db, retest_row):
+        row_id = _built_candidate(db, kind, row_id, volume, result)
         if row_id is None:
             continue
         db.expire_all()
@@ -1350,7 +1350,7 @@ def _first_sendable(db: Session, retest_row: Optional[int], result: "_Run"):
     return None
 
 
-def _built_candidate(db: Session, kind: str, row_id: int, collection, result: "_Run") -> Optional[int]:
+def _built_candidate(db: Session, kind: str, row_id: int, volume, result: "_Run") -> Optional[int]:
     """The candidate's row once handed over again and built, as _retest_candidates names it; None to skip it.
 
     A `hand_over` volume is handed over again under a new row (when it
@@ -1360,10 +1360,10 @@ def _built_candidate(db: Session, kind: str, row_id: int, collection, result: "_
     from app.models.fisqua import FisquaOutbox
 
     if kind == "hand_over":
-        collection = _lock_version_refused(db, collection.id, row_id)
-        if collection is None:
+        volume = _lock_version_refused(db, volume.id, row_id)
+        if volume is None:
             return None
-        new = enqueue_handover(db, collection)
+        new = enqueue_handover(db, volume)
         db.commit()
         if new is None:
             return None
@@ -1459,9 +1459,9 @@ def _record_delivered(db: Session, row, answer: TransportResult, now: datetime, 
     """A row Fisqua accepted: delivered, with Fisqua's word on the volume kept, unless it is no longer sending."""
     if _move(db, row.id, "sending", state="delivered", delivered_at=now, response=answer.response,
              external_id=answer.external_id, last_error=None, cancel_requested=None):
-        _keep_status(db, row.collection_id, row.manifest_id, answer.status, None, None, now)
+        _keep_status(db, row.volume_id, row.manifest_id, answer.status, None, None, now)
         logger.info("Fisqua accepted manifest %s of volume %s: %s",
-                    row.manifest_id, row.collection_id, answer.status or "no state given")
+                    row.manifest_id, row.volume_id, answer.status or "no state given")
     result.delivered += 1
 
 
@@ -1471,7 +1471,7 @@ def _record_refused(db: Session, row, answer: TransportResult, now: datetime, re
           problems=answer.problems, last_error=scrub(answer.error) if answer.error else None,
           cancel_requested=None)
     result.refused += 1
-    logger.warning("Fisqua refused manifest %s of volume %s", row.manifest_id, row.collection_id)
+    logger.warning("Fisqua refused manifest %s of volume %s", row.manifest_id, row.volume_id)
     _log_object_missing(db, row, answer.problems)
     if answer.status_code == 400 and _version_refusal(answer.problems):
         # Fisqua cannot read what this software writes: final for this
@@ -1496,10 +1496,10 @@ def _record_failed(db: Session, row, answer: TransportResult, attempts: int, now
     if ended == "failed":
         result.failed += 1
         logger.warning("Sending manifest %s of volume %s to Fisqua failed (attempt %s): %s",
-                       row.manifest_id, row.collection_id, attempts, error)
+                       row.manifest_id, row.volume_id, attempts, error)
     else:
         logger.info("Sending manifest %s of volume %s to Fisqua failed after it was %s; not retried",
-                    row.manifest_id, row.collection_id, ended)
+                    row.manifest_id, row.volume_id, ended)
 
 
 def run_fisqua_outbox(db: Session, *, transport: Optional[FisquaTransport] = None,
@@ -1710,7 +1710,7 @@ def _parse_time(value: Any) -> Optional[datetime]:
 
 
 def volumes_to_poll(db: Session) -> dict:
-    """{reference code: (collection id, manifest id)} for every volume whose newest sent manifest is not final.
+    """{reference code: (volume id, manifest id)} for every volume whose newest sent manifest is not final.
 
     A row counts as sent once it is delivered, or once an attempt failed:
     Fisqua may have it, and a poll by reference recovers a lost answer. A
@@ -1721,13 +1721,13 @@ def volumes_to_poll(db: Session) -> dict:
     """
     from sqlalchemy import and_, func, not_, or_
 
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.fisqua import FisquaOutbox, FisquaStatus
 
-    newest = (db.query(FisquaOutbox.collection_id.label("collection_id"),
+    newest = (db.query(FisquaOutbox.volume_id.label("volume_id"),
                        func.max(FisquaOutbox.id).label("row_id"))
               .filter(FisquaOutbox.state.in_(SENT), FisquaOutbox.attempts > 0)
-              .group_by(FisquaOutbox.collection_id)
+              .group_by(FisquaOutbox.volume_id)
               .subquery())
     # COALESCE, so a status row with no state or no manifest id reads as not
     # final rather than as NULL, which NOT would also drop.
@@ -1746,14 +1746,14 @@ def volumes_to_poll(db: Session) -> dict:
     # know. A row without one falls back to the code as
     # capture_manifest.reference_code gives it.
     ref = func.coalesce(FisquaOutbox.reference_code,
-                        func.nullif(func.trim(Collection.external_id), ""), Collection.filename_stem)
-    rows = (db.query(ref, Collection.id, FisquaOutbox.manifest_id)
+                        func.nullif(func.trim(Volume.external_id), ""), Volume.filename_stem)
+    rows = (db.query(ref, Volume.id, FisquaOutbox.manifest_id)
             .select_from(newest)
             .join(FisquaOutbox, FisquaOutbox.id == newest.c.row_id)
-            .join(Collection, Collection.id == newest.c.collection_id)
-            .outerjoin(FisquaStatus, FisquaStatus.collection_id == newest.c.collection_id)
+            .join(Volume, Volume.id == newest.c.volume_id)
+            .outerjoin(FisquaStatus, FisquaStatus.volume_id == newest.c.volume_id)
             .filter(ref.isnot(None))
-            .filter(or_(FisquaStatus.collection_id.is_(None), not_(final)))
+            .filter(or_(FisquaStatus.volume_id.is_(None), not_(final)))
             .all())
     return {ref: (cid, manifest_id) for ref, cid, manifest_id in rows}
 
@@ -1816,7 +1816,7 @@ def _poll_step(db: Session, transport, now: datetime, result: dict) -> Optional[
     db.rollback()
     refs = _after_cursor(sorted(wanted), _status_cursor)
     result["asked"] = len(refs)
-    # {collection id: (ref, decisionsId)} for each entry offering a set.
+    # {volume id: (ref, decisionsId)} for each entry offering a set.
     offered = {}
     for start in range(0, len(refs), fc.MAX_REFS_PER_CALL):
         chunk = refs[start:start + fc.MAX_REFS_PER_CALL]
@@ -1911,12 +1911,12 @@ def _keep_entry(db: Session, entry: dict, chunk: list, wanted: dict, now: dateti
         result["recovered"] += 1
 
 
-def _recover_lost_answer(db: Session, collection_id: int, manifest_id: str, entry: dict, now: datetime) -> bool:
+def _recover_lost_answer(db: Session, volume_id: int, manifest_id: str, entry: dict, now: datetime) -> bool:
     """Mark delivered the volume's `failed` row Fisqua's answer names by its manifest id. True if there was one."""
     from app.models.fisqua import FisquaOutbox
 
     lost = (db.query(FisquaOutbox.id)
-            .filter(FisquaOutbox.collection_id == collection_id,
+            .filter(FisquaOutbox.volume_id == volume_id,
                     FisquaOutbox.manifest_id == manifest_id,
                     FisquaOutbox.state == "failed")
             .scalar())
@@ -1940,10 +1940,10 @@ def _log_poll(result: dict) -> None:
                result["decisions_stale"])
 
 
-def _keep_offered(db: Session, collection_id: int, decisions_id: str) -> None:
+def _keep_offered(db: Session, volume_id: int, decisions_id: str) -> None:
     from app.models.fisqua import FisquaStatus
 
-    status = db.get(FisquaStatus, collection_id)
+    status = db.get(FisquaStatus, volume_id)
     if status is not None and status.decisions_offered_id != decisions_id:
         status.decisions_offered_id = decisions_id
         db.commit()
@@ -1985,17 +1985,17 @@ def _fetch_decisions(db: Session, transport, offered: dict, now: datetime, resul
     return True
 
 
-def _decisions_seen(db: Session, collection_id: int, decisions_id: str) -> bool:
+def _decisions_seen(db: Session, volume_id: int, decisions_id: str) -> bool:
     """Whether the set was applied, or seen stale, already."""
     from app.models.fisqua import FisquaStatus
 
-    status = db.get(FisquaStatus, collection_id)
+    status = db.get(FisquaStatus, volume_id)
     seen = (status.decisions_id, status.decisions_stale_id) if status is not None else (None, None)
     db.rollback()
     return decisions_id in seen
 
 
-def _read_decisions(db: Session, transport, collection_id: int, ref: str, now: datetime, result: dict) -> str:
+def _read_decisions(db: Session, transport, volume_id: int, ref: str, now: datetime, result: dict) -> str:
     """Read one volume's decisions set and apply it (app.core.fisqua_decisions.apply_decisions).
 
     What the reads do next: `next` to go on, `stop` to stop them (a switch
@@ -2017,18 +2017,18 @@ def _read_decisions(db: Session, transport, collection_id: int, ref: str, now: d
     if answer.outcome == "no_decisions":
         # Status offered a set the read does not show yet. The offer stays
         # unread, so the volume is polled and the set read again next tick.
-        logger.info("Fisqua has no decisions to give for volume %s yet; read again at the next poll", collection_id)
+        logger.info("Fisqua has no decisions to give for volume %s yet; read again at the next poll", volume_id)
         return "next"
     if answer.outcome != "decisions":
         logger.warning("Reading Fisqua's decisions for volume %s failed: %s",
-                       collection_id, scrub(answer.error or answer.outcome))
+                       volume_id, scrub(answer.error or answer.outcome))
         if answer.retry_after is not None:
             call_budget.cool_down(answer.retry_after)
             result["status"] = "cooling_down"
             return "stop"
         result["status"] = "error"
         return "next"
-    applied = apply_decisions(db, collection_id, answer.response, now)
+    applied = apply_decisions(db, volume_id, answer.response, now)
     if applied["status"] == "applied":
         result["decisions_applied"] += 1
     elif applied["status"] == "stale":
@@ -2132,7 +2132,7 @@ _OUTBOX_FIELDS = ("manifest_id", "stem", "state", "created_at", "attempts", "nex
                   "external_id", "delivered_at")
 
 
-def volume_fisqua_state(db: Session, collection_id: int) -> Optional[dict]:
+def volume_fisqua_state(db: Session, volume_id: int) -> Optional[dict]:
     """The `fisqua` object of the volume's offsite state, or None when Fisqua is not configured.
 
     `held` and `hold_file` are the offsite upload hold's (app.core.offsite_hold),
@@ -2149,11 +2149,11 @@ def volume_fisqua_state(db: Session, collection_id: int) -> Optional[dict]:
 
     if not fisqua_configured():
         return None
-    rows = (db.query(FisquaOutbox).filter(FisquaOutbox.collection_id == collection_id)
+    rows = (db.query(FisquaOutbox).filter(FisquaOutbox.volume_id == volume_id)
             .order_by(FisquaOutbox.id.desc()).limit(OUTBOX_LISTED).all())
     from app.core.fisqua_decisions import decisions_state
 
-    status = db.get(FisquaStatus, collection_id)
+    status = db.get(FisquaStatus, volume_id)
     return {
         "environment": fisqua_environment(),
         "config_error": config_error(),

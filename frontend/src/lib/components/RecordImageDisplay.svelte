@@ -85,7 +85,7 @@
 		 *  record's master_freed_at says; a freed RAW preview does not count. */
 		onMasterFreed?: (freed: boolean) => void;
 		/** Whether this unit can restore freed files, from the volume's offsite state
-		 *  (GET /collections/{id}/offsite, NEH-380); unset where no volume state is at
+		 *  (GET /volumes/{id}/offsite, NEH-380); unset where no volume state is at
 		 *  hand, and then a 410's own `restorable` is read. */
 		restorable?: boolean;
 	} = $props();

@@ -73,7 +73,7 @@
 		setup,
 		cancellable = false,
 		projectName = '',
-		collectionName = '',
+		volumeName = '',
 		rotateDeg = {},
 		onRotateDegChange,
 		savingOrientation = {},
@@ -89,7 +89,7 @@
 		// Opened by hand, while set-up is not needed: Cancel and Escape close it.
 		cancellable?: boolean;
 		projectName?: string;
-		collectionName?: string;
+		volumeName?: string;
 		// Clockwise degrees by camera index, and the capture screen's writer.
 		rotateDeg?: Record<number, number>;
 		onRotateDegChange?: (cam: number, deg: number) => void;
@@ -485,13 +485,12 @@
 		<div class="topbar-left">
 			<div class="topbar-title">
 				<span class="ck-name">{$m.camcheck_title}</span>
-				{#if projectName || collectionName}
+				{#if projectName || volumeName}
 					<nav class="breadcrumb" aria-label={$m.tb_breadcrumb_nav}>
 						{#if projectName}<span class="bc-item">{projectName}</span>{/if}
-						{#if projectName && collectionName}<span class="bc-item bc-sep" aria-hidden="true"
-								>/</span
+						{#if projectName && volumeName}<span class="bc-item bc-sep" aria-hidden="true">/</span
 							>{/if}
-						{#if collectionName}<span class="bc-item bc-collection">{collectionName}</span>{/if}
+						{#if volumeName}<span class="bc-item bc-volume">{volumeName}</span>{/if}
 					</nav>
 				{/if}
 			</div>
@@ -732,7 +731,7 @@
 	.bc-sep {
 		flex-shrink: 0;
 	}
-	.bc-collection {
+	.bc-volume {
 		color: var(--color-light);
 		font-weight: var(--fw-bold);
 	}

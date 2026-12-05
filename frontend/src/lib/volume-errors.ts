@@ -39,7 +39,7 @@ export function referenceCodeDiffers(error: unknown): { externalId: string; stem
 }
 
 // Fisqua mode's refusals of a volume create or update (NEH-311,
-// app/api/collections.py): each code at the status the backend gives it.
+// app/api/volumes.py): each code at the status the backend gives it.
 const FISQUA_REFUSALS: { [code: string]: number } = {
 	volumes_from_fisqua: 403,
 	unknown_reference_code: 422,
@@ -110,13 +110,13 @@ export function volumeSaveErrorText(error: unknown, msgs: Messages, role?: strin
 		case 'check_volume_filename_stem_length':
 			return msgs.pd_val_stem_too_long(FILENAME_STEM_MAX_LENGTH);
 	}
-	return msgs.pd_err_create_collection;
+	return msgs.pd_err_create_volume;
 }
 
 /**
  * Whether a records move was refused because Captua keeps one of the two
  * volumes on the unit and not the other (NEH-320: 409 `kept_on_unit_move`
- * from POST /collections/{id}/move-records, refuse_kept_move in
+ * from POST /volumes/{id}/move-records, refuse_kept_move in
  * app/core/kept_volumes.py). The delete modal's move is the only caller
  * that can meet it: no screen re-parents a volume, or moves a single record
  * between volumes, so the re-parent refusal of the same code has no string.
@@ -132,9 +132,9 @@ export function isKeptMoveRefusal(error: unknown): boolean {
 }
 
 // The start of the backend's 409 detail for a volume that still holds
-// records or sub-volumes (delete_collection in app/api/collections.py). The
+// records or sub-volumes (delete_volume in app/api/volumes.py). The
 // rest of the text carries the counts, so only the start is matched.
-const NOT_EMPTY_PREFIX = 'Cannot delete a non-empty collection';
+const NOT_EMPTY_PREFIX = 'Cannot delete a non-empty volume';
 
 /** Whether a delete was refused because the volume still has records or sub-volumes. */
 export function isNotEmptyRefusal(error: unknown): boolean {
@@ -145,8 +145,8 @@ export function isNotEmptyRefusal(error: unknown): boolean {
 	);
 }
 
-// The counts in that detail: "... {n} sub-collection(s) and {m} record(s) remain ...".
-const NOT_EMPTY_COUNTS = /(\d+) sub-collection\(s\) and (\d+) record\(s\)/;
+// The counts in that detail: "... {n} sub-volume(s) and {m} record(s) remain ...".
+const NOT_EMPTY_COUNTS = /(\d+) sub-volume\(s\) and (\d+) record\(s\)/;
 
 /**
  * The sub-volume and record counts a not-empty refusal reports, or null for
@@ -200,5 +200,5 @@ export function volumeDeleteErrorText(
 			return msgs.pd_err_delete_has_subvolumes;
 		return msgs.pd_err_delete_not_empty;
 	}
-	return msgs.pd_err_delete_collection;
+	return msgs.pd_err_delete_volume;
 }

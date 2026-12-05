@@ -19,7 +19,7 @@ vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 import {
 	activityApi,
-	collectionsApi,
+	volumesApi,
 	projectMembersApi,
 	projectsApi,
 	recordsApi,
@@ -37,8 +37,8 @@ beforeEach(() => {
 	vi.spyOn(projectsApi, 'get').mockResolvedValue({ id: 1, name: 'Rionegro' } as Project);
 	vi.spyOn(recordsApi, 'count').mockResolvedValue(0);
 	vi.spyOn(projectMembersApi, 'list').mockResolvedValue([]);
-	vi.spyOn(activityApi, 'collections').mockResolvedValue([]);
-	vi.spyOn(collectionsApi, 'listAll').mockResolvedValue([]);
+	vi.spyOn(activityApi, 'volumes').mockResolvedValue([]);
+	vi.spyOn(volumesApi, 'listAll').mockResolvedValue([]);
 	vi.spyOn(usersApi, 'list').mockResolvedValue([
 		{ id: 2, username: 'ana', email: null, role: 'operator', is_active: true },
 		{ id: 3, username: 'unit-testing', email: null, role: 'testing', is_active: true },

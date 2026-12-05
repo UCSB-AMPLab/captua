@@ -442,20 +442,20 @@ def unfinished_message() -> str:
     return UNFINISHED_MESSAGE.format(path=journal_file())
 
 
-def journal_names_volume(collection_id: Optional[int]) -> bool:
+def journal_names_volume(volume_id: Optional[int]) -> bool:
     """Whether an adoption's journal names the volume; True for every volume while it cannot be read.
 
     The one answer every path that captures into, frees, restores, rebuilds,
     exports, deletes, or moves records or images into or out of a volume
     asks (module header).
     """
-    if collection_id is None:
+    if volume_id is None:
         return False
     try:
         journal = read_journal()
     except JournalUnreadable:
         return True
-    return journal is not None and collection_id in (journal.get("source_id"), journal.get("target_id"))
+    return journal is not None and volume_id in (journal.get("source_id"), journal.get("target_id"))
 
 
 def journaled_volume_ids() -> Optional[set]:
@@ -542,11 +542,11 @@ def storage_switch_guard(resulting_root: Optional[Path] = None):
         ADOPTION_LOCK.release()
 
 
-def refuse_if_journaled(collection_ids: Iterable[Optional[int]]) -> None:
+def refuse_if_journaled(volume_ids: Iterable[Optional[int]]) -> None:
     """409 `adoption_unfinished` when an adoption's journal names any of the volumes."""
     from fastapi import HTTPException
 
-    if any(journal_names_volume(cid) for cid in collection_ids):
+    if any(journal_names_volume(cid) for cid in volume_ids):
         raise HTTPException(status_code=409, detail={"code": "adoption_unfinished",
                                                      "message": unfinished_message()})
 
@@ -556,8 +556,8 @@ ADOPTED_AWAY_MESSAGE = ("This volume's captures were moved into another volume. 
                         "records; delete it.")
 
 
-def refuse_if_adopted_away(db, collection_ids: Iterable[Optional[int]]) -> None:
-    """409 `captures_adopted_away` when any of the volumes is closed by an adoption (Collection.captures_adopted_at).
+def refuse_if_adopted_away(db, volume_ids: Iterable[Optional[int]]) -> None:
+    """409 `captures_adopted_away` when any of the volumes is closed by an adoption (Volume.captures_adopted_at).
 
     The detail's `into` names the volume the captures were moved into, as
     the volume read's `captures_adopted_into` does, or is null when the
@@ -571,25 +571,25 @@ def refuse_if_adopted_away(db, collection_ids: Iterable[Optional[int]]) -> None:
     """
     from fastapi import HTTPException
 
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    ids = [cid for cid in collection_ids if cid is not None]
+    ids = [cid for cid in volume_ids if cid is not None]
     if not ids:
         return
-    closed = (db.query(Collection.id, Collection.captures_adopted_into_id)
-              .filter(Collection.id.in_(ids), Collection.captures_adopted_at.isnot(None)).first())
+    closed = (db.query(Volume.id, Volume.captures_adopted_into_id)
+              .filter(Volume.id.in_(ids), Volume.captures_adopted_at.isnot(None)).first())
     if closed is not None:
         raise HTTPException(status_code=409, detail={"code": ADOPTED_AWAY, "message": ADOPTED_AWAY_MESSAGE,
                                                      "into": _adopted_into(db, closed.captures_adopted_into_id)})
 
 
 def _adopted_into(db, target_id: Optional[int]) -> Optional[dict]:
-    """The target a refusal names, as the volume read gives it (Collection.captures_adopted_into)."""
-    from app.models.collection import Collection
+    """The target a refusal names, as the volume read gives it (Volume.captures_adopted_into)."""
+    from app.models.volume import Volume
 
     if target_id is None:
         return None
-    row = db.query(Collection.name, Collection.external_id).filter(Collection.id == target_id).first()
+    row = db.query(Volume.name, Volume.external_id).filter(Volume.id == target_id).first()
     if row is None:
         return {"id": target_id, "name": None, "external_id": None, "deleted": True}
     return {"id": target_id, "name": row.name, "external_id": row.external_id, "deleted": False}
@@ -634,7 +634,7 @@ def _lines_missing(target_root: Path, lines: list) -> list:
 
 
 def _card_rows(db: Session, journal: dict) -> tuple:
-    """({shot id: (file_path, preview_path)}, {set id: collection_id}) for the journal's colour card rows, read now."""
+    """({shot id: (file_path, preview_path)}, {set id: volume_id}) for the journal's colour card rows, read now."""
     from app.models.colour_card import ColourCardSet, ColourCardShot
 
     shot_ids = [sh["id"] for sh in journal.get("colour_card_shots") or []]
@@ -642,7 +642,7 @@ def _card_rows(db: Session, journal: dict) -> tuple:
     shots = {sid: (fp, pp) for sid, fp, pp in db.query(ColourCardShot.id, ColourCardShot.file_path,
                                                         ColourCardShot.preview_path)
              .filter(ColourCardShot.id.in_(shot_ids))} if shot_ids else {}
-    sets = dict(db.query(ColourCardSet.id, ColourCardSet.collection_id)
+    sets = dict(db.query(ColourCardSet.id, ColourCardSet.volume_id)
                 .filter(ColourCardSet.id.in_(set_ids)).all()) if set_ids else {}
     return shots, sets
 
@@ -721,7 +721,7 @@ def decide(db: Session, journal: dict) -> tuple:
 
     # The records decide (module header).
     record_ids = journal.get("record_ids") or []
-    homes = dict(db.query(Record.id, Record.collection_id).filter(Record.id.in_(record_ids)).all()) \
+    homes = dict(db.query(Record.id, Record.volume_id).filter(Record.id.in_(record_ids)).all()) \
         if record_ids else {}
     images = journal.get("images") or []
     ids = [i["id"] for i in images]

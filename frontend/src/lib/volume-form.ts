@@ -1,5 +1,5 @@
 // What the volume form (VolumeFormModal.svelte) sends when it saves: the body
-// of POST /collections/ for a new volume and of PATCH /collections/{id} for
+// of POST /volumes/ for a new volume and of PATCH /volumes/{id} for
 // one being edited, from what was typed.
 //
 // The title, description, creator and reference code are trimmed; a blank
@@ -12,7 +12,7 @@
 //
 // Version: 0.5.0
 
-import type { CreateCollectionData, UpdateCollectionData } from './api';
+import type { CreateVolumeData, UpdateVolumeData } from './api';
 
 /** The form's fields as typed. */
 export interface VolumeFormValues {
@@ -42,7 +42,7 @@ export function archivalMetadataOf(
 export function volumeUpdateBody(
 	v: VolumeFormValues,
 	opts: { withCodes: boolean; stemLocked: boolean; savedStem: string | null | undefined }
-): UpdateCollectionData {
+): UpdateVolumeData {
 	const stem = v.stem.trim();
 	const stemChanged =
 		opts.withCodes && !opts.stemLocked && stem !== '' && stem !== (opts.savedStem ?? '');
@@ -63,7 +63,7 @@ export function volumeCreateBody(
 		createdBy: string | undefined;
 		keptOnUnit: boolean;
 	}
-): CreateCollectionData {
+): CreateVolumeData {
 	return {
 		name: v.name.trim(),
 		description: v.description.trim() || undefined,

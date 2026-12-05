@@ -12,12 +12,7 @@ import { render } from 'vitest-browser-svelte';
 
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
-import {
-	collectionsApi,
-	recordsApi,
-	type Record as ApiRecord,
-	type RecordRejection
-} from '$lib/api';
+import { volumesApi, recordsApi, type Record as ApiRecord, type RecordRejection } from '$lib/api';
 import { es } from '$lib/i18n/es';
 import { locale } from '$lib/i18n';
 import ImageViewerModal from './ImageViewerModal.svelte';
@@ -193,7 +188,7 @@ describe('live-preview ImageViewerModal — a record Fisqua excluded', () => {
 
 	beforeEach(() => {
 		locale.set('es');
-		changesSpy = vi.spyOn(collectionsApi, 'statusChanges').mockResolvedValue([]);
+		changesSpy = vi.spyOn(volumesApi, 'statusChanges').mockResolvedValue([]);
 		previewSpy = vi.spyOn(recordsApi, 'getImagePreviewUrl').mockReturnValue(THUMB);
 		thumbSpy = vi.spyOn(recordsApi, 'getImageThumbnailUrl').mockReturnValue(THUMB);
 	});
@@ -204,7 +199,7 @@ describe('live-preview ImageViewerModal — a record Fisqua excluded', () => {
 	});
 
 	it('offers no retake and shows the exclusion hint', async () => {
-		const screen = renderModal({ ...makeRecord('excluded'), collection_id: 9 } as ApiRecord);
+		const screen = renderModal({ ...makeRecord('excluded'), volume_id: 9 } as ApiRecord);
 		await expect.element(screen.getByText(es.status_excluded_hint)).toBeInTheDocument();
 		await expect
 			.element(screen.getByRole('button', { name: es.lvm_retake }))
@@ -298,10 +293,10 @@ describe('live-preview ImageViewerModal — thumbnails first, full size on reque
 			.toBe(PREVIEW);
 		expect(previewSpy).toHaveBeenCalledWith(1);
 		await expect
-			.element(screen.getByRole('button', { name: es.col_fit_screen_aria }))
+			.element(screen.getByRole('button', { name: es.vol_fit_screen_aria }))
 			.toBeVisible();
 		await expect
-			.element(screen.getByRole('button', { name: es.col_zoom_actual_aria }))
+			.element(screen.getByRole('button', { name: es.vol_zoom_actual_aria }))
 			.toBeVisible();
 
 		await screen.getByRole('button', { name: msg('lvm_thumbnails') }).click();

@@ -34,11 +34,7 @@ function counts(c: Partial<StatusCounts> = {}): StatusCounts {
 	return { captured: 0, in_review: 0, rejected: 0, approved: 0, excluded: 0, ...c };
 }
 
-function item(
-	position: number,
-	collectionId: number | null,
-	projectId: number | null = 1
-): QueueItem {
+function item(position: number, volumeId: number | null, projectId: number | null = 1): QueueItem {
 	return {
 		position,
 		sequence: position,
@@ -47,7 +43,7 @@ function item(
 		title: `Tomo ${position}`,
 		notes: null,
 		action: null,
-		collectionId,
+		volumeId,
 		projectId,
 		status: counts(),
 		doneMark: null
@@ -58,7 +54,7 @@ const summary: RetakeSummary = {
 	pendingRecords: 33,
 	volumes: [
 		{
-			collectionId: 92,
+			volumeId: 92,
 			projectId: 24,
 			name: 'Tomo 066',
 			filenameStem: 'co-ahr-not-t066',
@@ -69,7 +65,7 @@ const summary: RetakeSummary = {
 			pendingRecordIds: Array.from({ length: 31 }, (_, i) => 20946 + i)
 		},
 		{
-			collectionId: 3,
+			volumeId: 3,
 			projectId: 24,
 			name: 'Tomo 003',
 			filenameStem: 'co-ahr-not-t003',
@@ -143,12 +139,12 @@ describe('the 409 refusals', () => {
 describe('preferredRetakeVolume', () => {
 	it('takes the first item of the list whose volume has retakes', () => {
 		const items = [item(1, 50), item(2, 3), item(3, 92)];
-		expect(preferredRetakeVolume(summary, items)?.collectionId).toBe(3);
+		expect(preferredRetakeVolume(summary, items)?.volumeId).toBe(3);
 	});
 
 	it('falls back to the volume with most pending when no item has one', () => {
-		expect(preferredRetakeVolume(summary, [item(1, 50)])?.collectionId).toBe(92);
-		expect(preferredRetakeVolume(summary, [])?.collectionId).toBe(92);
+		expect(preferredRetakeVolume(summary, [item(1, 50)])?.volumeId).toBe(92);
+		expect(preferredRetakeVolume(summary, [])?.volumeId).toBe(92);
 	});
 
 	it('gives null without volumes', () => {

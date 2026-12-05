@@ -48,7 +48,7 @@ def test_a_stem_set_with_captures_before_the_next_startup_then_migrated(client, 
     db_session.commit()
     (root / "proj" / "metadata" / "manifest.jsonl").write_text(json.dumps({"capture_id": "cap-i9", "files": [
         {"relative_path": "fondo_b/images/main/IMG_0009.CR2", "sha256": _sha(Path(i9.file_path))}]}) + "\n")
-    r = _as_admin(client).patch(f"/collections/{legacy['u'].id}", json={"filename_stem": "xx-test-u"})
+    r = _as_admin(client).patch(f"/volumes/{legacy['u'].id}", json={"filename_stem": "xx-test-u"})
     assert r.status_code == 200, r.text
     vol = root / "xx-test-u"
     for d in ("captures", "previews", "thumbnails", "metadata"):
@@ -58,7 +58,7 @@ def test_a_stem_set_with_captures_before_the_next_startup_then_migrated(client, 
     (vol / "previews" / "IMG_0010_preview.jpg").write_bytes(b"new preview")
     (vol / "metadata" / "manifest.jsonl").write_text(json.dumps({"capture_id": "cap-new", "files": [
         {"relative_path": "captures/IMG_0010.CR2", "sha256": _sha(new)}]}) + "\n")
-    rec = Record(title="n", collection_id=legacy["u"].id, status="captured", capture_mode="single")
+    rec = Record(title="n", volume_id=legacy["u"].id, status="captured", capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     db_session.add(RecordImage(record_id=rec.id, filename=new.name, file_path=str(new), format="cr2",
@@ -68,11 +68,11 @@ def test_a_stem_set_with_captures_before_the_next_startup_then_migrated(client, 
     report = migrate_volume_layout(db_session)
 
     db_session.expire_all()
-    imgs = db_session.query(RecordImage).join(Record).filter(Record.collection_id == legacy["u"].id).all()
+    imgs = db_session.query(RecordImage).join(Record).filter(Record.volume_id == legacy["u"].id).all()
     assert sorted(Path(i.file_path).parent.name for i in imgs) == ["captures", "captures"]
     assert (vol / "previews" / "IMG_0009_preview.jpg").is_file() and (vol / "previews" / "IMG_0010_preview.jpg").is_file()
     assert verify_images_against_manifest(imgs) == []
-    recs = db_session.query(Record).filter(Record.collection_id == legacy["u"].id).all()
+    recs = db_session.query(Record).filter(Record.volume_id == legacy["u"].id).all()
     lines = [json.loads(l) for l in _filtered_manifest_blob(db_session, legacy["u"], recs).decode().splitlines()]
     print("\nBAGLINES", [(l["capture_id"], "copied_from" in l) for l in lines], "copied", report["manifest_records_copied"])
     assert sorted(l["capture_id"] for l in lines) == ["cap-i9", "cap-new"]
@@ -185,8 +185,8 @@ def test_after_a_rename_clash_a_move_out_and_a_project_delete_the_bag_and_gate_c
     q = Project(name="Otro")
     db_session.add(q)
     db_session.commit()
-    u_files = [i.id for i in db_session.query(RecordImage).join(Record).filter(Record.collection_id == legacy["u"].id)]
-    r = _as_admin(client).post(f"/projects/{legacy['proj'].id}/move-collections", json={"target_project_id": q.id})
+    u_files = [i.id for i in db_session.query(RecordImage).join(Record).filter(Record.volume_id == legacy["u"].id)]
+    r = _as_admin(client).post(f"/projects/{legacy['proj'].id}/move-volumes", json={"target_project_id": q.id})
     assert r.status_code == 200, r.text
     rec5 = db_session.get(Record, legacy["i5"].record_id)
     db_session.delete(rec5)
@@ -196,7 +196,7 @@ def test_after_a_rename_clash_a_move_out_and_a_project_delete_the_bag_and_gate_c
     assert r.status_code in (200, 204), r.text
 
     db_session.expire_all()
-    imgs = db_session.query(RecordImage).join(Record).filter(Record.collection_id == legacy["a2"].id).all()
+    imgs = db_session.query(RecordImage).join(Record).filter(Record.volume_id == legacy["a2"].id).all()
     renamed = [i for i in imgs if "_img" in Path(i.file_path).name]
     assert renamed, [i.file_path for i in imgs]
     assert verify_images_against_manifest(imgs) == []
@@ -232,7 +232,7 @@ def test_an_upload_into_a_stemmed_volume_on_an_unusable_override_creates_nothing
     monkeypatch.setattr(records.settings, "DATA_DIR", str(tmp_path / "data2"))
     gone = tmp_path / "unplugged" / "projects"
     monkeypatch.setattr(storage_override, "get_storage_override_or_fallback", lambda: (str(gone), False))
-    rec = db_session.query(Record).filter(Record.collection_id == legacy["a1"].id).first()
+    rec = db_session.query(Record).filter(Record.volume_id == legacy["a1"].id).first()
     buf = io.BytesIO()
     Image.new("RGB", (10, 10)).save(buf, format="JPEG")
     before = _files(legacy["root"])
@@ -270,19 +270,19 @@ def test_a_rionegro_sized_stemmed_volume(db_session, capture_settings, data_dir,
     import tracemalloc
     from sqlalchemy import event
     import app.core.volume_layout as vl
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
 
     p = Project(name="Rionegro")
     db_session.add(p)
     db_session.commit()
-    c = Collection(name="Tomo 6", project_id=p.id, filename_stem="xx-test-rio6")
+    c = Volume(name="Tomo 6", project_id=p.id, filename_stem="xx-test-rio6")
     db_session.add(c)
     db_session.commit()
     d = override_projects_root / "rionegro" / "tomo_6" / "images" / "main"
     d.mkdir(parents=True)
-    recs = [Record(title=f"r{n}", collection_id=c.id, status="captured", capture_mode="dual") for n in range(2648)]
+    recs = [Record(title=f"r{n}", volume_id=c.id, status="captured", capture_mode="dual") for n in range(2648)]
     db_session.add_all(recs)
     db_session.commit()
     imgs = []

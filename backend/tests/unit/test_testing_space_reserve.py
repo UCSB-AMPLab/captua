@@ -203,7 +203,7 @@ def _testing_volume(unit):
 
 def _testing_record(unit, volume):
     resp = unit.post("testing", "/records/", {"title": "Hoja", "capture_mode": "single",
-                                              "collection_id": volume["id"]})
+                                              "volume_id": volume["id"]})
     assert resp.status_code == 200, resp.text
     return resp.json()["id"]
 
@@ -211,15 +211,15 @@ def _testing_record(unit, volume):
 def _route(unit, name, project, volume, record_id):
     if name == "capture":
         return unit.post("testing", "/cameras/capture", {"project_name": project["name"],
-                                                         "collection_id": volume["id"], "camera_index": 0})
+                                                         "volume_id": volume["id"], "camera_index": 0})
     if name == "dual":
         return unit.post("testing", "/cameras/capture/dual", {"project_name": project["name"],
-                                                              "collection_id": volume["id"]})
+                                                              "volume_id": volume["id"]})
     if name == "upload":
         return unit.client.post(f"/records/{record_id}/images", headers=unit.headers["testing"],
                                 files={"file": ("p.jpg", b"\xff\xd8upload", "image/jpeg")})
     if name == "volume":
-        return unit.post("testing", "/collections/", {"name": "Otro", "project_id": project["id"]})
+        return unit.post("testing", "/volumes/", {"name": "Otro", "project_id": project["id"]})
     raise AssertionError(name)
 
 
@@ -280,16 +280,16 @@ def test_real_work_is_never_refused_by_the_reserve(unit, disk, free, monkeypatch
     monkeypatch.setattr(settings, "STORAGE_RESERVE_GB", 0)
     disk.free = free
     for path, body in (("/cameras/capture/dual", {"project_name": unit.real_project.name,
-                                                  "collection_id": unit.real_volume.id}),
+                                                  "volume_id": unit.real_volume.id}),
                        ("/cameras/capture", {"project_name": unit.real_project.name,
-                                             "collection_id": unit.real_volume.id, "camera_index": 0})):
+                                             "volume_id": unit.real_volume.id, "camera_index": 0})):
         for caller in ("operator", "admin"):
             resp = unit.post(caller, path, body)
             assert resp.status_code == 200 and resp.json()["success"], resp.text
     resp = unit.client.post(f"/records/{unit.real_record_id}/images", headers=unit.headers["operator"],
                             files={"file": ("p.jpg", b"\xff\xd8upload", "image/jpeg")})
     assert resp.status_code == 200, resp.text
-    resp = unit.post("admin", "/collections/", {"name": "Real 2", "project_id": unit.real_project.id,
+    resp = unit.post("admin", "/volumes/", {"name": "Real 2", "project_id": unit.real_project.id,
                                                 "filename_stem": "xx-real-2"})
     assert resp.status_code == 201, resp.text
 

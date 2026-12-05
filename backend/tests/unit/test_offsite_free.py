@@ -339,8 +339,8 @@ def test_the_dry_run_route_answers_409_with_the_count_of_records_not_sent(
     _set_status(db_session, raw, "captured")
     _set_status(db_session, jpg, "captured")
 
-    for response in (client.get(f"/collections/{vol.id}/offsite/free"),
-                     client.post(f"/collections/{vol.id}/offsite/free")):
+    for response in (client.get(f"/volumes/{vol.id}/offsite/free"),
+                     client.post(f"/volumes/{vol.id}/offsite/free")):
         assert response.status_code == 409, response.text
         detail = response.json()["detail"]
         assert detail["message"] == UNSENT_RECORDS_MESSAGE and detail["records_to_send"] == 2
@@ -441,7 +441,7 @@ def _captured_record_of_kind(db, vol, jpg, kind):
         db.get(RecordImage, jpg.id).rejection_id = rejection.id
         rec.status = "captured"
     else:
-        rec = Record(title=kind, collection_id=vol.id, capture_mode="dual", status="captured", missing_side="both",
+        rec = Record(title=kind, volume_id=vol.id, capture_mode="dual", status="captured", missing_side="both",
                      closed_reason="foliation_skip" if kind == "closed_missing" else None)
         db.add(rec)
     db.commit()
@@ -589,7 +589,7 @@ def test_an_upload_into_a_freed_volume_is_allowed_and_not_freed(remote, client, 
     body = response.json()
     assert body["master_freed_at"] is None
     assert Path(body["file_path"]).is_file()
-    state = client.get(f"/collections/{vol.id}/offsite").json()
+    state = client.get(f"/volumes/{vol.id}/offsite").json()
     assert state["received"] is False and state["pending"] == 1
 
 
@@ -601,12 +601,12 @@ def test_an_upload_into_a_freed_volume_is_allowed_and_not_freed(remote, client, 
 def test_the_offsite_state_counts_freed_files_and_bytes(remote, client, db_session, override_projects_root):
     _as("reviewer")
     vol, _, _ = _received(db_session, override_projects_root)
-    before = client.get(f"/collections/{vol.id}/offsite").json()
+    before = client.get(f"/volumes/{vol.id}/offsite").json()
     assert (before["freed_files"], before["freed_bytes"]) == (0, 0)
 
     _free(db_session, vol)
 
-    after = client.get(f"/collections/{vol.id}/offsite").json()
+    after = client.get(f"/volumes/{vol.id}/offsite").json()
     assert after["received"] is True and after["verified"] == 3
     assert after["freed_files"] == 3
     assert after["freed_bytes"] == len(b"raw one") + len(b"preview one") + len(b"jpeg two")
@@ -712,7 +712,7 @@ def test_a_retake_of_a_freed_record_works_as_usual(remote, client, db_session, o
     _free(db_session, vol)
     _set_status(db_session, jpg, "rejected")  # sent and rejected in review: a retake is its next step
 
-    response = _capture(client, "P", collection_id=vol.id, record_id=jpg.record_id)
+    response = _capture(client, "P", volume_id=vol.id, record_id=jpg.record_id)
 
     assert response.status_code == 200, response.text
     old = _image_row(db_session, jpg.id)
@@ -993,7 +993,7 @@ def test_restore_refuses_an_unusable_storage_root_and_writes_nothing(
 
     with pytest.raises(StorageUnavailableError):
         _restore(db_session, vol)
-    r = api.post(f"/collections/{vol.id}/offsite/restore")
+    r = api.post(f"/volumes/{vol.id}/offsite/restore")
     assert r.status_code == 503, r.text
 
     assert not previews.exists() and not captures.exists(), "a restore wrote under an unusable root"
@@ -1116,7 +1116,7 @@ def test_a_record_let_back_into_the_volume_mid_free_with_files_in_the_old_layout
     db_session.add(OffsiteObject(record_image_id=stray.id, kind="capture", object_key=key,
                                  local_sha1=_sha1(b"jpeg nine"), verified_at=datetime.now(timezone.utc)))
     rec = stray.record
-    rec.collection_id, rec.project_id = None, old.project_id
+    rec.volume_id, rec.project_id = None, old.project_id
     rec.status = "in_review"  # sent, so the layout is all that can refuse it
     db_session.commit()
     stray_path = Path(stray.file_path)
@@ -1124,11 +1124,11 @@ def test_a_record_let_back_into_the_volume_mid_free_with_files_in_the_old_layout
     original = offsite_free._require_own_folder
     calls = []
 
-    def way_back_after_the_check(db, collection):
-        original(db, collection)
-        calls.append(collection.id)
+    def way_back_after_the_check(db, volume):
+        original(db, volume)
+        calls.append(volume.id)
         if len(calls) == 2:  # the job's own check, after the request's
-            rec.collection_id, rec.project_id = vol.id, None
+            rec.volume_id, rec.project_id = vol.id, None
             db.commit()
 
     monkeypatch.setattr(offsite_free, "_require_own_folder", way_back_after_the_check)
@@ -1166,7 +1166,7 @@ def test_a_record_let_back_into_the_volume_mid_restore_with_files_in_the_old_lay
                                  local_sha1=_sha1(b"jpeg nine"), verified_at=now))
     stray.master_freed_at, stray.master_freed_bytes = now, len(b"jpeg nine")
     rec = stray.record
-    rec.collection_id, rec.project_id = None, old.project_id
+    rec.volume_id, rec.project_id = None, old.project_id
     rec.status = "in_review"  # sent, so the layout is all that can refuse it
     db_session.commit()
     stray_path = Path(stray.file_path)
@@ -1175,11 +1175,11 @@ def test_a_record_let_back_into_the_volume_mid_restore_with_files_in_the_old_lay
     original = offsite_free._require_own_folder
     calls = []
 
-    def way_back_after_the_check(db, collection):
-        original(db, collection)
-        calls.append(collection.id)
+    def way_back_after_the_check(db, volume):
+        original(db, volume)
+        calls.append(volume.id)
         if len(calls) == 2:  # the job's own check, after the request's
-            rec.collection_id, rec.project_id = vol.id, None
+            rec.volume_id, rec.project_id = vol.id, None
             db.commit()
 
     monkeypatch.setattr(offsite_free, "_require_own_folder", way_back_after_the_check)

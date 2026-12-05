@@ -270,9 +270,9 @@ def test_each_item_is_joined_to_the_volume_with_its_stem(client, db_session, rep
     _record(db_session, status="approved", col=v1, name="c.jpg")
 
     items = {i["filenameStem"]: i for i in _one(client, VALID_ID)["items"]}
-    assert items["xx-test-001"]["collectionId"] == v1.id
+    assert items["xx-test-001"]["volumeId"] == v1.id
     assert items["xx-test-001"]["status"] == {"captured": 1, "in_review": 0, "rejected": 1, "approved": 1, "excluded": 0}
-    assert items["xx-test-002"]["collectionId"] == vols["xx-test-002"].id
+    assert items["xx-test-002"]["volumeId"] == vols["xx-test-002"].id
     assert items["xx-test-002"]["status"] == {"captured": 0, "in_review": 0, "rejected": 0, "approved": 0, "excluded": 0}
 
 
@@ -288,37 +288,37 @@ def test_the_counts_are_the_ones_activity_reports(client, db_session, reports_ro
             _record(db_session, status=status, col=col, name=f"{stem}-{n}.jpg")
 
     from tests.unit.test_record_status_history import _client_as
-    activity = {row["collection_id"]: row["status_counts"]
-                for row in _client_as(client, "op", "operator").get("/activity/collections").json()}
+    activity = {row["volume_id"]: row["status_counts"]
+                for row in _client_as(client, "op", "operator").get("/activity/volumes").json()}
     for item in _one(client, VALID_ID)["items"]:
-        assert item["status"] == activity[item["collectionId"]]
+        assert item["status"] == activity[item["volumeId"]]
 
 
 @pytest.mark.unit
 def test_an_item_whose_stem_has_no_volume_has_none(client, db_session, reports_root):
     _as("op", "admin")
     _post_fixture(client, VALID)
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     vol = _volumes(db_session)["xx-test-002"]
     db_session.delete(vol)
     db_session.commit()
-    assert db_session.query(Collection).filter(Collection.filename_stem == "xx-test-002").first() is None
+    assert db_session.query(Volume).filter(Volume.filename_stem == "xx-test-002").first() is None
 
     items = {i["filenameStem"]: i for i in _one(client, VALID_ID)["items"]}
-    assert items["xx-test-002"]["collectionId"] is None
+    assert items["xx-test-002"]["volumeId"] is None
     assert items["xx-test-002"]["status"] is None
 
 
 @pytest.mark.unit
 def test_the_join_is_by_stem_not_reference_code(client, db_session, reports_root):
     """A volume made on the device holds the stem with no external_id: the item is joined to it."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     p = Project(name="Local")
     db_session.add(p)
     db_session.commit()
-    local = Collection(name="local", project_id=p.id, filename_stem="xx-test-901")
+    local = Volume(name="local", project_id=p.id, filename_stem="xx-test-901")
     db_session.add(local)
     db_session.commit()
 
@@ -326,21 +326,21 @@ def test_the_join_is_by_stem_not_reference_code(client, db_session, reports_root
     report = _post(client, _list_with([_item()])).json()
     assert report["created"] == 0  # filename_stem_on_unit
     (item,) = _one(client, VALID_ID)["items"]
-    assert item["collectionId"] == local.id
+    assert item["volumeId"] == local.id
 
 
 @pytest.mark.unit
 def test_reading_the_lists_writes_nothing(client, db_session, reports_root):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     _as("op", "admin")
     _post_fixture(client, VALID)
-    before = (db_session.query(Collection).count(), db_session.query(Project).count())
+    before = (db_session.query(Volume).count(), db_session.query(Project).count())
     files_before = sorted(p.name for p in (reports_root / VALID_ID).iterdir())
     _lists(client)
     db_session.expire_all()
-    assert (db_session.query(Collection).count(), db_session.query(Project).count()) == before
+    assert (db_session.query(Volume).count(), db_session.query(Project).count()) == before
     assert sorted(p.name for p in (reports_root / VALID_ID).iterdir()) == files_before
 
 
@@ -459,8 +459,8 @@ def test_a_stem_outside_the_stem_rule_is_not_queried(client, db_session, reports
 
     by_stem = {i["filenameStem"]: i for i in items}
     for stem in bad[:4]:
-        assert by_stem[stem]["collectionId"] is None and by_stem[stem]["status"] is None
-    assert by_stem["xx-test-002"]["collectionId"] == _volumes(db_session)["xx-test-002"].id
+        assert by_stem[stem]["volumeId"] is None and by_stem[stem]["status"] is None
+    assert by_stem["xx-test-002"]["volumeId"] == _volumes(db_session)["xx-test-002"].id
     assert not any("\\x00" in p or "XX Test" in p or "\\n" in p for p in seen)
 
 
@@ -474,9 +474,9 @@ def test_only_the_first_item_with_a_stem_is_joined_to_its_volume(client, db_sess
     report = _post(client, _list_with(items)).json()
     assert report["created"] == 1
     got = {i["position"]: i for i in _one(client, VALID_ID)["items"]}
-    assert got[1]["collectionId"] == _volumes(db_session)["xx-test-901"].id
+    assert got[1]["volumeId"] == _volumes(db_session)["xx-test-901"].id
     assert got[1]["status"] is not None
-    assert (got[2]["collectionId"], got[2]["status"]) == (None, None)
+    assert (got[2]["volumeId"], got[2]["status"]) == (None, None)
 
 
 # ---------------------------------------------------------------------------
@@ -559,7 +559,7 @@ def test_an_item_with_no_volume_has_no_project(client, db_session, reports_root)
     db_session.delete(_volumes(db_session)["xx-test-901"])
     db_session.commit()
     (item,) = _one(client, VALID_ID)["items"]
-    assert (item["collectionId"], item["projectId"]) == (None, None)
+    assert (item["volumeId"], item["projectId"]) == (None, None)
 
 
 # ---------------------------------------------------------------------------

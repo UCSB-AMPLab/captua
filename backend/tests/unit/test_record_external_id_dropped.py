@@ -1,7 +1,7 @@
 """`records` has no `external_id`; the reference code lives on the volume.
 
 Exchange contract 1.1 maps each Fisqua item onto a volume, so Fisqua's
-`referenceCode` is `collections.external_id` and a record carries none. The
+`referenceCode` is `volumes.external_id` and a record carries none. The
 column `c2d3e4f5a6b7` added to `records` had no writer and the frontend never
 read it, so `a7c1e9d2b4f6` drops it with its unique index, and the write-once
 guard that protected it goes with it.

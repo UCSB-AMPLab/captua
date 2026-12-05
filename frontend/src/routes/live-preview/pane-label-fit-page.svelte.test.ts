@@ -78,7 +78,7 @@ function serve() {
 			return json([body(0, 'a'), body(1, 'b')]);
 		if (path.endsWith('/records/to-retake/summary'))
 			return json({ pendingRecords: 0, volumes: [], turn: { state: 'free', unlockedBy: null } });
-		if (path.endsWith('/collections/9')) {
+		if (path.endsWith('/volumes/9')) {
 			return json({
 				id: 9,
 				name: 'Tomo 6',
@@ -95,7 +95,7 @@ function serve() {
 
 beforeEach(() => {
 	localStorage.clear();
-	current.url = 'http://localhost/live-preview?projectId=2&collectionId=9';
+	current.url = 'http://localhost/live-preview?projectId=2&volumeId=9';
 	authStore.setSession(
 		{ id: 3, username: 'operator', email: null, role: 'operator', is_active: true },
 		{ signIn: true }

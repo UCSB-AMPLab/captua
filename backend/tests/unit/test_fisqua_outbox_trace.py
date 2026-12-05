@@ -154,7 +154,7 @@ def _handed_over(client, db, root, n, **record):
     """A volume of one captured record, handed over."""
     v = StagedVolume(db, root, stem=f"xx-trace-{n:03d}", external_id=f"xx-trace-{n:03d}", name=f"Tomo {n}")
     v.record(status="captured", **record)
-    resp = _as(client, "operator").post(f"/collections/{v.col.id}/promote")
+    resp = _as(client, "operator").post(f"/volumes/{v.col.id}/promote")
     assert resp.status_code == 200, resp.text
     return v
 
@@ -162,7 +162,7 @@ def _handed_over(client, db, root, n, **record):
 def _states(db):
     from app.models.fisqua import FisquaOutbox
     db.expire_all()
-    return [[r.id, r.collection_id, r.state, r.refusal, r.attempts,
+    return [[r.id, r.volume_id, r.state, r.refusal, r.attempts,
              r.next_attempt_at.isoformat() if r.next_attempt_at else None, r.last_error]
             for r in db.query(FisquaOutbox).order_by(FisquaOutbox.id)]
 
@@ -281,7 +281,7 @@ def s_poll(client, db, root, tracer, run):
         _result("delivered", external_id="fq-4", response={}),
         _result("delivered", external_id="fq-5", response={}),
     ]))
-    rows = {r.collection_id: r for r in db.query(FisquaOutbox)}
+    rows = {r.volume_id: r for r in db.query(FisquaOutbox)}
     ref = {v.col.id: v.stem for v in vols}
     mid = {cid: r.manifest_id for cid, r in rows.items()}
     c1, c2, c3, c4, c5 = (v.col.id for v in vols)
@@ -358,7 +358,7 @@ def s_mode_switch_mid_pass(client, db, root, tracer, run, monkeypatch):
                         after=off_after("send_manifest")))
     switch["off"] = False
     run.send(_transport(tracer, sends=[_result("delivered", external_id="fq-2", response={})] * 3))
-    mid = {r.collection_id: r.manifest_id for r in db.query(FisquaOutbox)}
+    mid = {r.volume_id: r.manifest_id for r in db.query(FisquaOutbox)}
     entries = [{"ref": v.stem, "manifestId": mid[v.col.id], "state": "review_pending",
                 "decisionsId": f"d-{v.col.id}"} for v in vols]
     run.poll(_transport(tracer, statuses=[_result("status", volumes=entries)], after=off_after("get_status")))
@@ -389,24 +389,24 @@ def s_promotion_races(client, db, root, tracer, run, monkeypatch):
     real_build = capture_manifest.build_capture_manifest
     real_state = image_upload.volume_upload_state
 
-    def change(collection_id):
-        if collection_id in (kept.col.id, refused_kept.col.id, differs.col.id):
-            db.execute(sa.text("UPDATE volumes SET kept_on_unit = 1 WHERE id = :id"), {"id": collection_id})
+    def change(volume_id):
+        if volume_id in (kept.col.id, refused_kept.col.id, differs.col.id):
+            db.execute(sa.text("UPDATE volumes SET kept_on_unit = 1 WHERE id = :id"), {"id": volume_id})
         else:
-            db.execute(sa.update(FisquaOutbox).where(FisquaOutbox.collection_id == collection_id)
+            db.execute(sa.update(FisquaOutbox).where(FisquaOutbox.volume_id == volume_id)
                        .values(state="withdrawn"))
         db.commit()
 
-    def build(db_, collection, **kw):
+    def build(db_, volume, **kw):
         try:
-            return real_build(db_, collection, **kw)
+            return real_build(db_, volume, **kw)
         finally:
-            change(collection.id)
+            change(volume.id)
 
-    def upload_state(db_, collection):
-        state = real_state(db_, collection)
-        if collection.id in (differs.col.id, differs_moved.col.id):
-            change(collection.id)
+    def upload_state(db_, volume):
+        state = real_state(db_, volume)
+        if volume.id in (differs.col.id, differs_moved.col.id):
+            change(volume.id)
         return state
 
     monkeypatch.setattr(capture_manifest, "build_capture_manifest", build)
@@ -499,7 +499,7 @@ def _decisions_volume(client, db, root):
     lone.capture_mode = "dual"
     single = v.record(status="captured", sequence=5, layout=("single",))
     db.commit()
-    resp = _as(client, "operator").post(f"/collections/{v.col.id}/promote")
+    resp = _as(client, "operator").post(f"/volumes/{v.col.id}/promote")
     assert resp.status_code == 200, resp.text
     return v, (*recs, lone, single)
 
@@ -603,17 +603,17 @@ def s_decisions_that_cannot_apply(client, db, root, tracer, run, monkeypatch):
     tracer.events.append(["report", _report(db, v.col.id)])
 
 
-def _report(db, collection_id):
+def _report(db, volume_id):
     from app.models.fisqua import FisquaStatus
     from app.models.record import Record
     db.expire_all()
-    status = db.get(FisquaStatus, collection_id)
+    status = db.get(FisquaStatus, volume_id)
     records = [[r.id, r.status, r.sequence, r.missing_side, r.missing_request_id,
                 [[i.role, i.rotation_correction_quarter_turns] for i in sorted(r.images, key=lambda i: i.id)
                  if i.is_current],
                 [[j.predefined_reason, j.comment, j.rejected_by, j.side] for j in sorted(r.rejections,
                                                                                          key=lambda j: j.id)]]
-               for r in db.query(Record).filter(Record.collection_id == collection_id).order_by(Record.id)]
+               for r in db.query(Record).filter(Record.volume_id == volume_id).order_by(Record.id)]
     return {"decisions_id": status.decisions_id if status else None,
             "stale_id": status.decisions_stale_id if status else None,
             "report": status.decisions_report if status else None, "records": records}

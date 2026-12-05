@@ -31,12 +31,12 @@ import {
 	ApiError,
 	AuthError,
 	activityApi,
-	collectionsApi,
+	volumesApi,
 	projectMembersApi,
 	projectsApi,
 	recordsApi,
 	systemApi,
-	type Collection,
+	type Volume,
 	type Project
 } from '$lib/api';
 import { authStore, type UserRole } from '$lib/stores/auth';
@@ -50,7 +50,7 @@ import ProjectPage from './+page.svelte';
 // In Fisqua mode projects are hidden, so the volume form is reached from Volúmenes.
 import Volumes from '../../volumes/+page.svelte';
 
-function vol(id: number, name: string, extra: Partial<Collection> = {}): Collection {
+function vol(id: number, name: string, extra: Partial<Volume> = {}): Volume {
 	return { id, name, project_id: 1, created_at: '2026-10-01T00:00:00', record_count: 0, ...extra };
 }
 
@@ -82,7 +82,7 @@ async function openEdit() {
 }
 
 async function fillNew(stem: string) {
-	await userEvent.click(page.getByRole('button', { name: es.pd_new_collection }));
+	await userEvent.click(page.getByRole('button', { name: es.pd_new_volume }));
 	await userEvent.fill(page.getByPlaceholder(es.pd_ph_title), 'Tomo 099');
 	await userEvent.fill(page.getByLabelText(es.pd_field_stem_fisqua), stem);
 	await userEvent.click(page.getByRole('button', { name: es.pd_create_btn }));
@@ -99,8 +99,8 @@ beforeEach(async () => {
 	vi.spyOn(projectsApi, 'get').mockResolvedValue({ id: 1, name: 'Rionegro' } as Project);
 	vi.spyOn(recordsApi, 'count').mockResolvedValue(0);
 	vi.spyOn(projectMembersApi, 'list').mockResolvedValue([]);
-	vi.spyOn(activityApi, 'collections').mockResolvedValue([]);
-	vi.spyOn(collectionsApi, 'listAll').mockResolvedValue([tomo]);
+	vi.spyOn(activityApi, 'volumes').mockResolvedValue([]);
+	vi.spyOn(volumesApi, 'listAll').mockResolvedValue([tomo]);
 });
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -137,15 +137,15 @@ describe('the project page while projects are hidden (NEH-313)', () => {
 		onTestFinished(() => answer(undefined));
 		const screen = render(ProjectPage);
 		await new Promise((r) => setTimeout(r, 50));
-		expect(page.getByRole('button', { name: es.pd_new_collection }).elements()).toHaveLength(0);
+		expect(page.getByRole('button', { name: es.pd_new_volume }).elements()).toHaveLength(0);
 		expect(screen.container.textContent).not.toContain('Tomo 097');
 		answer(unit('fisqua'));
 		await vi.waitFor(() =>
 			expect(gotoMock).toHaveBeenCalledWith('/dashboard/volumes', { replaceState: true })
 		);
 		await new Promise((r) => setTimeout(r, 50));
-		expect(page.getByRole('button', { name: es.pd_new_collection }).elements()).toHaveLength(0);
-		expect(collectionsApi.listAll).not.toHaveBeenCalled();
+		expect(page.getByRole('button', { name: es.pd_new_volume }).elements()).toHaveLength(0);
+		expect(volumesApi.listAll).not.toHaveBeenCalled();
 	});
 
 	it('does not go once the route has changed', async () => {
@@ -193,7 +193,7 @@ describe('the project page while projects are hidden (NEH-313)', () => {
 			settle(answer, fail);
 			await expect.element(page.getByText('Tomo 097')).toBeInTheDocument();
 			await expect
-				.element(page.getByRole('button', { name: es.pd_new_collection }))
+				.element(page.getByRole('button', { name: es.pd_new_volume }))
 				.toBeInTheDocument();
 			expect(gotoMock).not.toHaveBeenCalled();
 		});
@@ -219,12 +219,12 @@ describe('Fisqua mode, operator', () => {
 		await expect.element(page.getByText('Tomo 097')).toBeInTheDocument();
 		await vi.waitFor(() => expect(systemApi.unit).toHaveBeenCalled());
 		await expect
-			.element(page.getByRole('button', { name: es.pd_new_collection }))
+			.element(page.getByRole('button', { name: es.pd_new_volume }))
 			.not.toBeInTheDocument();
 	});
 
 	it('edits a volume with its stem read-only and its signatura editable, and sends no stem', async () => {
-		const update = vi.spyOn(collectionsApi, 'update').mockResolvedValue(tomo);
+		const update = vi.spyOn(volumesApi, 'update').mockResolvedValue(tomo);
 		render(Volumes);
 		await vi.waitFor(() => expect(systemApi.unit).toHaveBeenCalled());
 		await openEdit();
@@ -242,7 +242,7 @@ describe('Fisqua mode, operator', () => {
 
 	it('shows a 403 volumes_from_fisqua translated', async () => {
 		vi.mocked(systemApi.unit).mockResolvedValue(unit('backup') as never);
-		vi.spyOn(collectionsApi, 'create').mockRejectedValue(
+		vi.spyOn(volumesApi, 'create').mockRejectedValue(
 			Object.assign(new AuthError(403, "In Fisqua mode, volumes come from Fisqua's queue."), {
 				detail: {
 					code: 'volumes_from_fisqua',
@@ -251,7 +251,7 @@ describe('Fisqua mode, operator', () => {
 			})
 		);
 		const screen = render(Volumes);
-		await userEvent.click(page.getByRole('button', { name: es.pd_new_collection }));
+		await userEvent.click(page.getByRole('button', { name: es.pd_new_volume }));
 		await userEvent.fill(page.getByPlaceholder(es.pd_ph_title), 'Tomo 099');
 		await userEvent.fill(page.getByLabelText(es.pd_field_stem), 'co-ahr-not-t099');
 		await userEvent.click(page.getByRole('button', { name: es.pd_create_btn }));
@@ -265,13 +265,13 @@ describe('Fisqua mode, admin', () => {
 
 	it('keeps Nuevo volumen, with the Fisqua note and the reference-code label', async () => {
 		render(Volumes);
-		await userEvent.click(page.getByRole('button', { name: es.pd_new_collection }));
+		await userEvent.click(page.getByRole('button', { name: es.pd_new_volume }));
 		await expect.element(page.getByText(es.pd_fisqua_admin_note)).toBeInTheDocument();
 		await expect.element(page.getByLabelText(es.pd_field_stem_fisqua)).toBeInTheDocument();
 	});
 
 	it('shows unknown_reference_code under the stem field', async () => {
-		vi.spyOn(collectionsApi, 'create').mockRejectedValue(
+		vi.spyOn(volumesApi, 'create').mockRejectedValue(
 			new ApiError(
 				'x',
 				{
@@ -304,7 +304,7 @@ describe('Fisqua mode, admin', () => {
 	});
 
 	it('shows stem_required under the stem field', async () => {
-		vi.spyOn(collectionsApi, 'update').mockRejectedValue(
+		vi.spyOn(volumesApi, 'update').mockRejectedValue(
 			new ApiError(
 				'x',
 				{ code: 'stem_required', message: 'In Fisqua mode a stem cannot be empty' },
@@ -323,7 +323,7 @@ describe('Fisqua mode, admin', () => {
 		['fisqua_no_lookup', es.pd_fisqua_no_lookup_title]
 	] as const) {
 		it(`shows ${code} as the notice that points to the list import in Cola`, async () => {
-			vi.spyOn(collectionsApi, 'create').mockRejectedValue(
+			vi.spyOn(volumesApi, 'create').mockRejectedValue(
 				new ApiError('x', { code, message: 'English', referenceCode: 'co-ahr-not-t099' }, 409)
 			);
 			const screen = render(Volumes);
@@ -340,9 +340,9 @@ describe('keeping a new volume on the unit (NEH-320)', () => {
 
 	it('lets an admin in Fisqua mode keep it, with the plain stem field and no Fisqua note', async () => {
 		signIn('admin');
-		const create = vi.spyOn(collectionsApi, 'create').mockResolvedValue(vol(30, 'Tomo 099'));
+		const create = vi.spyOn(volumesApi, 'create').mockResolvedValue(vol(30, 'Tomo 099'));
 		render(Volumes);
-		await userEvent.click(page.getByRole('button', { name: es.pd_new_collection }));
+		await userEvent.click(page.getByRole('button', { name: es.pd_new_volume }));
 		await expect.element(box()).not.toBeChecked();
 		await userEvent.click(box());
 		await expect.element(page.getByText(es.pd_fisqua_admin_note)).not.toBeInTheDocument();
@@ -361,7 +361,7 @@ describe('keeping a new volume on the unit (NEH-320)', () => {
 
 	it('sends no flag when the admin leaves it unticked', async () => {
 		signIn('admin');
-		const create = vi.spyOn(collectionsApi, 'create').mockResolvedValue(vol(30, 'Tomo 099'));
+		const create = vi.spyOn(volumesApi, 'create').mockResolvedValue(vol(30, 'Tomo 099'));
 		render(Volumes);
 		await fillNew('co-ahr-not-t099');
 		await vi.waitFor(() => expect(create).toHaveBeenCalled());
@@ -377,7 +377,7 @@ describe('keeping a new volume on the unit (NEH-320)', () => {
 			projectsShown: false
 		} as never);
 		render(Volumes);
-		await userEvent.click(page.getByRole('button', { name: es.pd_new_collection }));
+		await userEvent.click(page.getByRole('button', { name: es.pd_new_volume }));
 		await expect.element(box()).toBeChecked();
 		await expect.element(box()).toBeDisabled();
 		await expect.element(page.getByText(es.pd_kept_on_unit_offline)).toBeInTheDocument();
@@ -387,7 +387,7 @@ describe('keeping a new volume on the unit (NEH-320)', () => {
 		signIn('operator');
 		vi.mocked(systemApi.unit).mockResolvedValue(unit('backup') as never);
 		render(Volumes);
-		await userEvent.click(page.getByRole('button', { name: es.pd_new_collection }));
+		await userEvent.click(page.getByRole('button', { name: es.pd_new_volume }));
 		await expect.element(page.getByPlaceholder(es.pd_ph_title)).toBeInTheDocument();
 		expect(box().elements()).toHaveLength(0);
 	});

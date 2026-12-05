@@ -107,8 +107,8 @@ def backend(monkeypatch, rotations):
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
-    v = Collection(name="Tomo 7", project_id=test_project.id, filename_stem=STEM)
+    from app.models.volume import Volume
+    v = Volume(name="Tomo 7", project_id=test_project.id, filename_stem=STEM)
     db_session.add(v)
     db_session.commit()
     return v
@@ -153,7 +153,7 @@ def test_a_cr2_capture_is_left_untouched_and_its_rotation_recorded(
     backend.raw = True
     caplog.set_level(logging.WARNING, logger="capture_service")
     out = _post(_client_as(client), "/cameras/capture",
-                {"project_name": test_project.name, "camera_index": 0, "collection_id": volume.id})
+                {"project_name": test_project.name, "camera_index": 0, "volume_id": volume.id})
 
     master = Path(out["file_path"])
     assert master.suffix == ".cr2"
@@ -171,7 +171,7 @@ def test_a_jpeg_master_still_gets_its_exif_orientation(
         client, db_session, test_project, volume, backend, override_projects_root, caplog):
     caplog.set_level(logging.WARNING, logger="capture_service")
     out = _post(_client_as(client), "/cameras/capture",
-                {"project_name": test_project.name, "camera_index": 1, "collection_id": volume.id})
+                {"project_name": test_project.name, "camera_index": 1, "volume_id": volume.id})
 
     assert _orientation(out["file_path"]) == 8  # 270 deg clockwise
     assert _exif_warnings(caplog) == []
@@ -185,7 +185,7 @@ def test_no_rotation_is_recorded_as_zero(
         client, db_session, test_project, volume, backend, override_projects_root, rotations):
     rotations[0] = 0
     out = _post(_client_as(client), "/cameras/capture",
-                {"project_name": test_project.name, "camera_index": 0, "collection_id": volume.id})
+                {"project_name": test_project.name, "camera_index": 0, "volume_id": volume.id})
 
     assert _orientation(out["file_path"]) is None
     assert [f["rotate_deg"] for f in _manifest(override_projects_root)[-1]["files"]] == [0]
@@ -197,7 +197,7 @@ def test_a_dual_capture_records_each_bodys_rotation(
         client, db_session, test_project, volume, backend, override_projects_root):
     backend.raw = True
     out = _post(_client_as(client), "/cameras/capture/dual",
-                {"project_name": test_project.name, "collection_id": volume.id})
+                {"project_name": test_project.name, "volume_id": volume.id})
 
     record = _manifest(override_projects_root)[-1]
     assert {f["role"]: f["rotate_deg"] for f in record["files"]} == {

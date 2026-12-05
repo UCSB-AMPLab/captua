@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Capture screen, at /live-preview?projectId=X&collectionId=Y (optionally
+	// Capture screen, at /live-preview?projectId=X&volumeId=Y (optionally
 	// &recordId=Z). The page holds the state its children share — camera mode,
 	// exposure values, per-camera rotation, the volume's records — and passes it
 	// down as props; `CameraControls`, `LiveViewport`, `ThumbnailStrip` and
@@ -269,7 +269,7 @@
 		camerasApi,
 		recordsApi,
 		projectsApi,
-		collectionsApi,
+		volumesApi,
 		importsApi,
 		type Record as ApiRecord,
 		type CameraDevice,
@@ -349,7 +349,7 @@
 	import { ColourCardCheck } from './colour-card-check.svelte';
 
 	let projectId = $derived(Number($page.url.searchParams.get('projectId')) || 0);
-	let collectionId = $derived(Number($page.url.searchParams.get('collectionId')) || 0);
+	let volumeId = $derived(Number($page.url.searchParams.get('volumeId')) || 0);
 	// Set when the operator arrives from Book view's "Recapture image" button
 	// (NEH-209) for one record. The page opens that record's retake modal
 	// directly, so the operator does not have to find it again in the
@@ -360,7 +360,7 @@
 	// cameras" and the camera step work as with a volume, and nothing that
 	// captures into a volume is on screen or sent. Every request that names
 	// the volume or the project waits on `volumeChosen`.
-	let volumeChosen = $derived(projectId > 0 && collectionId > 0);
+	let volumeChosen = $derived(projectId > 0 && volumeId > 0);
 	// `check=1` opens the camera check on arrival (the Overview's link).
 	let checkOnArrival = untrack(() => $page.url.searchParams.get('check') === '1');
 	// `alignment=1` opens the alignment step on arrival, for an administrator (NEH-462).
@@ -523,7 +523,7 @@
 	// The top bar shows the volume name next to the project. Without it the
 	// operator has nothing on screen that says which volume the captures go
 	// into, and a wrong volume is discovered only afterwards.
-	let collectionName = $state<string>('');
+	let volumeName = $state<string>('');
 
 	// Whether the volume has no stem (filename_stem). The backend refuses
 	// every capture into such a volume, so the viewport disables capture and
@@ -544,7 +544,7 @@
 	// The banner's way to a stem: the volume form on the project page, or on
 	// Volúmenes while projects are hidden (NEH-313); an operator in Fisqua
 	// mode, who cannot give one, gets a note instead (NEH-311).
-	let stemTarget = $derived(stemFormTarget($userRole, $unitState, projectId, collectionId));
+	let stemTarget = $derived(stemFormTarget($userRole, $unitState, projectId, volumeId));
 	let stemFormHref = $derived(stemTarget.href ?? '');
 	let stemNote = $derived(stemTarget.note ? $m.pd_fisqua_codes_readonly : '');
 
@@ -556,18 +556,16 @@
 	// Whether this unit can restore freed files, from the volume's offsite state
 	// (NEH-380), for the inspected record's image screen. Read when a record is
 	// inspected, for the roles the backend gives that state to; unset otherwise.
-	let volumeRestorable = $state<{ collectionId: number; restorable: boolean | undefined } | null>(
-		null
-	);
+	let volumeRestorable = $state<{ volumeId: number; restorable: boolean | undefined } | null>(null);
 	$effect(() => {
-		const id = collectionId;
+		const id = volumeId;
 		if (!inspectedRecord || !id || !takesPartInWorkflow($userRole)) return;
-		if (untrack(() => volumeRestorable?.collectionId) === id) return;
+		if (untrack(() => volumeRestorable?.volumeId) === id) return;
 		let alive = true;
-		collectionsApi
+		volumesApi
 			.getOffsiteState(id)
 			.then((s) => {
-				if (alive) volumeRestorable = { collectionId: id, restorable: s.restorable };
+				if (alive) volumeRestorable = { volumeId: id, restorable: s.restorable };
 			})
 			.catch(() => {});
 		return () => {
@@ -594,7 +592,7 @@
 	let unlockDismissed = $state(false);
 
 	let isAdmin = $derived(canOverrideRecaptureTurn($userRole));
-	let isEmptyVolume = $derived(collectionId > 0 && recordsLoaded && records.length === 0);
+	let isEmptyVolume = $derived(volumeId > 0 && recordsLoaded && records.length === 0);
 	let turnState = $derived(
 		retakeSummary && retakeSummary.pendingRecords > 0 ? retakeSummary.turn.state : 'free'
 	);
@@ -647,7 +645,7 @@
 	let guideNextFolios = $state<string | null>(null);
 
 	function volumeEntry(): RetakeSummaryVolume | null {
-		return retakeSummary?.volumes.find((v) => v.collectionId === collectionId) ?? null;
+		return retakeSummary?.volumes.find((v) => v.volumeId === volumeId) ?? null;
 	}
 
 	// The volume's pending records, from the summary; none when the summary
@@ -697,7 +695,7 @@
 		}
 		guideEnd = {
 			turnNew: retakeSummary?.turn.state === 'new',
-			other: retakeSummary?.volumes.find((v) => v.collectionId !== collectionId) ?? null
+			other: retakeSummary?.volumes.find((v) => v.volumeId !== volumeId) ?? null
 		};
 		inspectedRecord = null;
 		guide = null;
@@ -827,8 +825,8 @@
 	// Colour card shots (NEH-340). Whether the volume is a testing volume,
 	// once the volume has been read (or its read failed): until then, the
 	// check holds.
-	let collectionKnown = $state(false);
-	let collectionTesting = $state(false);
+	let volumeKnown = $state(false);
+	let volumeTesting = $state(false);
 	// Set by the step while it is mounted: a shot in flight (LiveViewport asks
 	// for no preview frame), and any of its requests in flight. The page
 	// clears both whenever the step is removed, for any reason.
@@ -855,7 +853,7 @@
 	let colourCardEligible = $derived(
 		volumeChosen &&
 			takesPartInWorkflow($userRole) &&
-			!(collectionKnown && (collectionTesting || volumeNeedsStem))
+			!(volumeKnown && (volumeTesting || volumeNeedsStem))
 	);
 	// The unit's setting as the store holds it now (on while not known).
 	let colourCardSettingOn = $derived($unitState?.colourCardShots !== false);
@@ -875,8 +873,8 @@
 	// - a read may start only while every input below allows it, and the
 	//   one effect after it is the only thing that tells the check so.
 	const colourCard = new ColourCardCheck({
-		collectionId: () => collectionId,
-		asks: () => colourCardAsks && collectionKnown
+		volumeId: () => volumeId,
+		asks: () => colourCardAsks && volumeKnown
 	});
 	let pageCheckController: AbortController | null = null;
 	let cancelSlow: (() => void) | null = null;
@@ -985,7 +983,7 @@
 	async function readFocalNotice() {
 		if (!volumeChosen) return;
 		const at = visit;
-		const id = collectionId;
+		const id = volumeId;
 		try {
 			const notice = await camerasApi.getFocalLengthNotice(id);
 			if (destroyed || visit !== at) return;
@@ -997,7 +995,7 @@
 	// "Continue anyway": closes the notice for the volume; throws when not saved.
 	async function dismissFocalNotice() {
 		const at = visit;
-		await camerasApi.dismissFocalLengthNotice(collectionId);
+		await camerasApi.dismissFocalLengthNotice(volumeId);
 		if (visit === at) focalNotice = null;
 	}
 	// The session check on arrival (stores/session.ts), stopped when the screen goes.
@@ -1013,11 +1011,11 @@
 		colourCard.destroy();
 		if (ownsNotice) cameraStatus.reportNotice(null);
 	});
-	let seenCollectionId = untrack(() => collectionId);
+	let seenVolumeId = untrack(() => volumeId);
 	$effect(() => {
-		const id = collectionId;
-		if (id === seenCollectionId) return;
-		seenCollectionId = id;
+		const id = volumeId;
+		if (id === seenVolumeId) return;
+		seenVolumeId = id;
 		untrack(() => {
 			visit++;
 			closeLensAf();
@@ -1036,10 +1034,10 @@
 	// knew of the old volume itself (name, missing stem, testing, notes) is
 	// cleared too, and the new volume is read.
 	function leaveVolume() {
-		collectionKnown = false;
-		collectionName = '';
+		volumeKnown = false;
+		volumeName = '';
 		volumeNeedsStem = false;
-		collectionTesting = false;
+		volumeTesting = false;
 		attributesInstruction = null;
 		known.reset();
 		modeSet = false;
@@ -1075,18 +1073,18 @@
 	// (NEH-440), and only this visit's answer marks the volume as known.
 	function readVolume(): Promise<void> {
 		const at = visit;
-		return collectionsApi
-			.get(collectionId)
+		return volumesApi
+			.get(volumeId)
 			.then((c) => {
 				if (visit !== at) return;
-				collectionName = c.name;
+				volumeName = c.name;
 				volumeNeedsStem = needsStem(c);
-				collectionTesting = c.testing === true;
+				volumeTesting = c.testing === true;
 				attributesInstruction = captureInstruction(c.custom_attributes);
 			})
 			.catch((e) => console.error('[LivePreview] Error loading volume:', e))
 			.finally(() => {
-				if (visit === at) collectionKnown = true;
+				if (visit === at) volumeKnown = true;
 			});
 	}
 	let leftCameraIndex = $derived(swapped ? 1 : 0);
@@ -1247,7 +1245,7 @@
 	// and shown (the rule is stated where `colourCard` is created).
 	let colourCardMayRead = $derived(
 		colourCardEligible &&
-			collectionKnown &&
+			volumeKnown &&
 			modeSet &&
 			arrivalSettled &&
 			!recordsUnread &&
@@ -1465,9 +1463,9 @@
 			// A navigation that fails falls back to reading the records and the
 			// summary in place: the capture itself succeeded.
 			try {
-				if (cameFromRecapture && projectId && collectionId) {
+				if (cameFromRecapture && projectId && volumeId) {
 					try {
-						await goto(`/dashboard/projects/${projectId}/collections/${collectionId}`);
+						await goto(`/dashboard/projects/${projectId}/volumes/${volumeId}`);
 						return;
 					} catch (error) {
 						console.error('[LivePreview] Error going back to the volume:', error);
@@ -1527,7 +1525,7 @@
 					camerasApi.captureDual({
 						client_capture_id: clientCaptureId,
 						project_name: projectName,
-						collection_id: collectionId ?? undefined,
+						volume_id: volumeId ?? undefined,
 						record_title: defaultRecordTitle(),
 						afterRecordId: start.lastId,
 						left_camera_index: leftCameraIndex,
@@ -1706,7 +1704,7 @@
 			importsApi
 				.lists()
 				.then((lists) => {
-					listInstruction = instructionForVolume(lists, collectionId);
+					listInstruction = instructionForVolume(lists, volumeId);
 					queueItems = lists.flatMap((l) => l.items);
 				})
 				.catch((e) => console.error('[LivePreview] Error loading digitisation lists:', e))
@@ -1744,11 +1742,11 @@
 	// A read is assigned only while the screen is on the volume it was made for.
 	const readRecords = newestOnly(
 		() => {
-			const volume = collectionId;
-			return recordsApi.listAll({ collection_id: volume }).then((data) => ({ volume, data }));
+			const volume = volumeId;
+			return recordsApi.listAll({ volume_id: volume }).then((data) => ({ volume, data }));
 		},
 		({ volume, data }) => {
-			if (volume !== collectionId) return false;
+			if (volume !== volumeId) return false;
 			records = data;
 			known.listed(data);
 			if (!modeSet) {
@@ -1770,7 +1768,7 @@
 	);
 	async function loadRecords(): Promise<boolean> {
 		// Without a volume there are no records to read (NEH-351): a list with
-		// no collection_id would be every volume's.
+		// no volume_id would be every volume's.
 		if (!volumeChosen) return false;
 		loadsInFlight++;
 		isLoading = true;
@@ -1900,7 +1898,7 @@
 
 	// Captures are reviewed in the volume view.
 	function handleGoToReview() {
-		goto(`/dashboard/projects/${projectId}/collections/${collectionId}`);
+		goto(`/dashboard/projects/${projectId}/volumes/${volumeId}`);
 	}
 
 	// "Check cameras" in the top bar, and `check=1` on arrival.
@@ -1917,8 +1915,8 @@
 	}
 
 	function handleBack() {
-		if (projectId && collectionId) {
-			goto(`/dashboard/projects/${projectId}/collections/${collectionId}`);
+		if (projectId && volumeId) {
+			goto(`/dashboard/projects/${projectId}/volumes/${volumeId}`);
 		} else {
 			goto('/');
 		}
@@ -1944,7 +1942,7 @@
 		const at = visit;
 		loadRetakeSummary();
 		try {
-			const c = await collectionsApi.get(collectionId);
+			const c = await volumesApi.get(volumeId);
 			if (visit !== at) return false;
 			volumeNeedsStem = needsStem(c);
 		} catch (e) {
@@ -2100,7 +2098,7 @@
 					? camerasApi.captureDual({
 							client_capture_id: clientCaptureId,
 							project_name: projectName,
-							collection_id: collectionId ?? undefined,
+							volume_id: volumeId ?? undefined,
 							record_id: record.id,
 							expected_image_ids: expectedImageIds?.(),
 							// The roles of the new images: the same camera on the left as in the viewport.
@@ -2113,7 +2111,7 @@
 							client_capture_id: clientCaptureId,
 							project_name: projectName,
 							camera_index: 0,
-							collection_id: collectionId ?? undefined,
+							volume_id: volumeId ?? undefined,
 							record_id: record.id,
 							expected_image_ids: expectedImageIds?.(),
 							rotate_deg: rotateDeg[0] ?? 0,
@@ -2233,7 +2231,7 @@
 	<!-- No project name while the unit hides projects (NEH-313). -->
 	<TopBar
 		projectName={projectsShownIn($unitState) ? projectName : ''}
-		{collectionName}
+		{volumeName}
 		testing={inTestingSpace($userRole)}
 		onBack={handleBack}
 		onGoToReview={takesPartInWorkflow($userRole) && volumeChosen ? handleGoToReview : undefined}
@@ -2282,7 +2280,7 @@
 		<div class="turn-stage">
 			<section class="guide-end guide-paused" aria-labelledby="guide-paused-title">
 				<span class="material-symbols-outlined guide-paused-icon" aria-hidden="true">error</span>
-				{#if collectionName}<p class="guide-end-volume">{collectionName}</p>{/if}
+				{#if volumeName}<p class="guide-end-volume">{volumeName}</p>{/if}
 				<p id="guide-paused-title" class="guide-end-title" role="alert">{$m.retakes_load_error}</p>
 				<div class="turn-actions">
 					<button class="btn btn-recapture btn-lg" disabled={guideRetrying} onclick={retryGuide}
@@ -2296,7 +2294,7 @@
 			<section class="guide-end" aria-labelledby="guide-end-title">
 				<span class="material-symbols-outlined guide-end-icon" aria-hidden="true">check_circle</span
 				>
-				{#if collectionName}<p class="guide-end-volume">{collectionName}</p>{/if}
+				{#if volumeName}<p class="guide-end-volume">{volumeName}</p>{/if}
 				<h2 id="guide-end-title" class="guide-end-title">{$m.guide_done(guideEnd.turnNew)}</h2>
 				<div class="turn-actions">
 					<a class="btn btn-primary btn-lg" href="/dashboard/queue">{$m.guide_done_queue}</a>
@@ -2307,7 +2305,7 @@
 							data-sveltekit-reload
 							href={retakeUrl(
 								guideEnd.other.projectId,
-								guideEnd.other.collectionId,
+								guideEnd.other.volumeId,
 								guideEnd.other.firstPendingRecordId
 							)}>{$m.guide_done_more}</a
 						>
@@ -2346,7 +2344,7 @@
 							data-sveltekit-reload
 							href={retakeUrl(
 								blockNext.projectId,
-								blockNext.collectionId,
+								blockNext.volumeId,
 								blockNext.firstPendingRecordId
 							)}>{$m.block_cta(blockNext.name)}</a
 						>
@@ -2387,7 +2385,7 @@
 					{cameraMode}
 					{projectId}
 					{projectName}
-					{collectionId}
+					{volumeId}
 					{devices}
 					{rotateDeg}
 					onCaptureDone={handleCaptureDone}
@@ -2492,7 +2490,7 @@
 		{@const total = guide.total}
 		<div class="lv-guide">
 			<p class="lv-guide-title" id="lv-guide-title">
-				{$m.guide_header(guidePosition, total, collectionName)}
+				{$m.guide_header(guidePosition, total, volumeName)}
 			</p>
 			<div
 				class="lv-guide-progress"
@@ -2629,9 +2627,7 @@
 			busy={anotherBusy || leaving}
 			{captureLocked}
 			captureNote={noticeText($cameraStatus.notice)}
-			restorable={volumeRestorable?.collectionId === collectionId
-				? volumeRestorable.restorable
-				: undefined}
+			restorable={volumeRestorable?.volumeId === volumeId ? volumeRestorable.restorable : undefined}
 		/>
 	{/key}
 {/if}
@@ -2664,7 +2660,7 @@
 	<CameraCheck
 		leftIndex={leftCameraIndex}
 		projectName={projectsShownIn($unitState) ? projectName : ''}
-		{collectionName}
+		{volumeName}
 		{rotateDeg}
 		onRotateDegChange={canSetUp ? handleRotateDegChange : undefined}
 		{savingOrientation}
@@ -2695,7 +2691,7 @@
 		setup={cameraSetup}
 		cancellable={!setupNeeded}
 		projectName={projectsShownIn($unitState) ? projectName : ''}
-		{collectionName}
+		{volumeName}
 		{rotateDeg}
 		onRotateDegChange={handleRotateDegChange}
 		{savingOrientation}
@@ -2708,15 +2704,15 @@
 {/if}
 
 {#if colourCardShown}
-	{#key collectionId}
+	{#key volumeId}
 		<ColourCardStep
-			{collectionId}
+			{volumeId}
 			captureMode={cameraMode === 'double' ? 'dual' : 'single'}
 			leftIndex={leftCameraIndex}
 			reason={colourCard.state?.reason ?? null}
 			cameraName={orientationCameraName}
 			projectName={projectsShownIn($unitState) ? projectName : ''}
-			{collectionName}
+			{volumeName}
 			captureGate={stepGate}
 			stamp={() => colourCard.stamp()}
 			onEvidence={(item) => colourCard.evidence(item)}

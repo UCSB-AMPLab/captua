@@ -665,7 +665,7 @@ def _line_differences(p: Planned, line: Optional[dict]) -> List[str]:
     return [name for name, ok in checks if not ok]
 
 
-def _done(db: Session, collection_id: int, planned: List[Planned], keys: Dict[str, str],
+def _done(db: Session, volume_id: int, planned: List[Planned], keys: Dict[str, str],
           paths: Dict[str, str], in_manifest: Dict[str, dict]) -> tuple:
     """({capture_id: done record facts}, [other records], [differing records]) for the volume's records.
 
@@ -682,9 +682,9 @@ def _done(db: Session, collection_id: int, planned: List[Planned], keys: Dict[st
     from app.models.record import Record, RecordImage
 
     by_id = {p.capture_id: p for p in planned}
-    records = db.query(Record).filter(Record.collection_id == collection_id).order_by(Record.id).all()
+    records = db.query(Record).filter(Record.volume_id == volume_id).order_by(Record.id).all()
     images = (db.query(RecordImage).join(Record, RecordImage.record_id == Record.id)
-              .filter(Record.collection_id == collection_id).all())
+              .filter(Record.volume_id == volume_id).all())
     by_record: Dict[int, list] = {}
     for img in images:
         by_record.setdefault(img.record_id, []).append(img)
@@ -758,7 +758,7 @@ def _capture_ids_held(db: Session, capture_ids: List[str]) -> set:
     return held
 
 
-def _resequence_others(db: Session, collection_id: int, planned: List[Planned]) -> List[dict]:
+def _resequence_others(db: Session, volume_id: int, planned: List[Planned]) -> List[dict]:
     """Move the volume's records not of this bundle after its last record, keeping their order.
 
     A capture taken during the run took the sequence after the highest
@@ -780,7 +780,7 @@ def _resequence_others(db: Session, collection_id: int, planned: List[Planned]) 
     try:
         # The records in id order, then the volume's row, with the set read
         # again under the row: no record can join the volume until the commit.
-        _, records = lock_volume_records(db, collection_id)
+        _, records = lock_volume_records(db, volume_id)
     except VolumeChangedError as exc:
         db.rollback()
         raise RebuildFailed("records kept being added to the volume while its order was being fixed; every "
@@ -982,17 +982,17 @@ class _volume_lock:
 def rebuild_volume(db: Session, stem: str, bundle_dir: str, *, apply: bool = False) -> dict:
     """Rebuild the empty volume `stem` from the bundle (module header). Raises RebuildRefused, RebuildFailed."""
     from app.core.storage_ops import resolve_project
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from capture.project_manager import projects_root, volume_root
 
     stem = (stem or "").strip()
-    collection = db.query(Collection).filter(Collection.filename_stem == stem).one_or_none() if stem else None
-    if collection is None:
+    volume = db.query(Volume).filter(Volume.filename_stem == stem).one_or_none() if stem else None
+    if volume is None:
         db.rollback()
         raise RebuildRefused(f"no volume has the file name stem {stem!r}")
     from app.core.adopt_journal import journal_names_volume
 
-    if journal_names_volume(collection.id):
+    if journal_names_volume(volume.id):
         db.rollback()
         raise RebuildRefused(f"an unfinished adoption names the volume {stem!r}; restart the backend to finish "
                              "or undo it first")
@@ -1007,15 +1007,15 @@ def rebuild_volume(db: Session, stem: str, bundle_dir: str, *, apply: bool = Fal
                              f"{len(planned)}, its highest ordinal")
     tenant = _offsite_tenant()
 
-    collection = db.get(Collection, collection.id)
-    if collection is None or collection.filename_stem != stem:
+    volume = db.get(Volume, volume.id)
+    if volume is None or volume.filename_stem != stem:
         db.rollback()
         raise RebuildRefused(f"no volume has the file name stem {stem!r}")
-    project = resolve_project(db, collection)
+    project = resolve_project(db, volume)
     if project is None:
         db.rollback()
         raise RebuildRefused(f"volume {stem!r} is not in a project, and a capture names its project")
-    collection_id, project_name = collection.id, project.name
+    volume_id, project_name = volume.id, project.name
     db.commit()
 
     from app.core.storage_override import StorageUnavailableError
@@ -1026,22 +1026,22 @@ def rebuild_volume(db: Session, stem: str, bundle_dir: str, *, apply: bool = Fal
         raise RebuildRefused(str(exc)) from exc
     volume_dir = volume_root(stem, root)
     args = dict(stem=stem, bundle_dir=bundle_dir, counter_after=counter_after, planned=planned, tenant=tenant,
-                collection_id=collection_id, project_name=project_name, root=root, volume_dir=volume_dir)
+                volume_id=volume_id, project_name=project_name, root=root, volume_dir=volume_dir)
     if not apply:
         return _run(db, apply=False, **args)
     with _volume_lock(volume_dir, stem):
         return _run(db, apply=True, **args)
 
 def _run(db: Session, *, apply: bool, stem: str, bundle_dir: str, counter_after: int, planned: List[Planned],
-         tenant: str, collection_id: int, project_name: str, root: Path, volume_dir: Path) -> dict:
+         tenant: str, volume_id: int, project_name: str, root: Path, volume_dir: Path) -> dict:
     """The checks on the unit, then (with `apply`) the writes; under _volume_lock when applied."""
     from app.core.image_upload import capture_key
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.offsite_object import OffsiteObject
     from app.models.record import RecordImage
 
     # Read again here: an applied run reads it under the volume's lock file.
-    counter_before = db.query(Collection.capture_counter).filter(Collection.id == collection_id).scalar()
+    counter_before = db.query(Volume.capture_counter).filter(Volume.id == volume_id).scalar()
     db.commit()
     keys = {img.filename: capture_key(tenant, stem, img.filename) for _, img in _all_images(planned)}
     paths = {img.filename: str(volume_dir / CAPTURES_DIR / img.filename) for _, img in _all_images(planned)}
@@ -1052,7 +1052,7 @@ def _run(db: Session, *, apply: bool, stem: str, bundle_dir: str, counter_after:
     # volume since. counterAfter is above the offset (rebuild_volume).
     offset = _index_offset(planned)
     in_manifest = _manifest_captures(volume_dir)
-    done, others, differ = _done(db, collection_id, planned, keys, paths, in_manifest)
+    done, others, differ = _done(db, volume_id, planned, keys, paths, in_manifest)
     if differ:
         raise RebuildRefused(f"{len(differ)} record(s) an earlier run wrote differ from the plan and the bundle; "
                              "a record is never skipped as done unless it agrees with them", differ)
@@ -1138,7 +1138,7 @@ def _run(db: Session, *, apply: bool, stem: str, bundle_dir: str, counter_after:
         return [{"volume_order": img.volume_order, "filename": img.filename, "role": img.role,
                  "key": keys[img.filename], "bytes": img.size} for img in p.images]
 
-    report = {"filename_stem": stem, "collection_id": collection_id, "bundle": str(bundle_dir),
+    report = {"filename_stem": stem, "volume_id": volume_id, "bundle": str(bundle_dir),
               "applied": apply, "records": len(planned), "images": len(_all_images(planned)),
               "index_offset": offset,
               "created": [], "skipped": [],
@@ -1164,7 +1164,7 @@ def _run(db: Session, *, apply: bool, stem: str, bundle_dir: str, counter_after:
 
     # Again, just before the first change (the counter's raise): the check in rebuild_volume is as old as the
     # bundle's loading and the checks above, and an adoption that ran meanwhile may have kept its journal.
-    if journal_names_volume(collection_id):
+    if journal_names_volume(volume_id):
         db.rollback()
         raise RebuildRefused(f"an unfinished adoption names the volume {stem!r}; restart the backend to finish "
                              "or undo it first")
@@ -1204,7 +1204,7 @@ def _run(db: Session, *, apply: bool, stem: str, bundle_dir: str, counter_after:
                                               keys[img.filename], img.sha1, d["freed_bytes"], d["freed_at"]))
 
     for p in todo:
-        created = _write_record(db, p, collection_id=collection_id, stem=stem, project_name=project_name,
+        created = _write_record(db, p, volume_id=volume_id, stem=stem, project_name=project_name,
                                 keys=keys, paths=paths, sizes=sizes, volume_dir=volume_dir,
                                 in_manifest=in_manifest)
         for img, image_id in zip(p.images, created["image_ids"]):
@@ -1215,19 +1215,19 @@ def _run(db: Session, *, apply: bool, stem: str, bundle_dir: str, counter_after:
                                   "pair_id": p.pair_id, "missing_side": p.missing_side, "files": files(p),
                                   "record_id": created["record_id"], "image_ids": created["image_ids"]})
     report["manifest"] = str(freed_manifest.path) if freed_manifest.path else None
-    report["resequenced"] = _resequence_others(db, collection_id, planned)
+    report["resequenced"] = _resequence_others(db, volume_id, planned)
     db.expire_all()
-    report["counter_after"] = db.get(Collection, collection_id).capture_counter
+    report["counter_after"] = db.get(Volume, volume_id).capture_counter
     db.commit()
     audit.log_event(db, level="INFO", category=CATEGORY, action=REBUILT_ACTION, actor=None, subject=stem,
-                    detail=(f"{DETAIL_VOLUME_ID}{collection_id} records={len(planned)} images={report['images']} "
+                    detail=(f"{DETAIL_VOLUME_ID}{volume_id} records={len(planned)} images={report['images']} "
                             f"created={len(report['created'])} skipped={len(report['skipped'])} "
                             f"freed_bytes={report['freed_bytes']} resequenced={len(report['resequenced'])} "
                             f"counter={counter_before}->{report['counter_after']}"))
     return report
 
 
-def _write_record(db: Session, p: Planned, *, collection_id: int, stem: str, project_name: str,
+def _write_record(db: Session, p: Planned, *, volume_id: int, stem: str, project_name: str,
                   keys: Dict[str, str], paths: Dict[str, str], sizes: Dict[str, int], volume_dir: Path,
                   in_manifest: Dict[str, dict]) -> dict:
     """Write one record whole: its thumbnails, its manifest line, then its rows in one commit (module header)."""
@@ -1247,7 +1247,7 @@ def _write_record(db: Session, p: Planned, *, collection_id: int, stem: str, pro
             append_manifest_lines(volume_dir, [line])
             in_manifest[p.capture_id] = json.loads(line)
 
-        volume = locked_volume_query(db, collection_id).first()
+        volume = locked_volume_query(db, volume_id).first()
         if volume is None or volume.filename_stem != stem:
             db.rollback()
             raise RebuildFailed(f"volume {stem!r} changed while it was rebuilt; nothing more was written")
@@ -1257,7 +1257,7 @@ def _write_record(db: Session, p: Planned, *, collection_id: int, stem: str, pro
             # trigger_capture and trigger_dual_capture)
             title=(f"{project_name} - Dual capture" if p.mode == "dual"
                    else f"{project_name} - {Path(p.images[0].filename).stem}"),
-            collection_id=collection_id,
+            volume_id=volume_id,
             sequence=p.ordinal,
             capture_mode=p.mode,
             missing_side=p.missing_side,

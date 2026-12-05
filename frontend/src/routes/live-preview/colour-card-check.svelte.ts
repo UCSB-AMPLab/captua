@@ -1,5 +1,5 @@
 // Whether the capture screen's volume needs colour card shots (NEH-340): the
-// reads of GET /collections/{id}/colour-card?read_cameras=1, and one verdict
+// reads of GET /volumes/{id}/colour-card?read_cameras=1, and one verdict
 // drawn from them. The capture screen owns one per screen; ColourCardStep
 // does the asking.
 //
@@ -72,15 +72,15 @@ export class ColourCardCheck {
 	#destroyed = false;
 	#bound: ReturnType<typeof setTimeout> | null = null;
 	readonly #life = createPageLife();
-	readonly #collectionId: () => number;
+	readonly #volumeId: () => number;
 	readonly #asks: () => boolean;
 
 	constructor(o: {
-		collectionId: () => number;
+		volumeId: () => number;
 		// Whether the volume is asked, with the unit's settings as last read.
 		asks: () => boolean;
 	}) {
-		this.#collectionId = o.collectionId;
+		this.#volumeId = o.volumeId;
 		this.#asks = o.asks;
 	}
 
@@ -173,7 +173,7 @@ export class ColourCardCheck {
 
 	async #read(): Promise<void> {
 		const op = this.#life.begin('read');
-		const id = this.#collectionId();
+		const id = this.#volumeId();
 		this.#reading = true;
 		if (this.firstPending && this.#bound === null)
 			this.#bound = setTimeout(() => {
@@ -182,7 +182,7 @@ export class ColourCardCheck {
 			}, FIRST_CHECK_HOLD_MS);
 		try {
 			await reloadUnit();
-			if (!op.current() || id !== this.#collectionId()) return;
+			if (!op.current() || id !== this.#volumeId()) return;
 			if (!this.#asks()) {
 				this.evidence({ at: this.stamp(), need: false });
 				return;
@@ -190,7 +190,7 @@ export class ColourCardCheck {
 			// Stamped when its own GET is sent.
 			const at = this.stamp();
 			const state = await colourCardApi.state(id, { readCameras: true }, op.signal);
-			if (!op.current() || id !== this.#collectionId()) return;
+			if (!op.current() || id !== this.#volumeId()) return;
 			this.evidence({ at, state });
 		} catch (error) {
 			if (!op.current()) return;

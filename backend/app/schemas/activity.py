@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 
 class StatusCounts(BaseModel):
-    """How many of a collection's records are at each QA status. Every key is
+    """How many of a volume's records are at each QA status. Every key is
     always present, with 0 for a status no record is at."""
     captured: int = 0
     in_review: int = 0
@@ -18,13 +18,13 @@ class StatusCounts(BaseModel):
     excluded: int = 0
 
 
-class CollectionActivity(BaseModel):
-    """One collection's place in the capture-and-review pipeline."""
-    collection_id: int
+class VolumeActivity(BaseModel):
+    """One volume's place in the capture-and-review pipeline."""
+    volume_id: int
     status_counts: StatusCounts
     # The sum of the five status counts.
     record_count: int
-    # The newest status change among the collection's records, live and
+    # The newest status change among the volume's records, live and
     # deleted; None when no change has been recorded. Naive UTC.
     last_status_change_at: Optional[datetime] = None
 

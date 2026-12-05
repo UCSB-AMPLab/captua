@@ -23,16 +23,16 @@
 	// Version: 0.5.0
 	import { onDestroy } from 'svelte';
 	import { m } from '$lib/i18n';
-	import type { Collection } from '$lib/api';
+	import type { Volume } from '$lib/api';
 
 	let {
 		volume,
 		onEdit,
 		onDelete
 	}: {
-		volume: Collection;
-		onEdit?: (volume: Collection) => void;
-		onDelete: (volume: Collection) => void;
+		volume: Volume;
+		onEdit?: (volume: Volume) => void;
+		onDelete: (volume: Volume) => void;
 	} = $props();
 
 	let open = $derived($openVolumeId === volume.id);
@@ -58,7 +58,7 @@
 
 	let trigger = $state<HTMLButtonElement | undefined>(undefined);
 
-	function act(e: MouseEvent, action: (volume: Collection) => void) {
+	function act(e: MouseEvent, action: (volume: Volume) => void) {
 		e.stopPropagation();
 		lastTrigger = trigger ?? null;
 		openVolumeId.set(null);

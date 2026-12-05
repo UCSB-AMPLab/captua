@@ -145,7 +145,7 @@ from app.core.paths import (
 )
 from app.core.storage_override import StorageUnavailableError
 from app.core.stored_names import JOURNAL_VOLUME_ID
-from app.models.collection import Collection
+from app.models.volume import Volume
 from app.models.record import Record, RecordImage
 
 logger = logging.getLogger(__name__)
@@ -293,16 +293,16 @@ def _expected_dirs(db: Session, root_forms: Set[str]) -> Dict[int, Set[str]]:
     are never out of place.
     """
     out: Dict[int, Set[str]] = {}
-    for cid, stem in db.query(Collection.id, Collection.filename_stem).filter(
-            Collection.filename_stem.isnot(None)).all():
+    for cid, stem in db.query(Volume.id, Volume.filename_stem).filter(
+            Volume.filename_stem.isnot(None)).all():
         out[cid] = {os.path.join(r, stem, CAPTURES_DIR) for r in root_forms}
     return out
 
 
 def _out_of_place(db: Session, root_forms: Set[str]) -> List[Tuple[int, int]]:
-    """(image id, collection id) of every stemmed volume's image stored under the root but not in its `captures/`.
+    """(image id, volume id) of every stemmed volume's image stored under the root but not in its `captures/`.
 
-    One query over the image rows (id, file_path, collection_id) and a string
+    One query over the image rows (id, file_path, volume_id) and a string
     comparison each; nothing on disk is touched.
     """
     expected = _expected_dirs(db, root_forms)
@@ -310,9 +310,9 @@ def _out_of_place(db: Session, root_forms: Set[str]) -> List[Tuple[int, int]]:
         return []
     prefixes = tuple(r.rstrip(os.sep) + os.sep for r in root_forms)
     rows = (
-        db.query(RecordImage.id, RecordImage.file_path, Record.collection_id)
+        db.query(RecordImage.id, RecordImage.file_path, Record.volume_id)
         .join(Record, RecordImage.record_id == Record.id)
-        .filter(Record.collection_id.isnot(None))
+        .filter(Record.volume_id.isnot(None))
         .all()
     )
     out: List[Tuple[int, int]] = []
@@ -579,7 +579,7 @@ def _writer_temp(sub: str, name: str) -> bool:
     return False
 
 
-def _foreign_entries(db: Session, volume_dir: Path, collection_id: int,
+def _foreign_entries(db: Session, volume_dir: Path, volume_id: int,
                      temps: Optional[List[str]] = None,
                      orphan_thumbnails: Optional[List[str]] = None) -> List[str]:
     """What `<stem>/` holds that is not the volume's, as paths relative to it; empty when nothing is.
@@ -618,7 +618,7 @@ def _foreign_entries(db: Session, volume_dir: Path, collection_id: int,
 
     if not volume_dir.is_dir():
         return []
-    names = _VolumeNames(db, collection_id)
+    names = _VolumeNames(db, volume_id)
     foreign: List[str] = []
     for entry in _listdir(volume_dir):
         if entry.name not in (CAPTURES_DIR, PREVIEWS_DIR, THUMBNAILS_DIR, METADATA_DIR,
@@ -666,7 +666,7 @@ class _VolumeNames:
     master.
     """
 
-    def __init__(self, db: Session, collection_id: int):
+    def __init__(self, db: Session, volume_id: int):
         from app.models.colour_card import ColourCardSet, ColourCardShot
 
         self._db = db
@@ -675,7 +675,7 @@ class _VolumeNames:
         self.card_names: Set[str] = set()
         for filename, preview in (db.query(ColourCardShot.filename, ColourCardShot.preview_filename)
                                   .join(ColourCardSet, ColourCardShot.set_id == ColourCardSet.id)
-                                  .filter(ColourCardSet.collection_id == collection_id).all()):
+                                  .filter(ColourCardSet.volume_id == volume_id).all()):
             self.card_names.add(filename.casefold())
             if not is_raw_suffix(Path(filename)):
                 self.card_names.add(Path(filename).with_suffix(RAW_SIDECAR_SUFFIX).name.casefold())
@@ -683,7 +683,7 @@ class _VolumeNames:
                 self.card_names.add(preview.casefold())
         rows = (db.query(RecordImage.id, RecordImage.file_path, RecordImage.thumbnail_path, RecordImage.capture_id)
                 .join(Record, RecordImage.record_id == Record.id)
-                .filter(Record.collection_id == collection_id).all())
+                .filter(Record.volume_id == volume_id).all())
         self.stems: List[Tuple[str, str, str]] = []  # (exact stem, clash prefix, suffix), casefolded
         self.thumbs: Set[str] = set()
         for iid, fp, tp, _ in rows:
@@ -762,7 +762,7 @@ def _is_project_tree(volume_dir: Path, project_dirs: Set[str]) -> bool:
     """Whether `<stem>/` is a live project tree, so no volume's files may be moved into it.
 
     Live: a project in the database has that directory name (a collision
-    written before the model refused it, app.models.collection), or the
+    written before the model refused it, app.models.volume), or the
     directory holds what only a project's tree holds: `images/`,
     `packages/` or `metadata/project_manifest.jsonl`, as a project no longer
     in the database can leave it.
@@ -865,8 +865,8 @@ def _volume_target(db: Session, p: _PlanState, cid: int):
     """
     from capture.project_manager import image_output_dir
 
-    collection = db.get(Collection, cid)
-    stem = collection.filename_stem if collection is not None else None
+    volume = db.get(Volume, cid)
+    stem = volume.filename_stem if volume is not None else None
     try:
         target = image_output_dir("", stem=stem).resolve() if stem else None
     except ValueError:
@@ -1062,7 +1062,7 @@ def _plan_thumbnail(p: _PlanState, img, entry: dict, thumb: Optional[Path], thum
 
 def _left_unreferenced(db: Session, p: _PlanState) -> List[str]:
     """The files no row references that the plan leaves where they are, for the report."""
-    left = _unreferenced_in_collection_dirs(db, p.root, p.owners, p.sources)
+    left = _unreferenced_in_volume_dirs(db, p.root, p.owners, p.sources)
     # A refused candidate sits in a volume's `captures/`, which the scan above
     # does not walk, so it is added here unless a row has since claimed it.
     left += [str(f) for f in sorted(p.refused) if f not in p.owners and str(f) not in left]
@@ -1072,7 +1072,7 @@ def _left_unreferenced(db: Session, p: _PlanState) -> List[str]:
     return left
 
 
-def _collection_top(path: Path, root: Path) -> Optional[Path]:
+def _volume_top(path: Path, root: Path) -> Optional[Path]:
     """`<root>/<project>/<top>` for a path under a name-based volume directory, or None."""
     try:
         parts = path.relative_to(root).parts
@@ -1083,7 +1083,7 @@ def _collection_top(path: Path, root: Path) -> Optional[Path]:
     return root / parts[0] / parts[1]
 
 
-def _unreferenced_in_collection_dirs(db: Session, root: Path, owners: Dict[Path, int], sources: Set[Path]) -> List[str]:
+def _unreferenced_in_volume_dirs(db: Session, root: Path, owners: Dict[Path, int], sources: Set[Path]) -> List[str]:
     """Files no row references, in the name-based volume directories and in those files move out of.
 
     A name-based directory is any directory directly under a project's that
@@ -1108,12 +1108,12 @@ def _unreferenced_in_collection_dirs(db: Session, root: Path, owners: Dict[Path,
 
 
 def _directories_to_scan(db: Session, root: Path, sources: Set[Path]) -> Set[Path]:
-    """The name-based volume directories under the root, and the ones files move out of (_unreferenced_in_collection_dirs).
+    """The name-based volume directories under the root, and the ones files move out of (_unreferenced_in_volume_dirs).
 
     The quick scan folder (app.core.paths.QUICK_SCAN_DIR) is not a project
     and is passed over.
     """
-    stems = {stem for (stem,) in db.query(Collection.filename_stem).filter(Collection.filename_stem.isnot(None)).all()}
+    stems = {stem for (stem,) in db.query(Volume.filename_stem).filter(Volume.filename_stem.isnot(None)).all()}
     tops: Set[Path] = set()
     # A directory that cannot be listed (a drive's lost+found, say) is passed over.
     for project_dir in _listdir(root):
@@ -1123,7 +1123,7 @@ def _directories_to_scan(db: Session, root: Path, sources: Set[Path]) -> Set[Pat
             if top.is_dir() and top.name not in PROJECT_SUBDIRS:
                 tops.add(top)
     for p in sources:
-        top = _collection_top(p, root)
+        top = _volume_top(p, root)
         if top is not None:
             tops.add(top)
     return tops
@@ -1434,7 +1434,7 @@ def _move_master(root: Path, e: dict, img, src: Path, dst: Path, report: dict, d
     _point_row(img, src, dst)
     done.add(src, dst)
     report["moved"].append({"image_id": e["image_id"], "record_id": e["record_id"],
-                            "collection_id": e[JOURNAL_VOLUME_ID], "from": e["from"], "to": e["to"]})
+                            "volume_id": e[JOURNAL_VOLUME_ID], "from": e["from"], "to": e["to"]})
     return True
 
 
@@ -1520,23 +1520,23 @@ def _commit(db: Session, what: str) -> None:
         raise
 
 
-def _volume_records_to_copy(db: Session, root: Path, collection_id: int) -> Tuple[Optional[Path], List[str]]:
+def _volume_records_to_copy(db: Session, root: Path, volume_id: int) -> Tuple[Optional[Path], List[str]]:
     """The volume's `<stem>/` and the lines its manifest still lacks: its records from every other manifest.
 
     A volume's records are the capture records of the capture ids of its
     images, and the relocation records of those captures. See
     _records_to_copy for how each copy is made.
     """
-    collection = db.get(Collection, collection_id)
-    if collection is None or not collection.filename_stem:
+    volume = db.get(Volume, volume_id)
+    if volume is None or not volume.filename_stem:
         return None, []
-    vol = root / collection.filename_stem
+    vol = root / volume.filename_stem
     capture_ids = {cid for (cid,) in db.query(RecordImage.capture_id)
                    .join(Record, RecordImage.record_id == Record.id)
-                   .filter(Record.collection_id == collection_id, RecordImage.capture_id.isnot(None)).all()}
+                   .filter(Record.volume_id == volume_id, RecordImage.capture_id.isnot(None)).all()}
     if not capture_ids:
         return vol, []
-    return vol, _records_to_copy(root, {collection_id: (vol, capture_ids)})[collection_id]
+    return vol, _records_to_copy(root, {volume_id: (vol, capture_ids)})[volume_id]
 
 
 def _records_to_copy(root: Path, wanted: Dict[int, Tuple[Path, Set[str]]]) -> Dict[int, List[str]]:
@@ -1639,7 +1639,7 @@ def _rebase(rel: str, base: Path, vol: Path) -> str:
     return os.path.relpath(os.path.normpath(base / rel), vol)
 
 
-def _copy_volume_records(db: Session, root: Path, collection_id: int, report: dict) -> None:
+def _copy_volume_records(db: Session, root: Path, volume_id: int, report: dict) -> None:
     """Add the volume's records still missing from `<stem>/metadata/manifest.jsonl` to it (append_manifest_lines).
 
     Done before the batch's files move, so the volume carries its own
@@ -1650,16 +1650,16 @@ def _copy_volume_records(db: Session, root: Path, collection_id: int, report: di
     """
     from capture.manifestHandler import append_manifest_lines
 
-    vol, lines = _volume_records_to_copy(db, root, collection_id)
+    vol, lines = _volume_records_to_copy(db, root, volume_id)
     if not lines:
         return
     try:
         append_manifest_lines(vol, lines)
         _fsync_dir(vol / "metadata")
     except OSError as e:
-        logger.error(f"Volume layout: could not copy {len(lines)} record(s) of volume {collection_id} "
+        logger.error(f"Volume layout: could not copy {len(lines)} record(s) of volume {volume_id} "
                      f"into {vol / 'metadata' / 'manifest.jsonl'}: {e}")
-        report["manifest_copy_failed"].append({"collection_id": collection_id, "error": str(e)})
+        report["manifest_copy_failed"].append({"volume_id": volume_id, "error": str(e)})
         return
     report["manifest_records_copied"] += len(lines)
 
@@ -1846,7 +1846,7 @@ def _new_report(root: Path, dry_run: bool) -> dict:
 
 def _summary(entry: dict) -> dict:
     return {"image_id": entry["image_id"], "record_id": entry["record_id"],
-            "collection_id": entry[JOURNAL_VOLUME_ID], "from": entry["from"], "to": entry["to"]}
+            "volume_id": entry[JOURNAL_VOLUME_ID], "from": entry["from"], "to": entry["to"]}
 
 
 def migrate_volume_layout(db: Session, dry_run: bool = False) -> dict:
@@ -1952,7 +1952,7 @@ def _remove_stale_parts(db: Session, root: Path, report: dict, dry_run: bool) ->
     """
     from capture.manifestHandler import MANIFEST_PART_NAME
 
-    for (stem,) in db.query(Collection.filename_stem).filter(Collection.filename_stem.isnot(None)).all():
+    for (stem,) in db.query(Volume.filename_stem).filter(Volume.filename_stem.isnot(None)).all():
         part = root / stem / "metadata" / MANIFEST_PART_NAME
         if not part.is_file():
             continue
@@ -2046,10 +2046,10 @@ def _volumes_missing_records(db: Session, root: Path, root_forms: Set[str]) -> D
 
 def _migrated_capture_ids(db: Session, root_forms: Set[str]) -> Tuple[Dict[int, Set[str]], Dict[int, str]]:
     """(id -> capture ids, id -> stem) of the stemmed volumes with every image under the root in their `captures/`."""
-    rows = (db.query(Collection.id, Collection.filename_stem, RecordImage.capture_id, RecordImage.file_path)
-            .join(Record, Record.collection_id == Collection.id)
+    rows = (db.query(Volume.id, Volume.filename_stem, RecordImage.capture_id, RecordImage.file_path)
+            .join(Record, Record.volume_id == Volume.id)
             .join(RecordImage, RecordImage.record_id == Record.id)
-            .filter(Collection.filename_stem.isnot(None)).all())
+            .filter(Volume.filename_stem.isnot(None)).all())
     prefixes = tuple(r.rstrip(os.sep) + os.sep for r in root_forms)
     capture_ids: Dict[int, Set[str]] = {}
     stems: Dict[int, str] = {}
@@ -2113,7 +2113,7 @@ def _repair_volume(cid: int, vol: Path, missing: Set[str], copies: List[str], re
             append_manifest_lines(vol, copies)
         except OSError as e:
             logger.error(f"Volume layout: could not repair {vol / 'metadata' / 'manifest.jsonl'}: {e}")
-            report["manifest_copy_failed"].append({"collection_id": cid, "error": str(e)})
+            report["manifest_copy_failed"].append({"volume_id": cid, "error": str(e)})
             return
         logger.warning(f"Volume layout: copied {len(copies)} missing record(s) into volume {cid}'s manifest")
     report["manifests_repaired"][cid] = len(copies)
