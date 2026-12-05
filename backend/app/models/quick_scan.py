@@ -19,10 +19,10 @@ manifest names its files.
 - `last_capture_at`: naive UTC, the time the last picture was stored; null
   until the first. A fact for the screen and the log: expiry does not
   compute with it, nor with any other time of the unit's clock.
-- `kept_since_capture`, `kept_since_download`: how long Captua has kept
-  the pictures, in seconds, since the last capture (or the start) and
-  since the recorded download, as of the last accounting
-  (app.core.quick_scan_expiry). A capture sets the first, and a recorded
+- `kept_since_capture`, `kept_since_download`: how long Captua has been
+  running while it kept the pictures, in seconds, since the last capture
+  (or the start) and since the recorded download, as of the last
+  accounting (app.core.quick_scan_expiry). A capture sets the first, and a recorded
   download the second, to minus the time already passed since that
   accounting, so the next accounting brings it to the time since the
   event; either can therefore be slightly negative.
@@ -43,10 +43,6 @@ manifest names its files.
 - `state`: `open`, or `removing` while the files are being removed
   (`check_quick_scan_session_state`). At most one open session per owner
   (`uq_quick_scan_one_open_per_owner`).
-
-**quick_scan_accounting**: one row (`id` 1), `wall_at`: the unit's clock
-at the last accounting, from which the time the backend was not running is
-credited at its next start (app.core.quick_scan_expiry).
 
 **quick_scan_unnamed_folders**: one row per session folder under
 `.captua-quick-scan` that no session row names: `id` (the folder's name),
@@ -146,13 +142,6 @@ class QuickScanImage(Base):
         UniqueConstraint("session_id", "client_capture_id", "side", name="uq_quick_scan_images_client_capture"),
         CheckConstraint(IMAGE_SIDE_CHECK, name="check_quick_scan_image_side"),
     )
-
-
-class QuickScanAccounting(Base):
-    __tablename__ = "quick_scan_accounting"
-
-    id = Column(Integer, primary_key=True)
-    wall_at = Column(DateTime, nullable=False)
 
 
 class QuickScanUnnamedFolder(Base):

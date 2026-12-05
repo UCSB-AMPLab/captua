@@ -5,30 +5,26 @@ pictures on the unit when the person who took them does not collect them
 (app.core.quick_scan), and with the folders under `.captua-quick-scan`
 that no session's row names.
 
-* Kept time, not dates. A unit has no battery clock: switched off for N
-  days, it starts N days behind (fake-hwclock restores the last time it
+* Running time, not dates. A unit has no battery clock: switched off for
+  N days, it starts N days behind (fake-hwclock restores the last time it
   saved) and steps forward only when it reaches a time server, which
-  units with no network may not do for days. So expiry never compares two
-  readings of the unit's clock. It counts how long Captua has kept each
-  session's pictures, in seconds, in counters on the session's row:
-  `kept_since_capture` (from the last capture, or the start) and
-  `kept_since_download` (from the recorded download, read only while
-  `downloaded_at` is set). `last_capture_at`, `started_at` and
-  `downloaded_at` stay as facts for the screen and the log.
+  units with no network may not do for days; and a clock wrong in one
+  life of the backend says nothing reliable about the next. So expiry
+  reads and writes nothing about the unit's clock. It counts how long
+  Captua has been running while it kept each session's pictures, in
+  seconds, in counters on the session's row: `kept_since_capture` (from
+  the last capture, or the start) and `kept_since_download` (from the
+  recorded download, read only while `downloaded_at` is set).
+  `last_capture_at`, `started_at` and `downloaded_at` stay as facts for
+  the screen and the log.
 * The accounting. Each run adds to every session's counters, to the
   floor (lowered) and to the records of unnamed folders the time passed on
-  time.monotonic() since this process's previous accounting (account), so
-  a step of the unit's clock inside one life of the backend changes
-  nothing. Across a restart, the time the backend was not running is
-  credited once, when the application starts and before any request
-  (account_at_start): the unit's clock now less the clock written at the
-  last accounting (`quick_scan_accounting.wall_at`), never below 0 and
-  never more than START_CREDIT_CAP (7 days less one hour). With
-  fake-hwclock the restored clock is the last saved time, so the credit
-  after a power-off with no network is close to 0 and the pictures are
-  kept longer by the time the unit was off; a correction of the clock
-  later in that life credits nothing. If the start's accounting fails,
-  the first run only takes its starting point and credits nothing.
+  time.monotonic() since this process's previous accounting (account). A
+  step of the unit's clock changes nothing. The time the backend is not
+  running is not counted: the application takes a new starting point at
+  each start (start_accounting) and credits nothing, so a unit that is
+  off at night keeps its pictures longer than 7 calendar days. If the
+  start's step does not run, the first run only takes its starting point.
 * Events between two accountings. A capture sets `kept_since_capture`,
   and a recorded download `kept_since_download`, to minus the time
   already passed since the last accounting (pending), so the next
@@ -78,17 +74,17 @@ that no session's row names.
   kept. A record is dropped when a run does not see its folder, or a
   session row names it. Each removal writes `quick_scan_unnamed_removed`.
 
-The stated limit. A unit's clock that is wrong AHEAD of the last
-accounting's clock at a start credits time that did not pass, up to the
-cap; and so does a clock that was behind during the previous life (the
-last accounting wrote that stale time) and is right at this start: the
-credit then includes the error of the previous life's clock. One start
-alone credits at most 7 days less one hour, so it cannot make a picture
-taken in the last hour before it due; pictures older than that can be
-removed early by at most the cap.
+The stated limit. A picture is removed before 7 days (or 24 hours) of
+running time only through a defect in this accounting itself: nothing
+outside it moves a counter forward. What a crash or a power cut loses is
+the running time since the last accounting, at most one interval (an
+hour): the counters then hold less than the time that passed, which makes
+a removal later, never earlier.
 
-The clocks are `_monotonic` (time.monotonic) and `_now` (the unit's clock,
-naive UTC, as the tables store), replaced in the tests.
+The clocks are `_monotonic` (time.monotonic), which the accounting reads,
+and `_now` (the unit's clock, naive UTC, as the tables store), which only
+turns the time left into a date to show (expires_at) and stamps when an
+unnamed folder was first seen; both are replaced in the tests.
 
 One backend process: the starting point of the accounting, the in-flight
 mark and the counts this module reads are held in memory, as for the
@@ -114,7 +110,7 @@ from app.core import quick_scan as qs
 from app.core.audit import log_event
 from app.core.paths import QUICK_SCAN_DIR, THUMBNAILS_DIR
 from app.core.scheduler_control import StoppableWorker
-from app.models.quick_scan import QuickScanAccounting, QuickScanSession, QuickScanUnnamedFolder
+from app.models.quick_scan import QuickScanSession, QuickScanUnnamedFolder
 
 logger = logging.getLogger(__name__)
 
@@ -122,7 +118,6 @@ KEEP_DAYS = 7
 KEEP_AFTER_DOWNLOAD_HOURS = 24
 KEEP_SECONDS = KEEP_DAYS * 86400
 KEEP_AFTER_DOWNLOAD_SECONDS = KEEP_AFTER_DOWNLOAD_HOURS * 3600
-START_CREDIT_CAP = KEEP_SECONDS - 3600
 START_DELAY_SECONDS = 300
 INTERVAL_SECONDS = 3600
 
@@ -188,45 +183,22 @@ def _add(db: Session, seconds: float) -> None:
        .update({QuickScanUnnamedFolder.kept: QuickScanUnnamedFolder.kept + seconds}, synchronize_session=False))
 
 
-def _write_wall(db: Session, wall: datetime) -> Optional[datetime]:
-    """Write the unit's clock to the accounting row; the clock it held before, or None for a first row."""
-    row = db.get(QuickScanAccounting, 1)
-    if row is None:
-        db.add(QuickScanAccounting(id=1, wall_at=wall))
-        return None
-    before = row.wall_at
-    row.wall_at = wall
-    return before
+def start_accounting() -> None:
+    """At the application's start, before any request: take this process's starting point on time.monotonic().
 
-
-def account_at_start(db: Session) -> float:
-    """At the application's start, before any request: credit the time the backend was not running; the credit.
-
-    The unit's clock now less the clock written at the last accounting,
-    never below 0 and never more than START_CREDIT_CAP; 0 when there is no
-    accounting row yet. Sets this process's starting point on
-    time.monotonic(). Commits.
+    Nothing is credited for the time the backend was not running, and
+    nothing is read or written about the unit's clock.
     """
     global _last_mono
-    wall = _now()
-    before = _write_wall(db, wall)
-    credit = 0.0
-    if before is not None:
-        credit = min(float(START_CREDIT_CAP), max(0.0, (wall - before).total_seconds()))
-    _add(db, credit)
-    db.commit()
     with _state_lock:
         _last_mono = _monotonic()
-    if credit:
-        logger.info(f"Quick scan: {credit:.0f} s credited for the time the backend was not running")
-    return credit
 
 
 def account(db: Session) -> float:
     """Add the time passed on time.monotonic() since this process's last accounting; the seconds added. Commits.
 
-    Before any accounting in this process (the start's accounting
-    failed), only the starting point is taken: nothing is credited.
+    Before any starting point in this process (the start's step did not
+    run), only the starting point is taken: nothing is added.
     """
     global _last_mono
     mono = _monotonic()
@@ -234,7 +206,6 @@ def account(db: Session) -> float:
         previous = _last_mono
     elapsed = 0.0 if previous is None else max(0.0, mono - previous)
     _add(db, elapsed)
-    _write_wall(db, _now())
     db.commit()
     with _state_lock:
         _last_mono = mono

@@ -129,21 +129,14 @@ async def lifespan(app: FastAPI):
             reopen_interrupted_removals(db)
         except Exception as exc:
             logging.getLogger(__name__).warning(f"Quick scan: interrupted removals not reopened at start: {exc!r}")
-        # Credit the quick scans' kept time for the time the backend was not
-        # running, once, before any request (app.core.quick_scan_expiry). A
-        # failure is logged and the start goes on: the first run then
-        # credits nothing.
-        from app.core.quick_scan_expiry import account_at_start
-        try:
-            account_at_start(db)
-        except Exception as exc:
-            try:
-                db.rollback()
-            except Exception:
-                pass
-            logging.getLogger(__name__).warning(f"Quick scan: kept time not credited at start: {exc!r}")
     finally:
         db.close()
+    # The quick scans' accounting of running time takes its starting point,
+    # before any request (app.core.quick_scan_expiry); the time the backend
+    # was not running is not counted.
+    from app.core.quick_scan_expiry import start_accounting
+
+    start_accounting()
     # Remove the temporary full-size files whose day is over, and the staging
     # files of a fetch the last stop cut short (app.core.full_size_fetch).
     from app.core import full_size_fetch
