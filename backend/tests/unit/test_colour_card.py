@@ -632,6 +632,140 @@ def test_a_retake_that_fails_leaves_the_earlier_shot_as_it_was(card, monkeypatch
 
 
 # ---------------------------------------------------------------------------
+# A set's number after a rollback; a file with no row is never replaced
+# ---------------------------------------------------------------------------
+
+def _forget_set(card, number, v):
+    """Delete set `number` of `v` and its shots from the database, leaving their files: a restored dump."""
+    from app.models.colour_card import ColourCardSet, ColourCardShot
+    card.db.expire_all()
+    s = card.db.query(ColourCardSet).filter(ColourCardSet.collection_id == v.id,
+                                            ColourCardSet.number == number).one()
+    card.db.query(ColourCardShot).filter(ColourCardShot.set_id == s.id).delete()
+    card.db.delete(s)
+    card.db.commit()
+
+
+def _files(card, v):
+    folder = card.root / v.filename_stem / "calibration"
+    return {p.name: p.read_bytes() for p in folder.iterdir()}
+
+
+@pytest.mark.unit
+def test_after_a_rollback_the_next_set_is_numbered_above_the_files_left_on_disk(card):
+    v = _volume(card)
+    _take_set(card, v.id)
+    _take_set(card, v.id)
+    third = _ok(_open(card, v.id))
+    assert third["number"] == 3
+    _ok(_shot(card, v.id, third["id"], 0))
+    left = _files(card, v)["xx-card-1-cal_03_c0.jpg"]
+    _forget_set(card, 3, v)
+    s = _ok(_open(card, v.id))
+    assert s["number"] == 4
+    shot = _ok(_shot(card, v.id, s["id"], 0))
+    assert shot["filename"] == "xx-card-1-cal_04_c0.jpg"
+    assert _files(card, v)["xx-card-1-cal_03_c0.jpg"] == left
+
+
+@pytest.mark.unit
+def test_a_skipped_set_is_numbered_above_the_files_left_on_disk(card):
+    v = _volume(card)
+    s = _ok(_open(card, v.id))
+    _ok(_shot(card, v.id, s["id"], 0))
+    _forget_set(card, 1, v)
+    skipped = _ok(card.post("operator", f"/collections/{v.id}/colour-card/skip"))
+    assert skipped["number"] == 2
+    assert "xx-card-1-cal_01_c0.jpg" in _files(card, v)
+
+
+@pytest.mark.unit
+def test_a_set_number_in_the_manifest_is_not_given_again(card):
+    v = _volume(card)
+    s = _ok(_open(card, v.id))
+    _ok(_shot(card, v.id, s["id"], 0))
+    _forget_set(card, 1, v)
+    (card.root / v.filename_stem / "calibration" / "xx-card-1-cal_01_c0.jpg").unlink()
+    assert _ok(_open(card, v.id))["number"] == 2
+
+
+@pytest.mark.unit
+def test_a_set_number_is_read_back_from_every_name_a_shot_leaves():
+    from app.core.colour_card import shot_set_number, shot_stem
+    name = shot_stem("xx-card-1", 7, 1)
+    for tail in (".jpg", ".cr2", "_preview.jpg", ".old-0a1b2c3d.jpg", ".part-0a1b2c3d.jpg", ""):
+        assert shot_set_number("xx-card-1", name + tail) == 7
+    assert shot_set_number("xx-card-1", shot_stem("xx-card-1", 123, 0) + ".jpg") == 123
+    for other in ("xx-card-1-cal_7_c1.jpg", "xx-card-2-cal_07_c1.jpg", "xx-card-1-cal_07_c.jpg",
+                  "xx-card-1-cal_07_c1x.jpg", "notes.txt", "xx-card-1-cal_0a_c1.jpg"):
+        assert shot_set_number("xx-card-1", other) is None
+
+
+@pytest.mark.unit
+def test_the_next_set_follows_the_last_one_as_before(card):
+    v = _volume(card)
+    assert _take_set(card, v.id)["number"] == 1
+    assert _take_set(card, v.id)["number"] == 2
+    assert _ok(_open(card, v.id))["number"] == 3
+
+
+@pytest.mark.unit
+def test_a_calibration_folder_that_cannot_be_read_refuses_a_new_set(card):
+    import os
+    from app.models.colour_card import ColourCardSet
+    v = _volume(card)
+    folder = card.root / v.filename_stem / "calibration"
+    folder.mkdir(parents=True)
+    os.chmod(folder, 0)
+    try:
+        _code(_open(card, v.id), 503, "colour_card_folder_unreadable")
+        _code(card.post("operator", f"/collections/{v.id}/colour-card/skip"), 503, "colour_card_folder_unreadable")
+    finally:
+        os.chmod(folder, 0o755)
+    card.db.expire_all()
+    assert card.db.query(ColourCardSet).count() == 0
+
+
+@pytest.mark.unit
+def test_a_projects_drive_that_is_absent_refuses_a_new_set(card, monkeypatch):
+    import capture.project_manager
+    from app.core.storage_override import StorageUnavailableError
+    from app.models.colour_card import ColourCardSet
+    v = _volume(card)
+
+    def absent():
+        raise StorageUnavailableError("The projects drive is not mounted.")
+    monkeypatch.setattr(capture.project_manager, "projects_root", absent)
+    assert _open(card, v.id).status_code == 503
+    card.db.expire_all()
+    assert card.db.query(ColourCardSet).count() == 0
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("raw", [False, True])
+def test_a_shot_keeps_a_file_at_its_name_that_no_row_holds(card, raw):
+    card.backend.raw = raw
+    v = _volume(card)
+    s = _ok(_open(card, v.id))
+    folder = card.root / v.filename_stem / "calibration"
+    folder.mkdir(parents=True, exist_ok=True)
+    names = ["xx-card-1-cal_01_c0.cr2", "xx-card-1-cal_01_c0_preview.jpg"] if raw else ["xx-card-1-cal_01_c0.jpg"]
+    for name in names:
+        (folder / name).write_bytes(b"earlier " + name.encode())
+    shot = _ok(_shot(card, v.id, s["id"], 0))
+    files = _files(card, v)
+    for name in names:
+        assert files[name] != b"earlier " + name.encode()
+        stem, suffix = name.rsplit(".", 1)
+        kept = [n for n in files if re.fullmatch(re.escape(stem) + r"\.old-[0-9a-f]{8}\." + suffix, n)]
+        assert len(kept) == 1 and files[kept[0]] == b"earlier " + name.encode()
+    assert shot["filename"] == names[0]
+    # A retake replaces the shot and leaves the kept files alone.
+    _ok(_shot(card, v.id, s["id"], 0))
+    assert len(_files(card, v)) == 2 * len(names)
+
+
+# ---------------------------------------------------------------------------
 # The volume list touches no volume's files; it reads the adoption journal once
 # ---------------------------------------------------------------------------
 
