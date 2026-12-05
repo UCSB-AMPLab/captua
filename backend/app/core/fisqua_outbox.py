@@ -99,7 +99,7 @@ every error text, and the settings hold it as a SecretStr. The unit-level
 configuration error keeps only a short fingerprint of the configuration
 (environment, base URL, token) that failed.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import hashlib
@@ -490,32 +490,63 @@ def _current_stop() -> Optional[dict]:
     path = _config_error_path()
     with _config_lock:
         try:
-            entry = json.loads(path.read_text(encoding="utf-8"))
+            entry = _stop_entry(path)
         except FileNotFoundError:
             return None
-        except (OSError, ValueError):
-            entry = None
-        if not isinstance(entry, dict):
-            entry = None if entry is None else {}
         if entry is not None and entry.get("config_fingerprint") == config_fingerprint():
             return entry
         if entry and set(entry) <= set(PENDING_KEYS):
             return None  # only work left by a cleared version stop: no stop
-        pending = {key: entry[key] for key in PENDING_KEYS if key in entry} if entry else {}
-        if entry and entry.get("reason") == fc.VERSION_REASON:
-            pending[REBUILD_UNSENT_KEY] = True
-            if isinstance(entry.get("retest_row"), int):
-                pending[REBUILD_KEY] = entry["retest_row"]
-        try:
-            if pending:
-                _write_stop(pending)
-            else:
-                path.unlink()
-        except OSError:
-            pass
+        _keep_only(path, _work_left_by(entry))
         if entry is not None:
             logger.info("The Fisqua configuration was changed since Fisqua refused it; sending resumes")
         return None
+
+
+def _stop_entry(path) -> Optional[dict]:
+    """The stop file's entry: a dict, {} for JSON that is not an object, None when it cannot be read.
+
+    FileNotFoundError when there is no stop file. The caller holds _config_lock.
+    """
+    try:
+        entry = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise
+    except (OSError, ValueError):
+        return None
+    if not isinstance(entry, dict):
+        return None if entry is None else {}
+    return entry
+
+
+def _work_left_by(entry: Optional[dict]) -> dict:
+    """What a stop for a changed configuration leaves to be built again (PENDING_KEYS); {} when nothing.
+
+    The work it carried already, and, for a version stop, the manifests
+    built but never sent and its last retest row.
+    """
+    if not entry:
+        return {}
+    pending = {key: entry[key] for key in PENDING_KEYS if key in entry}
+    if entry.get("reason") == fc.VERSION_REASON:
+        pending[REBUILD_UNSENT_KEY] = True
+        if isinstance(entry.get("retest_row"), int):
+            pending[REBUILD_KEY] = entry["retest_row"]
+    return pending
+
+
+def _keep_only(path, pending: dict) -> None:
+    """Leave the stop file holding only `pending`, or remove it when that is empty; a failure is ignored.
+
+    The caller holds _config_lock.
+    """
+    try:
+        if pending:
+            _write_stop(pending)
+        else:
+            path.unlink()
+    except OSError:
+        pass
 
 
 def _rebuild_stale_retest(db: Session) -> None:
