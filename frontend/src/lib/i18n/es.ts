@@ -791,6 +791,8 @@ export const es = {
 	qs_err_capture_failed: 'No se pudo tomar la foto. Revisa las cámaras y vuelve a intentarlo.',
 	qs_err_format_unavailable:
 		'Captua no pudo configurar una cámara en JPEG y no tomó ninguna foto. Revisa las cámaras y vuelve a intentarlo.',
+	qs_err_format_not_chosen:
+		'Captua no puede tomar fotos de captura rápida con esta cámara hasta que se elija su formato de captura. Solo un operario o un administrador puede elegirlo, en Formato, en los controles de cámara de la pantalla de captura.',
 	qs_err_other: 'Algo salió mal. Vuelve a intentarlo.',
 	qs_err_capture_running:
 		'Captua todavía está tomando una foto. Espera a que termine y vuelve a intentarlo.',
@@ -1732,13 +1734,6 @@ export const es = {
 	lv_af_capture_anyway: 'Capturar de todos modos',
 	lv_err_lens_af: (side: 'left' | 'right' | 'both' | 'single'): string =>
 		`Captua no hizo la captura: ${side === 'left' ? 'la cámara derecha marca' : side === 'right' ? 'la cámara izquierda marca' : side === 'both' ? 'las dos cámaras marcan' : 'la cámara marca'} AF`,
-	// A capture refused because Captua could not set a camera back to its own
-	// format after a quick scan picture. `side` is the page a camera takes, as
-	// in lv_err_lens_af.
-	lv_err_format_not_restored: (side: 'left' | 'right' | 'both' | 'single'): string =>
-		side === 'both'
-			? 'Captua no hizo la captura: después de una foto de captura rápida, Captua no pudo volver a poner las dos cámaras en su formato. Vuelve a capturar; si se repite, apágalas y préndelas.'
-			: `Captua no hizo la captura: después de una foto de captura rápida, Captua no pudo volver a poner ${side === 'left' ? 'la cámara derecha' : side === 'right' ? 'la cámara izquierda' : 'la cámara'} en su formato. Vuelve a capturar; si se repite, apágala y préndela.`,
 	// NEH-462: a capture refused while a camera's recorded alignment needs
 	// adjusting. `side` is the page a camera takes, as in lv_af_body.
 	lv_align_title: (both: boolean): string =>

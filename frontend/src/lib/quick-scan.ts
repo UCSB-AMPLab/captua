@@ -33,7 +33,8 @@ const REFUSALS: { [code: string]: keyof Messages } = {
 	quick_scan_root_changed: 'qs_err_root_changed',
 	quick_scan_capture_failed: 'qs_err_capture_failed',
 	quick_scan_capture_running: 'qs_err_capture_running',
-	quick_scan_format_unavailable: 'qs_err_format_unavailable'
+	quick_scan_format_unavailable: 'qs_err_format_unavailable',
+	quick_scan_format_not_chosen: 'qs_err_format_not_chosen'
 };
 
 function detailOf(error: unknown): Record<string, unknown> | null {

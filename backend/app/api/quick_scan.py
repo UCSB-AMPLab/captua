@@ -212,7 +212,8 @@ def capture(
     fails or stops after the shutter leaves them used; the storage reserve holds
     (507 `storage_reserve`). Then the shutter. A camera that could not be
     set to JPEG before its shutter refuses the capture (409
-    `quick_scan_format_unavailable`); a camera that fails leaves no file
+    `quick_scan_format_unavailable`, or `quick_scan_format_not_chosen` for a
+    camera with no capture format to return to); a camera that fails leaves no file
     (500 `quick_scan_capture_failed`); a file that is not the one JPEG
     asked for refuses the capture and is removed (409 `quick_scan_not_jpeg`);
     a picture whose file is gone before its row is stored fails the capture
@@ -259,8 +260,7 @@ def _take(db: Session, current_user: User, session_id: str, session, sides: list
     except CaptureFormatUnavailableError as exc:
         db.rollback()
         logger.warning(f"Quick scan capture refused in {session_id}: {exc}")
-        raise HTTPException(status_code=409, detail={"code": qs.FORMAT_UNAVAILABLE,
-                                                     "message": qs.FORMAT_UNAVAILABLE_MESSAGE})
+        raise HTTPException(status_code=409, detail=qs.format_refusal(exc.reason))
     except Exception as exc:
         db.rollback()
         logger.exception(f"Quick scan capture failed in {session_id}: {exc}")

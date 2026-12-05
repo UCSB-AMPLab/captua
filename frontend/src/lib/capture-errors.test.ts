@@ -478,35 +478,3 @@ describe('a capture refused while another person quick scans (NEH-354)', () => {
 		expect(captureErrorText(error, es, 'testing')).toBe(es.qs_err_holds_cameras('ana'));
 	});
 });
-
-describe('a camera whose format was not set back after a quick scan', () => {
-	// CaptureFormatNotRestoredError in the backend: the code starts its text,
-	// and a dual capture's error carries it after each camera's prefix.
-	const single = (i: number) =>
-		`capture_format_not_restored: camera ${i} still holds JPEG from a quick scan picture: its imageformat 'RAW' could not be set back. Capture again; if this repeats, switch the camera off and on.`;
-
-	it('names the camera by the page it takes, or both', () => {
-		expect(captureErrorText(new CaptureFailed(single(0)), es, 'operator', true)).toBe(
-			es.lv_err_format_not_restored('single')
-		);
-		// Camera 0 takes the left page: it is the right camera.
-		expect(captureErrorText(new CaptureFailed(single(0)), en, 'operator', false, 0)).toBe(
-			en.lv_err_format_not_restored('left')
-		);
-		const dual = `Dual capture failed on camera(s) cam0: ${single(0)}; cam1: ${single(1)}`;
-		expect(captureErrorText(new CaptureFailed(dual), es, 'operator', false, 0)).toBe(
-			es.lv_err_format_not_restored('both')
-		);
-		const one = `Dual capture failed on camera(s) cam1: ${single(1)}`;
-		expect(captureErrorText(new CaptureFailed(one), en, 'operator', false, 0)).toBe(
-			en.lv_err_format_not_restored('right')
-		);
-	});
-
-	it('has a different text in each language and for each side', () => {
-		const sides = ['left', 'right', 'both', 'single'] as const;
-		expect(new Set(sides.map((s) => en.lv_err_format_not_restored(s))).size).toBe(4);
-		for (const s of sides)
-			expect(en.lv_err_format_not_restored(s)).not.toBe(es.lv_err_format_not_restored(s));
-	});
-});

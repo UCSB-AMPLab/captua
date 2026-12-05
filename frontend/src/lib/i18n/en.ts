@@ -748,6 +748,8 @@ export const en: Messages = {
 	qs_err_capture_failed: 'The picture could not be taken. Check the cameras, then try again.',
 	qs_err_format_unavailable:
 		'Captua could not set a camera to JPEG and took no picture. Check the cameras, then try again.',
+	qs_err_format_not_chosen:
+		'Captua cannot take quick scan pictures with this camera until a capture format is chosen for it. Only an operator or an administrator can choose it, under Format in the camera controls of the capture screen.',
 	qs_err_other: 'Something went wrong. Try again.',
 	qs_err_capture_running: 'Captua is still taking a picture. Wait for it, then try again.',
 	// The camera hold: one person at a time uses the cameras while someone quick scans.
@@ -1637,13 +1639,6 @@ export const en: Messages = {
 	lv_af_capture_anyway: 'Capture anyway',
 	lv_err_lens_af: (side: 'left' | 'right' | 'both' | 'single') =>
 		`Captua did not capture: ${side === 'left' ? 'the right camera reads' : side === 'right' ? 'the left camera reads' : side === 'both' ? 'both cameras read' : 'the camera reads'} AF`,
-	// A capture refused because Captua could not set a camera back to its own
-	// format after a quick scan picture. `side` is the page a camera takes, as
-	// in lv_err_lens_af.
-	lv_err_format_not_restored: (side: 'left' | 'right' | 'both' | 'single') =>
-		side === 'both'
-			? 'Captua did not capture: after a quick scan picture, Captua could not set both cameras back to their own format. Capture again; if this repeats, switch them off and on.'
-			: `Captua did not capture: after a quick scan picture, Captua could not set ${side === 'left' ? 'the right camera' : side === 'right' ? 'the left camera' : 'the camera'} back to its own format. Capture again; if this repeats, switch it off and on.`,
 	// NEH-462: a capture refused while a camera's recorded alignment needs
 	// adjusting. `side` is the page a camera takes, as in lv_af_body.
 	lv_align_title: (both: boolean) =>
