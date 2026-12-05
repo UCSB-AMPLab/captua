@@ -21,6 +21,8 @@ manifest names its files.
   null until then. `POST .../collected` needs it.
 - `next_seq`: the number the next picture takes, from 1. Numbers are never
   reused within a session.
+- `next_capture_no`: the number the next capture takes, from 1; reserved
+  with its pictures' numbers, so two captures never share one.
 - `state`: `open`, or `removing` while the files are being removed
   (`check_quick_scan_session_state`). At most one open session per owner
   (`uq_quick_scan_one_open_per_owner`).
@@ -76,6 +78,7 @@ class QuickScanSession(Base):
     finished_at = Column(DateTime, nullable=True)
     downloaded_at = Column(DateTime, nullable=True)
     next_seq = Column(Integer, nullable=False, default=1, server_default=text("1"))
+    next_capture_no = Column(Integer, nullable=False, default=1, server_default=text("1"))
     state = Column(String(16), nullable=False, default="open", server_default=text("'open'"))
 
     images = relationship("QuickScanImage", back_populates="session", cascade="all, delete-orphan",

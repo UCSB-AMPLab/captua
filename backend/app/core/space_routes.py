@@ -27,8 +27,8 @@ as FastAPI matches it). An entry states:
 * `public`: a route that needs no session. app.api.space.enforce_space
   leaves it alone.
 * `quick_scan`: a quick scan route (app.api.quick_scan). The switch is
-  the RoleChecker's own check (`needs_quick_scan`, on the routes that add
-  to or change a session); no role is admitted by this field yet.
+  the RoleChecker's own check (`needs_quick_scan`, on starting a session
+  and on a capture); no role is admitted by this field yet.
 
 tests/unit/test_testing_space_access.py walks the application's routes and
 fails when a route has no entry, an entry has no route, or a path, query

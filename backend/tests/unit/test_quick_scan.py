@@ -853,7 +853,29 @@ def test_with_the_switch_off_the_owner_still_collects_but_takes_no_picture(clien
     assert client.get(f"/quick-scan/sessions/{sid}/images/1/thumbnail", headers=h).status_code == 200
     assert _capture(client, h, sid).status_code == 403
     assert client.post("/quick-scan/session", headers=h).status_code == 403
+    assert client.delete(f"/quick-scan/sessions/{sid}/images/2", headers=h).status_code == 200
     assert client.get(f"/quick-scan/sessions/{sid}/download", headers=h).status_code == 200
     assert client.post(f"/quick-scan/sessions/{sid}/collected", headers=h).status_code == 200
     sid = _start(client, people["other"][1])["id"]
     assert client.post(f"/quick-scan/sessions/{sid}/discard", headers=h).status_code == 404
+
+
+@pytest.mark.unit
+def test_two_captures_reserved_at_the_same_moment_get_different_capture_numbers(client, db_session, people, cams):
+    """Each reservation takes its capture number with its picture numbers, under the row lock, and commits it."""
+    from app.core import quick_scan as qs
+    from app.core.db import SessionLocal
+    from app.models.user import User
+    h = people["operator"][1]
+    ana = people["operator"][0]
+    sid = _start(client, h)["id"]
+    x, y = SessionLocal(), SessionLocal()
+    try:
+        first = qs.reserve_numbers(x, qs.owned_session(x, x.get(User, ana.id), sid), 2)
+        second = qs.reserve_numbers(y, qs.owned_session(y, y.get(User, ana.id), sid), 2)
+    finally:
+        x.close()
+        y.close()
+    assert first == ([1, 2], 1)
+    assert second == ([3, 4], 2)
+    assert [i["capture_no"] for i in _capture(client, h, sid).json()["images"]] == [3, 3]

@@ -1,10 +1,9 @@
 """The quick scan routes, mounted at /quick-scan: a person's own session, its capture, its pictures and their collection.
 
-Every route is an administrator's or an operator's. Starting a session,
-a capture and the deletion of one picture also need the account's quick
-scan switch (RoleChecker with needs_quick_scan); the owner reads,
-downloads, collects and discards the pictures they took whether or not
-the switch is on now. Every route that names a session answers 404
+Every route is an administrator's or an operator's. Starting a session
+and a capture also need the account's quick scan switch (RoleChecker with
+needs_quick_scan); the owner reads, deletes, downloads, collects and
+discards the pictures they took whether or not the switch is on now. Every route that names a session answers 404
 unless the session is the caller's own (app.core.quick_scan.owned_session).
 Pictures are read and removed through the session's folder opened once
 with O_NOFOLLOW (app.core.quick_scan._Folder), never by a path checked
@@ -53,10 +52,10 @@ from app.models.user import User
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-# Starting a session, a capture and the deletion of one picture need the
-# account's quick scan switch. Reading, downloading, collecting and discarding
-# the pictures one already took need the role only (and the session to be
-# one's own), so a switch turned off never strands them.
+# Starting a session and a capture need the account's quick scan switch.
+# Reading, deleting, downloading, collecting and discarding the pictures one
+# already took need the role only (and the session to be one's own), so a
+# switch turned off never strands them.
 allow_quick_scan = RoleChecker(["admin", "operator"], needs_quick_scan=True)
 allow_own_quick_scan = RoleChecker(["admin", "operator"])
 # As on the camera routes (app.api.cameras): the capture is counted as camera
@@ -264,7 +263,7 @@ def get_file(session_id: str, seq: int, current_user: User = Depends(allow_own_q
 
 
 @router.delete("/sessions/{session_id}/images/{seq}")
-def delete_image(session_id: str, seq: int, current_user: User = Depends(allow_quick_scan),
+def delete_image(session_id: str, seq: int, current_user: User = Depends(allow_own_quick_scan),
                  db: Session = Depends(get_db_dependency)):
     with _refusals():
         session = qs.owned_session(db, current_user, session_id, lock=True)

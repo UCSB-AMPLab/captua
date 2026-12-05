@@ -54,7 +54,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator, Optional
 
-from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -206,11 +205,13 @@ def refuse_a_changed_root(session: QuickScanSession, root: Path) -> None:
 def reserve_numbers(db: Session, session: QuickScanSession, count: int) -> tuple[list[int], int]:
     """The next `count` numbers and the capture's number, reserved in a commit of their own; 409 `quick_scan_full`.
 
-    The session's row is locked and next_seq raised past the numbers, then
-    committed before the shutter, so next_seq is always past every file a
-    capture can have written: a capture that fails, or a process that stops
-    after the shutter, leaves its numbers used and never blocks the next
-    capture. Numbers are never given twice.
+    The session's row is locked, next_seq raised past the numbers and
+    next_capture_no past the capture's number, then committed before the
+    shutter. Two captures therefore never share a capture number, and
+    next_seq is always past every file a capture can have written: a capture
+    that fails, or a process that stops after the shutter, leaves its
+    numbers used and never blocks the next capture. Numbers are never given
+    twice.
     """
     locked = (db.query(QuickScanSession).filter(QuickScanSession.id == session.id)
                 .with_for_update().populate_existing().one())
@@ -218,11 +219,11 @@ def reserve_numbers(db: Session, session: QuickScanSession, count: int) -> tuple
     if first + count - 1 > MAX_PICTURES:
         db.rollback()
         raise QuickScanRefused(409, FULL, FULL_MESSAGE)
-    last_capture = (db.query(func.max(QuickScanImage.capture_no))
-                      .filter(QuickScanImage.session_id == session.id).scalar())
+    capture_no = locked.next_capture_no
     locked.next_seq = first + count
+    locked.next_capture_no = capture_no + 1
     db.commit()
-    return list(range(first, first + count)), (last_capture or 0) + 1
+    return list(range(first, first + count)), capture_no
 
 
 def stored_for_request(db: Session, session: QuickScanSession, client_capture_id: Optional[str]) -> list:
