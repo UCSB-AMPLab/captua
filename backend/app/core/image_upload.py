@@ -742,14 +742,42 @@ def _process(db: Session, tenant: str, item: Work, result: RunResult) -> None:
 
 
 def _process_read(db: Session, tenant: str, item: Work, result: RunResult, row, read: _Read) -> None:
-    """_process from the pinned bytes on. Raises _ImageMoved when a new row cannot be written."""
-    staged, path = read.staged, read.path
+    """_process from the pinned bytes on. Raises _ImageMoved when a new row cannot be written.
+
+    In this order: the key (_object_key, which reports a key another image
+    holds), the capture-time sha256 of a capture (_refused_on_fixity), the
+    listing before (_settled_by_listing), then the claim, the copy and the
+    listing after (_upload_and_verify).
+    """
+    path = read.path
     if read.digests is None:
         result.skipped.append({"image_id": item.image_id, "kind": item.kind,
                                "reason": "file changed while it was read", "path": str(path)})
         return
     sha1, sha256 = read.digests
 
+    key = _object_key(db, tenant, item, result, row, read)
+    if key is None:
+        return
+    if item.kind == "capture" and _refused_on_fixity(db, item, result, row, read, key, sha1, sha256):
+        return
+
+    # No transaction stays open on this session while rclone runs: the
+    # reads above began one, and a long copy must not hold it.
+    db.commit()
+    if _settled_by_listing(db, item, result, row, read, key, sha1):
+        return
+    _upload_and_verify(db, item, result, row, read, key, sha1)
+
+
+def _object_key(db: Session, tenant: str, item: Work, result: RunResult, row, read: _Read) -> Optional[str]:
+    """The key the object goes to, or None when another image's row holds it (reported under conflicts).
+
+    A row's frozen key, or the key its name gives. A new object whose key
+    is already another image's goes beside it under a name that carries its
+    own id (disambiguated_key).
+    """
+    path = read.path
     if row is not None:
         key = row.object_key
     elif item.kind == "capture":
@@ -773,46 +801,64 @@ def _process_read(db: Session, tenant: str, item: Work, result: RunResult, row, 
                                  "held_by_image_id": holder.record_image_id})
         logger.error("Image %s (%s): key %s is already recorded for image %s; not uploaded",
                      item.image_id, item.kind, key, holder.record_image_id)
-        return
+        return None
+    return key
 
-    if item.kind == "capture":
-        expected = _fixity_index(result, db).expected(read.capture_id, item.image_id, path)
-        if expected is not None and expected != sha256:
-            # Refused only on the manifests as they stand now, never on
-            # the copy read at the start of the run.
-            expected = _fixity_index(result, db, fresh=True).expected(read.capture_id, item.image_id, path)
-        if expected is not None and expected != sha256:
-            _refuse(db, row, item, key, result, reason="fixity", local_sha1=sha1,
-                    detail={"local_path": str(path), "local_sha256": sha256,
-                            "capture_sha256": expected, "key": key}, state=read.state)
-            return
 
-    # No transaction stays open on this session while rclone runs: the
-    # reads above began one, and a long copy must not hold it.
-    db.commit()
+def _refused_on_fixity(db: Session, item: Work, result: RunResult, row, read: _Read, key: str,
+                       sha1: str, sha256: str) -> bool:
+    """Refuse a capture whose sha256 is not the one its capture record holds; whether it was refused.
+
+    Refused only on the manifests as they stand now, never on the copy
+    read at the start of the run: a mismatch is checked again on a fresh
+    index.
+    """
+    path = read.path
+    expected = _fixity_index(result, db).expected(read.capture_id, item.image_id, path)
+    if expected is not None and expected != sha256:
+        expected = _fixity_index(result, db, fresh=True).expected(read.capture_id, item.image_id, path)
+    if expected is not None and expected != sha256:
+        _refuse(db, row, item, key, result, reason="fixity", local_sha1=sha1,
+                detail={"local_path": str(path), "local_sha256": sha256,
+                        "capture_sha256": expected, "key": key}, state=read.state)
+        return True
+    return False
+
+
+def _settled_by_listing(db: Session, item: Work, result: RunResult, row, read: _Read, key: str,
+                        sha1: str) -> bool:
+    """Act on the listing before the copy; True when the key is already in the bucket and nothing is uploaded.
+
+    Listed with no SHA1: skipped. With this SHA1: recorded as verified
+    (already_present). With another: refused (`remote_differs`).
+    """
     before = listed_object(key)
-    if before.present:
-        if before.sha1 is None:
-            logger.warning("%s is in the listing with no SHA1; not uploaded, not verified", key)
-            result.skipped.append({"image_id": item.image_id, "kind": item.kind,
-                                   "reason": "listed with no SHA1", "key": key})
-            return
-        if before.sha1 == sha1:
-            _claim(db, row, item, key, read.state, local_sha1=sha1, verified_at=_now())
-            result.already_present += 1
-            return
-        _refuse(db, row, item, key, result, reason="remote_differs", local_sha1=sha1,
-                remote_sha1=before.sha1,
-                detail={"local_path": str(path), "local_sha1": sha1,
-                        "key": key, "remote_sha1": before.sha1}, state=read.state)
-        return
+    if not before.present:
+        return False
+    if before.sha1 is None:
+        logger.warning("%s is in the listing with no SHA1; not uploaded, not verified", key)
+        result.skipped.append({"image_id": item.image_id, "kind": item.kind,
+                               "reason": "listed with no SHA1", "key": key})
+        return True
+    if before.sha1 == sha1:
+        _claim(db, row, item, key, read.state, local_sha1=sha1, verified_at=_now())
+        result.already_present += 1
+        return True
+    _refuse(db, row, item, key, result, reason="remote_differs", local_sha1=sha1,
+            remote_sha1=before.sha1,
+            detail={"local_path": str(read.path), "local_sha1": sha1,
+                    "key": key, "remote_sha1": before.sha1}, state=read.state)
+    return True
 
+
+def _upload_and_verify(db: Session, item: Work, result: RunResult, row, read: _Read, key: str, sha1: str) -> None:
+    """Claim the key, copy the staged bytes, and record them verified when the listing after shows the SHA1."""
     # The key is reserved, as a committed pending row, before the transfer
     # starts: a move during the copy finds it and is refused, and a crash
     # after the copy leaves the key frozen for the next run's listing to
     # verify. A failed copy leaves the row pending; it is never deleted.
     row = _claim(db, row, item, key, read.state, local_sha1=sha1)
-    upload_file(staged.path, key)
+    upload_file(read.staged.path, key)
     row = _save(db, row, item.image_id, item.kind, key, local_sha1=sha1, uploaded_at=_now())
 
     after = listed_object(key)
@@ -847,42 +893,13 @@ def run_image_upload(db: Session, stop: Optional[threading.Event] = None) -> dic
     objects), "aborted" (a listing did not answer), "failed" (an upload failed).
     """
     result = RunResult()
-    if not config.settings.OFFSITE_REMOTE.strip():
-        return {"status": "disabled"}
-    try:
-        tenant = configured_tenant()
-    except ImageUploadMisconfigured as exc:
-        logger.error("Image upload not run: %s", exc)
-        return {"status": "misconfigured", "error": str(exc)}
-    if tenant is None:
-        return {"status": "disabled"}
-    # Read on every run, as the hold is: offline mode uploads nothing, and a
-    # change of mode takes effect at the next tick (app.core.unit_mode).
-    from app.core import unit_mode
-
-    if not unit_mode.offsite_on(db):
-        return unit_mode.off(db)
-    # Read on every run, so a hold created or removed while the backend runs
-    # takes effect at the next tick.
-    if offsite_hold.held("image upload"):
-        return {"status": "held", "hold_file": str(offsite_hold.hold_file())}
+    tenant, early = _tenant_or_status(db)
+    if early is not None:
+        return early
 
     try:
         for item in pending_work(db) + colour_card_work(db):
-            if stop is not None and stop.is_set():
-                result.status = "stopped"
-                break
-            # Between objects too, so a hold created during a long drain
-            # stops it after the object in progress.
-            if offsite_hold.is_held():
-                result.status = "held"
-                logger.info("offsite uploads are on hold: %s exists; image upload stopped",
-                            offsite_hold.hold_file())
-                break
-            # And a switch to offline mode, the same way.
-            if not unit_mode.offsite_on(db):
-                result.status = unit_mode.OFF_STATUS
-                logger.info("the unit is now in offline mode; image upload stopped")
+            if _stops_the_run(db, stop, result):
                 break
             try:
                 if isinstance(item, CardWork):
@@ -903,19 +920,74 @@ def run_image_upload(db: Session, stop: Optional[threading.Event] = None) -> dic
         logger.warning("Image upload stopped: %s", exc)
 
     result.finished_at = _now()
+    _log_run(db, result)
+    return result.as_dict()
+
+
+def _tenant_or_status(db: Session) -> tuple:
+    """(tenant, None) when a run may start, or (None, the status of one that does not).
+
+    "disabled", "misconfigured", the offline mode's status, or "held". The
+    mode and the hold are read on every run, so a change of mode, or a hold
+    created or removed while the backend runs, takes effect at the next
+    tick (app.core.unit_mode, app.core.offsite_hold).
+    """
+    if not config.settings.OFFSITE_REMOTE.strip():
+        return None, {"status": "disabled"}
+    try:
+        tenant = configured_tenant()
+    except ImageUploadMisconfigured as exc:
+        logger.error("Image upload not run: %s", exc)
+        return None, {"status": "misconfigured", "error": str(exc)}
+    if tenant is None:
+        return None, {"status": "disabled"}
+    from app.core import unit_mode
+
+    if not unit_mode.offsite_on(db):
+        return None, unit_mode.off(db)
+    if offsite_hold.held("image upload"):
+        return None, {"status": "held", "hold_file": str(offsite_hold.hold_file())}
+    return tenant, None
+
+
+def _stops_the_run(db: Session, stop: Optional[threading.Event], result: RunResult) -> bool:
+    """Whether the run stops before its next object, setting result.status: asked to stop, a hold, or offline mode.
+
+    Read between objects, so a hold created, or a switch to offline mode
+    made, during a long drain stops it after the object in progress.
+    """
+    from app.core import unit_mode
+
+    if stop is not None and stop.is_set():
+        result.status = "stopped"
+        return True
+    if offsite_hold.is_held():
+        result.status = "held"
+        logger.info("offsite uploads are on hold: %s exists; image upload stopped",
+                    offsite_hold.hold_file())
+        return True
+    if not unit_mode.offsite_on(db):
+        result.status = unit_mode.OFF_STATUS
+        logger.info("the unit is now in offline mode; image upload stopped")
+        return True
+    return False
+
+
+def _log_run(db: Session, result: RunResult) -> None:
+    """Log a run that did any work, to system_logs and the journal; WARN unless it finished, stopped or was held without a refusal."""
     worked = (result.uploaded or result.already_present or result.unverified
               or result.refused or result.conflicts or result.error)
-    if worked:
-        level = "INFO" if result.status in ("done", "stopped", "held") and not result.refused else "WARN"
-        counts = (f"uploaded={result.uploaded} already_present={result.already_present} "
-                  f"unverified={result.unverified} refused={len(result.refused)} "
-                  f"conflicts={len(result.conflicts)} skipped={len(result.skipped)}")
-        _log(db, action=RUN_ACTION, level=level, subject=result.status,
-             detail=counts + (f" error: {result.error}" if result.error else ""))
-        # The same summary for the journal; the failure itself was logged where it happened.
-        logger.log(logging.INFO if level == "INFO" else logging.WARNING,
-                   "Image upload run %s: %s", result.status, counts)
-    return result.as_dict()
+    if not worked:
+        return
+    level = "INFO" if result.status in ("done", "stopped", "held") and not result.refused else "WARN"
+    counts = (f"uploaded={result.uploaded} already_present={result.already_present} "
+              f"unverified={result.unverified} refused={len(result.refused)} "
+              f"conflicts={len(result.conflicts)} skipped={len(result.skipped)}")
+    _log(db, action=RUN_ACTION, level=level, subject=result.status,
+         detail=counts + (f" error: {result.error}" if result.error else ""))
+    # The same summary for the journal; the failure itself was logged where it happened.
+    logger.log(logging.INFO if level == "INFO" else logging.WARNING,
+               "Image upload run %s: %s", result.status, counts)
 
 
 # ---------------------------------------------------------------------------
@@ -1089,10 +1161,7 @@ def _process_card(db: Session, tenant: str, item: CardWork, result: RunResult) -
     db.commit()
     if state is None or state.outcome != "taken" or state.filename_stem is None or state.kept_on_unit:
         return
-    if item.kind == "shot":
-        stored, expected, name = state.file_path, state.sha256, state.filename
-    else:
-        stored, expected, name = state.preview_path, state.preview_sha256, state.preview_filename
+    stored, expected, name = _card_file(item, state)
     path = resolve_within_storage(stored) if stored else None
     if path is None or not path.is_file():
         result.skipped.append({**item.ident(), "reason": "file not found", "path": stored})
@@ -1116,48 +1185,65 @@ def _process_card(db: Session, tenant: str, item: CardWork, result: RunResult) -
             logger.error("Colour card shot %s (%s): key %s is already recorded; not uploaded",
                          item.shot_id, item.kind, key)
             return
-
-        def refuse(reason: str, detail: dict, remote_sha1: Optional[str] = None) -> None:
-            _claim_card(db, row, item, key, state, local_sha1=sha1, remote_sha1=remote_sha1,
-                        refused_at=_now(), refusal=reason)
-            result.refused.append({**item.ident(), "reason": reason, **detail})
-            text = "; ".join(f"{k} {v}" for k, v in detail.items())
-            logger.error("Refused %s (%s): %s", key, reason, text)
-            _log(db, action=REFUSED_ACTION, level="ERR", subject=key, detail=f"{reason}: {text}")
-
         if expected and expected != sha256:
-            refuse("fixity", {"local_path": str(path), "local_sha256": sha256, "shot_sha256": expected, "key": key})
+            _refuse_card(db, row, item, key, state, sha1, result, "fixity",
+                         {"local_path": str(path), "local_sha256": sha256, "shot_sha256": expected, "key": key})
             return
         db.commit()
-        before = listed_object(key)
-        if before.present:
-            if before.sha1 is None:
-                result.skipped.append({**item.ident(), "reason": "listed with no SHA1", "key": key})
-                _note_card_skip(db, row, item, key, state, CARD_LISTED_WITHOUT_SHA1, result, local_sha1=sha1)
-                return
-            if before.sha1 == sha1:
-                _claim_card(db, row, item, key, state, local_sha1=sha1, verified_at=_now(), **_CLEAR_SKIPS)
-                result.already_present += 1
-                return
-            refuse("remote_differs", {"local_path": str(path), "local_sha1": sha1, "key": key,
-                                      "remote_sha1": before.sha1}, remote_sha1=before.sha1)
-            return
-        # The key is claimed, as a committed pending row, before the transfer starts (_claim_card).
-        row = _claim_card(db, row, item, key, state, local_sha1=sha1)
-        upload_file(staged.path, key)
-        row = _card_save(db, row, item, key, uploaded_at=_now())
-        after = listed_object(key)
-        if after.present and after.sha1 == sha1:
-            _card_save(db, row, item, key, verified_at=_now(), **_CLEAR_SKIPS)
-            result.uploaded += 1
-            return
-        result.unverified += 1
-        logger.warning("Uploaded %s, but the listing does not show sha1 %s; not verified", key, sha1)
-        _note_card_skip(db, row, item, key, state, CARD_UNVERIFIED, result)
+        _send_card_bytes(db, row, item, key, state, staged, path, sha1, result)
     except _ImageMoved:
         result.skipped.append({**item.ident(), "reason": "shot changed while it was read"})
     finally:
         staged.release()
+
+
+def _card_file(item: CardWork, state) -> tuple:
+    """(stored path, sha256 its row took, file name) of a colour card object: the shot, or its RAW preview."""
+    if item.kind == "shot":
+        return state.file_path, state.sha256, state.filename
+    return state.preview_path, state.preview_sha256, state.preview_filename
+
+
+def _refuse_card(db: Session, row, item: CardWork, key: str, state: tuple, sha1: str, result: RunResult,
+                 reason: str, detail: dict, remote_sha1: Optional[str] = None) -> None:
+    """Record a colour card object refused, report it, and log it at ERR, as _refuse does for a page."""
+    _claim_card(db, row, item, key, state, local_sha1=sha1, remote_sha1=remote_sha1,
+                refused_at=_now(), refusal=reason)
+    result.refused.append({**item.ident(), "reason": reason, **detail})
+    text = "; ".join(f"{k} {v}" for k, v in detail.items())
+    logger.error("Refused %s (%s): %s", key, reason, text)
+    _log(db, action=REFUSED_ACTION, level="ERR", subject=key, detail=f"{reason}: {text}")
+
+
+def _send_card_bytes(db: Session, row, item: CardWork, key: str, state: tuple, staged, path: Path, sha1: str,
+                     result: RunResult) -> None:
+    """The colour card object's listing before, claim, copy and listing after, as a page's (_process_read)."""
+    before = listed_object(key)
+    if before.present:
+        if before.sha1 is None:
+            result.skipped.append({**item.ident(), "reason": "listed with no SHA1", "key": key})
+            _note_card_skip(db, row, item, key, state, CARD_LISTED_WITHOUT_SHA1, result, local_sha1=sha1)
+            return
+        if before.sha1 == sha1:
+            _claim_card(db, row, item, key, state, local_sha1=sha1, verified_at=_now(), **_CLEAR_SKIPS)
+            result.already_present += 1
+            return
+        _refuse_card(db, row, item, key, state, sha1, result, "remote_differs",
+                     {"local_path": str(path), "local_sha1": sha1, "key": key, "remote_sha1": before.sha1},
+                     remote_sha1=before.sha1)
+        return
+    # The key is claimed, as a committed pending row, before the transfer starts (_claim_card).
+    row = _claim_card(db, row, item, key, state, local_sha1=sha1)
+    upload_file(staged.path, key)
+    row = _card_save(db, row, item, key, uploaded_at=_now())
+    after = listed_object(key)
+    if after.present and after.sha1 == sha1:
+        _card_save(db, row, item, key, verified_at=_now(), **_CLEAR_SKIPS)
+        result.uploaded += 1
+        return
+    result.unverified += 1
+    logger.warning("Uploaded %s, but the listing does not show sha1 %s; not verified", key, sha1)
+    _note_card_skip(db, row, item, key, state, CARD_UNVERIFIED, result)
 
 
 # ---------------------------------------------------------------------------
@@ -1189,6 +1275,38 @@ def adopt_objects(db: Session, prefix: str, *, apply: bool = False) -> dict:
         raise ValueError("CAPTUA_OFFSITE_REMOTE is not configured")
 
     listed = lsjson_rows(remote_path(prefix) + "/", recursive=True)
+    by_sha1, no_sha1 = _listed_by_sha1(prefix, listed)
+
+    held_keys = {k for (k,) in db.query(OffsiteObject.object_key).all()}
+
+    report = {"prefix": prefix, "listed": len(listed), "listed_without_sha1": no_sha1,
+              "adopted": [], "ambiguous_remote": [], "ambiguous_local": [],
+              "key_already_held": [], "changed": [], "unmatched": 0, "unreadable": [],
+              "applied": apply}
+
+    candidates = {}  # key -> list of (image_id, kind, path, sha1, state)
+    for item in pending_work(db):
+        _match_local_object(db, item, by_sha1, held_keys, report, candidates)
+
+    for key, owners in sorted(candidates.items()):
+        if len(owners) > 1:
+            report["ambiguous_local"].append(
+                {"key": key, "images": [{"image_id": i, "kind": k, "local_path": str(p)}
+                                        for i, k, p, _, _ in owners]})
+            continue
+        _adopt_candidate(db, key, owners[0], apply, report)
+
+    if apply:
+        _log(db, action=ADOPT_ACTION, level="INFO", subject=prefix,
+             detail=(f"adopted={len(report['adopted'])} ambiguous_remote={len(report['ambiguous_remote'])} "
+                     f"ambiguous_local={len(report['ambiguous_local'])} "
+                     f"key_already_held={len(report['key_already_held'])} "
+                     f"changed={len(report['changed'])} unmatched={report['unmatched']}"))
+    return report
+
+
+def _listed_by_sha1(prefix: str, listed: list) -> tuple:
+    """({sha1: [key]}, [key listed without a SHA1]) of the listed files under `prefix`; directories are left out."""
     by_sha1: dict = {}
     no_sha1 = []
     for row in listed:
@@ -1200,84 +1318,85 @@ def adopt_objects(db: Session, prefix: str, *, apply: bool = False) -> dict:
             no_sha1.append(key)
         else:
             by_sha1.setdefault(sha1, []).append(key)
+    return by_sha1, no_sha1
 
-    held_keys = {k for (k,) in db.query(OffsiteObject.object_key).all()}
 
-    report = {"prefix": prefix, "listed": len(listed), "listed_without_sha1": no_sha1,
-              "adopted": [], "ambiguous_remote": [], "ambiguous_local": [],
-              "key_already_held": [], "changed": [], "unmatched": 0, "unreadable": [],
-              "applied": apply}
+def _sha1_in_place(db: Session, image_id: int, path: Path, state: tuple) -> Optional[str]:
+    """The SHA1 of the file at `path`, or None unless it was read whole as one inode and the image's row still reads `state`.
 
-    candidates = {}  # key -> list of (image_id, kind, path, sha1, state)
-    for item in pending_work(db):
-        if _row_for(db, item.image_id, item.kind) is not None:
-            continue  # has a key already: an upload in progress, or refused
-        # This command runs in a process of its own, outside the backend's
-        # read hold, so the file is identified by its inode on both sides of
-        # the hash and the row must still name it afterwards: a move, a rename
-        # or a delete in between makes the digest someone else's.
-        state = _image_state(db, item.image_id)
-        path = local_file(item.kind, state.file_path) if state else None
-        if path is None or not path.is_file():
-            continue
-        try:
-            before = path.stat()
-            sha1 = stable_sha1(path)
-            after = path.stat()
-        except OSError:
-            sha1 = None
-        if (sha1 is None or (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino)
-                or _image_state(db, item.image_id) != state):
-            report["unreadable"].append(str(path))
-            continue
-        matches = by_sha1.get(sha1, [])
-        if not matches:
-            report["unmatched"] += 1
-        elif len(matches) > 1:
-            report["ambiguous_remote"].append(
-                {"image_id": item.image_id, "kind": item.kind, "local_path": str(path),
-                 "sha1": sha1, "keys": sorted(matches)})
-        elif matches[0] in held_keys:
-            report["key_already_held"].append(
-                {"image_id": item.image_id, "kind": item.kind, "local_path": str(path),
-                 "key": matches[0]})
-        else:
-            candidates.setdefault(matches[0], []).append((item.image_id, item.kind, path, sha1, state))
+    For the adoption commands, which run in a process of their own, outside
+    the backend's read hold: the file is identified by its inode on both
+    sides of the hash and the row must still name it afterwards, since a
+    move, a rename or a delete in between makes the digest someone else's.
+    """
+    try:
+        before = path.stat()
+        sha1 = stable_sha1(path)
+        after = path.stat()
+    except OSError:
+        sha1 = None
+    if (sha1 is None or (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino)
+            or _image_state(db, image_id) != state):
+        return None
+    return sha1
 
-    for key, owners in sorted(candidates.items()):
-        if len(owners) > 1:
-            report["ambiguous_local"].append(
-                {"key": key, "images": [{"image_id": i, "kind": k, "local_path": str(p)}
-                                        for i, k, p, _, _ in owners]})
-            continue
-        image_id, kind, path, sha1, state = owners[0]
-        entry = {"image_id": image_id, "kind": kind, "local_path": str(path), "key": key, "sha1": sha1}
-        if apply:
-            # Through _claim, as the uploader's rows: under the record's lock,
-            # and only if the image is still where it was when it was hashed.
-            # Hashing the other candidates can take a long time, and a move in
-            # that window would otherwise freeze this volume's key against a
-            # record that has left it.
-            try:
-                _claim(db, None, Work(image_id, kind, state.filename_stem, state.file_path),
-                       key, state, local_sha1=sha1, verified_at=_now())
-            except _ImageMoved:
-                report["changed"].append(entry)
-                continue
-            except IntegrityError as exc:
-                db.rollback()
-                entry["error"] = str(exc.orig)[:200]
-                report["key_already_held"].append(entry)
-                continue
-        report["adopted"].append(entry)
 
+def _match_local_object(db: Session, item: Work, by_sha1: dict, held_keys: set, report: dict,
+                        candidates: dict) -> None:
+    """Hash one pending object with no row and match it to the listing (adopt_objects).
+
+    An object with no local file is passed over; one that cannot be hashed
+    in place is `unreadable`; then it is unmatched, matched by more than one
+    listed key (`ambiguous_remote`), matched by a key another row holds
+    (`key_already_held`), or added to `candidates` under its one key.
+    """
+    if _row_for(db, item.image_id, item.kind) is not None:
+        return  # has a key already: an upload in progress, or refused
+    state = _image_state(db, item.image_id)
+    path = local_file(item.kind, state.file_path) if state else None
+    if path is None or not path.is_file():
+        return
+    sha1 = _sha1_in_place(db, item.image_id, path, state)
+    if sha1 is None:
+        report["unreadable"].append(str(path))
+        return
+    matches = by_sha1.get(sha1, [])
+    if not matches:
+        report["unmatched"] += 1
+    elif len(matches) > 1:
+        report["ambiguous_remote"].append(
+            {"image_id": item.image_id, "kind": item.kind, "local_path": str(path),
+             "sha1": sha1, "keys": sorted(matches)})
+    elif matches[0] in held_keys:
+        report["key_already_held"].append(
+            {"image_id": item.image_id, "kind": item.kind, "local_path": str(path),
+             "key": matches[0]})
+    else:
+        candidates.setdefault(matches[0], []).append((item.image_id, item.kind, path, sha1, state))
+
+
+def _adopt_candidate(db: Session, key: str, owner: tuple, apply: bool, report: dict) -> None:
+    """Report, and with `apply` record, the one local object a listed key matches (adopt_objects)."""
+    image_id, kind, path, sha1, state = owner
+    entry = {"image_id": image_id, "kind": kind, "local_path": str(path), "key": key, "sha1": sha1}
     if apply:
-        _log(db, action=ADOPT_ACTION, level="INFO", subject=prefix,
-             detail=(f"adopted={len(report['adopted'])} ambiguous_remote={len(report['ambiguous_remote'])} "
-                     f"ambiguous_local={len(report['ambiguous_local'])} "
-                     f"key_already_held={len(report['key_already_held'])} "
-                     f"changed={len(report['changed'])} unmatched={report['unmatched']}"))
-    return report
+        # Through _claim, as the uploader's rows: under the record's lock,
+        # and only if the image is still where it was when it was hashed.
+        # Hashing the other candidates can take a long time, and a move in
+        # that window would otherwise freeze this volume's key against a
+        # record that has left it.
+        try:
+            _claim(db, None, Work(image_id, kind, state.filename_stem, state.file_path),
+                   key, state, local_sha1=sha1, verified_at=_now())
+        except _ImageMoved:
+            report["changed"].append(entry)
+            return
+        except IntegrityError as exc:
+            db.rollback()
+            entry["error"] = str(exc.orig)[:200]
+            report["key_already_held"].append(entry)
+            return
+    report["adopted"].append(entry)
 
 
 # ---------------------------------------------------------------------------
@@ -1342,28 +1461,16 @@ def _map_entry_fields(entry) -> Optional[dict]:
 
 
 def _read_rename_map_header(db: Session, rename_map) -> tuple:
-    """(collection, tenant, root, key prefix) for a rename map this unit may adopt from. Raises ValueError."""
-    from app.models.collection import Collection
+    """(collection, tenant, root, key prefix) for a rename map this unit may adopt from. Raises ValueError.
 
-    if not isinstance(rename_map, dict):
-        raise ValueError("the rename map is not a JSON object")
-    for name, expected in (("contract", RENAME_MAP_CONTRACT), ("version", RENAME_MAP_VERSION),
-                           ("kind", RENAME_MAP_KIND)):
-        if rename_map.get(name) != expected:
-            raise ValueError(f"the map's {name} is {rename_map.get(name)!r}, not {expected!r}")
-    volume, destination = rename_map.get("volume"), rename_map.get("destination")
-    if not isinstance(volume, dict) or not isinstance(destination, dict):
-        raise ValueError("the map has no volume or no destination")
-    if not isinstance(rename_map.get("entries"), list):
-        raise ValueError("the map's entries are not a list")
-
-    stem, collection_id = volume.get("stem"), volume.get("captuaCollectionId")
-    collection = None
-    if isinstance(collection_id, int) and not isinstance(collection_id, bool):
-        collection = db.query(Collection).filter(Collection.id == collection_id).one_or_none()
-    if collection is None or not stem or collection.filename_stem != stem:
-        db.rollback()
-        raise ValueError(f"no volume on this unit has id {collection_id!r} and the file name stem {stem!r}")
+    Checked in this order: the map's shape and contract
+    (_check_rename_map_shape), its volume (_rename_map_volume), its
+    destination bucket against CAPTUA_OFFSITE_REMOTE, its destination root
+    (_rename_map_root), and that root's tenant against this unit's.
+    """
+    volume, destination = _check_rename_map_shape(rename_map)
+    stem = volume.get("stem")
+    collection = _rename_map_volume(db, volume)
 
     bucket = _remote_bucket()
     if destination.get("bucket") != bucket:
@@ -1371,11 +1478,7 @@ def _read_rename_map_header(db: Session, rename_map) -> tuple:
             f"the map's destination bucket is {destination.get('bucket')!r}, but CAPTUA_OFFSITE_REMOTE "
             f"addresses the bucket {bucket!r}; nothing is listed or recorded"
         )
-    raw_root = destination.get("root")
-    root = raw_root.strip().strip("/") if isinstance(raw_root, str) else ""
-    if not root or any(seg in ("", ".", "..") for seg in root.split("/")):
-        raise ValueError(f"the map's destination root {raw_root!r} is not a key prefix")
-    root += "/"
+    root = _rename_map_root(destination.get("root"))
     try:
         tenant = configured_tenant()
     except ImageUploadMisconfigured as exc:
@@ -1391,6 +1494,44 @@ def _read_rename_map_header(db: Session, rename_map) -> tuple:
             f"not this unit's tenant {tenant!r}"
         )
     return collection, tenant, root, f"{tenant}/{stem}/"
+
+
+def _check_rename_map_shape(rename_map) -> tuple:
+    """(volume, destination) of a JSON object with contract 1.1's rename-map header and a list of entries. Raises ValueError."""
+    if not isinstance(rename_map, dict):
+        raise ValueError("the rename map is not a JSON object")
+    for name, expected in (("contract", RENAME_MAP_CONTRACT), ("version", RENAME_MAP_VERSION),
+                           ("kind", RENAME_MAP_KIND)):
+        if rename_map.get(name) != expected:
+            raise ValueError(f"the map's {name} is {rename_map.get(name)!r}, not {expected!r}")
+    volume, destination = rename_map.get("volume"), rename_map.get("destination")
+    if not isinstance(volume, dict) or not isinstance(destination, dict):
+        raise ValueError("the map has no volume or no destination")
+    if not isinstance(rename_map.get("entries"), list):
+        raise ValueError("the map's entries are not a list")
+    return volume, destination
+
+
+def _rename_map_volume(db: Session, volume: dict):
+    """The volume on this unit with the map's captuaCollectionId and stem. Raises ValueError, rolling back the read."""
+    from app.models.collection import Collection
+
+    stem, collection_id = volume.get("stem"), volume.get("captuaCollectionId")
+    collection = None
+    if isinstance(collection_id, int) and not isinstance(collection_id, bool):
+        collection = db.query(Collection).filter(Collection.id == collection_id).one_or_none()
+    if collection is None or not stem or collection.filename_stem != stem:
+        db.rollback()
+        raise ValueError(f"no volume on this unit has id {collection_id!r} and the file name stem {stem!r}")
+    return collection
+
+
+def _rename_map_root(raw_root) -> str:
+    """The map's destination root as a key prefix ending in `/`. Raises ValueError for one that is not."""
+    root = raw_root.strip().strip("/") if isinstance(raw_root, str) else ""
+    if not root or any(seg in ("", ".", "..") for seg in root.split("/")):
+        raise ValueError(f"the map's destination root {raw_root!r} is not a key prefix")
+    return root + "/"
 
 
 def adopt_rename_map(db: Session, rename_map: dict, *, apply: bool = False) -> dict:
@@ -1435,7 +1576,6 @@ def adopt_rename_map(db: Session, rename_map: dict, *, apply: bool = False) -> d
     VerificationUnavailable when a listing does not answer.
     """
     from app.core.offsite_free import _listings
-    from app.models.record import RecordImage
 
     collection, tenant, root, prefix = _read_rename_map_header(db, rename_map)
     stem, collection_id = collection.filename_stem, collection.id
@@ -1446,138 +1586,18 @@ def adopt_rename_map(db: Session, rename_map: dict, *, apply: bool = False) -> d
               "adopted": [], "adopted_present": 0, "adopted_absent": 0,
               "already_recorded": [], "refused": [], "refused_counts": {}}
 
-    def refuse(index, reason, fields=None, key=None, **extra):
-        report["refused"].append({"index": index,
-                                  "image_id": fields["image_id"] if fields else None,
-                                  "kind": fields["kind"] if fields else None,
-                                  "key": key, "reason": reason, **extra})
-
     # Shape and keys first, so that duplicates are counted among entries that can be read.
-    readable = []
-    for index, entry in enumerate(rename_map["entries"]):
-        fields = _map_entry_fields(entry)
-        if fields is None:
-            given = entry if isinstance(entry, dict) else {}
-            # The entry's own values, as given, so the operator can find it.
-            refuse(index, "malformed_entry", {"image_id": given.get("imageId"), "kind": given.get("kind")},
-                   key=given.get("destinationKey"))
-            continue
-        key = _map_key(root, entry.get("destinationKey"))
-        parent, _, name = key.rpartition("/") if key else ("", "", "")
-        if key is None or parent != f"{prefix}{_LAYOUT_DIR[fields['kind']]}" or not name:
-            refuse(index, "key_outside_volume", fields, key=key or entry.get("destinationKey"))
-            continue
-        readable.append((index, fields, key))
-
-    seen_objects: dict = {}
-    seen_keys: dict = {}
-    for _, fields, key in readable:
-        obj = (fields["image_id"], fields["kind"])
-        seen_objects[obj] = seen_objects.get(obj, 0) + 1
-        seen_keys[key] = seen_keys.get(key, 0) + 1
-
+    readable = _readable_map_entries(rename_map["entries"], root, prefix, report)
     checked = []  # (index, fields, key, state)
-    for index, fields, key in readable:
-        if seen_objects[(fields["image_id"], fields["kind"])] > 1 or seen_keys[key] > 1:
-            refuse(index, "duplicate_entry", fields, key=key)
-            continue
-        image_id, kind = fields["image_id"], fields["kind"]
-        state = _image_state(db, image_id)
-        record_id = db.query(RecordImage.record_id).filter(RecordImage.id == image_id).scalar()
-        if state is None:
-            refuse(index, "image_not_found", fields, key=key)
-            continue
-        if record_id != fields["record_id"]:
-            refuse(index, "record_differs", fields, key=key, record_id=record_id)
-            continue
-        if state.collection_id != collection_id or state.filename_stem != stem:
-            refuse(index, "not_in_volume", fields, key=key, collection_id=state.collection_id)
-            continue
-        if fields["capture_id"] is not None and fields["capture_id"] != state.capture_id:
-            refuse(index, "capture_differs", fields, key=key, capture_id=state.capture_id)
-            continue
-        master = Path(state.file_path)
-        if kind == "capture":
-            local_name = master.name
-        else:
-            local_name = preview_sidecar_of(master).name if is_raw_suffix(master) else None
-        if local_name != fields["name"]:
-            refuse(index, "filename_differs", fields, key=key, local_name=local_name)
-            continue
-        row = _row_for(db, image_id, kind)
-        if row is not None:
-            if row.object_key == key:
-                report["already_recorded"].append({"index": index, "image_id": image_id, "kind": kind,
-                                                   "key": key, "verified": row.verified_at is not None})
-            else:
-                refuse(index, "key_differs", fields, key=key, recorded_key=row.object_key)
-            continue
-        holder = _key_holder(db, key)
-        if holder is not None:
-            refuse(index, "key_already_held", fields, key=key, held_by_image_id=holder.record_image_id)
-            continue
-        checked.append((index, fields, key, state))
+    for index, fields, key in _without_duplicates(readable, report):
+        state = _check_map_entry(db, index, fields, key, collection_id, stem, report)
+        if state is not None:
+            checked.append((index, fields, key, state))
     db.commit()  # no transaction stays open through the listing and the hashing
 
     listed = _listings(key for _, _, key, _ in checked) if checked else {}
-
     for index, fields, key, state in checked:
-        image_id, kind, sha1 = fields["image_id"], fields["kind"], fields["sha1"]
-        info = listed.get(key)
-        if info is None or not info.present:
-            refuse(index, "not_in_bucket", fields, key=key)
-            continue
-        if info.sha1 is None:
-            refuse(index, "listed_without_sha1", fields, key=key)
-            continue
-        if info.sha1 != sha1:
-            refuse(index, "bucket_sha1_differs", fields, key=key, listed_sha1=info.sha1, expected_sha1=sha1)
-            continue
-        if fields["bytes"] is not None and info.size is not None and info.size != fields["bytes"]:
-            refuse(index, "bucket_size_differs", fields, key=key, listed_bytes=info.size,
-                   expected_bytes=fields["bytes"])
-            continue
-
-        path = local_file(kind, state.file_path)
-        local = "absent"
-        if path is not None and path.is_file():
-            # As in adopt_objects: this runs outside the backend's read hold,
-            # so the file is identified by its inode on both sides of the hash
-            # and the row must still name it afterwards.
-            local = "present"
-            try:
-                before = path.stat()
-                local_sha1 = stable_sha1(path)
-                after = path.stat()
-            except OSError:
-                local_sha1 = None
-            if (local_sha1 is None or (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino)
-                    or _image_state(db, image_id) != state):
-                db.commit()
-                refuse(index, "unreadable", fields, key=key, local_path=str(path))
-                continue
-            db.commit()
-            if local_sha1 != sha1:
-                refuse(index, "local_sha1_differs", fields, key=key, local_path=str(path),
-                       local_sha1=local_sha1, expected_sha1=sha1)
-                continue
-
-        adopted = {"index": index, "image_id": image_id, "kind": kind, "key": key, "sha1": sha1,
-                   "bytes": info.size if info.size is not None else fields["bytes"], "local": local,
-                   "local_path": str(path) if path is not None else state.file_path}
-        if apply:
-            try:
-                _claim(db, None, Work(image_id, kind, stem, state.file_path), key, state,
-                       local_sha1=sha1, verified_at=_now())
-            except _ImageMoved:
-                refuse(index, "changed", fields, key=key)
-                continue
-            except IntegrityError as exc:
-                db.rollback()
-                refuse(index, "recorded_meanwhile", fields, key=key, error=str(exc.orig)[:200])
-                continue
-        report["adopted"].append(adopted)
-        report[f"adopted_{local}"] += 1
+        _adopt_map_entry(db, index, fields, key, state, listed.get(key), stem, apply, report)
 
     report["refused"].sort(key=lambda r: r["index"])
     for refusal in report["refused"]:
@@ -1592,6 +1612,169 @@ def adopt_rename_map(db: Session, rename_map: dict, *, apply: bool = False) -> d
                      f"already_recorded={len(report['already_recorded'])} "
                      f"refused={len(report['refused'])}" + (f" ({reasons})" if reasons else "")))
     return report
+
+
+def _refuse_map_entry(report: dict, index: int, reason: str, fields=None, key=None, **extra) -> None:
+    """Add a refused entry of a rename map to `report`, with its image and kind when they could be read."""
+    report["refused"].append({"index": index,
+                              "image_id": fields["image_id"] if fields else None,
+                              "kind": fields["kind"] if fields else None,
+                              "key": key, "reason": reason, **extra})
+
+
+def _readable_map_entries(entries: list, root: str, prefix: str, report: dict) -> list:
+    """[(index, fields, key)] of the entries that can be read and whose key is in the volume's layout.
+
+    The others are refused: `malformed_entry`, with the entry's own values
+    as given so the operator can find it, or `key_outside_volume`.
+    """
+    readable = []
+    for index, entry in enumerate(entries):
+        fields = _map_entry_fields(entry)
+        if fields is None:
+            given = entry if isinstance(entry, dict) else {}
+            _refuse_map_entry(report, index, "malformed_entry",
+                              {"image_id": given.get("imageId"), "kind": given.get("kind")},
+                              key=given.get("destinationKey"))
+            continue
+        key = _map_key(root, entry.get("destinationKey"))
+        parent, _, name = key.rpartition("/") if key else ("", "", "")
+        if key is None or parent != f"{prefix}{_LAYOUT_DIR[fields['kind']]}" or not name:
+            _refuse_map_entry(report, index, "key_outside_volume", fields, key=key or entry.get("destinationKey"))
+            continue
+        readable.append((index, fields, key))
+    return readable
+
+
+def _without_duplicates(readable: list, report: dict) -> list:
+    """The readable entries whose image and kind, and whose key, no other readable entry names; the rest are refused (`duplicate_entry`)."""
+    seen_objects: dict = {}
+    seen_keys: dict = {}
+    for _, fields, key in readable:
+        obj = (fields["image_id"], fields["kind"])
+        seen_objects[obj] = seen_objects.get(obj, 0) + 1
+        seen_keys[key] = seen_keys.get(key, 0) + 1
+    out = []
+    for index, fields, key in readable:
+        if seen_objects[(fields["image_id"], fields["kind"])] > 1 or seen_keys[key] > 1:
+            _refuse_map_entry(report, index, "duplicate_entry", fields, key=key)
+            continue
+        out.append((index, fields, key))
+    return out
+
+
+def _check_map_entry(db: Session, index: int, fields: dict, key: str, collection_id: int, stem: str,
+                     report: dict) -> Optional[tuple]:
+    """The image's state when the entry may be listed, or None once it is refused or reported already recorded.
+
+    Checked against the image as committed now, in the order the
+    adopt_rename_map docstring lists them.
+    """
+    from app.models.record import RecordImage
+
+    image_id, kind = fields["image_id"], fields["kind"]
+    state = _image_state(db, image_id)
+    record_id = db.query(RecordImage.record_id).filter(RecordImage.id == image_id).scalar()
+    refusal = _map_entry_image_refusal(fields, state, record_id, collection_id, stem)
+    if refusal is not None:
+        reason, extra = refusal
+        _refuse_map_entry(report, index, reason, fields, key=key, **extra)
+        return None
+    row = _row_for(db, image_id, kind)
+    if row is not None:
+        if row.object_key == key:
+            report["already_recorded"].append({"index": index, "image_id": image_id, "kind": kind,
+                                               "key": key, "verified": row.verified_at is not None})
+        else:
+            _refuse_map_entry(report, index, "key_differs", fields, key=key, recorded_key=row.object_key)
+        return None
+    holder = _key_holder(db, key)
+    if holder is not None:
+        _refuse_map_entry(report, index, "key_already_held", fields, key=key, held_by_image_id=holder.record_image_id)
+        return None
+    return state
+
+
+def _map_entry_image_refusal(fields: dict, state, record_id, collection_id: int, stem: str) -> Optional[tuple]:
+    """(reason, extra fields) when the entry's image is not the one it describes, or None.
+
+    image_not_found, record_differs, not_in_volume, capture_differs, and
+    filename_differs (the master's name for a capture, its preview's for a
+    preview).
+    """
+    if state is None:
+        return "image_not_found", {}
+    if record_id != fields["record_id"]:
+        return "record_differs", {"record_id": record_id}
+    if state.collection_id != collection_id or state.filename_stem != stem:
+        return "not_in_volume", {"collection_id": state.collection_id}
+    if fields["capture_id"] is not None and fields["capture_id"] != state.capture_id:
+        return "capture_differs", {"capture_id": state.capture_id}
+    master = Path(state.file_path)
+    if fields["kind"] == "capture":
+        local_name = master.name
+    else:
+        local_name = preview_sidecar_of(master).name if is_raw_suffix(master) else None
+    if local_name != fields["name"]:
+        return "filename_differs", {"local_name": local_name}
+    return None
+
+
+def _map_listing_refusal(fields: dict, info) -> Optional[tuple]:
+    """(reason, extra fields) when the listing does not show the entry's key with its sha1 and size, or None."""
+    sha1 = fields["sha1"]
+    if info is None or not info.present:
+        return "not_in_bucket", {}
+    if info.sha1 is None:
+        return "listed_without_sha1", {}
+    if info.sha1 != sha1:
+        return "bucket_sha1_differs", {"listed_sha1": info.sha1, "expected_sha1": sha1}
+    if fields["bytes"] is not None and info.size is not None and info.size != fields["bytes"]:
+        return "bucket_size_differs", {"listed_bytes": info.size, "expected_bytes": fields["bytes"]}
+    return None
+
+
+def _adopt_map_entry(db: Session, index: int, fields: dict, key: str, state: tuple, info, stem: str,
+                     apply: bool, report: dict) -> None:
+    """Check one listed entry against the listing and the local file, then report it adopted, recording its row with `apply`."""
+    image_id, kind, sha1 = fields["image_id"], fields["kind"], fields["sha1"]
+    refusal = _map_listing_refusal(fields, info)
+    if refusal is not None:
+        reason, extra = refusal
+        _refuse_map_entry(report, index, reason, fields, key=key, **extra)
+        return
+
+    path = local_file(kind, state.file_path)
+    local = "absent"
+    if path is not None and path.is_file():
+        # As in adopt_objects: the file is hashed in place (_sha1_in_place).
+        local = "present"
+        local_sha1 = _sha1_in_place(db, image_id, path, state)
+        db.commit()
+        if local_sha1 is None:
+            _refuse_map_entry(report, index, "unreadable", fields, key=key, local_path=str(path))
+            return
+        if local_sha1 != sha1:
+            _refuse_map_entry(report, index, "local_sha1_differs", fields, key=key, local_path=str(path),
+                              local_sha1=local_sha1, expected_sha1=sha1)
+            return
+
+    adopted = {"index": index, "image_id": image_id, "kind": kind, "key": key, "sha1": sha1,
+               "bytes": info.size if info.size is not None else fields["bytes"], "local": local,
+               "local_path": str(path) if path is not None else state.file_path}
+    if apply:
+        try:
+            _claim(db, None, Work(image_id, kind, stem, state.file_path), key, state,
+                   local_sha1=sha1, verified_at=_now())
+        except _ImageMoved:
+            _refuse_map_entry(report, index, "changed", fields, key=key)
+            return
+        except IntegrityError as exc:
+            db.rollback()
+            _refuse_map_entry(report, index, "recorded_meanwhile", fields, key=key, error=str(exc.orig)[:200])
+            return
+    report["adopted"].append(adopted)
+    report[f"adopted_{local}"] += 1
 
 
 def load_rename_map(path: str) -> dict:
@@ -1739,6 +1922,31 @@ def _object_counts(db: Session, collection_ids: Optional[Iterable[int]] = None, 
     and has no preview row counts no preview. This is the database-only
     reading of the list of volumes that can be freed (offsite_free.freeable_volumes).
     """
+    q, objects, stemmed = _object_count_queries(db, collection_ids, real_released_only)
+    images = q.all()
+
+    rows = {(row.record_image_id, row.kind): row for row in objects}
+
+    out = {cid: {"total": 0, "verified": 0, "refused": 0, "last_verified_at": None, "refusals": [],
+                 "freed_files": 0, "freed_bytes": 0, "kept_on_unit": bool(kept)}
+           for cid, kept in stemmed.all()}
+    for image_id, file_path, cid, master_freed, preview_freed, is_current in images:
+        state = out[cid]
+        for freed_bytes in (master_freed, preview_freed):
+            if freed_bytes is not None:
+                state["freed_files"] += 1
+                state["freed_bytes"] += freed_bytes
+        for kind in _uploadable_kinds(image_id, file_path, is_current, rows, probe_previews):
+            _count_object(state, image_id, kind, rows.get((image_id, kind)))
+    for state in out.values():
+        state["pending"] = state["total"] - state["verified"] - state["refused"]
+        # A volume with nothing to upload has received nothing.
+        state["received"] = state["total"] > 0 and state["verified"] == state["total"]
+    return out
+
+
+def _object_count_queries(db: Session, collection_ids: Optional[Iterable[int]], real_released_only: bool) -> tuple:
+    """(images, offsite rows, stemmed volumes): the three queries of _object_counts, built and not yet run."""
     from app.models.collection import Collection
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
@@ -1764,50 +1972,46 @@ def _object_counts(db: Session, collection_ids: Optional[Iterable[int]] = None, 
     if real_released_only:
         real = (Collection.testing.is_(False), Collection.kept_on_unit.is_(False))
         q, objects, stemmed = q.filter(*real), objects.filter(*real), stemmed.filter(*real)
-    images = q.all()
+    return q, objects, stemmed
 
-    rows = {(row.record_image_id, row.kind): row for row in objects}
 
-    out = {cid: {"total": 0, "verified": 0, "refused": 0, "last_verified_at": None, "refusals": [],
-                 "freed_files": 0, "freed_bytes": 0, "kept_on_unit": bool(kept)}
-           for cid, kept in stemmed.all()}
-    for image_id, file_path, cid, master_freed, preview_freed, is_current in images:
-        state = out[cid]
-        for freed_bytes in (master_freed, preview_freed):
-            if freed_bytes is not None:
-                state["freed_files"] += 1
-                state["freed_bytes"] += freed_bytes
-        kinds = ["capture"]
-        if is_raw_suffix(Path(file_path)):
-            if (image_id, "preview") in rows:
-                kinds.append("preview")
-            elif not probe_previews:
-                if is_current:
-                    kinds.append("preview")
-            else:
-                sidecar = local_file("preview", file_path)
-                if sidecar is not None and sidecar.is_file():
-                    kinds.append("preview")
-        for kind in kinds:
-            state["total"] += 1
-            row = rows.get((image_id, kind))
-            if row is None:
-                continue
-            if row.verified_at is not None:
-                state["verified"] += 1
-                if state["last_verified_at"] is None or row.verified_at > state["last_verified_at"]:
-                    state["last_verified_at"] = row.verified_at
-            elif row.refused_at is not None:
-                state["refused"] += 1
-                state["refusals"].append({"image_id": image_id, "kind": kind, "reason": row.refusal,
-                                          "key": row.object_key,
-                                          "local_sha1": row.local_sha1, "remote_sha1": row.remote_sha1,
-                                          "refused_at": row.refused_at})
-    for state in out.values():
-        state["pending"] = state["total"] - state["verified"] - state["refused"]
-        # A volume with nothing to upload has received nothing.
-        state["received"] = state["total"] > 0 and state["verified"] == state["total"]
-    return out
+def _uploadable_kinds(image_id: int, file_path: str, is_current: bool, rows: dict, probe_previews: bool) -> list:
+    """The kinds of an image's uploadable objects: its capture, and a RAW master's preview (_object_counts).
+
+    The preview counts when it has a row; otherwise, without
+    `probe_previews`, when the image is current, and with it, when its file
+    is on disk.
+    """
+    kinds = ["capture"]
+    if not is_raw_suffix(Path(file_path)):
+        return kinds
+    if (image_id, "preview") in rows:
+        kinds.append("preview")
+    elif not probe_previews:
+        if is_current:
+            kinds.append("preview")
+    else:
+        sidecar = local_file("preview", file_path)
+        if sidecar is not None and sidecar.is_file():
+            kinds.append("preview")
+    return kinds
+
+
+def _count_object(state: dict, image_id: int, kind: str, row) -> None:
+    """Count one uploadable object in its volume's `state`: total, and verified or refused by its row."""
+    state["total"] += 1
+    if row is None:
+        return
+    if row.verified_at is not None:
+        state["verified"] += 1
+        if state["last_verified_at"] is None or row.verified_at > state["last_verified_at"]:
+            state["last_verified_at"] = row.verified_at
+    elif row.refused_at is not None:
+        state["refused"] += 1
+        state["refusals"].append({"image_id": image_id, "kind": kind, "reason": row.refusal,
+                                  "key": row.object_key,
+                                  "local_sha1": row.local_sha1, "remote_sha1": row.remote_sha1,
+                                  "refused_at": row.refused_at})
 
 
 def volume_upload_state(db: Session, collection) -> dict:
