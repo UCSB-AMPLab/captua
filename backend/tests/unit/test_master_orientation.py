@@ -15,7 +15,7 @@ recorded, for every captured image, as `rotate_deg`:
 
 Run with: python -m pytest tests/unit/test_master_orientation.py
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import hashlib
@@ -287,12 +287,12 @@ def test_metadata_json_carries_the_rotation_from_schema_version_2_on():
     rec = SimpleNamespace(id=1, sequence=1, title="t", description=None, author=None, date=None,
                           status="approved", capture_mode="single", created_by="op", created_at=None,
                           images=[image(1, 90), image(2, None)])
-    coll = SimpleNamespace(id=1, name="v", description=None, collection_type=None,
+    coll = SimpleNamespace(id=1, name="v", description=None,
                            archival_metadata=None, created_by="op", created_at=None)
 
     payload = export_service._metadata_payload(coll, None, [rec], "20261024T000000Z")
 
-    assert payload["schema_version"] == export_service.METADATA_SCHEMA_VERSION == 3
+    assert payload["schema_version"] == export_service.METADATA_SCHEMA_VERSION == 4
     assert [i["rotate_deg"] for i in payload["records"][0]["images"]] == [90, None], \
         "an image from before the field, or an upload, has null"
 

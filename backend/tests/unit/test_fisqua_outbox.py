@@ -51,7 +51,7 @@ def _reference_before_the_rule(db, col, value):
     import sqlalchemy as sa
     # The test client shares this session: drop what a refused request left in it.
     db.rollback()
-    db.execute(sa.text("UPDATE collections SET external_id = :v WHERE id = :id"), {"v": value, "id": col.id})
+    db.execute(sa.text("UPDATE volumes SET external_id = :v WHERE id = :id"), {"v": value, "id": col.id})
     db.commit()
     db.expire_all()
 

@@ -237,18 +237,15 @@ STEM_RESERVED_MESSAGE = (
 
 
 class Collection(Base):
-    __tablename__ = "collections"
+    __tablename__ = "volumes"
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(255), nullable=False, index=True)
     description = Column(Text, nullable=True)
     
-    # Type of collection (e.g., "fonds", "series", "box", "folder", "volume")
-    collection_type = Column(String(50), nullable=True)
-    
     # Parent relationships - either under a project OR another collection
     project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=True)
-    parent_collection_id = Column(Integer, ForeignKey("collections.id", ondelete="CASCADE"), nullable=True)
+    parent_collection_id = Column("parent_volume_id", Integer, ForeignKey("volumes.id", ondelete="CASCADE"), nullable=True)
     
     # Metadata for archival-specific fields (flexible JSON)
     archival_metadata = Column(JSON, nullable=True)
@@ -332,7 +329,7 @@ class Collection(Base):
     # (_testing_is_fixed_at_insert); at insert it is the volume's project's,
     # or its parent's (_a_volume_follows_its_project_or_parent). A testing
     # volume is always kept on the unit (_a_testing_volume_stays_kept, and
-    # check_collection_testing_kept in the database).
+    # check_volume_testing_kept in the database).
     testing = Column(Boolean, nullable=False, default=False, server_default=false())
     # When a testing volume is due to be removed; null for every other volume.
     testing_expires_at = Column(DateTime, nullable=True)
@@ -541,7 +538,7 @@ class Collection(Base):
         A testing volume is never released into real work, so its flag stays
         set. Before insert the flag is free; the flush that inserts a testing
         volume sets it (_a_volume_follows_its_project_or_parent). An ORM
-        attribute guard; check_collection_testing_kept refuses the same in
+        attribute guard; check_volume_testing_kept refuses the same in
         the database, for `query().update()` and raw SQL.
         """
         if sa_inspect(self).has_identity and self.testing and (is_remove or not value):
@@ -610,47 +607,47 @@ class Collection(Base):
     __table_args__ = (
         # Constraint: must have either project_id OR parent_collection_id (but not both)
         CheckConstraint(
-            '(project_id IS NOT NULL AND parent_collection_id IS NULL) OR (project_id IS NULL AND parent_collection_id IS NOT NULL)',
-            name='check_collection_parent'
+            '(project_id IS NOT NULL AND parent_volume_id IS NULL) OR (project_id IS NULL AND parent_volume_id IS NOT NULL)',
+            name='check_volume_parent'
         ),
         # An end before its start, as check_record_date_range on records.
         CheckConstraint(
             'date_start IS NULL OR date_end IS NULL OR date_end >= date_start',
-            name='check_collection_date_range'
+            name='check_volume_date_range'
         ),
         CheckConstraint(
             'capture_counter >= 0',
-            name='check_collection_capture_counter'
+            name='check_volume_capture_counter'
         ),
         # A testing volume is always kept on the unit.
         CheckConstraint(
             'NOT testing OR kept_on_unit',
-            name='check_collection_testing_kept'
+            name='check_volume_testing_kept'
         ),
         CheckConstraint(
             _EXTERNAL_ID_TRIMMED_POSTGRES,
-            name='check_collection_external_id_trimmed'
+            name='check_volume_external_id_trimmed'
         ).ddl_if(dialect='postgresql'),
         CheckConstraint(
             _EXTERNAL_ID_TRIMMED_SQLITE,
-            name='check_collection_external_id_trimmed'
+            name='check_volume_external_id_trimmed'
         ).ddl_if(dialect='sqlite'),
-        UniqueConstraint('filename_stem', name='collections_filename_stem_key'),
+        UniqueConstraint('filename_stem', name='volumes_filename_stem_key'),
         # length() counts characters on both Postgres and SQLite.
         CheckConstraint(
             f'filename_stem IS NULL OR length(filename_stem) <= {FILENAME_STEM_MAX_LENGTH}',
-            name='check_collection_filename_stem_length'
+            name='check_volume_filename_stem_length'
         ),
         # The pattern has one name and two spellings, one per engine: a POSIX
         # regex on Postgres, the GLOB form above on SQLite. Each is emitted
         # only on its own engine.
         CheckConstraint(
             f"filename_stem IS NULL OR filename_stem ~ '{FILENAME_STEM_PATTERN}'",
-            name='check_collection_filename_stem_pattern'
+            name='check_volume_filename_stem_pattern'
         ).ddl_if(dialect='postgresql'),
         CheckConstraint(
             _FILENAME_STEM_GLOB,
-            name='check_collection_filename_stem_pattern'
+            name='check_volume_filename_stem_pattern'
         ).ddl_if(dialect='sqlite'),
     )
 

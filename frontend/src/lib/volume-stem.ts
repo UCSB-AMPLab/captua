@@ -10,7 +10,7 @@
 // No import of api.ts, so the tests run in plain node: errors are matched by
 // shape (`status`, `detail`), as login-error.ts does.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type { Messages } from './i18n';
 
@@ -57,9 +57,9 @@ const STEM_RESERVED_MESSAGE =
 	'This volume has a file name stem and has captured images, so it cannot be ' +
 	'deleted; it keeps its stem so the name is never issued again.';
 
-// The unique constraint on collections.filename_stem, as app/core/db_errors.py
+// The unique constraint on volumes.filename_stem, as app/core/db_errors.py
 // reports it in the 409's `constraint` field on both Postgres and SQLite.
-const STEM_UNIQUE_CONSTRAINT = 'collections_filename_stem_key';
+const STEM_UNIQUE_CONSTRAINT = 'volumes_filename_stem_key';
 
 export type StemConflict = 'stem_taken' | 'stem_fixed' | 'stem_reserved';
 

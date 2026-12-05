@@ -13,7 +13,7 @@ not be repaired either. The model refuses it at the flush, for every writer:
 The routes answer 409 with a detail that names both values. A refusal
 changes nothing in the database.
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import json
@@ -144,7 +144,7 @@ def test_a_volume_whose_pair_differs_already_can_still_be_renamed(db_session):
 
     p = _project(db_session)
     v = _volume(db_session, p)
-    db_session.execute(sa.text("UPDATE collections SET filename_stem = 'co-ahr-010', "
+    db_session.execute(sa.text("UPDATE volumes SET filename_stem = 'co-ahr-010', "
                                "external_id = 'co-ahr-011' WHERE id = :id"), {"id": v.id})
     db_session.commit()
     db_session.expire_all()
@@ -387,7 +387,7 @@ def test_the_import_reports_a_differing_pair_that_reaches_the_flush(client, db_s
 # ---------------------------------------------------------------------------
 
 DIFFERING_PAIRS_SQL = (
-    "SELECT id, filename_stem, external_id FROM collections "
+    "SELECT id, filename_stem, external_id FROM volumes "
     "WHERE filename_stem IS NOT NULL AND external_id IS NOT NULL "
     "AND filename_stem <> external_id"
 )
@@ -401,7 +401,7 @@ def test_the_existing_data_query_finds_a_differing_pair(db_session):
     p = _project(db_session)
     ok = _volume(db_session, p, "ok", filename_stem="co-ahr-060", external_id="co-ahr-060")
     bad = _volume(db_session, p, "bad")
-    db_session.execute(sa.text("UPDATE collections SET filename_stem = 'co-ahr-061', "
+    db_session.execute(sa.text("UPDATE volumes SET filename_stem = 'co-ahr-061', "
                                "external_id = 'co-ahr-062' WHERE id = :id"), {"id": bad.id})
     db_session.commit()
 

@@ -118,7 +118,7 @@
 # the durable write of <phase>. Never set either on an appliance in
 # service.
 #
-# Version: 0.3.1
+# Version: 0.5.0
 
 set -e
 
@@ -1821,10 +1821,13 @@ backend_path() {
 
 # read_dump_catalogue <dir>: stream the dump once and write, in <dir>,
 #   collections  <id>\t<name>\t<stem>          (stem as in the dump, \N for none)
-#   records      <id>\t<collection_id>
+#   records      <id>\t<volume id>
 #   images       <record_id>\t<file_path>      (masters not freed to offsite)
+# The volumes are the table `collections` with records.collection_id in a
+# dump from before revision 600735f4205d, and `volumes` with
+# records.volume_id from it on; either is read.
 # Exit 0 when the dump has COPY blocks for record_images (with record_id and
-# file_path) and records (with id and collection_id); 1 otherwise. COPY text
+# file_path) and records (with id and a volume column); 1 otherwise. COPY text
 # escapes a backslash as \\; that is undone in paths and names.
 read_dump_catalogue() {
     gunzip -c "$DUMP_FILE" 2>/dev/null | awk -F'\t' -v dir="$1" '
@@ -1835,8 +1838,8 @@ read_dump_catalogue() {
             for (i = 1; i <= n; i++) col[names[i]] = i
         }
         function unesc(v) { gsub(/\\\\/, "\\", v); return v }
-        /^COPY public\.collections \(/ {
-            cols($0, "^COPY public\\.collections \\(")
+        /^COPY public\.(collections|volumes) \(/ {
+            cols($0, "^COPY public\\.(collections|volumes) \\(")
             if (("id" in col) && ("name" in col)) { block = "c"; cid = col["id"]; cname = col["name"]; cstem = ("filename_stem" in col) ? col["filename_stem"] : 0 }
             next
         }
@@ -1847,7 +1850,9 @@ read_dump_catalogue() {
         }
         /^COPY public\.records \(/ {
             cols($0, "^COPY public\\.records \\(")
-            if (("id" in col) && ("collection_id" in col)) { block = "r"; rid = col["id"]; rcol = col["collection_id"]; got_r = 1 }
+            if (("id" in col) && (("collection_id" in col) || ("volume_id" in col))) {
+                block = "r"; rid = col["id"]; rcol = ("collection_id" in col) ? col["collection_id"] : col["volume_id"]; got_r = 1
+            }
             next
         }
         block != "" && $0 == "\\." { block = ""; next }
@@ -1940,17 +1945,40 @@ if ! DB_EXISTS="$($COMPOSE exec -T db psql -U "$DATABASE_USER" -d postgres -At \
         -c "SELECT 1 FROM pg_database WHERE datname = '$DATABASE_NAME'" 2>/dev/null)"; then
     stem_guard_refuse_unanswered "the query failed"
 fi
-HAS_COLLECTIONS=""
+# The volumes table: `volumes` from revision 600735f4205d on, `collections`
+# before it.
+VOLUMES_TABLE=""
 HAS_STEM_COLUMN=""
 if [ -n "$DB_EXISTS" ]; then
-    if ! HAS_COLLECTIONS="$($COMPOSE exec -T db psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -At \
-            -c "SELECT to_regclass('public.collections')" 2>/dev/null)"; then
+    if ! VOLUMES_TABLE="$($COMPOSE exec -T db psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -At \
+            -c "SELECT CASE WHEN to_regclass('public.volumes') IS NOT NULL THEN 'volumes' WHEN to_regclass('public.collections') IS NOT NULL THEN 'collections' END" 2>/dev/null)"; then
         stem_guard_refuse_unanswered "the query failed"
+    fi
+    case "$VOLUMES_TABLE" in
+        volumes|collections|"") ;;
+        *) stem_guard_refuse_unanswered "the volumes table could not be told apart" ;;
+    esac
+    # A database with a schema version and neither table is one this check
+    # cannot read; it is not a database without volumes.
+    if [ -z "$VOLUMES_TABLE" ]; then
+        if ! HAS_SCHEMA_VERSION="$($COMPOSE exec -T db psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -At \
+                -c "SELECT to_regclass('public.alembic_version')" 2>/dev/null)"; then
+            stem_guard_refuse_unanswered "the query failed"
+        fi
+        if [ -n "$HAS_SCHEMA_VERSION" ]; then
+            echo "✗ The current database has a schema version (alembic_version) but neither"
+            echo "  a volumes nor a collections table, so this script cannot tell which"
+            echo "  volumes the restore would cut off from their files. The rollback is"
+            echo "  refused with nothing changed. Check the database by hand before running"
+            echo "  this again."
+            stem_guard_db_down
+            exit 1
+        fi
     fi
     # A schema from before the stem migration has the table without the
     # column; then no volume has a stem in the current database.
-    if [ -n "$HAS_COLLECTIONS" ] && ! HAS_STEM_COLUMN="$($COMPOSE exec -T db psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -At \
-            -c "SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'collections' AND column_name = 'filename_stem'" 2>/dev/null)"; then
+    if [ -n "$VOLUMES_TABLE" ] && ! HAS_STEM_COLUMN="$($COMPOSE exec -T db psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -At \
+            -c "SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '$VOLUMES_TABLE' AND column_name = 'filename_stem'" 2>/dev/null)"; then
         stem_guard_refuse_unanswered "the query failed"
     fi
 fi
@@ -1975,15 +2003,16 @@ if [ -z "$DB_EXISTS" ]; then
     # Dropped and not created again: a restore interrupted after its DROP.
     echo "  The database $DATABASE_NAME does not exist: an interrupted restore removed it."
     echo "  It holds no volume, so none can lose its files."
-elif [ -z "$HAS_COLLECTIONS" ]; then
-    # Dropped, or never created: a restore that failed part-way leaves this.
+elif [ -z "$VOLUMES_TABLE" ]; then
+    # Dropped, or never created, with no schema version either: a restore
+    # that failed part-way leaves this.
     echo "  The current database has no volumes table, so no volume can lose its files."
 elif [ -z "$HAS_STEM_COLUMN" ]; then
     echo "  The current database predates file name stems, so no volume in it has a"
     echo "  stem directory to lose; the backup's own images are still checked."
 else
     if ! STEMMED="$($COMPOSE exec -T db psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -At -F "$(printf '\t')" \
-            -c "SELECT id, translate(name, E'\t\n\r', '   '), filename_stem FROM collections WHERE filename_stem IS NOT NULL ORDER BY id" 2>/dev/null)"; then
+            -c "SELECT id, translate(name, E'\t\n\r', '   '), filename_stem FROM $VOLUMES_TABLE WHERE filename_stem IS NOT NULL ORDER BY id" 2>/dev/null)"; then
         rm -rf "$STEM_WORK"
         stem_guard_refuse_unanswered "the query failed"
     fi

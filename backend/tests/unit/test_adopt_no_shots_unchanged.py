@@ -93,7 +93,10 @@ def test_a_pages_only_adoption_writes_what_it_wrote_before(db_session, override_
     # source (NEH-424). Every other value of every row is as before.
     from app.core.db import Base
 
-    names = [c.name for c in Base.metadata.tables["collections"].columns]
+    # Revision 600735f4205d renamed the table to volumes and dropped collection_type, which the
+    # record holds after description, null on every row.
+    got_rows["collections"] = got_rows.pop("volumes")
+    names = [c.name for c in Base.metadata.tables["volumes"].columns]
     at, into, ident = (names.index("captures_adopted_at"), names.index("captures_adopted_into_id"),
                        names.index("id"))
     closed, targets = {}, {}
@@ -102,6 +105,7 @@ def test_a_pages_only_adoption_writes_what_it_wrote_before(db_session, override_
         closed[row[ident]] = row[at]
         for i in sorted((at, into), reverse=True):
             row.pop(i)
+        row.insert(names.index("description") + 1, "None")
     assert closed == {"1": "<t>", "2": "None"}, closed
     assert targets == {"1": "2", "2": "None"}, targets
     # The records' focal length warnings and their notice (NEH-302) came after the record: an adopted

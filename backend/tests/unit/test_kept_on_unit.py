@@ -1391,7 +1391,7 @@ def test_the_include_locks_the_kept_volumes_in_id_order_before_releasing_them(db
     monkeypatch.setattr(Query, "with_for_update", spy)
     unit_mode._decide_kept(db_session, unit_mode.KEPT_INCLUDE, "boss")
     [(sql, kw)] = asked
-    assert kw == NO_KEY_UPDATE and "ORDER BY collections.id" in sql
+    assert kw == NO_KEY_UPDATE and "ORDER BY volumes.id" in sql
     db_session.commit()
     assert _kept(db_session, a.id) is False and _kept(db_session, b.id) is False
 

@@ -292,11 +292,11 @@ def test_the_models_match_the_migration():
     import app.models.user  # noqa: F401
 
     tables = Base.metadata.tables
-    for table, name in (("projects", "testing"), ("collections", "testing"),
+    for table, name in (("projects", "testing"), ("volumes", "testing"),
                         ("unit_settings", "testing_enabled"), ("unit_settings", "testing_expiry_days")):
         column = tables[table].c[name]
         assert column.nullable is False and column.server_default is not None, (table, name)
-    assert tables["collections"].c.testing_expires_at.nullable is True
+    assert tables["volumes"].c.testing_expires_at.nullable is True
     version = tables["users"].c.token_version
     assert version.nullable is False and version.server_default is not None
     assert str(version.server_default.arg) == "0"
@@ -307,7 +307,8 @@ def test_the_models_match_the_migration():
         return {c.name: str(c.sqltext) for c in tables[table].constraints if isinstance(c, sa.CheckConstraint)}
 
     mod_checks = _load_migration_from_package()
-    assert checks("collections")["check_collection_testing_kept"] == mod_checks.TESTING_KEPT_CHECK
+    # Revision 600735f4205d renames the check with its table.
+    assert checks("volumes")["check_volume_testing_kept"] == mod_checks.TESTING_KEPT_CHECK
     # The quick scan revision (a9c3e5f7b2d4) widens the role check again; testing stays in it.
     assert "'testing'" in mod_checks.NEW_ROLE_CHECK
     assert checks("users")["check_user_role"] == _quick_scan_role_check()
@@ -428,7 +429,7 @@ def test_a_real_volume_moved_under_a_testing_one_through_the_orm_is_refused(db_s
 def test_the_database_refuses_a_testing_volume_not_kept(db_session):
     col = _testing_volume(db_session)
     with pytest.raises(IntegrityError):
-        db_session.execute(sa.text("UPDATE collections SET kept_on_unit = 0 WHERE id = :i"), {"i": col.id})
+        db_session.execute(sa.text("UPDATE volumes SET kept_on_unit = 0 WHERE id = :i"), {"i": col.id})
         db_session.commit()
     db_session.rollback()
 

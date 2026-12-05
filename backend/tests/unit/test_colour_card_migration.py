@@ -7,6 +7,8 @@ colour_card_sets, colour_card_shots and colour_card_objects
 (app/models/colour_card.py).
 
     python -m pytest tests/unit/test_colour_card_migration.py
+
+Version: 0.5.0
 """
 
 import importlib.util
@@ -161,12 +163,13 @@ def test_the_models_match_the_migration(backend_root, tmp_path):
     from app.core.db import Base
     import app.models.colour_card  # noqa: F401
     import app.models.unit_settings  # noqa: F401
+    from tests.unit.test_volumes_rename_migration import through_the_rename
 
     a = sa.create_engine(f"sqlite:///{tmp_path / 'orm.db'}")
     b = sa.create_engine(f"sqlite:///{tmp_path / 'mig.db'}")
     try:
         md = sa.MetaData()
-        sa.Table("collections", md, sa.Column("id", sa.Integer, primary_key=True))
+        sa.Table("volumes", md, sa.Column("id", sa.Integer, primary_key=True))
         md.create_all(a)
         for name in TABLES:
             Base.metadata.tables[name].to_metadata(md)
@@ -192,7 +195,8 @@ def test_the_models_match_the_migration(backend_root, tmp_path):
                          for part in shape_)
 
         for name in TABLES:
-            assert before_retirement(shape(a, name)) == shape(b, name), name
+            # The model has the names revision 600735f4205d gives.
+            assert before_retirement(shape(a, name)) == through_the_rename(shape(b, name)), name
         col = Base.metadata.tables["unit_settings"].c.colour_card_shots
         mig = {c["name"]: c for c in sa.inspect(b).get_columns("unit_settings")}["colour_card_shots"]
         assert mig["nullable"] is False and col.nullable is False

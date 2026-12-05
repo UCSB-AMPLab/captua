@@ -54,7 +54,7 @@ class Record(Base):
 
 	# Organizational hierarchy
 	project_id = Column(Integer, ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True)
-	collection_id = Column(Integer, ForeignKey("collections.id", ondelete="SET NULL"), nullable=True, index=True)
+	collection_id = Column("volume_id", Integer, ForeignKey("volumes.id", ondelete="SET NULL"), nullable=True, index=True)
 	
 	# QA workflow. A record is born "captured" and stays there until the
 	# operator promotes the collection it belongs to (NEH-260); "in_review"
@@ -131,7 +131,7 @@ class Record(Base):
 	# Constraint: must have either project_id OR collection_id (or neither, but not both)
 	__table_args__ = (
 		CheckConstraint(
-			'NOT (project_id IS NOT NULL AND collection_id IS NOT NULL)',
+			'NOT (project_id IS NOT NULL AND volume_id IS NOT NULL)',
 			name='check_record_single_parent'
 		),
 		CheckConstraint(
@@ -358,7 +358,7 @@ class RecordStatusChange(Base):
 	# The collection the record was in when the change was made. Read only
 	# once the record is deleted: a live record's history follows the record
 	# to its current collection.
-	collection_id = Column(Integer, ForeignKey("collections.id", ondelete="SET NULL"), nullable=True, index=True)
+	collection_id = Column("volume_id", Integer, ForeignKey("volumes.id", ondelete="SET NULL"), nullable=True, index=True)
 
 	from_status = Column(String(20), nullable=False)
 	to_status = Column(String(20), nullable=False)

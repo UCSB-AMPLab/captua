@@ -241,7 +241,7 @@ def test_rows_the_plan_passes_over_and_a_stem_dir_with_a_colour_card(db_session,
     bad = _volume(db_session, proj, "xx-test-bad", "Mala")
     _image(db_session, bad, root / "proj" / "mala" / "images" / "main" / "B1.jpg", b"b1")
     db_session.execute(text("PRAGMA ignore_check_constraints = 1"))
-    db_session.execute(text("UPDATE collections SET filename_stem = :s WHERE id = :i"), {"s": "b" * 28, "i": bad.id})
+    db_session.execute(text("UPDATE volumes SET filename_stem = :s WHERE id = :i"), {"s": "b" * 28, "i": bad.id})
     db_session.commit()
     db_session.execute(text("PRAGMA ignore_check_constraints = 0"))
 

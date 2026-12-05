@@ -9,6 +9,8 @@ shot, and nothing in the list of volumes to free counts one.
 Against a local directory remote behind rclone, as tests/unit/test_image_upload.py.
 
     python -m pytest tests/unit/test_colour_card_offsite.py
+
+Version: 0.5.0
 """
 
 import hashlib
@@ -205,7 +207,7 @@ def test_the_bag_carries_the_taken_shots_in_its_calibration_folder(exporter, db_
     bagged = sorted(n.split("data/", 1)[1] for n in names if "/data/calibration/" in n)
     assert bagged == sorted([f"calibration/{s.filename}" for s in shots]
                             + [f"calibration/{s.preview_filename}" for s in shots])
-    assert meta["schema_version"] == 3
+    assert meta["schema_version"] == 4
     assert [[x["capture_id"] for x in s["shots"]] for s in meta["colour_card"]["sets"]] == [
         [s.capture_id for s in shots]]
     bagit.Bag(str(exports / "x" / st["zip_filename"][:-4])).validate()

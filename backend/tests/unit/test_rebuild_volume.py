@@ -18,7 +18,7 @@ old volume had OFFSET numbers, and the new files take OFFSET + 1 on.
 
     python -m pytest tests/unit/test_rebuild_volume.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import hashlib
@@ -223,7 +223,7 @@ def test_a_volume_with_a_record_of_its_own_is_refused(remote, db_session, overri
 def _set_counter(db, vol, n):
     from sqlalchemy import text
 
-    db.execute(text("UPDATE collections SET capture_counter = :n WHERE id = :i"), {"n": n, "i": vol.id})
+    db.execute(text("UPDATE volumes SET capture_counter = :n WHERE id = :i"), {"n": n, "i": vol.id})
     db.commit()
 
 

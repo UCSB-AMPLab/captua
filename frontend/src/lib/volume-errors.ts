@@ -103,11 +103,11 @@ export function volumeSaveErrorText(error: unknown, msgs: Messages, role?: strin
 	const hold = fileHoldText(error, msgs);
 	if (hold) return hold;
 	switch (constraintOf(error)) {
-		case 'check_collection_date_range':
+		case 'check_volume_date_range':
 			return msgs.pd_val_date_range;
-		case 'check_collection_filename_stem_pattern':
+		case 'check_volume_filename_stem_pattern':
 			return msgs.pd_val_stem_pattern;
-		case 'check_collection_filename_stem_length':
+		case 'check_volume_filename_stem_length':
 			return msgs.pd_val_stem_too_long(FILENAME_STEM_MAX_LENGTH);
 	}
 	return msgs.pd_err_create_collection;

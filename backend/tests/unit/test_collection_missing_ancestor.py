@@ -34,7 +34,7 @@ def _chain(db):
     top = _volume(db, "Top", p)
     middle = _volume(db, "Middle", parent=top)
     low = _volume(db, "Low", parent=middle)
-    db.execute(sa.text("UPDATE collections SET parent_collection_id = :missing WHERE id = :id"),
+    db.execute(sa.text("UPDATE volumes SET parent_volume_id = :missing WHERE id = :id"),
                {"missing": MISSING, "id": middle.id})
     db.commit()
     db.expire_all()

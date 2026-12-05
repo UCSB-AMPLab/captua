@@ -24,7 +24,7 @@ touched or anything written; the testing account keeps its own reserve
 
     python -m pytest tests/unit/test_storage_reserve_and_freeable.py
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 from datetime import datetime, timezone
@@ -1023,7 +1023,7 @@ def test_the_old_layout_volumes_are_read_once_for_the_unit_and_no_null_empties_t
 
 def _aggregate(statements: list) -> str:
     """The one statement of freeable_volumes that groups the verified objects by volume."""
-    grouped = [s for s in statements if "GROUP BY collections.id" in s and "offsite_objects" in s]
+    grouped = [s for s in statements if "GROUP BY volumes.id" in s and "offsite_objects" in s]
     assert len(grouped) == 1, grouped
     return grouped[0]
 
