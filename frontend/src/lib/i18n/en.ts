@@ -565,6 +565,10 @@ export const en: Messages = {
 		`A camera captured in a format other than the one set (${s}).`,
 	log_event_capture_format_restore_failed: (a: string, s: string) =>
 		`Captua could not set a camera back to its format after a quick scan picture (${s}).`,
+	log_event_capture_exposure_set_back: (a: string, s: string) =>
+		`Captua set ${s} back to the unit's exposure: it had been changed on the camera.`,
+	log_event_capture_exposure_not_set_back: (a: string, s: string) =>
+		`Captua could not set ${s} back to the unit's exposure after it was changed on the camera.`,
 	log_event_volume_rebuilt: (a: string, s: string) =>
 		`Captua rebuilt the records of ${s} from its files.`,
 	log_event_preview_digests_backfilled: (a: string, s: string) =>

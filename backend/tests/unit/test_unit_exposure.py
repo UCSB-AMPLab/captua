@@ -376,6 +376,178 @@ def test_a_change_of_choice_is_set_on_the_open_sessions(rig, backend, registry, 
     assert backend.held_exposure()[0]["hardware_id"] == HW_A
 
 
+# --- a value changed on the camera while its session is open ----------------
+
+
+TAKEN = {"white_balance": "Daylight", "iso": 100, "shutter_speed": "1/125", "aperture": "8"}
+
+
+def _at_the_shutter(monkeypatch, rig, port):
+    """Replace the shutter with one that records the camera's ISO when it fires."""
+    seen = []
+
+    def shutter(self, outpath, retry=None, retry_delay=None, focus_check=False):
+        seen.append(rig.bodies[port]["iso"])
+        outpath.parent.mkdir(parents=True, exist_ok=True)
+        outpath.write_bytes(b"jpeg")
+        return 0.0, outpath
+
+    monkeypatch.setattr(gb._PTPSession, "capture", shutter)
+    return seen
+
+
+def _count_fetches(monkeypatch):
+    fetched = []
+    real = gb.gp.Camera.get_config
+
+    def get_config(self):
+        fetched.append(self.port)
+        return real(self)
+
+    monkeypatch.setattr(gb.gp.Camera, "get_config", get_config)
+    return fetched
+
+
+@pytest.mark.unit
+def test_a_value_changed_on_the_camera_is_set_back_before_the_shutter(
+        monkeypatch, rig, backend, registry, tmp_path):
+    rig.add(PORT_A, SERIAL_A, auto=True)
+    registry.set_exposure(CHOSEN, "admin")
+    rows = []
+    backend._system_log = lambda **row: rows.append(row)
+    _capture(backend, tmp_path, 0, **TAKEN)
+    assert rig.bodies[PORT_A]["iso"] == "100" and rows == []
+
+    # Someone turns the body to ISO 800 while its session stays open.
+    rig.bodies[PORT_A]["iso"] = "800"
+    seen = _at_the_shutter(monkeypatch, rig, PORT_A)
+    config = types.SimpleNamespace(camera_index=0, **TAKEN)
+    backend.capture_image(tmp_path / "again.jpg", config)
+
+    assert seen == ["100"]
+    assert rig.written(PORT_A, "iso") == ["100", "100"]
+    assert rows == [{
+        "level": "WARN",
+        "action": "capture_exposure_set_back",
+        "subject": "camera 0",
+        "detail": "camera 0 held iso='800', changed on the camera; Captua set iso back to "
+                  "'100' before the capture",
+    }]
+    assert _row(backend, 0)["exposure"]["read"]["iso"] == "100"
+    assert _row(backend, 0)["exposure"]["unconfirmed"] == []
+    # The capture records what the camera held at the shutter.
+    assert config.iso == 100
+
+    # The next capture finds nothing changed: no write, no row.
+    backend.capture_image(tmp_path / "third.jpg", types.SimpleNamespace(camera_index=0, **TAKEN))
+    assert rig.written(PORT_A, "iso") == ["100", "100"] and len(rows) == 1
+
+
+@pytest.mark.unit
+def test_a_value_the_camera_will_not_take_back_is_reported_and_the_capture_goes_on(
+        monkeypatch, rig, backend, registry, tmp_path, caplog):
+    rig.add(PORT_A, SERIAL_A, auto=True)
+    registry.set_exposure(CHOSEN, "admin")
+    rows = []
+    backend._system_log = lambda **row: rows.append(row)
+    _capture(backend, tmp_path, 0, **TAKEN)
+
+    rig.bodies[PORT_A]["iso"] = "800"
+    rig.bodies[PORT_A]["aperture"] = "11"
+    rig.refused[(PORT_A, "iso")] = {"100"}
+    seen = _at_the_shutter(monkeypatch, rig, PORT_A)
+    config = types.SimpleNamespace(camera_index=0, **TAKEN)
+    with caplog.at_level(logging.WARNING):
+        path, _meta = backend.capture_image(tmp_path / "again.jpg", config)
+
+    assert Path(path).exists() and seen == ["800"]
+    assert rig.bodies[PORT_A]["aperture"] == "8"
+    assert rows == [{
+        "level": "ERR",
+        "action": "capture_exposure_not_set_back",
+        "subject": "camera 0",
+        "detail": "camera 0 held iso='800', aperture='11', changed on the camera; Captua set "
+                  "aperture back to '8' before the capture; iso could not be set back to '100' "
+                  "(the camera refused it), so captures go on with the camera's own setting",
+    }]
+    row = _row(backend, 0)
+    assert row["exposure"]["read"]["iso"] == "800"
+    assert row["exposure"]["unconfirmed"] == ["iso"]
+    assert config.iso == 800 and config.aperture == "8"
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any(w.startswith("[gphoto2] Camera 0: iso had been changed on the camera to '800' and was not set back to '100'") for w in warnings)
+
+    # The setting is now unconfirmed, as one refused at open is: the next
+    # capture writes no row for it again.
+    backend.capture_image(tmp_path / "third.jpg", types.SimpleNamespace(camera_index=0, **TAKEN))
+    assert len(rows) == 1
+
+
+@pytest.mark.unit
+def test_with_a_chosen_exposure_a_capture_fetches_the_settings_once_more(
+        monkeypatch, rig, backend, registry, tmp_path):
+    rig.add(PORT_A, SERIAL_A, auto=False)
+    rig.add(PORT_B, SERIAL_B, auto=False)
+    _capture(backend, tmp_path, 0)
+    fetched = _count_fetches(monkeypatch)
+    _capture(backend, tmp_path, 0)
+    without = fetched.count(PORT_A)
+
+    registry.set_exposure(CHOSEN, "admin")
+    _capture(backend, tmp_path, 1, **TAKEN)
+    fetched.clear()
+    _capture(backend, tmp_path, 1, **TAKEN)
+
+    assert without > 0
+    assert fetched.count(PORT_B) == without + 1
+
+
+@pytest.mark.unit
+def test_with_nothing_chosen_a_capture_neither_writes_nor_records_the_exposure(rig, backend, tmp_path):
+    rig.add(PORT_A, SERIAL_A, auto=False)
+    _capture(backend, tmp_path, 0)
+    rig.bodies[PORT_A]["iso"] = "800"
+    config = types.SimpleNamespace(camera_index=0)
+
+    backend.capture_image(tmp_path / "again.jpg", config)
+
+    assert rig.written(PORT_A, "iso") == []
+    assert not hasattr(config, "iso")
+
+
+@pytest.mark.unit
+def test_a_quick_scan_sets_its_format_and_the_exposure_back(monkeypatch, rig, backend, registry, tmp_path):
+    rig.add(PORT_A, SERIAL_A, auto=True)
+    rig.bodies[PORT_A]["imageformat"] = "RAW"
+    registry.register_resolved(HW_A, {"model": ABILITIES}, 0)
+    registry.update_image_format(HW_A, "RAW+JPEG")
+    registry.set_exposure(CHOSEN, "admin")
+    rows = []
+    backend._system_log = lambda **row: rows.append(row)
+    _capture(backend, tmp_path, 0, **TAKEN)
+    # The stub shutter's file is a JPEG, so that capture logged a format mismatch.
+    rows.clear()
+
+    rig.bodies[PORT_A]["iso"] = "800"
+    seen = []
+
+    def shutter(self, outpath, retry=None, retry_delay=None, focus_check=False):
+        seen.append((rig.bodies[PORT_A]["imageformat"], rig.bodies[PORT_A]["iso"]))
+        outpath.parent.mkdir(parents=True, exist_ok=True)
+        outpath.write_bytes(b"jpeg")
+        return 0.0, outpath
+
+    monkeypatch.setattr(gb._PTPSession, "capture", shutter)
+    config = CameraConfig(camera_index=0, image_format="JPEG", raw=False, encoding="jpg", **TAKEN)
+    config.image_format_required = True
+    backend.capture_image(tmp_path / "quick.jpg", config)
+
+    assert seen == [("L", "100")]
+    assert rig.bodies[PORT_A]["imageformat"] == "RAW"
+    assert [r["action"] for r in rows] == ["capture_exposure_set_back"]
+    assert config.iso == 100
+
+
 @pytest.mark.unit
 def test_the_settings_read_includes_white_balance(rig, backend):
     rig.add(PORT_A, SERIAL_A, auto=False)

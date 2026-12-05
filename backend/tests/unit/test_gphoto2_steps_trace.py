@@ -3,7 +3,9 @@ _PTPSession: how _build_port_map lays detected bodies out on indices and
 prunes its caches, how settle_exposure writes, reads back and reports the
 unit's exposure, how capture_image resolves a capture's format and names the
 body before the shutter (and, for a capture that must be JPEG, reads the
-camera's format, writes JPEG and sets the format back), and the order of every lock, claim, read, release
+camera's format, writes JPEG and sets the format back; on a body with a
+chosen exposure, reads the exposure once more and sets back a value changed
+on the camera, hold_unit_exposure), and the order of every lock, claim, read, release
 and publication _identify_unknown_ports and _enumerate_port_map make for
 each port, with the rows and log lines they produce.
 
@@ -835,6 +837,226 @@ def test_a_capture_without_a_required_format_reads_and_writes_no_format(monkeypa
     backend = _quick_backend(monkeypatch, session)
     backend.capture_image("/x/a.jpg", _cfg())
     assert not [e for e in events if e[0] in ("read", "set", "adopt")]
+
+
+# --- an exposure changed on the camera while its session is open --------------
+
+
+def _holding(monkeypatch, events, reads, **kw):
+    """A _session whose unit exposure is ISO 100 and aperture 8, set by it; each fetch reads the next of `reads`."""
+    session = _session(monkeypatch, events, read={"iso": "100", "aperture": "8"}, **kw)
+    session.exposure_wanted = {"iso": "100", "aperture": "8"}
+    session.exposure_set = {"iso": "100", "aperture": "8"}
+    session.exposure_unconfirmed = []
+    reads = list(reads)
+    monkeypatch.setattr(gb, "_exposure_of", lambda cfg: (reads.pop(0), {}))
+    return session
+
+
+def test_hold_unit_exposure_with_nothing_changed_fetches_once(monkeypatch):
+    events = []
+    session = _holding(monkeypatch, events, [{"iso": "100", "aperture": "8", "shutter_speed": "1/60"}])
+
+    found = session.hold_unit_exposure(_cfg())
+
+    assert events == [("wait", "usb:001,004", "exposure check"), ("get_config",)]
+    assert found == gb._HeldExposure(held={"iso": "100", "aperture": "8"})
+    assert session.exposure_read == {"iso": "100", "aperture": "8", "shutter_speed": "1/60"}
+
+
+def test_hold_unit_exposure_sets_back_what_was_changed_and_reads_it_back(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    events = []
+    session = _holding(monkeypatch, events, [
+        {"iso": "800", "aperture": "11"},
+        {"iso": "800", "aperture": "8"},
+    ], refuse={"iso"})
+    config = _cfg()
+    config.aperture = "8"
+
+    found = session.hold_unit_exposure(config)
+
+    # Written in KEYS order after the one fetch, then read back once.
+    assert events == [
+        ("wait", "usb:001,004", "exposure check"), ("get_config",),
+        ("set", "iso", "100"),
+        ("set", "aperture", "8"),
+        ("wait", "usb:001,004", "exposure read-back"), ("get_config",),
+    ]
+    assert found == gb._HeldExposure(
+        held={"iso": "800", "aperture": "8"},
+        changed={"iso": "800", "aperture": "11"},
+        set_back={"aperture": "8"},
+        not_set_back={"iso": ("100", "the camera refused it")},
+    )
+    assert session.exposure_set == {"aperture": "8"}
+    assert session.exposure_unconfirmed == ["iso"]
+    assert _logs(caplog) == [
+        ("WARNING", "[gphoto2] Camera 0 (left): iso had been changed on the camera to '800' and was "
+                    "not set back to '100': the camera refused it; captures go on with the camera's "
+                    "own setting"),
+        ("WARNING", "[gphoto2] Camera 0 (left): aperture had been changed on the camera to '11'; "
+                    "set back to '8' before the capture"),
+    ]
+    assert gb._exposure_set_back_row(0, found) == {
+        "level": "ERR", "action": "capture_exposure_not_set_back", "subject": "camera 0",
+        "detail": "camera 0 held iso='800', aperture='11', changed on the camera; Captua set aperture "
+                  "back to '8' before the capture; iso could not be set back to '100' (the camera "
+                  "refused it), so captures go on with the camera's own setting",
+    }
+
+
+def test_hold_unit_exposure_leaves_a_setting_never_confirmed_to_apply_dslr_config(monkeypatch):
+    events = []
+    session = _holding(monkeypatch, events, [{"iso": "800", "aperture": "8"}])
+    session.exposure_set = {"aperture": "8"}
+    session.exposure_unconfirmed = ["iso"]
+
+    found = session.hold_unit_exposure(_cfg())
+
+    assert events == [("wait", "usb:001,004", "exposure check"), ("get_config",)]
+    assert found.changed == {} and found.held == {"iso": "800", "aperture": "8"}
+
+
+def test_hold_unit_exposure_when_the_camera_cannot_be_read(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    events = []
+    session = _holding(monkeypatch, events, [], readback_fails=True)
+
+    found = session.hold_unit_exposure(_cfg())
+
+    assert events == [("wait", "usb:001,004", "exposure check"), ("get_config",)]
+    assert found == gb._HeldExposure()
+    assert session.exposure_read == {"iso": "100", "aperture": "8"}
+    assert _logs(caplog) == [
+        ("WARNING", "[gphoto2] Camera 0 (left): the exposure could not be read before the capture; "
+                    "it was not compared with the unit's"),
+    ]
+
+
+_SET_BACK = gb._HeldExposure(
+    held={"iso": "100", "aperture": "8"}, changed={"iso": "800"}, set_back={"iso": "100"})
+_SET_BACK_ROW = {
+    "level": "WARN", "action": "capture_exposure_set_back", "subject": "camera 0",
+    "detail": "camera 0 held iso='800', changed on the camera; Captua set iso back to '100' "
+              "before the capture",
+}
+
+
+class _ExposureSession(_CaptureSession):
+    """A _CaptureSession that holds a chosen exposure; its check answers `found`."""
+
+    def __init__(self, events, found=_SET_BACK, **kwargs):
+        super().__init__(events, **kwargs)
+        self.exposure_wanted = {"iso": "100", "aperture": "8"}
+        self.found = found
+
+    def hold_unit_exposure(self, config):
+        self.events.append(("hold exposure", getattr(config, "image_format", "?")))
+        return self.found
+
+
+def test_capture_with_a_chosen_exposure_checks_it_after_the_settings_and_logs_after_the_lock(monkeypatch):
+    events = []
+    session = _ExposureSession(events, stored_format=None)
+    backend = _capture_backend(monkeypatch, session, hw_id=None)
+    config = _cfg("raw")
+
+    backend.capture_image("/x/a.jpg", config, body_identified=lambda *a: events.append(("identified",)))
+
+    assert events == [
+        ("lock", 0), ("open", 0),
+        ("identified",),
+        ("apply", None, {}),
+        # One check, on the configuration applied, before the shutter.
+        ("hold exposure", None),
+        ("capture", {}),
+        ("end_run", 0, 7),
+        ("check", None, "a.cr2"),
+        ("unlock", 0),
+        ("system_log", _SET_BACK_ROW),
+    ]
+    # The caller's configuration, not the copy applied, records what the camera held.
+    assert config.iso == 100 and config.aperture == "8" and config.image_format == "raw"
+
+
+def test_capture_with_a_chosen_exposure_and_nothing_changed_writes_no_row(monkeypatch):
+    events = []
+    session = _ExposureSession(events, found=gb._HeldExposure(held={"iso": "Auto"}), stored_format="RAW")
+    backend = _capture_backend(monkeypatch, session)
+    config = _cfg()
+    config.iso = 100
+
+    backend.capture_image("/x/a.jpg", config)
+
+    assert [e[0] for e in events] == ["lock", "open", "apply", "hold exposure", "capture", "end_run",
+                                     "check", "unlock"]
+    assert config.iso is None
+
+
+def test_a_failed_capture_still_writes_the_exposure_row_after_the_lock(monkeypatch):
+    events = []
+
+    class Failing(_ExposureSession):
+        def capture(self, output_path, **kwargs):
+            self.events.append(("capture", kwargs))
+            raise gb.CaptureTimeoutError("no file in 30s")
+
+    backend = _capture_backend(monkeypatch, Failing(events, stored_format="RAW"))
+    with pytest.raises(RuntimeError):
+        backend.capture_image("/x/a.jpg", _cfg())
+    assert events[-5:] == [
+        ("capture", {}), ("log_lines", 0, "CaptureTimeoutError"), ("close", 0), ("unlock", 0),
+        ("system_log", _SET_BACK_ROW),
+    ]
+
+
+def test_an_exposure_row_that_cannot_be_written_leaves_the_capture_as_it_is(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    events = []
+    backend = _capture_backend(monkeypatch, _ExposureSession(events, stored_format="RAW"))
+
+    def failing_log(**row):
+        events.append(("system_log", row["action"]))
+        raise OSError("db locked")
+
+    backend._system_log = failing_log
+    assert backend.capture_image("/x/a.jpg", _cfg()) == ("/x/a.cr2", None)
+    assert events[-2:] == [("unlock", 0), ("system_log", "capture_exposure_set_back")]
+    assert _logs(caplog)[-1] == (
+        "WARNING",
+        "[gphoto2] Camera 0: the system log row for an exposure changed on the camera was not "
+        "written (OSError('db locked'))",
+    )
+
+
+def test_a_quick_scan_with_a_chosen_exposure_sets_its_format_then_checks_the_exposure(monkeypatch):
+    events = []
+
+    class Quick(_QuickSession):
+        exposure_wanted = {"iso": "100"}
+
+        def hold_unit_exposure(self, config):
+            self.events.append(("hold exposure", config.image_format))
+            return _SET_BACK
+
+    session = Quick(events, held="RAW", stored_format="RAW+JPEG")
+    backend = _quick_backend(monkeypatch, session)
+
+    assert backend.capture_image("/x/a.jpg", _quick_cfg()) == ("/x/a.jpg", None)
+    assert events == [
+        ("lock", 0), ("open", 0),
+        ("read", "imageformat"),
+        ("set", "imageformat", "L"),
+        ("apply", "JPEG", {"image_format": "RAW+JPEG"}),
+        ("hold exposure", "JPEG"),
+        ("capture", {}),
+        ("end_run", 0, 7),
+        ("check", "JPEG", "a.jpg"),
+        ("set", "imageformat", "RAW"),
+        ("unlock", 0),
+        ("system_log", _SET_BACK_ROW),
+    ]
 
 
 # ---------------------------------------------------------------------------

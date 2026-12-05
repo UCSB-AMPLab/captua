@@ -37,8 +37,14 @@ both bodies. The session also reads each of those four widgets' own list of
 choices then, which the device rows carry and the set-up offers. A value the
 camera refuses, or reads back with another value, is logged and named in the
 device row's `exposure.unconfirmed`; the capture goes on with what the
-camera holds. A capture writes one of those values again only when it differs
-from the one the session last set.
+camera holds. A capture writes one of those values again when it differs
+from the one the session last set, and, on a body whose session holds a
+chosen exposure, also when the camera no longer holds it: someone changed it
+on the body's own dial or menu while the session stayed open. Before the
+shutter the session reads the camera's exposure once and sets such a value
+back (_PTPSession.hold_unit_exposure); the capture records what the camera
+held, and a system log row names what was changed and set back
+(GPhoto2Backend.capture_image).
 
 The capture format chosen for a body is stored in the camera registry under the
 body's hardware id (the entry's "image_format", as on CHDK). The settings route
@@ -114,7 +120,7 @@ from .base import (
     IMAGE_FORMATS, CameraBackend, normalise_camera_model, normalise_image_format,
     preview_request, in_preview_request,
 )
-from ..exposure import GPHOTO2_WIDGETS, KEYS as EXPOSURE_KEYS
+from ..exposure import GPHOTO2_WIDGETS, KEYS as EXPOSURE_KEYS, iso_number
 # Re-exported below for the callers that import it from here (app/api/cameras.py,
 # tests/unit/test_test_capture_route.py). The class itself is shared, so a CHDK
 # timeout and a DSLR timeout are one class and take the same route out.
@@ -273,6 +279,65 @@ def _session_exposure(session) -> dict:
         "read": dict(getattr(session, "exposure_read", {}) or {}),
         "choices": {k: list(v) for k, v in (getattr(session, "exposure_choices", {}) or {}).items()},
         "unconfirmed": list(getattr(session, "exposure_unconfirmed", []) or []),
+    }
+
+
+@dataclasses.dataclass
+class _HeldExposure:
+    """What _PTPSession.hold_unit_exposure found on the camera before a capture.
+
+    held: each setting with a target, as the camera held it at the end (empty
+    when the camera could not be read); changed: each setting found changed
+    on the camera, with the value found; set_back: each of those confirmed
+    back at its target; not_set_back: each of those that was not, with its
+    target and why. All in the order of capture.exposure.KEYS.
+    """
+
+    held: dict = dataclasses.field(default_factory=dict)
+    changed: dict = dataclasses.field(default_factory=dict)
+    set_back: dict = dataclasses.field(default_factory=dict)
+    not_set_back: dict = dataclasses.field(default_factory=dict)
+
+
+def _record_held_exposure(camera_config, held) -> None:
+    """Put on a capture's configuration the exposure the camera held at the shutter.
+
+    For each setting in `held` (a value read, not None), so the image's
+    camera_settings row and the manifest record what the picture was taken
+    with rather than what was asked for. The ISO goes in as the number
+    CameraConfig.iso carries, None for a value that names none ("Auto").
+    """
+    for key, value in held.items():
+        if value is None:
+            continue
+        setattr(camera_config, key, iso_number(value) if key == "iso" else value)
+
+
+def _exposure_set_back_row(camera_index: int, found) -> dict:
+    """The system log row for exposure settings found changed on the camera before a capture."""
+    held = ", ".join(f"{k}={v!r}" for k, v in found.changed.items())
+    detail = f"camera {camera_index} held {held}, changed on the camera"
+    if found.set_back:
+        detail += (
+            "; Captua set "
+            + ", ".join(f"{k} back to {v!r}" for k, v in found.set_back.items())
+            + " before the capture"
+        )
+    if found.not_set_back:
+        detail += (
+            "; "
+            + ", ".join(
+                f"{k} could not be set back to {target!r} ({problem})"
+                for k, (target, problem) in found.not_set_back.items()
+            )
+            + ", so captures go on with the camera's own "
+            + ("setting" if len(found.not_set_back) == 1 else "settings")
+        )
+    return {
+        "level": "ERR" if found.not_set_back else "WARN",
+        "action": "capture_exposure_not_set_back" if found.not_set_back else "capture_exposure_set_back",
+        "subject": f"camera {camera_index}",
+        "detail": detail,
     }
 
 
@@ -1249,11 +1314,14 @@ class _PTPSession:
         # exposure_unconfirmed, the settings the unit chose that the camera
         # refused or read back with another value; exposure_set, the value of
         # each setting this session last set successfully, so a capture
-        # writes it again only when it differs.
+        # writes it again only when it differs or the camera no longer holds
+        # it (hold_unit_exposure); exposure_wanted, the unit's choice as the
+        # last settle_exposure took it, empty when nothing is chosen.
         self.exposure_read = {}
         self.exposure_choices = {}
         self.exposure_unconfirmed = []
         self.exposure_set = {}
+        self.exposure_wanted = {}
         # (registry,) as the open's stored-format read opened it, until the
         # unit's exposure is read from it; None otherwise.
         self._open_registry = None
@@ -1434,6 +1502,7 @@ class _PTPSession:
         self.exposure_unconfirmed = []
         self.exposure_set = {}
         wanted = {k: chosen[k] for k in EXPOSURE_KEYS if chosen and chosen.get(k) is not None}
+        self.exposure_wanted = wanted
         if not wanted:
             return
         refused = self._write_exposure(wanted)
@@ -1465,10 +1534,84 @@ class _PTPSession:
                 refused.add(key)
         return refused
 
-    def _read_back_exposure(self):
+    def hold_unit_exposure(self, camera_config) -> _HeldExposure:
+        """Read the camera's exposure before a capture and set back each value changed on the camera.
+
+        Called under the camera lock, after apply_dslr_config and before the
+        shutter, only for a session that holds a chosen exposure
+        (exposure_wanted). A setting's target is the value the capture's
+        configuration carries, else the unit's choice (an ISO of "Auto" is
+        not in the configuration). The config tree is fetched once, and the
+        exposure read from it is kept as exposure_read, so the device row
+        reports what the camera holds. This is one more settings fetch per
+        capture, per body, than a capture with nothing chosen makes, and the
+        only one when nothing was changed.
+
+        A setting the session last set at its target (exposure_set) that the
+        camera now holds with another value was changed on the camera while
+        the session was open: it is written again, then the tree is fetched
+        once more and each is read back, as settle_exposure does. One that is
+        refused, reads back another value or cannot be read back is handled
+        as one not confirmed at open: dropped from exposure_set, named in
+        exposure_unconfirmed, logged, and the capture goes on with what the
+        camera holds. A setting never confirmed is not written here
+        (apply_dslr_config writes it, as before). When the first fetch fails
+        nothing is compared, a warning is logged, and the result holds
+        nothing.
+        """
+        found = _HeldExposure()
+        targets = {}
+        for key in EXPOSURE_KEYS:
+            value = getattr(camera_config, key, None)
+            if value is None:
+                value = self.exposure_wanted.get(key)
+            if value is not None:
+                targets[key] = str(value)
+        if not targets:
+            return found
+        if self._read_back_exposure("exposure check") is None:
+            self._logger.warning(
+                f"[gphoto2] {self._label}: the exposure could not be read before the "
+                "capture; it was not compared with the unit's"
+            )
+            return found
+        found.changed = {
+            k: self.exposure_read.get(k) for k, v in targets.items()
+            if self.exposure_read.get(k) != v and self.exposure_set.get(k) == v
+        }
+        if found.changed:
+            self._set_exposure_back(found, targets)
+        found.held = {k: self.exposure_read.get(k) for k in targets}
+        return found
+
+    def _set_exposure_back(self, found, targets) -> None:
+        """Write back each setting in found.changed, read them back, and fill found.set_back and not_set_back."""
+        wanted = {k: targets[k] for k in found.changed}
+        refused = {k for k, v in wanted.items() if not self._set_config(GPHOTO2_WIDGETS[k], v)}
+        cfg = self._read_back_exposure()
+        for key, value in wanted.items():
+            problem = self._exposure_problem(key, value, refused, set(wanted), cfg)
+            if problem is None:
+                found.set_back[key] = value
+                self._logger.warning(
+                    f"[gphoto2] {self._label}: {key} had been changed on the camera to "
+                    f"{found.changed[key]!r}; set back to {value!r} before the capture"
+                )
+                continue
+            found.not_set_back[key] = (value, problem)
+            self.exposure_set.pop(key, None)
+            if key not in self.exposure_unconfirmed:
+                self.exposure_unconfirmed.append(key)
+            self._logger.warning(
+                f"[gphoto2] {self._label}: {key} had been changed on the camera to "
+                f"{found.changed[key]!r} and was not set back to {value!r}: {problem}; "
+                "captures go on with the camera's own setting"
+            )
+
+    def _read_back_exposure(self, reason: str = "exposure read-back"):
         """Fetch the config tree once and keep the exposure read from it; return the tree, or None when it cannot be read."""
         try:
-            with _wait_log(self.port, "exposure read-back"):
+            with _wait_log(self.port, reason):
                 cfg = self._cam.get_config()
         except Exception:
             return None
@@ -3318,6 +3461,19 @@ class GPhoto2Backend(CameraBackend):
         for a body whose format was changed on its own menu, before quick
         scan existed.
 
+        On a body whose session holds a chosen exposure (exposure_wanted),
+        the camera's exposure is read once more after apply_dslr_config and
+        before the shutter (_PTPSession.hold_unit_exposure), so a value
+        changed on the body's own dial or menu while the session stayed open
+        is set back. That is one more settings fetch per capture on that
+        body; a body with nothing chosen makes none. The values the camera
+        held then are put on the caller's camera_config, for the image's
+        camera_settings row and the manifest. When something was found
+        changed, one system log row (capture_exposure_set_back, or
+        capture_exposure_not_set_back when a value could not be set back
+        and the capture went on with the camera's own) is written once the
+        lock is released, whether or not the capture then succeeded.
+
         Args:
             output_path: Destination path for the captured JPEG.
             camera_config: CameraConfig (camera_index used for routing).
@@ -3347,6 +3503,9 @@ class GPhoto2Backend(CameraBackend):
         # The system log row for a format that was not set back, written
         # once the lock is released, whether or not the capture succeeded.
         not_set_back = []
+        # The same for an exposure found changed on the camera.
+        exposure_rows = []
+        requested = camera_config
 
         try:
             with lock:
@@ -3371,6 +3530,10 @@ class GPhoto2Backend(CameraBackend):
                         session.apply_dslr_config(camera_config)
                     else:
                         session.apply_dslr_config(camera_config, image_format=stored)
+                    if getattr(session, "exposure_wanted", None):
+                        self._hold_unit_exposure_locked(
+                            camera_index, session, camera_config, requested, exposure_rows
+                        )
                     if focus_check:
                         elapsed, actual_path = session.capture(output_path, focus_check=True)
                     else:
@@ -3413,9 +3576,40 @@ class GPhoto2Backend(CameraBackend):
         finally:
             for row in not_set_back:
                 self._record_format_not_set_back(camera_index, row)
+            for row in exposure_rows:
+                self._record_exposure_set_back(camera_index, row)
         if mismatch is not None:
             self._record_format_mismatch(camera_index, lock, session, mismatch)
         return result
+
+    def _hold_unit_exposure_locked(self, camera_index: int, session, applied, requested, rows) -> None:
+        """Set back an exposure changed on the camera and record what the camera holds. Called with the camera lock held.
+
+        `applied` is the configuration apply_dslr_config took (a copy when
+        _capture_format_locked cleared its format), `requested` the caller's,
+        which gets the values held (_record_held_exposure). The system log row
+        for a change found is added to `rows`, for the caller to write once the
+        lock is released.
+        """
+        found = session.hold_unit_exposure(applied)
+        _record_held_exposure(requested, found.held)
+        if found.changed:
+            rows.append(_exposure_set_back_row(camera_index, found))
+
+    def _record_exposure_set_back(self, camera_index: int, row) -> None:
+        """Write the system log row for an exposure found changed on the camera; called after the camera lock is released.
+
+        The values were set back, or named unconfirmed, before the shutter,
+        so a row that cannot be written changes nothing on the camera: an
+        Exception is logged as a warning, and anything else is raised.
+        """
+        try:
+            self._system_log(**row)
+        except Exception as exc:
+            self.logger.warning(
+                f"[gphoto2] Camera {camera_index}: the system log row for an exposure "
+                f"changed on the camera was not written ({exc!r})"
+            )
 
     def _identify_body_locked(self, camera_index: int, session, body_identified) -> None:
         """Hand body_identified the hardware id of the body the session holds. Called with the camera lock held.
