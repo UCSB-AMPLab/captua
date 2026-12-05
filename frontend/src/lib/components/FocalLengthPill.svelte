@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The flag of a record whose latest capture was taken at a changed focal
-	// length (NEH-302, $lib/focal-length): "Focal length differs", in sand as
+	// length (NEH-302, $lib/focal-length): "Focal lengths differ", in sand as
 	// a missing record's pill, with one line per warning as its title, naming
 	// the cameras. Nothing for a record without warnings, or from a backend
 	// before 0.5.0. The grid tile, the spread and the gallery's modal draw it,

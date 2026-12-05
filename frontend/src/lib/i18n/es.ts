@@ -1673,14 +1673,14 @@ export const es = {
 	// the values are millimetres as the EXIF gave them.
 	fl_title: 'Revisa el zoom',
 	fl_pair: (leftCamera: number, rightCamera: number): string =>
-		`Las dos cámaras tomaron el último par de páginas con distancias focales distintas: la cámara izquierda a ${formatDecimal(leftCamera, 'es', 2)} mm y la derecha a ${formatDecimal(rightCamera, 'es', 2)} mm.`,
+		`Las dos cámaras fotografiaron el último par de páginas con distancias focales distintas: la cámara izquierda a ${formatDecimal(leftCamera, 'es', 2)} mm y la derecha a ${formatDecimal(rightCamera, 'es', 2)} mm.`,
 	fl_volume: (camera: 'left' | 'right' | 'single', start: number, now: number): string =>
-		`${camera === 'left' ? 'La cámara izquierda' : camera === 'right' ? 'La cámara derecha' : 'La cámara'} está a ${formatDecimal(now, 'es', 2)} mm. Al comienzo del volumen estaba a ${formatDecimal(start, 'es', 2)} mm.`,
+		`${camera === 'left' ? 'La cámara izquierda' : camera === 'right' ? 'La cámara derecha' : 'La cámara'} tiene una distancia focal de ${formatDecimal(now, 'es', 2)} mm. Al comienzo del volumen tenía ${formatDecimal(start, 'es', 2)} mm.`,
 	fl_fix: (camera: 'left' | 'right' | 'single' | 'both'): string =>
-		`${camera === 'both' ? 'Revisa el anillo de zoom del lente de cada cámara' : `Revisa el anillo de zoom del lente de ${camera === 'left' ? 'la cámara izquierda' : camera === 'right' ? 'la cámara derecha' : 'la cámara'}`}. Si cambiaste el zoom a propósito, puedes continuar.`,
+		`${camera === 'both' ? 'Revisa el anillo de zoom en el lente de cada cámara' : `Revisa el anillo de zoom en el lente de ${camera === 'left' ? 'la cámara izquierda' : camera === 'right' ? 'la cámara derecha' : 'la cámara'}`}. Si cambiaste el zoom a propósito, puedes continuar.`,
 	fl_continue: 'Continuar de todos modos',
-	fl_dismiss_failed: 'Captua no pudo guardar que viste este aviso. Inténtalo de nuevo.',
-	fl_needed: 'Antes de capturar, lee el aviso sobre la distancia focal y ciérralo.',
+	fl_dismiss_failed: 'Captua no pudo registrar que viste este aviso. Vuelve a intentarlo.',
+	fl_needed: 'Antes de capturar, lee el aviso sobre el zoom y ciérralo.',
 	// NEH-339: the focus check of a DSLR unit, opened with "Reenfocar" or
 	// by itself at the start of a session or after a break.
 	focus_refocus: 'Reenfocar',
@@ -2570,7 +2570,7 @@ export const es = {
 	pill_closed: 'Cerrado',
 	// NEH-302: the flag of a record whose capture was at a changed focal
 	// length, and its title, one line per warning; cameras as in fl_*.
-	pill_focal_length: 'Distancia focal distinta',
+	pill_focal_length: 'Distancias focales distintas',
 	pill_focal_pair: (leftCamera: number, rightCamera: number): string =>
 		`Cámara izquierda a ${formatDecimal(leftCamera, 'es', 2)} mm, cámara derecha a ${formatDecimal(rightCamera, 'es', 2)} mm.`,
 	pill_focal_volume: (camera: 'left' | 'right' | 'single', start: number, now: number): string =>
@@ -3644,7 +3644,7 @@ export const es = {
 	offsite_set_replace_desc:
 		'Este equipo ya tiene otra clave. Al guardar, Captua la reemplaza por la nueva.',
 	offsite_set_saved_restarting:
-		'Configuración guardada. Hay un reinicio de Captua en curso para que empiece a usarla, que tarda alrededor de un minuto.',
+		'Configuración guardada. Hay un reinicio de Captua en curso, que tarda alrededor de un minuto. Después del reinicio, Captua usará la configuración nueva.',
 	offsite_set_saved_restart_needed:
 		'Configuración guardada. Reinicia el equipo para que Captua empiece a usarla.',
 	offsite_set_unchanged: 'El equipo ya tiene esta configuración. Captua no cambió nada.',

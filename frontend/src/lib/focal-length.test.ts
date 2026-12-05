@@ -102,8 +102,8 @@ describe('the messages', () => {
 		);
 		expect(en.fl_fix('left')).toContain('the zoom ring on the lens of the left camera');
 		expect(es.fl_volume('left', 21, 23.5)).toBe(
-			'La cámara izquierda está a 23,5 mm. Al comienzo del volumen estaba a 21 mm.'
+			'La cámara izquierda tiene una distancia focal de 23,5 mm. Al comienzo del volumen tenía 21 mm.'
 		);
-		expect(es.fl_fix('both')).toContain('anillo de zoom del lente de cada cámara');
+		expect(es.fl_fix('both')).toContain('anillo de zoom en el lente de cada cámara');
 	});
 });

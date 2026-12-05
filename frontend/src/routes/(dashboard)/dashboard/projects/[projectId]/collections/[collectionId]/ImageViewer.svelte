@@ -11,7 +11,7 @@
 	// A dual record that misses a side (0.3.2) shows that page as an empty
 	// frame that says so (MissingPage), and its one image on its own side.
 	// Over the spread, a missing record's pill, or for any other record the
-	// "Focal length differs" pill when its capture was flagged (NEH-302).
+	// "Focal lengths differ" pill when its capture was flagged (NEH-302).
 	//
 	// Version: 0.5.0
 

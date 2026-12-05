@@ -1578,13 +1578,13 @@ export const en: Messages = {
 	// the values are millimetres as the EXIF gave them.
 	fl_title: 'Check the zoom',
 	fl_pair: (leftCamera: number, rightCamera: number) =>
-		`The two cameras took the last pair of pages at different focal lengths: the left camera at ${formatDecimal(leftCamera, 'en', 2)} mm, the right camera at ${formatDecimal(rightCamera, 'en', 2)} mm.`,
+		`The two cameras photographed the last pair of pages at different focal lengths: the left camera at ${formatDecimal(leftCamera, 'en', 2)} mm, the right camera at ${formatDecimal(rightCamera, 'en', 2)} mm.`,
 	fl_volume: (camera: 'left' | 'right' | 'single', start: number, now: number) =>
 		`${camera === 'left' ? 'The left camera' : camera === 'right' ? 'The right camera' : 'The camera'} is at ${formatDecimal(now, 'en', 2)} mm. At the start of the volume it was at ${formatDecimal(start, 'en', 2)} mm.`,
 	fl_fix: (camera: 'left' | 'right' | 'single' | 'both') =>
 		`${camera === 'both' ? 'Check the zoom ring on the lens of each camera' : `Check the zoom ring on the lens of ${camera === 'left' ? 'the left camera' : camera === 'right' ? 'the right camera' : 'the camera'}`}. If you changed the zoom on purpose, you can continue.`,
 	fl_continue: 'Continue anyway',
-	fl_dismiss_failed: 'Captua could not save that you saw this notice. Try again.',
+	fl_dismiss_failed: 'Captua could not record that you saw this notice. Try again.',
 	fl_needed: 'Before capturing, read the notice about the focal length and close it.',
 	// NEH-339: the focus check of a DSLR unit.
 	focus_refocus: 'Refocus',
@@ -2420,7 +2420,7 @@ export const en: Messages = {
 	pill_closed: 'Closed',
 	// NEH-302: the flag of a record whose capture was at a changed focal
 	// length, and its title, one line per warning; cameras as in fl_*.
-	pill_focal_length: 'Focal length differs',
+	pill_focal_length: 'Focal lengths differ',
 	pill_focal_pair: (leftCamera: number, rightCamera: number) =>
 		`Left camera at ${formatDecimal(leftCamera, 'en', 2)} mm, right camera at ${formatDecimal(rightCamera, 'en', 2)} mm.`,
 	pill_focal_volume: (camera: 'left' | 'right' | 'single', start: number, now: number) =>
@@ -3441,7 +3441,7 @@ export const en: Messages = {
 	offsite_set_replace: 'Replace the stored key',
 	offsite_set_replace_desc: 'This unit already has a different key. Saving replaces it.',
 	offsite_set_saved_restarting:
-		'Saved. A restart of Captua is in progress so that it uses the new settings; it takes about a minute.',
+		'Saved. A restart of Captua is in progress; it takes about a minute. After the restart, Captua will use the new settings.',
 	offsite_set_saved_restart_needed: 'Saved. Restart the unit to use the new settings.',
 	offsite_set_unchanged: "These are already the unit's settings. Nothing was changed.",
 	offsite_set_stick_deleted: 'Captua deleted the file from the stick.',

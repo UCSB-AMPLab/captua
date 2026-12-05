@@ -1,5 +1,5 @@
 // NEH-302: the flag of a record whose latest capture was taken at a changed
-// focal length: "Focal length differs", with one line per warning as its
+// focal length: "Focal lengths differ", with one line per warning as its
 // hover text, naming cameras (the left page is the right camera's). Nothing
 // for a record without warnings or from a backend before 0.5.0.
 //
