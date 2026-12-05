@@ -2,7 +2,7 @@
 // moved out of the image frame (below it, in static flow) so it never
 // covers foliation or marginalia at any zoom.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
@@ -337,6 +337,10 @@ describe('ImageViewer — preview fallback (NEH-139)', () => {
 			.spyOn(recordsApi, 'getImagePreviewUrl')
 			.mockReturnValue('data:image/png;base64,AAAA');
 		const thumbSpy = vi.spyOn(recordsApi, 'getImageThumbnailUrl').mockReturnValue(thumbUrl);
+		// No reduced preview either (NEH-353): the thumbnail is the last size there is.
+		const reducedSpy = vi
+			.spyOn(recordsApi, 'getImageReducedUrl')
+			.mockReturnValue('data:image/png;base64,DDDD');
 		try {
 			const screen = render(
 				ImageViewer,
@@ -356,11 +360,12 @@ describe('ImageViewer — preview fallback (NEH-139)', () => {
 			await expect.poll(() => left()?.getAttribute('src')).toBe(thumbUrl);
 			await expect.poll(() => left()!.naturalWidth).toBeGreaterThan(0);
 			expect(screen.container.querySelectorAll('.spread-frame')[0].textContent).toContain(
-				'Miniatura (RAW)'
+				'Miniatura (600 px)'
 			);
 		} finally {
 			previewSpy.mockRestore();
 			thumbSpy.mockRestore();
+			reducedSpy.mockRestore();
 		}
 	});
 });

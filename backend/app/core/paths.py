@@ -6,7 +6,7 @@ point inside the application's storage roots. A database row that points
 elsewhere (e.g. /etc/passwd, ~/.ssh/id_rsa, the project .env) must never be
 served, unlinked, or otherwise acted upon.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import os
@@ -66,6 +66,20 @@ OFFSITE_STAGING_DIR = ".captua-offsite-staging"
 # no volume or project is ever given this name.
 ADOPTION_REPAIR_STAGING_DIR = ".captua-adoption-repair"
 
+# Directly under the projects root, flat: the files fetched from the offsite
+# copy to show a freed image at full size for a day (app.core.full_size_fetch).
+# Never a volume's folder, so fetching one changes nothing about the volume's
+# freed state. Named with a leading dot for the reason given above.
+FULL_SIZE_TEMP_DIR = ".captua-full-size"
+
+# The reduced preview of an image (app.core.reduced_preview): a JPEG whose
+# longer side is REDUCED_PREVIEW_PX, kept in the volume's `thumbnails/` with
+# the other derivatives that a free leaves on the card, and named after the
+# image's row, `img<image id>_1600.jpg`, so a renumber or a rename of the
+# master does not separate the two. Image ids are never reused.
+REDUCED_PREVIEW_PX = 1600
+REDUCED_PREVIEW_SUFFIX = f"_{REDUCED_PREVIEW_PX}.jpg"
+
 
 def project_dir_name(project_name: str) -> str:
     """The name of a project's directory under the projects root.
@@ -109,6 +123,19 @@ def preview_sidecar_of(master: Path) -> Path:
     if master.parent.name == CAPTURES_DIR:
         return master.parent.parent / PREVIEWS_DIR / name
     return master.with_name(name)
+
+
+def reduced_preview_of(master: Path, image_id: int) -> Optional[Path]:
+    """Where the reduced preview of image `image_id`, whose master is `master`, is kept; None when it has none.
+
+    Only an image in a volume's stem layout (a master in `captures/`) has
+    one, in the volume's `thumbnails/`; only such a volume can be freed. Pure
+    path arithmetic, as preview_sidecar_of is: callers confine the result to
+    storage and check it on disk.
+    """
+    if master.parent.name != CAPTURES_DIR:
+        return None
+    return master.parent.parent / THUMBNAILS_DIR / f"img{int(image_id)}{REDUCED_PREVIEW_SUFFIX}"
 
 
 def raw_sidecar_of(master: Path) -> Path:

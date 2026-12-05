@@ -346,6 +346,9 @@ export const en: Messages = {
 	// volumes that can be freed, in Settings > Storage.
 	config_storage_reserve: (gb: string) =>
 		`Captua always keeps ${gb} GB free so it can keep working.`,
+	// NEH-353: freed images downloaded again at full size, kept for 24 hours.
+	config_storage_temporary_full_size: (files: string, size: string) =>
+		`Images downloaded again at full size for 24 hours: ${files} (${size}).`,
 	// NEH-359: the offsite copy of the image files in Settings > Storage, and
 	// a run of it started at once (POST /system/offsite/upload-run).
 	config_upload_now_title: 'Offsite copy of the image files',
@@ -1126,10 +1129,8 @@ export const en: Messages = {
 	col_download_zip: 'Download ZIP',
 	col_download_image: 'Download image',
 	// NEH-139: RAW images in the inspection viewers
-	raw_preview_badge: 'Preview (RAW)',
 	raw_preview_hint:
 		'The browser cannot display RAW files. This is the JPEG preview stored beside the original.',
-	raw_thumbnail_badge: 'Thumbnail (RAW)',
 	raw_thumbnail_hint:
 		'The browser cannot display RAW files, and this file has no full-size preview. This is its low-resolution thumbnail.',
 	raw_unviewable_title: 'This format cannot be displayed',
@@ -1137,7 +1138,6 @@ export const en: Messages = {
 	image_original_stored: 'The original file is stored on the device.',
 	image_file_missing: 'The file for this image was not found.',
 	// NEH-139: non-RAW images the browser cannot display (TIFF) or that fail to load
-	image_thumbnail_badge: 'Thumbnail',
 	image_thumbnail_hint_format: (ext: string) =>
 		`The browser cannot display ${ext} files. This is the file's low-resolution thumbnail.`,
 	image_thumbnail_hint:
@@ -1161,6 +1161,25 @@ export const en: Messages = {
 	export_freed_no_restore:
 		"This volume's images are only in the offsite copy, which this unit cannot read, so the volume cannot be exported here.",
 	freed_thumbnail_note: 'What you see is the thumbnail, which Captua keeps on the unit.',
+	// NEH-353: the four sizes a viewer can show, named on the image, and the
+	// full-size file of a freed image downloaded again for 24 hours.
+	image_level_original: 'Original',
+	image_level_temporary: 'Temporary full size',
+	image_level_reduced: 'Reduced preview (1,600 px)',
+	image_level_thumbnail: 'Thumbnail (600 px)',
+	image_level_reduced_hint:
+		'The full-size file is not on the SD card. This is a copy 1,600 pixels on its longer side, which Captua keeps on the unit.',
+	image_level_temporary_hint: (when: string) =>
+		`Downloaded again from the offsite copy. Captua removes it from the unit on ${when}.`,
+	freed_reduced_note: 'What you see is the reduced preview, which Captua keeps on the unit.',
+	freed_temporary_note: (when: string) =>
+		`What you see is a full-size copy downloaded from the offsite copy. Captua removes it from the unit on ${when}.`,
+	full_size_fetch: 'Download again at full size',
+	full_size_fetching: 'Downloading at full size…',
+	full_size_failed: 'The image could not be downloaded at full size. Try again later.',
+	full_size_busy: 'Other images are being downloaded. Try again in a moment.',
+	full_size_no_space:
+		'There is not enough free space on the unit to download the image at full size.',
 	col_export_blocked_title: 'Cannot export yet',
 	col_export_blocked_desc:
 		'All records must be approved before exporting. The following are not approved yet:',

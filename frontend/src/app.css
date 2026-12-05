@@ -1943,7 +1943,7 @@ tr:hover .drag-handle {
 .freed-panel-note {
 	font-style: italic;
 }
-/* Over a thumbnail: one line on a dark translucent ground, like .raw-badge,
+/* Over a thumbnail: one line on a dark translucent ground, like .image-level-badge,
    so the page underneath stays in view. */
 .freed-panel-compact {
 	align-items: stretch;
@@ -1983,6 +1983,76 @@ tr:hover .drag-handle {
 .freed-panel-toggle:hover,
 .freed-panel-toggle:focus-visible {
 	background-color: rgba(255, 255, 255, 0.15);
+}
+/* "Download again at full size" (NEH-353), on its own row of the notice. */
+.freed-panel-fetch {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	padding: 4px 10px;
+	font: inherit;
+	font-size: var(--text-xs);
+	color: var(--color-light);
+	background: transparent;
+	border: 1px solid var(--color-light-grey);
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+}
+.freed-panel-fetch .material-symbols-outlined {
+	font-size: 16px;
+}
+.freed-panel-fetch:hover:not(:disabled),
+.freed-panel-fetch:focus-visible {
+	background-color: rgba(255, 255, 255, 0.15);
+}
+.freed-panel-fetch:disabled {
+	cursor: progress;
+	opacity: 0.7;
+}
+.freed-panel-error {
+	color: var(--color-error);
+}
+.freed-panel-compact .freed-panel-error {
+	color: var(--color-light);
+	font-weight: var(--fw-bold);
+}
+
+/* ── Image viewers: which size is on screen, and nothing to show (RecordImageDisplay) ──
+   The label sits at the bottom left of the image; over a freed file it moves
+   to the top, since the notice takes the bottom. */
+.image-level-badge {
+	position: absolute;
+	bottom: 8px;
+	left: 8px;
+	z-index: 5;
+	background: rgba(0, 0, 0, 0.7);
+	color: var(--color-light);
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	padding: 2px 6px;
+	border-radius: var(--radius-sm);
+	pointer-events: auto;
+}
+.image-level-badge-top {
+	top: 8px;
+	bottom: auto;
+}
+.raw-state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	max-width: 320px;
+	padding: 16px;
+	text-align: center;
+	color: var(--color-light-grey);
+	font-size: var(--text-sm);
+}
+.raw-filename {
+	font-family: monospace;
+	word-break: break-all;
+	color: var(--color-light);
 }
 
 /* ── Configuración → Copia externa: the image files ── */

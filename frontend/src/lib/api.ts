@@ -1433,6 +1433,23 @@ export interface RecordImage {
 	preview_freed_at?: string | null;
 }
 
+/**
+ * GET and POST /records/images/{id}/full-size (app/core/full_size_fetch.py):
+ * a freed image's full-size file, fetched again from the offsite copy for
+ * 24 hours.
+ */
+export interface FullSizeStatus {
+	image_id: number;
+	state: 'none' | 'fetching' | 'ready' | 'failed';
+	fetched_at: string | null;
+	expires_at: string | null;
+	bytes: number | null;
+	/** Whether this person may start a fetch now; `refusal` says why not. */
+	can_fetch: boolean;
+	refusal: string | null;
+	error: { code: string; message: string } | null;
+}
+
 // Every status a record can be in; see Record.status.
 export type RecordStatus = 'captured' | 'in_review' | 'rejected' | 'approved' | 'excluded';
 
@@ -1740,6 +1757,35 @@ export const recordsApi = {
 	 */
 	getImagePreviewUrl(imageId: number): string {
 		return `${getApiBase()}/records/images/${imageId}/preview`;
+	},
+
+	/**
+	 * The image's reduced preview, a JPEG 1,600 px on its longer side, which
+	 * Captua keeps on the card after a free (NEH-353). 404 when it has none.
+	 */
+	getImageReducedUrl(imageId: number): string {
+		return `${getApiBase()}/records/images/${imageId}/reduced`;
+	},
+
+	/**
+	 * A freed image's full-size file, fetched again from the offsite copy and
+	 * kept for 24 hours (NEH-353). 404 when there is none or its day is over.
+	 */
+	getImageFullSizeFileUrl(imageId: number): string {
+		return `${getApiBase()}/records/images/${imageId}/full-size/file`;
+	},
+
+	/** Whether a freed image's full-size file is on the unit, being fetched, or may be fetched (NEH-353). */
+	async getFullSizeStatus(imageId: number, signal?: AbortSignal): Promise<FullSizeStatus> {
+		return apiRequest<FullSizeStatus>(
+			`/records/images/${imageId}/full-size`,
+			signal ? { signal } : {}
+		);
+	},
+
+	/** Fetch a freed image's full-size file from the offsite copy for 24 hours; admin and operator (NEH-353). */
+	async fetchFullSize(imageId: number): Promise<FullSizeStatus> {
+		return apiRequest<FullSizeStatus>(`/records/images/${imageId}/full-size`, { method: 'POST' });
 	},
 
 	/**
@@ -3018,6 +3064,8 @@ export interface StorageInfo {
 	reserve_bytes?: number;
 	/** free_bytes less the reserve, never below 0; absent from an older backend. */
 	usable_free_bytes?: number;
+	/** Freed images fetched at full size for 24 hours (NEH-353); part of used_bytes. Absent from an older backend. */
+	temporary_full_size?: { files: number; bytes: number };
 }
 
 /** One volume of GET /system/storage/freeable (app/core/offsite_free.py, freeable_volumes). */

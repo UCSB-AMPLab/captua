@@ -367,6 +367,9 @@ export const es = {
 	// volumes that can be freed, in Settings > Almacenamiento.
 	config_storage_reserve: (gb: string) =>
 		`Captua deja siempre libres ${gb} GB para seguir funcionando.`,
+	// NEH-353: freed images downloaded again at full size, kept for 24 hours.
+	config_storage_temporary_full_size: (files: string, size: string) =>
+		`Imágenes descargadas de nuevo en tamaño completo por 24 horas: ${files} (${size}).`,
 	// NEH-359: the offsite copy of the image files in Settings > Storage, and
 	// a run of it started at once (POST /system/offsite/upload-run).
 	config_upload_now_title: 'Copia externa de los archivos de imagen',
@@ -1185,10 +1188,8 @@ export const es = {
 	col_download_zip: 'Descargar ZIP',
 	col_download_image: 'Descargar imagen',
 	// NEH-139: RAW images in the inspection viewers
-	raw_preview_badge: 'Vista previa (RAW)',
 	raw_preview_hint:
 		'El navegador no puede mostrar archivos RAW. Esta es la vista previa JPEG guardada junto al original.',
-	raw_thumbnail_badge: 'Miniatura (RAW)',
 	raw_thumbnail_hint:
 		'El navegador no puede mostrar archivos RAW, y este archivo no tiene vista previa en tamaño completo. Esta es su miniatura, en baja resolución.',
 	raw_unviewable_title: 'No se puede mostrar este formato',
@@ -1197,7 +1198,6 @@ export const es = {
 	image_original_stored: 'El archivo original está guardado en el equipo.',
 	image_file_missing: 'No se encontró el archivo de esta imagen.',
 	// NEH-139: non-RAW images the browser cannot display (TIFF) or that fail to load
-	image_thumbnail_badge: 'Miniatura',
 	image_thumbnail_hint_format: (ext: string) =>
 		`El navegador no puede mostrar archivos ${ext}. Esta es la miniatura de este archivo, en baja resolución.`,
 	image_thumbnail_hint:
@@ -1221,6 +1221,26 @@ export const es = {
 	export_freed_no_restore:
 		'Las imágenes de este volumen están solo en la copia externa, que este equipo no puede leer. Por eso, el volumen no se puede exportar desde aquí.',
 	freed_thumbnail_note: 'Lo que ves es la miniatura, que Captua conserva en el equipo.',
+	// NEH-353: the four sizes a viewer can show, named on the image, and the
+	// full-size file of a freed image downloaded again for 24 hours.
+	image_level_original: 'Original',
+	image_level_temporary: 'Tamaño completo temporal',
+	image_level_reduced: 'Vista previa reducida (1.600 px)',
+	image_level_thumbnail: 'Miniatura (600 px)',
+	image_level_reduced_hint:
+		'El archivo en tamaño completo no está en la tarjeta de memoria. Esta es una copia de 1.600 píxeles por el lado más largo, que Captua conserva en el equipo.',
+	image_level_temporary_hint: (when: string) =>
+		`Se descargó otra vez de la copia externa. Captua la borra del equipo el ${when}.`,
+	freed_reduced_note: 'Lo que ves es la vista previa reducida, que Captua conserva en el equipo.',
+	freed_temporary_note: (when: string) =>
+		`Lo que ves es una copia en tamaño completo descargada de la copia externa. Captua la borra del equipo el ${when}.`,
+	full_size_fetch: 'Volver a descargar en tamaño completo',
+	full_size_fetching: 'Descargando en tamaño completo…',
+	full_size_failed:
+		'No se pudo descargar la imagen en tamaño completo. Intenta de nuevo más tarde.',
+	full_size_busy: 'Se están descargando otras imágenes. Intenta de nuevo en un momento.',
+	full_size_no_space:
+		'No hay suficiente espacio libre en el equipo para descargar la imagen en tamaño completo.',
 	col_export_blocked_title: 'Aún no se puede exportar',
 	col_export_blocked_desc:
 		'Todos los registros deben estar aprobados antes de exportar. Los siguientes aún no lo están:',

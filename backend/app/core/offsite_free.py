@@ -1,7 +1,14 @@
 """Freeing a received volume's files from the card, and restoring them (NEH-227 follow-up).
 
 Freeing removes a volume's masters (the RAW, or the JPEG on a JPEG-only rig)
-and its RAW previews from the card. Thumbnails stay. The image rows keep
+and its RAW previews from the card. Thumbnails stay, and so do the reduced
+previews (app.core.reduced_preview): before any file is removed, the job
+makes the reduced preview of each image it is about to free that has none,
+from the master or the RAW preview still on the card. An image whose
+reduced preview cannot be made is freed all the same and counted in the
+result (`reduced_previews.failed`); a reduced preview is a derivative, so
+it is neither an offsite object nor counted in the bytes a free reports.
+The image rows keep
 their paths, and `record_images.master_freed_at` / `preview_freed_at` say
 that the file is stored offsite: every reader treats such a file as freed,
 never as missing (NEH-248).
@@ -104,7 +111,7 @@ command). Reading from the bucket changes nothing on either side, so
 restore and the dry run are allowed in every mode, as are the adopt
 commands of app.core.image_upload.
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 import json
@@ -977,6 +984,35 @@ def _stable_sha1(path: Path) -> Optional[str]:
     return sha1.hexdigest()
 
 
+def _make_reduced_previews(objects: list) -> dict:
+    """Make the reduced preview of each image among `objects` that has none, before any of their files is removed.
+
+    Each image once, whether its master, its preview or both are to be
+    freed. An image in the name-based layout is skipped: it is refused
+    below (_layout_refusal) and keeps its files. `made` counts the previews
+    made now, `failed` lists the images that have none and cannot have one
+    made (a file Pillow cannot read, a RAW master without a preview); they
+    are freed all the same and show their thumbnail afterwards.
+    """
+    from app.core import reduced_preview
+
+    made, failed, seen = 0, [], set()
+    for obj in objects:
+        if obj.image_id in seen or obj.old_layout:
+            continue
+        seen.add(obj.image_id)
+        if reduced_preview.existing(obj.image_id, obj.file_path) is not None:
+            continue
+        if reduced_preview.ensure(obj.image_id, obj.file_path) is not None:
+            made += 1
+        else:
+            failed.append(obj.image_id)
+    if failed:
+        logger.warning("No reduced preview could be made for %d image(s) about to be freed: %s",
+                       len(failed), failed[:20])
+    return {"made": made, "failed": failed}
+
+
 def _free_work(db: Session, collection_id: int, stem: str, actor: Optional[str]) -> dict:
     """Hash, list again, and free what passes. Runs under the caller's hold."""
     collection = _stem_volume(db, collection_id)  # again, in the job: the request's check is a moment old
@@ -984,6 +1020,7 @@ def _free_work(db: Session, collection_id: int, stem: str, actor: Optional[str])
     # becomes one to send during the hashing is caught per record, under its lock (_lock_and_recheck).
     _require_sent(db, collection)
     objects = _objects(db, collection_id, freed=False)
+    reduced = _make_reduced_previews(objects)
     refused, hashed = [], []
     index = _fixity_index(db, collection)
     for obj in objects:
@@ -1068,7 +1105,8 @@ def _free_work(db: Session, collection_id: int, stem: str, actor: Optional[str])
             "freed": {"files": len(freed), "bytes": total},
             "files": freed, "refused": refused,
             "manifest": str(manifest.path) if manifest.path else None,
-            "restorable": restore_available()}
+            "restorable": restore_available(),
+            "reduced_previews": reduced}
 
 
 def _stop_reason(exc: BaseException) -> str:

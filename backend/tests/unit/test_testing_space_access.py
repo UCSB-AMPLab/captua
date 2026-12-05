@@ -62,6 +62,10 @@ ROLE_LISTS_BEFORE = {
     ('GET', '/records/images/{img_id}/file'): (('admin', 'operator', 'reviewer'),),
     ('GET', '/records/images/{img_id}/preview'): (('admin', 'operator', 'reviewer'),),
     ('GET', '/records/images/{img_id}/thumbnail'): (('admin', 'operator', 'reviewer'),),
+    ('GET', '/records/images/{img_id}/reduced'): (('admin', 'operator', 'reviewer'),),
+    ('GET', '/records/images/{img_id}/full-size'): (('admin', 'operator', 'reviewer'),),
+    ('POST', '/records/images/{img_id}/full-size'): (('admin', 'operator'),),
+    ('GET', '/records/images/{img_id}/full-size/file'): (('admin', 'operator', 'reviewer'),),
     ('GET', '/records/{rec_id}/annotations'): (('admin', 'operator', 'reviewer'),),
     ('POST', '/records/{rec_id}/annotations'): (('admin', 'operator', 'reviewer'),),
     ('DELETE', '/records/annotations/{annotation_id}'): (('admin', 'operator', 'reviewer'),),
@@ -1627,6 +1631,15 @@ ADMIN_READS = {
     ("GET", "/records/images/{img_id}/file"): lambda w, r: b"test" in r.content,
     ("GET", "/records/images/{img_id}/preview"): lambda w, r: b"test" in r.content,
     ("GET", "/records/images/{img_id}/thumbnail"): lambda w, r: b"test" in r.content,
+    # The testing image's master is not a picture, so past the rule the handler finds no reduced preview
+    # to make; a testing volume has no offsite copy, so nothing is fetched at full size. Exercised in
+    # tests/unit/test_reduced_preview.py and tests/unit/test_full_size_fetch.py.
+    ("GET", "/records/images/{img_id}/reduced"): lambda w, r: (r.status_code, r.json()["detail"]) == (
+        404, "No reduced preview exists for this image"),
+    ("GET", "/records/images/{img_id}/full-size"): lambda w, r: (r.json()["image_id"], r.json()["state"]) == (
+        w.I[TESTING].id, "none"),
+    ("GET", "/records/images/{img_id}/full-size/file"): lambda w, r: (r.status_code, r.json()["detail"]) == (
+        404, "No temporary full-size file exists for this image"),
     ("GET", "/records/{rec_id}/annotations"): lambda w, r: [a["id"] for a in r.json()] == [w.A[TESTING].id],
     ("GET", "/records/{rec_id}/rejections"): lambda w, r: [x["comment"] for x in r.json()] == ["rechazo de prueba"],
     ("GET", "/projects/{project_id}"): lambda w, r: (r.json()["id"], r.json()["name"]) == (
