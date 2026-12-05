@@ -13,7 +13,7 @@ test: .github/workflows/ci.yml installs a pinned one for these tests.
 
     python -m pytest tests/unit/test_image_upload.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import hashlib
@@ -1414,3 +1414,59 @@ def test_adoption_records_nothing_for_a_record_moved_after_its_check(remote, db_
     assert [e["image_id"] for e in report["changed"]] == [a_id]
     assert report["changed"][0]["key"] == "old/a.jpg"
     assert set(_rows(db_session)) == {(b_id, "capture")}
+
+
+# ---------------------------------------------------------------------------
+# Adoption outcomes the tests above do not reach
+# ---------------------------------------------------------------------------
+
+@pytest.mark.unit
+def test_adoption_reports_an_unreadable_file_and_a_key_recorded_meanwhile(remote, db_session,
+                                                                          override_projects_root, monkeypatch):
+    from sqlalchemy.exc import IntegrityError
+    import app.core.image_upload as iu
+    from app.models.system_log import SystemLog
+
+    a, b, c, d1, d2 = _adoption_fixture(db_session, override_projects_root, remote)
+    unreadable = Path(c.file_path).resolve()
+    real_sha1 = iu.stable_sha1
+    monkeypatch.setattr(iu, "stable_sha1", lambda path: None if path.resolve() == unreadable else real_sha1(path))
+    real_claim = iu._claim
+
+    def clash_on_the_preview(db, row, item, key, state, **fields):
+        if item.kind == "preview":
+            raise IntegrityError("INSERT", {}, Exception("unique constraint failed"))
+        return real_claim(db, row, item, key, state, **fields)
+
+    monkeypatch.setattr(iu, "_claim", clash_on_the_preview)
+    report = iu.adopt_objects(db_session, "ahr/tomo-6", apply=True)
+    assert report["unreadable"] == [str(unreadable)]
+    assert report["unmatched"] == 0
+    assert [(e["image_id"], e["kind"]) for e in report["adopted"]] == [(a.id, "capture")]
+    assert report["key_already_held"] == [{"image_id": a.id, "kind": "preview",
+                                           "local_path": str(iu.local_file("preview", a.file_path)),
+                                           "key": "ahr/tomo-6/images/a_preview.jpg", "sha1": _sha1(b"prev a"),
+                                           "error": "unique constraint failed"}]
+    [log] = db_session.query(SystemLog).filter(SystemLog.action == "image_upload_adopted").all()
+    assert log.detail == ("adopted=1 ambiguous_remote=1 ambiguous_local=1 key_already_held=1 "
+                          "changed=0 unmatched=0")
+
+
+@pytest.mark.unit
+def test_adoption_lists_the_keys_listed_without_a_sha1(remote, db_session, override_projects_root, monkeypatch):
+    import app.core.image_upload as iu
+
+    _adoption_fixture(db_session, override_projects_root, remote)
+    real = iu.lsjson_rows
+
+    def strip_one(path, **kw):
+        rows = real(path, **kw)
+        for row in rows:
+            if row.get("Path") == "images/c.jpg" or row.get("Path", "").endswith("b.CR2"):
+                row.pop("Hashes", None)
+        return rows
+
+    monkeypatch.setattr(iu, "lsjson_rows", strip_one)
+    report = iu.adopt_objects(db_session, "ahr/tomo-6")
+    assert sorted(report["listed_without_sha1"]) == ["ahr/tomo-6/copia/b.CR2", "ahr/tomo-6/images/b.CR2"]
+    assert report["ambiguous_remote"] == [] and report["unmatched"] == 2
