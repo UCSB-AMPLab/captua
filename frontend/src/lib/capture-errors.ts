@@ -87,10 +87,10 @@ const RESOLUTION_IN_FILENAME_DETAIL =
 // record that is in review or approved.
 const RETAKE_STATUS_DETAIL = 'Only a captured or rejected record can be retaken.';
 
-// The 404 details in app/api/cameras.py: "Collection {id} not found" from
+// The 404 details in app/api/cameras.py: "Volume {id} not found" from
 // _refuse_capture_without_volume_or_stem, "Record {id} not found" from the
 // retake lookup.
-const VOLUME_NOT_FOUND = /^Collection \d+ not found$/;
+const VOLUME_NOT_FOUND = /^Volume \d+ not found$/;
 const RECORD_NOT_FOUND = /^Record \d+ not found$/;
 
 // The 422 for a retake in the other capture mode: "Record {id} was captured

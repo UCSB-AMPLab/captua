@@ -1,7 +1,7 @@
 // NEH-408: the administrator's exchange of a volume's odd and even pages, a
 // dialog in two steps: what it does and when to use it, then the counts and
 // the confirmation; then the result, with the note about the cameras. GET
-// and POST /collections/{id}/exchange-pages are mocked.
+// and POST /volumes/{id}/exchange-pages are mocked.
 //
 // Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,14 +10,14 @@ import { page, userEvent } from 'vitest/browser';
 
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
-import { ApiError, collectionsApi, type ExchangePagesPlan } from '$lib/api';
+import { ApiError, volumesApi, type ExchangePagesPlan } from '$lib/api';
 import { locale } from '$lib/i18n';
 import { es } from '$lib/i18n/es';
 import VolumeExchangePages from './VolumeExchangePages.svelte';
 
 function plan(over: Partial<ExchangePagesPlan> = {}): ExchangePagesPlan {
 	return {
-		collection_id: 7,
+		volume_id: 7,
 		records: 320,
 		images: 640,
 		colour_card_shots: 2,
@@ -34,7 +34,7 @@ function opener(): HTMLButtonElement {
 	return b;
 }
 
-function show(props: { collectionId: number; onExchanged: (id: number) => void }) {
+function show(props: { volumeId: number; onExchanged: (id: number) => void }) {
 	const trigger = opener();
 	const screen = render(VolumeExchangePages, props);
 	trigger.focus();
@@ -50,9 +50,9 @@ afterEach(() => {
 
 describe('VolumeExchangePages', () => {
 	it('explains, counts, exchanges, and reports the result with the cameras note', async () => {
-		vi.spyOn(collectionsApi, 'exchangePagesPlan').mockResolvedValue(plan());
-		const exchange = vi.spyOn(collectionsApi, 'exchangePages').mockResolvedValue({
-			collection_id: 7,
+		vi.spyOn(volumesApi, 'exchangePagesPlan').mockResolvedValue(plan());
+		const exchange = vi.spyOn(volumesApi, 'exchangePages').mockResolvedValue({
+			volume_id: 7,
 			records: 320,
 			images: 640,
 			colour_card_shots: 2,
@@ -60,7 +60,7 @@ describe('VolumeExchangePages', () => {
 			manifest_error: null
 		});
 		const onExchanged = vi.fn();
-		show({ collectionId: 7, onExchanged });
+		show({ volumeId: 7, onExchanged });
 
 		const dialog = page.getByRole('dialog');
 		await expect.element(dialog.getByText(es.pgx_when)).toBeInTheDocument();
@@ -92,11 +92,11 @@ describe('VolumeExchangePages', () => {
 	});
 
 	it('shows the refusal of a volume in review and offers no exchange', async () => {
-		vi.spyOn(collectionsApi, 'exchangePagesPlan').mockResolvedValue(
+		vi.spyOn(volumesApi, 'exchangePagesPlan').mockResolvedValue(
 			plan({ refusal: { code: 'volume_in_review', message: 'backend text' } })
 		);
-		const exchange = vi.spyOn(collectionsApi, 'exchangePages');
-		show({ collectionId: 7, onExchanged: vi.fn() });
+		const exchange = vi.spyOn(volumesApi, 'exchangePages');
+		show({ volumeId: 7, onExchanged: vi.fn() });
 
 		const dialog = page.getByRole('dialog');
 		await userEvent.click(dialog.getByRole('button', { name: es.pgx_continue }));
@@ -108,12 +108,12 @@ describe('VolumeExchangePages', () => {
 	});
 
 	it('shows the refusal the exchange meets, in the interface language', async () => {
-		vi.spyOn(collectionsApi, 'exchangePagesPlan').mockResolvedValue(plan());
-		vi.spyOn(collectionsApi, 'exchangePages').mockRejectedValue(
+		vi.spyOn(volumesApi, 'exchangePagesPlan').mockResolvedValue(plan());
+		vi.spyOn(volumesApi, 'exchangePages').mockRejectedValue(
 			new ApiError('x', { code: 'capture_running', message: 'backend text' }, 409)
 		);
 		const onExchanged = vi.fn();
-		show({ collectionId: 7, onExchanged });
+		show({ volumeId: 7, onExchanged });
 
 		const dialog = page.getByRole('dialog');
 		await userEvent.click(dialog.getByRole('button', { name: es.pgx_continue }));
@@ -123,16 +123,16 @@ describe('VolumeExchangePages', () => {
 	});
 
 	it('says when the manifest file could not be annotated', async () => {
-		vi.spyOn(collectionsApi, 'exchangePagesPlan').mockResolvedValue(plan({ colour_card_shots: 0 }));
-		vi.spyOn(collectionsApi, 'exchangePages').mockResolvedValue({
-			collection_id: 7,
+		vi.spyOn(volumesApi, 'exchangePagesPlan').mockResolvedValue(plan({ colour_card_shots: 0 }));
+		vi.spyOn(volumesApi, 'exchangePages').mockResolvedValue({
+			volume_id: 7,
 			records: 320,
 			images: 640,
 			colour_card_shots: 0,
 			manifest_annotated: false,
 			manifest_error: 'Read-only file system'
 		});
-		show({ collectionId: 7, onExchanged: vi.fn() });
+		show({ volumeId: 7, onExchanged: vi.fn() });
 
 		const dialog = page.getByRole('dialog');
 		await userEvent.click(dialog.getByRole('button', { name: es.pgx_continue }));
@@ -146,8 +146,8 @@ describe('VolumeExchangePages', () => {
 	});
 
 	it('returns the focus to the button that opened it when the dialog closes', async () => {
-		vi.spyOn(collectionsApi, 'exchangePagesPlan').mockResolvedValue(plan());
-		const trigger = show({ collectionId: 7, onExchanged: vi.fn() });
+		vi.spyOn(volumesApi, 'exchangePagesPlan').mockResolvedValue(plan());
+		const trigger = show({ volumeId: 7, onExchanged: vi.fn() });
 
 		await userEvent.click(page.getByRole('dialog').getByRole('button', { name: es.common_cancel }));
 		await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();

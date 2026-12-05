@@ -5,7 +5,7 @@
 //
 // What the screens read from the backend (app/api/colour_card.py,
 // app/core/colour_card.py):
-// - GET /collections/{id}/colour-card: {enabled, needed, reason, status,
+// - GET /volumes/{id}/colour-card: {enabled, needed, reason, status,
 //   sets}. `needed` is true with a reason (start, begun_without,
 //   settings_changed), false, or null when a camera's settings could not be
 //   read; null never opens the step.
@@ -149,7 +149,7 @@ export function readColourCardSet(raw: unknown): ColourCardSet | null {
 	};
 }
 
-/** The GET /collections/{id}/colour-card body, or null for another shape. */
+/** The GET /volumes/{id}/colour-card body, or null for another shape. */
 export function readColourCardState(raw: unknown): ColourCardState | null {
 	if (!isObj(raw) || typeof raw.enabled !== 'boolean') return null;
 	if (!(raw.needed === null || typeof raw.needed === 'boolean')) return null;

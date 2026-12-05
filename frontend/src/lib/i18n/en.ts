@@ -241,7 +241,7 @@ export const en: Messages = {
 	// After the storage sentence, admin and operator: the total of GET /system/storage/freeable.
 	dash_storage_can_free: (bytes: number) => `You can free ${formatBytes(bytes, 'en')}.`,
 	dash_kpi_active_projects: 'Active projects',
-	dash_kpi_collections: 'Volumes',
+	dash_kpi_volumes: 'Volumes',
 	dash_kpi_total_records: 'Total records',
 	dash_kpi_failed: 'Could not load this figure.',
 	dash_in_progress: 'Digitizations in progress',
@@ -977,13 +977,13 @@ export const en: Messages = {
 	proj_err_delete: (msg: string) => `Could not delete the project: ${msg}`,
 	// The sentence after proj_err_delete's colon, for each coded refusal of a delete.
 	// A part whose count is 0 is left out; the caller never passes 0 for both.
-	proj_err_delete_not_empty: (collections: number, records: number) => {
-		const vols = collections === 1 ? '1 volume' : `${formatCount(collections, 'en')} volumes`;
+	proj_err_delete_not_empty: (volumes: number, records: number) => {
+		const vols = volumes === 1 ? '1 volume' : `${formatCount(volumes, 'en')} volumes`;
 		const recs = records === 1 ? '1 record' : `${formatCount(records, 'en')} records`;
-		if (collections > 0 && records > 0)
+		if (volumes > 0 && records > 0)
 			return `it still has ${vols} and ${recs}. Move or delete them first.`;
-		const count = collections > 0 ? collections : records;
-		return `it still has ${collections > 0 ? vols : recs}. ${count === 1 ? 'Move or delete it first.' : 'Move or delete them first.'}`;
+		const count = volumes > 0 ? volumes : records;
+		return `it still has ${volumes > 0 ? vols : recs}. ${count === 1 ? 'Move or delete it first.' : 'Move or delete them first.'}`;
 	},
 	proj_err_delete_files_held:
 		'Captua still keeps files in this project that belong to other records. Move those records first.',
@@ -993,7 +993,7 @@ export const en: Messages = {
 	proj_checking_contents: 'Checking contents…',
 	proj_not_empty: 'This project is not empty',
 	proj_contains_pre: 'It contains ',
-	proj_collections_count: (n: number) => (n === 1 ? '1 volume' : `${formatCount(n, 'en')} volumes`),
+	proj_volumes_count: (n: number) => (n === 1 ? '1 volume' : `${formatCount(n, 'en')} volumes`),
 	proj_contains_mid: ' with ',
 	proj_images_count: (n: number) => (n === 1 ? '1 image' : `${formatCount(n, 'en')} images`),
 	proj_delete_warning:
@@ -1011,7 +1011,7 @@ export const en: Messages = {
 
 	// ── Project detail (volumes) ───────────────────────────────────
 	pd_subtitle: 'Manage this project’s volumes',
-	pd_new_collection: 'New volume',
+	pd_new_volume: 'New volume',
 	pd_back: 'Back to Projects',
 	pd_kpi_total_records: 'Total records',
 	pd_members: 'Collaborators',
@@ -1019,7 +1019,7 @@ export const en: Messages = {
 	pd_empty_search: 'No results',
 	pd_empty: 'No volumes yet',
 	pd_create_first: 'Create the first volume',
-	pd_col_collection: 'Volume',
+	pd_col_volume: 'Volume',
 	pd_col_records: 'No. of Records',
 	pd_col_date: 'Date',
 	pd_status_active: 'Active',
@@ -1046,8 +1046,8 @@ export const en: Messages = {
 	pd_val_end_date:
 		'Invalid end date. Use a year (YYYY), year-month (YYYY-MM), or full date (YYYY-MM-DD).',
 	pd_val_date_range: 'The end date cannot be earlier than the start date.',
-	pd_err_create_collection: 'Could not save the volume. Try again.',
-	pd_err_delete_collection: 'Could not delete the volume. Try again.',
+	pd_err_create_volume: 'Could not save the volume. Try again.',
+	pd_err_delete_volume: 'Could not delete the volume. Try again.',
 	pd_err_delete_has_subvolumes:
 		'This volume cannot be deleted because it still contains other volumes.',
 	pd_err_move_under_review: (n: number) =>
@@ -1087,7 +1087,7 @@ export const en: Messages = {
 	pd_member_add_btn: 'Add',
 	pd_err_member_add: 'Could not add collaborator',
 	pd_err_member_remove: 'Could not remove collaborator',
-	pd_delete_collection_title: 'Delete volume',
+	pd_delete_volume_title: 'Delete volume',
 	pd_delete_loading: 'Loading details…',
 	pd_col_not_empty: 'This volume is not empty',
 	pd_records_count: (n: number) => (n === 1 ? '1 record' : `${formatCount(n, 'en')} records`),
@@ -1304,7 +1304,7 @@ export const en: Messages = {
 	col_role_left: 'Image of the even/verso page',
 	col_role_right: 'Image of the odd/recto page',
 	col_role_overview: 'Overview',
-	col_empty_collection: 'No images in this volume',
+	col_empty_volume: 'No images in this volume',
 	col_col_title: 'Title',
 	col_col_images: 'Images',
 	col_col_captures: 'Captures',

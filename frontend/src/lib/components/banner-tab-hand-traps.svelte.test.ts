@@ -10,7 +10,7 @@ import { createRawSnippet } from 'svelte';
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
-import { collectionsApi, type Record as ApiRecord, type VolumeOffsiteState } from '$lib/api';
+import { volumesApi, type Record as ApiRecord, type VolumeOffsiteState } from '$lib/api';
 import { locale } from '$lib/i18n';
 import { es } from '$lib/i18n/es';
 import { unitNotAnswering } from '$lib/unit-watch';
@@ -48,13 +48,13 @@ async function tabUntilReload(limit = 8) {
 
 describe('the banner and the hand-built focus traps', () => {
 	it('HandoverControls: with the send in flight and both buttons disabled, Tab reaches Reload', async () => {
-		vi.spyOn(collectionsApi, 'promote').mockImplementation(() => new Promise(() => {}));
+		vi.spyOn(volumesApi, 'promote').mockImplementation(() => new Promise(() => {}));
 		const records = [
 			{ id: 1, title: 'R1', status: 'captured', capture_mode: 'single', images: [] }
 		];
 		const screen = render(HandoverControls, {
 			records: records as unknown as ApiRecord[],
-			collectionId: 7,
+			volumeId: 7,
 			onChanged: vi.fn(async () => true)
 		});
 		await screen.getByRole('button', { name: 'Enviar a revisión' }).click();
@@ -74,7 +74,7 @@ describe('the banner and the hand-built focus traps', () => {
 
 	it('VolumeOffsiteActions: with the dialog open, Tab reaches Reload', async () => {
 		const offsite: VolumeOffsiteState = {
-			collection_id: 7,
+			volume_id: 7,
 			filename_stem: 'co-x',
 			uploadable: true,
 			total: 10,
@@ -88,7 +88,7 @@ describe('the banner and the hand-built focus traps', () => {
 			freed_bytes: 0
 		};
 		const screen = render(VolumeOffsiteActions, {
-			collectionId: 7,
+			volumeId: 7,
 			offsite,
 			canRestore: true,
 			onChanged: vi.fn()

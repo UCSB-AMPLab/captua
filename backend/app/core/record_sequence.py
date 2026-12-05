@@ -33,7 +33,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.volume_stem import locked_volume_query
-from app.models.collection import Collection
+from app.models.volume import Volume
 from app.models.record import Record
 
 REORDER_IDS_MESSAGE = "ordered_ids must name every record of the volume exactly once."
@@ -60,7 +60,7 @@ def listing_order(records: List[Record]) -> List[Record]:
     return sorted(records, key=lambda r: (r.sequence is None, r.sequence or 0, r.id))
 
 
-def _records_in_order(db: Session, collection_id: int) -> List[Record]:
+def _records_in_order(db: Session, volume_id: int) -> List[Record]:
     """The volume's records, each row locked, in listing order.
 
     The rows are locked in id order, as every path that locks several
@@ -70,7 +70,7 @@ def _records_in_order(db: Session, collection_id: int) -> List[Record]:
     """
     return listing_order(
         db.query(Record)
-        .filter(Record.collection_id == collection_id)
+        .filter(Record.volume_id == volume_id)
         .order_by(Record.id)
         .with_for_update(of=Record)
         .populate_existing()
@@ -78,12 +78,12 @@ def _records_in_order(db: Session, collection_id: int) -> List[Record]:
     )
 
 
-def _record_ids(db: Session, collection_id: int):
+def _record_ids(db: Session, volume_id: int):
     """The query for the ids of the volume's records, read without a lock."""
-    return db.query(Record.id).filter(Record.collection_id == collection_id)
+    return db.query(Record.id).filter(Record.volume_id == volume_id)
 
 
-def lock_volume_records(db: Session, collection_id: int) -> Tuple[Optional[Collection], List[Record]]:
+def lock_volume_records(db: Session, volume_id: int) -> Tuple[Optional[Volume], List[Record]]:
     """Lock the volume's records, then its row; return the volume and its records in listing order.
 
     No record is locked once the volume's row is held: a retake holds its
@@ -99,11 +99,11 @@ def lock_volume_records(db: Session, collection_id: int) -> Tuple[Optional[Colle
     when no volume has the id.
     """
     for _ in range(LOCK_ATTEMPTS):
-        records = _records_in_order(db, collection_id)
-        volume = locked_volume_query(db, collection_id).first()
+        records = _records_in_order(db, volume_id)
+        volume = locked_volume_query(db, volume_id).first()
         if volume is None:
             return None, []
-        if {rid for (rid,) in _record_ids(db, collection_id)} == {r.id for r in records}:
+        if {rid for (rid,) in _record_ids(db, volume_id)} == {r.id for r in records}:
             return volume, records
         db.rollback()
     raise VolumeChangedError(VOLUME_CHANGED_MESSAGE)
@@ -115,7 +115,7 @@ def _assign(records: List[Record]) -> None:
             record.sequence = position
 
 
-def renumber_volume_records(db: Session, collection_id: int) -> Optional[int]:
+def renumber_volume_records(db: Session, volume_id: int) -> Optional[int]:
     """Set the sequence of every record in the volume to 1..N, keeping listing order; return N.
 
     Records that share a sequence keep the order of their ids, and records
@@ -124,14 +124,14 @@ def renumber_volume_records(db: Session, collection_id: int) -> Optional[int]:
     and a rollback leaves every sequence as it was. Returns None when no
     volume has the id. Raises VolumeChangedError as lock_volume_records does.
     """
-    volume, records = lock_volume_records(db, collection_id)
+    volume, records = lock_volume_records(db, volume_id)
     if volume is None:
         return None
     _assign(records)
     return len(records)
 
 
-def reorder_volume_records(db: Session, collection_id: int, ordered_ids: List[int]) -> Optional[int]:
+def reorder_volume_records(db: Session, volume_id: int, ordered_ids: List[int]) -> Optional[int]:
     """Set the volume's records to 1..N in the order `ordered_ids` gives; return N.
 
     Raises ReorderIdsError, before anything is written, unless `ordered_ids`
@@ -139,7 +139,7 @@ def reorder_volume_records(db: Session, collection_id: int, ordered_ids: List[in
     VolumeChangedError as lock_volume_records does. Nothing is committed
     here. Returns None when no volume has the id.
     """
-    volume, records = lock_volume_records(db, collection_id)
+    volume, records = lock_volume_records(db, volume_id)
     if volume is None:
         return None
     by_id = {r.id: r for r in records}
@@ -149,7 +149,7 @@ def reorder_volume_records(db: Session, collection_id: int, ordered_ids: List[in
     return len(records)
 
 
-def next_sequences(db: Session, collection_id: int, count: int) -> Optional[List[int]]:
+def next_sequences(db: Session, volume_id: int, count: int) -> Optional[List[int]]:
     """Lock the volume's row and return the `count` sequences after the highest in it.
 
     1, 2, ... for a volume with no sequenced record. The maximum is read after
@@ -159,18 +159,18 @@ def next_sequences(db: Session, collection_id: int, count: int) -> Optional[List
     A caller that also locks a record locks it before calling this. Returns
     None when no volume has the id.
     """
-    if locked_volume_query(db, collection_id).first() is None:
+    if locked_volume_query(db, volume_id).first() is None:
         return None
     highest = (
         db.query(func.max(Record.sequence))
-        .filter(Record.collection_id == collection_id)
+        .filter(Record.volume_id == volume_id)
         .scalar()
     )
     start = 1 if highest is None else highest + 1
     return list(range(start, start + count))
 
 
-def insert_after(db: Session, collection_id: int, after_record_id: int, count: int) -> Optional[List[int]]:
+def insert_after(db: Session, volume_id: int, after_record_id: int, count: int) -> Optional[List[int]]:
     """Make room for `count` records right after one record of the volume; return their sequences.
 
     Takes the volume's records and then its row (lock_volume_records), and
@@ -189,7 +189,7 @@ def insert_after(db: Session, collection_id: int, after_record_id: int, count: i
     # The locks re-read the volume's records over what the session holds, so
     # whatever the caller changed and has not flushed is written first.
     db.flush()
-    volume, records = lock_volume_records(db, collection_id)
+    volume, records = lock_volume_records(db, volume_id)
     if volume is None:
         return None
     after = next((r for r in records if r.id == after_record_id), None)
@@ -204,7 +204,7 @@ def insert_after(db: Session, collection_id: int, after_record_id: int, count: i
     return list(range(start + 1, start + 1 + count))
 
 
-def insert_placeholders(db: Session, collection_id: int, after_record_id: int, count: int, *,
+def insert_placeholders(db: Session, volume_id: int, after_record_id: int, count: int, *,
                         expected: Optional[str] = None, note: Optional[str] = None,
                         request_id: Optional[str] = None, created_by: Optional[str] = None) -> Optional[List[Record]]:
     """Add `count` placeholders right after a record of the volume (contract 1.9 §10); return them.
@@ -218,15 +218,15 @@ def insert_placeholders(db: Session, collection_id: int, after_record_id: int, c
     """
     from app.core.storage_ops import resolve_project_name
 
-    sequences = insert_after(db, collection_id, after_record_id, count)
+    sequences = insert_after(db, volume_id, after_record_id, count)
     if sequences is None:
         return None
-    volume = db.get(Collection, collection_id)
+    volume = db.get(Volume, volume_id)
     # A record's title is read by callers, so it carries the project's display name.
     from app.core.project_names import display_project_name
     project_name = display_project_name(resolve_project_name(db, volume))
     title = f"{project_name} - Dual capture" if project_name else "Dual capture"
-    made = [Record(title=title, collection_id=collection_id, sequence=sequence, status="captured",
+    made = [Record(title=title, volume_id=volume_id, sequence=sequence, status="captured",
                    capture_mode="dual", missing_side="both", missing_expected=expected,
                    missing_note=note, missing_request_id=request_id, created_by=created_by)
             for sequence in sequences]

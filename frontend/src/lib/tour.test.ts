@@ -86,7 +86,7 @@ describe('projects hidden (Scanner only without projects, Offsite copy only)', (
 			expect(first.match.test('/dashboard/projects/4')).toBe(false);
 			// The capture, send, approve and export steps stay on the volume page.
 			expect(
-				steps.slice(1).every((step) => step.match.test('/dashboard/projects/4/collections/9'))
+				steps.slice(1).every((step) => step.match.test('/dashboard/projects/4/volumes/9'))
 			).toBe(true);
 		}
 	});
@@ -135,7 +135,7 @@ describe('Fisqua mode', () => {
 		]) {
 			expect(first.match.test(path)).toBe(true);
 		}
-		expect(first.match.test('/dashboard/projects/4/collections/9')).toBe(false);
+		expect(first.match.test('/dashboard/projects/4/volumes/9')).toBe(false);
 		expect(first.match.test('/live-preview')).toBe(false);
 	});
 
@@ -148,7 +148,7 @@ describe('Fisqua mode', () => {
 		expect(capture.target).toBeNull();
 		expect(capture.match.test('/dashboard/queue')).toBe(true);
 		expect(capture.match.test('/dashboard/volumes')).toBe(false);
-		expect(capture.match.test('/dashboard/projects/4/collections/9')).toBe(false);
+		expect(capture.match.test('/dashboard/projects/4/volumes/9')).toBe(false);
 		const k = tourKeys(capture);
 		expect(text('es', k.title)).toBe(es.tour_s3_title);
 		expect(text('es', k.where)).toBe('Ve a Cola.');
@@ -173,7 +173,7 @@ describe('Fisqua mode', () => {
 		const follow = tourSteps(FISQUA, 'operator')[3];
 		expect(follow.lesson).toBe('follow');
 		expect(follow.id).toBe('tour_s5_fisqua');
-		expect(follow.match.test('/dashboard/projects/4/collections/9')).toBe(true);
+		expect(follow.match.test('/dashboard/projects/4/volumes/9')).toBe(true);
 		// The Fisqua line in the volume's top bar (VolumeFisquaLine); the box goes below it.
 		expect(follow.target).toBe('fisqua-estado');
 		expect(follow.side).toBe('bottom');

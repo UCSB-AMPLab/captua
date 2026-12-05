@@ -187,7 +187,7 @@ def apply_link(payload: dict, session) -> str:
     """
     from app.core import fisqua_pairing_apply, fisqua_pairing_policy, unit_activity
 
-    # From the collection on, no offsite job starts (lifted only when nothing is written).
+    # From the volume on, no offsite job starts (lifted only when nothing is written).
     unit_activity.block_offsite_jobs()
     schedulers = _schedulers()
     stopped: list = []

@@ -412,7 +412,7 @@ def test_a_cached_copy_whose_digest_matches_is_served_without_a_fetch(
 @pytest.mark.unit
 def test_the_testing_account_is_not_served_an_archival_page_cached_under_its_images_id(
         read_remote, client, db_session, override_projects_root):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record
 
@@ -425,10 +425,10 @@ def test_the_testing_account_is_not_served_an_archival_page_cached_under_its_ima
     db_session.add(project)
     db_session.commit()
     stem = "captua-testing-pruebas-1"
-    tvol = Collection(name="Tomo de prueba", filename_stem=stem, project_id=project.id, kept_on_unit=True)
+    tvol = Volume(name="Tomo de prueba", filename_stem=stem, project_id=project.id, kept_on_unit=True)
     db_session.add(tvol)
     db_session.commit()
-    rec = Record(title="prueba", collection_id=tvol.id, capture_mode="single")
+    rec = Record(title="prueba", volume_id=tvol.id, capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     testing_img = _new_freed_row(db_session, image_id, rec.id, override_projects_root, stem, "t1.jpg", jpeg(900, 1200))

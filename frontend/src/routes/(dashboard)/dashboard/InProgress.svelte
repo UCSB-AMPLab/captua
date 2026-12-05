@@ -7,9 +7,9 @@
 	// Tablero: every volume, in the column of its first unfinished stage
 	// (placeVolume in $lib/pipeline).
 	//
-	// The page passes in the collections and projects it already loads for the
+	// The page passes in the volumes and projects it already loads for the
 	// KPIs; this component loads the per-volume status counts itself from
-	// GET /activity/collections, once on mount and again when the page calls
+	// GET /activity/volumes, once on mount and again when the page calls
 	// `reload` (after a send from "Needs attention", which changes the
 	// counts). Of two reads in flight, only the newer one's answer is
 	// applied ($lib/newest-read).
@@ -31,8 +31,8 @@
 	import {
 		activityApi,
 		AuthError,
-		type Collection,
-		type CollectionActivity,
+		type Volume,
+		type VolumeActivity,
 		type Project
 	} from '$lib/api';
 	import { m, locale } from '$lib/i18n';
@@ -51,10 +51,10 @@
 	import { newestRead } from '$lib/newest-read';
 
 	let {
-		collections,
+		volumes,
 		projects,
 		canCapture = true
-	}: { collections: Collection[]; projects: Project[]; canCapture?: boolean } = $props();
+	}: { volumes: Volume[]; projects: Project[]; canCapture?: boolean } = $props();
 
 	let showProjects = $derived(projectsShownIn($unitState));
 
@@ -82,7 +82,7 @@
 	// ---------------------------------------------------------------------------
 	// Status counts per volume
 	// ---------------------------------------------------------------------------
-	let activity = $state<CollectionActivity[] | null>(null);
+	let activity = $state<VolumeActivity[] | null>(null);
 	let activityError = $state<string | null>(null);
 
 	const activityReads = newestRead();
@@ -91,7 +91,7 @@
 	export async function reload(): Promise<boolean> {
 		const newest = activityReads.ticket();
 		try {
-			const answer = await activityApi.collections();
+			const answer = await activityApi.volumes();
 			if (!newest()) return true;
 			activity = answer;
 			activityError = null;
@@ -109,7 +109,7 @@
 
 	onMount(reload);
 
-	let activityById = $derived(new Map((activity ?? []).map((a) => [a.collection_id, a])));
+	let activityById = $derived(new Map((activity ?? []).map((a) => [a.volume_id, a])));
 	let projectNameById = $derived(new Map(projects.map((p) => [p.id, p.name])));
 
 	// ---------------------------------------------------------------------------
@@ -118,25 +118,25 @@
 	const IN_PROGRESS_LIMIT = 5;
 
 	type InProgressRow = {
-		collectionId: number;
+		volumeId: number;
 		projectId: number;
 		volumeName: string;
 		signatura: string;
 		projectName: string;
 		lastActivity: string;
-		colourCard: Collection['colour_card'];
+		colourCard: Volume['colour_card'];
 	};
 
 	// A volume is "in progress" when it has records: last_activity_at is null
 	// exactly when nothing was ever captured in it (NEH-247). The model has no
 	// volume status, so this is the signal there is.
 	let inProgress = $derived<InProgressRow[]>(
-		collections
+		volumes
 			.filter((c) => c.last_activity_at && c.project_id != null)
 			.sort((a, b) => (b.last_activity_at ?? '').localeCompare(a.last_activity_at ?? ''))
 			.slice(0, IN_PROGRESS_LIMIT)
 			.map((c) => ({
-				collectionId: c.id,
+				volumeId: c.id,
 				projectId: c.project_id as number,
 				volumeName: c.name,
 				// Only when the volume has one: inventing a signatura would be
@@ -150,21 +150,21 @@
 
 	// ---------------------------------------------------------------------------
 	// Tablero cards: every volume the activity endpoint reports and the
-	// collections list knows, empty volumes included. Volumes are top-level
-	// collections; a nested one has project_id null and is left out on both
+	// volumes list knows, empty volumes included. Volumes are top-level
+	// volumes; a nested one has project_id null and is left out on both
 	// views, without walking up to its parent.
 	// ---------------------------------------------------------------------------
-	type BoardCard = CollectionActivity & {
+	type BoardCard = VolumeActivity & {
 		projectId: number;
 		volumeName: string;
 		projectName: string;
 	};
 
 	let board = $derived.by(() => {
-		const byId = new Map(collections.map((c) => [c.id, c]));
+		const byId = new Map(volumes.map((c) => [c.id, c]));
 		const cards: BoardCard[] = [];
 		for (const a of activity ?? []) {
-			const c = byId.get(a.collection_id);
+			const c = byId.get(a.volume_id);
 			if (!c || c.project_id == null) continue;
 			cards.push({
 				...a,
@@ -209,17 +209,17 @@
 		});
 	}
 
-	function captureUrl(projectId: number, collectionId: number) {
-		return `/live-preview?projectId=${projectId}&collectionId=${collectionId}`;
+	function captureUrl(projectId: number, volumeId: number) {
+		return `/live-preview?projectId=${projectId}&volumeId=${volumeId}`;
 	}
-	function volumeUrl(projectId: number, collectionId: number) {
-		return `/dashboard/projects/${projectId}/collections/${collectionId}`;
+	function volumeUrl(projectId: number, volumeId: number) {
+		return `/dashboard/projects/${projectId}/volumes/${volumeId}`;
 	}
 </script>
 
 <!-- Stacked status bar. The bar is decorative; the counts are in the
      visually hidden text next to it. -->
-{#snippet statusBar(a: CollectionActivity)}
+{#snippet statusBar(a: VolumeActivity)}
 	{@const segs = barSegments(a.status_counts)}
 	<div class="pl-bar" aria-hidden="true">
 		{#each segs as seg (seg.status)}
@@ -281,13 +281,13 @@
 					<span class="ip-h">{$m.dash_col_last_activity}</span>
 					<span class="ip-h">{$m.dash_col_actions}</span>
 
-					{#each inProgress as row (row.collectionId)}
-						{@const a = activityById.get(row.collectionId)}
+					{#each inProgress as row (row.volumeId)}
+						{@const a = activityById.get(row.volumeId)}
 						<div class="ip-row">
-							<a class="ip-volume" href={volumeUrl(row.projectId, row.collectionId)}>
+							<a class="ip-volume" href={volumeUrl(row.projectId, row.volumeId)}>
 								<span class="ip-volume-name">{row.volumeName}</span>
 								{#if row.signatura}<span class="ip-signatura">{row.signatura}</span>{/if}
-								<ColourCardFlag summary={row.colourCard} volumeId={row.collectionId} />
+								<ColourCardFlag summary={row.colourCard} volumeId={row.volumeId} />
 							</a>
 
 							{#if showProjects}
@@ -311,7 +311,7 @@
 								{#if canCapture}
 									<button
 										class="btn ip-btn ip-btn-capture"
-										onclick={() => goto(captureUrl(row.projectId, row.collectionId))}
+										onclick={() => goto(captureUrl(row.projectId, row.volumeId))}
 									>
 										<span
 											class="material-symbols-outlined"
@@ -324,7 +324,7 @@
 
 								<button
 									class="btn ip-btn ip-btn-review"
-									onclick={() => goto(volumeUrl(row.projectId, row.collectionId))}
+									onclick={() => goto(volumeUrl(row.projectId, row.volumeId))}
 								>
 									<span class="material-symbols-outlined" style="font-size:18px" aria-hidden="true"
 										>rate_review</span
@@ -349,16 +349,16 @@
 									<span class="col-count" aria-hidden="true"
 										>{formatCount(cards.length, $locale)}</span
 									>
-									<span class="visually-hidden">{$m.proj_collections_count(cards.length)}</span>
+									<span class="visually-hidden">{$m.proj_volumes_count(cards.length)}</span>
 								</div>
 								<p class="col-desc">{stageText[stage].desc}</p>
 							</div>
 
-							{#each cards as card (card.collection_id)}
-								<article class="card" aria-labelledby="card-{card.collection_id}">
+							{#each cards as card (card.volume_id)}
+								<article class="card" aria-labelledby="card-{card.volume_id}">
 									<div>
-										<h4 id="card-{card.collection_id}" class="card-name">
-											<a href={volumeUrl(card.projectId, card.collection_id)}>{card.volumeName}</a>
+										<h4 id="card-{card.volume_id}" class="card-name">
+											<a href={volumeUrl(card.projectId, card.volume_id)}>{card.volumeName}</a>
 										</h4>
 										{#if showProjects}
 											<div class="card-project">{card.projectName}</div>
@@ -381,8 +381,8 @@
 									{#if canCapture && (stage === 'capture' || stage === 'recapture')}
 										<button
 											class="btn ip-btn ip-btn-capture card-btn"
-											aria-describedby="card-{card.collection_id}"
-											onclick={() => goto(captureUrl(card.projectId, card.collection_id))}
+											aria-describedby="card-{card.volume_id}"
+											onclick={() => goto(captureUrl(card.projectId, card.volume_id))}
 										>
 											<span
 												class="material-symbols-outlined"
@@ -394,8 +394,8 @@
 									{:else if stage === 'review'}
 										<button
 											class="btn ip-btn ip-btn-review card-btn"
-											aria-describedby="card-{card.collection_id}"
-											onclick={() => goto(volumeUrl(card.projectId, card.collection_id))}
+											aria-describedby="card-{card.volume_id}"
+											onclick={() => goto(volumeUrl(card.projectId, card.volume_id))}
 										>
 											<span
 												class="material-symbols-outlined"

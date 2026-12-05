@@ -1,6 +1,6 @@
 // ============================================================================
 // Pipeline board: which stage a volume is in, decided from its records'
-// status counts (GET /activity/collections).
+// status counts (GET /activity/volumes).
 //
 // A volume sits in its first unfinished stage, in the order the work moves:
 // capture, recapture of rejected images, review, approval. So a volume with
@@ -15,7 +15,7 @@
 //
 // Version: 0.3.0
 
-import type { CollectionActivity, StatusCounts } from '$lib/api';
+import type { VolumeActivity, StatusCounts } from '$lib/api';
 
 export const PIPELINE_STAGES = ['capture', 'recapture', 'review', 'approved'] as const;
 export type PipelineStage = (typeof PIPELINE_STAGES)[number];
@@ -80,7 +80,7 @@ export function barSegments(counts: StatusCounts): BarSegment[] {
  * in it). Within a stage, the volume whose status changed most recently comes
  * first; volumes with no status change at all go last, in id order.
  */
-export function groupByStage<T extends CollectionActivity>(
+export function groupByStage<T extends VolumeActivity>(
 	rows: T[]
 ): { [K in PipelineStage]: T[] } {
 	const groups = { capture: [], recapture: [], review: [], approved: [] } as {
@@ -92,7 +92,7 @@ export function groupByStage<T extends CollectionActivity>(
 			const ta = a.last_status_change_at ?? '';
 			const tb = b.last_status_change_at ?? '';
 			if (ta !== tb) return tb.localeCompare(ta);
-			return a.collection_id - b.collection_id;
+			return a.volume_id - b.volume_id;
 		});
 	}
 	return groups;

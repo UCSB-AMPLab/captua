@@ -4,7 +4,7 @@
 	// hides projects. Searchable by name, stem and reference code (the Fisqua
 	// code and the signatura), and filterable by stage. Each volume's stage is
 	// the one the project page shows, placed by $lib/pipeline from one
-	// GET /activity/collections for the whole unit. A row opens the volume
+	// GET /activity/volumes for the whole unit. A row opens the volume
 	// page in its own project. Nuevo volumen opens the volume form without a
 	// project: the backend files the volume in the unit's default project. In
 	// Fisqua mode an operator has no Nuevo volumen (NEH-311).
@@ -34,7 +34,7 @@
 	import { m, locale } from '$lib/i18n';
 	import { formatCount } from '$lib/format-count';
 	import { authStore } from '$lib/stores/auth';
-	import { activityApi, collectionsApi, type Collection, type StatusCounts } from '$lib/api';
+	import { activityApi, volumesApi, type Volume, type StatusCounts } from '$lib/api';
 	import { PIPELINE_STAGES, placeVolume, stageBadgeStyle, type PipelineStage } from '$lib/pipeline';
 	import { canCreateVolumes, ensureUnit, projectsShownIn, unitState } from '$lib/unit-mode';
 	import { needsStem } from '$lib/volume-stem';
@@ -44,7 +44,7 @@
 	import VolumeRowMenu, { volumeMenuTrigger } from '../projects/[projectId]/VolumeRowMenu.svelte';
 	import VolumeDeleteModal from '../projects/[projectId]/VolumeDeleteModal.svelte';
 
-	let volumes = $state<Collection[]>([]);
+	let volumes = $state<Volume[]>([]);
 	let statusCounts = $state<Map<number, StatusCounts>>(new Map());
 	let isLoading = $state(true);
 	let loadError = $state(false);
@@ -52,15 +52,15 @@
 	let stageFilter = $state<PipelineStage | ''>('');
 	let showCreateModal = $state(false);
 	// The volume whose form is open for editing; null for a new volume.
-	let editingVolume = $state<Collection | null>(null);
+	let editingVolume = $state<Volume | null>(null);
 
 	let canCreate = $derived(canCreateVolumes($authStore.user?.role, $unitState));
 	// Editing and deleting a volume: admin and operator, as the backend allows.
 	let canEdit = $derived($authStore.user?.role === 'admin' || $authStore.user?.role === 'operator');
 	// The volume whose delete dialog is open.
-	let deletingVolume = $state<Collection | null>(null);
+	let deletingVolume = $state<Volume | null>(null);
 
-	function openEdit(volume: Collection) {
+	function openEdit(volume: Volume) {
 		editingVolume = volume;
 		showCreateModal = true;
 	}
@@ -72,7 +72,7 @@
 		approved: $m.dash_stage_approved
 	});
 
-	function stageOf(volume: Collection): PipelineStage | null {
+	function stageOf(volume: Volume): PipelineStage | null {
 		const counts = statusCounts.get(volume.id);
 		return counts ? placeVolume(counts) : null;
 	}
@@ -90,8 +90,8 @@
 
 	async function loadStages() {
 		try {
-			const rows = await activityApi.collections();
-			statusCounts = new Map(rows.map((r) => [r.collection_id, r.status_counts]));
+			const rows = await activityApi.volumes();
+			statusCounts = new Map(rows.map((r) => [r.volume_id, r.status_counts]));
 		} catch (err) {
 			// Without the counts the rows show no stage.
 			console.error('[Volumes] Error loading volume stages:', err);
@@ -100,7 +100,7 @@
 
 	async function loadVolumes() {
 		try {
-			const [all] = await Promise.all([collectionsApi.listAll(), loadStages()]);
+			const [all] = await Promise.all([volumesApi.listAll(), loadStages()]);
 			volumes = all.filter((v) => v.project_id != null);
 			loadError = false;
 		} catch (err) {
@@ -147,8 +147,8 @@
 		editingVolume = null;
 	}
 
-	function openVolume(volume: Collection) {
-		goto(`/dashboard/projects/${volume.project_id}/collections/${volume.id}`);
+	function openVolume(volume: Volume) {
+		goto(`/dashboard/projects/${volume.project_id}/volumes/${volume.id}`);
 	}
 </script>
 
@@ -180,7 +180,7 @@
 				>
 					<line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
 				</svg>
-				{$m.pd_new_collection}
+				{$m.pd_new_volume}
 			</button>
 		{/if}
 	</div>
@@ -220,7 +220,7 @@
 			<table class="volumes-table">
 				<thead>
 					<tr>
-						<th>{$m.pd_col_collection}</th>
+						<th>{$m.pd_col_volume}</th>
 						<th>{$m.vols_col_stem}</th>
 						<th class="text-right">{$m.pd_col_records}</th>
 						<th>{$m.vols_stage_label}</th>

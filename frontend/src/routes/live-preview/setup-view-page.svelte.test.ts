@@ -70,7 +70,7 @@ const VOLUME_PATHS = [
 	/\/records\//,
 	/\/records$/,
 	/\/projects\//,
-	/\/collections\//,
+	/\/volumes\//,
 	/\/imports\/digitisation-lists/,
 	/\/cameras\/capture/
 ];
@@ -176,7 +176,7 @@ describe('the capture screen with no volume (NEH-351)', () => {
 	});
 
 	it('with a volume, nothing of the set-up view shows', async () => {
-		current.url = 'http://localhost/live-preview?projectId=2&collectionId=9';
+		current.url = 'http://localhost/live-preview?projectId=2&volumeId=9';
 		render(LivePreview);
 		await vi.waitFor(() => expect(document.querySelector('button.capture-btn')).not.toBeNull());
 		expect(document.querySelector('.thumbnail-strip')).not.toBeNull();

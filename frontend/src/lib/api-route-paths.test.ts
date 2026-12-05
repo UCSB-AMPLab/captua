@@ -18,13 +18,13 @@ const SLASH_ROUTES: [string, string, string][] = [
 	],
 	[
 		'GET',
-		'/collections/',
-		'app/api/collections.py: @router.get("/") under prefix /collections (app/main.py)'
+		'/volumes/',
+		'app/api/volumes.py: @router.get("/") under prefix /volumes (app/main.py)'
 	],
 	[
 		'POST',
-		'/collections/',
-		'app/api/collections.py: @router.post("/") under prefix /collections (app/main.py)'
+		'/volumes/',
+		'app/api/volumes.py: @router.post("/") under prefix /volumes (app/main.py)'
 	],
 	[
 		'GET',
@@ -49,7 +49,7 @@ describe('api.ts request paths', () => {
 		expect(source.match(literal(path))?.length ?? 0).toBeGreaterThan(0);
 	});
 
-	it.each(['/records', '/collections', '/projects', '/cameras'])(
+	it.each(['/records', '/volumes', '/projects', '/cameras'])(
 		'no request path ends at the bare prefix %s',
 		(prefix) => {
 			const bare = new RegExp("['`]" + prefix.replace(/\//g, '\\/') + "(?:['`?]|\\$\\{)", 'g');

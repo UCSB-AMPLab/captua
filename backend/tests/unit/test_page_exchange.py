@@ -1,4 +1,4 @@
-"""This suite pins the exchange of a volume's page roles (POST /collections/{id}/exchange-pages).
+"""This suite pins the exchange of a volume's page roles (POST /volumes/{id}/exchange-pages).
 
 An administrator corrects a volume captured with the cameras assigned to the
 wrong pages: left and right are exchanged on every image of every record
@@ -34,13 +34,13 @@ def _as(client, role):
 
 
 def _volume(db, stem=STEM, name="Tomo 1"):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     project = Project(name=f"P {name}")
     db.add(project)
     db.commit()
-    c = Collection(name=name, project_id=project.id, filename_stem=stem)
+    c = Volume(name=name, project_id=project.id, filename_stem=stem)
     db.add(c)
     db.commit()
     return c
@@ -51,7 +51,7 @@ def _record(db, vol, sequence, images, *, mode="dual", status="captured", missin
     """A record with an image per (role, number, is_current); files written under `<root>/<stem>/captures/`."""
     from app.models.record import Record, RecordImage
 
-    rec = Record(title=f"r{sequence}", collection_id=vol.id, sequence=sequence, status=status,
+    rec = Record(title=f"r{sequence}", volume_id=vol.id, sequence=sequence, status=status,
                  capture_mode=mode, missing_side=missing_side, closed_reason=closed,
                  focal_length_warnings=warnings)
     db.add(rec)
@@ -88,8 +88,8 @@ def _roles(db, rec):
 def _colour_card(db, vol, mode, roles):
     from app.models.colour_card import ColourCardSet, ColourCardShot
 
-    number = 1 + db.query(ColourCardSet).filter(ColourCardSet.collection_id == vol.id).count()
-    s = ColourCardSet(collection_id=vol.id, number=number, outcome="taken", capture_mode=mode,
+    number = 1 + db.query(ColourCardSet).filter(ColourCardSet.volume_id == vol.id).count()
+    s = ColourCardSet(volume_id=vol.id, number=number, outcome="taken", capture_mode=mode,
                       cameras=[{"camera_index": i, "hardware_id": f"hw{i}", "role": r, "settings": None}
                                for i, r in enumerate(roles)],
                       opened_at=datetime(2026, 12, 1), completed_at=datetime(2026, 12, 1))
@@ -139,15 +139,15 @@ def test_an_exchange_swaps_every_role_of_the_volume_and_renames_no_file(
     manifest_before = manifest.read_bytes()
     files_before = {k: v for k, v in _tree(root).items() if not k.endswith("manifest.jsonl")}
 
-    plan = _as(client, "admin").get(f"/collections/{vol.id}/exchange-pages")
+    plan = _as(client, "admin").get(f"/volumes/{vol.id}/exchange-pages")
     assert plan.status_code == 200, plan.text
-    assert plan.json() == {"collection_id": vol.id, "records": 3, "images": 6, "colour_card_shots": 2,
+    assert plan.json() == {"volume_id": vol.id, "records": 3, "images": 6, "colour_card_shots": 2,
                            "refusal": None}
 
-    resp = _as(client, "admin").post(f"/collections/{vol.id}/exchange-pages")
+    resp = _as(client, "admin").post(f"/volumes/{vol.id}/exchange-pages")
 
     assert resp.status_code == 200, resp.text
-    assert resp.json() == {"collection_id": vol.id, "records": 3, "images": 6, "colour_card_shots": 2,
+    assert resp.json() == {"volume_id": vol.id, "records": 3, "images": 6, "colour_card_shots": 2,
                            "manifest_annotated": True, "manifest_error": None}
     assert _roles(db_session, pair) == [
         (f"{STEM}-img_0001_c0.jpg", "right", False), (f"{STEM}-img_0001_c1.jpg", "left", False),
@@ -193,9 +193,9 @@ def test_a_second_exchange_restores_the_roles(client, db_session, capture_settin
     rec = _record(db_session, vol, 1, [("left", 1, True), ("right", 1, True)], root=override_projects_root)
     before = _roles(db_session, rec)
 
-    assert _as(client, "admin").post(f"/collections/{vol.id}/exchange-pages").status_code == 200
+    assert _as(client, "admin").post(f"/volumes/{vol.id}/exchange-pages").status_code == 200
     assert _roles(db_session, rec) != before
-    assert _as(client, "admin").post(f"/collections/{vol.id}/exchange-pages").status_code == 200
+    assert _as(client, "admin").post(f"/volumes/{vol.id}/exchange-pages").status_code == 200
     assert _roles(db_session, rec) == before
 
 
@@ -207,8 +207,8 @@ def test_only_an_administrator_may_exchange_or_ask(client, db_session, capture_s
     rec = _record(db_session, vol, 1, [("left", 1, True), ("right", 1, True)], root=override_projects_root)
     before = _roles(db_session, rec)
 
-    assert _as(client, role).get(f"/collections/{vol.id}/exchange-pages").status_code == 403
-    assert _as(client, role).post(f"/collections/{vol.id}/exchange-pages").status_code == 403
+    assert _as(client, role).get(f"/volumes/{vol.id}/exchange-pages").status_code == 403
+    assert _as(client, role).post(f"/volumes/{vol.id}/exchange-pages").status_code == 403
     assert _roles(db_session, rec) == before
 
 
@@ -217,7 +217,7 @@ def _outbox(db, vol, state):
 
     from app.models.fisqua import FisquaOutbox
 
-    row = FisquaOutbox(collection_id=vol.id, manifest_id=str(uuid.uuid4()), stem=vol.filename_stem, state=state,
+    row = FisquaOutbox(volume_id=vol.id, manifest_id=str(uuid.uuid4()), stem=vol.filename_stem, state=state,
                        attempts=0, delivered_at=datetime(2026, 12, 1) if state == "delivered" else None,
                        refusal="fisqua" if state == "refused" else None)
     db.add(row)
@@ -240,8 +240,8 @@ def test_a_volume_in_review_is_refused_and_nothing_changes(client, db_session, c
     before = _roles(db_session, rec)
     manifest_before = (root / STEM / "metadata" / "manifest.jsonl").read_bytes()
 
-    plan = _as(client, "admin").get(f"/collections/{vol.id}/exchange-pages")
-    resp = _as(client, "admin").post(f"/collections/{vol.id}/exchange-pages")
+    plan = _as(client, "admin").get(f"/volumes/{vol.id}/exchange-pages")
+    resp = _as(client, "admin").post(f"/volumes/{vol.id}/exchange-pages")
 
     assert plan.json()["refusal"]["code"] == "volume_in_review"
     assert resp.status_code == 409, resp.text
@@ -264,7 +264,7 @@ def test_a_volume_whose_manifests_are_history_is_exchanged(client, db_session, c
                   root=override_projects_root)
     _outbox(db_session, vol, state)
 
-    resp = _as(client, "admin").post(f"/collections/{vol.id}/exchange-pages")
+    resp = _as(client, "admin").post(f"/volumes/{vol.id}/exchange-pages")
 
     assert resp.status_code == 200, resp.text
     assert [r for _, r, _ in _roles(db_session, rec)] == ["right", "left"]
@@ -280,7 +280,7 @@ def test_camera_work_on_the_unit_refuses_the_exchange(client, db_session, captur
     before = _roles(db_session, rec)
 
     with unit_activity.tracking(unit_activity.CAMERA):
-        resp = _as(client, "admin").post(f"/collections/{vol.id}/exchange-pages")
+        resp = _as(client, "admin").post(f"/volumes/{vol.id}/exchange-pages")
 
     assert resp.status_code == 409
     assert resp.json()["detail"]["code"] == "capture_running"
@@ -296,10 +296,10 @@ def test_a_free_or_restore_of_the_volume_refuses_the_exchange(client, db_session
     vol = _volume(db_session)
     rec = _record(db_session, vol, 1, [("left", 1, True), ("right", 1, True)], root=override_projects_root)
     before = _roles(db_session, rec)
-    monkeypatch.setattr(offsite_jobs, "active", lambda a: [{"collection_id": vol.id, "job_id": "j",
+    monkeypatch.setattr(offsite_jobs, "active", lambda a: [{"volume_id": vol.id, "job_id": "j",
                                                             "state": "running"}] if a == action else [])
 
-    resp = _as(client, "admin").post(f"/collections/{vol.id}/exchange-pages")
+    resp = _as(client, "admin").post(f"/volumes/{vol.id}/exchange-pages")
 
     assert resp.status_code == 409
     assert resp.json()["detail"]["code"] == "offsite_job_running"
@@ -317,7 +317,7 @@ def test_an_adoption_of_the_volume_refuses_the_exchange(client, db_session, capt
     monkeypatch.setattr(adopt_journal, "running", lambda: {"kind": "adoption", "source_id": vol.id,
                                                            "target_id": vol.id + 100})
 
-    resp = _as(client, "admin").post(f"/collections/{vol.id}/exchange-pages")
+    resp = _as(client, "admin").post(f"/volumes/{vol.id}/exchange-pages")
 
     assert resp.status_code == 409
     assert resp.json()["detail"]["code"] == "adoption_running"
@@ -334,7 +334,7 @@ def test_an_export_of_the_volume_refuses_the_exchange(client, db_session, captur
     before = _roles(db_session, rec)
 
     with export_jobs.hold_for_reading([vol.id]):
-        resp = _as(client, "admin").post(f"/collections/{vol.id}/exchange-pages")
+        resp = _as(client, "admin").post(f"/volumes/{vol.id}/exchange-pages")
 
     assert resp.status_code == 409
     assert resp.json()["detail"]["code"] == "volume_held"
@@ -354,7 +354,7 @@ def test_a_manifest_that_cannot_be_written_leaves_the_exchange_done_and_says_so(
         raise OSError(30, "Read-only file system")
     monkeypatch.setattr(mh, "append_role_exchange_record", fail)
 
-    resp = _as(client, "admin").post(f"/collections/{vol.id}/exchange-pages")
+    resp = _as(client, "admin").post(f"/volumes/{vol.id}/exchange-pages")
 
     assert resp.status_code == 200, resp.text
     body = resp.json()
@@ -369,7 +369,7 @@ def test_a_manifest_that_cannot_be_written_leaves_the_exchange_done_and_says_so(
 @pytest.mark.unit
 def test_a_volume_without_a_stem_is_exchanged_and_its_entry_says_no_line_was_written(
         client, db_session, capture_settings, override_projects_root):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
     from app.models.system_log import SystemLog
@@ -377,16 +377,16 @@ def test_a_volume_without_a_stem_is_exchanged_and_its_entry_says_no_line_was_wri
     project = Project(name="Legacy project")
     db_session.add(project)
     db_session.commit()
-    vol = Collection(name="Legacy", project_id=project.id)
+    vol = Volume(name="Legacy", project_id=project.id)
     db_session.add(vol)
     db_session.commit()
-    rec = Record(title="r", collection_id=vol.id, sequence=1, status="captured", capture_mode="dual")
+    rec = Record(title="r", volume_id=vol.id, sequence=1, status="captured", capture_mode="dual")
     db_session.add(rec)
     db_session.commit()
     db_session.add(RecordImage(record_id=rec.id, filename="a.jpg", file_path="/x/a.jpg", role="left", format="jpg"))
     db_session.commit()
 
-    resp = _as(client, "admin").post(f"/collections/{vol.id}/exchange-pages")
+    resp = _as(client, "admin").post(f"/volumes/{vol.id}/exchange-pages")
 
     assert resp.status_code == 200, resp.text
     assert resp.json()["manifest_annotated"] is False
@@ -398,8 +398,8 @@ def test_a_volume_without_a_stem_is_exchanged_and_its_entry_says_no_line_was_wri
 
 @pytest.mark.unit
 def test_an_unknown_volume_is_404(client, db_session):
-    assert _as(client, "admin").post("/collections/999/exchange-pages").status_code == 404
-    assert _as(client, "admin").get("/collections/999/exchange-pages").status_code == 404
+    assert _as(client, "admin").post("/volumes/999/exchange-pages").status_code == 404
+    assert _as(client, "admin").get("/volumes/999/exchange-pages").status_code == 404
 
 
 @pytest.mark.unit
@@ -418,7 +418,7 @@ def test_the_manifest_readers_skip_the_role_exchange_line(client, db_session, ca
     lines_before = capture_record_lines(root, {"cap-1"}, volume_root=root / STEM)
     numbers_before = manifest_capture_numbers(manifest, STEM)
 
-    assert _as(client, "admin").post(f"/collections/{vol.id}/exchange-pages").status_code == 200
+    assert _as(client, "admin").post(f"/volumes/{vol.id}/exchange-pages").status_code == 200
 
     line = json.loads(manifest.read_text().splitlines()[-1])
     assert line["record_type"] == "role_exchange"

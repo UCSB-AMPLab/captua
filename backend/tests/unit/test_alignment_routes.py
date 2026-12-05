@@ -261,7 +261,7 @@ def test_a_camera_that_is_not_listed_is_not_found(rig, reader, monkeypatch):
 # ---------------------------------------------------------------------------
 
 def _post_as(unit, caller, dual, volume_id, **extra):
-    body = {"project_name": unit.real_project.name, "collection_id": volume_id, **extra}
+    body = {"project_name": unit.real_project.name, "volume_id": volume_id, **extra}
     if dual:
         return unit.post(caller, "/cameras/capture/dual", body)
     return unit.post(caller, "/cameras/capture", {**body, "camera_index": 0})
@@ -317,7 +317,7 @@ def test_a_testing_volume_is_never_refused(rig):
     _record(A, "adjust", "left")
     project, volume = _testing_volume(rig)
     resp = rig.post("testing", "/cameras/capture/dual",
-                    {"project_name": project["name"], "collection_id": volume["id"]})
+                    {"project_name": project["name"], "volume_id": volume["id"]})
     _ok(resp)
 
 

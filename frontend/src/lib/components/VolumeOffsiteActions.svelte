@@ -6,7 +6,7 @@
 	// The layout shows it to the admin and the operator (canFreeVolumes), and
 	// offers restore only when `canRestore` (canRestoreVolumes: the admin); the
 	// backend refuses the free to every other role and restore to all but the
-	// admin (app/api/collections.py). Settings > Storage opens the same dialog
+	// admin (app/api/volumes.py). Settings > Storage opens the same dialog
 	// for a volume of its list, with no button of its own (`showTrigger`
 	// false, `open()`, and `offsite` null: freeing is on offer by the list's
 	// rule, restore is not offered) (NEH-380). Freeing starts with
@@ -26,7 +26,7 @@
 
 	import { tick } from 'svelte';
 	import {
-		collectionsApi,
+		volumesApi,
 		type FreePlan,
 		type OffsiteJobResult,
 		type VolumeOffsiteState
@@ -44,7 +44,7 @@
 	} from '$lib/offsite-free';
 
 	let {
-		collectionId,
+		volumeId,
 		offsite,
 		canRestore,
 		showTrigger = true,
@@ -52,7 +52,7 @@
 		onClosed,
 		onJobStarted
 	}: {
-		collectionId: number;
+		volumeId: number;
 		/** The volume's offsite state; null when the caller lists the volume as freeable (Settings > Storage). */
 		offsite: VolumeOffsiteState | null;
 		/** Whether restore is offered: the admin only (canRestoreVolumes). */
@@ -60,11 +60,11 @@
 		/** False when the caller opens the dialog itself with open(). */
 		showTrigger?: boolean;
 		/** When a job ends or its polling stops, with the volume it was started for: the layout asks the offsite line again. */
-		onChanged: (collectionId: number) => void;
+		onChanged: (volumeId: number) => void;
 		/** When the dialog closes, so a caller without the trigger can put focus back. */
 		onClosed?: () => void;
 		/** When the backend has taken a free or a restore, with its job: a caller can watch the job past the dialog. */
-		onJobStarted?: (collectionId: number, action: 'free' | 'restore', jobId: string) => void;
+		onJobStarted?: (volumeId: number, action: 'free' | 'restore', jobId: string) => void;
 	} = $props();
 
 	type Step =
@@ -133,7 +133,7 @@
 		const generation = ++planGeneration;
 		const current = () => generation === planGeneration && step?.kind === 'planning';
 		try {
-			const plan = await collectionsApi.planFree(collectionId);
+			const plan = await volumesApi.planFree(volumeId);
 			if (!current()) return;
 			step = { kind: 'plan', plan };
 		} catch (error) {
@@ -155,19 +155,19 @@
 	async function run(action: 'free' | 'restore') {
 		step = { kind: 'running', action };
 		focusCard();
-		const forId = collectionId;
+		const forId = volumeId;
 		const controller = new AbortController();
 		polling = controller;
 		const outcome = await runOffsiteJob(
 			action,
 			async () => {
 				const started = await (action === 'free'
-					? collectionsApi.startFree(forId)
-					: collectionsApi.startRestore(forId));
+					? volumesApi.startFree(forId)
+					: volumesApi.startRestore(forId));
 				onJobStarted?.(forId, action, started.job_id);
 				return started;
 			},
-			(jobId, signal) => collectionsApi.getOffsiteJob(forId, jobId, signal),
+			(jobId, signal) => volumesApi.getOffsiteJob(forId, jobId, signal),
 			{ intervalMs: OFFSITE_POLL_INTERVAL_MS, signal: controller.signal },
 			$m
 		);

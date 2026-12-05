@@ -38,7 +38,7 @@
 	// Version: 0.4.1
 
 	import { onMount, tick } from 'svelte';
-	import { collectionsApi, systemApi, type FreeableVolumes } from '$lib/api';
+	import { volumesApi, systemApi, type FreeableVolumes } from '$lib/api';
 	import { OFFSITE_POLL_INTERVAL_MS, pollOffsiteJob } from '$lib/offsite-free';
 	import { m } from '$lib/i18n';
 	import VolumeOffsiteActions from '$lib/components/VolumeOffsiteActions.svelte';
@@ -62,7 +62,7 @@
 			if (seq !== latest) return;
 			listed = next;
 			failed = false;
-			for (const job of next.jobs ?? []) watch(job.collection_id, 'free', job.job_id);
+			for (const job of next.jobs ?? []) watch(job.volume_id, 'free', job.job_id);
 		} catch {
 			if (seq !== latest) return;
 			listed = null;
@@ -85,19 +85,19 @@
 		};
 	});
 
-	function watch(collectionId: number, action: 'free' | 'restore', jobId: string) {
+	function watch(volumeId: number, action: 'free' | 'restore', jobId: string) {
 		if (action !== 'free' || watches.has(jobId)) return;
 		const controller = new AbortController();
 		watches.set(jobId, controller);
-		if (!freeing.includes(collectionId)) freeing = [...freeing, collectionId];
-		pollOffsiteJob((signal) => collectionsApi.getOffsiteJob(collectionId, jobId, signal), {
+		if (!freeing.includes(volumeId)) freeing = [...freeing, volumeId];
+		pollOffsiteJob((signal) => volumesApi.getOffsiteJob(volumeId, jobId, signal), {
 			intervalMs: OFFSITE_POLL_INTERVAL_MS,
 			signal: controller.signal
 		})
 			.catch(() => null)
 			.then(() => {
 				watches.delete(jobId);
-				freeing = freeing.filter((id) => id !== collectionId);
+				freeing = freeing.filter((id) => id !== volumeId);
 				if (controller.signal.aborted) return;
 				// Done, failed, or no longer known to the backend: what is on the card may have changed.
 				load();
@@ -105,9 +105,9 @@
 			});
 	}
 
-	async function choose(collectionId: number, event: MouseEvent) {
+	async function choose(volumeId: number, event: MouseEvent) {
 		opener = event.currentTarget as HTMLButtonElement;
-		chosen = collectionId;
+		chosen = volumeId;
 		await tick();
 		dialog?.open();
 	}
@@ -147,13 +147,13 @@
 			{$m.config_freeable_total(listed.total.volumes, listed.total.bytes)}
 		</p>
 		<ul class="freeable-list">
-			{#each listed.volumes as v (v.collection_id)}
+			{#each listed.volumes as v (v.volume_id)}
 				<li class="freeable-row" data-freeable-row>
 					<div class="freeable-info">
 						<span class="freeable-name" data-freeable-name>{v.name}</span>
 						<span class="freeable-stem">{v.filename_stem}</span>
 					</div>
-					{#if freeing.includes(v.collection_id)}
+					{#if freeing.includes(v.volume_id)}
 						<span class="freeable-space" role="status">{$m.offsite_running_free}</span>
 					{:else}
 						<span class="freeable-space">{$m.config_freeable_space(v.bytes)}</span>
@@ -162,8 +162,8 @@
 						type="button"
 						class="btn btn-ghost freeable-btn"
 						aria-label={$m.config_freeable_free_aria(v.name)}
-						disabled={freeing.includes(v.collection_id)}
-						onclick={(e) => choose(v.collection_id, e)}>{$m.config_freeable_free}</button
+						disabled={freeing.includes(v.volume_id)}
+						onclick={(e) => choose(v.volume_id, e)}>{$m.config_freeable_free}</button
 					>
 				</li>
 			{/each}
@@ -180,7 +180,7 @@
 	{#key chosen}
 		<VolumeOffsiteActions
 			bind:this={dialog}
-			collectionId={chosen}
+			volumeId={chosen}
 			offsite={null}
 			canRestore={false}
 			showTrigger={false}

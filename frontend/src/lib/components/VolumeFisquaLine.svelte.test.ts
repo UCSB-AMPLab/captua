@@ -1,5 +1,5 @@
 // The volume's Fisqua line, under the offsite copy line of the volume view's
-// top bar: read from the same GET /collections/{id}/offsite poll, with no
+// top bar: read from the same GET /volumes/{id}/offsite poll, with no
 // request of its own. Fixtures are shaped as volume_fisqua_state in
 // app/core/fisqua_outbox.py. The catalogue is the default one, Spanish.
 //
@@ -11,7 +11,7 @@ import { userEvent } from 'vitest/browser';
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 import {
-	collectionsApi,
+	volumesApi,
 	systemApi,
 	type VolumeFisquaState,
 	type VolumeOffsiteState
@@ -25,7 +25,7 @@ const MID = '7f0c1f9e-2b1a-4f3e-9a51-3d1f0a2b9c11';
 
 function offsite(fisqua: VolumeFisquaState | null): VolumeOffsiteState {
 	return {
-		collection_id: 7,
+		volume_id: 7,
 		filename_stem: 'co-ahrb-aht-003',
 		uploadable: true,
 		total: 10,
@@ -73,7 +73,7 @@ function fisqua(over: Partial<VolumeFisquaState> = {}): VolumeFisquaState {
 let offsiteSpy: ReturnType<typeof vi.spyOn>;
 
 function answer(state: VolumeOffsiteState) {
-	offsiteSpy = vi.spyOn(collectionsApi, 'getOffsiteState').mockResolvedValue(state);
+	offsiteSpy = vi.spyOn(volumesApi, 'getOffsiteState').mockResolvedValue(state);
 }
 
 beforeEach(() => {
@@ -85,7 +85,7 @@ afterEach(() => {
 
 async function shown(state: VolumeOffsiteState) {
 	answer(state);
-	const screen = render(VolumeOffsiteIndicator, { collectionId: 7 });
+	const screen = render(VolumeOffsiteIndicator, { volumeId: 7 });
 	await expect.poll(() => screen.container.querySelector('.offsite-indicator')).not.toBeNull();
 	return screen;
 }

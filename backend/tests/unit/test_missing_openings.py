@@ -2,7 +2,7 @@
 
 A placeholder is a dual record with no image, `missing_side` "both",
 status captured, in its volume with a sequence. POST
-/collections/{id}/records/missing-opening inserts placeholders right after a
+/volumes/{id}/records/missing-opening inserts placeholders right after a
 record of the volume, shifting the sequence of every later record; POST
 /records/{id}/missing-page marks a dual record as missing a page it has no
 image for; POST /records/{id}/close-missing closes a missing record without
@@ -29,7 +29,7 @@ from tests.unit.test_record_status_history import _client_as
 
 
 def _mark(api, volume, after, **body):
-    return api.post(f"/collections/{volume.id}/records/missing-opening", json={"afterRecordId": after, **body})
+    return api.post(f"/volumes/{volume.id}/records/missing-opening", json={"afterRecordId": after, **body})
 
 
 def _order(db_session, volume):
@@ -37,13 +37,13 @@ def _order(db_session, volume):
     from app.models.record import Record
     db_session.expire_all()
     return [(r.id, r.sequence) for r in db_session.query(Record)
-            .filter(Record.collection_id == volume.id).order_by(Record.sequence, Record.id)]
+            .filter(Record.volume_id == volume.id).order_by(Record.sequence, Record.id)]
 
 
 def _placeholder(db_session, volume, sequence, closed=None, request_id=None):
     """A placeholder as the route writes one: dual, no image, missing both, captured."""
     from app.models.record import Record
-    rec = Record(title="P - Dual capture", status="captured", capture_mode="dual", collection_id=volume.id,
+    rec = Record(title="P - Dual capture", status="captured", capture_mode="dual", volume_id=volume.id,
                  sequence=sequence, missing_side="both", closed_reason=closed, missing_request_id=request_id,
                  missing_expected="f. 12", missing_note="falta")
     db_session.add(rec)
@@ -56,7 +56,7 @@ def _dual_only(db_session, volume, sequence, role="left"):
     """A dual record with one current image, `role`, and no missing side recorded."""
     from app.models.record import Record, RecordImage
     rec = Record(title=f"folio {sequence}", status="captured", capture_mode="dual",
-                 collection_id=volume.id, sequence=sequence)
+                 volume_id=volume.id, sequence=sequence)
     db_session.add(rec)
     db_session.commit()
     db_session.add(RecordImage(record_id=rec.id, filename=f"{rec.id}.jpg", file_path=f"/{rec.id}.jpg",
@@ -67,7 +67,7 @@ def _dual_only(db_session, volume, sequence, role="left"):
 
 
 # ---------------------------------------------------------------------------
-# Ruling 2 and 4: POST /collections/{id}/records/missing-opening
+# Ruling 2 and 4: POST /volumes/{id}/records/missing-opening
 # ---------------------------------------------------------------------------
 
 @pytest.mark.unit
@@ -86,12 +86,12 @@ def test_marking_inserts_placeholders_right_after_the_record_and_shifts_the_rest
         assert (r["status"], r["capture_mode"], r["missing_side"], r["images"]) == ("captured", "dual", "both", [])
         assert (r["missing_expected"], r["missing_note"], r["missing_request_id"]) == ("ff. 3r-4v", "faltan dos", "req-1")
         assert (r["closed_reason"], r["closed_note"]) == (None, None)
-        assert r["collection_id"] == a.id and r["created_by"] == "op"
+        assert r["volume_id"] == a.id and r["created_by"] == "op"
         assert r["title"] == f"{test_project.name} - Dual capture"
     ids = [r["id"] for r in made]
     assert _order(db_session, a) == [(one.id, 1), (ids[0], 2), (ids[1], 3), (two.id, 4), (three.id, 5)]
     assert db_session.query(RecordImage).filter(RecordImage.record_id.in_(ids)).count() == 0
-    assert db_session.query(Record).filter(Record.collection_id == a.id).count() == 5
+    assert db_session.query(Record).filter(Record.volume_id == a.id).count() == 5
 
 
 @pytest.mark.unit
@@ -164,7 +164,7 @@ def test_unknown_volume_or_record_is_404_and_another_volumes_record_is_422(clien
     api = _client_as(client, "op", "operator")
 
     assert _mark(api, a, 999999).status_code == 404
-    assert api.post("/collections/999999/records/missing-opening", json={"afterRecordId": one.id}).status_code == 404
+    assert api.post("/volumes/999999/records/missing-opening", json={"afterRecordId": one.id}).status_code == 404
     assert _mark(api, a, theirs.id).status_code == 422
     assert _order(db_session, a) == [(one.id, 1)]
     assert _order(db_session, b) == [(theirs.id, 1)]
@@ -206,9 +206,9 @@ def test_marking_inserts_through_the_record_sequence_helper(client, db_session, 
     calls = []
     real = record_sequence.lock_volume_records
 
-    def spy(db, collection_id):
-        calls.append(collection_id)
-        return real(db, collection_id)
+    def spy(db, volume_id):
+        calls.append(volume_id)
+        return real(db, volume_id)
 
     monkeypatch.setattr(record_sequence, "lock_volume_records", spy)
     assert _mark(_client_as(client, "op", "operator"), a, one.id).status_code == 200
@@ -252,7 +252,7 @@ def test_a_closed_record_is_promoted_and_an_open_one_stays(client, db_session, t
     side_closed.closed_note = "en otro tomo"
     db_session.commit()
 
-    resp = _client_as(client, "op", "operator").post(f"/collections/{a.id}/promote")
+    resp = _client_as(client, "op", "operator").post(f"/volumes/{a.id}/promote")
     assert resp.status_code == 200, resp.text
     assert resp.json()["promoted"] == 3
     assert [_fresh(db_session, Record, r.id).status for r in (one, open_, closed, side_closed)] == [
@@ -523,10 +523,10 @@ def test_a_capture_after_a_record_is_a_capture_into_a_started_volume(client, db_
 @pytest.mark.unit
 def test_to_retake_carries_what_a_placeholder_expects_and_orders_by_volume_then_sequence(
         client, db_session, test_project):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     a = _volume(db_session, test_project, "Tomo A", "co-test-b")
     b = _volume(db_session, test_project, "Tomo B", "co-test-a")
-    loose = Collection(name="Sin raíz", project_id=test_project.id)
+    loose = Volume(name="Sin raíz", project_id=test_project.id)
     db_session.add(loose)
     db_session.commit()
     a2 = _rejected(db_session, a, 2)
@@ -566,7 +566,7 @@ def test_closing_the_volumes_last_pending_record_completes_its_recaptures(client
     assert resp.status_code == 200, resp.text
     [event] = _events(db_session, COMPLETED)
     assert f"collection_id={a.id} " in event.detail and event.actor == "op"
-    assert _summary(api)["turn"] == {"state": "new", "unlockedBy": {"collectionId": a.id, "name": "Tomo A"}}
+    assert _summary(api)["turn"] == {"state": "new", "unlockedBy": {"volumeId": a.id, "name": "Tomo A"}}
 
 
 @pytest.mark.unit

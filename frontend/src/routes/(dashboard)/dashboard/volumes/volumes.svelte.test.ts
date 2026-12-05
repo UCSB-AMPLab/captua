@@ -26,10 +26,10 @@ vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 import {
 	activityApi,
-	collectionsApi,
+	volumesApi,
 	recordsApi,
 	systemApi,
-	type Collection,
+	type Volume,
 	type StatusCounts
 } from '$lib/api';
 import { authStore, type UserRole } from '$lib/stores/auth';
@@ -44,7 +44,7 @@ function counts(c: Partial<StatusCounts> = {}): StatusCounts {
 	return { captured: 0, in_review: 0, rejected: 0, approved: 0, excluded: 0, ...c };
 }
 
-function vol(id: number, name: string, extra: Partial<Collection> = {}): Collection {
+function vol(id: number, name: string, extra: Partial<Volume> = {}): Volume {
 	return { id, name, project_id: 1, created_at: '2026-10-01T00:00:00', record_count: 0, ...extra };
 }
 
@@ -61,7 +61,7 @@ const volumes = [
 		archival_metadata: { signatura: 'CO.AHR.NOT.97' }
 	}),
 	// A sub-volume belongs to its parent, not to the list.
-	vol(99, 'Sub-volumen', { project_id: null, parent_collection_id: 90 })
+	vol(99, 'Sub-volumen', { project_id: null, parent_volume_id: 90 })
 ];
 
 function unit(mode: string) {
@@ -90,11 +90,11 @@ beforeEach(() => {
 	pageUrl.href = 'http://localhost/dashboard/volumes';
 	signIn('admin');
 	vi.spyOn(systemApi, 'unit').mockResolvedValue(unit('backup') as never);
-	vi.spyOn(collectionsApi, 'listAll').mockResolvedValue(volumes);
-	vi.spyOn(activityApi, 'collections').mockResolvedValue([
-		{ collection_id: 90, status_counts: counts({ approved: 412 }) },
-		{ collection_id: 93, status_counts: counts({ in_review: 388 }) },
-		{ collection_id: 97, status_counts: counts({ rejected: 12, approved: 52 }) }
+	vi.spyOn(volumesApi, 'listAll').mockResolvedValue(volumes);
+	vi.spyOn(activityApi, 'volumes').mockResolvedValue([
+		{ volume_id: 90, status_counts: counts({ approved: 412 }) },
+		{ volume_id: 93, status_counts: counts({ in_review: 388 }) },
+		{ volume_id: 97, status_counts: counts({ rejected: 12, approved: 52 }) }
 	] as never);
 });
 afterEach(() => {
@@ -105,7 +105,7 @@ afterEach(() => {
 
 describe('Volúmenes: colour card shots (NEH-340)', () => {
 	it('flags a volume asked for shots whose shots are not all there, as the "No stem" flag is drawn', async () => {
-		vi.spyOn(collectionsApi, 'listAll').mockResolvedValue([
+		vi.spyOn(volumesApi, 'listAll').mockResolvedValue([
 			vol(90, 'Tomo 090', {
 				filename_stem: 'a',
 				colour_card: { enabled: true, status: 'none', sets: 0 }
@@ -138,8 +138,8 @@ describe('Volúmenes', () => {
 	it('lists every top-level volume, whatever its project, with records and stage', async () => {
 		const screen = render(Volumes);
 		await expect.poll(() => names(screen)).toEqual(['Tomo 090', 'Tomo 093', 'Tomo 097']);
-		expect(collectionsApi.listAll).toHaveBeenCalledWith();
-		expect(activityApi.collections).toHaveBeenCalledWith();
+		expect(volumesApi.listAll).toHaveBeenCalledWith();
+		expect(activityApi.volumes).toHaveBeenCalledWith();
 		const row = page.getByRole('row').filter({ hasText: 'Tomo 097' });
 		await expect.element(row.getByText('co-ahr-not-t097')).toBeInTheDocument();
 		await expect.element(row.getByText('64', { exact: true })).toBeInTheDocument();
@@ -186,13 +186,13 @@ describe('Volúmenes', () => {
 		await userEvent.click(
 			page.getByRole('row').filter({ hasText: 'Tomo 093' }).getByText('Tomo 093')
 		);
-		expect(gotoMock).toHaveBeenCalledWith('/dashboard/projects/2/collections/93');
+		expect(gotoMock).toHaveBeenCalledWith('/dashboard/projects/2/volumes/93');
 	});
 
 	it('creates a volume without a project', async () => {
-		const create = vi.spyOn(collectionsApi, 'create').mockResolvedValue(vol(100, 'Tomo 100'));
+		const create = vi.spyOn(volumesApi, 'create').mockResolvedValue(vol(100, 'Tomo 100'));
 		render(Volumes);
-		await userEvent.click(page.getByRole('button', { name: es.pd_new_collection }));
+		await userEvent.click(page.getByRole('button', { name: es.pd_new_volume }));
 		const dialog = page.getByRole('dialog');
 		await expect.element(dialog.getByText(es.pd_modal_create_title)).toBeInTheDocument();
 		expect(dialog.getByText(/^Proyecto:/).elements()).toHaveLength(0);
@@ -205,14 +205,14 @@ describe('Volúmenes', () => {
 			name: 'Tomo 100',
 			filename_stem: 'co-ahr-not-t100'
 		});
-		await vi.waitFor(() => expect(collectionsApi.listAll).toHaveBeenCalledTimes(2));
+		await vi.waitFor(() => expect(volumesApi.listAll).toHaveBeenCalledTimes(2));
 	});
 
 	it('gives an operator Nuevo volumen outside Fisqua mode only', async () => {
 		signIn('operator');
 		const screen = render(Volumes);
 		await expect
-			.element(page.getByRole('button', { name: es.pd_new_collection }))
+			.element(page.getByRole('button', { name: es.pd_new_volume }))
 			.toBeInTheDocument();
 		await vi.waitFor(() => expect(get(unitState)?.mode).toBe('backup'));
 		screen.unmount();
@@ -222,7 +222,7 @@ describe('Volúmenes', () => {
 		await expect.poll(() => names(again)).toHaveLength(3);
 		await vi.waitFor(() => expect(systemApi.unit).toHaveBeenCalledTimes(2));
 		await expect
-			.element(page.getByRole('button', { name: es.pd_new_collection }))
+			.element(page.getByRole('button', { name: es.pd_new_volume }))
 			.not.toBeInTheDocument();
 	});
 
@@ -310,7 +310,7 @@ describe('Volúmenes', () => {
 	});
 
 	it('opens a row’s form from Edit, and saves it', async () => {
-		const update = vi.spyOn(collectionsApi, 'update').mockResolvedValue(volumes[2]);
+		const update = vi.spyOn(volumesApi, 'update').mockResolvedValue(volumes[2]);
 		render(Volumes);
 		await userEvent.click(
 			page.getByRole('row').filter({ hasText: 'Tomo 097' }).getByTitle(es.common_actions)
@@ -340,7 +340,7 @@ describe('Volúmenes', () => {
 
 	it('deletes an empty volume after the confirmation, as the project page does', async () => {
 		vi.spyOn(recordsApi, 'count').mockResolvedValue(0);
-		const del = vi.spyOn(collectionsApi, 'delete').mockResolvedValue();
+		const del = vi.spyOn(volumesApi, 'delete').mockResolvedValue();
 		render(Volumes);
 		await userEvent.click(
 			page.getByRole('row').filter({ hasText: 'Tomo 097' }).getByTitle(es.common_actions)
@@ -348,25 +348,25 @@ describe('Volúmenes', () => {
 		await userEvent.click(page.getByRole('button', { name: es.common_delete }));
 		const dialog = page.getByRole('dialog');
 		await expect
-			.element(dialog.getByText(es.pd_delete_collection_title, { exact: true }).first())
+			.element(dialog.getByText(es.pd_delete_volume_title, { exact: true }).first())
 			.toBeInTheDocument();
 		await expect
 			.element(dialog.getByText(es.common_irreversible, { exact: false }))
 			.toBeInTheDocument();
 		expect(del).not.toHaveBeenCalled();
-		await userEvent.click(dialog.getByRole('button', { name: es.pd_delete_collection_title }));
+		await userEvent.click(dialog.getByRole('button', { name: es.pd_delete_volume_title }));
 		await vi.waitFor(() => expect(del).toHaveBeenCalledWith(97));
-		await vi.waitFor(() => expect(collectionsApi.listAll).toHaveBeenCalledTimes(2));
+		await vi.waitFor(() => expect(volumesApi.listAll).toHaveBeenCalledTimes(2));
 	});
 
 	it('offers every other listed volume as a target for a volume with records alone in its project, then moves and deletes', async () => {
 		// Tomo 093 is the only volume of project 2.
 		vi.spyOn(recordsApi, 'count').mockResolvedValue(388);
 		const move = vi
-			.spyOn(collectionsApi, 'moveRecords')
-			.mockResolvedValue({ moved: 388, target_collection_id: 90 });
-		vi.spyOn(collectionsApi, 'get').mockResolvedValue(volumes[1]);
-		const del = vi.spyOn(collectionsApi, 'delete').mockResolvedValue();
+			.spyOn(volumesApi, 'moveRecords')
+			.mockResolvedValue({ moved: 388, target_volume_id: 90 });
+		vi.spyOn(volumesApi, 'get').mockResolvedValue(volumes[1]);
+		const del = vi.spyOn(volumesApi, 'delete').mockResolvedValue();
 		render(Volumes);
 		await userEvent.click(
 			page.getByRole('row').filter({ hasText: 'Tomo 093' }).getByTitle(es.common_actions)
@@ -401,7 +401,7 @@ describe('Volúmenes', () => {
 	});
 
 	it('gives a volume without a stem the shortcut to its form', async () => {
-		vi.mocked(collectionsApi.listAll).mockResolvedValue([
+		vi.mocked(volumesApi.listAll).mockResolvedValue([
 			vol(98, 'Tomo 098', { filename_stem: null })
 		]);
 		render(Volumes);
@@ -415,6 +415,6 @@ describe('Volúmenes', () => {
 		signIn('reviewer');
 		const screen = render(Volumes);
 		await expect.poll(() => names(screen)).toHaveLength(3);
-		expect(page.getByRole('button', { name: es.pd_new_collection }).elements()).toHaveLength(0);
+		expect(page.getByRole('button', { name: es.pd_new_volume }).elements()).toHaveLength(0);
 	});
 });

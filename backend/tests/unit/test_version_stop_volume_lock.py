@@ -35,13 +35,13 @@ def _spy(monkeypatch):
 
     def lock(self, *a, **kw):
         entity = self.column_descriptions[0].get("entity")
-        if entity is not None and entity.__name__ == "Collection" and not kw:
+        if entity is not None and entity.__name__ == "Volume" and not kw:
             events.append(("lock", self.whereclause.right.value))
         return real_lock(self, *a, **kw)
 
-    def enqueue(db, collection):
-        events.append(("enqueue", collection.id))
-        return real_enqueue(db, collection)
+    def enqueue(db, volume):
+        events.append(("enqueue", volume.id))
+        return real_enqueue(db, volume)
 
     monkeypatch.setattr(Query, "with_for_update", lock)
     monkeypatch.setattr(fisqua_outbox, "enqueue_handover", enqueue)
@@ -91,16 +91,16 @@ def test_the_resend_takes_the_volume_for_update_before_handing_it_over(db_sessio
 # The re-check under the lock: a volume changed after it was chosen is skipped
 # ---------------------------------------------------------------------------
 
-def _newer_handover(db, collection):
+def _newer_handover(db, volume):
     """Another handover of the volume, committed: its newest row is then a waiting one, not the version refusal."""
     from app.core.fisqua_outbox import enqueue_handover
-    enqueue_handover(db, collection)
+    enqueue_handover(db, volume)
 
 
-def _captured_record(db, collection):
+def _captured_record(db, volume):
     """A record captured into the volume, committed: it is being captured again."""
     from app.models.record import Record
-    db.add(Record(title="p", collection_id=collection.id, status="captured", capture_mode="dual", sequence=99))
+    db.add(Record(title="p", volume_id=volume.id, status="captured", capture_mode="dual", sequence=99))
 
 
 def _change_after_choosing(monkeypatch, change):
@@ -110,8 +110,8 @@ def _change_after_choosing(monkeypatch, change):
 
     def chosen_then_changed(db):
         found = real(db)
-        for _row, collection in found:
-            change(db, collection)
+        for _row, volume in found:
+            change(db, volume)
         db.commit()
         return found
 

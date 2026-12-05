@@ -86,15 +86,15 @@ def backend(monkeypatch):
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
-    v = Collection(name="Tomo 55", project_id=test_project.id, filename_stem=STEM)
+    from app.models.volume import Volume
+    v = Volume(name="Tomo 55", project_id=test_project.id, filename_stem=STEM)
     db_session.add(v)
     db_session.commit()
     return v
 
 
 def _single(api, project, volume, **extra):
-    payload = {"project_name": project.name, "camera_index": 0, "collection_id": volume.id}
+    payload = {"project_name": project.name, "camera_index": 0, "volume_id": volume.id}
     payload.update(extra)
     resp = api.post("/cameras/capture", json=payload)
     assert resp.status_code == 200, resp.text
@@ -103,7 +103,7 @@ def _single(api, project, volume, **extra):
 
 
 def _dual(api, project, volume, **extra):
-    payload = {"project_name": project.name, "collection_id": volume.id}
+    payload = {"project_name": project.name, "volume_id": volume.id}
     payload.update(extra)
     resp = api.post("/cameras/capture/dual", json=payload)
     assert resp.status_code == 200, resp.text
@@ -112,9 +112,9 @@ def _dual(api, project, volume, **extra):
 
 
 def _counter(db_session, volume):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     db_session.expire_all()
-    return db_session.get(Collection, volume.id).capture_counter
+    return db_session.get(Volume, volume.id).capture_counter
 
 
 def _images(db_session, record_id):
@@ -226,13 +226,13 @@ def test_a_dual_capture_shares_one_number_and_differs_in_the_c_suffix(
 @pytest.mark.unit
 def test_a_27_character_stem_makes_a_36_character_pair_id(
         client, db_session, test_project, backend, override_projects_root):
-    from app.models.collection import Collection, FILENAME_STEM_MAX_LENGTH, PAIR_ID_MAX_LENGTH
+    from app.models.volume import Volume, FILENAME_STEM_MAX_LENGTH, PAIR_ID_MAX_LENGTH
     from app.models.record import RecordImage
 
     stem = "co-ahr-con-caj001-car001-xy"
     assert len(stem) == FILENAME_STEM_MAX_LENGTH == 27
     assert RecordImage.__table__.columns["pair_id"].type.length == PAIR_ID_MAX_LENGTH == 36
-    v = Collection(name="Long", project_id=test_project.id, filename_stem=stem)
+    v = Volume(name="Long", project_id=test_project.id, filename_stem=stem)
     db_session.add(v)
     db_session.commit()
 
@@ -341,7 +341,7 @@ def test_a_retake_of_a_rejected_record_ends_captured_and_its_history_row_says_so
 
     db_session.expire_all()
     assert db_session.get(Record, rec.id).status == "captured"
-    rows = [(c.from_status, c.to_status, c.changed_by, c.collection_id)
+    rows = [(c.from_status, c.to_status, c.changed_by, c.volume_id)
             for c in db_session.query(RecordStatusChange).filter(RecordStatusChange.record_id == rec.id)]
     assert rows == [("rejected", "captured", "op", volume.id)]
 
@@ -378,7 +378,7 @@ def test_existing_files_keep_their_names(
     captures.mkdir(parents=True)
     old = captures / "20260104_035632_123_c0.jpg"
     old.write_bytes(b"old")
-    rec = Record(title="old", collection_id=volume.id, capture_mode="single")
+    rec = Record(title="old", volume_id=volume.id, capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     db_session.add(RecordImage(record_id=rec.id, filename=old.name, file_path=str(old),
@@ -418,15 +418,15 @@ STEM_26 = "co-ahr-con-caj001-car001-x"
 
 
 def _volume_at(db_session, project, stem, counter):
-    from app.models.collection import Collection
-    v = Collection(name=stem, project_id=project.id, filename_stem=stem, capture_counter=counter)
+    from app.models.volume import Volume
+    v = Volume(name=stem, project_id=project.id, filename_stem=stem, capture_counter=counter)
     db_session.add(v)
     db_session.commit()
     return v
 
 
 def _post(api, project, volume, dual=False, **extra):
-    payload = {"project_name": project.name, "collection_id": volume.id}
+    payload = {"project_name": project.name, "volume_id": volume.id}
     if not dual:
         payload["camera_index"] = 0
     payload.update(extra)
@@ -459,7 +459,7 @@ def test_a_retake_past_the_limit_is_refused_and_the_record_is_left_as_it_was(
     from app.models.record import Record, RecordImage
 
     v = _volume_at(db_session, test_project, STEM_27, 9999)
-    rec = Record(title="r", collection_id=v.id, status="rejected", capture_mode="dual" if dual else "single")
+    rec = Record(title="r", volume_id=v.id, status="rejected", capture_mode="dual" if dual else "single")
     db_session.add(rec)
     db_session.commit()
     db_session.add(RecordImage(record_id=rec.id, filename="old.jpg", file_path="/old.jpg",
@@ -623,7 +623,7 @@ def _upload(api, record_id, name="page.jpg", content_type="image/jpeg"):
 
 def _record_in(db_session, volume):
     from app.models.record import Record
-    rec = Record(title="r", collection_id=volume.id, capture_mode="single")
+    rec = Record(title="r", volume_id=volume.id, capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     return rec

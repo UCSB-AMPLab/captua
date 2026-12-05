@@ -87,7 +87,7 @@ class Project(Base):
     capture_format = Column(String(16), nullable=True, default=_default_capture_format)
 
     records = relationship("Record", back_populates="project")
-    collections = relationship("Collection", back_populates="project", cascade="all, delete-orphan")
+    volumes = relationship("Volume", back_populates="project", cascade="all, delete-orphan")
 
     @validates("testing", include_removes=True)
     def _testing_is_fixed_at_insert(self, key, value, is_remove):

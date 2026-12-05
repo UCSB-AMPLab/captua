@@ -54,7 +54,7 @@
 	//
 	// After the retake notice, the roles that send to review (admin and
 	// operator, canHandOver) see the volumes sent to review before that hold
-	// new records not sent (GET /collections/to-send, UnsentVolumes). It is
+	// new records not sent (GET /volumes/to-send, UnsentVolumes). It is
 	// read with the page, and again after every answer to a send from it,
 	// together with the status counts of "In progress" (InProgress.reload),
 	// which the send changes. Nothing is polled. Of two reads of the list in
@@ -67,7 +67,7 @@
 	//
 	// The testing account (NEH-391) gets its own Overview: what the testing
 	// space is, how many projects and volumes it holds (GET /projects and GET
-	// /collections/count) and the way to Projects. None of the rest is
+	// /volumes/count) and the way to Projects. None of the rest is
 	// requested or shown for it.
 	//
 	// Version: 0.5.0
@@ -78,11 +78,11 @@
 		camerasApi,
 		cameraKindApi,
 		projectsApi,
-		collectionsApi,
+		volumesApi,
 		recordsApi,
 		AuthError,
 		type CameraDevice,
-		type Collection,
+		type Volume,
 		type Project,
 		type RetakeSummary,
 		type VolumeToSend
@@ -150,13 +150,13 @@
 	// A figure: null while it loads, 'failed' when its read failed.
 	type Figure = number | null | 'failed';
 	let projectCount = $state<Figure>(null);
-	let collectionCount = $state<Figure>(null);
+	let volumeCount = $state<Figure>(null);
 	let recordCount = $state<Figure>(null);
 	let isLoadingStats = $state(true);
 
 	// Volumes and projects already loaded for the figures; `InProgress.svelte`
 	// builds its table and board from them (NEH-233).
-	let allCollections = $state<Collection[]>([]);
+	let allVolumes = $state<Volume[]>([]);
 	let allProjects = $state<Project[]>([]);
 
 	type CameraStatus = 'ok' | 'not-found' | 'unusable' | 'unknown';
@@ -360,7 +360,7 @@
 	async function loadVolumesToSend(): Promise<boolean> {
 		const newest = toSendReads.ticket();
 		try {
-			const answer = await collectionsApi.toSend();
+			const answer = await volumesApi.toSend();
 			if (newest()) volumesToSend = answer;
 			return true;
 		} catch (err) {
@@ -399,9 +399,9 @@
 	// The testing space's own counts; nothing else is read for it.
 	async function loadTestingCounts() {
 		try {
-			const [projects, volumes] = await Promise.all([projectsApi.list(), collectionsApi.count()]);
+			const [projects, volumes] = await Promise.all([projectsApi.list(), volumesApi.count()]);
 			projectCount = projects.length;
-			collectionCount = volumes;
+			volumeCount = volumes;
 		} catch (err) {
 			console.error('[Dashboard] Testing counts error:', err);
 		} finally {
@@ -418,7 +418,7 @@
 		};
 		const [projects, volumes, records] = await Promise.all([
 			projectsApi.list().catch(failed('Projects')),
-			collectionsApi.count().catch(failed('Volume count')),
+			volumesApi.count().catch(failed('Volume count')),
 			recordsApi.count().catch(failed('Record count'))
 		]);
 		if (projects === 'failed') projectCount = 'failed';
@@ -426,10 +426,10 @@
 			projectCount = projects.length;
 			allProjects = projects;
 		}
-		collectionCount = volumes;
+		volumeCount = volumes;
 		recordCount = records;
 		try {
-			allCollections = await collectionsApi.listAll();
+			allVolumes = await volumesApi.listAll();
 		} catch (err) {
 			console.error('[Dashboard] Volumes error:', err);
 		} finally {
@@ -515,7 +515,7 @@
 				<p class="testing-counts">
 					{$m.testing_counts(
 						typeof projectCount === 'number' ? projectCount : 0,
-						typeof collectionCount === 'number' ? collectionCount : 0
+						typeof volumeCount === 'number' ? volumeCount : 0
 					)}
 				</p>
 			{/if}
@@ -595,7 +595,7 @@
 				     given volume. `InProgress` draws nothing when no volume has records. -->
 				<InProgress
 					bind:this={inProgress}
-					collections={allCollections}
+					volumes={allVolumes}
 					projects={allProjects}
 					canCapture={canSeeCameras}
 				/>
@@ -702,7 +702,7 @@
 					{#if projectsShownIn($unitState)}
 						{@render figure(projectCount, $m.dash_kpi_active_projects, '--color-primary')}
 					{/if}
-					{@render figure(collectionCount, $m.dash_kpi_collections, '--color-secondary')}
+					{@render figure(volumeCount, $m.dash_kpi_volumes, '--color-secondary')}
 					{@render figure(recordCount, $m.dash_kpi_total_records, '--color-warning')}
 				</section>
 

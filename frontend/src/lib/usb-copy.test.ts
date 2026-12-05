@@ -119,8 +119,8 @@ describe('the route table', () => {
 	it('admits the three routes to the testing account', () => {
 		for (const [method, path] of [
 			['GET', '/system/testing/usb'],
-			['POST', '/collections/{collection_id}/usb-copy'],
-			['GET', '/collections/{collection_id}/usb-copy/status/{job_id}']
+			['POST', '/volumes/{volume_id}/usb-copy'],
+			['GET', '/volumes/{volume_id}/usb-copy/status/{job_id}']
 		] as const) {
 			const found = ROUTES.find(([m, p]) => m === method && p === path);
 			expect(found?.[2], `${method} ${path}`).toBe(true);

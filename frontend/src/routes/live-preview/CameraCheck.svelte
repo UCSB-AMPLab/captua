@@ -116,7 +116,7 @@
 	let {
 		leftIndex = 0,
 		projectName = '',
-		collectionName = '',
+		volumeName = '',
 		rotateDeg = {},
 		onRotateDegChange,
 		savingOrientation = {},
@@ -131,7 +131,7 @@
 		// The camera that takes the left page: 1 when the viewport is swapped.
 		leftIndex?: number;
 		projectName?: string;
-		collectionName?: string;
+		volumeName?: string;
 		// Clockwise degrees by camera index, and the capture screen's writer.
 		rotateDeg?: Record<number, number>;
 		onRotateDegChange?: (cam: number, deg: number) => void;
@@ -566,13 +566,13 @@
 		<div class="topbar-left">
 			<div class="topbar-title">
 				<span class="ck-name" id="ck-title">{$m.camcheck_title}</span>
-				{#if projectName || collectionName}
+				{#if projectName || volumeName}
 					<nav class="breadcrumb" aria-label={$m.tb_breadcrumb_nav}>
 						{#if projectName}<span class="bc-item">{projectName}</span>{/if}
-						{#if projectName && collectionName}<span class="bc-item bc-sep" aria-hidden="true"
+						{#if projectName && volumeName}<span class="bc-item bc-sep" aria-hidden="true"
 								>/</span
 							>{/if}
-						{#if collectionName}<span class="bc-item bc-collection">{collectionName}</span>{/if}
+						{#if volumeName}<span class="bc-item bc-volume">{volumeName}</span>{/if}
 					</nav>
 				{/if}
 			</div>
@@ -1016,7 +1016,7 @@
 	.bc-sep {
 		flex-shrink: 0;
 	}
-	.bc-collection {
+	.bc-volume {
 		color: var(--color-light);
 		font-weight: var(--fw-bold);
 	}

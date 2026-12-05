@@ -31,14 +31,14 @@ def test_a_destination_linked_outside_the_root_is_not_moved_into(db_session, leg
 
     report = migrate_volume_layout(db_session)
 
-    assert not [m for m in report["moved"] if m["collection_id"] == legacy["a1"].id]
+    assert not [m for m in report["moved"] if m["volume_id"] == legacy["a1"].id]
     assert [s["reason"] for s in report["skipped"] if s["image_id"] == legacy["i1"].id] == [
         "stem_dir_outside_projects_root"]
     db_session.expire_all()
     assert db_session.get(RecordImage, legacy["i1"].id).file_path == before
     assert list(outside.rglob("*")) == []
     # The other volumes are moved as usual.
-    assert [m for m in report["moved"] if m["collection_id"] == legacy["a2"].id]
+    assert [m for m in report["moved"] if m["volume_id"] == legacy["a2"].id]
 
 
 @pytest.mark.unit
@@ -52,5 +52,5 @@ def test_a_link_that_stays_inside_the_root_is_followed(db_session, legacy):
 
     report = migrate_volume_layout(db_session)
 
-    assert [m for m in report["moved"] if m["collection_id"] == legacy["a1"].id]
+    assert [m for m in report["moved"] if m["volume_id"] == legacy["a1"].id]
     assert (inside / "captures" / "IMG_0001.CR2").is_file()

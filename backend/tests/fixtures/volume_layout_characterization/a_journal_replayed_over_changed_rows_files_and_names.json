@@ -41,7 +41,7 @@
    "failed": [],
    "freed_paths_moved": [
     {
-     "collection_id": 1,
+     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/M.CR2",
      "image_id": 11,
      "kind": "capture",
@@ -49,7 +49,7 @@
      "to": "<root>/xx-test-j1/captures/M_img11.CR2"
     },
     {
-     "collection_id": 1,
+     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/N.CR2",
      "image_id": 12,
      "kind": "capture",
@@ -69,35 +69,35 @@
    "manifests_repaired": {},
    "moved": [
     {
-     "collection_id": 1,
+     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/E.CR2",
      "image_id": 5,
      "record_id": 5,
      "to": "<root>/xx-test-j1/captures/E.CR2"
     },
     {
-     "collection_id": 1,
+     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/G.jpg",
      "image_id": 7,
      "record_id": 7,
      "to": "<root>/xx-test-j1/captures/G.jpg"
     },
     {
-     "collection_id": 1,
+     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/H.jpg",
      "image_id": 8,
      "record_id": 8,
      "to": "<root>/xx-test-j1/captures/H.jpg"
     },
     {
-     "collection_id": 1,
+     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/I.jpg",
      "image_id": 9,
      "record_id": 9,
      "to": "<root>/xx-test-j1/captures/I.jpg"
     },
     {
-     "collection_id": 1,
+     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/K.jpg",
      "image_id": 10,
      "record_id": 10,
@@ -381,7 +381,7 @@
    ],
    "freed_paths_moved": [
     {
-     "collection_id": 1,
+     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/M.CR2",
      "image_id": 11,
      "kind": "capture",
@@ -389,7 +389,7 @@
      "to": "<root>/xx-test-j1/captures/M_img11.CR2"
     },
     {
-     "collection_id": 1,
+     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/M_preview.jpg",
      "image_id": 11,
      "kind": "preview",
@@ -397,7 +397,7 @@
      "to": "<root>/xx-test-j1/previews/M_img11_preview.jpg"
     },
     {
-     "collection_id": 1,
+     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/N.CR2",
      "image_id": 12,
      "kind": "capture",
@@ -405,7 +405,7 @@
      "to": "<root>/xx-test-j1/captures/N.CR2"
     },
     {
-     "collection_id": 1,
+     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/N_preview.jpg",
      "image_id": 12,
      "kind": "preview",
@@ -423,21 +423,21 @@
    "manifests_repaired": {},
    "moved": [
     {
-     "collection_id": 1,
+     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/H.jpg",
      "image_id": 8,
      "record_id": 8,
      "to": "<root>/xx-test-j1/captures/H.jpg"
     },
     {
-     "collection_id": 1,
+     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/I.jpg",
      "image_id": 9,
      "record_id": 9,
      "to": "<root>/xx-test-j1/captures/I.jpg"
     },
     {
-     "collection_id": 1,
+     "volume_id": 1,
      "from": "<root>/proj/jota/images/main/K.jpg",
      "image_id": 10,
      "record_id": 10,

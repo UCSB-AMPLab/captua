@@ -159,11 +159,11 @@ export function testingProjectDeleteText(
 export function projectDeleteRefusalText(error: unknown, msgs: Messages): string | null {
 	const found = refusalCode(error);
 	if (!found || found.status !== 409) return null;
-	const detail = (error as { detail: { collections?: unknown; records?: unknown } }).detail;
+	const detail = (error as { detail: { volumes?: unknown; records?: unknown } }).detail;
 	if (found.code === 'project_not_empty') {
-		if (typeof detail.collections !== 'number' || typeof detail.records !== 'number') return null;
-		if (detail.collections <= 0 && detail.records <= 0) return null;
-		return msgs.proj_err_delete_not_empty(detail.collections, detail.records);
+		if (typeof detail.volumes !== 'number' || typeof detail.records !== 'number') return null;
+		if (detail.volumes <= 0 && detail.records <= 0) return null;
+		return msgs.proj_err_delete_not_empty(detail.volumes, detail.records);
 	}
 	if (found.code === 'project_files_held') return msgs.proj_err_delete_files_held;
 	if (found.code === 'project_manifest_foreign') return msgs.proj_err_delete_manifest_foreign;

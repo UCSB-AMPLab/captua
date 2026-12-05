@@ -61,7 +61,7 @@ whose files are still on disk.
   that status and its current images, so Fisqua keeps its decision, but it
   is not a page and its roles are not checked; a volume whose records are
   all excluded has no pages and is refused.
-* `externalId` is the volume's recorded reference code (collections.external_id)
+* `externalId` is the volume's recorded reference code (volumes.external_id)
   or, when none is recorded, its stem: contract 1.2 §8 makes a volume's
   filenameStem its Fisqua reference code, unchanged, and the unit's
   interface has no field for external_id (ruled). The download and the
@@ -305,7 +305,7 @@ def _record_entry(rec, out_images) -> dict:
     return entry
 
 
-def build_capture_manifest(db: Session, collection, *, now: Optional[datetime] = None,
+def build_capture_manifest(db: Session, volume, *, now: Optional[datetime] = None,
                            new_id: Callable[[], uuid.UUID] = uuid.uuid4) -> dict:
     """The capture manifest of one volume, or ManifestRefused naming every problem (module header).
 
@@ -319,24 +319,24 @@ def build_capture_manifest(db: Session, collection, *, now: Optional[datetime] =
     from app.core.version import system_version
 
     tenant, problems = _tenant()
-    stem = collection.filename_stem
+    stem = volume.filename_stem
     if stem is None:
         problems.append(Problem(
             "no_stem",
             "The volume has no file name stem, so its images have no keys Fisqua can read. "
             "Give the volume its stem (its Fisqua reference code)."))
-    project = resolve_project(db, collection)
+    project = resolve_project(db, volume)
     if project is None:
         problems.append(Problem(
             "no_project",
             "The volume is not in a project, and the manifest names its project. Move the volume into a project."))
 
-    records = _records_at_one_instant(db, collection)
+    records = _records_at_one_instant(db, volume)
     found = _Collector()
     _check_records(records, found)
     current = _current_images(records)
     rows = _offsite_rows(db, current)
-    ctx = _ImageContext(rows=rows, index=_fixity_index(db, collection), keys=_keys(tenant, stem), found=found)
+    ctx = _ImageContext(rows=rows, index=_fixity_index(db, volume), keys=_keys(tenant, stem), found=found)
     out_records, emitted, count = _list_records(records, current, ctx)
     _check_page_keys(ctx.page_keys, found)
 
@@ -349,10 +349,10 @@ def build_capture_manifest(db: Session, collection, *, now: Optional[datetime] =
             "Fisqua has no page to register. Hand over records with images."))
 
     problems.extend(_problems(found, tenant, stem))
-    calibration_status, calibration, calibration_problems = _calibration(db, collection, tenant, stem, emitted)
+    calibration_status, calibration, calibration_problems = _calibration(db, volume, tenant, stem, emitted)
     problems.extend(calibration_problems)
     _refuse_if_any(problems)
-    return _document(collection, tenant, project, out_records, calibration_status, calibration,
+    return _document(volume, tenant, project, out_records, calibration_status, calibration,
                      system=system_version(), now=now, new_id=new_id)
 
 
@@ -372,7 +372,7 @@ def _tenant():
     return tenant, []
 
 
-def _records_at_one_instant(db: Session, collection) -> list:
+def _records_at_one_instant(db: Session, volume) -> list:
     """The volume's records with their images and rejections, in sequence order, read in one statement.
 
     One statement, so a record's status and its current images are read at
@@ -386,7 +386,7 @@ def _records_at_one_instant(db: Session, collection) -> list:
     return (
         db.query(Record)
         .options(joinedload(Record.images), joinedload(Record.rejections))
-        .filter(Record.collection_id == collection.id)
+        .filter(Record.volume_id == volume.id)
         .order_by(Record.sequence.nulls_last(), Record.id)
         .all()
     )
@@ -430,13 +430,13 @@ def _offsite_rows(db: Session, current: Dict[int, list]) -> dict:
     return rows
 
 
-def _fixity_index(db: Session, collection):
+def _fixity_index(db: Session, volume):
     """The capture manifests' digests, from the projects the volume's space can read (app.core.testing_space)."""
     from app.core.integrity import build_fixity_index
     from app.core.testing_space import manifest_filter
 
     projects_dir = config.settings.projects_dir.resolve()
-    return build_fixity_index(projects_dir, include=manifest_filter(db, bool(collection.testing), projects_dir))
+    return build_fixity_index(projects_dir, include=manifest_filter(db, bool(volume.testing), projects_dir))
 
 
 @dataclass
@@ -526,7 +526,7 @@ def _check_page_keys(page_keys: Dict[str, List[tuple]], found: _Collector) -> No
                 found.add("page_key_repeated", rid, iid, note=key)
 
 
-def _calibration(db: Session, collection, tenant: Optional[str], stem: Optional[str], emitted: List[dict]):
+def _calibration(db: Session, volume, tenant: Optional[str], stem: Optional[str], emitted: List[dict]):
     """The volume's calibrationStatus, its colour card shots and the problems they raise (contract 1.12 §13).
 
     One evaluation (app.core.colour_card) gives what is carried, the status,
@@ -534,7 +534,7 @@ def _calibration(db: Session, collection, tenant: Optional[str], stem: Optional[
     """
     from app.core import colour_card
 
-    evaluated = colour_card.evaluate(db, collection, tenant, emitted)
+    evaluated = colour_card.evaluate(db, volume, tenant, emitted)
     calibration = evaluated.entries
     problems: List[Problem] = []
     if calibration:
@@ -567,7 +567,7 @@ def _refuse_if_any(problems: List[Problem]) -> None:
     raise ManifestRefused(problems)
 
 
-def _document(collection, tenant: str, project, out_records: list, calibration_status: str, calibration: list,
+def _document(volume, tenant: str, project, out_records: list, calibration_status: str, calibration: list,
               *, system: str, now: Optional[datetime], new_id: Callable[[], uuid.UUID]) -> dict:
     """The manifest itself, once no problem was found; `system` is the unit's system version."""
     stamp = (now or _now()).astimezone(timezone.utc)
@@ -585,10 +585,10 @@ def _document(collection, tenant: str, project, out_records: list, calibration_s
         "project": {"captuaProjectId": project.id, "name": project.name},
         "transfer": {"channel": "upload", "root": f"{tenant}/"},
         "volumes": [{
-            "externalId": reference_code(collection),
-            F_CAPTUA_VOLUME_ID: collection.id,
-            "stem": collection.filename_stem,
-            "title": collection.name,
+            "externalId": reference_code(volume),
+            F_CAPTUA_VOLUME_ID: volume.id,
+            "stem": volume.filename_stem,
+            "title": volume.name,
             "records": out_records,
             "calibrationStatus": calibration_status,
             **({"calibration": calibration} if calibration else {}),
@@ -596,10 +596,10 @@ def _document(collection, tenant: str, project, out_records: list, calibration_s
     }
 
 
-def reference_code(collection) -> Optional[str]:
+def reference_code(volume) -> Optional[str]:
     """The volume's Fisqua reference code: its recorded external_id, else its stem (module header)."""
-    recorded = (collection.external_id or "").strip()
-    return recorded or collection.filename_stem
+    recorded = (volume.external_id or "").strip()
+    return recorded or volume.filename_stem
 
 
 def _object_state(row) -> str:

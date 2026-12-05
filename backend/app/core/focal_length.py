@@ -119,7 +119,7 @@ def _mm(value: float):
 	return int(value) if float(value).is_integer() else value
 
 
-def _earlier_focal_lengths(db: Session, collection_id: int, role: str, exclude_ids: Iterable[int],
+def _earlier_focal_lengths(db: Session, volume_id: int, role: str, exclude_ids: Iterable[int],
                            since: Optional[datetime]) -> List[float]:
 	"""The focal lengths of the volume's earlier captures by this role, oldest first.
 
@@ -135,7 +135,7 @@ def _earlier_focal_lengths(db: Session, collection_id: int, role: str, exclude_i
 		.join(RecordImage, RecordImage.id == CameraSettings.record_image_id)
 		.join(Record, Record.id == RecordImage.record_id)
 		.filter(
-			Record.collection_id == collection_id,
+			Record.volume_id == volume_id,
 			RecordImage.role == role,
 			CameraSettings.focal_length.isnot(None),
 		)
@@ -159,7 +159,7 @@ def evaluate(db: Session, record, images: Dict[str, object], setup_confirmed_at:
 	"""
 	from app.models.camera import CameraSettings
 
-	if record.collection_id is None:
+	if record.volume_id is None:
 		return []
 	since = _naive_utc(setup_confirmed_at)
 	new_ids = [getattr(img, "id", None) for img in images.values()]
@@ -170,7 +170,7 @@ def evaluate(db: Session, record, images: Dict[str, object], setup_confirmed_at:
 	for role, img in images.items():
 		cs = db.query(CameraSettings).filter(CameraSettings.record_image_id == img.id).first()
 		focal[role] = cs.focal_length if cs is not None else None
-		earlier = _earlier_focal_lengths(db, record.collection_id, role, new_ids, since)
+		earlier = _earlier_focal_lengths(db, record.volume_id, role, new_ids, since)
 		start[role] = earlier[0] if earlier else None
 		previous[role] = earlier[-1] if earlier else None
 
@@ -201,21 +201,21 @@ def evaluate(db: Session, record, images: Dict[str, object], setup_confirmed_at:
 	return warnings
 
 
-def _open_query(db: Session, collection_id: int):
+def _open_query(db: Session, volume_id: int):
 	from app.models.record import Record
 
 	return db.query(Record).filter(
-		Record.collection_id == collection_id,
+		Record.volume_id == volume_id,
 		Record.focal_length_notice_at.isnot(None),
 		Record.focal_length_dismissed_at.is_(None),
 	)
 
 
-def open_notice(db: Session, collection_id: int) -> Optional[dict]:
+def open_notice(db: Session, volume_id: int) -> Optional[dict]:
 	"""The volume's open notice, the newest if there are more: its record and warnings; None when none is open."""
 	from app.models.record import Record
 
-	record = _open_query(db, collection_id).order_by(Record.focal_length_notice_at.desc(), Record.id.desc()).first()
+	record = _open_query(db, volume_id).order_by(Record.focal_length_notice_at.desc(), Record.id.desc()).first()
 	if record is None:
 		return None
 	return {
@@ -226,23 +226,23 @@ def open_notice(db: Session, collection_id: int) -> Optional[dict]:
 	}
 
 
-def dismiss(db: Session, collection_id: int, username: Optional[str]) -> int:
+def dismiss(db: Session, volume_id: int, username: Optional[str]) -> int:
 	"""Dismiss every open notice of the volume, recording who and when; how many there were. The caller commits."""
 	now = _now()
-	records = _open_query(db, collection_id).all()
+	records = _open_query(db, volume_id).all()
 	for record in records:
 		record.focal_length_dismissed_at = now
 		record.focal_length_dismissed_by = username
 	return len(records)
 
 
-def refuse_capture_while_open(db: Session, collection_id: Optional[int]) -> None:
+def refuse_capture_while_open(db: Session, volume_id: Optional[int]) -> None:
 	"""409 focal_length_notice_open while a notice of the volume is open.
 
 	Every page capture into the volume is refused, retakes and inserts
 	included; the camera check's test captures are not.
 	"""
-	if not collection_id:
+	if not volume_id:
 		return
-	if _open_query(db, collection_id).first() is not None:
+	if _open_query(db, volume_id).first() is not None:
 		raise HTTPException(status_code=409, detail={"code": NOTICE_OPEN, "message": NOTICE_OPEN_MESSAGE})

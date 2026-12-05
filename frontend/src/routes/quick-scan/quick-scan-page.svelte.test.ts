@@ -1,6 +1,6 @@
 // The quick scan screen (NEH-354): who may open it, the camera set-up it
 // needs, a capture sent again with its own id after no answer, and the
-// collection by download, which removes the pictures only once the person
+// volume by download, which removes the pictures only once the person
 // confirms that the ZIP opened with all of them; Finish, which gives the
 // cameras up, and a start refused while another person holds them.
 //

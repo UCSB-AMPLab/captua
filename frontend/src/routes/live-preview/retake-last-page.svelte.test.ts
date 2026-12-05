@@ -24,7 +24,7 @@ const current = vi.hoisted(() => {
 		}
 	};
 });
-const BASE_URL = 'http://localhost/live-preview?projectId=2&collectionId=9';
+const BASE_URL = 'http://localhost/live-preview?projectId=2&volumeId=9';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/stores', () => ({
@@ -68,7 +68,7 @@ type Rec = {
 	status: string;
 	sequence: number;
 	capture_mode: string;
-	collection_id: number;
+	volume_id: number;
 	images: Img[];
 	missing_side: string | null;
 	missing_expected: string | null;
@@ -97,7 +97,7 @@ function pair(id: number, sequence: number): Rec {
 		status: 'captured',
 		sequence,
 		capture_mode: 'dual',
-		collection_id: 9,
+		volume_id: 9,
 		images: [img(id * 10, id, 'left'), img(id * 10 + 1, id, 'right')],
 		missing_side: null,
 		missing_expected: null,
@@ -151,7 +151,7 @@ function serve() {
 		}
 		if (path.endsWith('/imports/digitisation-lists')) return json([]);
 		if (/\/records\/\d+\/rejections$/.test(path)) return json([]);
-		if (/\/collections\/\d+$/.test(path)) {
+		if (/\/volumes\/\d+$/.test(path)) {
 			const id = Number(path.split('/').pop());
 			return json({
 				id,
@@ -174,7 +174,7 @@ function serve() {
 			const next = served.recordsNext.shift();
 			if (next) return next();
 			return json(
-				url.searchParams.get('collection_id') === '10' ? served.records10 : served.records
+				url.searchParams.get('volume_id') === '10' ? served.records10 : served.records
 			);
 		}
 		if (path.endsWith('/cameras/capture') || path.endsWith('/cameras/capture/dual')) {
@@ -212,7 +212,7 @@ beforeEach(() => {
 	current.url = BASE_URL;
 	current.subs.clear();
 	served.records = [pair(41, 95), pair(43, 97)];
-	served.records10 = [{ ...pair(81, 1), collection_id: 10, title: 'Folio 1' }];
+	served.records10 = [{ ...pair(81, 1), volume_id: 10, title: 'Folio 1' }];
 	served.captures = [];
 	served.held = null;
 	served.recordsNext = [];
@@ -400,7 +400,7 @@ describe('Retake the last opening (NEH-388)', () => {
 		await screenReady();
 		await captureOne();
 		await vi.waitFor(() => expect(retakeLast()).toBeTruthy());
-		current.set('http://localhost/live-preview?projectId=2&collectionId=10');
+		current.set('http://localhost/live-preview?projectId=2&volumeId=10');
 		await vi.waitFor(() => expect(thumb('Folio 1')).toBeTruthy());
 		await vi.waitFor(() => expect(captureButton().disabled).toBe(false));
 		expect(retakeLast()).toBeUndefined();

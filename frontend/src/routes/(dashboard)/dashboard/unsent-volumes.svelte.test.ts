@@ -1,5 +1,5 @@
 // "Needs attention" on the Overview: the volumes with new records not sent
-// to review (NEH-457), from GET /collections/to-send. Shown to the roles
+// to review (NEH-457), from GET /volumes/to-send. Shown to the roles
 // that send to review, with a row per volume; hidden when no volume is
 // listed and for a reviewer, for whom nothing is requested. Each row sends
 // its volume through the volume page's own confirmation (HandoverControls).
@@ -21,7 +21,7 @@ import { locale } from '$lib/i18n';
 import { es } from '$lib/i18n/es';
 import { en } from '$lib/i18n/en';
 import { resetUnit } from '$lib/unit-mode';
-import { activityApi, ApiError, collectionsApi, type VolumeToSend } from '$lib/api';
+import { activityApi, ApiError, volumesApi, type VolumeToSend } from '$lib/api';
 import { resetCameraKind } from '$lib/camera-kind';
 import '../../../app.css';
 import Overview from './+page.svelte';
@@ -29,14 +29,14 @@ import { hideProjects, serveOverview, signIn } from './overview-fixtures';
 
 const TO_SEND: VolumeToSend[] = [
 	{
-		collectionId: 41,
+		volumeId: 41,
 		projectId: 1,
 		name: 'Notaría segunda, tomo 41',
 		filenameStem: 'co-ej-not-t041',
 		toSend: 348
 	},
 	{
-		collectionId: 9,
+		volumeId: 9,
 		projectId: 1,
 		name: 'Juzgado civil, legajo 9',
 		filenameStem: 'co-ej-juz-l009',
@@ -48,7 +48,7 @@ const entry = () => page.getByRole('region', { name: es.dash_unsent_title(2) });
 
 // The list as the backend gives it after the sends so far: a volume sent leaves it.
 const servedAfterSends = (promote: { mock: { calls: unknown[][] } }) => async () =>
-	TO_SEND.filter((v) => !promote.mock.calls.some(([id]) => id === v.collectionId));
+	TO_SEND.filter((v) => !promote.mock.calls.some(([id]) => id === v.volumeId));
 
 const resultLine = (role: 'status' | 'alert') =>
 	document.querySelector<HTMLElement>(`[data-unsent-result] [role="${role}"]`);
@@ -136,7 +136,7 @@ describe('Volumes with records to send', () => {
 		const served = serveOverview('ok', { toSend: TO_SEND });
 		render(Overview);
 		await expect.poll(() => document.querySelector('.subtitle')?.textContent).toBeTruthy();
-		await expect.poll(() => vi.mocked(collectionsApi.listAll).mock.calls.length).toBe(1);
+		await expect.poll(() => vi.mocked(volumesApi.listAll).mock.calls.length).toBe(1);
 		expect(served.toSend).not.toHaveBeenCalled();
 		expect(document.querySelector('[data-unsent-volumes]')).toBeNull();
 	});
@@ -145,8 +145,8 @@ describe('Volumes with records to send', () => {
 		signIn('operator');
 		const served = serveOverview('ok', { toSend: TO_SEND });
 		const promote = vi
-			.spyOn(collectionsApi, 'promote')
-			.mockImplementation(async (id) => ({ collection_id: id, promoted: id === 41 ? 348 : 1 }));
+			.spyOn(volumesApi, 'promote')
+			.mockImplementation(async (id) => ({ volume_id: id, promoted: id === 41 ? 348 : 1 }));
 		served.toSend.mockImplementation(servedAfterSends(promote));
 		render(Overview);
 		const rows = entry().getByRole('listitem');
@@ -189,8 +189,8 @@ describe('Volumes with records to send', () => {
 		signIn('operator');
 		const served = serveOverview('ok', { toSend: TO_SEND });
 		const promote = vi
-			.spyOn(collectionsApi, 'promote')
-			.mockImplementation(async (id) => ({ collection_id: id, promoted: id === 41 ? 348 : 1 }));
+			.spyOn(volumesApi, 'promote')
+			.mockImplementation(async (id) => ({ volume_id: id, promoted: id === 41 ? 348 : 1 }));
 		served.toSend.mockImplementation(servedAfterSends(promote));
 		render(Overview);
 		await expect.poll(() => entry().getByRole('listitem').all().length).toBe(2);
@@ -234,10 +234,10 @@ describe('Volumes with records to send', () => {
 	it('reads the list and the In progress counts again after a send', async () => {
 		signIn('operator');
 		const served = serveOverview('ok', { toSend: TO_SEND });
-		vi.spyOn(collectionsApi, 'promote').mockResolvedValue({ collection_id: 41, promoted: 2 });
+		vi.spyOn(volumesApi, 'promote').mockResolvedValue({ volume_id: 41, promoted: 2 });
 		render(Overview);
 		await expect.poll(() => entry().getByRole('listitem').all().length).toBe(2);
-		await expect.poll(() => vi.mocked(activityApi.collections).mock.calls.length).toBe(1);
+		await expect.poll(() => vi.mocked(activityApi.volumes).mock.calls.length).toBe(1);
 		// The backend sent 2 and 5 are left to send, captured since the list was read.
 		served.toSend.mockResolvedValue([{ ...TO_SEND[0], toSend: 5 }, TO_SEND[1]]);
 
@@ -250,7 +250,7 @@ describe('Volumes with records to send', () => {
 			.click();
 
 		await expect.poll(() => served.toSend.mock.calls.length).toBe(2);
-		await expect.poll(() => vi.mocked(activityApi.collections).mock.calls.length).toBe(2);
+		await expect.poll(() => vi.mocked(activityApi.volumes).mock.calls.length).toBe(2);
 		await expect.element(entry().getByText('5 registros nuevos')).toBeVisible();
 		await expect
 			.poll(() => resultLine('status')?.textContent)
@@ -260,7 +260,7 @@ describe('Volumes with records to send', () => {
 	it('reads the list again after a refusal; the message stays when the row leaves', async () => {
 		signIn('operator');
 		const served = serveOverview('ok', { toSend: TO_SEND });
-		vi.spyOn(collectionsApi, 'promote').mockRejectedValue(
+		vi.spyOn(volumesApi, 'promote').mockRejectedValue(
 			new ApiError(
 				'refused',
 				{ code: 'recaptures_pending', pending: 3, message: 'retakes left' },
@@ -294,7 +294,7 @@ describe('Volumes with records to send', () => {
 	it('disables every row while a send waits for its re-read, then focuses the row in its place', async () => {
 		signIn('operator');
 		const served = serveOverview('ok', { toSend: TO_SEND });
-		vi.spyOn(collectionsApi, 'promote').mockResolvedValue({ collection_id: 41, promoted: 348 });
+		vi.spyOn(volumesApi, 'promote').mockResolvedValue({ volume_id: 41, promoted: 348 });
 		render(Overview);
 		await expect.poll(() => entry().getByRole('listitem').all().length).toBe(2);
 		let answer: (list: VolumeToSend[]) => void = () => {};
@@ -330,7 +330,7 @@ describe('Volumes with records to send', () => {
 	it('cancelling the confirmation sends nothing and keeps the row', async () => {
 		signIn('operator');
 		serveOverview('ok', { toSend: TO_SEND });
-		const promote = vi.spyOn(collectionsApi, 'promote');
+		const promote = vi.spyOn(volumesApi, 'promote');
 		render(Overview);
 		await entry()
 			.getByRole('button', { name: es.dash_unsent_send_label('Juzgado civil, legajo 9') })
@@ -347,7 +347,7 @@ describe('Volumes with records to send', () => {
 	it('a refusal over records that cannot go shows the volume page refusal and keeps the row', async () => {
 		signIn('operator');
 		serveOverview('ok', { toSend: TO_SEND });
-		vi.spyOn(collectionsApi, 'promote').mockRejectedValue(
+		vi.spyOn(volumesApi, 'promote').mockRejectedValue(
 			new ApiError('refused', { message: 'Cannot hand over', blocking_record_ids: [77] }, 422)
 		);
 		render(Overview);
@@ -370,7 +370,7 @@ describe('Volumes with records to send', () => {
 	it('a refusal over records that cannot go replaces the previous result on the line', async () => {
 		signIn('operator');
 		const served = serveOverview('ok', { toSend: TO_SEND });
-		const promote = vi.spyOn(collectionsApi, 'promote').mockImplementation(async (id) => {
+		const promote = vi.spyOn(volumesApi, 'promote').mockImplementation(async (id) => {
 			if (id === 9) {
 				throw new ApiError(
 					'refused',
@@ -378,11 +378,11 @@ describe('Volumes with records to send', () => {
 					422
 				);
 			}
-			return { collection_id: id, promoted: 348 };
+			return { volume_id: id, promoted: 348 };
 		});
 		served.toSend.mockImplementation(async () =>
 			TO_SEND.filter(
-				(v) => !(v.collectionId === 41 && promote.mock.calls.some(([id]) => id === 41))
+				(v) => !(v.volumeId === 41 && promote.mock.calls.some(([id]) => id === 41))
 			)
 		);
 		render(Overview);
@@ -416,7 +416,7 @@ describe('Volumes with records to send', () => {
 	it('a refusal over records that cannot go stays on the line when the re-read drops the row', async () => {
 		signIn('operator');
 		const served = serveOverview('ok', { toSend: TO_SEND });
-		vi.spyOn(collectionsApi, 'promote').mockRejectedValue(
+		vi.spyOn(volumesApi, 'promote').mockRejectedValue(
 			new ApiError('refused', { message: 'Cannot hand over', blocking_record_ids: [77] }, 422)
 		);
 		render(Overview);
@@ -446,7 +446,7 @@ describe('Volumes with records to send', () => {
 	it('a refusal over retakes left shows the volume page message', async () => {
 		signIn('operator');
 		serveOverview('ok', { toSend: TO_SEND });
-		vi.spyOn(collectionsApi, 'promote').mockRejectedValue(
+		vi.spyOn(volumesApi, 'promote').mockRejectedValue(
 			new ApiError(
 				'refused',
 				{ code: 'recaptures_pending', pending: 3, message: 'retakes left' },
@@ -467,7 +467,7 @@ describe('Volumes with records to send', () => {
 	it('a failed send shows the volume page message', async () => {
 		signIn('operator');
 		serveOverview('ok', { toSend: TO_SEND });
-		vi.spyOn(collectionsApi, 'promote').mockRejectedValue(new Error('network'));
+		vi.spyOn(volumesApi, 'promote').mockRejectedValue(new Error('network'));
 		render(Overview);
 		await entry()
 			.getByRole('button', { name: es.dash_unsent_send_label('Juzgado civil, legajo 9') })
@@ -483,7 +483,7 @@ describe('Volumes with records to send', () => {
 	it('lists 42 volumes, every one of them, as the retake list lists its volumes', async () => {
 		signIn('operator');
 		const many = Array.from({ length: 42 }, (_, i) => ({
-			collectionId: 100 + i,
+			volumeId: 100 + i,
 			projectId: 1,
 			name: `Tomo ${100 + i}`,
 			filenameStem: `co-ej-t${100 + i}`,

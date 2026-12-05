@@ -2,7 +2,7 @@
 
 Exchange contract 1.1 makes `<nnnn>` in a volume's file names count every
 capture the volume has ever had, superseded ones included, and never reuse a
-number. `collections.capture_counter` is that count. It is raised in the
+number. `volumes.capture_counter` is that count. It is raised in the
 same transaction that writes the images, so a capture whose commit fails
 leaves it where it was:
 
@@ -44,11 +44,11 @@ def _install_capture_fakes(monkeypatch, tmp_path):
         return {"camera_index": camera_index, "rotate_deg": 0}, "hw"
 
     def fake_single(project_name, camera_config, check_camera=False,
-                    include_resolution=False, collection_name=None, stem=None, filename_index=None, root=None):
+                    include_resolution=False, volume_name=None, stem=None, filename_index=None, root=None):
         return str(tmp_path / "cap.jpg"), "cap-1", None
 
     def fake_dual(project_name, cam1_config, cam2_config, check_camera=False,
-                  include_resolution=False, stagger_ms=0, collection_name=None, stem=None, filename_index=None, root=None, roles=None):
+                  include_resolution=False, stagger_ms=0, volume_name=None, stem=None, filename_index=None, root=None, roles=None):
         return (str(tmp_path / "cap_c0.jpg"), str(tmp_path / "cap_c1.jpg"),
                 "cap-2", "pair-1")
 
@@ -63,29 +63,29 @@ def _install_capture_fakes(monkeypatch, tmp_path):
 
 
 def _volume(db_session, project, name="V", **kw):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     # A volume needs a stem to capture; one per name keeps them unique.
     kw.setdefault("filename_stem", f"co-test-{name.lower()}")
-    v = Collection(name=name, project_id=project.id, **kw)
+    v = Volume(name=name, project_id=project.id, **kw)
     db_session.add(v)
     db_session.commit()
     return v
 
 
 def _counter(db_session, volume_id):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     db_session.expire_all()
-    return db_session.get(Collection, volume_id).capture_counter
+    return db_session.get(Volume, volume_id).capture_counter
 
 
 def _single(api, project, volume, **extra):
-    payload = {"project_name": project.name, "camera_index": 0, "collection_id": volume.id}
+    payload = {"project_name": project.name, "camera_index": 0, "volume_id": volume.id}
     payload.update(extra)
     return api.post("/cameras/capture", json=payload)
 
 
 def _dual(api, project, volume, **extra):
-    payload = {"project_name": project.name, "collection_id": volume.id}
+    payload = {"project_name": project.name, "volume_id": volume.id}
     payload.update(extra)
     return api.post("/cameras/capture/dual", json=payload)
 
@@ -206,7 +206,7 @@ def test_an_upload_raises_it_by_one(client, db_session, test_project, upload_dir
 
     api = _client_as(client)
     v = _volume(db_session, test_project)
-    rec = Record(title="r", status="captured", capture_mode="single", collection_id=v.id)
+    rec = Record(title="r", status="captured", capture_mode="single", volume_id=v.id)
     db_session.add(rec)
     db_session.commit()
 
@@ -263,7 +263,7 @@ def test_an_upload_whose_commit_fails_raises_nothing(client, db_session, test_pr
 
     api = _client_as(client)
     v = _volume(db_session, test_project)
-    rec = Record(title="r", status="captured", capture_mode="single", collection_id=v.id)
+    rec = Record(title="r", status="captured", capture_mode="single", volume_id=v.id)
     db_session.add(rec)
     db_session.commit()
     vid, rid = v.id, rec.id
@@ -285,7 +285,7 @@ def test_an_upload_whose_commit_fails_raises_nothing(client, db_session, test_pr
 def test_a_captured_stem_stays_fixed_after_the_record_is_deleted(client, db_session, test_project,
                                                                  monkeypatch, tmp_path):
     """A real capture, then the record deleted, then a stem change."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import ImmutableFieldError, Record
 
     _install_capture_fakes(monkeypatch, tmp_path)
@@ -294,11 +294,11 @@ def test_a_captured_stem_stays_fixed_after_the_record_is_deleted(client, db_sess
     vid = v.id
     assert _single(api, test_project, v).json()["success"]
 
-    for rec in db_session.query(Record).filter(Record.collection_id == vid).all():
+    for rec in db_session.query(Record).filter(Record.volume_id == vid).all():
         db_session.delete(rec)
     db_session.commit()
 
-    v = db_session.get(Collection, vid)
+    v = db_session.get(Volume, vid)
     assert v.capture_counter == 1 and not v.has_images()
     with pytest.raises(ImmutableFieldError):
         v.filename_stem = "co-a-002"
@@ -308,7 +308,7 @@ def test_a_captured_stem_stays_fixed_after_the_record_is_deleted(client, db_sess
 def test_move_records_then_delete_is_refused_after_a_real_capture(client, db_session, test_project,
                                                                   monkeypatch, tmp_path):
     """Capture into A, move its records to B, delete A."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     _install_capture_fakes(monkeypatch, tmp_path)
     api = _client_as(client)
@@ -317,10 +317,10 @@ def test_move_records_then_delete_is_refused_after_a_real_capture(client, db_ses
     aid, bid = a.id, b.id
     assert _single(api, test_project, a).json()["success"]
 
-    moved = api.post(f"/collections/{aid}/move-records?target_collection_id={bid}")
+    moved = api.post(f"/volumes/{aid}/move-records?target_volume_id={bid}")
     assert moved.status_code == 200, moved.text
-    deleted = api.delete(f"/collections/{aid}")
+    deleted = api.delete(f"/volumes/{aid}")
 
     assert deleted.status_code == 409, deleted.text
     db_session.expire_all()
-    assert db_session.get(Collection, aid) is not None
+    assert db_session.get(Volume, aid) is not None

@@ -111,7 +111,7 @@ def test_the_worker_makes_it_after_the_upload_is_committed(client, db_session, o
     monkeypatch.setattr(reduced_preview.worker, "enabled", True)
     _as("admin")
     vol = _volume(db_session)
-    rec = Record(title="r", collection_id=vol.id, capture_mode="single")
+    rec = Record(title="r", volume_id=vol.id, capture_mode="single")
     db_session.add(rec)
     db_session.commit()
 

@@ -141,7 +141,7 @@ def test_a_handover_wakes_the_upload_after_its_commit(client, db_session, vol, f
     def wake():
         other = SessionLocal()
         try:  # the queued manifest is committed by the time the worker is woken
-            seen.append(other.query(FisquaOutbox).filter(FisquaOutbox.collection_id == vol.col.id).count())
+            seen.append(other.query(FisquaOutbox).filter(FisquaOutbox.volume_id == vol.col.id).count())
         finally:
             other.close()
 

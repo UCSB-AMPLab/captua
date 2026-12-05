@@ -127,7 +127,7 @@ def _relative_capture_path(file_path: Union[str, Path], project_root: Optional[P
     """Path of a captured file relative to the project root.
 
     Keeps the manifest's paths in the same tree as the images (including any
-    collection subdir). Falls back to images/main/<name> when the file is not
+    volume subdir). Falls back to images/main/<name> when the file is not
     under project_root.
     """
     p = Path(file_path)

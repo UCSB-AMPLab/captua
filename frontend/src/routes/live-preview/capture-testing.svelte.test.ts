@@ -98,7 +98,7 @@ function serve(setup: object = NOT_NEEDED) {
 			testing: true,
 			capture_format: 'JPEG'
 		},
-		'GET /collections/{collection_id}': {
+		'GET /volumes/{volume_id}': {
 			id: 9,
 			name: 'Tomo practice',
 			project_id: 2,
@@ -136,7 +136,7 @@ beforeEach(() => {
 	resetUnit();
 	nav.goto.mockReset();
 	captureAnswer = () => json({ success: true, record_id: 42, image_ids: [] });
-	current.url = 'http://localhost/live-preview?projectId=2&collectionId=9';
+	current.url = 'http://localhost/live-preview?projectId=2&volumeId=9';
 	authStore.setSession(TESTING_USER, { signIn: true });
 	recordFocusActivity(TESTING_USER.id, Date.now());
 });
@@ -197,7 +197,7 @@ describe('capture screen, testing account', () => {
 		const body = [...rec.to('POST /cameras/capture/dual'), ...rec.to('POST /cameras/capture')][0]
 			.body as { [k: string]: unknown };
 		expect(body.project_name).toBe('Practice');
-		expect(body.collection_id).toBe(9);
+		expect(body.volume_id).toBe(9);
 		expect('capture_format' in body).toBe(false);
 		await settle();
 		expect(rec.to('GET /records/').length).toBeGreaterThan(1);

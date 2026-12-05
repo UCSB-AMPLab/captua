@@ -579,9 +579,9 @@ def test_a_focus_check_stays_on_jpeg_when_raw_is_stored(client, installed):
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    v = Collection(name="Tomo 1", project_id=test_project.id, filename_stem="co-test-raw")
+    v = Volume(name="Tomo 1", project_id=test_project.id, filename_stem="co-test-raw")
     db_session.add(v)
     db_session.commit()
     return v
@@ -599,7 +599,7 @@ def test_a_record_capture_with_raw_stored_records_the_dng(
 
     resp = api.post("/cameras/capture", json={
         "project_name": test_project.name, "camera_index": 0,
-        "collection_id": volume.id,
+        "volume_id": volume.id,
     })
 
     assert resp.status_code == 200, resp.text
@@ -620,7 +620,7 @@ def test_a_record_capture_with_nothing_stored_stays_on_jpeg(
 
     resp = _client_as(client).post("/cameras/capture", json={
         "project_name": test_project.name, "camera_index": 0,
-        "collection_id": volume.id,
+        "volume_id": volume.id,
     })
 
     assert resp.status_code == 200, resp.text
@@ -760,7 +760,7 @@ def test_a_record_capture_of_a_dng_records_the_previews_size(
 
     resp = _client_as(client).post("/cameras/capture", json={
         "project_name": test_project.name, "camera_index": 0,
-        "collection_id": volume.id,
+        "volume_id": volume.id,
     })
 
     assert resp.status_code == 200, resp.text

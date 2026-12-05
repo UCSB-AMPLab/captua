@@ -26,19 +26,19 @@ class ApiError extends Error {
 }
 
 // The backend's texts, as app/core/record_sequence.py, app/core/export_jobs.py,
-// app/core/image_upload.py, app/api/collections.py and app/api/projects.py send them.
+// app/core/image_upload.py, app/api/volumes.py and app/api/projects.py send them.
 const REORDER_IDS = 'ordered_ids must name every record of the volume exactly once.';
 const VOLUME_CHANGED = 'The volume changed while it was being renumbered. Try again.';
 const FILES_BEING_READ =
 	'Captua is preparing a file of this volume for the offsite copy. Try again in a moment.';
 const EXPORT_RUNNING =
-	'An export of this collection is running. Wait for it to finish, then try again.';
+	'An export of this volume is running. Wait for it to finish, then try again.';
 const EXPORT_IN_SUBTREE =
-	'An export of this collection, or of a collection inside it, is running. Wait for it to finish, then try again.';
+	'An export of this volume, or of a volume inside it, is running. Wait for it to finish, then try again.';
 const EXPORT_IN_PROJECT =
-	'An export of a collection in this project is running. Wait for it to finish, then try again.';
+	'An export of a volume in this project is running. Wait for it to finish, then try again.';
 const FILES_CHANGING =
-	'The files of this collection are being moved or renamed. Try the export again in a moment.';
+	'The files of this volume are being moved or renamed. Try the export again in a moment.';
 const STORED_OFFSITE =
 	"This record's files are already stored offsite under this volume, so it cannot be moved to another volume.";
 const storedOffsiteMove = (ids: number[]) =>
@@ -63,7 +63,7 @@ describe('reorderErrorText', () => {
 			new ApiError(REORDER_IDS, REORDER_IDS, 409),
 			new ApiError(VOLUME_CHANGED, VOLUME_CHANGED, 422),
 			new ApiError('[{"loc":["body","ordered_ids"]}]', [], 422),
-			new ApiError('Collection 4 not found', undefined, 404),
+			new ApiError('Volume 4 not found', undefined, 404),
 			new Error('Failed to fetch'),
 			'boom'
 		]) {
@@ -137,7 +137,7 @@ describe('storedOffsiteCount', () => {
 
 	it('is null for the handed-over refusal, which carries blocking_record_ids too', () => {
 		const message =
-			'Cannot move: 2 record(s) have been handed over for review: [4, 5]. Take this collection back first.';
+			'Cannot move: 2 record(s) have been handed over for review: [4, 5]. Take this volume back first.';
 		expect(
 			storedOffsiteCount(new ApiError(message, { message, blocking_record_ids: [4, 5] }, 409))
 		).toBeNull();

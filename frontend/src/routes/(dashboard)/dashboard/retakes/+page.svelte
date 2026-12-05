@@ -15,7 +15,7 @@
 	// volume or project has no button.
 	//
 	// A select above the list narrows it to one volume, client-side. The volume
-	// is kept in the query (?collectionId=), which the Cola page links to. The
+	// is kept in the query (?volumeId=), which the Cola page links to. The
 	// select shows whenever the rows span two volumes or a volume is chosen, so
 	// a filter can always be cleared.
 	//
@@ -65,9 +65,9 @@
 		}
 	});
 
-	// The volume to show, from ?collectionId=; null shows every volume.
+	// The volume to show, from ?volumeId=; null shows every volume.
 	let volumeId = $derived.by(() => {
-		const raw = $page.url.searchParams.get('collectionId');
+		const raw = $page.url.searchParams.get('volumeId');
 		return raw && Number.isInteger(Number(raw)) ? Number(raw) : null;
 	});
 
@@ -75,7 +75,7 @@
 	let volumes = $derived.by(() => {
 		const seen = new Map<number, RecordToRetake>();
 		for (const row of rows ?? []) {
-			if (row.collectionId != null && !seen.has(row.collectionId)) seen.set(row.collectionId, row);
+			if (row.volumeId != null && !seen.has(row.volumeId)) seen.set(row.volumeId, row);
 		}
 		return [...seen.values()].sort((a, b) =>
 			(a.name ?? '').localeCompare(b.name ?? '', $locale, { numeric: true })
@@ -83,7 +83,7 @@
 	});
 
 	let shownRows = $derived(
-		volumeId === null ? rows : (rows ?? []).filter((r) => r.collectionId === volumeId)
+		volumeId === null ? rows : (rows ?? []).filter((r) => r.volumeId === volumeId)
 	);
 
 	// The shown rows by volume, in the order the backend gives (by volume,
@@ -91,7 +91,7 @@
 	let groups = $derived.by(() => {
 		const out: { key: string; first: RecordToRetake; rows: RecordToRetake[] }[] = [];
 		for (const row of shownRows ?? []) {
-			const key = row.collectionId == null ? 'none' : String(row.collectionId);
+			const key = row.volumeId == null ? 'none' : String(row.volumeId);
 			const group = out.find((g) => g.key === key);
 			if (group) group.rows.push(row);
 			else out.push({ key, first: row, rows: [row] });
@@ -110,7 +110,7 @@
 
 	function chooseVolume(event: Event) {
 		const value = (event.currentTarget as HTMLSelectElement).value;
-		goto(value ? `?collectionId=${value}` : '?', {
+		goto(value ? `?volumeId=${value}` : '?', {
 			replaceState: true,
 			keepFocus: true,
 			noScroll: true
@@ -128,8 +128,8 @@
 	}
 
 	function retake(row: RecordToRetake) {
-		if (row.projectId == null || row.collectionId == null) return;
-		goto(retakeUrl(row.projectId, row.collectionId, row.recordId));
+		if (row.projectId == null || row.volumeId == null) return;
+		goto(retakeUrl(row.projectId, row.volumeId, row.recordId));
 	}
 </script>
 
@@ -155,8 +155,8 @@
 					onchange={chooseVolume}
 				>
 					<option value="">{$m.retakes_filter_all_volumes}</option>
-					{#each volumes as v (v.collectionId)}
-						<option value={String(v.collectionId)}
+					{#each volumes as v (v.volumeId)}
+						<option value={String(v.volumeId)}
 							>{v.name ?? '—'}{v.filenameStem ? ` ${v.filenameStem}` : ''}</option
 						>
 					{/each}
@@ -169,7 +169,7 @@
 			{#each groups as group (group.key)}
 				<section class="rt-group" aria-labelledby="rt-group-{group.key}">
 					<h2 class="rt-volume" id="rt-group-{group.key}">
-						{#if group.first.collectionId != null}
+						{#if group.first.volumeId != null}
 							<span class="rt-volume-name">{group.first.name ?? '—'}</span>
 							{#if group.first.filenameStem}<span class="rt-stem">{group.first.filenameStem}</span
 								>{/if}
@@ -272,7 +272,7 @@
 										<button class="btn btn-ghost ip-btn" onclick={() => (closing = row)}>
 											{row.missingSide === 'both' ? $m.retakes_no_opening : $m.retakes_no_page}
 										</button>
-										{#if row.collectionId != null && row.projectId != null}
+										{#if row.volumeId != null && row.projectId != null}
 											<button class="btn ip-btn ip-btn-capture" onclick={() => retake(row)}>
 												<span
 													class="material-symbols-outlined"
@@ -283,7 +283,7 @@
 											</button>
 										{/if}
 									</div>
-								{:else if canOperate && row.collectionId != null && row.projectId != null}
+								{:else if canOperate && row.volumeId != null && row.projectId != null}
 									<div class="rt-actions">
 										<button class="btn ip-btn ip-btn-capture" onclick={() => retake(row)}>
 											<span

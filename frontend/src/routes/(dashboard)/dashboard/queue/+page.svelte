@@ -143,8 +143,8 @@
 			const rows = await recordsApi.toRetake();
 			const counts = new Map<number, number>();
 			for (const row of rows) {
-				if (row.collectionId != null)
-					counts.set(row.collectionId, (counts.get(row.collectionId) ?? 0) + 1);
+				if (row.volumeId != null)
+					counts.set(row.volumeId, (counts.get(row.volumeId) ?? 0) + 1);
 			}
 			retakeCounts = counts;
 			retakeRows = rows;
@@ -427,7 +427,7 @@
 	{@const done = isItemDone(item)}
 	{@const isNext = item.position === nextPosition}
 	{@const projectId = item.projectId}
-	{@const retake = item.collectionId != null ? retakeVolumes.get(item.collectionId) : undefined}
+	{@const retake = item.volumeId != null ? retakeVolumes.get(item.volumeId) : undefined}
 	<li class="q-row" class:is-next={isNext} class:is-done={done}>
 		<span class="q-order"
 			><span aria-hidden="true">{orderOf(item)}</span><span class="visually-hidden"
@@ -499,15 +499,15 @@
 				<div class="q-retake-bar" aria-hidden="true">
 					<span style="width: {progress.donePercent}%"></span>
 				</div>
-			{:else if item.collectionId == null || item.status == null}
+			{:else if item.volumeId == null || item.status == null}
 				<span class="q-no-volume">{$m.queue_no_volume}</span>
 			{:else}
 				<span class="q-stage">{stageTitle[placeVolume(item.status)]}</span>
 				{@render statusBar(item)}
 				<span class="pl-count">{$m.dash_records_count(recordTotal(item))}</span>
-				{@const toRetake = retakeCounts.get(item.collectionId) ?? 0}
+				{@const toRetake = retakeCounts.get(item.volumeId) ?? 0}
 				{#if toRetake > 0}
-					<a class="q-retake" href="/dashboard/retakes?collectionId={item.collectionId}"
+					<a class="q-retake" href="/dashboard/retakes?volumeId={item.volumeId}"
 						>{$m.q_to_retake(toRetake)}</a
 					>
 				{/if}
@@ -519,14 +519,14 @@
 				{#if canOperate}
 					<a
 						class="btn btn-recapture q-recapture"
-						href={retakeUrl(retake.projectId, retake.collectionId, retake.firstPendingRecordId)}
+						href={retakeUrl(retake.projectId, retake.volumeId, retake.firstPendingRecordId)}
 						>{$m.retake_cta}</a
 					>
 				{/if}
-			{:else if canOperate && item.collectionId != null && projectId != null}
+			{:else if canOperate && item.volumeId != null && projectId != null}
 				<button
 					class="btn ip-btn ip-btn-capture"
-					onclick={() => goto(captureUrl(projectId, item.collectionId as number))}
+					onclick={() => goto(captureUrl(projectId, item.volumeId as number))}
 				>
 					<!-- New material waits for its turn (0.2.0, 0.3.1): the capture screen says why. -->
 					<span class="material-symbols-outlined" style="font-size:18px" aria-hidden="true"

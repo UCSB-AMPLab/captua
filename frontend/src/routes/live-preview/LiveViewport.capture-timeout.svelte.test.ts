@@ -123,7 +123,7 @@ function baseProps(overrides: Record<string, unknown> = {}) {
 		cameraMode: 'single' as const,
 		projectId: 1,
 		projectName: 'Test project',
-		collectionId: 1,
+		volumeId: 1,
 		onCaptureDone: vi.fn(),
 		devices: [],
 		rotateDeg: { 0: 0, 1: 0 },
@@ -508,7 +508,7 @@ describe('LiveViewport — a capture that ends in a timeout (NEH-381, NEH-401)',
 
 		press();
 		await settle();
-		await screen.rerender({ collectionId: 2 });
+		await screen.rerender({ volumeId: 2 });
 		await settle();
 		late.reject(new ApiError('x', { code: 'capture_abandoned', message: 'x' }, 409));
 		await settle();
@@ -646,7 +646,7 @@ describe('LiveViewport — a capture that ends in a timeout (NEH-381, NEH-401)',
 		await settle();
 		await endsUnknown(holder);
 		const asks = holder.lookup.mock.calls.length;
-		await screen.rerender({ collectionId: 2 });
+		await screen.rerender({ volumeId: 2 });
 		await settle();
 		holder.answers.splice(0, holder.answers.length, stored(6, [60]));
 		await advance(600_000);
@@ -725,7 +725,7 @@ describe('LiveViewport — a capture that ends in a timeout (NEH-381, NEH-401)',
 		await advance(5_000);
 		expect(holder.lookup).toHaveBeenCalledTimes(1);
 
-		await screen.rerender({ collectionId: 2 });
+		await screen.rerender({ volumeId: 2 });
 		await settle();
 		await advance(240_000);
 		expect(holder.lookup).toHaveBeenCalledTimes(1);
@@ -747,7 +747,7 @@ describe('LiveViewport — a capture belongs to the volume it began in (NEH-381)
 		press();
 		await settle();
 		await advance(60_000);
-		await screen.rerender({ collectionId: 2 });
+		await screen.rerender({ volumeId: 2 });
 		await settle();
 		await advance(60_000);
 		answer.reject(gatewayTimeout());
@@ -770,7 +770,7 @@ describe('LiveViewport — a capture belongs to the volume it began in (NEH-381)
 		press();
 		await settle();
 		await advance(5_000);
-		await screen.rerender({ collectionId: 2 });
+		await screen.rerender({ volumeId: 2 });
 		await settle();
 		await advance(10_000);
 		expect(get(cameraStatus).notice).toBeNull();
@@ -783,7 +783,7 @@ describe('LiveViewport — a capture belongs to the volume it began in (NEH-381)
 	for (const [how, leave] of [
 		[
 			'another volume',
-			(screen: ReturnType<typeof renderViewport>) => screen.rerender({ collectionId: 2 })
+			(screen: ReturnType<typeof renderViewport>) => screen.rerender({ volumeId: 2 })
 		],
 		['unmounted', (screen: ReturnType<typeof renderViewport>) => screen.unmount()]
 	] as const) {
@@ -858,7 +858,7 @@ describe('LiveViewport — every other failure behaves as before (NEH-381)', () 
 		],
 		[
 			'a 404',
-			() => Promise.reject(new ApiError('Collection 7 not found', undefined, 404)),
+			() => Promise.reject(new ApiError('Volume 7 not found', undefined, 404)),
 			en.lv_err_volume_not_found
 		],
 		[

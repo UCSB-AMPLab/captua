@@ -288,13 +288,13 @@ class _Missing:
 # The report
 # ---------------------------------------------------------------------------
 
-def _volume(db: Session, collection_id: Optional[int]) -> Optional[dict]:
-    from app.models.collection import Collection
+def _volume(db: Session, volume_id: Optional[int]) -> Optional[dict]:
+    from app.models.volume import Volume
 
-    if collection_id is None:
+    if volume_id is None:
         return None
-    row = db.query(Collection.id, Collection.name, Collection.filename_stem).filter(
-        Collection.id == collection_id).first()
+    row = db.query(Volume.id, Volume.name, Volume.filename_stem).filter(
+        Volume.id == volume_id).first()
     return {"id": row[0], "name": row[1], "filename_stem": row[2]} if row else None
 
 

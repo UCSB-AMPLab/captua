@@ -13,7 +13,7 @@ import { render } from 'vitest-browser-svelte';
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 import {
-	collectionsApi,
+	volumesApi,
 	recordsApi,
 	type Record as ApiRecord,
 	type RecordRejection
@@ -193,7 +193,7 @@ describe('live-preview ImageViewerModal — a record Fisqua excluded', () => {
 
 	beforeEach(() => {
 		locale.set('es');
-		changesSpy = vi.spyOn(collectionsApi, 'statusChanges').mockResolvedValue([]);
+		changesSpy = vi.spyOn(volumesApi, 'statusChanges').mockResolvedValue([]);
 		previewSpy = vi.spyOn(recordsApi, 'getImagePreviewUrl').mockReturnValue(THUMB);
 		thumbSpy = vi.spyOn(recordsApi, 'getImageThumbnailUrl').mockReturnValue(THUMB);
 	});
@@ -204,7 +204,7 @@ describe('live-preview ImageViewerModal — a record Fisqua excluded', () => {
 	});
 
 	it('offers no retake and shows the exclusion hint', async () => {
-		const screen = renderModal({ ...makeRecord('excluded'), collection_id: 9 } as ApiRecord);
+		const screen = renderModal({ ...makeRecord('excluded'), volume_id: 9 } as ApiRecord);
 		await expect.element(screen.getByText(es.status_excluded_hint)).toBeInTheDocument();
 		await expect
 			.element(screen.getByRole('button', { name: es.lvm_retake }))

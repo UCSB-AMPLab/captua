@@ -1,7 +1,7 @@
 <script lang="ts">
 	// ============================================================================
 	// The Overview's notice in "Needs attention" for the volumes with new
-	// records not sent to review (NEH-457), from GET /collections/to-send,
+	// records not sent to review (NEH-457), from GET /volumes/to-send,
 	// which the page loads for the roles that send to review: volumes sent
 	// to review before, holding captured records promote would send, with no
 	// retake left. Nothing is drawn while no volume is listed.
@@ -50,10 +50,10 @@
 	// The row a send was answered for, by its place in the list before the list was read again.
 	let answeredAt = -1;
 	// The volume whose row is to be checked for focus once its send is over.
-	let reported: { collectionId: number; kind: 'success' | 'error' } | null = null;
+	let reported: { volumeId: number; kind: 'success' | 'error' } | null = null;
 
-	async function answered(collectionId: number): Promise<boolean> {
-		answeredAt = volumes?.findIndex((v) => v.collectionId === collectionId) ?? -1;
+	async function answered(volumeId: number): Promise<boolean> {
+		answeredAt = volumes?.findIndex((v) => v.volumeId === volumeId) ?? -1;
 		return onChanged();
 	}
 
@@ -68,7 +68,7 @@
 					? $m.dash_unsent_sent(v.name, notice.promoted)
 					: notice.text
 		};
-		reported = { collectionId: v.collectionId, kind: notice.kind };
+		reported = { volumeId: v.volumeId, kind: notice.kind };
 	}
 
 	async function sendingChanged(now: boolean) {
@@ -81,7 +81,7 @@
 		reported = null;
 		await tick();
 		if (!done || document.querySelector('[role="dialog"]')) return;
-		if (volumes?.some((row) => row.collectionId === done.collectionId)) return;
+		if (volumes?.some((row) => row.volumeId === done.volumeId)) return;
 		focusAfterRowGone(done.kind);
 	}
 
@@ -109,16 +109,16 @@
 			<section class="us-vols" aria-labelledby="us-vols-title">
 				<h4 id="us-vols-title" class="us-vols-title">{$m.dash_unsent_list_title}</h4>
 				<ul class="us-list" bind:this={listEl}>
-					{#each volumes as v (v.collectionId)}
+					{#each volumes as v (v.volumeId)}
 						<li class="us-row">
 							<span class="us-name">{v.name}</span>
 							{#if v.filenameStem}<span class="us-stem">{v.filenameStem}</span>{/if}
 							<span class="us-count">{$m.dash_unsent_count(v.toSend)}</span>
 							<HandoverControls
 								records={[]}
-								collectionId={v.collectionId}
+								volumeId={v.volumeId}
 								toSend={v.toSend}
-								onChanged={() => answered(v.collectionId)}
+								onChanged={() => answered(v.volumeId)}
 								onNotice={(notice) => report(v, notice)}
 								onSending={sendingChanged}
 							>

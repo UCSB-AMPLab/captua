@@ -123,7 +123,7 @@ def test_the_check_on_a_rionegro_sized_unit(db_session, capture_settings, data_d
     from sqlalchemy import event
     import app.core.volume_layout as vl
     import app.core.integrity as integrity
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
 
@@ -133,14 +133,14 @@ def test_the_check_on_a_rionegro_sized_unit(db_session, capture_settings, data_d
     per = 268
     for v in range(25):
         stem = f"xx-test-rio{v:02d}"
-        c = Collection(name=f"Tomo {v}", project_id=p.id, filename_stem=stem)
+        c = Volume(name=f"Tomo {v}", project_id=p.id, filename_stem=stem)
         db_session.add(c)
         db_session.commit()
         cap = override_projects_root / stem / "captures"
         cap.mkdir(parents=True)
         (cap.parent / "metadata").mkdir()
         lines, imgs = [], []
-        recs = [Record(title=f"r{n}", collection_id=c.id, status="captured", capture_mode="single")
+        recs = [Record(title=f"r{n}", volume_id=c.id, status="captured", capture_mode="single")
                 for n in range(per)]
         db_session.add_all(recs)
         db_session.commit()

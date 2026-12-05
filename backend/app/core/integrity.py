@@ -671,7 +671,7 @@ def run_integrity_check(db: Session, verify_hashes: bool = True,
     orphan_records = [
         {"record_id": r.id, "title": r.title}
         for r in db.query(Record).filter(
-            Record.project_id.is_(None), Record.collection_id.is_(None)
+            Record.project_id.is_(None), Record.volume_id.is_(None)
         ).all()
     ]
 
@@ -944,16 +944,16 @@ def _colour_card_files(db: Session) -> Tuple[Set[str], List[dict], int]:
 
     known: Set[str] = set()
     missing: List[dict] = []
-    rows = (db.query(ColourCardShot, ColourCardSet.collection_id)
+    rows = (db.query(ColourCardShot, ColourCardSet.volume_id)
             .join(ColourCardSet, ColourCardShot.set_id == ColourCardSet.id).all())
-    for shot, collection_id in rows:
+    for shot, volume_id in rows:
         # Every file the row names: its master and, when it has one, its preview.
         for kind, stored in (("shot", shot.file_path), ("preview", shot.preview_path)):
             if kind == "preview" and not stored:
                 continue
             path = resolve_within_storage(stored)
             if path is None or not path.exists():
-                missing.append({"colour_card_shot_id": shot.id, "collection_id": collection_id, "kind": kind,
+                missing.append({"colour_card_shot_id": shot.id, "volume_id": volume_id, "kind": kind,
                                 "file_path": stored})
                 continue
             known.update(_shot_file_known(kind, path))

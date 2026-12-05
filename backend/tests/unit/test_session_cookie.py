@@ -139,7 +139,7 @@ COOKIE_GET_ROUTES = [
     "/records/images/999999/thumbnail",
     "/records/images/999999/file",
     "/records/images/999999/preview",
-    "/collections/999999/export/download",
+    "/volumes/999999/export/download",
     "/records/",
 ]
 

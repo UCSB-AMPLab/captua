@@ -1,5 +1,5 @@
-// The capture manifest download for Fisqua: GET /collections/{id}/capture-manifest
-// (export_capture_manifest in app/api/collections.py, built by
+// The capture manifest download for Fisqua: GET /volumes/{id}/capture-manifest
+// (export_capture_manifest in app/api/volumes.py, built by
 // app/core/capture_manifest.py).
 //
 // - Admins and operators only (allow_contributor), as with sending for review:
@@ -21,7 +21,7 @@
 
 import type { Messages } from './i18n';
 
-/** The roles allow_contributor admits (app/api/collections.py). */
+/** The roles allow_contributor admits (app/api/volumes.py). */
 const ALLOWED_ROLES = ['admin', 'operator'];
 
 /** RULES in app/core/capture_manifest.py, in the order problems are reported. */

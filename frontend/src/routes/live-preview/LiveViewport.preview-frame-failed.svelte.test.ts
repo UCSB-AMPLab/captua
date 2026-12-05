@@ -58,7 +58,7 @@ function baseProps(overrides: Record<string, unknown> = {}) {
 		cameraMode: 'double' as const,
 		projectId: 1,
 		projectName: 'Test project',
-		collectionId: 1,
+		volumeId: 1,
 		onCaptureDone: vi.fn(),
 		devices: [],
 		rotateDeg: { 0: 0, 1: 0 },

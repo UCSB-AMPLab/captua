@@ -20,7 +20,7 @@ import { locale } from '$lib/i18n';
 import { en } from '$lib/i18n/en';
 import { es } from '$lib/i18n/es';
 import { resetUnit } from '$lib/unit-mode';
-import { cameraKindApi, collectionsApi, recordsApi, systemApi } from '$lib/api';
+import { cameraKindApi, volumesApi, recordsApi, systemApi } from '$lib/api';
 import { cameraKind, readCameraKind, resetCameraKind } from '$lib/camera-kind';
 import '../../../app.css';
 import Overview from './+page.svelte';
@@ -392,7 +392,7 @@ describe('Overview, figures not loaded', () => {
 		it(`${role}: the volume count fails; it shows the dash and its line, the record count still renders`, async () => {
 			signIn(role);
 			serveOverview('ok');
-			vi.mocked(collectionsApi.count).mockRejectedValue(new Error('down'));
+			vi.mocked(volumesApi.count).mockRejectedValue(new Error('down'));
 			render(Overview);
 			await expect.poll(numbers).toEqual(['—', '12.480']);
 			expect(lines()).toEqual([es.dash_kpi_failed, '']);

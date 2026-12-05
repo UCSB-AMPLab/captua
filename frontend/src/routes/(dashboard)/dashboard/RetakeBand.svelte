@@ -39,7 +39,7 @@
 			<div class="notice-actions">
 				<a
 					class="btn btn-recapture rb-cta"
-					href={retakeUrl(most.projectId, most.collectionId, most.firstPendingRecordId)}
+					href={retakeUrl(most.projectId, most.volumeId, most.firstPendingRecordId)}
 				>
 					{$m.retake_band_cta}
 					<svg
@@ -58,7 +58,7 @@
 		<section class="rb-vols" aria-labelledby="rb-vols-title">
 			<h4 id="rb-vols-title" class="rb-vols-title">{$m.retake_vols_title}</h4>
 			<ul class="rb-list">
-				{#each summary.volumes as v (v.collectionId)}
+				{#each summary.volumes as v (v.volumeId)}
 					{@const progress = retakeProgress(v)}
 					<li class="rb-row">
 						<span class="rb-name">{v.name}</span>
@@ -70,7 +70,7 @@
 						{#if canRetake}
 							<a
 								class="btn btn-recapture-outline rb-row-cta"
-								href={retakeUrl(v.projectId, v.collectionId, v.firstPendingRecordId)}
+								href={retakeUrl(v.projectId, v.volumeId, v.firstPendingRecordId)}
 								>{$m.retake_cta}</a
 							>
 						{/if}

@@ -83,7 +83,7 @@
    "manifests_repaired": {},
    "moved": [
     {
-     "collection_id": 1,
+     "volume_id": 1,
      "from": "<root>/proj/ese/images/main/C.raw",
      "image_id": 4,
      "record_id": 4,
@@ -301,7 +301,7 @@
    "manifests_repaired": {},
    "moved": [
     {
-     "collection_id": 1,
+     "volume_id": 1,
      "from": "<root>/proj/ese/images/main/C.raw",
      "image_id": 4,
      "record_id": 4,

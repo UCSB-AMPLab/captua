@@ -33,7 +33,7 @@ function isVolume(v: unknown): v is RetakeSummaryVolume {
 	if (!v || typeof v !== 'object') return false;
 	const x = v as { [k: string]: unknown };
 	return (
-		typeof x.collectionId === 'number' &&
+		typeof x.volumeId === 'number' &&
 		typeof x.projectId === 'number' &&
 		typeof x.name === 'string' &&
 		typeof x.pending === 'number' &&
@@ -102,9 +102,9 @@ export function retakeProgress(volume: RetakeSummaryVolume): RetakeProgress {
 	return { pending, total, donePercent };
 }
 
-/** The summary's volumes by collection id; empty without a summary. */
+/** The summary's volumes by volume id; empty without a summary. */
 export function retakeVolumeMap(summary: RetakeSummary | null): Map<number, RetakeSummaryVolume> {
-	return new Map((summary?.volumes ?? []).map((v) => [v.collectionId, v]));
+	return new Map((summary?.volumes ?? []).map((v) => [v.volumeId, v]));
 }
 
 /**
@@ -120,7 +120,7 @@ export function preferredRetakeVolume(
 ): RetakeSummaryVolume | null {
 	const volumes = retakeVolumeMap(summary);
 	for (const item of items) {
-		const volume = item.collectionId != null ? volumes.get(item.collectionId) : undefined;
+		const volume = item.volumeId != null ? volumes.get(item.volumeId) : undefined;
 		if (volume) return volume;
 	}
 	return summary?.volumes[0] ?? null;

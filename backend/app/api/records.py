@@ -13,7 +13,7 @@ from app.api.deps import get_db_dependency
 from app.api.auth import get_current_user, RoleChecker
 from datetime import datetime, timezone
 
-from app.models.collection import Collection
+from app.models.volume import Volume
 from app.models.record import Record, RecordImage, ExifData, RecordAnnotation, RecordRejection
 from app.models.camera import CameraSettings
 from app.models.user import User
@@ -217,9 +217,9 @@ def _delete_response(detail: str, not_removed: List[str]) -> dict:
 	return body
 
 
-def _collection_of(rec: Optional[Record]) -> List[int]:
-	"""The record's collection id as a list for export_jobs.hold_for_file_changes; empty when it has none."""
-	return [rec.collection_id] if rec is not None and rec.collection_id is not None else []
+def _volume_of(rec: Optional[Record]) -> List[int]:
+	"""The record's volume id as a list for export_jobs.hold_for_file_changes; empty when it has none."""
+	return [rec.volume_id] if rec is not None and rec.volume_id is not None else []
 
 
 def _supersede_current_images(record: Record, role: Optional[str] = None) -> None:
@@ -254,24 +254,24 @@ def create_record(
 
 	The testing account creates records in its own volumes only
 	(app.api.space.enforce_space refuses real ones): a testing record always
-	belongs to a testing volume, so one without `collection_id` is 400
+	belongs to a testing volume, so one without `volume_id` is 400
 	`testing_record_needs_volume`, whatever project it names, and one naming
 	a place with no row is 404 `not_found`.
 	"""
 	from app.core import testing_space
 	if current_user.role == testing_space.TESTING_ROLE:
-		testing_space.refuse_record_without_volume(rec_in.collection_id)
-		if not testing_space.is_testing(db, project_id=rec_in.project_id, collection_id=rec_in.collection_id):
+		testing_space.refuse_record_without_volume(rec_in.volume_id)
+		if not testing_space.is_testing(db, project_id=rec_in.project_id, volume_id=rec_in.volume_id):
 			raise HTTPException(status_code=404, detail=testing_space.not_found_detail())
 	sequence = None
-	if rec_in.collection_id is not None:
-		sequences = next_sequences(db, rec_in.collection_id, 1)
+	if rec_in.volume_id is not None:
+		sequences = next_sequences(db, rec_in.volume_id, 1)
 		if sequences is not None:
 			sequence = sequences[0]
 		# Not into a volume an adoption closed; read under the row lock next_sequences took.
 		from app.core.adopt_journal import refuse_if_adopted_away
 		try:
-			refuse_if_adopted_away(db, [rec_in.collection_id])
+			refuse_if_adopted_away(db, [rec_in.volume_id])
 		except HTTPException:
 			db.rollback()
 			raise
@@ -282,7 +282,7 @@ def create_record(
 		date=rec_in.date,
 		custom_attributes=rec_in.custom_attributes,
 		project_id=rec_in.project_id,
-		collection_id=rec_in.collection_id,
+		volume_id=rec_in.volume_id,
 		created_by=rec_in.created_by or current_user.username,
 		capture_mode=rec_in.capture_mode,
 		sequence=sequence,
@@ -303,8 +303,8 @@ def list_records(
 	skip: int = Query(default=0, ge=0),
 	limit: int = Query(default=100, ge=1, le=1000),
 	project_id: Optional[int] = Query(default=None, description="Filter by project ID"),
-	collection_id: Optional[int] = Query(default=None, description="Filter by collection ID"),
-	orphaned: Optional[bool] = Query(default=None, description="If true, return only records with no project or collection"),
+	volume_id: Optional[int] = Query(default=None, description="Filter by volume ID"),
+	orphaned: Optional[bool] = Query(default=None, description="If true, return only records with no project or volume"),
 	space: Optional[str] = space_query_param(),
 	current_user: User = Depends(allow_read_only),
 	db: Session = Depends(get_db_dependency)
@@ -314,23 +314,23 @@ def list_records(
 	
 	if project_id is not None:
 		query = query.filter(Record.project_id == project_id)
-	if collection_id is not None:
-		query = query.filter(Record.collection_id == collection_id)
+	if volume_id is not None:
+		query = query.filter(Record.volume_id == volume_id)
 	if orphaned is True:
-		query = query.filter(Record.project_id == None, Record.collection_id == None)
+		query = query.filter(Record.project_id == None, Record.volume_id == None)
 	
 	# Deterministic order: without an ORDER BY, Postgres returns heap order,
 	# which shifts when rows are updated (NEH-159). Also required for stable
 	# skip/limit pagination.
 	#
-	# Within a collection, listing order must match export order (see
-	# export_collection_bagit in collections.py, which orders by
+	# Within a volume, listing order must match export order (see
+	# export_volume_bagit in volumes.py, which orders by
 	# sequence.nulls_last(), id) and must reflect operator reordering, which
 	# writes `sequence`. The id tiebreaker keeps the order total and
 	# pagination stable (still NEH-159-safe). Project-wide listings (no
-	# collection_id filter) keep pure id order, since per-collection
-	# sequences would interleave meaninglessly across collections.
-	if collection_id is not None:
+	# volume_id filter) keep pure id order, since per-volume
+	# sequences would interleave meaninglessly across volumes.
+	if volume_id is not None:
 		query = query.order_by(Record.sequence.nulls_last(), Record.id)
 	else:
 		query = query.order_by(Record.id)
@@ -341,7 +341,7 @@ def list_records(
 @router.get("/count")
 def count_records(
 	project_id: Optional[int] = Query(default=None, description="Filter by project ID"),
-	collection_id: Optional[int] = Query(default=None, description="Filter by collection ID"),
+	volume_id: Optional[int] = Query(default=None, description="Filter by volume ID"),
 	space: Optional[str] = space_query_param(),
 	current_user: User = Depends(allow_read_only),
 	db: Session = Depends(get_db_dependency)
@@ -350,8 +350,8 @@ def count_records(
 	query = scope_query(db.query(Record), Record, current_user, space)
 	if project_id is not None:
 		query = query.filter(Record.project_id == project_id)
-	if collection_id is not None:
-		query = query.filter(Record.collection_id == collection_id)
+	if volume_id is not None:
+		query = query.filter(Record.volume_id == volume_id)
 	return {"count": query.count()}
 
 
@@ -377,8 +377,8 @@ def _to_retake_query(db: Session):
 		.scalar_subquery()
 	)
 	return (
-		db.query(Record, Collection, RecordRejection, recapture_turn.pending_reason_clause().label("pending_reason"))
-		.outerjoin(Collection, Collection.id == Record.collection_id)
+		db.query(Record, Volume, RecordRejection, recapture_turn.pending_reason_clause().label("pending_reason"))
+		.outerjoin(Volume, Volume.id == Record.volume_id)
 		.outerjoin(RecordRejection, RecordRejection.id == latest)
 		.filter(recapture_turn.pending_clause())
 	)
@@ -413,9 +413,9 @@ def list_records_to_retake(
 	rows = (
 		scope_query(_to_retake_query(db), Record, current_user, space)
 		.order_by(
-			Collection.filename_stem.asc().nulls_last(),
-			Collection.name.asc().nulls_last(),
-			Collection.id.asc().nulls_last(),
+			Volume.filename_stem.asc().nulls_last(),
+			Volume.name.asc().nulls_last(),
+			Volume.id.asc().nulls_last(),
 			Record.sequence.asc().nulls_last(),
 			Record.id,
 		)
@@ -426,7 +426,7 @@ def list_records_to_retake(
 			recordId=rec.id,
 			title=rec.title,
 			sequence=rec.sequence,
-			collectionId=rec.collection_id,
+			volumeId=rec.volume_id,
 			projectId=col.project_id if col else None,
 			name=col.name if col else None,
 			filenameStem=col.filename_stem if col else None,
@@ -504,20 +504,20 @@ def summarise_records_to_retake(
 	is_pending = recapture_turn.pending_clause()
 	ever_rejected = db.query(RecordRejection.record_id).filter(RecordRejection.record_id == Record.id).exists()
 	query = (
-		db.query(Collection.id, Collection.name, Collection.filename_stem,
+		db.query(Volume.id, Volume.name, Volume.filename_stem,
 		         Record.id, is_pending.label("is_pending"), ever_rejected.label("ever_rejected"),
 		         Record.status, recapture_turn.pending_reason_clause().label("pending_reason"))
-		.join(Record, Record.collection_id == Collection.id)
+		.join(Record, Record.volume_id == Volume.id)
 		.filter(or_(is_pending, ever_rejected, Record.status == "excluded"))
 	)
 	rows = (
 		scope_query(query, Record, current_user, space)
-		.order_by(Collection.id, Record.sequence.asc().nulls_last(), Record.id)
+		.order_by(Volume.id, Record.sequence.asc().nulls_last(), Record.id)
 		.all()
 	)
 	by_volume: dict = {}
-	for collection_id, name, stem, record_id, pending, rejected, status, reason in rows:
-		vol = by_volume.setdefault(collection_id, {"name": name, "stem": stem, "ids": [], "missing": [],
+	for volume_id, name, stem, record_id, pending, rejected, status, reason in rows:
+		vol = by_volume.setdefault(volume_id, {"name": name, "stem": stem, "ids": [], "missing": [],
 		                                           "total": 0, "excluded": 0})
 		if pending:
 			vol["ids"].append(record_id)
@@ -528,12 +528,12 @@ def summarise_records_to_retake(
 		elif rejected:
 			vol["total"] += 1
 	volumes = []
-	for collection_id, vol in by_volume.items():
+	for volume_id, vol in by_volume.items():
 		if not vol["ids"]:
 			continue
-		project = resolve_project(db, db.get(Collection, collection_id))
+		project = resolve_project(db, db.get(Volume, volume_id))
 		volumes.append({
-			"collectionId": collection_id,
+			"volumeId": volume_id,
 			"projectId": project.id if project else None,
 			"name": vol["name"],
 			"filenameStem": vol["stem"],
@@ -600,8 +600,8 @@ def update_record(
 	# A testing record always belongs to a testing volume: the testing
 	# account moves it between its volumes, never out of them.
 	from app.core import testing_space as _testing_space
-	if current_user.role == _testing_space.TESTING_ROLE and ("project_id" in data or "collection_id" in data):
-		_testing_space.refuse_record_without_volume(data.get("collection_id", rec.collection_id))
+	if current_user.role == _testing_space.TESTING_ROLE and ("project_id" in data or "volume_id" in data):
+		_testing_space.refuse_record_without_volume(data.get("volume_id", rec.volume_id))
 	_refuse_a_record_move(db, rec, data)
 	_take_a_sequence_in_the_new_volume(db, rec, data)
 
@@ -621,23 +621,23 @@ def update_record(
 def _one_parent(data: dict) -> None:
 	"""A record has at most one parent: 400 for a body setting both; setting one clears the other in *data*."""
 	set_project = data.get("project_id") is not None
-	set_collection = data.get("collection_id") is not None
-	if set_project and set_collection:
-		raise HTTPException(status_code=400, detail="A record cannot belong to both a project and a collection")
+	set_volume = data.get("volume_id") is not None
+	if set_project and set_volume:
+		raise HTTPException(status_code=400, detail="A record cannot belong to both a project and a volume")
 	if set_project:
-		data["collection_id"] = None
-	elif set_collection:
+		data["volume_id"] = None
+	elif set_volume:
 		data["project_id"] = None
 
 
 def _refuse_a_record_move(db: Session, rec: Record, data: dict) -> None:
 	"""update_record's refusals of a change of parent; a body that names the record's own parent, or none, is no move.
 
-	Moving a record between collections is a withdrawal once it has been
-	handed over, and the handover is a per-collection act by ruling
-	(NEH-260): take the collection back, move what you like, promote it
-	again. Without this check the whole-collection rule would be reachable
-	one record at a time — move it out, take the collection it landed in
+	Moving a record between volumes is a withdrawal once it has been
+	handed over, and the handover is a per-volume act by ruling
+	(NEH-260): take the volume back, move what you like, promote it
+	again. Without this check the whole-volume rule would be reachable
+	one record at a time — move it out, take the volume it landed in
 	back, move it home — and the record would come back as the operator's
 	while its siblings stay in the queue, in three ordinary calls with no
 	race. Only a move is refused: retitling or redating a record under
@@ -652,23 +652,23 @@ def _refuse_a_record_move(db: Session, rec: Record, data: dict) -> None:
 	volume (NEH-320); and not out of the volume its offsite images are
 	under (_refuse_moving_offsite_images).
 	"""
-	if "project_id" not in data and "collection_id" not in data:
+	if "project_id" not in data and "volume_id" not in data:
 		return
 	new_parent = (data.get("project_id", rec.project_id),
-	              data.get("collection_id", rec.collection_id))
-	if new_parent == (rec.project_id, rec.collection_id):
+	              data.get("volume_id", rec.volume_id))
+	if new_parent == (rec.project_id, rec.volume_id):
 		return
 	assert_movable(rec)
 	from app.core.adopt_journal import refuse_if_journaled
-	refuse_if_journaled([rec.collection_id, new_parent[1]])
+	refuse_if_journaled([rec.volume_id, new_parent[1]])
 	from app.core import kept_volumes, testing_space
 	try:
-		testing_space.refuse_cross_space(db, (rec.project_id, rec.collection_id), new_parent)
-		kept_volumes.refuse_kept_move(db, rec.collection_id, new_parent[1])
+		testing_space.refuse_cross_space(db, (rec.project_id, rec.volume_id), new_parent)
+		kept_volumes.refuse_kept_move(db, rec.volume_id, new_parent[1])
 	except kept_volumes.KeepRefused as exc:
 		db.rollback()
 		raise HTTPException(status_code=exc.status, detail=exc.detail())
-	if new_parent[1] != rec.collection_id:
+	if new_parent[1] != rec.volume_id:
 		_refuse_moving_offsite_images(db, rec, new_parent[1])
 
 
@@ -688,7 +688,7 @@ def _refuse_moving_offsite_images(db: Session, rec: Record, new_volume_id: Optio
 		stranded_offsite_message)
 	if not records_stored_offsite(db, [rec.id]):
 		return
-	if rec.collection_id is not None or new_volume_id is None:
+	if rec.volume_id is not None or new_volume_id is None:
 		raise HTTPException(status_code=409, detail=STORED_OFFSITE_MESSAGE)
 	target = locked_volume_query(db, new_volume_id).first()
 	if target is None or not offsite_keys_under_volume(db, rec.id, target.filename_stem):
@@ -703,15 +703,15 @@ def _take_a_sequence_in_the_new_volume(db: Session, rec: Record, data: dict) -> 
 	an adoption closed is refused, read under that lock. None is assigned
 	for a volume id that matches no volume.
 	"""
-	new_collection = data.get("collection_id")
-	if new_collection is None or new_collection == rec.collection_id:
+	new_volume = data.get("volume_id")
+	if new_volume is None or new_volume == rec.volume_id:
 		return
-	sequences = next_sequences(db, new_collection, 1)
+	sequences = next_sequences(db, new_volume, 1)
 	if sequences is not None:
 		data["sequence"] = sequences[0]
 	from app.core.adopt_journal import refuse_if_adopted_away
 	try:
-		refuse_if_adopted_away(db, [new_collection])
+		refuse_if_adopted_away(db, [new_volume])
 	except HTTPException:
 		db.rollback()
 		raise
@@ -740,7 +740,7 @@ def delete_record(
 		raise HTTPException(status_code=404, detail="Record not found")
 	# Not in a volume an unfinished adoption names (app.core.adopt_journal).
 	from app.core.adopt_journal import refuse_if_journaled
-	refuse_if_journaled([rec.collection_id])
+	refuse_if_journaled([rec.volume_id])
 
 	# Locked records (in_review, approved) cannot be deleted; reviewer/admin must move them to rejected first.
 	# An excluded one (a Fisqua decision, contract 1.6) is locked too: its masters stay where they are.
@@ -769,9 +769,9 @@ def delete_record(
 	if current_user.role == testing_space.TESTING_ROLE:
 		files_to_unlink = testing_space.testing_unlinks(db, files_to_unlink)
 
-	# An export of the record's collection reads these files; refused while one
+	# An export of the record's volume reads these files; refused while one
 	# runs. No check of the storage root here: a delete creates nothing.
-	with export_jobs.hold_for_file_changes(_collection_of(rec)):
+	with export_jobs.hold_for_file_changes(_volume_of(rec)):
 		db.delete(rec)
 		db.commit()
 		not_removed = _unlink_after_commit(files_to_unlink)
@@ -828,10 +828,10 @@ def _refuse_an_upload_by_declared_size(file: UploadFile, max_bytes: int) -> None
 		raise HTTPException(status_code=413, detail=f"File too large. Maximum size is {max_bytes} bytes")
 
 
-def _take_upload_index(db: Session, collection_id: int, stem: str, uploads_dir: Path) -> str:
+def _take_upload_index(db: Session, volume_id: int, stem: str, uploads_dir: Path) -> str:
 	"""The next number of the volume, for an upload, as a capture takes it; 409, rolled back, when it is refused."""
 	try:
-		return take_filename_index(db, collection_id, stem, uploads_dir)
+		return take_filename_index(db, volume_id, stem, uploads_dir)
 	except CaptureNameRefused as refused:
 		db.rollback()
 		raise HTTPException(status_code=409, detail=refused.detail)
@@ -946,17 +946,17 @@ async def add_image_to_record(
 		raise HTTPException(status_code=404, detail="Record not found")
 	# Not into a volume an unfinished adoption names, nor one an adoption closed (app.core.adopt_journal).
 	from app.core.adopt_journal import refuse_if_adopted_away, refuse_if_journaled
-	refuse_if_journaled([rec.collection_id])
-	refuse_if_adopted_away(db, [rec.collection_id])
+	refuse_if_journaled([rec.volume_id])
+	refuse_if_adopted_away(db, [rec.volume_id])
 	_refuse_an_image_for_an_excluded_record(rec)
 	# An upload is a capture event for the record's volume, refused on the
 	# same terms as a capture, before anything is written.
-	if rec.collection_id is None:
+	if rec.volume_id is None:
 		raise HTTPException(status_code=409, detail=VOLUME_REQUIRED_DETAIL)
-	if volume_lacks_stem(db, rec.collection_id):
+	if volume_lacks_stem(db, rec.volume_id):
 		raise HTTPException(status_code=409, detail=STEM_REQUIRED_DETAIL)
 	# A testing volume a purge is removing takes no upload.
-	testing_space.refuse_volume_being_removed(rec.collection)
+	testing_space.refuse_volume_being_removed(rec.volume)
 	_refuse_an_upload_by_type(file)
 
 	# The record's volume has a stem (refused above otherwise), so the upload
@@ -968,7 +968,7 @@ async def add_image_to_record(
 	max_bytes = settings.MAX_UPLOAD_BYTES
 	_refuse_an_upload_by_declared_size(file, max_bytes)
 
-	stem = rec.collection.filename_stem
+	stem = rec.volume.filename_stem
 	volume = ensure_volume_dirs(stem)
 	uploads_dir = volume / CAPTURES_DIR
 	thumbnails_dir = volume / THUMBNAILS_DIR
@@ -977,7 +977,7 @@ async def add_image_to_record(
 	# next number, in the transaction that writes its image, and is named
 	# as a single capture is, `<stem>-img_<nnnn>_c0.<ext>` (contract 1.1,
 	# section 3), with the same refusals. The name the client sent is logged, not kept.
-	filename_index = _take_upload_index(db, rec.collection_id, stem, uploads_dir)
+	filename_index = _take_upload_index(db, rec.volume_id, stem, uploads_dir)
 	stored_filename = f"{filename_index}_c0{_upload_suffix(file)}"
 	file_path = uploads_dir / stored_filename
 	logger.info(f"Upload into record {rec_id}: the client's file {file.filename!r} is stored as {stored_filename}")
@@ -1085,7 +1085,7 @@ def update_image(
 		from app.core import page_exchange
 		rec = _locked_record(db, img.record_id, with_images=False)
 		if rec is not None and (rec.status == "in_review" or (
-				rec.collection_id is not None and page_exchange.volume_in_review(db, rec.collection_id))):
+				rec.volume_id is not None and page_exchange.volume_in_review(db, rec.volume_id))):
 			db.rollback()
 			raise HTTPException(status_code=409, detail={"code": page_exchange.IN_REVIEW,
 			                                             "message": page_exchange.IN_REVIEW_MESSAGE})
@@ -1131,7 +1131,7 @@ def delete_image(
 	rec = _locked_record(db, img.record_id, with_images=False)
 	# Not in a volume an unfinished adoption names (app.core.adopt_journal).
 	from app.core.adopt_journal import refuse_if_journaled
-	refuse_if_journaled([rec.collection_id] if rec is not None else [])
+	refuse_if_journaled([rec.volume_id] if rec is not None else [])
 	# Read the image again now the record is locked: a move that relocated
 	# its file and committed between the first read and the lock would
 	# otherwise leave the old paths in the list below.
@@ -1170,14 +1170,14 @@ def delete_image(
 	if current_user.role == testing_space.TESTING_ROLE:
 		files_to_unlink = testing_space.testing_unlinks(db, files_to_unlink)
 
-	# An export of the record's collection reads this file if it is current;
+	# An export of the record's volume reads this file if it is current;
 	# refused while one runs, and held from before the delete until the file
 	# is unlinked. A superseded image is not read by an export, so it is not
 	# held, unless a USB copy holds the volume (app.core.usb_copy): the copy
 	# chose its files when it started, and a retake since then supersedes
 	# images it is still reading. No check of the storage root here: a
 	# delete creates nothing.
-	held = _collection_of(rec)
+	held = _volume_of(rec)
 	with export_jobs.hold_for_file_changes(
 			held if img.is_current or export_jobs.copying(held) else []):
 		record_id = img.record_id
@@ -1689,8 +1689,8 @@ def is_movable(rec: Record) -> bool:
 	"""May this record change parents?
 
 	Only while it is still the operator's. Moving a handed-over record out of
-	its collection withdraws it from the review it is waiting for, and the
-	ruling of 2026-10-17 is that a withdrawal is a per-collection act
+	its volume withdraws it from the review it is waiting for, and the
+	ruling of 2026-10-17 is that a withdrawal is a per-volume act
 	(NEH-260).
 	"""
 	return rec.status == "captured"
@@ -1700,7 +1700,7 @@ def assert_movable(rec: Record) -> None:
 	"""Refuse a parent change on a record that is no longer the operator's.
 
 	Four routes change an existing record's parent: PATCH /records/{id},
-	POST /collections/{id}/move-records, and the two project attach/detach
+	POST /volumes/{id}/move-records, and the two project attach/detach
 	routes. The other three call this; move-records checks `is_movable` on
 	every record first, so it can refuse all of them at once. A
 	parent-changing route without the check would let the rule be bypassed in
@@ -1711,7 +1711,7 @@ def assert_movable(rec: Record) -> None:
 			status_code=409,
 			detail=(
 				f"Record {rec.id} has status '{rec.status}' and cannot be moved. "
-				f"Take its collection back first, which returns the whole handover "
+				f"Take its volume back first, which returns the whole handover "
 				f"to the operator, then move it."
 			)
 		)
@@ -1725,7 +1725,7 @@ def _assert_promotable(rec: Record) -> None:
 	page or a whole opening (records.missing_side, contract 1.9 §10) and has
 	not been closed stays captured on the unit until a dual capture writes
 	both pages: PATCH /{id}/status refuses it, and POST /bulk-status and POST
-	/collections/{id}/promote leave it out. One the operator closed without
+	/volumes/{id}/promote leave it out. One the operator closed without
 	capturing (records.closed_reason) is handed over as it is, with no image
 	needed: a closed placeholder has none, and the manifest lists it as
 	missing and not as a page (app.core.capture_manifest).
@@ -1788,7 +1788,7 @@ def _apply_status_change(
 	the exclusion's note, which the history row keeps.
 
 	Every promotion goes through here — PATCH /{id}/status, POST /bulk-status
-	and POST /collections/{id}/promote all call it — so the invariant on
+	and POST /volumes/{id}/promote all call it — so the invariant on
 	leaving 'captured' is enforced here rather than at each endpoint.
 
 	Callers must have the record's images loaded AND must hold the record row
@@ -1841,8 +1841,8 @@ def update_record_status(
 	- rejected  > captured  : operator, admin  (prepare for retake, NEH-260)
 
 	Promotion is per record here, but the act an operator performs is per
-	collection: POST /collections/{id}/promote applies it across a
-	collection's captured records, and its inverse takes a handover back.
+	volume: POST /volumes/{id}/promote applies it across a
+	volume's captured records, and its inverse takes a handover back.
 	Leaving 'captured' also requires a current image carrying no rejection_id
 	— see _assert_promotable.
 
@@ -1857,7 +1857,7 @@ def update_record_status(
 	change itself is dated in record_status_changes, like every other.
 
 	A change that leaves a full rescan with no captured record sends it to
-	review, as POST /collections/{id}/promote does, and opens the recapture
+	review, as POST /volumes/{id}/promote does, and opens the recapture
 	turn the first time (recapture_turn.award_rescan_turns, which takes the
 	volume's row and then the turn lock, after this record's lock).
 	"""
@@ -1866,7 +1866,7 @@ def update_record_status(
 		raise HTTPException(status_code=404, detail="Record not found")
 
 	from app.core.recapture_turn import award_rescan_turns, lock_rescan_volumes
-	rescans = lock_rescan_volumes(db, [rec.collection_id])
+	rescans = lock_rescan_volumes(db, [rec.volume_id])
 	_apply_status_change(db, rec, payload.status, current_user)
 	award_rescan_turns(db, rescans, current_user.username)
 
@@ -1911,7 +1911,7 @@ def bulk_update_status(
 	updated: list[Record] = []
 
 	from app.core.recapture_turn import award_rescan_turns, lock_rescan_volumes
-	rescans = lock_rescan_volumes(db, [rec.collection_id for rec in records])
+	rescans = lock_rescan_volumes(db, [rec.volume_id for rec in records])
 
 	for rec in records:
 		try:
@@ -2091,11 +2091,11 @@ def mark_record_missing_page(
 	if not rec:
 		raise HTTPException(status_code=404, detail="Record not found")
 	# The volume's row, FOR UPDATE, before any status change: a status-history
-	# row takes FOR KEY SHARE on it (its collection_id foreign key), and the
+	# row takes FOR KEY SHARE on it (its volume_id foreign key), and the
 	# handover check below would then upgrade that lock, which deadlocks two
 	# such requests on PostgreSQL. As recapture_turn.lock_rescan_volumes does.
-	if rec.collection_id is not None:
-		locked_volume_query(db, rec.collection_id).first()
+	if rec.volume_id is not None:
+		locked_volume_query(db, rec.volume_id).first()
 	refusal = missing_page_refusal(rec, payload.side)
 	if refusal is not None:
 		raise HTTPException(status_code=409, detail={
@@ -2107,7 +2107,7 @@ def mark_record_missing_page(
 	queued = None
 	if changed:
 		from app.core.fisqua_outbox import hand_over_again_after_missing_change
-		queued = hand_over_again_after_missing_change(db, rec.collection_id)
+		queued = hand_over_again_after_missing_change(db, rec.volume_id)
 	db.commit()
 	db.refresh(rec)
 	if queued is not None:
@@ -2177,11 +2177,11 @@ def close_missing_record(
 	# The turn is real work's alone: closing a testing record takes no turn
 	# lock and completes nothing (app.core.recapture_turn).
 	from app.core.testing_space import is_testing
-	if was_pending and rec.collection_id is not None and not is_testing(db, collection_id=rec.collection_id):
+	if was_pending and rec.volume_id is not None and not is_testing(db, volume_id=rec.volume_id):
 		# As a retake that leaves its volume with nothing pending
 		# (app.api.cameras._record_turn_events): the record's row, then the
 		# volume's, then the turn, and the event in this transaction.
-		volume = locked_volume_query(db, rec.collection_id).first()
+		volume = locked_volume_query(db, rec.volume_id).first()
 		recapture_turn.lock_turn(db)
 		db.flush()
 		if volume is not None and recapture_turn.volume_pending(db, volume.id) == 0 and not (
@@ -2189,15 +2189,15 @@ def close_missing_record(
 				and not recapture_turn.has_event(db, recapture_turn.RESCAN_COMPLETED_ACTION, volume.id)):
 			recapture_turn.record_event(db, recapture_turn.COMPLETED_ACTION, volume, current_user.username)
 	from app.core.fisqua_outbox import hand_over_again_after_missing_change, handed_over_before
-	if rec.status == "captured" and handed_over_before(db, rec.collection_id) and not any(
+	if rec.status == "captured" and handed_over_before(db, rec.volume_id) and not any(
 			img.is_current and img.rejection_id is not None for img in rec.images):
 		# Its volume was handed over before: the closed record goes to review
 		# now, as promotion would send it, so the volume can be handed over
 		# again (contract 1.9 §10.3: one with an image needs capture QC).
-		rescans = recapture_turn.lock_rescan_volumes(db, [rec.collection_id])
+		rescans = recapture_turn.lock_rescan_volumes(db, [rec.volume_id])
 		_apply_status_change(db, rec, "in_review", current_user)
 		recapture_turn.award_rescan_turns(db, rescans, current_user.username)
-	queued = hand_over_again_after_missing_change(db, rec.collection_id)
+	queued = hand_over_again_after_missing_change(db, rec.volume_id)
 	db.commit()
 	if queued is not None:
 		from app.core.image_upload import image_upload_scheduler
@@ -2205,7 +2205,7 @@ def close_missing_record(
 	db.refresh(rec)
 	log_event(db, level="INFO", category="activity", action="missing_record_closed",
 	          actor=current_user.username, subject=rec.title,
-	          detail=(f"record {rec.id} volume {rec.collection_id} missing_side={rec.missing_side} "
+	          detail=(f"record {rec.id} volume {rec.volume_id} missing_side={rec.missing_side} "
 	                  f"reason={rec.closed_reason}"))
 	return _serialize_record(rec)
 

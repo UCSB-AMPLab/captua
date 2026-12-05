@@ -23,7 +23,7 @@ class ApiError extends Error {
 	}
 }
 
-// The 409 of GET /collections/{id}/capture-manifest (app/api/collections.py):
+// The 409 of GET /volumes/{id}/capture-manifest (app/api/volumes.py):
 // detail = {message, problems: [Problem.as_dict()]} (app/core/capture_manifest.py).
 function refused(
 	problems: { rule: string; message: string; record_ids: number[]; image_ids: number[] }[]
@@ -118,7 +118,7 @@ describe('captureManifestFilename', () => {
 describe('captureManifestRefusal', () => {
 	it('is null for anything but the 409 with problems', () => {
 		expect(
-			captureManifestRefusal(new ApiError('Collection 9 not found', undefined, 404), en)
+			captureManifestRefusal(new ApiError('Volume 9 not found', undefined, 404), en)
 		).toBeNull();
 		expect(captureManifestRefusal(new ApiError('x', { message: 'x' }, 409), en)).toBeNull();
 		expect(captureManifestRefusal(new Error('network'), en)).toBeNull();
@@ -214,7 +214,7 @@ describe('col_manifest_records', () => {
 describe('captureManifestErrorText', () => {
 	it('names a missing volume on 404', () => {
 		expect(
-			captureManifestErrorText(new ApiError('Collection 9 not found', undefined, 404), es)
+			captureManifestErrorText(new ApiError('Volume 9 not found', undefined, 404), es)
 		).toBe(es.col_manifest_err_not_found);
 	});
 

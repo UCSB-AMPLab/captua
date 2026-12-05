@@ -23,7 +23,7 @@ from tests.unit.test_offsite_free import _as, _free, _image_row, _paths, _receiv
 def _wait(client, vol, job_id, timeout=30):
     deadline = time.time() + timeout
     while time.time() < deadline:
-        body = client.get(f"/collections/{vol.id}/offsite/jobs/{job_id}").json()
+        body = client.get(f"/volumes/{vol.id}/offsite/jobs/{job_id}").json()
         if body["state"] in ("done", "failed"):
             return body
         time.sleep(0.05)
@@ -39,11 +39,11 @@ def test_the_reviewer_may_not_free_plan_or_restore_and_the_operator_may_not_rest
         remote, client, db_session, override_projects_root):
     vol, _, _ = _received(db_session, override_projects_root)
     _as("reviewer")
-    assert client.get(f"/collections/{vol.id}/offsite/free").status_code == 403
-    assert client.post(f"/collections/{vol.id}/offsite/free").status_code == 403
-    assert client.post(f"/collections/{vol.id}/offsite/restore").status_code == 403
+    assert client.get(f"/volumes/{vol.id}/offsite/free").status_code == 403
+    assert client.post(f"/volumes/{vol.id}/offsite/free").status_code == 403
+    assert client.post(f"/volumes/{vol.id}/offsite/restore").status_code == 403
     _as("operator")
-    assert client.post(f"/collections/{vol.id}/offsite/restore").status_code == 403
+    assert client.post(f"/volumes/{vol.id}/offsite/restore").status_code == 403
     assert _paths(override_projects_root, "f2.jpg")[0].exists()
 
 
@@ -52,12 +52,12 @@ def test_the_dry_run_route(remote, client, db_session, override_projects_root):
     _as("admin")
     vol, _, _ = _received(db_session, override_projects_root)
 
-    response = client.get(f"/collections/{vol.id}/offsite/free")
+    response = client.get(f"/volumes/{vol.id}/offsite/free")
 
     assert response.status_code == 200, response.text
     assert response.json()["would_free"]["files"] == 3
     assert _paths(override_projects_root, "f2.jpg")[0].exists()
-    assert client.get("/collections/999999/offsite/free").status_code == 404
+    assert client.get("/volumes/999999/offsite/free").status_code == 404
 
 
 @pytest.mark.unit
@@ -65,20 +65,20 @@ def test_free_then_restore_through_the_routes(read_remote, client, db_session, o
     _as("admin")
     vol, raw, jpg = _received(db_session, override_projects_root)
 
-    response = client.post(f"/collections/{vol.id}/offsite/free")
+    response = client.post(f"/volumes/{vol.id}/offsite/free")
     assert response.status_code == 202, response.text
     body = _wait(client, vol, response.json()["job_id"])
     assert body["state"] == "done", body
     assert body["result"]["freed"]["files"] == 3
     assert not _paths(override_projects_root, "f2.jpg")[0].exists()
 
-    response = client.post(f"/collections/{vol.id}/offsite/restore")
+    response = client.post(f"/volumes/{vol.id}/offsite/restore")
     assert response.status_code == 202, response.text
     body = _wait(client, vol, response.json()["job_id"])
     assert body["state"] == "done", body
     assert body["result"]["restored"]["files"] == 3
     assert _paths(override_projects_root, "f2.jpg")[0].read_bytes() == b"jpeg two"
-    assert client.get(f"/collections/{vol.id}/offsite/jobs/nope").status_code == 404
+    assert client.get(f"/volumes/{vol.id}/offsite/jobs/nope").status_code == 404
 
 
 @pytest.mark.unit
@@ -89,19 +89,19 @@ def test_the_route_refusals_are_409_with_plain_messages(remote, client, db_sessi
 
     _as("admin")
     nostem = _volume(db_session, name="Sin raíz", stem=None)
-    r = client.post(f"/collections/{nostem.id}/offsite/free")
+    r = client.post(f"/volumes/{nostem.id}/offsite/free")
     assert (r.status_code, r.json()["detail"]["message"]) == (409, NO_STEM_MESSAGE)
 
     vol, _, _ = _received(db_session, override_projects_root)
     pending = _volume(db_session, name="Tomo 2", stem="xx-test-002")
     _image(db_session, pending, override_projects_root, "g1.jpg", b"g")
-    r = client.post(f"/collections/{pending.id}/offsite/free")
+    r = client.post(f"/volumes/{pending.id}/offsite/free")
     assert (r.status_code, r.json()["detail"]["message"]) == (409, NOT_RECEIVED_MESSAGE)
 
     release = threading.Event()
     export_jobs.start(vol.id, lambda job: release.wait(10))
     try:
-        r = client.post(f"/collections/{vol.id}/offsite/free")
+        r = client.post(f"/volumes/{vol.id}/offsite/free")
         assert (r.status_code, r.json()["detail"]["message"]) == (409, EXPORT_MESSAGE)
     finally:
         release.set()
@@ -109,17 +109,17 @@ def test_the_route_refusals_are_409_with_plain_messages(remote, client, db_sessi
         time.sleep(0.01)
 
     with export_jobs.hold_for_reading([vol.id]):
-        r = client.post(f"/collections/{vol.id}/offsite/free")
+        r = client.post(f"/volumes/{vol.id}/offsite/free")
         assert (r.status_code, r.json()["detail"]["message"]) == (409, FILES_BEING_READ_MESSAGE)
 
     remote.set_modes("listing-refused")
-    r = client.post(f"/collections/{vol.id}/offsite/free")
+    r = client.post(f"/volumes/{vol.id}/offsite/free")
     assert (r.status_code, r.json()["detail"]["message"]) == (409, LISTING_MESSAGE)
-    r = client.get(f"/collections/{vol.id}/offsite/free")
+    r = client.get(f"/volumes/{vol.id}/offsite/free")
     assert (r.status_code, r.json()["detail"]["message"]) == (409, LISTING_MESSAGE)
     remote.set_modes()
 
-    r = client.post(f"/collections/{vol.id}/offsite/restore")
+    r = client.post(f"/volumes/{vol.id}/offsite/restore")
     assert (r.status_code, r.json()["detail"]["message"]) == (409, NO_READ_REMOTE_MESSAGE)
 
     from app.core.offsite_free import NOT_IN_OWN_FOLDER_MESSAGE
@@ -133,7 +133,7 @@ def test_the_route_refusals_are_409_with_plain_messages(remote, client, db_sessi
     row = db_session.get(RecordImage, img.id)
     row.file_path = str(old)
     db_session.commit()
-    r = client.post(f"/collections/{legacy.id}/offsite/free")
+    r = client.post(f"/volumes/{legacy.id}/offsite/free")
     assert (r.status_code, r.json()["detail"]["message"]) == (409, NOT_IN_OWN_FOLDER_MESSAGE)
     assert r.json()["detail"]["images_outside_own_folder"] == 1
     assert old.exists()
@@ -156,11 +156,11 @@ def test_a_second_free_while_one_runs_is_refused(remote, client, db_session, ove
         return real(*args, **kwargs)
 
     monkeypatch.setattr(of, "_free_work", slow)
-    first = client.post(f"/collections/{vol.id}/offsite/free")
+    first = client.post(f"/volumes/{vol.id}/offsite/free")
     assert first.status_code == 202
     assert started.wait(10)
     try:
-        second = client.post(f"/collections/{vol.id}/offsite/free")
+        second = client.post(f"/volumes/{vol.id}/offsite/free")
         assert (second.status_code, second.json()["detail"]["message"]) == (409, of.JOB_RUNNING_MESSAGE)
     finally:
         release.set()
@@ -243,7 +243,7 @@ def test_a_missing_file_that_was_not_freed_is_still_a_404(remote, client, db_ses
 def _approve(db, vol):
     from app.models.record import Record
 
-    for rec in db.query(Record).filter(Record.collection_id == vol.id):
+    for rec in db.query(Record).filter(Record.volume_id == vol.id):
         rec.status = "approved"
     db.commit()
 
@@ -255,7 +255,7 @@ def test_the_export_of_a_volume_with_freed_files_is_refused(remote, client, db_s
     _approve(db_session, vol)
     _free(db_session, vol)
 
-    r = client.post(f"/collections/{vol.id}/export")
+    r = client.post(f"/volumes/{vol.id}/export")
 
     assert r.status_code == 409
     assert "Restore the volume" in r.json()["detail"]["message"]

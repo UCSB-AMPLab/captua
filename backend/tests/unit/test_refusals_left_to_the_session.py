@@ -35,7 +35,7 @@ def closed_at_close(client, db_session):
     from app.api.deps import get_db_dependency
     from app.core.db import SessionLocal
     from app.main import app
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     seen = []
@@ -52,7 +52,7 @@ def closed_at_close(client, db_session):
                 "rollbacks": len(rollbacks),
                 "dirty_project_names": sorted(o.name for o in session.dirty if isinstance(o, Project)),
                 "in_transaction": session.in_transaction(),
-                "counters": dict(session.query(Collection.id, Collection.capture_counter).all())
+                "counters": dict(session.query(Volume.id, Volume.capture_counter).all())
                 if session.in_transaction() else {},
             })
             session.close()
@@ -106,9 +106,9 @@ def test_a_failed_tree_move_leaves_the_new_name_unflushed_and_a_later_request_se
 def test_an_upload_over_the_cap_leaves_its_number_uncommitted_and_a_later_upload_takes_it(
         client, db_session, capture_settings, override_projects_root, volume, closed_at_close, monkeypatch):
     from app.api import records
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     rec = _record(db_session, volume)
-    counter = _fresh(Collection, volume.id).capture_counter
+    counter = _fresh(Volume, volume.id).capture_counter
     real_save = records._save_upload_capped
 
     def too_large(src, dest, max_bytes):
@@ -126,11 +126,11 @@ def test_an_upload_over_the_cap_leaves_its_number_uncommitted_and_a_later_upload
     assert held["rollbacks"] == 0
     assert held["in_transaction"] is True
     assert held["counters"][volume.id] == counter + 1
-    assert _fresh(Collection, volume.id).capture_counter == counter
+    assert _fresh(Volume, volume.id).capture_counter == counter
 
     monkeypatch.setattr(records, "_save_upload_capped", real_save)
     later = api.post(f"/records/{rec.id}/images", files={"file": ("p.jpg", _jpeg(), "image/jpeg")})
 
     assert later.status_code == 200, later.text
     assert later.json()["filename"] == f"{STEM}-img_{counter + 1:04d}_c0.jpg"
-    assert _fresh(Collection, volume.id).capture_counter == counter + 1
+    assert _fresh(Volume, volume.id).capture_counter == counter + 1

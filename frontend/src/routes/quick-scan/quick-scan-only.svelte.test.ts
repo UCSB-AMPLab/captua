@@ -51,7 +51,7 @@ import RootLayout from '../+layout.svelte';
 import DashboardLayout from '../(dashboard)/+layout.svelte';
 import QuickScanPage from './+page.svelte';
 import UsersPage from '../(dashboard)/dashboard/users/+page.svelte';
-import { load as volumeLoad } from '../(dashboard)/dashboard/projects/[projectId]/collections/[collectionId]/+layout';
+import { load as volumeLoad } from '../(dashboard)/dashboard/projects/[projectId]/volumes/[volumeId]/+layout';
 
 const VISITOR = {
 	id: 7,
@@ -109,7 +109,7 @@ describe('the role', () => {
 			'/dashboard/volumes',
 			'/dashboard/config',
 			'/dashboard/users',
-			'/dashboard/projects/1/collections/2',
+			'/dashboard/projects/1/volumes/2',
 			'/live-preview',
 			'/quick-scanner'
 		]) {
@@ -126,7 +126,7 @@ describe('the root layout', () => {
 		'/dashboard/volumes',
 		'/dashboard/config',
 		'/dashboard/users',
-		'/dashboard/projects/1/collections/2',
+		'/dashboard/projects/1/volumes/2',
 		'/live-preview'
 	]) {
 		it(`renders nothing of ${path} for the account and sends it to /quick-scan`, async () => {
@@ -368,13 +368,13 @@ describe('the Users page', () => {
 });
 
 describe("the volume page's load", () => {
-	const VOLUME_URL = 'http://localhost/dashboard/projects/1/collections/2';
+	const VOLUME_URL = 'http://localhost/dashboard/projects/1/volumes/2';
 
 	function loadVolume() {
 		return volumeLoad({
-			params: { projectId: '1', collectionId: '2' },
+			params: { projectId: '1', volumeId: '2' },
 			url: new URL(VOLUME_URL)
-		} as never) as Promise<{ projectName: string; collectionName: string }>;
+		} as never) as Promise<{ projectName: string; volumeName: string }>;
 	}
 
 	it('sends no request for the account, which may not open the page', async () => {
@@ -383,18 +383,18 @@ describe("the volume page's load", () => {
 		const data = await loadVolume();
 		expect(recorded.requests).toEqual([]);
 		expect(data.projectName).toBe('—');
-		expect(data.collectionName).toBe('—');
+		expect(data.volumeName).toBe('—');
 	});
 
 	it('reads the project and the volume for an operator', async () => {
 		authStore.setSession({ ...VISITOR, role: 'operator' });
 		const recorded = recordRequests({
 			'GET /projects/{project_id}': { id: 1, name: 'Rionegro' },
-			'GET /collections/{collection_id}': { id: 2, name: 'Tomo 1' }
+			'GET /volumes/{volume_id}': { id: 2, name: 'Tomo 1' }
 		});
 		const data = await loadVolume();
 		expect(recorded.requests.map((r) => r.path).sort()).toEqual(
-			['/collections/2', '/projects/1'].sort()
+			['/volumes/2', '/projects/1'].sort()
 		);
 		expect(data.projectName).toBe('Rionegro');
 	});

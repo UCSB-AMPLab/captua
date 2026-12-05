@@ -1,4 +1,4 @@
-"""Volumes Captua keeps on the unit (NEH-320): collections.kept_on_unit.
+"""Volumes Captua keeps on the unit (NEH-320): volumes.kept_on_unit.
 
 A volume made in Scanner only (offline) mode is kept on the unit: none of
 its images is copied offsite and none of its Fisqua manifests is promoted
@@ -38,10 +38,10 @@ MIGRATION_FILE = f"{REVISION}_add_collection_kept_on_unit.py"
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _kept(db, collection_id):
-    from app.models.collection import Collection
+def _kept(db, volume_id):
+    from app.models.volume import Volume
     db.expire_all()
-    return db.get(Collection, collection_id).kept_on_unit
+    return db.get(Volume, volume_id).kept_on_unit
 
 
 def _set_kept(db, col, value=True):
@@ -51,7 +51,7 @@ def _set_kept(db, col, value=True):
 
 
 def _create(client, role, project, stem="xx-test-500", **extra):
-    return _as(client, role).post("/collections/", json={
+    return _as(client, role).post("/volumes/", json={
         "name": "T", "project_id": project.id, "filename_stem": stem, **extra})
 
 
@@ -138,8 +138,8 @@ def test_the_migration_adds_the_flag_false_on_every_volume_and_drops_it(backend_
 
 @pytest.mark.unit
 def test_the_model_matches_the_migration():
-    from app.models.collection import Collection
-    col = Collection.__table__.c.kept_on_unit
+    from app.models.volume import Volume
+    col = Volume.__table__.c.kept_on_unit
     assert col.nullable is False and col.server_default is not None
 
 
@@ -149,7 +149,7 @@ def test_the_model_matches_the_migration():
 
 @pytest.mark.unit
 @pytest.mark.parametrize("mode, kept", [("offline", True), ("backup", False)])
-def test_post_collections_keeps_a_volume_made_in_offline_mode_only(client, db_session, mode, kept):
+def test_post_volumes_keeps_a_volume_made_in_offline_mode_only(client, db_session, mode, kept):
     _unit(db_session, mode, projects_enabled=True)
     resp = _create(client, "operator", _project(db_session, "P"))
     assert resp.status_code == 201, resp.text
@@ -158,7 +158,7 @@ def test_post_collections_keeps_a_volume_made_in_offline_mode_only(client, db_se
 
 
 @pytest.mark.unit
-def test_post_collections_in_fisqua_mode_does_not_keep_a_volume(client, db_session, link):
+def test_post_volumes_in_fisqua_mode_does_not_keep_a_volume(client, db_session, link):
     _unit(db_session, "fisqua")
     link.description_answers = [_found("xx-test-500")]
     resp = _create(client, "admin", _project(db_session, "P"))
@@ -170,25 +170,25 @@ def test_post_collections_in_fisqua_mode_does_not_keep_a_volume(client, db_sessi
 @pytest.mark.unit
 @pytest.mark.parametrize("mode, kept", [("offline", True), ("backup", False)])
 def test_the_list_import_keeps_volumes_made_in_offline_mode_only(client, db_session, reports_root, mode, kept):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(db_session, mode)
     _as_importer("op", "operator")
     resp = _import(client, _list_with([_item()]))
     assert resp.status_code == 200, resp.text
     assert resp.json()["keptOnUnit"] is kept
     db_session.expire_all()
-    assert db_session.query(Collection).filter_by(filename_stem="xx-test-901").one().kept_on_unit is kept
+    assert db_session.query(Volume).filter_by(filename_stem="xx-test-901").one().kept_on_unit is kept
 
 
 @pytest.mark.unit
 def test_the_list_import_in_fisqua_mode_does_not_keep_volumes(client, db_session, link, reports_root):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(db_session, "fisqua")
     _as_importer("boss", "admin")
     resp = _import(client, _list_with([_item()]))
     assert resp.status_code == 200, resp.text
     db_session.expire_all()
-    assert db_session.query(Collection).filter_by(filename_stem="xx-test-901").one().kept_on_unit is False
+    assert db_session.query(Volume).filter_by(filename_stem="xx-test-901").one().kept_on_unit is False
 
 
 @pytest.mark.unit
@@ -202,11 +202,11 @@ def test_an_admin_may_keep_a_new_volume_in_any_mode(client, db_session, link, mo
 
 @pytest.mark.unit
 def test_an_operator_cannot_keep_a_new_volume_outside_offline_mode(client, db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(db_session, "backup")
     resp = _create(client, "operator", _project(db_session, "P"), kept_on_unit=True)
     _detail(resp, 403, "kept_on_unit_admin_only")
-    assert db_session.query(Collection).count() == 0
+    assert db_session.query(Volume).count() == 0
 
 
 @pytest.mark.unit
@@ -222,17 +222,17 @@ def test_in_offline_mode_a_false_is_ignored_and_an_operators_true_is_redundant(c
 @pytest.mark.unit
 def test_an_admin_list_import_may_keep_its_volumes_and_an_operators_is_refused(
         client, db_session, reports_root):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(db_session, "backup")
     _as_importer("op", "operator")
     _detail(_import(client, _list_with([_item()]), kept=True), 403, "kept_on_unit_admin_only")
-    assert db_session.query(Collection).count() == 0
+    assert db_session.query(Volume).count() == 0
     _as_importer("boss", "admin")
     resp = _import(client, _list_with([_item()]), kept=True)
     assert resp.status_code == 200, resp.text
     assert resp.json()["keptOnUnit"] is True
     db_session.expire_all()
-    assert db_session.query(Collection).one().kept_on_unit is True
+    assert db_session.query(Volume).one().kept_on_unit is True
 
 
 @pytest.mark.unit
@@ -262,31 +262,31 @@ def test_an_admin_kept_volume_in_fisqua_mode_is_created_without_a_lookup_and_log
 
 @pytest.mark.unit
 def test_an_admin_volume_not_kept_in_fisqua_mode_is_still_checked(client, db_session, link):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(db_session, "fisqua")
     link.description_answers = [_result("unknown_code", status_code=404)]
     resp = _create(client, "admin", _project(db_session, "P"), stem="xx-test-test", kept_on_unit=False)
     _detail(resp, 422, "unknown_reference_code")
     assert link.descriptions_asked == ["xx-test-test"]
-    assert db_session.query(Collection).count() == 0
+    assert db_session.query(Volume).count() == 0
 
 
 @pytest.mark.unit
 def test_an_admin_edits_a_kept_volumes_stem_in_fisqua_mode_without_a_lookup(client, db_session, link):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(db_session, "fisqua")
     p = _project(db_session, "P")
-    col = Collection(name="T", project_id=p.id, filename_stem="xx-test-600", kept_on_unit=True)
+    col = Volume(name="T", project_id=p.id, filename_stem="xx-test-600", kept_on_unit=True)
     db_session.add(col)
     db_session.commit()
-    resp = _as(client, "admin").patch(f"/collections/{col.id}", json={"filename_stem": "xx-test-601"})
+    resp = _as(client, "admin").patch(f"/volumes/{col.id}", json={"filename_stem": "xx-test-601"})
     assert resp.status_code == 200, resp.text
     assert link.descriptions_asked == []
     assert len(_logs(db_session, "volume_code_override")) == 1
     # Operators stay refused, and the stem stays required.
-    _detail(_as(client, "operator").patch(f"/collections/{col.id}", json={"filename_stem": "xx-test-602"}),
+    _detail(_as(client, "operator").patch(f"/volumes/{col.id}", json={"filename_stem": "xx-test-602"}),
             403, "volumes_from_fisqua")
-    _detail(_as(client, "admin").patch(f"/collections/{col.id}", json={"filename_stem": None}),
+    _detail(_as(client, "admin").patch(f"/volumes/{col.id}", json={"filename_stem": None}),
             422, "stem_required")
 
 
@@ -326,7 +326,7 @@ def test_a_kept_volumes_manifest_waits_and_is_sent_after_release(client, db_sess
     assert [r.state for r in _rows(db_session, vol.col)] == ["waiting_for_upload"]
 
     link.description_answers = [_found(vol.stem)]  # fisqua mode: the release checks the code
-    resp = _as(client, "admin").post(f"/collections/{vol.col.id}/release-from-unit")
+    resp = _as(client, "admin").post(f"/volumes/{vol.col.id}/release-from-unit")
     assert resp.status_code == 200, resp.text
     _run(db_session, transport)
     assert len(transport.sent) == 1
@@ -341,8 +341,8 @@ def test_a_kept_volume_made_in_fisqua_mode_is_neither_uploaded_nor_sent(client, 
     _unit(db_session, "fisqua")
     resp = _create(client, "admin", _project(db_session, "P"), stem="xx-test-700", kept_on_unit=True)
     assert resp.status_code == 201, resp.text
-    from app.models.collection import Collection
-    col = db_session.get(Collection, resp.json()["id"])
+    from app.models.volume import Volume
+    col = db_session.get(Volume, resp.json()["id"])
     v = StagedVolume.__new__(StagedVolume)  # the helper's record and capture methods, on the volume just created
     v.db, v.tenant, v.stem, v.col, v.ordinal = db_session, TENANT, col.filename_stem, col, 0
     v.root = override_projects_root / v.stem
@@ -408,9 +408,9 @@ def test_a_kept_volume_counts_as_pending_nowhere(client, db_session, vol, overri
     other.record(upload=False)                     # 2 files, not kept
     _set_kept(db_session, vol.col)
 
-    state = _as(client, "reviewer").get(f"/collections/{vol.col.id}/offsite").json()
+    state = _as(client, "reviewer").get(f"/volumes/{vol.col.id}/offsite").json()
     assert state["kept_on_unit"] is True and state["pending"] == 0 and state["total"] == 2
-    assert _as(client, "reviewer").get(f"/collections/{other.col.id}/offsite").json()["kept_on_unit"] is False
+    assert _as(client, "reviewer").get(f"/volumes/{other.col.id}/offsite").json()["kept_on_unit"] is False
 
     summary = unit_upload_summary(db_session)
     assert summary["kept_volumes"] == 1 and summary["kept_files"] == 2
@@ -422,9 +422,9 @@ def test_a_kept_volume_counts_as_pending_nowhere(client, db_session, vol, overri
 # ---------------------------------------------------------------------------
 
 def _kept_volume(db, name="Kept", stem="xx-test-900"):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     p = _project(db, f"P {name}")
-    col = Collection(name=name, project_id=p.id, filename_stem=stem, kept_on_unit=True)
+    col = Volume(name=name, project_id=p.id, filename_stem=stem, kept_on_unit=True)
     db.add(col)
     db.commit()
     db.refresh(col)
@@ -548,9 +548,9 @@ def test_an_unknown_decision_is_a_422(client, db_session):
 def test_an_admin_releases_a_kept_volume_without_a_call(client, db_session, link, mode):
     _unit(db_session, mode)
     col = _kept_volume(db_session)
-    resp = _as(client, "admin", "boss").post(f"/collections/{col.id}/release-from-unit")
+    resp = _as(client, "admin", "boss").post(f"/volumes/{col.id}/release-from-unit")
     assert resp.status_code == 200, resp.text
-    assert resp.json()["collection_id"] == col.id and resp.json()["kept_on_unit"] is False
+    assert resp.json()["volume_id"] == col.id and resp.json()["kept_on_unit"] is False
     assert _kept(db_session, col.id) is False
     assert link.descriptions_asked == []
     [log] = _logs(db_session, "volume_released_from_unit")
@@ -561,7 +561,7 @@ def test_an_admin_releases_a_kept_volume_without_a_call(client, db_session, link
 @pytest.mark.parametrize("role", ["operator", "reviewer"])
 def test_only_an_admin_releases_a_volume(client, db_session, role):
     col = _kept_volume(db_session)
-    assert _as(client, role).post(f"/collections/{col.id}/release-from-unit").status_code == 403
+    assert _as(client, role).post(f"/volumes/{col.id}/release-from-unit").status_code == 403
     assert _kept(db_session, col.id) is True
 
 
@@ -570,8 +570,8 @@ def test_releasing_a_volume_not_kept_is_a_409(client, db_session):
     _unit(db_session, "backup")
     col = _kept_volume(db_session)
     _set_kept(db_session, col, False)
-    _detail(_as(client, "admin").post(f"/collections/{col.id}/release-from-unit"), 409, "not_kept_on_unit")
-    assert _as(client, "admin").post("/collections/99999/release-from-unit").status_code == 404
+    _detail(_as(client, "admin").post(f"/volumes/{col.id}/release-from-unit"), 409, "not_kept_on_unit")
+    assert _as(client, "admin").post("/volumes/99999/release-from-unit").status_code == 404
 
 
 @pytest.mark.unit
@@ -579,7 +579,7 @@ def test_release_in_fisqua_mode_is_refused_on_a_code_fisqua_does_not_know(client
     _unit(db_session, "fisqua")
     col = _kept_volume(db_session, stem="xx-test-test")
     link.description_answers = [_result("unknown_code", status_code=404)]
-    resp = _as(client, "admin").post(f"/collections/{col.id}/release-from-unit")
+    resp = _as(client, "admin").post(f"/volumes/{col.id}/release-from-unit")
     _detail(resp, 422, "unknown_reference_code")
     assert link.descriptions_asked == ["xx-test-test"]
     assert _kept(db_session, col.id) is True
@@ -591,7 +591,7 @@ def test_release_in_fisqua_mode_goes_ahead_on_a_known_code(client, db_session, l
     _unit(db_session, "fisqua")
     col = _kept_volume(db_session, stem="xx-test-910")
     link.description_answers = [_found("xx-test-910")]
-    resp = _as(client, "admin").post(f"/collections/{col.id}/release-from-unit")
+    resp = _as(client, "admin").post(f"/volumes/{col.id}/release-from-unit")
     assert resp.status_code == 200, resp.text
     assert link.descriptions_asked == ["xx-test-910"]
     assert _kept(db_session, col.id) is False
@@ -609,7 +609,7 @@ def test_an_admin_keeps_a_volume_nothing_of_which_left_the_unit(client, db_sessi
     vol.offsite(vol.col.records[0].images[0], "capture", f"{TENANT}/{vol.stem}/captures/x", b"x",
                 state="refused")  # a refused row: nothing copied
     _handover(client, vol.col)  # a waiting row: nothing sent
-    resp = _as(client, "admin", "boss").post(f"/collections/{vol.col.id}/keep-on-unit")
+    resp = _as(client, "admin", "boss").post(f"/volumes/{vol.col.id}/keep-on-unit")
     assert resp.status_code == 200, resp.text
     assert resp.json()["kept_on_unit"] is True and resp.json()["pending"] == 0
     assert _kept(db_session, vol.col.id) is True
@@ -623,7 +623,7 @@ def test_an_admin_keeps_a_volume_nothing_of_which_left_the_unit(client, db_sessi
 def test_keeping_a_volume_with_a_file_offsite_is_a_409(client, db_session, vol, state):
     vol.record(upload=False)
     vol.offsite(vol.col.records[0].images[0], "capture", f"{TENANT}/{vol.stem}/captures/x", b"x", state=state)
-    _detail(_as(client, "admin").post(f"/collections/{vol.col.id}/keep-on-unit"), 409, "already_left_unit")
+    _detail(_as(client, "admin").post(f"/volumes/{vol.col.id}/keep-on-unit"), 409, "already_left_unit")
     assert _kept(db_session, vol.col.id) is False
 
 
@@ -635,10 +635,10 @@ def test_keeping_a_volume_with_a_manifest_sent_or_on_its_way_is_a_409(client, db
     vol.record(upload=False)
     now = datetime.now(timezone.utc)
     extra = {"refused": {"refusal": "fisqua"}, "delivered": {"delivered_at": now}}.get(state, {})
-    db_session.add(FisquaOutbox(collection_id=vol.col.id, manifest_id=str(uuid.uuid4()), stem=vol.stem,
+    db_session.add(FisquaOutbox(volume_id=vol.col.id, manifest_id=str(uuid.uuid4()), stem=vol.stem,
                                 state=state, attempts=1, created_at=now, **extra))
     db_session.commit()
-    _detail(_as(client, "admin").post(f"/collections/{vol.col.id}/keep-on-unit"), 409, "already_left_unit")
+    _detail(_as(client, "admin").post(f"/volumes/{vol.col.id}/keep-on-unit"), 409, "already_left_unit")
     assert _kept(db_session, vol.col.id) is False
 
 
@@ -648,30 +648,30 @@ def test_an_ended_unsent_manifest_does_not_stop_a_keep(client, db_session, vol, 
     import uuid
     from app.models.fisqua import FisquaOutbox
     vol.record(upload=False)
-    db_session.add(FisquaOutbox(collection_id=vol.col.id, manifest_id=str(uuid.uuid4()), stem=vol.stem,
+    db_session.add(FisquaOutbox(volume_id=vol.col.id, manifest_id=str(uuid.uuid4()), stem=vol.stem,
                                 state=state, attempts=0, created_at=datetime.now(timezone.utc)))
     db_session.commit()
-    assert _as(client, "admin").post(f"/collections/{vol.col.id}/keep-on-unit").status_code == 200
+    assert _as(client, "admin").post(f"/volumes/{vol.col.id}/keep-on-unit").status_code == 200
 
 
 @pytest.mark.unit
 def test_keeping_a_kept_volume_is_a_409(client, db_session):
     col = _kept_volume(db_session)
-    _detail(_as(client, "admin").post(f"/collections/{col.id}/keep-on-unit"), 409, "already_kept_on_unit")
-    assert _as(client, "admin").post("/collections/99999/keep-on-unit").status_code == 404
+    _detail(_as(client, "admin").post(f"/volumes/{col.id}/keep-on-unit"), 409, "already_kept_on_unit")
+    assert _as(client, "admin").post("/volumes/99999/keep-on-unit").status_code == 404
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("role", ["operator", "reviewer"])
 def test_only_an_admin_keeps_a_volume(client, db_session, vol, role):
-    assert _as(client, role).post(f"/collections/{vol.col.id}/keep-on-unit").status_code == 403
+    assert _as(client, role).post(f"/volumes/{vol.col.id}/keep-on-unit").status_code == 403
     assert _kept(db_session, vol.col.id) is False
 
 
 @pytest.mark.unit
 def test_the_volume_read_carries_the_flag(client, db_session):
     col = _kept_volume(db_session)
-    assert _as(client, "reviewer").get(f"/collections/{col.id}").json()["kept_on_unit"] is True
+    assert _as(client, "reviewer").get(f"/volumes/{col.id}").json()["kept_on_unit"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -684,7 +684,7 @@ def test_a_pending_row_left_by_a_crash_refuses_a_keep(client, db_session, vol):
     vol.record(upload=False)
     img = vol.col.records[0].images[0]
     vol.offsite(img, "capture", f"{TENANT}/{vol.stem}/captures/{img.filename}", b"x", state="pending")
-    _detail(_as(client, "admin").post(f"/collections/{vol.col.id}/keep-on-unit"), 409, "already_left_unit")
+    _detail(_as(client, "admin").post(f"/volumes/{vol.col.id}/keep-on-unit"), 409, "already_left_unit")
     assert _kept(db_session, vol.col.id) is False
 
 
@@ -695,7 +695,7 @@ def test_a_row_of_a_deleted_image_counts_by_its_key_under_the_volume(client, db_
     db_session.add(OffsiteObject(record_image_id=None, kind="capture", local_sha1="0" * 40,
                                  object_key=f"{TENANT}/{vol.stem}/captures/gone.jpg"))
     db_session.commit()
-    _detail(_as(client, "admin").post(f"/collections/{vol.col.id}/keep-on-unit"), 409, "already_left_unit")
+    _detail(_as(client, "admin").post(f"/volumes/{vol.col.id}/keep-on-unit"), 409, "already_left_unit")
 
 
 @pytest.mark.unit
@@ -705,7 +705,7 @@ def test_a_row_of_a_deleted_image_under_another_stem_does_not_count(client, db_s
     db_session.add(OffsiteObject(record_image_id=None, kind="capture", local_sha1="0" * 40,
                                  object_key=f"{TENANT}/{vol.stem}-other/captures/gone.jpg"))
     db_session.commit()
-    assert _as(client, "admin").post(f"/collections/{vol.col.id}/keep-on-unit").status_code == 200
+    assert _as(client, "admin").post(f"/volumes/{vol.col.id}/keep-on-unit").status_code == 200
 
 
 from tests.unit.test_image_upload import _image as _upload_image, _volume as _upload_volume, remote  # noqa: E402,F401
@@ -722,7 +722,7 @@ def test_a_keep_during_a_copy_in_flight_is_refused_and_the_copy_completes(
 
     def upload_with_a_keep(local, key):
         # The key is claimed and committed (a pending row) before the copy starts.
-        answers.append(_as(client, "admin").post(f"/collections/{col.id}/keep-on-unit"))
+        answers.append(_as(client, "admin").post(f"/volumes/{col.id}/keep-on-unit"))
         return real_upload(local, key)
 
     monkeypatch.setattr(image_upload, "upload_file", upload_with_a_keep)
@@ -743,7 +743,7 @@ def test_a_keep_committed_before_the_first_claim_stops_the_object(
 
     def listed_after_a_keep(key):
         # Between the staging of the file and its first offsite row.
-        resp = _as(client, "admin").post(f"/collections/{col.id}/keep-on-unit")
+        resp = _as(client, "admin").post(f"/volumes/{col.id}/keep-on-unit")
         assert resp.status_code == 200, resp.text
         return real_listed(key)
 
@@ -760,9 +760,9 @@ def test_a_keep_committed_before_the_first_claim_stops_the_object(
 # F2: records do not cross between kept and not kept volumes
 # ---------------------------------------------------------------------------
 
-def _captured_record(db, collection_id, title="r1"):
+def _captured_record(db, volume_id, title="r1"):
     from app.models.record import Record
-    rec = Record(title=title, collection_id=collection_id, status="captured", capture_mode="single",
+    rec = Record(title=title, volume_id=volume_id, status="captured", capture_mode="single",
                  sequence=1)
     db.add(rec)
     db.commit()
@@ -784,11 +784,11 @@ def test_move_records_between_a_kept_and_a_not_kept_volume_is_refused(client, db
     src = _plain_volume(db_session, "Src", "xx-test-s1", kept=from_kept)
     dst = _plain_volume(db_session, "Dst", "xx-test-d1", kept=to_kept)
     rec = _captured_record(db_session, src.id)
-    resp = _as(client, "operator").post(f"/collections/{src.id}/move-records",
-                                        params={"target_collection_id": dst.id})
+    resp = _as(client, "operator").post(f"/volumes/{src.id}/move-records",
+                                        params={"target_volume_id": dst.id})
     _detail(resp, 409, "kept_on_unit_move")
     db_session.expire_all()
-    assert db_session.get(Record, rec.id).collection_id == src.id
+    assert db_session.get(Record, rec.id).volume_id == src.id
 
 
 @pytest.mark.unit
@@ -796,8 +796,8 @@ def test_move_records_between_two_kept_volumes_goes_ahead(client, db_session, ov
     src = _plain_volume(db_session, "Src", "xx-test-s1", kept=True)
     dst = _plain_volume(db_session, "Dst", "xx-test-d1", kept=True)
     _captured_record(db_session, src.id)
-    resp = _as(client, "operator").post(f"/collections/{src.id}/move-records",
-                                        params={"target_collection_id": dst.id})
+    resp = _as(client, "operator").post(f"/volumes/{src.id}/move-records",
+                                        params={"target_volume_id": dst.id})
     assert resp.status_code == 200, resp.text
 
 
@@ -808,10 +808,10 @@ def test_patching_a_records_volume_across_the_kept_line_is_refused(client, db_se
     src = _plain_volume(db_session, "Src", "xx-test-s1", kept=from_kept)
     dst = _plain_volume(db_session, "Dst", "xx-test-d1", kept=to_kept)
     rec = _captured_record(db_session, src.id)
-    _detail(_as(client, "operator").patch(f"/records/{rec.id}", json={"collection_id": dst.id}),
+    _detail(_as(client, "operator").patch(f"/records/{rec.id}", json={"volume_id": dst.id}),
             409, "kept_on_unit_move")
     db_session.expire_all()
-    assert db_session.get(Record, rec.id).collection_id == src.id
+    assert db_session.get(Record, rec.id).volume_id == src.id
 
 
 @pytest.mark.unit
@@ -824,7 +824,7 @@ def test_patching_a_record_out_of_a_kept_volume_or_into_one_from_a_project_is_re
     loose = Record(title="loose", project_id=kept.project_id, status="captured", capture_mode="single")
     db_session.add(loose)
     db_session.commit()
-    _detail(_as(client, "operator").patch(f"/records/{loose.id}", json={"collection_id": kept.id}),
+    _detail(_as(client, "operator").patch(f"/records/{loose.id}", json={"volume_id": kept.id}),
             409, "kept_on_unit_move")
 
 
@@ -836,7 +836,7 @@ def test_add_record_to_project_out_of_a_kept_volume_is_refused(client, db_sessio
     _detail(_as(client, "operator").post(f"/projects/{kept.project_id}/add_record/{rec.id}"),
             409, "kept_on_unit_move")
     db_session.expire_all()
-    assert db_session.get(Record, rec.id).collection_id == kept.id
+    assert db_session.get(Record, rec.id).volume_id == kept.id
 
 
 @pytest.mark.unit
@@ -847,21 +847,21 @@ def test_add_record_to_project_out_of_a_volume_not_kept_goes_ahead(client, db_se
 
 
 @pytest.mark.unit
-def test_a_subcollection_of_a_kept_volume_is_created_kept(client, db_session):
+def test_a_subvolume_of_a_kept_volume_is_created_kept(client, db_session):
     _unit(db_session, "backup")
     parent = _kept_volume(db_session)
-    resp = _as(client, "operator").post("/collections/", json={
-        "name": "Sub", "parent_collection_id": parent.id, "filename_stem": "xx-test-sub"})
+    resp = _as(client, "operator").post("/volumes/", json={
+        "name": "Sub", "parent_volume_id": parent.id, "filename_stem": "xx-test-sub"})
     assert resp.status_code == 201, resp.text
     assert resp.json()["kept_on_unit"] is True
 
 
 @pytest.mark.unit
-def test_a_subcollection_of_a_kept_volume_in_fisqua_mode_is_not_checked_with_fisqua(client, db_session, link):
+def test_a_subvolume_of_a_kept_volume_in_fisqua_mode_is_not_checked_with_fisqua(client, db_session, link):
     _unit(db_session, "fisqua")
     parent = _kept_volume(db_session)
-    resp = _as(client, "admin").post("/collections/", json={
-        "name": "Sub", "parent_collection_id": parent.id, "filename_stem": "xx-test-sub"})
+    resp = _as(client, "admin").post("/volumes/", json={
+        "name": "Sub", "parent_volume_id": parent.id, "filename_stem": "xx-test-sub"})
     assert resp.status_code == 201, resp.text
     assert resp.json()["kept_on_unit"] is True
     assert link.descriptions_asked == []
@@ -874,7 +874,7 @@ def test_a_subcollection_of_a_kept_volume_in_fisqua_mode_is_not_checked_with_fis
 @pytest.mark.unit
 def test_a_switch_committed_before_the_insert_refuses_the_new_volume(client, db_session, monkeypatch):
     from app.core import unit_mode
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(db_session, "offline")  # projects hidden: the default project is chosen before the insert
     real_default = unit_mode.default_project
 
@@ -886,14 +886,14 @@ def test_a_switch_committed_before_the_insert_refuses_the_new_volume(client, db_
     monkeypatch.setattr(unit_mode, "default_project", default_then_switch)
     resp = _create(client, "operator", _project(db_session, "P"))
     _detail(resp, 409, "mode_changed")
-    assert db_session.query(Collection).count() == 0
+    assert db_session.query(Volume).count() == 0
 
 
 @pytest.mark.unit
 def test_a_switch_committed_during_a_list_import_rejects_the_volumes_after_it(
         client, db_session, reports_root, monkeypatch):
     from app.core import unit_mode
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(db_session, "offline")
     real_default = unit_mode.default_project
 
@@ -908,7 +908,7 @@ def test_a_switch_committed_during_a_list_import_rejects_the_volumes_after_it(
     assert resp.status_code == 200, resp.text
     assert resp.json()["created"] == 0
     assert [r["reason"] for r in resp.json()["rejects"]] == ["mode_changed"]
-    assert db_session.query(Collection).count() == 0
+    assert db_session.query(Volume).count() == 0
 
 
 @pytest.mark.unit
@@ -940,7 +940,7 @@ from tests.unit.test_fisqua_queue import QueueTransport, _ok_ack, _qitem, _queue
 @pytest.mark.unit
 @pytest.mark.parametrize("withdrawn", [False, True])
 def test_the_queue_skips_an_item_whose_volume_is_kept(db_session, synced, withdrawn):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     col = _kept_volume(db_session, "Kept", "xx-test-901")
     transport = QueueTransport(queues=[_queue([_qitem("xx-test-901", withdrawn=withdrawn, sequence=7)])],
                                acks=[_ok_ack()])
@@ -949,9 +949,9 @@ def test_the_queue_skips_an_item_whose_volume_is_kept(db_session, synced, withdr
     assert ack["applied"] == []
     assert [s["reason"] for s in ack["skipped"]] == ["kept_on_unit"]
     db_session.expire_all()
-    kept = db_session.get(Collection, col.id)
+    kept = db_session.get(Volume, col.id)
     assert kept.sequence is None and kept.queue_hidden_at is None
-    assert db_session.query(Collection).count() == 1
+    assert db_session.query(Volume).count() == 1
 
 
 # ---------------------------------------------------------------------------
@@ -974,13 +974,13 @@ def test_the_released_detail_keeps_every_id_while_they_fit_and_says_how_many_it_
 
 @pytest.mark.unit
 def test_a_switch_releasing_many_volumes_logs_a_detail_that_fits(client, db_session, link):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     _unit(db_session, "offline")
     p = Project(name="Many")
     db_session.add(p)
     db_session.commit()
-    db_session.add_all([Collection(name=f"T{i}", project_id=p.id, filename_stem=f"xx-many-{i}", kept_on_unit=True)
+    db_session.add_all([Volume(name=f"T{i}", project_id=p.id, filename_stem=f"xx-many-{i}", kept_on_unit=True)
                         for i in range(150)])
     db_session.commit()
     resp = _as(client, "admin").put("/system/unit", json={"mode": "backup", "keptVolumes": "include"})
@@ -997,11 +997,11 @@ def test_a_switch_releasing_many_volumes_logs_a_detail_that_fits(client, db_sess
 def test_a_release_after_a_kept_volumes_stem_was_changed_checks_the_new_code(client, db_session, link):
     _unit(db_session, "fisqua")
     col = _kept_volume(db_session, stem="xx-test-old")
-    resp = _as(client, "admin").patch(f"/collections/{col.id}", json={"filename_stem": "xx-test-new"})
+    resp = _as(client, "admin").patch(f"/volumes/{col.id}", json={"filename_stem": "xx-test-new"})
     assert resp.status_code == 200, resp.text
     assert link.descriptions_asked == []
     link.description_answers = [_result("unknown_code", status_code=404)]
-    _detail(_as(client, "admin").post(f"/collections/{col.id}/release-from-unit"), 422, "unknown_reference_code")
+    _detail(_as(client, "admin").post(f"/volumes/{col.id}/release-from-unit"), 422, "unknown_reference_code")
     assert link.descriptions_asked == ["xx-test-new"]
     assert _kept(db_session, col.id) is True
 
@@ -1045,7 +1045,7 @@ def test_a_first_claim_takes_the_volume_row_for_share_after_the_record(db_sessio
     monkeypatch.setattr(Query, "with_for_update", spy)
     image_upload._claim(db_session, None, image_upload.Work(img.id, "capture", vol.stem, img.file_path),
                         f"{TENANT}/{vol.stem}/captures/{img.filename}", state, local_sha1="0" * 40)
-    assert asked == [("Record", {}), ("Collection", {"read": True})]
+    assert asked == [("Record", {}), ("Volume", {"read": True})]
 
 
 # ---------------------------------------------------------------------------
@@ -1073,13 +1073,13 @@ def test_the_move_check_locks_both_volumes_in_id_order(db_session, monkeypatch):
     b = _plain_volume(db_session, "B", "xx-test-b1")
     asked = _spy_locks(monkeypatch)
     kept_volumes.refuse_kept_move(db_session, b.id, a.id)  # source b, target a (lower id)
-    assert asked == [("Collection", {}), ("Collection", {"read": True})]
+    assert asked == [("Volume", {}), ("Volume", {"read": True})]
     asked.clear()
     kept_volumes.refuse_kept_move(db_session, a.id, b.id)
-    assert asked == [("Collection", {"read": True}), ("Collection", {})]
+    assert asked == [("Volume", {"read": True}), ("Volume", {})]
     asked.clear()
     kept_volumes.refuse_kept_move(db_session, a.id, None)
-    assert asked == [("Collection", {"read": True})]
+    assert asked == [("Volume", {"read": True})]
 
 
 @pytest.mark.unit
@@ -1088,20 +1088,20 @@ def test_a_patch_move_takes_the_record_before_the_volumes(client, db_session, mo
     dst = _plain_volume(db_session, "Dst", "xx-test-d1")
     rec = _captured_record(db_session, src.id)
     asked = _spy_locks(monkeypatch)
-    resp = _as(client, "operator").patch(f"/records/{rec.id}", json={"collection_id": dst.id})
+    resp = _as(client, "operator").patch(f"/records/{rec.id}", json={"volume_id": dst.id})
     assert resp.status_code == 200, resp.text
     entities = [e for e, _ in asked]
-    assert entities.index("Record") < entities.index("Collection")
-    assert ("Collection", {"read": True}) in asked
+    assert entities.index("Record") < entities.index("Volume")
+    assert ("Volume", {"read": True}) in asked
 
 
 @pytest.mark.unit
 def test_a_re_parent_between_kept_volumes_goes_ahead(client, db_session):
     moving = _plain_volume(db_session, "Moving", "xx-test-m1", kept=True)
     parent = _plain_volume(db_session, "Parent", "xx-test-p1", kept=True)
-    resp = _as(client, "admin").patch(f"/collections/{moving.id}", json={"parent_collection_id": parent.id})
+    resp = _as(client, "admin").patch(f"/volumes/{moving.id}", json={"parent_volume_id": parent.id})
     assert resp.status_code == 200, resp.text
-    assert resp.json()["parent_collection_id"] == parent.id
+    assert resp.json()["parent_volume_id"] == parent.id
 
 
 @pytest.mark.unit
@@ -1109,11 +1109,11 @@ def test_the_re_parent_check_reads_the_new_parent_for_share(client, db_session, 
     moving = _plain_volume(db_session, "Moving", "xx-test-m1")
     parent = _plain_volume(db_session, "Parent", "xx-test-p1")
     asked = _spy_locks(monkeypatch)
-    assert _as(client, "admin").patch(f"/collections/{moving.id}",
-                                      json={"parent_collection_id": parent.id}).status_code == 200
+    assert _as(client, "admin").patch(f"/volumes/{moving.id}",
+                                      json={"parent_volume_id": parent.id}).status_code == 200
     # The moving volume's own row first (FOR UPDATE: the PATCH may change its unique stem or
     # external_id), then the new parent's FOR SHARE.
-    assert asked[:2] == [("Collection", {}), ("Collection", {"read": True})]
+    assert asked[:2] == [("Volume", {}), ("Volume", {"read": True})]
 
 
 # ---------------------------------------------------------------------------
@@ -1121,8 +1121,8 @@ def test_the_re_parent_check_reads_the_new_parent_for_share(client, db_session, 
 # ---------------------------------------------------------------------------
 
 def _child(db, parent, name, stem, kept=False):
-    from app.models.collection import Collection
-    col = Collection(name=name, parent_collection_id=parent.id, filename_stem=stem, kept_on_unit=kept)
+    from app.models.volume import Volume
+    col = Volume(name=name, parent_volume_id=parent.id, filename_stem=stem, kept_on_unit=kept)
     db.add(col)
     db.commit()
     db.refresh(col)
@@ -1144,7 +1144,7 @@ NO_KEY_UPDATE = {"key_share": True}
 
 
 def _spy_locked_ids(monkeypatch):
-    """(collection id, kwargs) for every collections row lock a query asks for, in the order asked.
+    """(volume id, kwargs) for every volumes row lock a query asks for, in the order asked.
 
     The settings row's lock (keep and release take it first) is left out:
     _spy_lock_entities checks it.
@@ -1155,7 +1155,7 @@ def _spy_locked_ids(monkeypatch):
 
     def spy(self, *a, **kw):
         entity = self.column_descriptions[0].get("entity")
-        if entity is not None and entity.__name__ != "Collection":
+        if entity is not None and entity.__name__ != "Volume":
             return real(self, *a, **kw)
         try:
             locked = self.whereclause.right.value
@@ -1171,7 +1171,7 @@ def _spy_locked_ids(monkeypatch):
 @pytest.mark.unit
 def test_keep_cascades_to_children_and_grandchildren(client, db_session):
     top, child, grandchild = _tree(db_session)
-    resp = _as(client, "admin", "boss").post(f"/collections/{top.id}/keep-on-unit")
+    resp = _as(client, "admin", "boss").post(f"/volumes/{top.id}/keep-on-unit")
     assert resp.status_code == 200, resp.text
     assert [_kept(db_session, c.id) for c in (top, child, grandchild)] == [True, True, True]
     [log] = _logs(db_session, "volume_kept_on_unit")
@@ -1183,10 +1183,10 @@ def test_keep_is_refused_as_a_whole_when_a_descendant_has_left_the_unit(client, 
     import uuid
     from app.models.fisqua import FisquaOutbox
     top, child, grandchild = _tree(db_session)
-    db_session.add(FisquaOutbox(collection_id=grandchild.id, manifest_id=str(uuid.uuid4()), stem="xx-test-g1",
+    db_session.add(FisquaOutbox(volume_id=grandchild.id, manifest_id=str(uuid.uuid4()), stem="xx-test-g1",
                                 state="ready", attempts=1, created_at=datetime.now(timezone.utc)))
     db_session.commit()
-    _detail(_as(client, "admin").post(f"/collections/{top.id}/keep-on-unit"), 409, "already_left_unit")
+    _detail(_as(client, "admin").post(f"/volumes/{top.id}/keep-on-unit"), 409, "already_left_unit")
     assert [_kept(db_session, c.id) for c in (top, child, grandchild)] == [False, False, False]
     assert _logs(db_session, "volume_kept_on_unit") == []
 
@@ -1194,7 +1194,7 @@ def test_keep_is_refused_as_a_whole_when_a_descendant_has_left_the_unit(client, 
 @pytest.mark.unit
 def test_keep_leaves_descendants_already_kept_as_they_are(client, db_session):
     top, child, grandchild = _tree(db_session, child_kept=True, grandchild_kept=True)
-    resp = _as(client, "admin").post(f"/collections/{top.id}/keep-on-unit")
+    resp = _as(client, "admin").post(f"/volumes/{top.id}/keep-on-unit")
     assert resp.status_code == 200, resp.text
     assert [_kept(db_session, c.id) for c in (top, child, grandchild)] == [True, True, True]
     [log] = _logs(db_session, "volume_kept_on_unit")
@@ -1204,7 +1204,7 @@ def test_keep_leaves_descendants_already_kept_as_they_are(client, db_session):
 @pytest.mark.unit
 def test_release_under_a_kept_parent_is_refused(client, db_session):
     top, child, grandchild = _tree(db_session, kept=True)
-    _detail(_as(client, "admin").post(f"/collections/{child.id}/release-from-unit"), 409, "kept_parent")
+    _detail(_as(client, "admin").post(f"/volumes/{child.id}/release-from-unit"), 409, "kept_parent")
     assert [_kept(db_session, c.id) for c in (top, child, grandchild)] == [True, True, True]
     assert _logs(db_session, "volume_released_from_unit") == []
 
@@ -1213,7 +1213,7 @@ def test_release_under_a_kept_parent_is_refused(client, db_session):
 def test_release_cascades_to_every_kept_descendant(client, db_session):
     _unit(db_session, "backup")
     top, child, grandchild = _tree(db_session, kept=True)
-    resp = _as(client, "admin", "boss").post(f"/collections/{top.id}/release-from-unit")
+    resp = _as(client, "admin", "boss").post(f"/volumes/{top.id}/release-from-unit")
     assert resp.status_code == 200, resp.text
     assert [_kept(db_session, c.id) for c in (top, child, grandchild)] == [False, False, False]
     [log] = _logs(db_session, "volume_released_from_unit")
@@ -1224,7 +1224,7 @@ def test_release_cascades_to_every_kept_descendant(client, db_session):
 def test_a_kept_volume_inside_one_not_kept_can_be_released(client, db_session):
     _unit(db_session, "backup")
     top, child, grandchild = _tree(db_session, kept=False, child_kept=True, grandchild_kept=True)
-    resp = _as(client, "admin").post(f"/collections/{child.id}/release-from-unit")
+    resp = _as(client, "admin").post(f"/volumes/{child.id}/release-from-unit")
     assert resp.status_code == 200, resp.text
     assert [_kept(db_session, c.id) for c in (top, child, grandchild)] == [False, False, False]
 
@@ -1234,7 +1234,7 @@ def test_a_fisqua_release_where_one_descendants_check_fails_leaves_every_flag(cl
     _unit(db_session, "fisqua")
     top, child, grandchild = _tree(db_session, kept=True)
     link.description_answers = [_found("xx-test-t1"), _result("unknown_code", status_code=404)]
-    resp = _as(client, "admin").post(f"/collections/{top.id}/release-from-unit")
+    resp = _as(client, "admin").post(f"/volumes/{top.id}/release-from-unit")
     _detail(resp, 422, "unknown_reference_code")
     assert link.descriptions_asked == ["xx-test-t1", "xx-test-c1"]
     assert [_kept(db_session, c.id) for c in (top, child, grandchild)] == [True, True, True]
@@ -1246,7 +1246,7 @@ def test_a_fisqua_release_checks_every_volume_it_releases(client, db_session, li
     _unit(db_session, "fisqua")
     top, child, grandchild = _tree(db_session, kept=True)
     link.description_answers = [_found("xx-test-t1"), _found("xx-test-c1"), _found("xx-test-g1")]
-    resp = _as(client, "admin").post(f"/collections/{top.id}/release-from-unit")
+    resp = _as(client, "admin").post(f"/volumes/{top.id}/release-from-unit")
     assert resp.status_code == 200, resp.text
     assert link.descriptions_asked == ["xx-test-t1", "xx-test-c1", "xx-test-g1"]
     assert [_kept(db_session, c.id) for c in (top, child, grandchild)] == [False, False, False]
@@ -1254,13 +1254,13 @@ def test_a_fisqua_release_checks_every_volume_it_releases(client, db_session, li
 
 @pytest.mark.unit
 def test_a_not_kept_volume_cannot_move_into_a_kept_one(client, db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     moving = _plain_volume(db_session, "Moving", "xx-test-m1", kept=False)
     parent = _plain_volume(db_session, "Parent", "xx-test-p1", kept=True)
-    _detail(_as(client, "admin").patch(f"/collections/{moving.id}", json={"parent_collection_id": parent.id}),
+    _detail(_as(client, "admin").patch(f"/volumes/{moving.id}", json={"parent_volume_id": parent.id}),
             409, "kept_on_unit_move")
     db_session.expire_all()
-    assert db_session.get(Collection, moving.id).parent_collection_id is None
+    assert db_session.get(Volume, moving.id).parent_volume_id is None
 
 
 @pytest.mark.unit
@@ -1268,20 +1268,20 @@ def test_a_not_kept_volume_cannot_move_into_a_kept_one(client, db_session):
 def test_a_re_parent_that_keeps_the_invariant_goes_ahead(client, db_session, moving_kept, parent_kept):
     moving = _plain_volume(db_session, "Moving", "xx-test-m1", kept=moving_kept)
     parent = _plain_volume(db_session, "Parent", "xx-test-p1", kept=parent_kept)
-    resp = _as(client, "admin").patch(f"/collections/{moving.id}", json={"parent_collection_id": parent.id})
+    resp = _as(client, "admin").patch(f"/volumes/{moving.id}", json={"parent_volume_id": parent.id})
     assert resp.status_code == 200, resp.text
-    assert resp.json()["parent_collection_id"] == parent.id
+    assert resp.json()["parent_volume_id"] == parent.id
     assert _kept(db_session, moving.id) is moving_kept
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("parent_kept", [True, False])
-def test_a_kept_subcollection_may_move_to_the_top_level(client, db_session, parent_kept):
+def test_a_kept_subvolume_may_move_to_the_top_level(client, db_session, parent_kept):
     parent = _plain_volume(db_session, "Parent", "xx-test-p1", kept=parent_kept)
     sub = _child(db_session, parent, "Sub", "xx-test-sub", kept=True)
-    resp = _as(client, "admin").patch(f"/collections/{sub.id}", json={"parent_collection_id": None})
+    resp = _as(client, "admin").patch(f"/volumes/{sub.id}", json={"parent_volume_id": None})
     assert resp.status_code == 200, resp.text
-    assert resp.json()["parent_collection_id"] is None and _kept(db_session, sub.id) is True
+    assert resp.json()["parent_volume_id"] is None and _kept(db_session, sub.id) is True
 
 
 @pytest.mark.unit
@@ -1292,8 +1292,8 @@ def test_the_re_parent_locks_the_volume_and_its_new_parent_in_id_order(client, d
     b = _plain_volume(db_session, "B", "xx-test-b1")
     moving, parent = (a, b) if moving_first else (b, a)
     asked = _spy_locked_ids(monkeypatch)
-    assert _as(client, "admin").patch(f"/collections/{moving.id}",
-                                      json={"parent_collection_id": parent.id}).status_code == 200
+    assert _as(client, "admin").patch(f"/volumes/{moving.id}",
+                                      json={"parent_volume_id": parent.id}).status_code == 200
     expected = sorted([(moving.id, {}), (parent.id, {"read": True})])
     assert asked == expected
 
@@ -1306,7 +1306,7 @@ def test_keep_locks_the_volume_and_its_descendants_in_id_order(db_session, monke
     other = _plain_volume(db_session, "Other", "xx-test-o1")
     grandchild = _child(db_session, other, "Grandchild", "xx-test-g1")
     child = _child(db_session, top, "Child", "xx-test-c1")
-    grandchild.parent_collection_id = child.id
+    grandchild.parent_volume_id = child.id
     db_session.commit()
     asked = _spy_locked_ids(monkeypatch)
     kept_volumes.keep(db_session, top.id, "boss")
@@ -1322,7 +1322,7 @@ def test_release_locks_the_parent_for_share_and_the_volumes_in_one_id_order_pass
     low = _plain_volume(db_session, "Low", "xx-test-l0")
     volume = _child(db_session, parent, "Volume", "xx-test-v1", kept=True)
     low.project_id = None
-    low.parent_collection_id = volume.id
+    low.parent_volume_id = volume.id
     low.kept_on_unit = True
     db_session.commit()
     high = _child(db_session, volume, "High", "xx-test-h1", kept=True)
@@ -1403,42 +1403,42 @@ def test_the_include_locks_the_kept_volumes_in_id_order_before_releasing_them(db
 @pytest.mark.unit
 def test_a_release_of_the_parent_committed_before_the_insert_refuses_the_new_volume(
         client, db_session, monkeypatch):
-    from app.api import collections as collections_api
-    from app.models.collection import Collection
+    from app.api import volumes as volumes_api
+    from app.models.volume import Volume
     _unit(db_session, "backup")
     parent = _kept_volume(db_session)
-    real = collections_api._kept_parent
+    real = volumes_api._kept_parent
 
     def read_then_release(db, parent_id, lock=False):
         if lock:  # an admin's release of the parent commits between the two reads
-            _set_kept(db_session, db_session.get(Collection, parent_id), False)
+            _set_kept(db_session, db_session.get(Volume, parent_id), False)
         return real(db, parent_id, lock=lock)
 
-    monkeypatch.setattr(collections_api, "_kept_parent", read_then_release)
-    resp = _as(client, "operator").post("/collections/", json={
-        "name": "Sub", "parent_collection_id": parent.id, "filename_stem": "xx-test-sub"})
+    monkeypatch.setattr(volumes_api, "_kept_parent", read_then_release)
+    resp = _as(client, "operator").post("/volumes/", json={
+        "name": "Sub", "parent_volume_id": parent.id, "filename_stem": "xx-test-sub"})
     _detail(resp, 409, "mode_changed")
-    assert db_session.query(Collection).filter(Collection.name == "Sub").count() == 0
+    assert db_session.query(Volume).filter(Volume.name == "Sub").count() == 0
 
 
 @pytest.mark.unit
 def test_a_keep_of_the_parent_committed_before_the_insert_refuses_the_new_volume(
         client, db_session, monkeypatch):
-    from app.api import collections as collections_api
-    from app.models.collection import Collection
+    from app.api import volumes as volumes_api
+    from app.models.volume import Volume
     _unit(db_session, "backup")
     parent = _plain_volume(db_session, "Parent", "xx-test-p1")
-    real = collections_api._kept_parent
+    real = volumes_api._kept_parent
 
     def read_then_keep(db, parent_id, lock=False):
         if lock:
-            _set_kept(db_session, db_session.get(Collection, parent_id), True)
+            _set_kept(db_session, db_session.get(Volume, parent_id), True)
         return real(db, parent_id, lock=lock)
 
-    monkeypatch.setattr(collections_api, "_kept_parent", read_then_keep)
+    monkeypatch.setattr(volumes_api, "_kept_parent", read_then_keep)
     # An admin asks for a kept volume: the flag agrees, the parent's read does not.
-    resp = _as(client, "admin").post("/collections/", json={
-        "name": "Sub", "parent_collection_id": parent.id, "filename_stem": "xx-test-sub", "kept_on_unit": True})
+    resp = _as(client, "admin").post("/volumes/", json={
+        "name": "Sub", "parent_volume_id": parent.id, "filename_stem": "xx-test-sub", "kept_on_unit": True})
     _detail(resp, 409, "mode_changed")
 
 
@@ -1447,24 +1447,24 @@ def test_a_keep_refused_for_a_sub_volume_says_a_volume_inside_it(client, db_sess
     import uuid
     from app.models.fisqua import FisquaOutbox
     top, child, grandchild = _tree(db_session)
-    db_session.add(FisquaOutbox(collection_id=child.id, manifest_id=str(uuid.uuid4()), stem="xx-test-c1",
+    db_session.add(FisquaOutbox(volume_id=child.id, manifest_id=str(uuid.uuid4()), stem="xx-test-c1",
                                 state="ready", attempts=1, created_at=datetime.now(timezone.utc)))
     db_session.commit()
-    detail = _detail(_as(client, "admin").post(f"/collections/{top.id}/keep-on-unit"), 409, "already_left_unit")
+    detail = _detail(_as(client, "admin").post(f"/volumes/{top.id}/keep-on-unit"), 409, "already_left_unit")
     assert "or of a volume inside it" in detail["message"]
 
 
 @pytest.mark.unit
 def test_a_release_checks_a_code_changed_after_the_check_again(db_session):
     from app.core import kept_volumes
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     col = _kept_volume(db_session, stem="xx-test-old")
     checked = []
 
     def check(stem, external_id):
         checked.append(stem)
         if len(checked) == 1:  # an admin's PATCH of the stem commits after the check
-            row = db_session.get(Collection, col.id)
+            row = db_session.get(Volume, col.id)
             row.filename_stem = "xx-test-new"
             db_session.commit()
 
@@ -1476,7 +1476,7 @@ def test_a_release_checks_a_code_changed_after_the_check_again(db_session):
 @pytest.mark.unit
 def test_a_release_whose_parent_changed_before_the_locks_reads_the_new_parent(db_session, monkeypatch):
     from app.core import kept_volumes
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     old = _plain_volume(db_session, "Old", "xx-test-o1", kept=False)
     new = _plain_volume(db_session, "New", "xx-test-n1", kept=True)
     volume = _child(db_session, old, "Volume", "xx-test-v1", kept=True)
@@ -1486,8 +1486,8 @@ def test_a_release_whose_parent_changed_before_the_locks_reads_the_new_parent(db
     def subtree_then_move(db, root_id):
         calls.append(root_id)
         if len(calls) == 1:  # moved under a kept parent meanwhile
-            row = db_session.get(Collection, volume.id)
-            row.parent_collection_id = new.id
+            row = db_session.get(Volume, volume.id)
+            row.parent_volume_id = new.id
             db_session.commit()
         return real(db, root_id)
 
@@ -1501,7 +1501,7 @@ def test_a_release_whose_parent_changed_before_the_locks_reads_the_new_parent(db
 @pytest.mark.unit
 def test_a_release_whose_parent_was_kept_before_the_locks_is_refused(db_session, monkeypatch):
     from app.core import kept_volumes
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     parent = _plain_volume(db_session, "Parent", "xx-test-p1", kept=False)
     volume = _child(db_session, parent, "Volume", "xx-test-v1", kept=True)
     real = kept_volumes._subtree
@@ -1510,7 +1510,7 @@ def test_a_release_whose_parent_was_kept_before_the_locks_is_refused(db_session,
     def subtree_then_keep_the_parent(db, root_id):
         calls.append(root_id)
         if len(calls) == 1:  # an admin's keep of the parent commits meanwhile
-            row = db_session.get(Collection, parent.id)
+            row = db_session.get(Volume, parent.id)
             row.kept_on_unit = True
             db_session.commit()
         return real(db, root_id)
@@ -1531,14 +1531,14 @@ def test_a_release_whose_parent_was_kept_before_the_locks_is_refused(db_session,
 def test_a_keep_committed_while_the_manifest_is_built_leaves_the_row_waiting(client, db_session, vol, link,
                                                                              monkeypatch):
     from app.core import capture_manifest
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     vol.record(status="captured")  # its objects verified, as if they had been copied
     _handover(client, vol.col)
     real = capture_manifest.build_capture_manifest
 
-    def build_then_keep(db, collection, **kw):
-        out = real(db, collection, **kw)
-        _set_kept(db_session, db_session.get(Collection, vol.col.id))  # an admin's keep commits meanwhile
+    def build_then_keep(db, volume, **kw):
+        out = real(db, volume, **kw)
+        _set_kept(db_session, db_session.get(Volume, vol.col.id))  # an admin's keep commits meanwhile
         return out
 
     monkeypatch.setattr(capture_manifest, "build_capture_manifest", build_then_keep)
@@ -1551,22 +1551,22 @@ def test_a_keep_committed_while_the_manifest_is_built_leaves_the_row_waiting(cli
 
 
 @pytest.mark.unit
-def test_post_collections_reads_the_parent_for_share_before_the_insert(client, db_session, monkeypatch):
+def test_post_volumes_reads_the_parent_for_share_before_the_insert(client, db_session, monkeypatch):
     _unit(db_session, "backup")
     from sqlalchemy.orm import Query
     parent = _kept_volume(db_session)
     asked = []
     real = Query.with_for_update
 
-    def spy(self, *a, **kw):  # the collections rows only: unit_settings' id may equal the parent's
+    def spy(self, *a, **kw):  # the volumes rows only: unit_settings' id may equal the parent's
         entity = self.column_descriptions[0].get("entity")
-        if entity is not None and entity.__name__ == "Collection":
+        if entity is not None and entity.__name__ == "Volume":
             asked.append((self.whereclause.right.value, kw))
         return real(self, *a, **kw)
 
     monkeypatch.setattr(Query, "with_for_update", spy)
-    resp = _as(client, "operator").post("/collections/", json={
-        "name": "Sub", "parent_collection_id": parent.id, "filename_stem": "xx-test-sub"})
+    resp = _as(client, "operator").post("/volumes/", json={
+        "name": "Sub", "parent_volume_id": parent.id, "filename_stem": "xx-test-sub"})
     assert resp.status_code == 201, resp.text
     assert asked == [(parent.id, {"read": True})]
 
@@ -1602,7 +1602,7 @@ def test_keep_takes_the_settings_row_for_share_before_any_volume(db_session, mon
     asked = _spy_lock_entities(monkeypatch)
     kept_volumes.keep(db_session, top.id, "boss")
     assert asked[0] == ("UnitSettings", 1, {"read": True})
-    assert [e for e, _, _ in asked[1:]] == ["Collection"] * 3
+    assert [e for e, _, _ in asked[1:]] == ["Volume"] * 3
 
 
 @pytest.mark.unit
@@ -1614,7 +1614,7 @@ def test_release_takes_the_settings_row_for_share_before_any_volume(db_session, 
     asked = _spy_lock_entities(monkeypatch)
     kept_volumes.release(db_session, volume.id, "boss", mode="backup", check_for=lambda mode: None)
     assert asked[0] == ("UnitSettings", 1, {"read": True})
-    assert [e for e, _, _ in asked[1:]] == ["Collection"] * 2
+    assert [e for e, _, _ in asked[1:]] == ["Volume"] * 2
 
 
 @pytest.mark.unit
@@ -1634,7 +1634,7 @@ def test_a_release_decided_in_backup_mode_checks_with_fisqua_after_a_switch(clie
         return real(db, root_id)
 
     monkeypatch.setattr(kept_volumes, "_subtree", subtree_then_switch)
-    resp = _as(client, "admin").post(f"/collections/{col.id}/release-from-unit")
+    resp = _as(client, "admin").post(f"/volumes/{col.id}/release-from-unit")
     assert resp.status_code == 200, resp.text
     assert link.descriptions_asked == ["xx-test-910"]
     assert _kept(db_session, col.id) is False
@@ -1694,13 +1694,13 @@ def _queued_volume(db, code="xx-test-901"):
 def test_a_keep_committed_after_the_queues_kept_check_stops_the_update(db_session, synced, monkeypatch,
                                                                       withdrawn):
     from app.core import fisqua_queue
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     col = _queued_volume(db_session)
     real = fisqua_queue._kept_volume_for
 
     def check_then_keep(db, code, stem):
         out = real(db, code, stem)
-        _set_kept(db_session, db_session.get(Collection, col.id))  # an admin's keep commits meanwhile
+        _set_kept(db_session, db_session.get(Volume, col.id))  # an admin's keep commits meanwhile
         return out
 
     monkeypatch.setattr(fisqua_queue, "_kept_volume_for", check_then_keep)
@@ -1713,7 +1713,7 @@ def test_a_keep_committed_after_the_queues_kept_check_stops_the_update(db_sessio
     assert [s["reason"] for s in ack["skipped"]] == ["kept_on_unit"]
     assert ("xx-test-901", NO_KEY_UPDATE) in asked  # the volume, found by its reference code
     db_session.expire_all()
-    kept = db_session.get(Collection, col.id)
+    kept = db_session.get(Volume, col.id)
     assert kept.sequence is None and kept.queue_hidden_at is None
 
 

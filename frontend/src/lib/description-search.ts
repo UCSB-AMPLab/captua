@@ -120,7 +120,7 @@ export function levelLabel(level: string | null | undefined, m: Messages): strin
 	return Object.hasOwn(LEVEL_KEYS, level) ? m[LEVEL_KEYS[level as keyof typeof LEVEL_KEYS]] : level;
 }
 
-// The volume name's limit: the backend's collections.name is String(255).
+// The volume name's limit: the backend's volumes.name is String(255).
 // Counted in UTF-16 units, as the name input's maxlength counts them.
 export const NAME_MAX_LENGTH = 255;
 

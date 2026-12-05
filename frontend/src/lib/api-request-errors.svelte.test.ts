@@ -201,9 +201,9 @@ describe('recordsApi.list', () => {
 			skip: 0,
 			orphaned: false,
 			project_id: 3,
-			collection_id: 7
+			volume_id: 7
 		});
-		expect(queryOf(spy)).toBe('?collection_id=7&project_id=3&orphaned=false&skip=0&limit=10');
+		expect(queryOf(spy)).toBe('?volume_id=7&project_id=3&orphaned=false&skip=0&limit=10');
 	});
 
 	it('leaves out the filters that are undefined', async () => {

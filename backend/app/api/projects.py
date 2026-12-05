@@ -12,9 +12,9 @@ import logging
 
 from app.core.export_jobs import export_jobs
 from app.core.storage_ops import (
-    collection_and_descendants,
-    collection_ids_under_project,
-    collections_in_old_layout,
+    volume_and_descendants,
+    volume_ids_under_project,
+    volumes_in_old_layout,
     image_in_old_layout,
     move_project_tree,
     rebase_stored_path,
@@ -33,7 +33,7 @@ from app.models.record import Record
 # One definition of whether a record may change parents, and the loader that
 # locks the row the decision is made from (NEH-260).
 from app.api.records import _locked_record, assert_movable, RecordImage
-from app.models.collection import Collection, stem_directory_collision
+from app.models.volume import Volume, stem_directory_collision
 from app.models.user import User
 from app.schemas.project import ProjectCreate, ProjectRead, ProjectBase, ProjectUpdate
 from app.schemas.project_member import ProjectMemberCreate, ProjectMemberRead
@@ -49,7 +49,7 @@ allow_contributor = RoleChecker(["admin", "operator"])
 allow_read_only = RoleChecker(["admin", "operator", "reviewer"])
 
 EXPORT_IN_PROJECT_MESSAGE = (
-    "An export of a collection in this project is running. "
+    "An export of a volume in this project is running. "
     "Wait for it to finish, then try again."
 )
 
@@ -251,39 +251,39 @@ def add_record_to_project(
     r = _locked_record(db, rec_id, with_images=False)
     if not r:
         raise HTTPException(status_code=404, detail="Record not found")
-    if (r.project_id, r.collection_id) != (p.id, None):
+    if (r.project_id, r.volume_id) != (p.id, None):
         assert_movable(r)
         # Not between testing and real work (app.core.testing_space).
         from app.core import testing_space
         try:
-            testing_space.refuse_cross_space(db, (r.project_id, r.collection_id), (p.id, None))
+            testing_space.refuse_cross_space(db, (r.project_id, r.volume_id), (p.id, None))
         except testing_space.SpaceRefused as exc:
             db.rollback()
             raise HTTPException(status_code=exc.status, detail=exc.detail())
         # Not out of a volume an unfinished adoption names: its recovery
         # decides by where the records are (app.core.adopt_journal).
         from app.core.adopt_journal import refuse_if_journaled
-        refuse_if_journaled([r.collection_id])
+        refuse_if_journaled([r.volume_id])
         # A record whose images are in the bucket stays in its volume: their
         # keys are under the volume's stem and never change. Checked under the
         # record's lock, which the uploader takes before it writes a first
         # offsite row (image_upload._claim). A record already outside every
         # volume keeps none here, so only its project changes, as PATCH
         # /records/{id} allows; its way back into a volume is PATCH's.
-        if r.collection_id is not None:
+        if r.volume_id is not None:
             from app.core.image_upload import STORED_OFFSITE_MESSAGE, records_stored_offsite
             if records_stored_offsite(db, [r.id]):
                 raise HTTPException(status_code=409, detail=STORED_OFFSITE_MESSAGE)
             # Out of a volume Captua keeps on the unit (NEH-320): refused.
             from app.core import kept_volumes
             try:
-                kept_volumes.refuse_kept_move(db, r.collection_id, None)
+                kept_volumes.refuse_kept_move(db, r.volume_id, None)
             except kept_volumes.KeepRefused as exc:
                 db.rollback()
                 raise HTTPException(status_code=exc.status, detail=exc.detail())
-    # A record has one parent: attaching it to a project detaches it from any collection
+    # A record has one parent: attaching it to a project detaches it from any volume
     r.project_id = p.id
-    r.collection_id = None
+    r.volume_id = None
     db.add(r)
     try:
         db.commit()
@@ -314,7 +314,7 @@ def remove_record_from_project(
     # a crossing (app.core.testing_space).
     from app.core import testing_space
     try:
-        testing_space.refuse_cross_space(db, (r.project_id, r.collection_id), (None, None))
+        testing_space.refuse_cross_space(db, (r.project_id, r.volume_id), (None, None))
     except testing_space.SpaceRefused as exc:
         db.rollback()
         raise HTTPException(status_code=exc.status, detail=exc.detail())
@@ -351,7 +351,7 @@ def _refuse_a_name_outside_its_namespace(testing: bool, name: str) -> None:
 
 
 def _refuse_a_name_that_is_a_stem(db: Session, name: str) -> None:
-    """409 when the project's directory would be named as a volume's stem (app.models.collection)."""
+    """409 when the project's directory would be named as a volume's stem (app.models.volume)."""
     message = stem_directory_collision(db, project_name=name)
     if message:
         raise HTTPException(status_code=409, detail=message)
@@ -367,7 +367,7 @@ def update_project(
     """Update a project's details, moving its on-disk tree if the name changes.
 
     A rename is refused with 409 while an export of any volume with files in
-    the project's tree is queued or running (collections_in_old_layout).
+    the project's tree is queued or running (volumes_in_old_layout).
     Migrated volumes keep their files in `<stem>/`, outside the tree, and a
     rename touches none of them. Files of a volume given a stem since the last
     startup are still in the tree: they move with it and their rows follow.
@@ -422,15 +422,15 @@ def _update_project_checked(db: Session, p: Project, payload: ProjectUpdate) -> 
     # A rename moves the project's whole tree, so every volume with files in
     # it is held against exports from before the change until the commit: a
     # volume without a stem, and one whose stem was set since the last
-    # startup, which still has files there (collections_in_old_layout). A
+    # startup, which still has files there (volumes_in_old_layout). A
     # migrated volume has its files in `<stem>/`, outside the tree.
-    held_ids = collections_in_old_layout(db, collection_ids_under_project(db, p.id)) if name_changed else []
+    held_ids = volumes_in_old_layout(db, volume_ids_under_project(db, p.id)) if name_changed else []
     with export_jobs.hold_for_file_changes(held_ids, EXPORT_IN_PROJECT_MESSAGE):
         return _update_project_held(db, p, payload, old_name, name_changed)
 
 
 def _update_project_held(db: Session, p: Project, payload: ProjectUpdate, old_name: str, name_changed: bool) -> ProjectRead:
-    """The body of update_project, run while the project's collections are held against exports."""
+    """The body of update_project, run while the project's volumes are held against exports."""
     _set_project_fields(p, payload)
 
     # The whole on-disk tree (images, manifest, packages, the name-based
@@ -444,7 +444,7 @@ def _update_project_held(db: Session, p: Project, payload: ProjectUpdate, old_na
     tree = _move_project_tree_for_rename(db, old_name, p) if name_changed else None
     if tree is not None and tree.moved:
         # Rewrite absolute paths for every image that lived under old_root
-        # (captures under the project or any of its collections).
+        # (captures under the project or any of its volumes).
         for img in db.query(RecordImage).all():
             new_fp = rebase_stored_path(img.file_path, tree.old_root, tree.new_root)
             if new_fp:
@@ -542,27 +542,27 @@ def _commit_project(db: Session, p: Project, tree: Optional[_TreeMove]) -> None:
         clear_rename_journal()
 
 
-class MoveCollectionsRequest(BaseModel):
+class MoveVolumesRequest(BaseModel):
     target_project_id: int
 
 
-@router.post("/{project_id}/move-collections")
-def move_collections(
+@router.post("/{project_id}/move-volumes")
+def move_volumes(
     project_id: int,
-    payload: MoveCollectionsRequest,
+    payload: MoveVolumesRequest,
     current_user: User = Depends(allow_contributor),
     db: Session = Depends(get_db_dependency)
 ):
     """
-    Move all top-level collections from this project to another project.
-    Sub-collections follow automatically through their parent FK. Refused
+    Move all top-level volumes from this project to another project.
+    Sub-volumes follow automatically through their parent FK. Refused
     (409 `cross_space`) between a testing project and a real one.
 
     The files of each moved volume that are in the name-based layout (every
     file of a volume without a stem, and those of a volume given a stem since
     the last startup) move to its name-based directory under the target
     project, and the rows follow; files in `<stem>/` stay where they are. Refused with 409 while an export of
-    any of the moved collections is queued or running.
+    any of the moved volumes is queued or running.
     """
     from capture.project_manager import image_output_dir
 
@@ -583,22 +583,22 @@ def move_collections(
     except testing_space.SpaceRefused as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail())
 
-    # Full moved subtree (top-level collections plus their nested descendants)
-    moved_collection_ids: list[int] = []
-    for c in db.query(Collection).filter(Collection.project_id == project_id).all():
-        moved_collection_ids.extend(collection_and_descendants(db, c.id))
+    # Full moved subtree (top-level volumes plus their nested descendants)
+    moved_volume_ids: list[int] = []
+    for c in db.query(Volume).filter(Volume.project_id == project_id).all():
+        moved_volume_ids.extend(volume_and_descendants(db, c.id))
 
     # The moved volumes' files in the old layout leave the paths an export of
     # any of them reads, so those volumes are held against exports until the
     # move is committed. A migrated volume moves no file and is not held.
-    old_layout = collections_in_old_layout(db, moved_collection_ids)
+    old_layout = volumes_in_old_layout(db, moved_volume_ids)
     top_level = [(c.id, c.name) for c in
-                 db.query(Collection).filter(Collection.project_id == project_id).order_by(Collection.id).all()]
+                 db.query(Volume).filter(Volume.project_id == project_id).order_by(Volume.id).all()]
     with export_jobs.hold_for_file_changes(old_layout, EXPORT_IN_PROJECT_MESSAGE):
-        # Re-parent the top-level collections; descendants follow via parent FK
+        # Re-parent the top-level volumes; descendants follow via parent FK
         moved = (
-            db.query(Collection)
-            .filter(Collection.project_id == project_id)
+            db.query(Volume)
+            .filter(Volume.project_id == project_id)
             .update({"project_id": payload.target_project_id}, synchronize_session=False)
         )
 
@@ -608,19 +608,19 @@ def move_collections(
         # Only files in the name-based layout are under the project's
         # directory; they move to the volume's name-based directory under the
         # target. Files in `<stem>/` stay where they are.
-        cols = {c.id: c for c in db.query(Collection).filter(Collection.id.in_(old_layout)).all()} \
+        cols = {c.id: c for c in db.query(Volume).filter(Volume.id.in_(old_layout)).all()} \
             if old_layout else {}
         if cols:
-            records = db.query(Record).filter(Record.collection_id.in_(list(cols))).all()
+            records = db.query(Record).filter(Record.volume_id.in_(list(cols))).all()
             for r in records:
-                c = cols[r.collection_id]
+                c = cols[r.volume_id]
                 target_dir = image_output_dir(target.name, c.name)
                 moves.extend((img, target_dir) for img in r.images if image_in_old_layout(c, img.file_path))
 
         # A failed move or commit puts every file already moved back.
         relocate_images_and_commit(
             db, moves, not_moved,
-            f"Move of collections from project {project_id} to {payload.target_project_id}",
+            f"Move of volumes from project {project_id} to {payload.target_project_id}",
         )
 
     for volume_id, volume_name in top_level:
@@ -630,7 +630,7 @@ def move_collections(
                           f"parent None -> None"))
     log_event(db, level="INFO", category="activity", action=ACTION_VOLUMES_MOVED,
               actor=current_user.username,
-              subject=f"{source.name} -> {target.name} ({moved} collections)")
+              subject=f"{source.name} -> {target.name} ({moved} volumes)")
     body = {"moved": moved, "target_project_id": payload.target_project_id}
     if not_moved:
         # Preview sidecars that stayed in the old directory (see relocate_image)
@@ -687,7 +687,7 @@ def delete_project(
     logged (app.core.testing_space.remove_project_directory).
 
     Refuses with a detail {"code", "message"}: 409 project_not_empty (with the
-    counts `collections` and `records`) if the project still has collections
+    counts `volumes` and `records`) if the project still has volumes
     or records (those must be moved or deleted first), 409 project_files_held
     if its directory still holds files that a surviving record points at, 409
     project_manifest_foreign for another capture manifest in its tree, and 500
@@ -705,15 +705,15 @@ def delete_project(
     project_name = p.name
 
     # Refuse to delete a non-empty project; report the blocking counts
-    collection_count = db.query(func.count(Collection.id)).filter(Collection.project_id == project_id).scalar()
+    volume_count = db.query(func.count(Volume.id)).filter(Volume.project_id == project_id).scalar()
     record_count = db.query(func.count(Record.id)).filter(Record.project_id == project_id).scalar()
-    if collection_count or record_count:
+    if volume_count or record_count:
         raise HTTPException(
             status_code=409,
             detail={
                 "code": PROJECT_NOT_EMPTY,
-                "message": f"Cannot delete a non-empty project: {collection_count} collection(s) and {record_count} record(s) remain. Move or delete them first.",
-                "collections": collection_count,
+                "message": f"Cannot delete a non-empty project: {volume_count} volume(s) and {record_count} record(s) remain. Move or delete them first.",
+                "volumes": volume_count,
                 "records": record_count,
             },
         )

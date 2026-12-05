@@ -39,7 +39,7 @@
 	import { untrack } from 'svelte';
 	import { m } from '$lib/i18n';
 	import { authStore } from '$lib/stores/auth';
-	import { collectionsApi, type Collection, type DescriptionMatch } from '$lib/api';
+	import { volumesApi, type Volume, type DescriptionMatch } from '$lib/api';
 	import { NAME_MAX_LENGTH, nameFromTitle } from '$lib/description-search';
 	import { stemProblem } from '$lib/volume-stem';
 	import { volumeCreateBody, volumeUpdateBody, type VolumeFormValues } from '$lib/volume-form';
@@ -69,7 +69,7 @@
 		returnTo
 	}: {
 		// The volume being edited; null for a new one.
-		editing?: Collection | null;
+		editing?: Volume | null;
 		// The project a new volume goes into; undefined while projects are hidden.
 		projectId?: number;
 		projectName?: string | null;
@@ -191,12 +191,12 @@
 				stem: colStem
 			};
 			if (editing) {
-				await collectionsApi.update(
+				await volumesApi.update(
 					editing.id,
 					volumeUpdateBody(values, { withCodes, stemLocked, savedStem: editing.filename_stem })
 				);
 			} else {
-				await collectionsApi.create(
+				await volumesApi.create(
 					volumeCreateBody(values, {
 						withCodes,
 						projectId,

@@ -79,7 +79,7 @@ def test_records_list_has_no_object_typology_query_parameter(client):
     names = [p["name"] for p in params]
     assert "object_typology" not in names, names
     # The filters that stayed, so a mistaken over-removal shows up here too.
-    assert {"project_id", "collection_id", "orphaned"} <= set(names), names
+    assert {"project_id", "volume_id", "orphaned"} <= set(names), names
 
 
 @pytest.mark.unit
@@ -109,11 +109,11 @@ def _install_capture_fakes(monkeypatch, tmp_path):
         return {"camera_index": camera_index, "rotate_deg": 0}, "hw"
 
     def fake_single(project_name, camera_config, check_camera=False,
-                    include_resolution=False, collection_name=None, stem=None, filename_index=None, root=None):
+                    include_resolution=False, volume_name=None, stem=None, filename_index=None, root=None):
         return str(tmp_path / "cap.jpg"), "cap-1", None
 
     def fake_dual(project_name, cam1_config, cam2_config, check_camera=False,
-                  include_resolution=False, stagger_ms=0, collection_name=None, stem=None, filename_index=None, root=None, roles=None):
+                  include_resolution=False, stagger_ms=0, volume_name=None, stem=None, filename_index=None, root=None, roles=None):
         return (str(tmp_path / "cap_c0.jpg"), str(tmp_path / "cap_c1.jpg"),
                 "cap-2", "pair-1")
 
@@ -129,8 +129,8 @@ def _install_capture_fakes(monkeypatch, tmp_path):
 
 def _volume(db_session, project):
     """A capture needs a volume with a stem."""
-    from app.models.collection import Collection
-    v = Collection(name="V", project_id=project.id, filename_stem="co-test-v")
+    from app.models.volume import Volume
+    v = Volume(name="V", project_id=project.id, filename_stem="co-test-v")
     db_session.add(v)
     db_session.commit()
     return v
@@ -145,7 +145,7 @@ def test_single_capture_records_only_capture_mode(client, db_session, test_proje
 
     resp = api.post("/cameras/capture",
                     json={"project_name": test_project.name, "camera_index": 0,
-                          "collection_id": _volume(db_session, test_project).id})
+                          "volume_id": _volume(db_session, test_project).id})
 
     assert resp.status_code == 200, resp.text
     assert resp.json()["success"] is True, resp.text
@@ -165,7 +165,7 @@ def test_dual_capture_records_only_capture_mode(client, db_session, test_project
 
     resp = api.post("/cameras/capture/dual",
                     json={"project_name": test_project.name,
-                          "collection_id": _volume(db_session, test_project).id})
+                          "volume_id": _volume(db_session, test_project).id})
 
     assert resp.status_code == 200, resp.text
     assert resp.json()["success"] is True, resp.text
@@ -183,19 +183,19 @@ def test_dual_capture_records_only_capture_mode(client, db_session, test_project
 @pytest.mark.unit
 def test_metadata_payload_carries_capture_mode_and_a_schema_version(db_session):
     from app.core.export_service import _metadata_payload
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record
 
     proj = Project(name="P")
     db_session.add(proj)
     db_session.commit()
-    col = Collection(name="C", project_id=proj.id)
+    col = Volume(name="C", project_id=proj.id)
     db_session.add(col)
     db_session.commit()
     recs = [
-        Record(title="loose", collection_id=col.id, status="approved", capture_mode="single"),
-        Record(title="bound", collection_id=col.id, status="approved", capture_mode="dual"),
+        Record(title="loose", volume_id=col.id, status="approved", capture_mode="single"),
+        Record(title="bound", volume_id=col.id, status="approved", capture_mode="dual"),
     ]
     db_session.add_all(recs)
     db_session.commit()

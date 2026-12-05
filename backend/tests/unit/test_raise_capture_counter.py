@@ -22,17 +22,17 @@ STEM = "co-test-raise"
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
-    v = Collection(name="Tomo 6", project_id=test_project.id, filename_stem=STEM)
+    from app.models.volume import Volume
+    v = Volume(name="Tomo 6", project_id=test_project.id, filename_stem=STEM)
     db_session.add(v)
     db_session.commit()
     return v
 
 
 def _counter(db_session, volume):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     db_session.expire_all()
-    return db_session.get(Collection, volume.id).capture_counter
+    return db_session.get(Volume, volume.id).capture_counter
 
 
 def _set_counter(db_session, volume, n):
@@ -51,7 +51,7 @@ def _raise(db_session, stem=STEM, n=10, apply=False):
 def test_a_dry_run_reports_and_writes_nothing(db_session, volume):
     _set_counter(db_session, volume, 3)
     report = _raise(db_session, n=120)
-    assert report == {"stem": STEM, "collection_id": volume.id, "counter_before": 3,
+    assert report == {"stem": STEM, "volume_id": volume.id, "counter_before": 3,
                       "counter_after": 120, "raised": True, "applied": False}
     assert _counter(db_session, volume) == 3
 
@@ -143,9 +143,9 @@ def test_the_raise_takes_the_volume_row_lock_before_it_reads_the_counter(db_sess
 
     calls = []
 
-    def spy(db, collection_id):
-        calls.append(collection_id)
-        return locked_volume_query(db, collection_id)
+    def spy(db, volume_id):
+        calls.append(volume_id)
+        return locked_volume_query(db, volume_id)
 
     monkeypatch.setattr(cc, "locked_volume_query", spy)
     _raise(db_session, n=120, apply=True)

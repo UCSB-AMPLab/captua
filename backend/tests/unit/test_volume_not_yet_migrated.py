@@ -5,7 +5,7 @@ volume without a stem: a project rename moves them with the tree and the
 rows follow, and a re-parent, a volume rename or a move to another project
 moves them to its name-based directory there. Captures it made since in
 `<stem>/` stay where they are. Whether a volume's files are still in the old
-layout is decided by storage_ops.collections_in_old_layout: it has no stem,
+layout is decided by storage_ops.volumes_in_old_layout: it has no stem,
 or it has an image under the projects root outside `<stem>/`.
 
 Version: 0.1.0-beta
@@ -57,13 +57,13 @@ def test_a_project_rename_is_not_held_by_a_migrated_stemmed_volume(client, db_se
 
 @pytest.mark.unit
 def test_which_volumes_are_still_in_the_old_layout(db_session, legacy):
-    from app.core.storage_ops import collections_in_old_layout
+    from app.core.storage_ops import volumes_in_old_layout
     from app.core.volume_layout import migrate_volume_layout
 
     ids = [legacy[k].id for k in ("a1", "a2", "tomo", "u")]
-    assert sorted(collections_in_old_layout(db_session, ids)) == sorted(ids)
+    assert sorted(volumes_in_old_layout(db_session, ids)) == sorted(ids)
     migrate_volume_layout(db_session)
-    assert collections_in_old_layout(db_session, ids) == [legacy["u"].id]
+    assert volumes_in_old_layout(db_session, ids) == [legacy["u"].id]
 
 
 @pytest.mark.unit
@@ -77,7 +77,7 @@ def test_moving_a_not_yet_migrated_stemmed_volume_to_another_project_moves_its_o
     vol.mkdir(parents=True)
     new = vol / "NEW.jpg"
     new.write_bytes(b"new")
-    rec = Record(title="n", collection_id=legacy["a1"].id, status="captured", capture_mode="single")
+    rec = Record(title="n", volume_id=legacy["a1"].id, status="captured", capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     img = RecordImage(record_id=rec.id, filename=new.name, file_path=str(new), format="jpg", role="single")
@@ -87,7 +87,7 @@ def test_moving_a_not_yet_migrated_stemmed_volume_to_another_project_moves_its_o
     db_session.add(q)
     db_session.commit()
 
-    r = _as_admin(client).post(f"/projects/{legacy['proj'].id}/move-collections", json={"target_project_id": q.id})
+    r = _as_admin(client).post(f"/projects/{legacy['proj'].id}/move-volumes", json={"target_project_id": q.id})
 
     assert r.status_code == 200, r.text
     db_session.expire_all()
@@ -102,7 +102,7 @@ def test_renaming_a_not_yet_migrated_stemmed_volume_moves_its_old_files_and_the_
         client, db_session, legacy, override_projects_root):
     from app.models.record import RecordImage
 
-    r = _as_admin(client).patch(f"/collections/{legacy['tomo'].id}", json={"name": "Tomo Uno"})
+    r = _as_admin(client).patch(f"/volumes/{legacy['tomo'].id}", json={"name": "Tomo Uno"})
 
     assert r.status_code == 200, r.text
     db_session.expire_all()
@@ -115,5 +115,5 @@ def test_renaming_a_not_yet_migrated_stemmed_volume_moves_its_old_files_and_the_
 def test_a_rename_of_a_not_yet_migrated_stemmed_volume_is_refused_while_it_exports(
         client, db_session, legacy, running_export):
     running_export(legacy["tomo"].id)
-    r = _as_admin(client).patch(f"/collections/{legacy['tomo'].id}", json={"name": "Tomo Uno"})
+    r = _as_admin(client).patch(f"/volumes/{legacy['tomo'].id}", json={"name": "Tomo Uno"})
     assert r.status_code == 409, r.text

@@ -44,7 +44,7 @@ function item(position: number, over: Partial<QueueItem> = {}): QueueItem {
 		title: `Tomo ${position}`,
 		notes: null,
 		action: null,
-		collectionId: position,
+		volumeId: position,
 		projectId: 1,
 		status: counts(),
 		doneMark: null,
@@ -65,7 +65,7 @@ describe('QUEUE_ACTIONS', () => {
 
 describe('hasCapturedRecord', () => {
 	it('an item with no volume, or a volume with no records, has nothing captured', () => {
-		expect(hasCapturedRecord(item(1, { collectionId: null, status: null }))).toBe(false);
+		expect(hasCapturedRecord(item(1, { volumeId: null, status: null }))).toBe(false);
 		expect(hasCapturedRecord(item(1))).toBe(false);
 	});
 
@@ -81,7 +81,7 @@ describe('isItemDone', () => {
 	it('is done whenever the item carries a done mark, whatever its action or records', () => {
 		expect(isItemDone(item(1, { doneMark: mark }))).toBe(true);
 		expect(isItemDone(item(1, { action: 'spot-recapture', doneMark: mark }))).toBe(true);
-		expect(isItemDone(item(1, { collectionId: null, status: null, doneMark: mark }))).toBe(true);
+		expect(isItemDone(item(1, { volumeId: null, status: null, doneMark: mark }))).toBe(true);
 	});
 
 	it('with no action, or full-digitisation, is done when every record is approved', () => {
@@ -92,7 +92,7 @@ describe('isItemDone', () => {
 			);
 			expect(isItemDone(item(1, { action, status: counts({ captured: 3 }) }))).toBe(false);
 			expect(isItemDone(item(1, { action }))).toBe(false);
-			expect(isItemDone(item(1, { action, collectionId: null, status: null }))).toBe(false);
+			expect(isItemDone(item(1, { action, volumeId: null, status: null }))).toBe(false);
 		}
 	});
 
@@ -126,7 +126,7 @@ describe('nextItemPosition', () => {
 	});
 
 	it('skips an item with no volume on this unit, which cannot be captured', () => {
-		const items = [item(1, { collectionId: null, status: null }), item(2)];
+		const items = [item(1, { volumeId: null, status: null }), item(2)];
 		expect(nextItemPosition(items)).toBe(2);
 	});
 
@@ -182,7 +182,7 @@ describe('nextItemPosition', () => {
 	it('skips, in every section, an item without a volume or a project (0.3.1)', () => {
 		const items = [
 			item(1, { status: counts({ captured: 1 }), projectId: null }),
-			item(2, { action: 'full-rescan', collectionId: null, status: null }),
+			item(2, { action: 'full-rescan', volumeId: null, status: null }),
 			item(3, { status: counts({ rejected: 1 }), projectId: null }),
 			item(4)
 		];
@@ -287,8 +287,8 @@ describe('instructionForVolume', () => {
 
 	it('takes the item of the newest list (first in the response) whose volume is the open one', () => {
 		const lists = [
-			list('new', [item(1, { collectionId: 9, notes: '117r, 116v', action: 'spot-recapture' })]),
-			list('old', [item(4, { collectionId: 9, notes: 'Todo el tomo', action: 'full-rescan' })])
+			list('new', [item(1, { volumeId: 9, notes: '117r, 116v', action: 'spot-recapture' })]),
+			list('old', [item(4, { volumeId: 9, notes: 'Todo el tomo', action: 'full-rescan' })])
 		];
 		expect(instructionForVolume(lists, 9)).toEqual({
 			notes: '117r, 116v',
@@ -298,28 +298,28 @@ describe('instructionForVolume', () => {
 
 	it('looks in older lists when the newest has no item for the volume', () => {
 		const lists = [
-			list('new', [item(1, { collectionId: 3 })]),
-			list('old', [item(4, { collectionId: 9, notes: 'Desde 49r' })])
+			list('new', [item(1, { volumeId: 3 })]),
+			list('old', [item(4, { volumeId: 9, notes: 'Desde 49r' })])
 		];
 		expect(instructionForVolume(lists, 9)).toEqual({ notes: 'Desde 49r', action: null });
 	});
 
 	it('gives an action without notes, and is null when the matching item has neither', () => {
 		expect(
-			instructionForVolume([list('a', [item(1, { collectionId: 9, action: 'full-rescan' })])], 9)
+			instructionForVolume([list('a', [item(1, { volumeId: 9, action: 'full-rescan' })])], 9)
 		).toEqual({
 			notes: null,
 			action: 'full-rescan'
 		});
-		expect(instructionForVolume([list('a', [item(1, { collectionId: 9 })])], 9)).toBeNull();
+		expect(instructionForVolume([list('a', [item(1, { volumeId: 9 })])], 9)).toBeNull();
 	});
 
 	it('skips a withdrawn queue item, so the next-newest list that names the volume decides', () => {
 		const lists = [
 			list('queue', [
-				item(1, { collectionId: 9, notes: '117r, 116v', action: 'spot-recapture', withdrawn: true })
+				item(1, { volumeId: 9, notes: '117r, 116v', action: 'spot-recapture', withdrawn: true })
 			]),
-			list('old', [item(4, { collectionId: 9, notes: 'Todo el tomo', action: 'full-rescan' })])
+			list('old', [item(4, { volumeId: 9, notes: 'Todo el tomo', action: 'full-rescan' })])
 		];
 		expect(instructionForVolume(lists, 9)).toEqual({
 			notes: 'Todo el tomo',
@@ -332,37 +332,37 @@ describe('instructionForVolume', () => {
 		// the backend keeps a withdrawn volume's Fisqua notes.
 		const withdrawn = [
 			list('queue', [
-				item(1, { collectionId: 9, notes: '117r', action: 'spot-recapture', withdrawn: true })
+				item(1, { volumeId: 9, notes: '117r', action: 'spot-recapture', withdrawn: true })
 			])
 		];
 		expect(instructionForVolume(withdrawn, 9)).toBeNull();
 		const hidden = [
-			list('queue', [item(1, { collectionId: 9, notes: '117r', withdrawn: true })]),
-			list('file', [item(2, { collectionId: 9, notes: 'Desde 49r', queueHidden: true })])
+			list('queue', [item(1, { volumeId: 9, notes: '117r', withdrawn: true })]),
+			list('file', [item(2, { volumeId: 9, notes: 'Desde 49r', queueHidden: true })])
 		];
 		expect(instructionForVolume(hidden, 9)).toBeNull();
 	});
 
 	it('stays undefined when no list names the volume, with or without suppressed items of other volumes', () => {
-		const lists = [list('queue', [item(1, { collectionId: 3, notes: '117r', withdrawn: true })])];
+		const lists = [list('queue', [item(1, { volumeId: 3, notes: '117r', withdrawn: true })])];
 		expect(instructionForVolume(lists, 9)).toBeUndefined();
 	});
 
 	it('treats blank notes as none', () => {
-		const lists = [list('a', [item(1, { collectionId: 9, notes: '   ', action: 'complete' })])];
+		const lists = [list('a', [item(1, { volumeId: 9, notes: '   ', action: 'complete' })])];
 		expect(instructionForVolume(lists, 9)).toEqual({ notes: null, action: 'complete' });
 	});
 
 	it('is undefined when no list item is for the volume, so the caller falls back', () => {
-		expect(instructionForVolume([list('a', [item(1, { collectionId: 3 })])], 9)).toBeUndefined();
+		expect(instructionForVolume([list('a', [item(1, { volumeId: 3 })])], 9)).toBeUndefined();
 		expect(instructionForVolume([], 9)).toBeUndefined();
 	});
 });
 
 describe('captureUrl and retakeUrl', () => {
 	it('are the capture screen, and the capture screen opened on one record', () => {
-		expect(captureUrl(2, 7)).toBe('/live-preview?projectId=2&collectionId=7');
-		expect(retakeUrl(2, 7, 41)).toBe('/live-preview?projectId=2&collectionId=7&recordId=41');
+		expect(captureUrl(2, 7)).toBe('/live-preview?projectId=2&volumeId=7');
+		expect(retakeUrl(2, 7, 41)).toBe('/live-preview?projectId=2&volumeId=7&recordId=41');
 	});
 });
 
@@ -445,7 +445,7 @@ describe('the Fisqua queue (contract 1.7)', () => {
 			recordId,
 			title,
 			sequence,
-			collectionId: 1,
+			volumeId: 1,
 			projectId: 1,
 			name: null,
 			filenameStem: null,
@@ -523,7 +523,7 @@ describe("Cola's sections (0.3.1)", () => {
 		expect(sectionOf(item(1, { action: 'full-digitisation' }))).toBe('new');
 		expect(sectionOf(item(1))).toBe('new');
 		expect(
-			sectionOf(item(1, { action: 'full-digitisation', collectionId: null, status: null }))
+			sectionOf(item(1, { action: 'full-digitisation', volumeId: null, status: null }))
 		).toBe('new');
 	});
 

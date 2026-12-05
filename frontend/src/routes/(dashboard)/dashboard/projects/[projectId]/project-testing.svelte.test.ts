@@ -70,7 +70,7 @@ function handlers(extra: { [k: string]: unknown } = {}) {
 			created_at: '2026-11-01T00:00:00',
 			testing: true
 		},
-		'GET /collections/': () => volumes,
+		'GET /volumes/': () => volumes,
 		'GET /records/count': { count: 0 },
 		...extra
 	} as never;
@@ -99,7 +99,7 @@ describe('project page, testing account', () => {
 		await new Promise((r) => setTimeout(r, 100));
 		expect(rec.refusedList()).toEqual([]);
 		expect(page.getByRole('button', { name: en.pd_members }).elements()).toHaveLength(0);
-		expect(rec.to('GET /collections/').length).toBeGreaterThan(0);
+		expect(rec.to('GET /volumes/').length).toBeGreaterThan(0);
 	});
 
 	it('shows when each volume is removed, in the warning colour within seven days', async () => {
@@ -131,7 +131,7 @@ describe('project page, testing account', () => {
 	it('says a volume whose date has passed is removed at the next clean-up, in the warning colour', async () => {
 		const handler = handlers();
 		volumes = [{ ...far, testing_expires_at: new Date(Date.now() - 1000).toISOString() }];
-		rec = recordRequests({ ...(handler as object), 'GET /collections/': () => volumes } as never);
+		rec = recordRequests({ ...(handler as object), 'GET /volumes/': () => volumes } as never);
 		const screen = render(ProjectPage);
 		await shown();
 		await expect.element(page.getByText(en.testing_expires_due)).toBeVisible();
@@ -143,7 +143,7 @@ describe('project page, testing account', () => {
 	it('creates a volume with no codes, sending nothing refused, and reloads the list', async () => {
 		rec = recordRequests(
 			handlers({
-				'POST /collections/': (req: { body: { name: string } }) => {
+				'POST /volumes/': (req: { body: { name: string } }) => {
 					const made = {
 						...far,
 						id: 13,
@@ -158,7 +158,7 @@ describe('project page, testing account', () => {
 		);
 		const screen = render(ProjectPage);
 		await shown();
-		await page.getByRole('button', { name: en.pd_new_collection }).click();
+		await page.getByRole('button', { name: en.pd_new_volume }).click();
 		await expect.element(page.getByRole('dialog')).toBeVisible();
 		const dialog = screen.container.querySelector('[role="dialog"]') as HTMLElement;
 		expect(dialog.textContent).not.toContain(en.pd_field_stem);
@@ -170,7 +170,7 @@ describe('project page, testing account', () => {
 		await userEvent.fill(page.getByPlaceholder(en.pd_ph_creator), 'Cabildo');
 		await page.getByRole('button', { name: en.pd_create_btn }).click();
 		await expect.element(page.getByText('Tomo new')).toBeVisible();
-		const bodies = rec.to('POST /collections/').map((r) => r.body as { [k: string]: unknown });
+		const bodies = rec.to('POST /volumes/').map((r) => r.body as { [k: string]: unknown });
 		expect(bodies).toHaveLength(1);
 		expect(bodies[0]).toEqual({
 			name: 'Tomo new',
@@ -180,7 +180,7 @@ describe('project page, testing account', () => {
 		});
 		for (const key of ['filename_stem', 'external_id', 'kept_on_unit'])
 			expect(key in bodies[0]).toBe(false);
-		expect(rec.to('GET /collections/').length).toBeGreaterThan(1);
+		expect(rec.to('GET /volumes/').length).toBeGreaterThan(1);
 		expect(rec.refusedList()).toEqual([]);
 	});
 
@@ -191,15 +191,15 @@ describe('project page, testing account', () => {
 		[
 			'anything else',
 			json({ detail: 'Backend text that is never shown.' }, 500),
-			en.pd_err_create_collection
+			en.pd_err_create_volume
 		]
 	];
 	for (const [label, answer, text] of cases) {
 		it(`shows its own message when a volume is refused for ${label}`, async () => {
-			rec = recordRequests(handlers({ 'POST /collections/': answer }));
+			rec = recordRequests(handlers({ 'POST /volumes/': answer }));
 			const screen = render(ProjectPage);
 			await shown();
-			await page.getByRole('button', { name: en.pd_new_collection }).click();
+			await page.getByRole('button', { name: en.pd_new_volume }).click();
 			await userEvent.fill(page.getByPlaceholder(en.pd_ph_title), 'Tomo new');
 			await page.getByRole('button', { name: en.pd_create_btn }).click();
 			await expect.element(page.getByText(text)).toBeVisible();
@@ -209,7 +209,7 @@ describe('project page, testing account', () => {
 
 	it('offers Delete and not Edit in a row, and shows a refusal of the delete translated', async () => {
 		rec = recordRequests(
-			handlers({ 'DELETE /collections/{collection_id}': refusal(404, 'not_found') })
+			handlers({ 'DELETE /volumes/{volume_id}': refusal(404, 'not_found') })
 		);
 		const screen = render(ProjectPage);
 		await shown();
@@ -217,10 +217,10 @@ describe('project page, testing account', () => {
 		await expect.element(page.getByRole('button', { name: en.common_delete })).toBeVisible();
 		expect(page.getByRole('button', { name: en.common_edit }).elements()).toHaveLength(0);
 		await page.getByRole('button', { name: en.common_delete }).click();
-		await page.getByRole('button', { name: en.pd_delete_collection_title }).click();
+		await page.getByRole('button', { name: en.pd_delete_volume_title }).click();
 		await expect.element(page.getByText(en.testing_err_not_found)).toBeVisible();
-		expect(rec.to('DELETE /collections/{collection_id}').map((r) => r.path)).toEqual([
-			'/collections/12'
+		expect(rec.to('DELETE /volumes/{volume_id}').map((r) => r.path)).toEqual([
+			'/volumes/12'
 		]);
 		expect(rec.refusedList()).toEqual([]);
 		expect(screen.container.textContent).not.toContain('Backend text');
@@ -237,7 +237,7 @@ describe('project page, operator, unchanged', () => {
 		await shown();
 		await expect.element(page.getByRole('button', { name: en.pd_members })).toBeVisible();
 		await expect.poll(() => rec.to('GET /projects/{project_id}/members').length).toBe(1);
-		await expect.poll(() => rec.to('GET /activity/collections').length).toBeGreaterThan(0);
+		await expect.poll(() => rec.to('GET /activity/volumes').length).toBeGreaterThan(0);
 		expect(screen.container.querySelectorAll('.testing-expiry')).toHaveLength(0);
 		(screen.container.querySelectorAll('.btn-menu')[0] as HTMLElement).click();
 		await expect.element(page.getByRole('button', { name: en.common_edit })).toBeVisible();

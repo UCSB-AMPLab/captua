@@ -47,7 +47,7 @@ function baseProps(overrides: Record<string, unknown> = {}) {
 		cameraMode: 'single' as const,
 		projectId: 1,
 		projectName: 'Test project',
-		collectionId: 1,
+		volumeId: 1,
 		onCaptureDone: vi.fn(),
 		devices: [],
 		rotateDeg: { 0: 0, 1: 0 },
@@ -605,7 +605,7 @@ describe('LiveViewport — a volume without a stem', () => {
 	});
 
 	it('on the 404 for an unknown volume, shows the catalogue error, not the backend text', async () => {
-		const backend = 'Collection 7 not found';
+		const backend = 'Volume 7 not found';
 		vi.spyOn(camerasApi, 'capture').mockRejectedValue(new ApiError(backend, undefined, 404));
 		stubPreviewFetch({});
 		const screen = renderViewport(baseProps({}));
@@ -917,7 +917,7 @@ describe('LiveViewport — a 409 whose stem re-read outlives the volume', () => 
 			window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
 			await expect.poll(() => onStemRefused.mock.calls.length).toBe(1);
 			expect(captureGate.isBusy()).toBe(true);
-			if (how === 'another volume') await screen.rerender({ collectionId: 2 });
+			if (how === 'another volume') await screen.rerender({ volumeId: 2 });
 			else screen.unmount();
 			answerStem(false);
 			// The gate is released after the capture's last write.

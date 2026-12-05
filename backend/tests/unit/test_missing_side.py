@@ -31,7 +31,7 @@ def _missing(db_session, volume, sequence, side="left", status="captured"):
     """A dual record with one current image, on the side opposite `side`, as a rebuild writes one."""
     from app.models.record import Record, RecordImage
     present, cam = ("right", 1) if side == "left" else ("left", 0)
-    rec = Record(title=f"folio {sequence}", status=status, capture_mode="dual", collection_id=volume.id,
+    rec = Record(title=f"folio {sequence}", status=status, capture_mode="dual", volume_id=volume.id,
                  sequence=sequence, missing_side=side)
     db_session.add(rec)
     db_session.commit()
@@ -134,7 +134,7 @@ def test_to_retake_lists_every_pending_record_with_why(client, db_session, test_
     assert rows.json()[0]["recordId"] == missing.id
     assert {k: by_id[missing.id][k] for k in ("reason", "comment", "rejectedBy", "rejectedAt")} == {
         "reason": None, "comment": None, "rejectedBy": None, "rejectedAt": None}
-    assert (by_id[missing.id]["sequence"], by_id[missing.id]["collectionId"]) == (1, a.id)
+    assert (by_id[missing.id]["sequence"], by_id[missing.id]["volumeId"]) == (1, a.id)
     assert api.get("/records/to-retake/count").json() == {"count": 3}
 
 
@@ -159,7 +159,7 @@ def test_the_summary_lists_it_among_the_pending_and_names_it_as_missing_a_side(
 
     assert body["pendingRecords"] == 2
     assert body["volumes"] == [{
-        "collectionId": a.id, "projectId": test_project.id, "name": "Tomo A",
+        "volumeId": a.id, "projectId": test_project.id, "name": "Tomo A",
         "filenameStem": "co-test-a", "pending": 2, "total": 1, "excluded": 0,
         "firstPendingRecordId": missing.id,
         "pendingRecordIds": [missing.id, rejected.id],
@@ -207,8 +207,8 @@ def test_a_dual_retake_writes_both_images_supersedes_the_lone_one_and_clears_the
     events = _events(db_session, COMPLETED)
     assert len(events) == 1 and f"collection_id={a.id} " in events[0].detail
     body = _summary(api)
-    assert body["turn"] == {"state": "new", "unlockedBy": {"collectionId": a.id, "name": "Tomo A"}}
-    assert [v["collectionId"] for v in body["volumes"]] == [b.id]
+    assert body["turn"] == {"state": "new", "unlockedBy": {"volumeId": a.id, "name": "Tomo A"}}
+    assert [v["volumeId"] for v in body["volumes"]] == [b.id]
     assert api.get(f"/records/{rec.id}").json()["missing_side"] is None
 
 
@@ -252,7 +252,7 @@ def test_promotion_skips_a_missing_side_record_and_promotes_the_rest(client, db_
     missing = _missing(db_session, a, 2)
     three = _record(db_session, a, "captured", 3)
 
-    resp = _client_as(client, "op", "operator").post(f"/collections/{a.id}/promote")
+    resp = _client_as(client, "op", "operator").post(f"/volumes/{a.id}/promote")
     assert resp.status_code == 200, resp.text
     assert resp.json()["promoted"] == 2
     assert [_fresh(db_session, Record, r.id).status for r in (one, missing, three)] == [
@@ -265,7 +265,7 @@ def test_a_volume_whose_only_captured_record_misses_a_side_promotes_nothing(clie
     from app.models.record import Record
     a = _volume(db_session, test_project, "Tomo A", "co-test-a")
     missing = _missing(db_session, a, 1)
-    resp = _client_as(client, "op", "operator").post(f"/collections/{a.id}/promote")
+    resp = _client_as(client, "op", "operator").post(f"/volumes/{a.id}/promote")
     assert resp.status_code == 200, resp.text
     assert resp.json()["promoted"] == 0
     assert _fresh(db_session, Record, missing.id).status == "captured"
@@ -280,7 +280,7 @@ def test_a_rejected_record_beside_a_missing_side_one_still_refuses_the_promotion
     _missing(db_session, a, 2)
     captured = _record(db_session, a, "captured", 3)
 
-    resp = _client_as(client, "op", "operator").post(f"/collections/{a.id}/promote")
+    resp = _client_as(client, "op", "operator").post(f"/volumes/{a.id}/promote")
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"]["code"] == "recaptures_pending"
     assert resp.json()["detail"]["pending"] == 1
@@ -293,7 +293,7 @@ def test_a_prepared_record_beside_a_missing_side_one_still_refuses_the_promotion
     a = _volume(db_session, test_project, "Tomo A", "co-test-a")
     _prepared(client, db_session, a, 1)
     _missing(db_session, a, 2)
-    resp = _client_as(client, "op", "operator").post(f"/collections/{a.id}/promote")
+    resp = _client_as(client, "op", "operator").post(f"/volumes/{a.id}/promote")
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"]["pending"] == 1
 
@@ -323,10 +323,10 @@ def test_once_recaptured_it_goes_with_the_next_handover(client, db_session, test
     _record(db_session, a, "captured", 1)
     missing = _missing(db_session, a, 2)
     api = _client_as(client, "op", "operator")
-    assert api.post(f"/collections/{a.id}/promote").json()["promoted"] == 1
+    assert api.post(f"/volumes/{a.id}/promote").json()["promoted"] == 1
 
     assert _capture_dual(api, test_project, a, record_id=missing.id).status_code == 200
-    resp = api.post(f"/collections/{a.id}/promote")
+    resp = api.post(f"/volumes/{a.id}/promote")
     assert resp.status_code == 200, resp.text
     assert resp.json()["promoted"] == 1
     assert _fresh(db_session, Record, missing.id).status == "in_review"

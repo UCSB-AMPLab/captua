@@ -123,19 +123,19 @@ def test_a_pending_sidecar_whose_master_row_is_gone_is_reported_once_as_unrefere
     run plan moves too, and the sidecar must still be in that run's report.
     """
     import app.core.volume_layout as vl
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record, RecordImage
 
     _fail_sidecars_once(vl, monkeypatch, db_session)
     db_session.delete(db_session.get(RecordImage, legacy["i1"].id))
     db_session.commit()
-    c = Collection(name="Restored", project_id=legacy["proj"].id, filename_stem="xx-test-restored")
+    c = Volume(name="Restored", project_id=legacy["proj"].id, filename_stem="xx-test-restored")
     db_session.add(c)
     db_session.commit()
     f = override_projects_root / "proj" / "restored" / "images" / "main" / "R_0001.jpg"
     f.parent.mkdir(parents=True)
     f.write_bytes(b"restored")
-    rec = Record(title="r", collection_id=c.id, status="captured", capture_mode="single")
+    rec = Record(title="r", volume_id=c.id, status="captured", capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     db_session.add(RecordImage(record_id=rec.id, filename=f.name, file_path=str(f), format="jpg", role="single"))
@@ -164,14 +164,14 @@ def test_a_pending_sidecar_whose_master_row_is_gone_is_reported_once_as_unrefere
 # Adoption only by a checksum the system holds
 # ---------------------------------------------------------------------------
 
-def _project_and_collection(db, name="Proj", cname="Low", stem="xx-test-low"):
-    from app.models.collection import Collection
+def _project_and_volume(db, name="Proj", cname="Low", stem="xx-test-low"):
+    from app.models.volume import Volume
     from app.models.project import Project
 
     p = Project(name=name)
     db.add(p)
     db.commit()
-    c = Collection(name=cname, project_id=p.id, filename_stem=stem)
+    c = Volume(name=cname, project_id=p.id, filename_stem=stem)
     db.add(c)
     db.commit()
     return p, c
@@ -183,7 +183,7 @@ def _image(db, cid, path, data=None, capture_id=None):
     if data is not None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-    rec = Record(title="r", collection_id=cid, status="captured", capture_mode="single")
+    rec = Record(title="r", volume_id=cid, status="captured", capture_mode="single")
     db.add(rec)
     db.commit()
     img = RecordImage(record_id=rec.id, filename=path.name, file_path=str(path), format=path.suffix.lstrip(".").lower(),
@@ -210,11 +210,11 @@ def test_a_row_whose_file_was_already_lost_is_not_pointed_at_another_file_of_the
     from app.models.record import RecordImage
 
     root = override_projects_root
-    _p, c = _project_and_collection(db_session)
+    _p, c = _project_and_volume(db_session)
     lost = _image(db_session, c.id, root / "proj" / "low" / "images" / "main" / "fondo_0001.jpg")  # no file
     other = root / "xx-test-low" / "captures" / "fondo_0001.jpg"
     other.parent.mkdir(parents=True)
-    other.write_bytes(b"a different page, left by hand or by another collection")
+    other.write_bytes(b"a different page, left by hand or by another volume")
     stored = lost.file_path
 
     report = migrate_volume_layout(db_session)
@@ -224,7 +224,7 @@ def test_a_row_whose_file_was_already_lost_is_not_pointed_at_another_file_of_the
     assert report["adopted"] == []
     assert {"image_id": lost.id, "path": str(Path(stored).resolve()), "reason": "missing"} in report["skipped"]
     assert str(other.resolve()) in report["left_unreferenced"]
-    assert other.read_bytes() == b"a different page, left by hand or by another collection"
+    assert other.read_bytes() == b"a different page, left by hand or by another volume"
 
 
 @pytest.mark.unit
@@ -234,7 +234,7 @@ def test_a_file_whose_bytes_differ_from_the_capture_checksum_is_not_adopted(
     from app.models.record import RecordImage
 
     root = override_projects_root
-    _p, c = _project_and_collection(db_session)
+    _p, c = _project_and_volume(db_session)
     lost = _image(db_session, c.id, root / "proj" / "low" / "images" / "main" / "fondo_0001.jpg", capture_id="cap-1")
     _manifest(root / "proj", "cap-1", "low/images/main/fondo_0001.jpg", b"the captured page")
     other = root / "xx-test-low" / "captures" / "fondo_0001.jpg"
@@ -256,7 +256,7 @@ def test_a_file_whose_bytes_match_the_capture_checksum_is_adopted(
     from app.models.record import RecordImage
 
     root = override_projects_root
-    _p, c = _project_and_collection(db_session)
+    _p, c = _project_and_volume(db_session)
     lost = _image(db_session, c.id, root / "proj" / "low" / "images" / "main" / "fondo_0001.jpg", capture_id="cap-1")
     _manifest(root / "proj", "cap-1", "low/images/main/fondo_0001.jpg", b"the captured page")
     moved = root / "xx-test-low" / "captures" / "fondo_0001.jpg"
@@ -279,7 +279,7 @@ def test_a_renamed_master_is_adopted_by_the_checksum_its_relocation_record_carri
     from app.models.record import RecordImage
 
     root = override_projects_root
-    _p, c = _project_and_collection(db_session)
+    _p, c = _project_and_volume(db_session)
     src = root / "proj" / "low" / "images" / "main" / "fondo_0001.jpg"
     img = _image(db_session, c.id, src, b"the captured page", capture_id="cap-1")
     _manifest(root / "proj", "cap-1", "low/images/main/fondo_0001.jpg", b"the captured page")
@@ -370,10 +370,10 @@ def _clash_setup(db_session, capture_settings_root):
     relocation record goes in B's.
     """
     root = capture_settings_root
-    _p, a = _project_and_collection(db_session, cname="A", stem="xx-test-a")
-    from app.models.collection import Collection
+    _p, a = _project_and_volume(db_session, cname="A", stem="xx-test-a")
+    from app.models.volume import Volume
 
-    b = Collection(name="B", project_id=_p.id, filename_stem="xx-test-b")
+    b = Volume(name="B", project_id=_p.id, filename_stem="xx-test-b")
     db_session.add(b)
     db_session.commit()
     src = root / "xx-test-a" / "captures" / "folio_0001.jpg"
@@ -452,7 +452,7 @@ def test_a_clash_rename_whose_commit_raised_but_landed_writes_its_relocation_rec
 @pytest.mark.unit
 def test_relocation_records_of_later_renames_stay_out_of_the_bag_manifest(db_session, legacy):
     from app.core.export_service import _filtered_manifest_blob
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record
     from tests.unit.earlier_renumber import rename_as_an_earlier_renumber
 
@@ -460,9 +460,9 @@ def test_relocation_records_of_later_renames_stay_out_of_the_bag_manifest(db_ses
     rename_as_an_earlier_renumber(db_session, legacy["a2"])
     assert _relocations(_a2_volume(legacy))
 
-    collection = db_session.get(Collection, legacy["a2"].id)
-    records = db_session.query(Record).filter(Record.collection_id == collection.id).all()
-    blob = _filtered_manifest_blob(db_session, collection, records)
+    volume = db_session.get(Volume, legacy["a2"].id)
+    records = db_session.query(Record).filter(Record.volume_id == volume.id).all()
+    blob = _filtered_manifest_blob(db_session, volume, records)
 
     kept = [json.loads(l) for l in blob.decode().splitlines() if l.strip()]
     assert [k.get("capture_id") for k in kept] == ["cap-0002"]
@@ -494,17 +494,17 @@ def test_a_relocation_chain_split_across_volume_manifests_resolves_to_the_curren
     from app.core.integrity import verify_images_against_manifest
     from app.core.storage_ops import relocate_images_and_commit
     from tests.unit.earlier_renumber import rename_as_an_earlier_renumber
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
 
     root = override_projects_root
-    pa, a = _project_and_collection(db_session, name="PA", cname="A", stem="xx-test-pa-a")
+    pa, a = _project_and_volume(db_session, name="PA", cname="A", stem="xx-test-pa-a")
     pb = Project(name="PB")
     db_session.add(pb)
     db_session.commit()
-    b = Collection(name="B", project_id=pb.id, filename_stem="xx-test-pb-b")
-    c = Collection(name="C", project_id=pa.id, filename_stem="xx-test-pa-c")
+    b = Volume(name="B", project_id=pb.id, filename_stem="xx-test-pb-b")
+    c = Volume(name="C", project_id=pa.id, filename_stem="xx-test-pa-c")
     db_session.add_all([b, c])
     db_session.commit()
     src = root / "xx-test-pa-a" / "captures" / "folio_0001.jpg"
@@ -512,15 +512,15 @@ def test_a_relocation_chain_split_across_volume_manifests_resolves_to_the_curren
     _manifest(root / "xx-test-pa-a", "cap-1", "captures/folio_0001.jpg", b"the captured page")
 
     rec = db_session.get(Record, img.record_id)
-    rec.collection_id = b.id
+    rec.volume_id = b.id
     relocate_images_and_commit(db_session, [(img, root / "xx-test-pb-b" / "captures")], [], "move")
-    rename_as_an_earlier_renumber(db_session, db_session.get(Collection, b.id))
+    rename_as_an_earlier_renumber(db_session, db_session.get(Volume, b.id))
     c_dir = root / "xx-test-pa-c" / "captures"
     c_dir.mkdir(parents=True)
     (c_dir / "b_0001.jpg").write_bytes(b"another page")
     db_session.expire_all()
     img = db_session.get(RecordImage, img.id)
-    db_session.get(Record, img.record_id).collection_id = c.id
+    db_session.get(Record, img.record_id).volume_id = c.id
     relocate_images_and_commit(db_session, [(img, c_dir)], [], "move back")
     db_session.expire_all()
     img = db_session.get(RecordImage, img.id)
@@ -603,7 +603,7 @@ def test_a_hand_written_record_for_the_later_rename_completes_the_chain(db_sessi
     from app.models.record import Record, RecordImage
 
     a, b, c, f, sha = _chain_setup(legacy)
-    rec = Record(title="r", collection_id=legacy["a2"].id, status="captured", capture_mode="single")
+    rec = Record(title="r", volume_id=legacy["a2"].id, status="captured", capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     img = RecordImage(record_id=rec.id, filename=f.name, file_path=str(f), format="jpg", role="single",
@@ -628,12 +628,12 @@ def test_two_file_renaming_renumbers_that_reuse_names_still_resolve_each_image(
     the second reads the checksum the first just wrote.
     """
     from app.core.integrity import run_integrity_check, verify_images_against_manifest
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record, RecordImage
     from tests.unit.earlier_renumber import rename_as_an_earlier_renumber
 
     root = override_projects_root
-    _p, c = _project_and_collection(db_session, cname="Tomo", stem="xx-test-tomo")
+    _p, c = _project_and_volume(db_session, cname="Tomo", stem="xx-test-tomo")
     d = root / "xx-test-tomo" / "captures"
     left = _image(db_session, c.id, d / "L.jpg", b"left page", capture_id="cap-pair")
     right = _image(db_session, c.id, d / "R.jpg", b"right page", capture_id="cap-pair")
@@ -643,12 +643,12 @@ def test_two_file_renaming_renumbers_that_reuse_names_still_resolve_each_image(
     rl.sequence, rr.sequence = 1, 2
     db_session.commit()
 
-    rename_as_an_earlier_renumber(db_session, db_session.get(Collection, c.id))
+    rename_as_an_earlier_renumber(db_session, db_session.get(Volume, c.id))
     first = {i.id: Path(db_session.get(RecordImage, i.id).file_path).name for i in (left, right)}
     rl, rr = db_session.get(Record, left.record_id), db_session.get(Record, right.record_id)
     rl.sequence, rr.sequence = 2, 1
     db_session.commit()
-    rename_as_an_earlier_renumber(db_session, db_session.get(Collection, c.id))
+    rename_as_an_earlier_renumber(db_session, db_session.get(Volume, c.id))
     db_session.expire_all()
     imgs = [db_session.get(RecordImage, i.id) for i in (left, right)]
     second = {i.id: Path(i.file_path).name for i in imgs}
@@ -767,7 +767,7 @@ def test_images_with_no_capture_record_still_pass_the_gate_unchecked(db_session,
     from app.core.integrity import verify_images_against_manifest
 
     root = override_projects_root
-    _p, c = _project_and_collection(db_session)
+    _p, c = _project_and_volume(db_session)
     uploads = config.settings.data_dir / "uploads"
     plain = _image(db_session, c.id, uploads / "upload_1.jpg", b"uploaded")
     claimed = _image(db_session, c.id, uploads / "upload_2.jpg", b"uploaded", capture_id="cap-nowhere")

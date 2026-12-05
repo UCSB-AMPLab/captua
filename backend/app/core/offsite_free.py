@@ -295,7 +295,7 @@ class _Object:
                 "path": str(self.path) if self.path else self.file_path, "key": self.key, **extra}
 
 
-def _objects(db: Session, collection_id: int, *, freed: bool) -> list:
+def _objects(db: Session, volume_id: int, *, freed: bool) -> list:
     """The volume's objects with a verified offsite row, freed or not, in image then kind order.
 
     Each is marked when its image is in the name-based layout. The volume was
@@ -307,11 +307,11 @@ def _objects(db: Session, collection_id: int, *, freed: bool) -> list:
     """
     from app.core.image_upload import local_file
     from app.core.storage_ops import image_in_old_layout
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
 
-    collection = db.get(Collection, collection_id)
+    volume = db.get(Volume, volume_id)
 
     rows = (db.query(RecordImage.id, RecordImage.record_id, RecordImage.file_path,
                      RecordImage.master_freed_at, RecordImage.master_freed_bytes,
@@ -320,13 +320,13 @@ def _objects(db: Session, collection_id: int, *, freed: bool) -> list:
                      RecordImage.capture_id)
             .join(Record, RecordImage.record_id == Record.id)
             .join(OffsiteObject, OffsiteObject.record_image_id == RecordImage.id)
-            .filter(Record.collection_id == collection_id, OffsiteObject.verified_at.isnot(None))
+            .filter(Record.volume_id == volume_id, OffsiteObject.verified_at.isnot(None))
             .order_by(RecordImage.id, OffsiteObject.kind)
             .all())
-    # Before the commit, which expires `collection`: read after it, the row
+    # Before the commit, which expires `volume`: read after it, the row
     # would be loaded again in a transaction left open through the hashing,
     # the listing and the copies that follow.
-    old_layout = {fp: collection is None or image_in_old_layout(collection, fp) for (_, _, fp, *_) in rows}
+    old_layout = {fp: volume is None or image_in_old_layout(volume, fp) for (_, _, fp, *_) in rows}
     db.commit()
     out = []
     for (image_id, record_id, file_path, m_at, m_bytes, p_at, p_bytes, kind, key, sha1, capture_id) in rows:
@@ -378,13 +378,13 @@ def _listings(keys: Iterable[str]) -> dict:
     return out
 
 
-def _fixity_index(db: Session, collection):
+def _fixity_index(db: Session, volume):
     from app.core.integrity import build_fixity_index
 
     from app.core.testing_space import manifest_filter
 
     projects_dir = config.settings.projects_dir.resolve()
-    return build_fixity_index(projects_dir, include=manifest_filter(db, bool(collection.testing), projects_dir))
+    return build_fixity_index(projects_dir, include=manifest_filter(db, bool(volume.testing), projects_dir))
 
 
 def _digest_refusal(obj: _Object, index) -> Optional[dict]:
@@ -421,18 +421,18 @@ def _listing_refusal(obj: _Object, listed: Optional[_Listed]) -> Optional[dict]:
 # Preconditions and the hold
 # ---------------------------------------------------------------------------
 
-def _volume(db: Session, collection_id: int):
-    from app.models.collection import Collection
+def _volume(db: Session, volume_id: int):
+    from app.models.volume import Volume
 
-    collection = db.query(Collection).filter(Collection.id == collection_id).first()
-    if collection is None:
-        raise FreeRefused(f"Collection {collection_id} not found", status_code=404)
-    if collection.filename_stem is None:
+    volume = db.query(Volume).filter(Volume.id == volume_id).first()
+    if volume is None:
+        raise FreeRefused(f"Volume {volume_id} not found", status_code=404)
+    if volume.filename_stem is None:
         raise FreeRefused(NO_STEM_MESSAGE)
-    return collection
+    return volume
 
 
-def _require_own_folder(db: Session, collection) -> None:
+def _require_own_folder(db: Session, volume) -> None:
     """Refuse a volume with any image still in the name-based layout.
 
     Only such files move while the backend runs, under holds that do not
@@ -449,15 +449,15 @@ def _require_own_folder(db: Session, collection) -> None:
 
     paths = (db.query(RecordImage.file_path)
              .join(Record, RecordImage.record_id == Record.id)
-             .filter(Record.collection_id == collection.id).all())
+             .filter(Record.volume_id == volume.id).all())
     db.commit()
-    outside = [fp for (fp,) in paths if image_in_old_layout(collection, fp)]
+    outside = [fp for (fp,) in paths if image_in_old_layout(volume, fp)]
     if outside:
         raise FreeRefused(NOT_IN_OWN_FOLDER_MESSAGE, detail={
-            "folder": f"{collection.filename_stem}/", "images_outside_own_folder": len(outside)})
+            "folder": f"{volume.filename_stem}/", "images_outside_own_folder": len(outside)})
 
 
-def _stem_volume(db: Session, collection_id: int):
+def _stem_volume(db: Session, volume_id: int):
     """The volume, refused unless it has a stem and every image is in `<stem>/`.
 
     Refused too while an adoption's journal names the volume
@@ -468,24 +468,24 @@ def _stem_volume(db: Session, collection_id: int):
     """
     from app.core.adopt_journal import journal_names_volume, unfinished_message
 
-    collection = _volume(db, collection_id)
+    volume = _volume(db, volume_id)
     # An early refusal only. Each file is freed, marked freed or restored under its record's row lock, where
     # the journal is read again (_lock_and_recheck): no file of a volume a journal names is touched.
-    if journal_names_volume(collection.id):
+    if journal_names_volume(volume.id):
         raise FreeRefused(unfinished_message(), detail={"code": ADOPTION_UNFINISHED})
-    _require_own_folder(db, collection)
-    return collection
+    _require_own_folder(db, volume)
+    return volume
 
 
-def _require_received(db: Session, collection) -> None:
+def _require_received(db: Session, volume) -> None:
     from app.core.image_upload import volume_upload_state
 
-    if collection.kept_on_unit:
+    if volume.kept_on_unit:
         # Kept on the unit (app.core.kept_volumes): nothing of it is copied
         # offsite, so nothing of it is freed, whatever its rows say.
         db.commit()
         raise FreeRefused(KEPT_MESSAGE, detail={"code": KEPT_ON_UNIT})
-    state = volume_upload_state(db, collection)
+    state = volume_upload_state(db, volume)
     db.commit()
     if not state["received"]:
         raise FreeRefused(NOT_RECEIVED_MESSAGE, detail={
@@ -496,7 +496,7 @@ def _require_received(db: Session, collection) -> None:
 def _to_send_clause(record):
     """SQL for "sending to review would send this record": `captured` and not pending.
 
-    The records promote_collection moves to `in_review`. Not pending
+    The records promote_volume moves to `in_review`. Not pending
     (app.core.recapture_turn.pending_clause) leaves out the two kinds of
     `captured` record sending leaves `captured`: an open missing record and
     a record prepared for a retake. A closed missing record is not pending,
@@ -510,7 +510,7 @@ def _to_send_clause(record):
     return and_(record.status == "captured", not_(pending_clause(record)))
 
 
-def _require_sent(db: Session, collection) -> None:
+def _require_sent(db: Session, volume) -> None:
     """Refuse a volume with any record that sending to review would send (_to_send_clause).
 
     Freeing removes the masters of records nobody has reviewed yet, so a
@@ -524,7 +524,7 @@ def _require_sent(db: Session, collection) -> None:
     from app.models.record import Record
 
     to_send = (db.query(func.count(Record.id))
-               .filter(Record.collection_id == collection.id, _to_send_clause(Record)).scalar())
+               .filter(Record.volume_id == volume.id, _to_send_clause(Record)).scalar())
     db.commit()
     if to_send:
         raise FreeRefused(UNSENT_RECORDS_MESSAGE, detail={"code": RECORDS_NOT_SENT, "records_to_send": to_send})
@@ -537,10 +537,10 @@ class _Hold:
     job's thread when the work runs in the background.
     """
 
-    def __init__(self, collection_id: int):
+    def __init__(self, volume_id: int):
         from app.core.export_jobs import export_jobs
 
-        self._cm = export_jobs.hold_for_file_changes([collection_id], EXPORT_MESSAGE)
+        self._cm = export_jobs.hold_for_file_changes([volume_id], EXPORT_MESSAGE)
         try:
             self._cm.__enter__()
         except HTTPException as exc:
@@ -614,7 +614,7 @@ def _lock_and_recheck(db: Session, obj: _Object, *, freed: bool, refuse_to_send:
     from app.models.record import Record, RecordImage
 
     at_col, _ = _columns(obj.kind)
-    locked = db.query(Record.collection_id).filter(Record.id == obj.record_id).with_for_update().one_or_none()
+    locked = db.query(Record.volume_id).filter(Record.id == obj.record_id).with_for_update().one_or_none()
     if locked is not None and journal_names_volume(locked[0]):
         db.rollback()
         raise FreeRefused(unfinished_message(), detail={"code": ADOPTION_UNFINISHED})
@@ -702,24 +702,24 @@ def _log(db: Session, *, action: str, level: str, actor: Optional[str], stem: st
 # The dry run
 # ---------------------------------------------------------------------------
 
-def plan_free(db: Session, collection_id: int) -> dict:
+def plan_free(db: Session, volume_id: int) -> dict:
     """What freeing the volume would remove, and what it would refuse and why. Changes nothing.
 
     The same refusals as a free, and the same listing check. The local SHA1s
     are not recomputed here (that is the long part), so a file that would
     fail the local check is reported only when it is freed.
     """
-    collection = _stem_volume(db, collection_id)
-    _require_received(db, collection)
-    _require_sent(db, collection)
-    hold = _Hold(collection_id)
+    volume = _stem_volume(db, volume_id)
+    _require_received(db, volume)
+    _require_sent(db, volume)
+    hold = _Hold(volume_id)
     try:
-        objects = _objects(db, collection_id, freed=False)
+        objects = _objects(db, volume_id, freed=False)
         listed = _check_listing(objects)
     finally:
         hold.release()
     files, refused = [], []
-    index = _fixity_index(db, collection)
+    index = _fixity_index(db, volume)
     for obj in objects:
         refusal = (_layout_refusal(obj) or _digest_refusal(obj, index)
                    or _listing_refusal(obj, listed.get(obj.key)))
@@ -730,7 +730,7 @@ def plan_free(db: Session, collection_id: int) -> dict:
             continue
         files.append(obj.entry(bytes=obj.path.stat().st_size, sha1=obj.sha1))
     return {
-        "collection_id": collection_id, "filename_stem": collection.filename_stem,
+        "volume_id": volume_id, "filename_stem": volume.filename_stem,
         "would_free": {"files": len(files), "bytes": sum(f["bytes"] for f in files)},
         "files": files, "refused": refused, "local_sha1_checked": False,
         "restorable": restore_available(),
@@ -809,7 +809,7 @@ def freeable_volumes(db: Session) -> dict:
     `mode_allows` is false in offline mode, where freeing is refused
     (`off_in_this_mode`). `restorable` is restore_available(), once for the
     unit. `jobs` lists the free jobs queued or running on the unit
-    (`collection_id`, `job_id`, `state`), from offsite_jobs; restore jobs are
+    (`volume_id`, `job_id`, `state`), from offsite_jobs; restore jobs are
     not listed, and no result is carried.
     """
     from sqlalchemy import and_, case, func, or_
@@ -817,7 +817,7 @@ def freeable_volumes(db: Session) -> dict:
 
     from app.core import unit_mode
     from app.core.image_upload import _object_counts
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
 
@@ -829,25 +829,25 @@ def freeable_volumes(db: Session) -> dict:
     on_card = or_(and_(OffsiteObject.kind == "capture", img.master_freed_at.is_(None)),
                   and_(OffsiteObject.kind == "preview", img.preview_freed_at.is_(None)))
     master = OffsiteObject.kind == "capture"
-    rows = (db.query(Collection.id, Collection.project_id, Collection.name, Collection.filename_stem,
+    rows = (db.query(Volume.id, Volume.project_id, Volume.name, Volume.filename_stem,
                      func.count(OffsiteObject.id),
                      func.coalesce(func.sum(case((master, func.coalesce(img.file_size, 0)), else_=0)), 0),
                      func.coalesce(func.sum(case((or_(~master, img.file_size.is_(None)), 1), else_=0)), 0))
-            .join(Record, Record.collection_id == Collection.id)
+            .join(Record, Record.volume_id == Volume.id)
             .join(img, img.record_id == Record.id)
             .join(OffsiteObject, OffsiteObject.record_image_id == img.id)
-            .filter(Collection.filename_stem.isnot(None), Collection.testing.is_(False),
-                    Collection.kept_on_unit.is_(False), OffsiteObject.verified_at.isnot(None), on_card)
-            .group_by(Collection.id, Collection.project_id, Collection.name, Collection.filename_stem)
+            .filter(Volume.filename_stem.isnot(None), Volume.testing.is_(False),
+                    Volume.kept_on_unit.is_(False), OffsiteObject.verified_at.isnot(None), on_card)
+            .group_by(Volume.id, Volume.project_id, Volume.name, Volume.filename_stem)
             .all())
     mode_allows = unit_mode.offsite_on(db)
     db.commit()
     on_offer = [row for row in rows if row[0] in offered and row[4] and row[0] not in old_layout]
-    volumes = [{"collection_id": cid, "project_id": project_id, "name": name, "filename_stem": stem,
+    volumes = [{"volume_id": cid, "project_id": project_id, "name": name, "filename_stem": stem,
                 "files": int(files), "bytes": int(size), "unmeasured_files": int(unmeasured)}
                for cid, project_id, name, stem, files, size, unmeasured in on_offer if cid not in to_send]
     _measure_on_card(db, volumes)
-    volumes.sort(key=lambda v: (-v["bytes"], -v["files"], v["name"], v["collection_id"]))
+    volumes.sort(key=lambda v: (-v["bytes"], -v["files"], v["name"], v["volume_id"]))
     return {
         "volumes": volumes,
         "total": {"volumes": len(volumes), "files": sum(v["files"] for v in volumes),
@@ -872,7 +872,7 @@ def _old_layout_volume_ids(db: Session) -> set:
     """
     from sqlalchemy import func, literal, or_
 
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record, RecordImage
 
     path = RecordImage.file_path
@@ -880,11 +880,11 @@ def _old_layout_volume_ids(db: Session) -> set:
     in_root, in_own = [], []
     for root in sorted(roots):
         in_root.append(func.substr(path, 1, len(root) + 1) == root + "/")
-        own = literal(root + "/").concat(Collection.filename_stem).concat("/")
+        own = literal(root + "/").concat(Volume.filename_stem).concat("/")
         in_own.append(func.substr(path, 1, func.length(own)) == own)
-    rows = (db.query(Record.collection_id).distinct()
+    rows = (db.query(Record.volume_id).distinct()
             .join(RecordImage, RecordImage.record_id == Record.id)
-            .join(Collection, Collection.id == Record.collection_id)
+            .join(Volume, Volume.id == Record.volume_id)
             .filter(or_(*in_root), ~or_(*in_own))
             .all())
     db.commit()
@@ -895,8 +895,8 @@ def _volume_ids_with_records_to_send(db: Session) -> set:
     """The volumes holding a record that sending to review would send (_to_send_clause), read once for the unit."""
     from app.models.record import Record
 
-    rows = (db.query(Record.collection_id).distinct()
-            .filter(Record.collection_id.isnot(None), _to_send_clause(Record))
+    rows = (db.query(Record.volume_id).distinct()
+            .filter(Record.volume_id.isnot(None), _to_send_clause(Record))
             .all())
     db.commit()
     return {cid for (cid,) in rows}
@@ -934,18 +934,18 @@ def _measure_on_card(db: Session, volumes: list) -> None:
 
     if not volumes:
         return
-    by_id = {v["collection_id"]: v for v in volumes}
+    by_id = {v["volume_id"]: v for v in volumes}
     master = OffsiteObject.kind == "capture"
-    rows = (db.query(Record.collection_id, OffsiteObject.kind, RecordImage.file_path)
+    rows = (db.query(Record.volume_id, OffsiteObject.kind, RecordImage.file_path)
             .join(RecordImage, RecordImage.record_id == Record.id)
             .join(OffsiteObject, OffsiteObject.record_image_id == RecordImage.id)
-            .filter(Record.collection_id.in_(list(by_id)), OffsiteObject.verified_at.isnot(None),
+            .filter(Record.volume_id.in_(list(by_id)), OffsiteObject.verified_at.isnot(None),
                     or_(and_(master, RecordImage.master_freed_at.is_(None), RecordImage.file_size.is_(None)),
                         and_(~master, RecordImage.preview_freed_at.is_(None))))
             .all())
     db.commit()
-    for collection_id, kind, file_path in rows:
-        volume = by_id[collection_id]
+    for volume_id, kind, file_path in rows:
+        volume = by_id[volume_id]
         if volume["unmeasured_files"] <= 0:
             continue  # more candidates than the aggregate counted: a row changed between the two reads
         path = local_file(kind, file_path)
@@ -1013,7 +1013,7 @@ def _make_reduced_previews(objects: list) -> dict:
     return {"made": made, "failed": failed}
 
 
-def _free_work(db: Session, collection_id: int, stem: str, actor: Optional[str]) -> dict:
+def _free_work(db: Session, volume_id: int, stem: str, actor: Optional[str]) -> dict:
     """Hash, list again, and free what passes. Runs under the caller's hold.
 
     The volume is checked again (_stem_volume, _require_sent) before
@@ -1022,14 +1022,14 @@ def _free_work(db: Session, collection_id: int, stem: str, actor: Optional[str])
     and each object that passes is freed by _free_one, which marks the row
     under its record's lock and commits before it unlinks the file.
     """
-    collection = _stem_volume(db, collection_id)  # again, in the job: the request's check is a moment old
+    volume = _stem_volume(db, volume_id)  # again, in the job: the request's check is a moment old
     # Volume-wide, once: a record captured since the request stops the free too. A record that
     # becomes one to send during the hashing is caught per record, under its lock (_lock_and_recheck).
-    _require_sent(db, collection)
-    objects = _objects(db, collection_id, freed=False)
+    _require_sent(db, volume)
+    objects = _objects(db, volume_id, freed=False)
     reduced = _make_reduced_previews(objects)
     refused, hashed = [], []
-    index = _fixity_index(db, collection)
+    index = _fixity_index(db, volume)
     for obj in objects:
         refusal, size = _hash_to_free(obj, index)
         if refusal is not None:
@@ -1060,7 +1060,7 @@ def _free_work(db: Session, collection_id: int, stem: str, actor: Optional[str])
         total = sum(f["bytes"] for f in freed)
         _log_free_summary(db, actor, stem, freed, refused, total, manifest, stopped)
 
-    return {"collection_id": collection_id, "filename_stem": stem,
+    return {"volume_id": volume_id, "filename_stem": stem,
             "freed": {"files": len(freed), "bytes": total},
             "files": freed, "refused": refused,
             "manifest": str(manifest.path) if manifest.path else None,
@@ -1166,8 +1166,8 @@ def _refuse_offline(db: Session) -> None:
         raise FreeRefused(OFFLINE_MESSAGE, detail={"code": OFF_IN_THIS_MODE, "mode": unit_mode.mode(db)})
 
 
-def _prepare_free(db: Session, collection_id: int):
-    """The checks a free must pass before it starts; returns (collection, hold). The caller releases the hold.
+def _prepare_free(db: Session, volume_id: int):
+    """The checks a free must pass before it starts; returns (volume, hold). The caller releases the hold.
 
     Refused while the offsite upload hold exists (app.core.offsite_hold): an
     upgrade's one-time commands may still be completing the volume's offsite
@@ -1179,23 +1179,23 @@ def _prepare_free(db: Session, collection_id: int):
     _refuse_offline(db)
     if offsite_hold.is_held():
         raise FreeRefused(HOLD_MESSAGE, detail={"hold_file": str(offsite_hold.hold_file())})
-    collection = _stem_volume(db, collection_id)
-    _require_received(db, collection)
-    _require_sent(db, collection)
-    hold = _Hold(collection_id)
+    volume = _stem_volume(db, volume_id)
+    _require_received(db, volume)
+    _require_sent(db, volume)
+    hold = _Hold(volume_id)
     try:
-        _check_listing(_objects(db, collection_id, freed=False))
+        _check_listing(_objects(db, volume_id, freed=False))
     except BaseException:
         hold.release()
         raise
-    return collection, hold
+    return volume, hold
 
 
-def free_volume(db: Session, collection_id: int, actor: Optional[str] = None) -> dict:
+def free_volume(db: Session, volume_id: int, actor: Optional[str] = None) -> dict:
     """Free the volume's files in this thread. Raises FreeRefused for what the route answers 409 to."""
-    collection, hold = _prepare_free(db, collection_id)
+    volume, hold = _prepare_free(db, volume_id)
     try:
-        return _free_work(db, collection_id, collection.filename_stem, actor)
+        return _free_work(db, volume_id, volume.filename_stem, actor)
     except VerificationUnavailable as exc:
         raise FreeRefused(LISTING_MESSAGE, detail={"error": str(exc)}) from exc
     finally:
@@ -1348,13 +1348,13 @@ def _place(db: Session, obj: _Object, staging: Path, target: Path):
     return True
 
 
-def _restore_work(db: Session, collection_id: int, stem: str, actor: Optional[str]) -> dict:
-    _stem_volume(db, collection_id)  # again, in the job: the request's check is a moment old
+def _restore_work(db: Session, volume_id: int, stem: str, actor: Optional[str]) -> dict:
+    _stem_volume(db, volume_id)  # again, in the job: the request's check is a moment old
     manifest = _RunManifest(stem, "restored")
     restored, refused = [], []
     stopped = None
     try:
-        for obj in _objects(db, collection_id, freed=True):
+        for obj in _objects(db, volume_id, freed=True):
             refusal = _layout_refusal(obj)
             if refusal is None:
                 entry, refusal = _restore_one(db, obj)
@@ -1371,7 +1371,7 @@ def _restore_work(db: Session, collection_id: int, stem: str, actor: Optional[st
     finally:
         total = sum(r["bytes"] for r in restored)
         _log_restore_summary(db, actor, stem, restored, refused, total, manifest, stopped)
-    return {"collection_id": collection_id, "filename_stem": stem,
+    return {"volume_id": volume_id, "filename_stem": stem,
             "restored": {"files": len(restored), "bytes": total},
             "files": restored, "refused": refused,
             "manifest": str(manifest.path) if manifest.path else None}
@@ -1388,25 +1388,25 @@ def _log_restore_summary(db: Session, actor: Optional[str], stem: str, restored:
                     + (f" stopped: {stopped}" if stopped is not None else ""))
 
 
-def _prepare_restore(db: Session, collection_id: int):
+def _prepare_restore(db: Session, volume_id: int):
     from app.core.storage_override import refuse_writes_under_unusable_root
     from capture.project_manager import volume_root
 
     # Not refused in offline mode: restore reads from the bucket and sends nothing out.
-    collection = _stem_volume(db, collection_id)
+    volume = _stem_volume(db, volume_id)
     if not restore_available():
         raise FreeRefused(NO_READ_REMOTE_MESSAGE)
     # StorageUnavailableError, which the app answers with 503, as it does for
     # every other writer; each file is checked again before it is written.
-    refuse_writes_under_unusable_root([volume_root(collection.filename_stem, config.settings.projects_dir)])
-    return collection, _Hold(collection_id)
+    refuse_writes_under_unusable_root([volume_root(volume.filename_stem, config.settings.projects_dir)])
+    return volume, _Hold(volume_id)
 
 
-def restore_volume(db: Session, collection_id: int, actor: Optional[str] = None) -> dict:
+def restore_volume(db: Session, volume_id: int, actor: Optional[str] = None) -> dict:
     """Restore the volume's freed files in this thread. Raises FreeRefused for the 409s."""
-    collection, hold = _prepare_restore(db, collection_id)
+    volume, hold = _prepare_restore(db, volume_id)
     try:
-        return _restore_work(db, collection_id, collection.filename_stem, actor)
+        return _restore_work(db, volume_id, volume.filename_stem, actor)
     finally:
         hold.release()
 
@@ -1416,9 +1416,9 @@ def restore_volume(db: Session, collection_id: int, actor: Optional[str] = None)
 # ---------------------------------------------------------------------------
 
 class OffsiteJob:
-    def __init__(self, collection_id: int, action: str):
+    def __init__(self, volume_id: int, action: str):
         self.id = uuid.uuid4().hex
-        self.collection_id = collection_id
+        self.volume_id = volume_id
         self.action = action            # "free" | "restore"
         self.state = "queued"           # queued | running | done | failed
         self.result: Optional[dict] = None
@@ -1430,7 +1430,7 @@ class OffsiteJob:
         self.counted = False
 
     def to_dict(self) -> dict:
-        return {"job_id": self.id, "collection_id": self.collection_id, "action": self.action,
+        return {"job_id": self.id, "volume_id": self.volume_id, "action": self.action,
                 "state": self.state, "result": self.result, "error": self.error}
 
 
@@ -1468,13 +1468,13 @@ class OffsiteJobRegistry:
         for job_id in [j.id for j in self._jobs.values()
                        if j.finished_at is not None and j.finished_at < cutoff]:
             job = self._jobs.pop(job_id)
-            if self._active.get(job.collection_id) == job_id:
-                del self._active[job.collection_id]
+            if self._active.get(job.volume_id) == job_id:
+                del self._active[job.volume_id]
 
-    def reserve(self, collection_id: int, action: str) -> OffsiteJob:
+    def reserve(self, volume_id: int, action: str) -> OffsiteJob:
         with self._lock:
             self._drop_expired()
-            active = self._jobs.get(self._active.get(collection_id))
+            active = self._jobs.get(self._active.get(volume_id))
             if active is not None and active.state in ("queued", "running"):
                 raise FreeRefused(JOB_RUNNING_MESSAGE, detail={"job_id": active.id})
             try:
@@ -1483,10 +1483,10 @@ class OffsiteJobRegistry:
                 raise FreeRefused(unit_activity.REFUSAL_MESSAGE, status_code=503,
                                   detail={"code": unit_activity.BACKEND_RESTARTING},
                                   headers={"Retry-After": str(unit_activity.RETRY_AFTER_SECONDS)}) from None
-            job = OffsiteJob(collection_id, action)
+            job = OffsiteJob(volume_id, action)
             job.counted = True
             self._jobs[job.id] = job
-            self._active[collection_id] = job.id
+            self._active[volume_id] = job.id
             return job
 
     def _uncount(self, job: OffsiteJob) -> None:
@@ -1498,8 +1498,8 @@ class OffsiteJobRegistry:
     def discard(self, job: OffsiteJob) -> None:
         with self._lock:
             self._jobs.pop(job.id, None)
-            if self._active.get(job.collection_id) == job.id:
-                del self._active[job.collection_id]
+            if self._active.get(job.volume_id) == job.id:
+                del self._active[job.volume_id]
         self._uncount(job)
 
     def get(self, job_id: str) -> Optional[OffsiteJob]:
@@ -1507,9 +1507,9 @@ class OffsiteJobRegistry:
             return self._jobs.get(job_id)
 
     def active(self, action: str) -> list:
-        """The jobs of `action` queued or running, as {collection_id, job_id, state}; no result."""
+        """The jobs of `action` queued or running, as {volume_id, job_id, state}; no result."""
         with self._lock:
-            return [{"collection_id": j.collection_id, "job_id": j.id, "state": j.state}
+            return [{"volume_id": j.volume_id, "job_id": j.id, "state": j.state}
                     for j in self._jobs.values() if j.action == action and j.state in ("queued", "running")]
 
     def run(self, job: OffsiteJob, work: Callable[[], dict], hold: _Hold) -> None:
@@ -1527,16 +1527,16 @@ class OffsiteJobRegistry:
                 # (restore checks before each file it writes). Its message is
                 # the operator's; a traceback says nothing more.
                 job.state, job.error = "failed", str(exc)
-                logger.warning("Offsite %s job for volume %s stopped: %s", job.action, job.collection_id, exc)
+                logger.warning("Offsite %s job for volume %s stopped: %s", job.action, job.volume_id, exc)
             except Exception as exc:
                 job.state, job.error = "failed", str(exc)[:500]
-                logger.exception("Offsite %s job for volume %s failed", job.action, job.collection_id)
+                logger.exception("Offsite %s job for volume %s failed", job.action, job.volume_id)
             finally:
                 hold.release()
                 job.finished_at = time.time()
                 with self._lock:
-                    if self._active.get(job.collection_id) == job.id:
-                        del self._active[job.collection_id]
+                    if self._active.get(job.volume_id) == job.id:
+                        del self._active[job.volume_id]
                 self._uncount(job)
 
         try:
@@ -1562,34 +1562,34 @@ def _in_own_session(fn: Callable[[Session], dict]) -> Callable[[], dict]:
     return work
 
 
-def start_free(db: Session, collection_id: int, actor: Optional[str]) -> OffsiteJob:
+def start_free(db: Session, volume_id: int, actor: Optional[str]) -> OffsiteJob:
     """Check what can be refused now, then free in the background. Raises FreeRefused."""
-    job = offsite_jobs.reserve(collection_id, "free")
+    job = offsite_jobs.reserve(volume_id, "free")
     # Every exit after the reservation releases it: a refusal or any error
     # here discards the job, and run() releases it when its thread ends (or
     # discards it when the thread cannot be started).
     try:
-        collection, hold = _prepare_free(db, collection_id)
-        stem = collection.filename_stem
+        volume, hold = _prepare_free(db, volume_id)
+        stem = volume.filename_stem
     except BaseException:
         offsite_jobs.discard(job)
         raise
-    offsite_jobs.run(job, _in_own_session(lambda s: _free_work(s, collection_id, stem, actor)), hold)
+    offsite_jobs.run(job, _in_own_session(lambda s: _free_work(s, volume_id, stem, actor)), hold)
     return job
 
 
-def start_restore(db: Session, collection_id: int, actor: Optional[str]) -> OffsiteJob:
-    job = offsite_jobs.reserve(collection_id, "restore")
+def start_restore(db: Session, volume_id: int, actor: Optional[str]) -> OffsiteJob:
+    job = offsite_jobs.reserve(volume_id, "restore")
     # Every exit after the reservation releases it: a refusal or any error
     # here discards the job, and run() releases it when its thread ends (or
     # discards it when the thread cannot be started).
     try:
-        collection, hold = _prepare_restore(db, collection_id)
-        stem = collection.filename_stem
+        volume, hold = _prepare_restore(db, volume_id)
+        stem = volume.filename_stem
     except BaseException:
         offsite_jobs.discard(job)
         raise
-    offsite_jobs.run(job, _in_own_session(lambda s: _restore_work(s, collection_id, stem, actor)), hold)
+    offsite_jobs.run(job, _in_own_session(lambda s: _restore_work(s, volume_id, stem, actor)), hold)
     return job
 
 
@@ -1612,8 +1612,8 @@ def mark_freed(db: Session, stem: str, *, apply: bool = False) -> dict:
     listing does not answer, and ValueError in offline mode (app.core.unit_mode)
     and for a volume kept on the unit (app.core.kept_volumes).
     """
-    collection = _mark_freed_volume(db, stem)
-    absent, unaccounted = _absent_files(db, collection)
+    volume = _mark_freed_volume(db, stem)
+    absent, unaccounted = _absent_files(db, volume)
 
     listed = _listings(o.key for o in absent) if absent else {}
     manifest = _RunManifest(stem, "freed") if apply else None
@@ -1625,7 +1625,7 @@ def mark_freed(db: Session, stem: str, *, apply: bool = False) -> dict:
         else:
             marked.append(entry)
 
-    report = {"filename_stem": stem, "collection_id": collection.id, "applied": apply,
+    report = {"filename_stem": stem, "volume_id": volume.id, "applied": apply,
               "marked": marked, "unaccounted": unaccounted,
               "marked_bytes": sum(m["bytes"] or 0 for m in marked),
               "manifest": str(manifest.path) if manifest and manifest.path else None}
@@ -1640,24 +1640,24 @@ def _mark_freed_volume(db: Session, stem: str):
     """The volume mark-freed may act on, or ValueError: offline mode, an unknown stem, a kept volume, an unfinished adoption."""
     from app.core import unit_mode
     from app.core.adopt_journal import journal_names_volume
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     if not unit_mode.offsite_on(db):
         raise ValueError("the unit is in offline mode, so mark-freed, which lists the bucket, is refused")
-    collection = db.query(Collection).filter(Collection.filename_stem == stem).one_or_none()
-    if collection is None:
+    volume = db.query(Volume).filter(Volume.filename_stem == stem).one_or_none()
+    if volume is None:
         raise ValueError(f"no volume has the file name stem {stem!r}")
-    if collection.kept_on_unit:
+    if volume.kept_on_unit:
         raise ValueError(f"Captua keeps the volume {stem!r} on the unit, so none of its files is marked freed")
     # An early refusal only: each row is marked under its record's lock, where the journal is read again
     # (_lock_and_recheck).
-    if journal_names_volume(collection.id):
+    if journal_names_volume(volume.id):
         raise ValueError(f"an unfinished adoption names the volume {stem!r}, so none of its files is marked freed; "
                          "restart the backend to finish or undo it")
-    return collection
+    return volume
 
 
-def _absent_files(db: Session, collection) -> tuple:
+def _absent_files(db: Session, volume) -> tuple:
     """([_Object] of the volume's absent files a verified object accounts for, [unaccounted entry]).
 
     Each image's master and, for a RAW master, its preview are considered
@@ -1672,7 +1672,7 @@ def _absent_files(db: Session, collection) -> tuple:
     rows = (db.query(RecordImage.id, RecordImage.record_id, RecordImage.file_path,
                      RecordImage.master_freed_at, RecordImage.preview_freed_at)
             .join(Record, RecordImage.record_id == Record.id)
-            .filter(Record.collection_id == collection.id)
+            .filter(Record.volume_id == volume.id)
             .order_by(RecordImage.id).all())
     objects = {(r.record_image_id, r.kind): r for r in db.query(OffsiteObject).filter(
         OffsiteObject.record_image_id.in_([r[0] for r in rows] or [-1]))}

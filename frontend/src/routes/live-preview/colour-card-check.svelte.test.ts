@@ -43,7 +43,7 @@ const answer = (needed: boolean | null, enabled = true) =>
 	})!;
 
 let asks: boolean;
-const check = () => new ColourCardCheck({ collectionId: () => 9, asks: () => asks });
+const check = () => new ColourCardCheck({ volumeId: () => 9, asks: () => asks });
 
 beforeEach(() => {
 	asks = true;

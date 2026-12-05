@@ -252,7 +252,7 @@ def test_the_capture_record_lines_of_a_tree_of_manifests(override_projects_root)
 
 def _check_tree(db, root: Path, data_dir: Path) -> dict:
     """Rows, files and manifests that reach every branch of the two checks; returns the unreadable file."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.colour_card import ColourCardSet, ColourCardShot
     from app.models.project import Project
     from app.models.record import Record, RecordImage
@@ -333,10 +333,10 @@ def _check_tree(db, root: Path, data_dir: Path) -> dict:
     uploads.mkdir()
     (uploads / "u.png").write_bytes(b"upload")
 
-    vol = Collection(name="v", project_id=project.id, filename_stem="xx-test-002")
+    vol = Volume(name="v", project_id=project.id, filename_stem="xx-test-002")
     db.add(vol)
     db.commit()
-    card = ColourCardSet(collection_id=vol.id, number=1, outcome="taken", capture_mode="dual", cameras=[],
+    card = ColourCardSet(volume_id=vol.id, number=1, outcome="taken", capture_mode="dual", cameras=[],
                          opened_at=freed, completed_at=freed, after_image_id=0)
     db.add(card)
     db.commit()
@@ -414,7 +414,7 @@ def test_the_integrity_report_over_every_kind_of_file(db_session, override_proje
         "manifest_missing_entry": [{"record_image_id": 7, "capture_id": "c-g",
                                     "file_path": "<root>/p/images/g.jpg"}],
         "orphan_records": [{"record_id": 2, "title": "loose"}],
-        "missing_colour_card_files": [{"colour_card_shot_id": 2, "collection_id": 1, "kind": "preview",
+        "missing_colour_card_files": [{"colour_card_shot_id": 2, "volume_id": 1, "kind": "preview",
                                        "file_path": "<root>/xx-test-002/calibration/s2_preview.jpg"}],
         "colour_card_mismatches": [{"colour_card_shot_id": 2, "kind": "shot",
                                     "file_path": "<root>/xx-test-002/calibration/s2.cr2",

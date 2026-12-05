@@ -30,10 +30,10 @@ def _user(username, role):
 
 def _client_as(client, username="op", role="operator"):
     from app.main import app
-    import app.api.collections as collections
+    import app.api.volumes as volumes
 
     user = _user(username, role)
-    for dep in (collections.allow_contributor, collections.allow_read_only):
+    for dep in (volumes.allow_contributor, volumes.allow_read_only):
         app.dependency_overrides[dep] = lambda u=user: u
     return client
 
@@ -48,9 +48,9 @@ def _project(db_session, name="P"):
 
 
 def _volume(db_session, project, name="V", **kw):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    c = Collection(name=name, project_id=project.id, **kw)
+    c = Volume(name=name, project_id=project.id, **kw)
     db_session.add(c)
     db_session.commit()
     return c
@@ -58,11 +58,11 @@ def _volume(db_session, project, name="V", **kw):
 
 def _stored(db_session, volume_id):
     """(filename_stem, external_id) as committed, after any refused flush is discarded."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     db_session.rollback()
     db_session.expire_all()
-    v = db_session.get(Collection, volume_id)
+    v = db_session.get(Volume, volume_id)
     return v.filename_stem, v.external_id
 
 
@@ -84,7 +84,7 @@ def _refused(resp, external_id, stem):
 
 @pytest.mark.unit
 def test_the_model_refuses_an_external_id_other_than_the_stem(db_session):
-    from app.models.collection import ReferenceCodeDiffersFromStemError
+    from app.models.volume import ReferenceCodeDiffersFromStemError
 
     p = _project(db_session)
     v = _volume(db_session, p, filename_stem="co-ahr-001")
@@ -97,7 +97,7 @@ def test_the_model_refuses_an_external_id_other_than_the_stem(db_session):
 
 @pytest.mark.unit
 def test_the_model_refuses_a_stem_other_than_the_external_id(db_session):
-    from app.models.collection import ReferenceCodeDiffersFromStemError
+    from app.models.volume import ReferenceCodeDiffersFromStemError
 
     p = _project(db_session)
     v = _volume(db_session, p, external_id="co-ahr-003")
@@ -110,16 +110,16 @@ def test_the_model_refuses_a_stem_other_than_the_external_id(db_session):
 @pytest.mark.unit
 @pytest.mark.parametrize("order", ["stem_first", "code_first"])
 def test_the_model_refuses_a_new_volume_with_a_differing_pair_in_either_order(db_session, order):
-    from app.models.collection import Collection, ReferenceCodeDiffersFromStemError
+    from app.models.volume import Volume, ReferenceCodeDiffersFromStemError
 
     p = _project(db_session)
     kw = ({"filename_stem": "co-ahr-005", "external_id": "co-ahr-006"} if order == "stem_first"
           else {"external_id": "co-ahr-006", "filename_stem": "co-ahr-005"})
-    db_session.add(Collection(name="V", project_id=p.id, **kw))
+    db_session.add(Volume(name="V", project_id=p.id, **kw))
     with pytest.raises(ReferenceCodeDiffersFromStemError):
         db_session.commit()
     db_session.rollback()
-    assert db_session.query(Collection).count() == 0
+    assert db_session.query(Volume).count() == 0
 
 
 @pytest.mark.unit
@@ -140,7 +140,7 @@ def test_a_volume_whose_pair_differs_already_can_still_be_renamed(db_session):
     """Only a new volume or a changed stem or code is checked, so a row written
     before the rule (by raw SQL here) is not frozen for every other edit."""
     import sqlalchemy as sa
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     p = _project(db_session)
     v = _volume(db_session, p)
@@ -148,14 +148,14 @@ def test_a_volume_whose_pair_differs_already_can_still_be_renamed(db_session):
                                "external_id = 'co-ahr-011' WHERE id = :id"), {"id": v.id})
     db_session.commit()
     db_session.expire_all()
-    v = db_session.get(Collection, v.id)
+    v = db_session.get(Volume, v.id)
     v.name = "Renamed"
     db_session.commit()
-    assert db_session.get(Collection, v.id).name == "Renamed"
+    assert db_session.get(Volume, v.id).name == "Renamed"
 
 
 # ---------------------------------------------------------------------------
-# PATCH /collections/{id}
+# PATCH /volumes/{id}
 # ---------------------------------------------------------------------------
 
 @pytest.mark.unit
@@ -164,7 +164,7 @@ def test_patch_refuses_an_external_id_other_than_the_stem(client, db_session):
     v = _volume(db_session, p, filename_stem="co-ahr-020")
     api = _client_as(client)
 
-    resp = api.patch(f"/collections/{v.id}", json={"external_id": "CO.AHR.20"})
+    resp = api.patch(f"/volumes/{v.id}", json={"external_id": "CO.AHR.20"})
 
     _refused(resp, "CO.AHR.20", "co-ahr-020")
     assert _stored(db_session, v.id) == ("co-ahr-020", None)
@@ -176,7 +176,7 @@ def test_patch_allows_the_stem_as_the_external_id(client, db_session):
     v = _volume(db_session, p, filename_stem="co-ahr-021")
     api = _client_as(client)
 
-    resp = api.patch(f"/collections/{v.id}", json={"external_id": "co-ahr-021"})
+    resp = api.patch(f"/volumes/{v.id}", json={"external_id": "co-ahr-021"})
 
     assert resp.status_code == 200, resp.text
     assert resp.json()["external_id"] == "co-ahr-021"
@@ -189,7 +189,7 @@ def test_patch_allows_a_null_external_id_beside_a_stem(client, db_session):
     v = _volume(db_session, p, filename_stem="co-ahr-022")
     api = _client_as(client)
 
-    resp = api.patch(f"/collections/{v.id}", json={"external_id": None, "name": "Tomo 22"})
+    resp = api.patch(f"/volumes/{v.id}", json={"external_id": None, "name": "Tomo 22"})
 
     assert resp.status_code == 200, resp.text
     assert _stored(db_session, v.id) == ("co-ahr-022", None)
@@ -201,7 +201,7 @@ def test_patch_refuses_a_stem_other_than_the_stored_external_id(client, db_sessi
     v = _volume(db_session, p, external_id="co-ahr-023")
     api = _client_as(client)
 
-    resp = api.patch(f"/collections/{v.id}", json={"filename_stem": "co-ahr-024"})
+    resp = api.patch(f"/volumes/{v.id}", json={"filename_stem": "co-ahr-024"})
 
     _refused(resp, "co-ahr-023", "co-ahr-024")
     assert _stored(db_session, v.id) == (None, "co-ahr-023")
@@ -213,7 +213,7 @@ def test_patch_allows_the_external_id_as_the_stem(client, db_session):
     v = _volume(db_session, p, external_id="co-ahr-025")
     api = _client_as(client)
 
-    resp = api.patch(f"/collections/{v.id}", json={"filename_stem": "co-ahr-025"})
+    resp = api.patch(f"/volumes/{v.id}", json={"filename_stem": "co-ahr-025"})
 
     assert resp.status_code == 200, resp.text
     assert _stored(db_session, v.id) == ("co-ahr-025", "co-ahr-025")
@@ -226,7 +226,7 @@ def test_patch_refuses_a_stem_change_away_from_the_external_id(client, db_sessio
     v = _volume(db_session, p, filename_stem="co-ahr-026", external_id="co-ahr-026")
     api = _client_as(client)
 
-    resp = api.patch(f"/collections/{v.id}", json={"filename_stem": "co-ahr-027"})
+    resp = api.patch(f"/volumes/{v.id}", json={"filename_stem": "co-ahr-027"})
 
     _refused(resp, "co-ahr-026", "co-ahr-027")
     assert _stored(db_session, v.id) == ("co-ahr-026", "co-ahr-026")
@@ -238,7 +238,7 @@ def test_patch_setting_both_to_one_value_is_allowed(client, db_session):
     v = _volume(db_session, p, filename_stem="co-ahr-028")
     api = _client_as(client)
 
-    resp = api.patch(f"/collections/{v.id}",
+    resp = api.patch(f"/volumes/{v.id}",
                      json={"external_id": "co-ahr-029", "filename_stem": "co-ahr-029"})
 
     assert resp.status_code == 200, resp.text
@@ -251,34 +251,34 @@ def test_patch_setting_both_to_different_values_is_refused(client, db_session):
     v = _volume(db_session, p)
     api = _client_as(client)
 
-    resp = api.patch(f"/collections/{v.id}",
+    resp = api.patch(f"/volumes/{v.id}",
                      json={"external_id": "co-ahr-030", "filename_stem": "co-ahr-031", "name": "X"})
 
     _refused(resp, "co-ahr-030", "co-ahr-031")
     db_session.rollback()
     db_session.expire_all()
-    from app.models.collection import Collection
-    stored = db_session.get(Collection, v.id)
+    from app.models.volume import Volume
+    stored = db_session.get(Volume, v.id)
     assert (stored.filename_stem, stored.external_id, stored.name) == (None, None, "V")
 
 
 # ---------------------------------------------------------------------------
-# POST /collections/
+# POST /volumes/
 # ---------------------------------------------------------------------------
 
 @pytest.mark.unit
 def test_post_refuses_a_volume_whose_external_id_is_not_its_stem(client, db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     p = _project(db_session)
     api = _client_as(client)
 
-    resp = api.post("/collections/", json={"name": "T", "project_id": p.id,
+    resp = api.post("/volumes/", json={"name": "T", "project_id": p.id,
                                            "filename_stem": "co-ahr-040", "external_id": "CO.AHR.40"})
 
     _refused(resp, "CO.AHR.40", "co-ahr-040")
     db_session.rollback()
-    assert db_session.query(Collection).count() == 0
+    assert db_session.query(Volume).count() == 0
 
 
 @pytest.mark.unit
@@ -286,9 +286,9 @@ def test_post_allows_a_volume_whose_external_id_is_its_stem_or_null(client, db_s
     p = _project(db_session)
     api = _client_as(client)
 
-    same = api.post("/collections/", json={"name": "A", "project_id": p.id,
+    same = api.post("/volumes/", json={"name": "A", "project_id": p.id,
                                            "filename_stem": "co-ahr-041", "external_id": "co-ahr-041"})
-    none = api.post("/collections/", json={"name": "B", "project_id": p.id,
+    none = api.post("/volumes/", json={"name": "B", "project_id": p.id,
                                            "filename_stem": "co-ahr-042"})
 
     assert same.status_code == 201, same.text
@@ -332,26 +332,26 @@ def _item(code, stem):
 
 @pytest.mark.unit
 def test_the_import_creates_volumes_whose_code_is_their_stem(client, db_session, reports_root):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     resp = _import(client, [_item("xx-test-950", "xx-test-950")])
 
     assert resp.status_code == 200, resp.text
     db_session.expire_all()
-    assert [(c.filename_stem, c.external_id) for c in db_session.query(Collection).all()] == [
+    assert [(c.filename_stem, c.external_id) for c in db_session.query(Volume).all()] == [
         ("xx-test-950", "xx-test-950")]
 
 
 @pytest.mark.unit
 def test_the_import_refuses_a_differing_pair_before_the_database(client, db_session, reports_root):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     resp = _import(client, [_item("xx-test-951", "xx-test-952")])
 
     assert resp.status_code == 200, resp.text
     assert [r["reason"] for r in resp.json()["rejects"]] == ["filename_stem_differs_from_reference_code"]
     db_session.expire_all()
-    assert db_session.query(Collection).count() == 0
+    assert db_session.query(Volume).count() == 0
 
 
 @pytest.mark.unit
@@ -359,7 +359,7 @@ def test_the_import_reports_a_differing_pair_that_reaches_the_flush(client, db_s
     """Past the item check (bypassed here), the model's flush listener refuses the
     pair; that item is rolled back and reported, and the rest are created."""
     import app.core.list_import as list_import
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     real = list_import._check_item
 
@@ -378,7 +378,7 @@ def test_the_import_reports_a_differing_pair_that_reaches_the_flush(client, db_s
         (1, "filename_stem_differs_from_reference_code")]
     assert report["created"] == 1
     db_session.expire_all()
-    assert [(c.filename_stem, c.external_id) for c in db_session.query(Collection).all()] == [
+    assert [(c.filename_stem, c.external_id) for c in db_session.query(Volume).all()] == [
         ("xx-test-955", "xx-test-955")]
 
 

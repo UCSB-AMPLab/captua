@@ -69,7 +69,7 @@ def _run_op(engine, fn):
 
 def _table_before(engine, backend_root):
     """record_images with two rows, offsite_objects as the previous head leaves it, with one verified row, and the
-    colour card tables of the previous head (collections and unit_settings as their neighbours)."""
+    colour card tables of the previous head (volumes and unit_settings as their neighbours)."""
     md = sa.MetaData()
     sa.Table("record_images", md, sa.Column("id", sa.Integer, primary_key=True))
     sa.Table("collections", md, sa.Column("id", sa.Integer, primary_key=True))
@@ -580,7 +580,7 @@ def _adopt_on_disk(db, root, image, vol, new_name):
     old.rename(new)
     image.file_path = str(new)
     image.filename = new_name
-    db.get(Record, image.record_id).collection_id = vol.id
+    db.get(Record, image.record_id).volume_id = vol.id
     db.commit()
 
 
@@ -635,12 +635,12 @@ def test_a_volume_is_not_received_until_the_new_rows_verify(remote, db_session, 
 
 @pytest.mark.unit
 def test_the_old_stem_stays_reserved_by_its_retired_keys(db_session, override_projects_root):
-    from app.models.collection import offsite_keys_under_stem
+    from app.models.volume import offsite_keys_under_stem
 
     vol, a, b = _retired_fixture(db_session, override_projects_root)
 
     assert offsite_keys_under_stem(db_session, STEM) is True
-    assert offsite_keys_under_stem(db_session, STEM, collection=vol) is True
+    assert offsite_keys_under_stem(db_session, STEM, volume=vol) is True
 
 
 @pytest.mark.unit

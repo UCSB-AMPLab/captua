@@ -188,7 +188,7 @@ def _install_capture_fakes(monkeypatch, recorded, fake_config_dict):
         return dict(fake_config_dict), "hw"
 
     def fake_single_capture_image(project_name, camera_config, check_camera=False,
-                                   include_resolution=False, collection_name=None, stem=None, filename_index=None, root=None):
+                                   include_resolution=False, volume_name=None, stem=None, filename_index=None, root=None):
         recorded["camera_config"] = camera_config
         return "/tmp/nonexistent-capture-for-test.jpg", "cap-1", None
 
@@ -206,8 +206,8 @@ def _install_capture_fakes(monkeypatch, recorded, fake_config_dict):
 
 def _volume(db_session, project):
     """A capture needs a volume with a stem."""
-    from app.models.collection import Collection
-    v = Collection(name="V", project_id=project.id, filename_stem="co-test-v")
+    from app.models.volume import Volume
+    v = Volume(name="V", project_id=project.id, filename_stem="co-test-v")
     db_session.add(v)
     db_session.commit()
     return v
@@ -222,7 +222,7 @@ def test_capture_with_no_rotate_deg_keeps_the_registrys_saved_orientation(client
     resp = api.post(
         "/cameras/capture",
         json={"project_name": test_project.name, "camera_index": 0,
-              "collection_id": _volume(db_session, test_project).id},
+              "volume_id": _volume(db_session, test_project).id},
     )
 
     assert resp.status_code == 200, resp.text
@@ -239,7 +239,7 @@ def test_capture_with_explicit_zero_overrides_the_saved_orientation(client, db_s
     resp = api.post(
         "/cameras/capture",
         json={"project_name": test_project.name, "camera_index": 0, "rotate_deg": 0,
-              "collection_id": _volume(db_session, test_project).id},
+              "volume_id": _volume(db_session, test_project).id},
     )
 
     assert resp.status_code == 200, resp.text

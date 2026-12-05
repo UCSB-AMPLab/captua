@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 # Friendly messages keyed by the canonical (Postgres) constraint name. Anything
 # not listed falls back to _DEFAULT_MESSAGE; the constraint name is still returned.
 _CONSTRAINT_MESSAGES = {
-	"check_record_single_parent": "A record belongs to either a project or a collection, not both.",
+	"check_record_single_parent": "A record belongs to either a project or a volume, not both.",
 	"camera_settings_record_image_id_key": "Camera settings already exist for this record.",
 	"volumes_filename_stem_key": "Another volume already uses this file name stem.",
 	"ix_volumes_external_id": "Another volume already has this external identifier.",

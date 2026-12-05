@@ -44,7 +44,7 @@ def _wait(client, vol, job_id, timeout=30):
 
     deadline = time.time() + timeout
     while time.time() < deadline:
-        body = client.get(f"/collections/{vol.id}/offsite/jobs/{job_id}").json()
+        body = client.get(f"/volumes/{vol.id}/offsite/jobs/{job_id}").json()
         if body["state"] in ("done", "failed"):
             return body
         time.sleep(0.05)
@@ -62,11 +62,11 @@ def test_an_operator_may_plan_free_and_read_the_job(remote, client, db_session, 
     _as("operator")
     vol, _, _ = _received(db_session, override_projects_root)
 
-    plan = client.get(f"/collections/{vol.id}/offsite/free")
+    plan = client.get(f"/volumes/{vol.id}/offsite/free")
     assert plan.status_code == 200, plan.text
     assert plan.json()["would_free"]["files"] == 3
 
-    started = client.post(f"/collections/{vol.id}/offsite/free")
+    started = client.post(f"/volumes/{vol.id}/offsite/free")
     assert started.status_code == 202, started.text
     body = _wait(client, vol, started.json()["job_id"])
     assert body["state"] == "done" and body["result"]["freed"]["files"] == 3, body
@@ -84,17 +84,17 @@ def test_an_operator_is_refused_restore_and_a_restore_jobs_status(read_remote, c
     _free(db_session, vol)
 
     _as("operator")
-    assert client.post(f"/collections/{vol.id}/offsite/restore").status_code == 403
+    assert client.post(f"/volumes/{vol.id}/offsite/restore").status_code == 403
     assert not _paths(override_projects_root, "f2.jpg")[0].exists()
 
     _as("admin")
-    started = client.post(f"/collections/{vol.id}/offsite/restore")
+    started = client.post(f"/volumes/{vol.id}/offsite/restore")
     assert started.status_code == 202, started.text
     job_id = started.json()["job_id"]
     assert _wait(client, vol, job_id)["state"] == "done"
 
     _as("operator")
-    refused = client.get(f"/collections/{vol.id}/offsite/jobs/{job_id}")
+    refused = client.get(f"/volumes/{vol.id}/offsite/jobs/{job_id}")
     assert refused.status_code == 403, refused.text
     assert "result" not in refused.json()
 
@@ -103,10 +103,10 @@ def test_an_operator_is_refused_restore_and_a_restore_jobs_status(read_remote, c
 def test_the_reviewer_is_refused_every_offsite_route(remote, client, db_session, override_projects_root):
     vol, _, _ = _received(db_session, override_projects_root)
     _as("reviewer")
-    assert client.get(f"/collections/{vol.id}/offsite/free").status_code == 403
-    assert client.post(f"/collections/{vol.id}/offsite/free").status_code == 403
-    assert client.post(f"/collections/{vol.id}/offsite/restore").status_code == 403
-    assert client.get(f"/collections/{vol.id}/offsite/jobs/no-such-job").status_code == 403
+    assert client.get(f"/volumes/{vol.id}/offsite/free").status_code == 403
+    assert client.post(f"/volumes/{vol.id}/offsite/free").status_code == 403
+    assert client.post(f"/volumes/{vol.id}/offsite/restore").status_code == 403
+    assert client.get(f"/volumes/{vol.id}/offsite/jobs/no-such-job").status_code == 403
     assert client.get("/system/storage/freeable").status_code == 403
     assert _paths(override_projects_root, "f2.jpg")[0].exists()
 
@@ -114,10 +114,10 @@ def test_the_reviewer_is_refused_every_offsite_route(remote, client, db_session,
 @pytest.mark.unit
 def test_the_testing_account_is_refused_every_offsite_route_and_the_list(unit):
     vol = unit.real_volume.id
-    for method, path in (("GET", f"/collections/{vol}/offsite/free"),
-                         ("POST", f"/collections/{vol}/offsite/free"),
-                         ("POST", f"/collections/{vol}/offsite/restore"),
-                         ("GET", f"/collections/{vol}/offsite/jobs/no-such-job"),
+    for method, path in (("GET", f"/volumes/{vol}/offsite/free"),
+                         ("POST", f"/volumes/{vol}/offsite/free"),
+                         ("POST", f"/volumes/{vol}/offsite/restore"),
+                         ("GET", f"/volumes/{vol}/offsite/jobs/no-such-job"),
                          ("GET", "/system/storage/freeable")):
         resp = unit.client.request(method, path, headers=unit.headers["testing"])
         assert resp.status_code == 403, (method, path, resp.text)
@@ -142,10 +142,10 @@ def _project(db, name="P", testing=False):
 
 
 def _vol(db, name, stem, *, kept=False, testing=False):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     project = _project(db, TP + "Pruebas", testing=True) if testing else _project(db)
-    vol = Collection(name=name, project_id=project.id, filename_stem=stem, kept_on_unit=kept,
+    vol = Volume(name=name, project_id=project.id, filename_stem=stem, kept_on_unit=kept,
                      testing=testing)
     db.add(vol)
     db.commit()
@@ -161,7 +161,7 @@ def _img(db, vol, name, size, *, verified=True, preview=None, freed=False, previ
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage, RecordRejection
 
-    rec = Record(title=name, collection_id=vol.id, capture_mode="single", status=status,
+    rec = Record(title=name, volume_id=vol.id, capture_mode="single", status=status,
                  missing_side=missing_side, closed_reason=closed_reason)
     db.add(rec)
     db.commit()
@@ -223,11 +223,11 @@ def test_the_list_holds_only_the_volumes_freeing_is_on_offer_for_largest_first(d
     listed = freeable_volumes(db_session)
 
     assert listed["volumes"] == [
-        {"collection_id": b.id, "project_id": b.project_id, "name": "Tomo B", "filename_stem": "xx-b",
+        {"volume_id": b.id, "project_id": b.project_id, "name": "Tomo B", "filename_stem": "xx-b",
          "files": 2, "bytes": 1000, "unmeasured_files": 1},
-        {"collection_id": a.id, "project_id": a.project_id, "name": "Tomo A", "filename_stem": "xx-a",
+        {"volume_id": a.id, "project_id": a.project_id, "name": "Tomo A", "filename_stem": "xx-a",
          "files": 2, "bytes": 400, "unmeasured_files": 0},
-        {"collection_id": half.id, "project_id": half.project_id, "name": "Medio", "filename_stem": "xx-half",
+        {"volume_id": half.id, "project_id": half.project_id, "name": "Medio", "filename_stem": "xx-half",
          "files": 1, "bytes": 50, "unmeasured_files": 0},
     ]
     assert listed["total"] == {"volumes": 3, "files": 5, "bytes": 1450, "unmeasured_files": 1}
@@ -300,7 +300,7 @@ def _raw_on_card(db, root, vol, name, *, master: bytes = None, preview: bytes = 
         side.parent.mkdir(parents=True, exist_ok=True)
         side.write_bytes(preview)
     size = len(master) if master is not None else 1000
-    rec = Record(title=name, collection_id=vol.id, capture_mode="single", status="in_review")
+    rec = Record(title=name, volume_id=vol.id, capture_mode="single", status="in_review")
     db.add(rec)
     db.commit()
     img = RecordImage(record_id=rec.id, filename=name, file_path=str(path), format="CR2",
@@ -497,7 +497,7 @@ def test_the_route_answers_the_administrator_and_the_operator(client, db_session
             resp = client.get("/system/storage/freeable")
             assert resp.status_code == 200, resp.text
             body = resp.json()
-            assert [v["collection_id"] for v in body["volumes"]] == [b.id, a.id, half.id]
+            assert [v["volume_id"] for v in body["volumes"]] == [b.id, a.id, half.id]
             assert body["total"]["bytes"] == 1450
             assert body["volumes_with_unsent_records"] == 0
             assert body["mode_allows"] is allows
@@ -563,10 +563,10 @@ def test_storage_that_cannot_be_read_reports_the_reserve_and_no_usable_space(cli
 def _route(unit, caller, name):
     project, volume = unit.real_project.name, unit.real_volume.id
     if name == "capture":
-        return unit.post(caller, "/cameras/capture", {"project_name": project, "collection_id": volume,
+        return unit.post(caller, "/cameras/capture", {"project_name": project, "volume_id": volume,
                                                        "camera_index": 0})
     if name == "dual":
-        return unit.post(caller, "/cameras/capture/dual", {"project_name": project, "collection_id": volume})
+        return unit.post(caller, "/cameras/capture/dual", {"project_name": project, "volume_id": volume})
     if name == "upload":
         return unit.client.post(f"/records/{unit.real_record_id}/images", headers=unit.headers[caller],
                                 files={"file": ("p.jpg", b"\xff\xd8upload", "image/jpeg")})
@@ -656,7 +656,7 @@ def test_creating_a_volume_is_not_refused_below_the_reserve(unit, disk, reserve)
     """Regression guard: the storage reserve refuses captures and uploads only, never a new volume."""
     reserve(2)
     disk.free = 0
-    resp = unit.post("admin", "/collections/", {"name": "Real 2", "project_id": unit.real_project.id,
+    resp = unit.post("admin", "/volumes/", {"name": "Real 2", "project_id": unit.real_project.id,
                                                 "filename_stem": "xx-real-2"})
     assert resp.status_code == 201, resp.text
 
@@ -665,7 +665,7 @@ def _testing_target(unit):
     project = unit.project()
     volume = unit.volume(project_id=project["id"])
     resp = unit.post("testing", "/records/", {"title": "Hoja", "capture_mode": "single",
-                                              "collection_id": volume["id"]})
+                                              "volume_id": volume["id"]})
     assert resp.status_code == 200, resp.text
     return project, volume, resp.json()["id"]
 
@@ -673,10 +673,10 @@ def _testing_target(unit):
 def _testing_route(unit, name, project, volume, record_id):
     if name == "capture":
         return unit.post("testing", "/cameras/capture", {"project_name": project["name"],
-                                                         "collection_id": volume["id"], "camera_index": 0})
+                                                         "volume_id": volume["id"], "camera_index": 0})
     if name == "dual":
         return unit.post("testing", "/cameras/capture/dual", {"project_name": project["name"],
-                                                              "collection_id": volume["id"]})
+                                                              "volume_id": volume["id"]})
     return unit.client.post(f"/records/{record_id}/images", headers=unit.headers["testing"],
                             files={"file": ("p.jpg", b"\xff\xd8upload", "image/jpeg")})
 
@@ -737,8 +737,8 @@ def test_an_unusable_drive_is_answered_as_before_not_by_the_reserve(unit, reserv
 # The refusals a capture had before the reserve come first: below the reserve, each still answers as it did.
 
 def _no_stem_volume(unit):
-    from app.models.collection import Collection
-    vol = Collection(name="Sin raíz", project_id=unit.real_project.id, filename_stem=None)
+    from app.models.volume import Volume
+    vol = Volume(name="Sin raíz", project_id=unit.real_project.id, filename_stem=None)
     unit.db.add(vol)
     unit.db.commit()
     return vol.id
@@ -751,13 +751,13 @@ def test_below_the_reserve_the_earlier_refusals_still_come_first(unit, disk, res
     reserve(2)
     disk.free = 0
     path = "/cameras/capture/dual" if dual else "/cameras/capture"
-    body = {"project_name": unit.real_project.name, "collection_id": unit.real_volume.id}
+    body = {"project_name": unit.real_project.name, "volume_id": unit.real_volume.id}
     if not dual:
         body["camera_index"] = 0
     if case == "missing-record":
         body["record_id"] = 999999
     elif case == "no-stem":
-        body["collection_id"] = _no_stem_volume(unit)
+        body["volume_id"] = _no_stem_volume(unit)
     elif dual:
         # afterRecordId inserts a record; it cannot be combined with record_id.
         body.update(record_id=unit.real_record_id, afterRecordId=unit.real_record_id)
@@ -779,7 +779,7 @@ def _img_at(db, vol, path, size):
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
 
-    rec = Record(title=str(path), collection_id=vol.id, capture_mode="single", status="in_review")
+    rec = Record(title=str(path), volume_id=vol.id, capture_mode="single", status="in_review")
     db.add(rec)
     db.commit()
     img = RecordImage(record_id=rec.id, filename=path.name, file_path=str(path), format="JPG", file_size=size)
@@ -867,12 +867,12 @@ def test_the_plan_and_the_free_say_whether_the_files_can_be_restored(remote, cli
     _as("operator")
     vol, raw, jpg = _received(db_session, override_projects_root)
     monkeypatch.setattr(config.settings, "OFFSITE_READ_REMOTE", "")
-    assert client.get(f"/collections/{vol.id}/offsite/free").json()["restorable"] is False
+    assert client.get(f"/volumes/{vol.id}/offsite/free").json()["restorable"] is False
     monkeypatch.setattr(config.settings, "OFFSITE_READ_REMOTE", str(remote.root))
-    assert client.get(f"/collections/{vol.id}/offsite/free").json()["restorable"] is True
+    assert client.get(f"/volumes/{vol.id}/offsite/free").json()["restorable"] is True
 
     monkeypatch.setattr(config.settings, "OFFSITE_READ_REMOTE", "")
-    started = client.post(f"/collections/{vol.id}/offsite/free")
+    started = client.post(f"/volumes/{vol.id}/offsite/free")
     assert started.status_code == 202, started.text
     body = _wait(client, vol, started.json()["job_id"])
     assert body["state"] == "done" and body["result"]["restorable"] is False, body
@@ -908,7 +908,7 @@ def test_the_export_refusal_for_freed_files_carries_restorable(remote, client, d
     _free(db_session, vol)
     monkeypatch.setattr(config.settings, "OFFSITE_READ_REMOTE", str(remote.root) if read_remote_set else "")
 
-    r = client.post(f"/collections/{vol.id}/export")
+    r = client.post(f"/volumes/{vol.id}/export")
     assert r.status_code == 409, r.text
     detail = r.json()["detail"]
     # The text is unchanged: the interface matches it.
@@ -929,9 +929,9 @@ def test_the_volume_offsite_state_says_whether_a_restore_is_possible(client, db_
     vol = _vol(db_session, "Tomo", "xx-state")
     _as("reviewer")
     monkeypatch.setattr(config.settings, "OFFSITE_READ_REMOTE", "")
-    assert client.get(f"/collections/{vol.id}/offsite").json()["restorable"] is False
+    assert client.get(f"/volumes/{vol.id}/offsite").json()["restorable"] is False
     monkeypatch.setattr(config.settings, "OFFSITE_READ_REMOTE", "b2read:bucket")
-    assert client.get(f"/collections/{vol.id}/offsite").json()["restorable"] is True
+    assert client.get(f"/volumes/{vol.id}/offsite").json()["restorable"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -1010,7 +1010,7 @@ def test_the_old_layout_volumes_are_read_once_for_the_unit_and_no_null_empties_t
     _img_at(db_session, legacy, root / "P" / "antiguo" / "images" / "main" / "l1.jpg", 20)
     no_stem = _vol(db_session, "Sin raíz", None)
     _img_at(db_session, no_stem, root / "P" / "sin" / "images" / "main" / "n1.jpg", 30)
-    loose = Record(title="suelto", collection_id=None, capture_mode="single", status="in_review")
+    loose = Record(title="suelto", volume_id=None, capture_mode="single", status="in_review")
     db_session.add(loose)
     db_session.commit()
     db_session.add(RecordImage(record_id=loose.id, filename="s1.jpg", file_path=str(root / "P" / "s1.jpg"),
@@ -1150,9 +1150,9 @@ def test_the_list_reports_the_free_jobs_in_progress_and_no_restore_job(client, d
     try:
         _as("operator")
         jobs = client.get("/system/storage/freeable").json()["jobs"]
-        assert sorted(jobs, key=lambda j: j["collection_id"]) == [
-            {"collection_id": a.id, "job_id": running.id, "state": "running"},
-            {"collection_id": b.id, "job_id": queued.id, "state": "queued"},
+        assert sorted(jobs, key=lambda j: j["volume_id"]) == [
+            {"volume_id": a.id, "job_id": running.id, "state": "running"},
+            {"volume_id": b.id, "job_id": queued.id, "state": "queued"},
         ]
     finally:
         for job in (running, queued, restore, done):

@@ -96,7 +96,7 @@ def project_dir_name(project_name: str) -> str:
     leading dots stripped, lowercased. capture.project_manager's
     secure_project_filename is this function. A volume's stem names a
     directory in the same place, so the two are compared with
-    app.models.collection's StemDirectoryCollisionError check.
+    app.models.volume's StemDirectoryCollisionError check.
     """
     import re
     import unicodedata

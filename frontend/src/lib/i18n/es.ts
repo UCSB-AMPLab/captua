@@ -257,7 +257,7 @@ export const es = {
 	// After the storage sentence, admin and operator: the total of GET /system/storage/freeable.
 	dash_storage_can_free: (bytes: number) => `Puedes liberar ${formatBytes(bytes, 'es')}.`,
 	dash_kpi_active_projects: 'Proyectos activos',
-	dash_kpi_collections: 'Volúmenes',
+	dash_kpi_volumes: 'Volúmenes',
 	dash_kpi_total_records: 'Total registros',
 	dash_kpi_failed: 'No se pudo cargar esta cifra.',
 	dash_in_progress: 'Digitalizaciones en curso',
@@ -1026,13 +1026,13 @@ export const es = {
 	proj_err_delete: (msg: string) => `No se pudo eliminar el proyecto: ${msg}`,
 	// The sentence after proj_err_delete's colon, for each coded refusal of a delete.
 	// A part whose count is 0 is left out; the caller never passes 0 for both.
-	proj_err_delete_not_empty: (collections: number, records: number) => {
-		const vols = collections === 1 ? '1 volumen' : `${formatCount(collections, 'es')} volúmenes`;
+	proj_err_delete_not_empty: (volumes: number, records: number) => {
+		const vols = volumes === 1 ? '1 volumen' : `${formatCount(volumes, 'es')} volúmenes`;
 		const recs = records === 1 ? '1 registro' : `${formatCount(records, 'es')} registros`;
-		if (collections > 0 && records > 0)
+		if (volumes > 0 && records > 0)
 			return `todavía tiene ${vols} y ${recs}. Muévelos o elimínalos primero.`;
-		const count = collections > 0 ? collections : records;
-		return `todavía tiene ${collections > 0 ? vols : recs}. ${count === 1 ? 'Muévelo o elimínalo primero.' : 'Muévelos o elimínalos primero.'}`;
+		const count = volumes > 0 ? volumes : records;
+		return `todavía tiene ${volumes > 0 ? vols : recs}. ${count === 1 ? 'Muévelo o elimínalo primero.' : 'Muévelos o elimínalos primero.'}`;
 	},
 	proj_err_delete_files_held:
 		'Captua todavía guarda en este proyecto archivos que pertenecen a otros registros. Mueve primero esos registros.',
@@ -1042,7 +1042,7 @@ export const es = {
 	proj_checking_contents: 'Verificando contenido…',
 	proj_not_empty: 'Este proyecto no está vacío',
 	proj_contains_pre: 'Contiene ',
-	proj_collections_count: (n: number) =>
+	proj_volumes_count: (n: number) =>
 		n === 1 ? '1 volumen' : `${formatCount(n, 'es')} volúmenes`,
 	proj_contains_mid: ' con ',
 	proj_images_count: (n: number) => (n === 1 ? '1 imagen' : `${formatCount(n, 'es')} imágenes`),
@@ -1061,7 +1061,7 @@ export const es = {
 
 	// ── Project detail (volumes) ───────────────────────────────────
 	pd_subtitle: 'Gestión de volúmenes del proyecto',
-	pd_new_collection: 'Nuevo volumen',
+	pd_new_volume: 'Nuevo volumen',
 	pd_back: 'Volver a Proyectos',
 	pd_kpi_total_records: 'Total registros',
 	pd_members: 'Colaboradores',
@@ -1069,7 +1069,7 @@ export const es = {
 	pd_empty_search: 'Sin resultados',
 	pd_empty: 'No hay volúmenes aún',
 	pd_create_first: 'Crear primer volumen',
-	pd_col_collection: 'Volumen',
+	pd_col_volume: 'Volumen',
 	pd_col_records: 'Núm. Registros',
 	pd_col_date: 'Fecha',
 	pd_status_active: 'Activa',
@@ -1096,8 +1096,8 @@ export const es = {
 	pd_val_end_date:
 		'Fecha de fin inválida. Acepta año (AAAA), año-mes (AAAA-MM) o fecha completa (AAAA-MM-DD).',
 	pd_val_date_range: 'La fecha de fin no puede ser anterior a la fecha de inicio.',
-	pd_err_create_collection: 'No se pudo guardar el volumen. Intenta de nuevo.',
-	pd_err_delete_collection: 'No se pudo eliminar el volumen. Intenta de nuevo.',
+	pd_err_create_volume: 'No se pudo guardar el volumen. Intenta de nuevo.',
+	pd_err_delete_volume: 'No se pudo eliminar el volumen. Intenta de nuevo.',
 	pd_err_delete_has_subvolumes:
 		'Este volumen no se puede eliminar porque todavía contiene otros volúmenes.',
 	pd_err_move_under_review: (n: number) =>
@@ -1137,7 +1137,7 @@ export const es = {
 	pd_member_add_btn: 'Añadir',
 	pd_err_member_add: 'Error al añadir colaborador',
 	pd_err_member_remove: 'Error al eliminar colaborador',
-	pd_delete_collection_title: 'Eliminar volumen',
+	pd_delete_volume_title: 'Eliminar volumen',
 	pd_delete_loading: 'Cargando información…',
 	pd_col_not_empty: 'Este volumen no está vacío',
 	pd_records_count: (n: number) => (n === 1 ? '1 registro' : `${formatCount(n, 'es')} registros`),
@@ -1362,7 +1362,7 @@ export const es = {
 	col_role_left: 'Imagen de la página par/verso',
 	col_role_right: 'Imagen de la página impar/recto',
 	col_role_overview: 'Vista general',
-	col_empty_collection: 'Sin imágenes en este volumen',
+	col_empty_volume: 'Sin imágenes en este volumen',
 	col_col_title: 'Título',
 	col_col_images: 'Imágenes',
 	col_col_captures: 'Capturas',

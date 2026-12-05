@@ -175,7 +175,7 @@ def test_a_missing_record_to_insert_after_is_refused_after_the_volume_and_before
 def test_a_single_retake_of_a_dual_record_is_refused_after_the_retake_checks_and_before_the_cameras(chain):
     resp = chain.post(
         "operator", "/cameras/capture",
-        {"project_name": chain.real_project.name, "collection_id": chain.real_volume.id,
+        {"project_name": chain.real_project.name, "volume_id": chain.real_volume.id,
          "camera_index": 0, "record_id": chain.real_record_id})
 
     assert resp.status_code == 422, resp.text
@@ -190,7 +190,7 @@ def test_a_dual_retake_of_a_single_record_is_refused_after_the_retake_checks_and
 
     resp = chain.post(
         "operator", "/cameras/capture/dual",
-        {"project_name": chain.real_project.name, "collection_id": chain.real_volume.id, "record_id": single_id})
+        {"project_name": chain.real_project.name, "volume_id": chain.real_volume.id, "record_id": single_id})
 
     assert resp.status_code == 422, resp.text
     assert "use the single-capture endpoint" in resp.json()["detail"]
@@ -206,7 +206,7 @@ def test_a_single_retake_of_a_placeholder_is_refused_before_its_mode_is_compared
     chain.db.commit()
 
     resp = chain.post("operator", "/cameras/capture", {
-        "project_name": chain.real_project.name, "collection_id": chain.real_volume.id,
+        "project_name": chain.real_project.name, "volume_id": chain.real_volume.id,
         "camera_index": 0, "record_id": chain.real_record_id})
 
     assert resp.status_code == 409, resp.text

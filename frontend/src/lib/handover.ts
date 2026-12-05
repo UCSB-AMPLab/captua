@@ -2,7 +2,7 @@
 // Handover (NEH-260): what the volume's top bar offers an operator, decided
 // from the records' statuses alone.
 //
-// The backend keeps no "submitted" flag on a collection: a volume reads as
+// The backend keeps no "submitted" flag on a volume: a volume reads as
 // handed over when none of its records is captured. So the controls are
 // derived the same way, from the counts, and never stored.
 //

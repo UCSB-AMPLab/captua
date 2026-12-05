@@ -414,27 +414,27 @@ def pending_work(db: Session) -> list:
     skips one that is not on disk. A volume Captua keeps on the unit
     (kept_on_unit, app.core.kept_volumes) is left out.
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
 
     cap = aliased(OffsiteObject)
     prev = aliased(OffsiteObject)
     rows = (
-        db.query(RecordImage.id, RecordImage.file_path, Collection.filename_stem, cap, prev)
+        db.query(RecordImage.id, RecordImage.file_path, Volume.filename_stem, cap, prev)
         .join(Record, RecordImage.record_id == Record.id)
-        .join(Collection, Record.collection_id == Collection.id)
+        .join(Volume, Record.volume_id == Volume.id)
         .outerjoin(cap, and_(cap.record_image_id == RecordImage.id, cap.kind == "capture"))
         .outerjoin(prev, and_(prev.record_image_id == RecordImage.id, prev.kind == "preview"))
-        .filter(Collection.filename_stem.isnot(None))
-        .filter(Collection.kept_on_unit.is_(False))
+        .filter(Volume.filename_stem.isnot(None))
+        .filter(Volume.kept_on_unit.is_(False))
         .filter(or_(
             cap.id.is_(None),
             and_(cap.verified_at.is_(None), cap.refused_at.is_(None)),
             and_(prev.id.is_(None), _raw_path_condition(RecordImage.file_path)),
             and_(prev.id.isnot(None), prev.verified_at.is_(None), prev.refused_at.is_(None)),
         ))
-        .order_by(Collection.id, RecordImage.id)
+        .order_by(Volume.id, RecordImage.id)
         .all()
     )
     work = []
@@ -533,20 +533,20 @@ class RunResult:
 
 
 def _image_state(db: Session, image_id: int) -> Optional[tuple]:
-    """(file_path, capture_id, collection_id, filename_stem, kept_on_unit) of an image as committed now, or None if it is gone.
+    """(file_path, capture_id, volume_id, filename_stem, kept_on_unit) of an image as committed now, or None if it is gone.
 
     A column query, so it reads the database rather than the session's
     identity map. The stem and the kept flag are those of the record's
     volume at this moment, so a keep committed after the work list was built
     is caught here, and by _claim's comparison before a first row is written.
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record, RecordImage
 
-    return (db.query(RecordImage.file_path, RecordImage.capture_id, Record.collection_id,
-                     Collection.filename_stem, Collection.kept_on_unit)
+    return (db.query(RecordImage.file_path, RecordImage.capture_id, Record.volume_id,
+                     Volume.filename_stem, Volume.kept_on_unit)
             .join(Record, RecordImage.record_id == Record.id)
-            .outerjoin(Collection, Record.collection_id == Collection.id)
+            .outerjoin(Volume, Record.volume_id == Volume.id)
             .filter(RecordImage.id == image_id)
             .one_or_none())
 
@@ -567,7 +567,7 @@ def _read_object(db: Session, item: Work, result: RunResult) -> Optional[_Read]:
     Under export_jobs.hold_for_reading, which these cannot overlap, since
     each takes hold_for_file_changes on the volume: a move of its records
     (move-records); a rename of its project, a move of it to another project
-    (move-collections), or a rename, re-parent or un-nesting of it or of a
+    (move-volumes), or a rename, re-parent or un-nesting of it or of a
     volume above it, while its files are in the name-based layout; a record
     delete; the delete of a current image; and a free or a restore.
 
@@ -606,7 +606,7 @@ def _read_object(db: Session, item: Work, result: RunResult) -> Optional[_Read]:
     db.commit()  # no transaction stays open from here to the copy
     if first is None:
         return None
-    if first.collection_id is None or first.filename_stem is None:
+    if first.volume_id is None or first.filename_stem is None:
         # Moved out of every volume, or into one without a stem, since the
         # work list was built: nothing to hold, and no stem to key it under.
         result.skipped.append({"image_id": item.image_id, "kind": item.kind,
@@ -618,7 +618,7 @@ def _read_object(db: Session, item: Work, result: RunResult) -> Optional[_Read]:
                                "reason": "volume kept on the unit"})
         return None
     try:
-        with export_jobs.hold_for_reading([first.collection_id]):
+        with export_jobs.hold_for_reading([first.volume_id]):
             if _image_state(db, item.image_id) != first:
                 db.commit()
                 result.skipped.append({"image_id": item.image_id, "kind": item.kind,
@@ -662,7 +662,7 @@ def _claim(db: Session, row, item: Work, key: str, state: tuple, **fields):
     A new row freezes `key` and, from its commit on, keeps the record in its
     volume (records_stored_offsite). It is written under the record's row
     lock, the lock every path that changes a record's volume takes before
-    its own check (records.update_record, collections.move_collection_records,
+    its own check (records.update_record, volumes.move_volume_records,
     projects.add_record_to_project), with the
     image's row read again under it: either the move committed first, and
     the row here differs from `state` and nothing is written, or this commit
@@ -680,15 +680,15 @@ def _claim(db: Session, row, item: Work, key: str, state: tuple, **fields):
     """
     if row is not None:
         return _save(db, row, item.image_id, item.kind, key, **fields)
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record, RecordImage
 
     record_id = db.query(RecordImage.record_id).filter(RecordImage.id == item.image_id).scalar()
     if record_id is not None:
         db.query(Record.id).filter(Record.id == record_id).with_for_update().one_or_none()
-    collection_id = state[2] if state else None
-    if collection_id is not None:
-        (db.query(Collection.id).filter(Collection.id == collection_id)
+    volume_id = state[2] if state else None
+    if volume_id is not None:
+        (db.query(Volume.id).filter(Volume.id == volume_id)
          .with_for_update(read=True).one_or_none())
     if record_id is None or _image_state(db, item.image_id) != state:
         db.rollback()
@@ -1023,15 +1023,15 @@ class CardWork:
 
 def colour_card_work(db: Session) -> list:
     """The colour card objects still to upload: each shot of a taken set, and a RAW shot's preview, in volume and set order."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.colour_card import ColourCardObject, ColourCardSet, ColourCardShot
 
     rows = (db.query(ColourCardShot.id, ColourCardShot.preview_path)
             .join(ColourCardSet, ColourCardShot.set_id == ColourCardSet.id)
-            .join(Collection, ColourCardSet.collection_id == Collection.id)
-            .filter(ColourCardSet.outcome == "taken", Collection.filename_stem.isnot(None),
-                    Collection.kept_on_unit.is_(False), Collection.testing.is_(False))
-            .order_by(Collection.id, ColourCardSet.number, ColourCardShot.camera_index).all())
+            .join(Volume, ColourCardSet.volume_id == Volume.id)
+            .filter(ColourCardSet.outcome == "taken", Volume.filename_stem.isnot(None),
+                    Volume.kept_on_unit.is_(False), Volume.testing.is_(False))
+            .order_by(Volume.id, ColourCardSet.number, ColourCardShot.camera_index).all())
     if not rows:
         return []
     done = {(o.shot_id, o.kind) for o in db.query(ColourCardObject)
@@ -1048,14 +1048,14 @@ def colour_card_work(db: Session) -> list:
 
 def _card_state(db: Session, shot_id: int) -> Optional[tuple]:
     """The shot's file, digest and volume as committed now, or None if it is gone."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.colour_card import ColourCardSet, ColourCardShot
 
     return (db.query(ColourCardShot.file_path, ColourCardShot.sha256, ColourCardShot.filename,
                      ColourCardShot.preview_path, ColourCardShot.preview_sha256, ColourCardShot.preview_filename,
-                     Collection.filename_stem, Collection.kept_on_unit, ColourCardSet.outcome)
+                     Volume.filename_stem, Volume.kept_on_unit, ColourCardSet.outcome)
             .join(ColourCardSet, ColourCardShot.set_id == ColourCardSet.id)
-            .join(Collection, ColourCardSet.collection_id == Collection.id)
+            .join(Volume, ColourCardSet.volume_id == Volume.id)
             .filter(ColourCardShot.id == shot_id).one_or_none())
 
 
@@ -1081,16 +1081,16 @@ def _claim_card(db: Session, row, item: CardWork, key: str, state: tuple, **fiel
     on (already_left_unit). The page's rule (_claim) is the same for a first
     row; a page's row always holds its digest.
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.colour_card import ColourCardSet, ColourCardShot
 
-    collection_id = (db.query(ColourCardSet.collection_id)
+    volume_id = (db.query(ColourCardSet.volume_id)
                      .join(ColourCardShot, ColourCardShot.set_id == ColourCardSet.id)
                      .filter(ColourCardShot.id == item.shot_id).scalar())
-    if collection_id is not None:
-        (db.query(Collection.id).filter(Collection.id == collection_id)
+    if volume_id is not None:
+        (db.query(Volume.id).filter(Volume.id == volume_id)
          .with_for_update(read=True).one_or_none())
-    if collection_id is None or _card_state(db, item.shot_id) != state:
+    if volume_id is None or _card_state(db, item.shot_id) != state:
         db.rollback()
         raise _ImageMoved()
     return _card_save(db, row, item, key, **fields)
@@ -1462,7 +1462,7 @@ def _map_entry_fields(entry) -> Optional[dict]:
 
 
 def _read_rename_map_header(db: Session, rename_map) -> tuple:
-    """(collection, tenant, root, key prefix) for a rename map this unit may adopt from. Raises ValueError.
+    """(volume, tenant, root, key prefix) for a rename map this unit may adopt from. Raises ValueError.
 
     Checked in this order: the map's shape and contract
     (_check_rename_map_shape), its volume (_rename_map_volume), its
@@ -1471,7 +1471,7 @@ def _read_rename_map_header(db: Session, rename_map) -> tuple:
     """
     map_volume, destination = _check_rename_map_shape(rename_map)
     stem = map_volume.get("stem")
-    collection = _rename_map_volume(db, map_volume)
+    volume = _rename_map_volume(db, map_volume)
 
     bucket = _remote_bucket()
     if destination.get("bucket") != bucket:
@@ -1494,7 +1494,7 @@ def _read_rename_map_header(db: Session, rename_map) -> tuple:
             f"the map's destination root {root!r} is under the tenant {map_tenant!r}, "
             f"not this unit's tenant {tenant!r}"
         )
-    return collection, tenant, root, f"{tenant}/{stem}/"
+    return volume, tenant, root, f"{tenant}/{stem}/"
 
 
 def _check_rename_map_shape(rename_map) -> tuple:
@@ -1515,16 +1515,16 @@ def _check_rename_map_shape(rename_map) -> tuple:
 
 def _rename_map_volume(db: Session, map_volume: dict):
     """The volume on this unit with the map's captuaCollectionId and stem. Raises ValueError, rolling back the read."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    stem, collection_id = map_volume.get("stem"), map_volume.get(F_CAPTUA_VOLUME_ID)
-    collection = None
-    if isinstance(collection_id, int) and not isinstance(collection_id, bool):
-        collection = db.query(Collection).filter(Collection.id == collection_id).one_or_none()
-    if collection is None or not stem or collection.filename_stem != stem:
+    stem, volume_id = map_volume.get("stem"), map_volume.get(F_CAPTUA_VOLUME_ID)
+    volume = None
+    if isinstance(volume_id, int) and not isinstance(volume_id, bool):
+        volume = db.query(Volume).filter(Volume.id == volume_id).one_or_none()
+    if volume is None or not stem or volume.filename_stem != stem:
         db.rollback()
-        raise ValueError(f"no volume on this unit has id {collection_id!r} and the file name stem {stem!r}")
-    return collection
+        raise ValueError(f"no volume on this unit has id {volume_id!r} and the file name stem {stem!r}")
+    return volume
 
 
 def _rename_map_root(raw_root) -> str:
@@ -1578,11 +1578,11 @@ def adopt_rename_map(db: Session, rename_map: dict, *, apply: bool = False) -> d
     """
     from app.core.offsite_free import _listings
 
-    collection, tenant, root, prefix = _read_rename_map_header(db, rename_map)
-    stem, collection_id = collection.filename_stem, collection.id
+    volume, tenant, root, prefix = _read_rename_map_header(db, rename_map)
+    stem, volume_id = volume.filename_stem, volume.id
     db.commit()
 
-    report = {"map_id": rename_map.get("id"), "filename_stem": stem, "collection_id": collection_id,
+    report = {"map_id": rename_map.get("id"), "filename_stem": stem, "volume_id": volume_id,
               "key_prefix": prefix, "entries": len(rename_map["entries"]), "applied": apply,
               "adopted": [], "adopted_present": 0, "adopted_absent": 0,
               "already_recorded": [], "refused": [], "refused_counts": {}}
@@ -1591,7 +1591,7 @@ def adopt_rename_map(db: Session, rename_map: dict, *, apply: bool = False) -> d
     readable = _readable_map_entries(rename_map["entries"], root, prefix, report)
     checked = []  # (index, fields, key, state)
     for index, fields, key in _without_duplicates(readable, report):
-        state = _check_map_entry(db, index, fields, key, collection_id, stem, report)
+        state = _check_map_entry(db, index, fields, key, volume_id, stem, report)
         if state is not None:
             checked.append((index, fields, key, state))
     db.commit()  # no transaction stays open through the listing and the hashing
@@ -1664,7 +1664,7 @@ def _without_duplicates(readable: list, report: dict) -> list:
     return out
 
 
-def _check_map_entry(db: Session, index: int, fields: dict, key: str, collection_id: int, stem: str,
+def _check_map_entry(db: Session, index: int, fields: dict, key: str, volume_id: int, stem: str,
                      report: dict) -> Optional[tuple]:
     """The image's state when the entry may be listed, or None once it is refused or reported already recorded.
 
@@ -1676,7 +1676,7 @@ def _check_map_entry(db: Session, index: int, fields: dict, key: str, collection
     image_id, kind = fields["image_id"], fields["kind"]
     state = _image_state(db, image_id)
     record_id = db.query(RecordImage.record_id).filter(RecordImage.id == image_id).scalar()
-    refusal = _map_entry_image_refusal(fields, state, record_id, collection_id, stem)
+    refusal = _map_entry_image_refusal(fields, state, record_id, volume_id, stem)
     if refusal is not None:
         reason, extra = refusal
         _refuse_map_entry(report, index, reason, fields, key=key, **extra)
@@ -1696,7 +1696,7 @@ def _check_map_entry(db: Session, index: int, fields: dict, key: str, collection
     return state
 
 
-def _map_entry_image_refusal(fields: dict, state, record_id, collection_id: int, stem: str) -> Optional[tuple]:
+def _map_entry_image_refusal(fields: dict, state, record_id, volume_id: int, stem: str) -> Optional[tuple]:
     """(reason, extra fields) when the entry's image is not the one it describes, or None.
 
     image_not_found, record_differs, not_in_volume, capture_differs, and
@@ -1707,8 +1707,8 @@ def _map_entry_image_refusal(fields: dict, state, record_id, collection_id: int,
         return "image_not_found", {}
     if record_id != fields["record_id"]:
         return "record_differs", {"record_id": record_id}
-    if state.collection_id != collection_id or state.filename_stem != stem:
-        return "not_in_volume", {"collection_id": state.collection_id}
+    if state.volume_id != volume_id or state.filename_stem != stem:
+        return "not_in_volume", {"volume_id": state.volume_id}
     if fields["capture_id"] is not None and fields["capture_id"] != state.capture_id:
         return "capture_differs", {"capture_id": state.capture_id}
     master = Path(state.file_path)
@@ -1902,7 +1902,7 @@ def records_stored_offsite(db: Session, record_ids: Iterable[int]) -> list:
 # The received indicator, derived
 # ---------------------------------------------------------------------------
 
-def _object_counts(db: Session, collection_ids: Optional[Iterable[int]] = None, *,
+def _object_counts(db: Session, volume_ids: Optional[Iterable[int]] = None, *,
                    real_released_only: bool = False, probe_previews: bool = True) -> dict:
     """Per stemmed volume: total, verified, pending, refused, last verification, refusals, freed.
 
@@ -1923,7 +1923,7 @@ def _object_counts(db: Session, collection_ids: Optional[Iterable[int]] = None, 
     and has no preview row counts no preview. This is the database-only
     reading of the list of volumes that can be freed (offsite_free.freeable_volumes).
     """
-    q, objects, stemmed = _object_count_queries(db, collection_ids, real_released_only)
+    q, objects, stemmed = _object_count_queries(db, volume_ids, real_released_only)
     images = q.all()
 
     rows = {(row.record_image_id, row.kind): row for row in objects}
@@ -1946,32 +1946,32 @@ def _object_counts(db: Session, collection_ids: Optional[Iterable[int]] = None, 
     return out
 
 
-def _object_count_queries(db: Session, collection_ids: Optional[Iterable[int]], real_released_only: bool) -> tuple:
+def _object_count_queries(db: Session, volume_ids: Optional[Iterable[int]], real_released_only: bool) -> tuple:
     """(images, offsite rows, stemmed volumes): the three queries of _object_counts, built and not yet run."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
 
-    q = (db.query(RecordImage.id, RecordImage.file_path, Collection.id,
+    q = (db.query(RecordImage.id, RecordImage.file_path, Volume.id,
                   RecordImage.master_freed_bytes, RecordImage.preview_freed_bytes, RecordImage.is_current)
          .join(Record, RecordImage.record_id == Record.id)
-         .join(Collection, Record.collection_id == Collection.id)
-         .filter(Collection.filename_stem.isnot(None)))
+         .join(Volume, Record.volume_id == Volume.id)
+         .filter(Volume.filename_stem.isnot(None)))
     # The offsite rows of those same images, in one query joined the same way,
     # so the number of queries does not grow with the unit's images.
     objects = (db.query(OffsiteObject)
                .join(RecordImage, OffsiteObject.record_image_id == RecordImage.id)
                .join(Record, RecordImage.record_id == Record.id)
-               .join(Collection, Record.collection_id == Collection.id)
-               .filter(Collection.filename_stem.isnot(None)))
-    stemmed = db.query(Collection.id, Collection.kept_on_unit).filter(Collection.filename_stem.isnot(None))
-    if collection_ids is not None:
-        ids = list(collection_ids)
-        q = q.filter(Collection.id.in_(ids))
-        objects = objects.filter(Collection.id.in_(ids))
-        stemmed = stemmed.filter(Collection.id.in_(ids))
+               .join(Volume, Record.volume_id == Volume.id)
+               .filter(Volume.filename_stem.isnot(None)))
+    stemmed = db.query(Volume.id, Volume.kept_on_unit).filter(Volume.filename_stem.isnot(None))
+    if volume_ids is not None:
+        ids = list(volume_ids)
+        q = q.filter(Volume.id.in_(ids))
+        objects = objects.filter(Volume.id.in_(ids))
+        stemmed = stemmed.filter(Volume.id.in_(ids))
     if real_released_only:
-        real = (Collection.testing.is_(False), Collection.kept_on_unit.is_(False))
+        real = (Volume.testing.is_(False), Volume.kept_on_unit.is_(False))
         q, objects, stemmed = q.filter(*real), objects.filter(*real), stemmed.filter(*real)
     return q, objects, stemmed
 
@@ -2015,21 +2015,21 @@ def _count_object(state: dict, image_id: int, kind: str, row) -> None:
                                   "refused_at": row.refused_at})
 
 
-def volume_upload_state(db: Session, collection) -> dict:
+def volume_upload_state(db: Session, volume) -> dict:
     """The received indicator of one volume, with the unit's upload hold (`held`, `hold_file`).
 
     `kept_on_unit` is true while Captua keeps the volume on the unit
     (NEH-320, app.core.kept_volumes); such a volume has nothing pending
     (`pending` 0), and `total` is the count of files Captua would copy.
     """
-    kept = bool(collection.kept_on_unit)
-    base = {"collection_id": collection.id, "filename_stem": collection.filename_stem,
-            "uploadable": collection.filename_stem is not None, **offsite_hold.hold_state()}
-    if collection.filename_stem is None:
+    kept = bool(volume.kept_on_unit)
+    base = {"volume_id": volume.id, "filename_stem": volume.filename_stem,
+            "uploadable": volume.filename_stem is not None, **offsite_hold.hold_state()}
+    if volume.filename_stem is None:
         return {**base, "total": 0, "verified": 0, "pending": 0, "refused": 0,
                 "last_verified_at": None, "received": False, "refusals": [],
                 "freed_files": 0, "freed_bytes": 0, "kept_on_unit": kept}
-    state = {**base, **_object_counts(db, [collection.id])[collection.id], "kept_on_unit": kept}
+    state = {**base, **_object_counts(db, [volume.id])[volume.id], "kept_on_unit": kept}
     if kept:
         state["pending"] = 0
     return state
@@ -2052,7 +2052,7 @@ def unit_upload_summary(db: Session) -> dict:
     `running` is true while the schedule runs a pass
     (ImageUploadScheduler.run_in_progress).
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.core import unit_mode
 
     try:
@@ -2062,10 +2062,10 @@ def unit_upload_summary(db: Session) -> dict:
         tenant, misconfigured = None, str(exc)
     counted = _object_counts(db)
     per_volume = {cid: s for cid, s in counted.items() if not s["kept_on_unit"]}
-    testing = {cid for (cid,) in db.query(Collection.id).filter(Collection.testing.is_(True))}
+    testing = {cid for (cid,) in db.query(Volume.id).filter(Volume.testing.is_(True))}
     kept_files = sum(s["total"] for cid, s in counted.items() if s["kept_on_unit"] and cid not in testing)
-    kept_volumes = (db.query(func.count(Collection.id))
-                    .filter(Collection.kept_on_unit.is_(True), Collection.testing.is_(False))
+    kept_volumes = (db.query(func.count(Volume.id))
+                    .filter(Volume.kept_on_unit.is_(True), Volume.testing.is_(False))
                     .scalar() or 0)
     last = [s["last_verified_at"] for s in per_volume.values() if s["last_verified_at"]]
     return {

@@ -7,12 +7,12 @@
 //   volume (VOLUME_CHANGED_MESSAGE in app/core/record_sequence.py);
 // - the 409s of a request that moves, renames or deletes files while an
 //   export or the offsite upload reads them (app/core/export_jobs.py,
-//   EXPORT_IN_SUBTREE_MESSAGE in app/api/collections.py and
+//   EXPORT_IN_SUBTREE_MESSAGE in app/api/volumes.py and
 //   EXPORT_IN_PROJECT_MESSAGE in app/api/projects.py), and the 409 of an
 //   export asked for while files are being changed (FILES_CHANGING_MESSAGE);
 // - the 409 of a move of records whose files are already stored offsite
 //   under their volume (STORED_OFFSITE_MESSAGE in app/core/image_upload.py,
-//   and the move-records refusal in app/api/collections.py);
+//   and the move-records refusal in app/api/volumes.py);
 // - the 409s for a record Fisqua excluded (contract 1.6, app/api/records.py):
 //   an image added to it, refused for every role, and a delete of the record
 //   or of one of its images, refused for every role but admin.
@@ -33,13 +33,13 @@ const VOLUME_CHANGED_MESSAGE = 'The volume changed while it was being renumbered
 const FILES_BEING_READ_MESSAGE =
 	'Captua is preparing a file of this volume for the offsite copy. Try again in a moment.';
 const EXPORT_RUNNING_MESSAGE =
-	'An export of this collection is running. Wait for it to finish, then try again.';
+	'An export of this volume is running. Wait for it to finish, then try again.';
 const EXPORT_IN_SUBTREE_MESSAGE =
-	'An export of this collection, or of a collection inside it, is running. Wait for it to finish, then try again.';
+	'An export of this volume, or of a volume inside it, is running. Wait for it to finish, then try again.';
 const EXPORT_IN_PROJECT_MESSAGE =
-	'An export of a collection in this project is running. Wait for it to finish, then try again.';
+	'An export of a volume in this project is running. Wait for it to finish, then try again.';
 const FILES_CHANGING_MESSAGE =
-	'The files of this collection are being moved or renamed. Try the export again in a moment.';
+	'The files of this volume are being moved or renamed. Try the export again in a moment.';
 
 // The 409 of PATCH /records/{id} that moves a record to another volume.
 const STORED_OFFSITE_MESSAGE =

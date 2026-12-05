@@ -86,12 +86,12 @@ def volume_root(stem: str, root: Optional[Path] = None) -> Path:
     `thumbnails/` and `metadata/` (the volume's own manifest.jsonl).
 
     Raises ValueError for a stem that is not a lowercase slug within the
-    model's length cap (app.models.collection), so a stored value can never
+    model's length cap (app.models.volume), so a stored value can never
     name a path outside the root.
     """
     import re
 
-    from app.models.collection import FILENAME_STEM_MAX_LENGTH, FILENAME_STEM_PATTERN
+    from app.models.volume import FILENAME_STEM_MAX_LENGTH, FILENAME_STEM_PATTERN
 
     if (not isinstance(stem, str) or len(stem) > FILENAME_STEM_MAX_LENGTH
             or not re.fullmatch(FILENAME_STEM_PATTERN, stem)):
@@ -109,31 +109,31 @@ def ensure_volume_dirs(stem: str, root: Optional[Path] = None) -> Path:
     return volume
 
 
-def collection_capture_root(project_name: str, collection_name: str, root: Optional[Path] = None) -> Path:
-    """On-disk root of a volume without a stem: `<project dir>/<secure collection name>`.
+def volume_capture_root(project_name: str, volume_name: str, root: Optional[Path] = None) -> Path:
+    """On-disk root of a volume without a stem: `<project dir>/<secure volume name>`.
 
     The name-based layout, for a volume without a stem. Two volumes of one
     name share the directory, and a nested volume's directory sits beside its
     parent's. A volume keeps it until it is given a stem and the startup
     migration (app.core.volume_layout) moves its files.
     """
-    return project_capture_root(project_name, root) / secure_project_filename(collection_name)
+    return project_capture_root(project_name, root) / secure_project_filename(volume_name)
 
 
-def image_output_dir(project_name: str, collection_name: Optional[str] = None,
+def image_output_dir(project_name: str, volume_name: Optional[str] = None,
                      stem: Optional[str] = None, root: Optional[Path] = None) -> Path:
     """Directory where captured images are written.
 
     `<projects root>/<stem>/captures` for a volume with a stem,
-    `<project dir>/<collection name>/images/main` for a volume without one,
+    `<project dir>/<volume name>/images/main` for a volume without one,
     and `<project dir>/images/main` for a project-level capture (neither).
     """
     from app.core.paths import CAPTURES_DIR
 
     if stem:
         return volume_root(stem, root) / CAPTURES_DIR
-    if collection_name:
-        base = collection_capture_root(project_name, collection_name, root)
+    if volume_name:
+        base = volume_capture_root(project_name, volume_name, root)
     else:
         base = project_capture_root(project_name, root)
     return base / "images" / "main"

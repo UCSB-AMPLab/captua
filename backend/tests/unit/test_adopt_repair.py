@@ -275,8 +275,8 @@ def test_a_volume_shows_whether_a_journal_names_it_and_when_its_captures_were_ad
     src, tgt, _, _ = _blocked(db_session, root, kill, committed=True)
     _as("operator")
 
-    one = client.get(f"/collections/{src.id}").json()
-    listed = {c["id"]: c for c in client.get("/collections/").json()}
+    one = client.get(f"/volumes/{src.id}").json()
+    listed = {c["id"]: c for c in client.get("/volumes/").json()}
 
     assert one["adoption_unfinished"] is True and one["captures_adopted_at"] == NOW.replace(tzinfo=None).isoformat()
     assert listed[tgt.id]["adoption_unfinished"] is True and listed[tgt.id]["captures_adopted_at"] is None
@@ -343,7 +343,7 @@ def test_a_master_lost_after_the_commit_is_fetched_to_its_new_path_and_the_adopt
     assert lost.new_path.is_file() and not lost.old_path.exists()
     assert _inventory(root) == inventory
     db_session.expire_all()
-    assert {rec.collection_id for rec in db_session.query(Record).all()} == {tgt.id}
+    assert {rec.volume_id for rec in db_session.query(Record).all()} == {tgt.id}
     assert not _journal().exists() and _no_part_files(root)
 
 
@@ -1084,8 +1084,8 @@ def test_the_volume_list_and_detail_answer_whatever_ids_the_journal_holds(client
     _journal().write_text(json.dumps(data))
     _as("operator")
 
-    listed = client.get("/collections/")
-    one = client.get(f"/collections/{src.id}")
+    listed = client.get("/volumes/")
+    one = client.get(f"/volumes/{src.id}")
 
     assert listed.status_code == 200, listed.text
     assert not any(c["adoption_unfinished"] for c in listed.json())

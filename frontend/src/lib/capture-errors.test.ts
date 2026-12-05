@@ -48,7 +48,7 @@ describe('captureErrorText', () => {
 			[new ApiError(NO_VOLUME, undefined, 409), es.lv_err_no_volume],
 			[new ApiError(NO_STEM, undefined, 409), es.lv_needs_stem],
 			[new ApiError(RETAKE_VOLUME, undefined, 409), es.lv_err_retake_volume],
-			[new ApiError('Collection 7 not found', undefined, 404), es.lv_err_volume_not_found],
+			[new ApiError('Volume 7 not found', undefined, 404), es.lv_err_volume_not_found],
 			[new ApiError('Record 12 not found', undefined, 404), es.lv_err_record_not_found],
 			[new ApiError(MODE_DUAL, undefined, 422), es.lv_err_retake_mode('dual')],
 			[new ApiError(MODE_SINGLE, undefined, 422), es.lv_err_retake_mode('single')],
@@ -151,7 +151,7 @@ describe('captureErrorText', () => {
 
 	it('matches a refusal only on its status as well as its text', () => {
 		expect(captureErrorText(new ApiError(NO_VOLUME, undefined, 422), es)).toBe(es.lv_capture_error);
-		expect(captureErrorText(new ApiError('Collection 7 not found', undefined, 409), es)).toBe(
+		expect(captureErrorText(new ApiError('Volume 7 not found', undefined, 409), es)).toBe(
 			es.lv_capture_error
 		);
 		expect(captureErrorText(new ApiError(MODE_DUAL, undefined, 409), es)).toBe(es.lv_capture_error);
@@ -172,7 +172,7 @@ describe('captureErrorText', () => {
 			),
 			new CaptureFailed(undefined),
 			new CaptureFailed(null),
-			new ApiError('Collection 7 is not attached to a project', undefined, 422),
+			new ApiError('Volume 7 is not attached to a project', undefined, 422),
 			new ApiError('Some other conflict', { message: 'Some other conflict' }, 409),
 			new ApiError('Internal Server Error', undefined, 500),
 			new Error('Failed to fetch'),

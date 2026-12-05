@@ -47,13 +47,13 @@ def _records_data_dir(data_dir, monkeypatch):
 
 @pytest.fixture
 def volume(db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     p = Project(name="P")
     db_session.add(p)
     db_session.commit()
-    v = Collection(name="Tomo", project_id=p.id, filename_stem=STEM)
+    v = Volume(name="Tomo", project_id=p.id, filename_stem=STEM)
     db_session.add(v)
     db_session.commit()
     return v
@@ -62,7 +62,7 @@ def volume(db_session):
 def _record(db, volume):
     from app.models.record import Record
 
-    rec = Record(title="r", status="captured", capture_mode="single", collection_id=volume.id)
+    rec = Record(title="r", status="captured", capture_mode="single", volume_id=volume.id)
     db.add(rec)
     db.commit()
     return rec

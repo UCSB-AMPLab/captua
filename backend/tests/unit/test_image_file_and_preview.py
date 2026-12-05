@@ -3,7 +3,7 @@
 A RAW capture lands on the card as the master (`IMG_0001.CR2`) and a JPEG
 sidecar the RAW backend writes beside it (`IMG_0001_preview.jpg`). A file
 endpoint that swaps the sidecar in for a RAW master while still naming the
-download after the master makes the download button and the collection ZIP
+download after the master makes the download button and the volume ZIP
 hand out a JPEG called `IMG_0001.CR2`, and with no sidecar it sends RAW bytes
 to an `<img>` tag.
 

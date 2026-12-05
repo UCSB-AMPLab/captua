@@ -40,7 +40,7 @@ def _cid():
 
 def _body(unit, cid, volume_id=None, **extra):
     body = {"project_name": unit.real_project.name,
-            "collection_id": volume_id if volume_id is not None else unit.real_volume.id, **extra}
+            "volume_id": volume_id if volume_id is not None else unit.real_volume.id, **extra}
     if cid is not None:
         body["client_capture_id"] = cid
     return body
@@ -95,8 +95,8 @@ def _stored(unit):
 
 
 def _second_real_volume(unit):
-    from app.models.collection import Collection
-    v = Collection(name="Tomo real 2", project_id=unit.real_project.id, filename_stem="xx-real-2")
+    from app.models.volume import Volume
+    v = Volume(name="Tomo real 2", project_id=unit.real_project.id, filename_stem="xx-real-2")
     unit.db.add(v)
     unit.db.commit()
     unit.db.refresh(v)
@@ -290,7 +290,7 @@ def test_the_lookup_answers_only_in_the_captures_own_space(unit):
     real_id, testing_id = _cid(), _cid()
     _ok(_single(unit, real_id))
     testing = _ok(unit.post("testing", "/cameras/capture", {
-        "project_name": project["name"], "collection_id": volume["id"], "camera_index": 0,
+        "project_name": project["name"], "volume_id": volume["id"], "camera_index": 0,
         "client_capture_id": testing_id}))
 
     looked = _lookup(unit, testing_id, caller="testing")
@@ -384,7 +384,7 @@ def test_a_stored_capture_whose_volume_was_deleted_is_not_a_request_naming_no_vo
     cid = _cid()
     _ok(_single(unit, cid))
     row = unit.db.query(StoredCaptureRequest).filter_by(client_capture_id=cid).one()
-    row.collection_id = None  # what ON DELETE SET NULL leaves
+    row.volume_id = None  # what ON DELETE SET NULL leaves
     unit.db.commit()
     shots = list(unit.backend.requested)
     resp = unit.post("operator", "/cameras/capture",
@@ -462,10 +462,10 @@ def test_a_capture_in_a_deleted_testing_volume_is_no_longer_stored(unit):
     cid = _cid()
     _ok(_testing_single(unit, project, volume, cid))
     _foreign_keys_on(unit)
-    resp = unit.client.delete(f"/collections/{volume['id']}", headers=unit.headers["testing"])
+    resp = unit.client.delete(f"/volumes/{volume['id']}", headers=unit.headers["testing"])
     assert resp.status_code == 204, resp.text
     [row] = [r for r in _stored(unit) if r.client_capture_id == cid]
-    assert row.record_id is None and row.collection_id is None and row.space == "testing"
+    assert row.record_id is None and row.volume_id is None and row.space == "testing"
     shots = list(unit.backend.requested)
 
     again = _testing_single(unit, project, volume, cid)
@@ -649,7 +649,7 @@ def test_after_a_restart_mid_capture_the_lookup_answers_404_and_a_new_id_photogr
 
 def _testing_single(unit, project, volume, cid):
     return unit.post("testing", "/cameras/capture", {
-        "project_name": project["name"], "collection_id": volume["id"], "camera_index": 0,
+        "project_name": project["name"], "volume_id": volume["id"], "camera_index": 0,
         "client_capture_id": cid})
 
 
@@ -710,7 +710,7 @@ def test_a_testing_row_whose_volume_was_purged_is_never_read_as_real(unit):
     orphan = Record(title="left by a purge", capture_mode="single")  # no volume, no project: reads as real
     unit.db.add(orphan)
     unit.db.commit()
-    unit.db.add(StoredCaptureRequest(client_capture_id=cid, space="testing", kind="single", collection_id=None,
+    unit.db.add(StoredCaptureRequest(client_capture_id=cid, space="testing", kind="single", volume_id=None,
                                      record_id=orphan.id, image_ids=[], request_fingerprint="0" * 64))
     unit.db.commit()
 
@@ -893,7 +893,7 @@ def _row_saved_elsewhere(unit, cid, same_request):
     images = [i.id for i in unit.db.query(RecordImage).filter(RecordImage.record_id == unit.real_record_id)]
     request = DualCaptureRequest(**_body(unit, cid, sequence=None if same_request else 3))
     unit.db.add(StoredCaptureRequest(client_capture_id=cid, space="real", kind="dual",
-                                     collection_id=unit.real_volume.id, record_id=unit.real_record_id,
+                                     volume_id=unit.real_volume.id, record_id=unit.real_record_id,
                                      image_ids=images,
                                      request_fingerprint=capture_requests.fingerprint("dual", request)))
     unit.db.commit()

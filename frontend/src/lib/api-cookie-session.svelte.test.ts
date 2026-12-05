@@ -15,7 +15,7 @@ import {
 	authApi,
 	usersApi,
 	recordsApi,
-	collectionsApi,
+	volumesApi,
 	systemApi,
 	camerasApi,
 	sessionRequestInit,
@@ -213,8 +213,8 @@ describe('image and download URLs carry no token', () => {
 		['preview', () => recordsApi.getImagePreviewUrl(7), '/records/images/7/preview'],
 		[
 			'export download',
-			() => collectionsApi.getExportDownloadUrl(3),
-			'/collections/3/export/download'
+			() => volumesApi.getExportDownloadUrl(3),
+			'/volumes/3/export/download'
 		]
 	])('%s', (_name, build, path) => {
 		const url = build();

@@ -22,7 +22,7 @@ vi.mock('$app/stores', async () => {
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 import { userEvent } from 'vitest/browser';
-import { collectionsApi, systemApi, type VolumeOffsiteState } from '$lib/api';
+import { volumesApi, systemApi, type VolumeOffsiteState } from '$lib/api';
 import VolumeOffsiteIndicator from './VolumeOffsiteIndicator.svelte';
 import { locale } from '$lib/i18n';
 import { es } from '$lib/i18n/es';
@@ -149,7 +149,7 @@ describe('GuidedTour', () => {
 describe('GuidedTour on the follow step, with the Fisqua line', () => {
 	const MID = '7f0c1f9e-2b1a-4f3e-9a51-3d1f0a2b9c11';
 	const refused: VolumeOffsiteState = {
-		collection_id: 7,
+		volume_id: 7,
 		filename_stem: 'co-ahrb-aht-003',
 		uploadable: true,
 		total: 10,
@@ -187,12 +187,12 @@ describe('GuidedTour on the follow step, with the Fisqua line', () => {
 
 	async function onFollowStep() {
 		locale.set('es');
-		pageUrl.href = 'http://localhost/dashboard/projects/4/collections/7';
+		pageUrl.href = 'http://localhost/dashboard/projects/4/volumes/7';
 		vi.spyOn(systemApi, 'getCatalogueBackup').mockReturnValue(new Promise(() => {}));
-		vi.spyOn(collectionsApi, 'getOffsiteState').mockResolvedValue(refused);
+		vi.spyOn(volumesApi, 'getOffsiteState').mockResolvedValue(refused);
 		signIn('operator');
 		unitState.set(state({ mode: 'fisqua' }));
-		const line = render(VolumeOffsiteIndicator, { collectionId: 7 });
+		const line = render(VolumeOffsiteIndicator, { volumeId: 7 });
 		await expect.poll(() => line.container.querySelector('button[data-fisqua]')).not.toBeNull();
 		tour.start();
 		tour.goTo(3);

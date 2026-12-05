@@ -62,7 +62,7 @@ function renderCheck() {
 	return render(CameraCheck, {
 		leftIndex: 0,
 		projectName: 'Rionegro',
-		collectionName: 'Tomo 6',
+		volumeName: 'Tomo 6',
 		rotateDeg: { 0: 0, 1: 0 },
 		onClose: vi.fn(),
 		onRotateDegChange: vi.fn()

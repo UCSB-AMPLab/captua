@@ -1,13 +1,13 @@
 """The testing space (NEH-391): testing work beside the real work, on a unit linked to Fisqua.
 
 A unit may hold testing projects and testing volumes (`projects.testing`,
-`collections.testing`) and one shared testing account, the one user with
+`volumes.testing`) and one shared testing account, the one user with
 the role `testing`. What holds now, whatever route reaches them:
 
 * `testing` is set at insert and never changes; a volume's is its
-  project's, or its parent's (app.models.collection,
+  project's, or its parent's (app.models.volume,
   _a_volume_follows_its_project_or_parent).
-* A testing volume is always kept on the unit (check_collection_testing_kept,
+* A testing volume is always kept on the unit (check_volume_testing_kept,
   and the ORM guard on kept_on_unit), so none of its images is copied
   offsite and none of its manifests is sent to Fisqua (app.core.kept_volumes).
 * It is never released into real work: kept_volumes.release and keep refuse
@@ -20,13 +20,13 @@ the role `testing`. What holds now, whatever route reaches them:
   record's volume or project, or a volume's parent or project, calls
   refuse_cross_space (`cross_space`, 409). A record in no project and no
   volume is real work, so taking one out of a testing project is a
-  crossing too. POST /collections/ reads the new volume's space before
+  crossing too. POST /volumes/ reads the new volume's space before
   any Fisqua lookup, and a testing volume is kept, so it is not looked up.
 * Testing work has a namespace of its own: a testing project's stored
   name, and a testing volume's file name stem and reference code, begin
   with app.core.project_names.TESTING_PREFIX, and no real project's name
   or directory name, and no real volume's stem or reference code, does
-  (app.models.project and app.models.collection, `name_reserved` and
+  (app.models.project and app.models.volume, `name_reserved` and
   `testing_name_required`). So no testing directory under the projects
   root is ever a real project's or volume's, and the space of a capture
   manifest is read from its directory's name alone (manifest_filter). No
@@ -37,8 +37,8 @@ the role `testing`. What holds now, whatever route reaches them:
   stored name. Real work never looks a testing project up by name
   (unit_mode.default_project, list_import._find_project).
 * The testing account never sets or changes a volume's file name stem or
-  reference code (`testing_volume_codes`, 409, POST /collections/ and
-  PATCH /collections/{id}). Every testing volume's stem is given by the
+  reference code (`testing_volume_codes`, 409, POST /volumes/ and
+  PATCH /volumes/{id}). Every testing volume's stem is given by the
   backend from the reserved series, TESTING_PREFIX and its id (series_stem),
   and it has no reference code.
 * The `testing` role is in no role allowlist. The account reaches only the
@@ -184,7 +184,7 @@ TESTING_RESERVE_MESSAGE = (
     "are refused until an administrator frees space or lowers the reserve."
 )
 
-# (project_id, collection_id): where a record sits, or a volume's new place.
+# (project_id, volume_id): where a record sits, or a volume's new place.
 Place = Tuple[Optional[int], Optional[int]]
 
 
@@ -196,17 +196,17 @@ class SpaceRefused(KeepRefused):
     """
 
 
-def is_testing(db: Session, *, project_id: Optional[int] = None, collection_id: Optional[int] = None) -> bool:
+def is_testing(db: Session, *, project_id: Optional[int] = None, volume_id: Optional[int] = None) -> bool:
     """Whether a place is testing work: the volume's flag when there is a volume, else the project's.
 
     A place with neither, or an id with no row, is real work.
     Read without a lock: `testing` never changes after insert.
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
-    if collection_id is not None:
-        return bool(db.query(Collection.testing).filter(Collection.id == collection_id).scalar())
+    if volume_id is not None:
+        return bool(db.query(Volume.testing).filter(Volume.id == volume_id).scalar())
     if project_id is not None:
         return bool(db.query(Project.testing).filter(Project.id == project_id).scalar())
     return False
@@ -215,20 +215,20 @@ def is_testing(db: Session, *, project_id: Optional[int] = None, collection_id: 
 def refuse_cross_space(db: Session, source: Place, target: Place) -> None:
     """SpaceRefused (409, cross_space) for a move between testing and real work, in either direction.
 
-    `source` and `target` are (project_id, collection_id): where a record
+    `source` and `target` are (project_id, volume_id): where a record
     is and where it goes, or a volume itself (None, its id) and its new
     parent (None, parent id) or new project (project id, None). Called
     before the kept-volume checks, so a move out of a testing volume is
     named for what it is.
     """
-    if is_testing(db, project_id=source[0], collection_id=source[1]) != is_testing(
-            db, project_id=target[0], collection_id=target[1]):
+    if is_testing(db, project_id=source[0], volume_id=source[1]) != is_testing(
+            db, project_id=target[0], volume_id=target[1]):
         raise SpaceRefused(409, CROSS_SPACE, CROSS_SPACE_MESSAGE)
 
 
-def refuse_testing_volume(collection) -> None:
-    """SpaceRefused (409, testing_volume) when `collection` is a testing volume."""
-    if collection is not None and collection.testing:
+def refuse_testing_volume(volume) -> None:
+    """SpaceRefused (409, testing_volume) when `volume` is a testing volume."""
+    if volume is not None and volume.testing:
         raise SpaceRefused(409, TESTING_VOLUME, TESTING_VOLUME_MESSAGE)
 
 
@@ -282,7 +282,7 @@ def stored_project_name(testing: bool, name):
 def series_stem(volume_id: int) -> str:
     """A testing volume's file name stem: TESTING_PREFIX and the volume's id, zero-padded to six digits.
 
-    Wider when the id has more digits. Given by POST /collections/ in the
+    Wider when the id has more digits. Given by POST /volumes/ in the
     transaction that inserts the volume, so every testing volume has its
     stem before anything can capture into it; the model's guards keep it
     from changing once the volume has captured. With the prefix's 15
@@ -355,7 +355,7 @@ def refuse_below_reserve(db: Session) -> None:
     names no figure. The routes that write files for testing material call
     it for the testing account before any camera is touched, any number
     taken or any file written: POST /cameras/capture and /cameras/capture/dual,
-    POST /records/{id}/images and POST /collections/. Real work is never
+    POST /records/{id}/images and POST /volumes/. Real work is never
     passed to it. The thumbnail GET is not checked: it rewrites a small file
     derived from an image already stored.
 
@@ -381,7 +381,7 @@ def refuse_below_reserve(db: Session) -> None:
 def as_api(db: Session) -> dict:
     """The GET /system/testing body. Never carries the password or its hash."""
     from app.core import unit_mode
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     settings = unit_mode.testing_settings(db)
@@ -394,7 +394,7 @@ def as_api(db: Session) -> dict:
         "reserve_gb": settings.reserve_gb,
         "free_gb": free_gb(),
         "projects": db.query(Project).filter(Project.testing.is_(True)).count(),
-        "volumes": db.query(Collection).filter(Collection.testing.is_(True)).count(),
+        "volumes": db.query(Volume).filter(Volume.testing.is_(True)).count(),
     }
 
 
@@ -621,10 +621,10 @@ def _project_name_space(db: Session, name, testing_caller: bool = False) -> Opti
     return None if row is None else bool(row.testing)
 
 
-def _collection_space(db: Session, collection_id) -> Optional[bool]:
-    from app.models.collection import Collection
+def _volume_space(db: Session, volume_id) -> Optional[bool]:
+    from app.models.volume import Volume
 
-    row = db.query(Collection.testing).filter(Collection.id == collection_id).first()
+    row = db.query(Volume.testing).filter(Volume.id == volume_id).first()
     return None if row is None else bool(row.testing)
 
 
@@ -632,10 +632,10 @@ def _record_space(db: Session, record_id) -> Optional[bool]:
     """A record's space: its volume's when it is in one, else its project's, else real work."""
     from app.models.record import Record
 
-    row = db.query(Record.project_id, Record.collection_id).filter(Record.id == record_id).first()
+    row = db.query(Record.project_id, Record.volume_id).filter(Record.id == record_id).first()
     if row is None:
         return None
-    return is_testing(db, project_id=row.project_id, collection_id=row.collection_id)
+    return is_testing(db, project_id=row.project_id, volume_id=row.volume_id)
 
 
 def _image_space(db: Session, image_id) -> Optional[bool]:
@@ -739,7 +739,7 @@ def _capture_spaces(db: Session, capture_id) -> frozenset:
 _RESOLVERS = {
     "project": _project_space,
     "project_name": _project_name_space,
-    "collection": _collection_space,
+    "volume": _volume_space,
     "record": _record_space,
     "image": _image_space,
     "annotation": _annotation_space,
@@ -782,17 +782,17 @@ def _record_testing(record):
     """SQL truth of "this record is testing work", for `record` (the model or an alias); never NULL."""
     from sqlalchemy import and_, exists, or_
     from sqlalchemy.orm import aliased
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
-    # Aliases, so a query that already joins collections or projects is not
+    # Aliases, so a query that already joins volumes or projects is not
     # correlated with them.
-    volume = aliased(Collection)
+    volume = aliased(Volume)
     project = aliased(Project)
     return or_(
-        and_(record.collection_id.isnot(None),
-             exists().where(volume.id == record.collection_id, volume.testing.is_(True))),
-        and_(record.collection_id.is_(None),
+        and_(record.volume_id.isnot(None),
+             exists().where(volume.id == record.volume_id, volume.testing.is_(True))),
+        and_(record.volume_id.is_(None),
              exists().where(project.id == record.project_id, project.testing.is_(True))),
     )
 
@@ -809,7 +809,7 @@ def _image_testing(image):
 def testing_clause(model):
     """SQL truth of "this row is testing work" for a row of `model`, as space_of decides it; never NULL.
 
-    `model` is Project, Collection, Record, RecordImage, CameraSettings or
+    `model` is Project, Volume, Record, RecordImage, CameraSettings or
     RecordStatusChange. A status change belongs to its record's space
     while the record exists, and to the space of the volume stored on it
     once the record is deleted.
@@ -817,11 +817,11 @@ def testing_clause(model):
     from sqlalchemy import and_, exists, or_
     from sqlalchemy.orm import aliased
     from app.models.camera import CameraSettings
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage, RecordStatusChange
 
-    if model is Project or model is Collection:
+    if model is Project or model is Volume:
         return model.testing.is_(True)
     if model is Record:
         return _record_testing(Record)
@@ -832,12 +832,12 @@ def testing_clause(model):
         return exists().where(image.id == CameraSettings.record_image_id, _image_testing(image))
     if model is RecordStatusChange:
         record = aliased(Record)
-        volume = aliased(Collection)
+        volume = aliased(Volume)
         return or_(
             and_(RecordStatusChange.record_id.isnot(None),
                  exists().where(record.id == RecordStatusChange.record_id, _record_testing(record))),
             and_(RecordStatusChange.record_id.is_(None),
-                 exists().where(volume.id == RecordStatusChange.collection_id, volume.testing.is_(True))),
+                 exists().where(volume.id == RecordStatusChange.volume_id, volume.testing.is_(True))),
         )
     raise ValueError(f"no testing clause for {model!r}")
 
@@ -885,7 +885,7 @@ def space_query_param():
 # A testing volume's testing_expires_at is its last capture plus the term
 # (the testing settings' expiry_days, app.core.unit_mode), stored as naive UTC, as the unit's
 # settings and the outbox store their times. It is set when the volume is
-# created (POST /collections/), and at every capture event or upload into
+# created (POST /volumes/), and at every capture event or upload into
 # it (app.core.capture_naming.take_filename_index, which every path that
 # adds an image passes through, under the volume's row lock), on the volume
 # and on every ancestor. A new term shifts every stored date by the
@@ -990,30 +990,30 @@ def refuse_volume_being_removed(volume) -> None:
 def refuse_joining_a_marked_tree(db: Session, parent_id) -> None:
     """HTTPException 404 `not_found` when `parent_id`, or any of its ancestors, is a volume a purge has marked.
 
-    Called where POST /collections/ and PATCH /collections/{id} hold the
+    Called where POST /volumes/ and PATCH /volumes/{id} hold the
     parent's row, so nothing joins a tree that is being removed.
     """
     from fastapi import HTTPException
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     seen = set()
     current = parent_id
     while current is not None and current not in seen:
         seen.add(current)
-        row = db.query(Collection.testing, Collection.testing_expires_at, Collection.parent_collection_id).filter(
-            Collection.id == current).first()
+        row = db.query(Volume.testing, Volume.testing_expires_at, Volume.parent_volume_id).filter(
+            Volume.id == current).first()
         if row is None:
             return
         if row.testing and _naive(row.testing_expires_at) == REMOVING_AT:
             raise HTTPException(status_code=404, detail=not_found_detail())
-        current = row.parent_collection_id
+        current = row.parent_volume_id
 
 
-def refuse_record_without_volume(collection_id) -> None:
+def refuse_record_without_volume(volume_id) -> None:
     """HTTPException 400 `testing_record_needs_volume` when a testing account's record would be in no volume."""
     from fastapi import HTTPException
 
-    if collection_id is None:
+    if volume_id is None:
         raise HTTPException(status_code=400, detail={"code": TESTING_RECORD_NEEDS_VOLUME,
                                                      "message": TESTING_RECORD_NEEDS_VOLUME_MESSAGE})
 
@@ -1025,31 +1025,31 @@ def expires_at(db: Session, now: Optional[_datetime] = None) -> _datetime:
     return (_naive(now) or _now()) + _timedelta(days=unit_mode.testing_settings(db).expiry_days)
 
 
-def refresh_expiry(db: Session, collection_id: Optional[int]) -> None:
-    """A capture into `collection_id`: its testing_expires_at and every ancestor's set to now plus the term.
+def refresh_expiry(db: Session, volume_id: Optional[int]) -> None:
+    """A capture into `volume_id`: its testing_expires_at and every ancestor's set to now plus the term.
 
     Nothing for a real volume. Added to the caller's transaction; the
     caller holds the volume's row lock, and the ancestors' rows are taken
     by the update. A volume a purge has marked (REMOVING_AT) keeps its mark.
     """
     from sqlalchemy import or_
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    if collection_id is None:
+    if volume_id is None:
         return
-    row = db.query(Collection.testing, Collection.parent_collection_id).filter(
-        Collection.id == collection_id).first()
+    row = db.query(Volume.testing, Volume.parent_volume_id).filter(
+        Volume.id == volume_id).first()
     if row is None or not row.testing:
         return
-    ids, parent, seen = [collection_id], row.parent_collection_id, {collection_id}
+    ids, parent, seen = [volume_id], row.parent_volume_id, {volume_id}
     while parent is not None and parent not in seen:
         seen.add(parent)
         ids.append(parent)
-        parent = db.query(Collection.parent_collection_id).filter(Collection.id == parent).scalar()
-    db.query(Collection).filter(
-        Collection.id.in_(ids), Collection.testing.is_(True),
-        or_(Collection.testing_expires_at.is_(None), Collection.testing_expires_at != REMOVING_AT),
-    ).update({Collection.testing_expires_at: expires_at(db)}, synchronize_session=False)
+        parent = db.query(Volume.parent_volume_id).filter(Volume.id == parent).scalar()
+    db.query(Volume).filter(
+        Volume.id.in_(ids), Volume.testing.is_(True),
+        or_(Volume.testing_expires_at.is_(None), Volume.testing_expires_at != REMOVING_AT),
+    ).update({Volume.testing_expires_at: expires_at(db)}, synchronize_session=False)
 
 
 def _shift_statement(days: int, dialect: str):
@@ -1061,15 +1061,15 @@ def _shift_statement(days: int, dialect: str):
     (REMOVING_AT) is never moved.
     """
     from sqlalchemy import func, select, update
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    column = Collection.testing_expires_at
-    chosen = (select(Collection.id)
-              .where(Collection.testing.is_(True), column.isnot(None), column != REMOVING_AT)
+    column = Volume.testing_expires_at
+    chosen = (select(Volume.id)
+              .where(Volume.testing.is_(True), column.isnot(None), column != REMOVING_AT)
               .with_for_update(skip_locked=True))
     shifted = func.datetime(column, f"{days:+d} days") if dialect == "sqlite" else column + _timedelta(days=days)
-    return (update(Collection)
-            .where(Collection.id.in_(chosen), column.isnot(None), column != REMOVING_AT)
+    return (update(Volume)
+            .where(Volume.id.in_(chosen), column.isnot(None), column != REMOVING_AT)
             .values(testing_expires_at=shifted)
             .execution_options(synchronize_session=False))
 
@@ -1110,12 +1110,12 @@ def _lock_free(db: Session, model, ids) -> set:
 
 def _subtree(db: Session, volume_id: int) -> list:
     """The volume's id and every descendant's, the volume first."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     found, frontier = [volume_id], [volume_id]
     while frontier:
-        children = [i for (i,) in db.query(Collection.id).filter(
-            Collection.parent_collection_id.in_(frontier)).all() if i not in found]
+        children = [i for (i,) in db.query(Volume.id).filter(
+            Volume.parent_volume_id.in_(frontier)).all() if i not in found]
         found.extend(children)
         frontier = children
     return found
@@ -1139,21 +1139,21 @@ def _lock_tree(db: Session, root_id: int, stage: Optional[str]):
     volume's row (app.core.record_sequence, the capture paths), so the
     records read once the volumes are held are all of them.
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record
 
     ids = _subtree(db, root_id)
     if stage is not None:
         _purge_hook(stage, db, ids)
     for _ in range(MAX_LOCK_ROUNDS):
-        if _lock_free(db, Collection, ids) != set(ids):
+        if _lock_free(db, Volume, ids) != set(ids):
             db.rollback()
             return None
         again = _subtree(db, root_id)
         if set(again) != set(ids):
             ids = again
             continue
-        record_ids = [i for (i,) in db.query(Record.id).filter(Record.collection_id.in_(ids)).all()]
+        record_ids = [i for (i,) in db.query(Record.id).filter(Record.volume_id.in_(ids)).all()]
         if _lock_free(db, Record, record_ids) != set(record_ids):
             db.rollback()
             return None
@@ -1164,11 +1164,11 @@ def _lock_tree(db: Session, root_id: int, stage: Optional[str]):
 
 def _outside_child(db: Session, ids) -> bool:
     """Whether a volume outside `ids` has its parent inside them: deleting `ids` would cascade to it."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     ids = list(ids)
-    return db.query(Collection.id).filter(
-        Collection.parent_collection_id.in_(ids), Collection.id.notin_(ids)).first() is not None
+    return db.query(Volume.id).filter(
+        Volume.parent_volume_id.in_(ids), Volume.id.notin_(ids)).first() is not None
 
 
 def _known_roots() -> list:
@@ -1468,7 +1468,7 @@ def _delete_volume_rows(db: Session, volume_ids, record_ids, image_ids) -> None:
     """Every row of these volumes, records and images, children first; not committed."""
     from sqlalchemy import or_
     from app.models.camera import CameraSettings
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.fisqua import FisquaOutbox, FisquaStatus
     from app.models.offsite_object import OffsiteObject
     from app.models.record import (ExifData, Record, RecordAnnotation, RecordImage, RecordRejection,
@@ -1483,13 +1483,13 @@ def _delete_volume_rows(db: Session, volume_ids, record_ids, image_ids) -> None:
         for model in (RecordAnnotation, RecordRejection):
             db.query(model).filter(model.record_id.in_(record_ids)).delete(synchronize_session=False)
     db.query(RecordStatusChange).filter(or_(
-        RecordStatusChange.record_id.in_(record_ids), RecordStatusChange.collection_id.in_(volume_ids),
+        RecordStatusChange.record_id.in_(record_ids), RecordStatusChange.volume_id.in_(volume_ids),
     )).delete(synchronize_session=False)
     if record_ids:
         db.query(Record).filter(Record.id.in_(record_ids)).delete(synchronize_session=False)
     for model in (FisquaOutbox, FisquaStatus):
-        db.query(model).filter(model.collection_id.in_(volume_ids)).delete(synchronize_session=False)
-    db.query(Collection).filter(Collection.id.in_(volume_ids), Collection.testing.is_(True)).delete(
+        db.query(model).filter(model.volume_id.in_(volume_ids)).delete(synchronize_session=False)
+    db.query(Volume).filter(Volume.id.in_(volume_ids), Volume.testing.is_(True)).delete(
         synchronize_session=False)
 
 
@@ -1503,10 +1503,10 @@ FOR_DELETE = "delete"
 def _tree_due(db: Session, ids, now: _datetime) -> bool:
     """Whether a locked tree is still due: marked already, or every volume's effective_expiry past `now`, read now."""
     from app.core import unit_mode
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     term = _timedelta(days=unit_mode.testing_settings(db).expiry_days)
-    volumes = db.query(Collection).filter(Collection.id.in_(list(ids))).populate_existing().all()
+    volumes = db.query(Volume).filter(Volume.id.in_(list(ids))).populate_existing().all()
     if any(_naive(v.testing_expires_at) == REMOVING_AT for v in volumes):
         return True
     return all(effective_expiry(v, term) < now for v in volumes)
@@ -1578,7 +1578,7 @@ def copy_running_in(db: Session, volume_id: int) -> bool:
 
 def _purge_volume(db: Session, volume, reason: str, now, holds) -> bool:
     """purge_volume's work, with `holds` open for its holds against USB copies."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import RecordImage
 
     root_id = volume.id
@@ -1590,15 +1590,15 @@ def _purge_volume(db: Session, volume, reason: str, now, holds) -> bool:
     if not _hold_against_copies(holds, ids):
         db.rollback()
         return False
-    for row in db.query(Collection).filter(Collection.id.in_(ids)).populate_existing().all():
+    for row in db.query(Volume).filter(Volume.id.in_(ids)).populate_existing().all():
         refuse_real_work(row)
     if reason == FOR_EXPIRY and not _tree_due(db, ids, _naive(now) or _now()):
         db.rollback()
         return False
     # The mark, committed alone before any file goes: from here the volumes
     # take nothing new, and a crash leaves them to the next run.
-    db.query(Collection).filter(Collection.id.in_(ids), Collection.testing.is_(True)).update(
-        {Collection.testing_expires_at: REMOVING_AT}, synchronize_session=False)
+    db.query(Volume).filter(Volume.id.in_(ids), Volume.testing.is_(True)).update(
+        {Volume.testing_expires_at: REMOVING_AT}, synchronize_session=False)
     db.commit()
     _purge_hook("after_mark", db, ids)
 
@@ -1609,7 +1609,7 @@ def _purge_volume(db: Session, volume, reason: str, now, holds) -> bool:
     if not _hold_against_copies(holds, ids):
         db.rollback()
         return False
-    volumes = db.query(Collection).filter(Collection.id.in_(ids)).populate_existing().all()
+    volumes = db.query(Volume).filter(Volume.id.in_(ids)).populate_existing().all()
     for row in volumes:
         refuse_real_work(row)
     if _outside_child(db, ids):
@@ -1649,7 +1649,7 @@ def _purge_project(db: Session, project) -> bool:
     from pathlib import Path
     from app.core.paths import project_dir_name
     from app.core.project_names import is_testing_directory
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.project_member import ProjectMember
     from app.models.record import Record, RecordImage
@@ -1658,15 +1658,15 @@ def _purge_project(db: Session, project) -> bool:
     if _lock_free(db, Project, [project.id]) != {project.id}:
         db.rollback()
         return False
-    if db.query(Collection.id).filter(Collection.project_id == project.id).first() is not None \
+    if db.query(Volume.id).filter(Volume.project_id == project.id).first() is not None \
             or db.query(Record.id).filter(Record.project_id == project.id,
-                                          Record.collection_id.isnot(None)).first() is not None:
+                                          Record.volume_id.isnot(None)).first() is not None:
         db.rollback()
         return False
     # Its records in no volume (written before every testing record had to
     # be in one, or directly) go with it, images and files included.
     record_ids = [i for (i,) in db.query(Record.id).filter(
-        Record.project_id == project.id, Record.collection_id.is_(None)).all()]
+        Record.project_id == project.id, Record.volume_id.is_(None)).all()]
     if _lock_free(db, Record, record_ids) != set(record_ids):
         db.rollback()
         return False
@@ -1701,10 +1701,10 @@ def _log_failures(db: Session, failures: list) -> None:
 def _still_due(db: Session, volume_id: int, now: _datetime) -> bool:
     """Whether a volume expiry left behind is still due (counted as skipped), rather than given a later date."""
     from app.core import unit_mode
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     db.rollback()
-    row = db.query(Collection).filter(Collection.id == volume_id).populate_existing().first()
+    row = db.query(Volume).filter(Volume.id == volume_id).populate_existing().first()
     if row is None:
         return False
     term = _timedelta(days=unit_mode.testing_settings(db).expiry_days)
@@ -1714,12 +1714,12 @@ def _still_due(db: Session, volume_id: int, now: _datetime) -> bool:
 def _purge_volumes(db: Session, roots: list, sizes: dict, failures: list, *, reason: str,
                    now: Optional[_datetime] = None) -> tuple:
     """purge_volume for each of `roots`, each in its own try; (volumes removed, volumes left)."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     removed = left = 0
     for volume_id in roots:
         try:
-            row = db.get(Collection, volume_id)
+            row = db.get(Volume, volume_id)
             if row is None:
                 continue
             done = purge_volume(db, row, reason=reason, now=now)
@@ -1757,7 +1757,7 @@ def _purge_projects(db: Session, projects: list, failures: list) -> tuple:
 
 
 def _empty_testing_projects(db: Session, created_before: Optional[_datetime] = None) -> list:
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record
 
@@ -1765,10 +1765,10 @@ def _empty_testing_projects(db: Session, created_before: Optional[_datetime] = N
     for project in db.query(Project).filter(Project.testing.is_(True)).order_by(Project.id).all():
         if created_before is not None and not (_naive(project.created_at) < created_before):
             continue
-        if db.query(Collection.id).filter(Collection.project_id == project.id).first() is not None:
+        if db.query(Volume.id).filter(Volume.project_id == project.id).first() is not None:
             continue
         if db.query(Record.id).filter(Record.project_id == project.id,
-                                      Record.collection_id.isnot(None)).first() is not None:
+                                      Record.volume_id.isnot(None)).first() is not None:
             continue
         found.append(project)
     return found
@@ -1776,11 +1776,11 @@ def _empty_testing_projects(db: Session, created_before: Optional[_datetime] = N
 
 def _volume_tree(db: Session, term: Optional[_timedelta] = None) -> tuple:
     """Every testing volume as {id: (parent id, effective_expiry)}, and {id: [child ids]}; no dates without `term`."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    rows = {r.id: (r.parent_collection_id, effective_expiry(r, term) if term is not None else None)
-            for r in db.query(Collection.id, Collection.parent_collection_id, Collection.testing_expires_at,
-                              Collection.created_at).filter(Collection.testing.is_(True)).all()}
+    rows = {r.id: (r.parent_volume_id, effective_expiry(r, term) if term is not None else None)
+            for r in db.query(Volume.id, Volume.parent_volume_id, Volume.testing_expires_at,
+                              Volume.created_at).filter(Volume.testing.is_(True)).all()}
     children = {i: [] for i in rows}
     for i, (parent, _) in rows.items():
         if parent in children:

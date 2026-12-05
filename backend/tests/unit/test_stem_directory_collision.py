@@ -3,7 +3,7 @@
 A stem is refused when a project's directory (secure_project_filename) has
 its name, and a project name is refused when its directory would have an
 existing stem's. The check is a before_flush listener in
-app.models.collection, so every writer reaches it: the API routes answer
+app.models.volume, so every writer reaches it: the API routes answer
 409, and any other writer (the list import) gets StemDirectoryCollisionError.
 The project routes check before they move a tree. The startup migration
 refuses to move a volume into a directory that is a live project tree.
@@ -29,9 +29,9 @@ def _project(db, name):
 
 
 def _volume(db, project, name="V", **kw):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    c = Collection(name=name, project_id=project.id, **kw)
+    c = Volume(name=name, project_id=project.id, **kw)
     db.add(c)
     db.commit()
     return c
@@ -39,39 +39,39 @@ def _volume(db, project, name="V", **kw):
 
 @pytest.mark.unit
 def test_creating_a_volume_whose_stem_is_a_project_directory_is_refused(client, db_session, capture_settings):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     p = _project(db_session, "CO-AHR-T055")
 
-    resp = _as_admin(client).post("/collections/", json={"name": "T", "project_id": p.id,
+    resp = _as_admin(client).post("/volumes/", json={"name": "T", "project_id": p.id,
                                                          "filename_stem": "co-ahr-t055"})
 
     assert resp.status_code == 409, resp.text
     assert "co-ahr-t055" in resp.json()["detail"]["message"]
-    assert db_session.query(Collection).count() == 0
+    assert db_session.query(Volume).count() == 0
 
 
 @pytest.mark.unit
 def test_setting_a_stem_that_is_a_project_directory_is_refused(client, db_session, capture_settings):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     p = _project(db_session, "co-ahr-t055")
     v = _volume(db_session, p)
 
-    resp = _as_admin(client).patch(f"/collections/{v.id}", json={"filename_stem": "co-ahr-t055"})
+    resp = _as_admin(client).patch(f"/volumes/{v.id}", json={"filename_stem": "co-ahr-t055"})
 
     assert resp.status_code == 409, resp.text
     db_session.expire_all()
-    assert db_session.get(Collection, v.id).filename_stem is None
+    assert db_session.get(Volume, v.id).filename_stem is None
 
 
 @pytest.mark.unit
 def test_a_writer_outside_the_routes_gets_the_error_at_flush(db_session, capture_settings):
     """The list import creates volumes through the model, so the listener is what refuses it."""
-    from app.models.collection import Collection, StemDirectoryCollisionError
+    from app.models.volume import Volume, StemDirectoryCollisionError
 
     p = _project(db_session, "xx-test-001")
-    db_session.add(Collection(name="T", project_id=p.id, filename_stem="xx-test-001"))
+    db_session.add(Volume(name="T", project_id=p.id, filename_stem="xx-test-001"))
 
     with pytest.raises(StemDirectoryCollisionError):
         db_session.flush()
@@ -82,7 +82,7 @@ def test_a_writer_outside_the_routes_gets_the_error_at_flush(db_session, capture
 def test_a_stem_that_matches_no_project_directory_is_accepted(client, db_session, capture_settings):
     p = _project(db_session, "Proyecto Rionegro")
 
-    resp = _as_admin(client).post("/collections/", json={"name": "T", "project_id": p.id,
+    resp = _as_admin(client).post("/volumes/", json={"name": "T", "project_id": p.id,
                                                          "filename_stem": "proyecto-rionegro"})
 
     # "Proyecto Rionegro" lives in proyecto_rionegro/, not proyecto-rionegro/.
@@ -124,7 +124,7 @@ def test_renaming_a_project_to_a_stem_is_refused_before_its_tree_moves(client, d
 
 @pytest.mark.unit
 def test_a_writer_outside_the_routes_cannot_name_a_project_after_a_stem(db_session, capture_settings):
-    from app.models.collection import StemDirectoryCollisionError
+    from app.models.volume import StemDirectoryCollisionError
     from app.models.project import Project
 
     p = _project(db_session, "P")
@@ -139,12 +139,12 @@ def test_a_writer_outside_the_routes_cannot_name_a_project_after_a_stem(db_sessi
 @pytest.mark.unit
 def test_a_new_project_and_a_new_volume_that_collide_in_one_flush_are_refused(db_session, capture_settings):
     """Neither is in the database yet, so they are compared with each other."""
-    from app.models.collection import Collection, StemIsProjectDirectoryError, stem_is_project_directory_message
+    from app.models.volume import Volume, StemIsProjectDirectoryError, stem_is_project_directory_message
     from app.models.project import Project
 
     p = _project(db_session, "P")
     db_session.add(Project(name="xx-test-001"))
-    db_session.add(Collection(name="T", project_id=p.id, filename_stem="xx-test-001"))
+    db_session.add(Volume(name="T", project_id=p.id, filename_stem="xx-test-001"))
 
     with pytest.raises(StemIsProjectDirectoryError) as caught:
         db_session.flush()
@@ -179,7 +179,7 @@ def _legacy_image(db, volume, path: Path):
 
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"page")
-    rec = Record(title="r", collection_id=volume.id, status="captured", capture_mode="single")
+    rec = Record(title="r", volume_id=volume.id, status="captured", capture_mode="single")
     db.add(rec)
     db.commit()
     img = RecordImage(record_id=rec.id, filename=path.name, file_path=str(path), format="jpg", role="single")

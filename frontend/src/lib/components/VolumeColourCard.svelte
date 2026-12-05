@@ -7,7 +7,7 @@
 	// nothing with the setting off or in a testing volume; otherwise the flag
 	// (ColourCardFlag) while the shots are not all there. For the
 	// administrator and the operator (`canOpen`, the roles GET
-	// /collections/{id}/colour-card admits) the flag is a button, or, with
+	// /volumes/{id}/colour-card admits) the flag is a button, or, with
 	// the shots present, a plain "Colour card shots" button, that opens the
 	// list of the volume's sets, newest first, read without touching a camera:
 	// when and by whom each was finished (or opened, while it is not), its
@@ -34,11 +34,11 @@
 	import ColourCardFlag from './ColourCardFlag.svelte';
 
 	let {
-		collectionId,
+		volumeId,
 		summary,
 		canOpen = false
 	}: {
-		collectionId: number;
+		volumeId: number;
 		summary: ColourCardSummary | null | undefined;
 		canOpen?: boolean;
 	} = $props();
@@ -60,7 +60,7 @@
 		loading = true;
 		failed = false;
 		try {
-			const state = await colourCardApi.state(collectionId, { readCameras: false }, op.signal);
+			const state = await colourCardApi.state(volumeId, { readCameras: false }, op.signal);
 			if (!op.current()) return;
 			sets = [...state.sets].reverse();
 		} catch (error) {
@@ -107,12 +107,12 @@
 {#if enabled}
 	{#if canOpen}
 		<button type="button" class="vcc-open" onclick={show}>
-			{#if flag}<ColourCardFlag {summary} volumeId={collectionId} />{:else}<span class="vcc-plain"
+			{#if flag}<ColourCardFlag {summary} volumeId={volumeId} />{:else}<span class="vcc-plain"
 					>{$m.cc_sets_open}</span
 				>{/if}
 		</button>
 	{:else}
-		<ColourCardFlag {summary} volumeId={collectionId} />
+		<ColourCardFlag {summary} volumeId={volumeId} />
 	{/if}
 {/if}
 
@@ -153,7 +153,7 @@
 										<figure class="vcc-shot">
 											{#if shot.preview && !unshown[shot.capture_id]}
 												<img
-													src={colourCardApi.shotImageUrl(collectionId, shot)}
+													src={colourCardApi.shotImageUrl(volumeId, shot)}
 													alt={$m.cc_shot_camera(shot.camera_index + 1)}
 													loading="lazy"
 													draggable="false"

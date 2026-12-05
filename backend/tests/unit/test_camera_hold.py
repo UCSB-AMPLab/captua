@@ -64,9 +64,9 @@ HELD_ROUTES = {
     ("POST", "/cameras/calibrate/white-balance/manual"),
     ("POST", "/cameras/"), ("PUT", "/cameras/settings/{id}"), ("DELETE", "/cameras/settings/{id}"),
     ("POST", "/cameras/alignment-check/{camera_index}"), ("POST", "/cameras/alignment/{camera_index}"),
-    ("POST", "/collections/{collection_id}/colour-card/sets"),
-    ("POST", "/collections/{collection_id}/colour-card/sets/{set_id}/shots"),
-    ("POST", "/collections/{collection_id}/colour-card/skip"),
+    ("POST", "/volumes/{volume_id}/colour-card/sets"),
+    ("POST", "/volumes/{volume_id}/colour-card/sets/{set_id}/shots"),
+    ("POST", "/volumes/{volume_id}/colour-card/skip"),
 }
 
 
@@ -82,7 +82,7 @@ def _held_routes():
 
 
 def _url(path, volume_id):
-    return (path.replace("{camera_index}", "0").replace("{collection_id}", str(volume_id))
+    return (path.replace("{camera_index}", "0").replace("{volume_id}", str(volume_id))
                 .replace("{set_id}", "1").replace("{id}", "1"))
 
 
@@ -120,7 +120,7 @@ def unit(client, db_session, people, cams, clock, monkeypatch):  # noqa: F811
 
     monkeypatch.setattr(capture_service, "test_capture_bytes", fail)
     monkeypatch.setattr(capture_service, "capture_preview_frame", lambda index, resolution: b"jpeg")
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     people["testing"] = _user(db_session, "pruebas", "testing")
@@ -128,7 +128,7 @@ def unit(client, db_session, people, cams, clock, monkeypatch):  # noqa: F811
     project = Project(name="Proyecto")
     db_session.add(project)
     db_session.commit()
-    volume = Collection(name="Tomo", project_id=project.id, filename_stem="xx-tomo-1")
+    volume = Volume(name="Tomo", project_id=project.id, filename_stem="xx-tomo-1")
     db_session.add(volume)
     db_session.commit()
     people["volume_id"] = volume.id
@@ -468,7 +468,7 @@ def test_a_refused_capture_neither_takes_the_hold_nor_unfinishes_the_session(cli
 # ---------------------------------------------------------------------------
 
 def _bad_url(path, volume_id):
-    return (path.replace("{camera_index}", "abc").replace("{collection_id}", str(volume_id))
+    return (path.replace("{camera_index}", "abc").replace("{volume_id}", str(volume_id))
                 .replace("{set_id}", "abc").replace("{id}", "abc"))
 
 
@@ -545,7 +545,7 @@ def test_finishing_removing_and_releasing_take_the_session_out_of_the_table(clie
 
 def _store_row(db, cid, space="real"):
     from app.models.capture_request import StoredCaptureRequest
-    db.add(StoredCaptureRequest(client_capture_id=cid, space=space, kind="dual", collection_id=None,
+    db.add(StoredCaptureRequest(client_capture_id=cid, space=space, kind="dual", volume_id=None,
                                 record_id=None, image_ids=[], request_fingerprint="0" * 64))
     db.commit()
 
@@ -559,7 +559,7 @@ def test_a_replay_during_a_hold_is_not_camera_work_and_the_holders_next_picture_
     _store_row(db_session, cid)
 
     resp = client.post("/cameras/capture/dual", headers=unit["plain"][1],
-                       json={"collection_id": unit["volume_id"], "project_name": "Proyecto",
+                       json={"volume_id": unit["volume_id"], "project_name": "Proyecto",
                              "client_capture_id": cid})
 
     assert resp.json()["detail"]["code"] != "quick_scan_holds_cameras", resp.text
@@ -576,7 +576,7 @@ def test_an_upper_case_id_of_a_stored_capture_is_a_replay_too(client, unit, db_s
     _store_row(db_session, cid)
 
     resp = client.post("/cameras/capture/dual", headers=unit["plain"][1],
-                       json={"collection_id": unit["volume_id"], "project_name": "Proyecto",
+                       json={"volume_id": unit["volume_id"], "project_name": "Proyecto",
                              "client_capture_id": cid.upper()})
 
     assert resp.json()["detail"]["code"] != "quick_scan_holds_cameras", resp.text

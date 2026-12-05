@@ -49,7 +49,7 @@ beforeEach(() => {
 			keptVolumes: []
 		},
 		'GET /projects/{project_id}': { id: 1, name: 'Rionegro', created_at: '2026-11-01T00:00:00' },
-		'GET /collections/': [vol],
+		'GET /volumes/': [vol],
 		'GET /records/count': { count: 0 }
 	} as never);
 	vi.spyOn(projectMembersApi, 'list').mockResolvedValue([]);
@@ -82,7 +82,7 @@ describe('project page: the dialogs and the keyboard focus', () => {
 	it('New volume starts in the Name field and gives the focus back to New volume', async () => {
 		render(ProjectPage);
 		await expect.element(page.getByText('Tomo 1')).toBeVisible();
-		const open = page.getByRole('button', { name: en.pd_new_collection });
+		const open = page.getByRole('button', { name: en.pd_new_volume });
 		await press(open);
 		const dialog = page.getByRole('dialog');
 		await expect.element(dialog.getByPlaceholder(en.pd_ph_title)).toHaveFocus();

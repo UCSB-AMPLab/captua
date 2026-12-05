@@ -202,7 +202,7 @@ def offsite_capture_numbers(db: Session, stem: str) -> Set[int]:
     return numbers
 
 
-def take_filename_index(db: Session, collection_id: int, stem: str, output_dir: Path) -> str:
+def take_filename_index(db: Session, volume_id: int, stem: str, output_dir: Path) -> str:
     """Raise the volume's capture counter and return the event's `<stem>-img_<nnnn>`.
 
     Called once per capture event or upload, before any camera is touched
@@ -237,11 +237,11 @@ def take_filename_index(db: Session, collection_id: int, stem: str, output_dir: 
     in_manifest = manifest_capture_numbers(output_dir.parent / METADATA_DIR / "manifest.jsonl", stem)
     offsite = offsite_capture_numbers(db, stem)
     for _ in range(MAX_NUMBERS_PASSED_OVER + 1):
-        number: Optional[int] = next_capture_number(db, collection_id)
+        number: Optional[int] = next_capture_number(db, volume_id)
         if number is None:
-            raise RuntimeError(f"Collection {collection_id} has no capture counter")
+            raise RuntimeError(f"Volume {volume_id} has no capture counter")
         if number > MAX_CAPTURE_NUMBER:
-            logger.warning(f"Collection {collection_id} would need capture number {number}, "
+            logger.warning(f"Volume {volume_id} would need capture number {number}, "
                            f"past {MAX_CAPTURE_NUMBER}; capture refused")
             raise CaptureNameRefused(CAPTURE_LIMIT_DETAIL)
         index = capture_filename_index(stem, number)
@@ -249,7 +249,7 @@ def take_filename_index(db: Session, collection_id: int, stem: str, output_dir: 
             # A capture event or an upload into a testing volume keeps it, and
             # every ancestor, for another term (app.core.testing_space).
             from app.core.testing_space import refresh_expiry
-            refresh_expiry(db, collection_id)
+            refresh_expiry(db, volume_id)
             return index
-        logger.warning(f"Capture number {number} of collection {collection_id} is already on disk, in the manifest or offsite ({index}); taking the next")
+        logger.warning(f"Capture number {number} of volume {volume_id} is already on disk, in the manifest or offsite ({index}); taking the next")
     raise CaptureNameRefused(CAPTURE_NUMBERS_TAKEN_DETAIL)

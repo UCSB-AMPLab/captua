@@ -30,9 +30,9 @@ const TINY_JPEG = Buffer.from(
 interface Ctx {
 	token: string;
 	projectId: number;
-	readyCollectionId: number;
+	readyVolumeId: number;
 	readyRecordIds: number[];
-	blockedCollectionId: number;
+	blockedVolumeId: number;
 	blockedRecordId: number;
 }
 
@@ -65,13 +65,13 @@ async function post<T>(
 async function createRecord(
 	request: APIRequestContext,
 	token: string,
-	collectionId: number,
+	volumeId: number,
 	title: string,
 	withImage: boolean
 ) {
 	const record = await post<{ id: number }>(request, token, '/records/', {
 		title,
-		collection_id: collectionId,
+		volume_id: volumeId,
 		capture_mode: 'single'
 	});
 	if (withImage) {
@@ -87,9 +87,9 @@ async function createRecord(
 async function statuses(
 	request: APIRequestContext,
 	token: string,
-	collectionId: number
+	volumeId: number
 ): Promise<string[]> {
-	const resp = await request.get(`${API_BASE}/records/?collection_id=${collectionId}`, {
+	const resp = await request.get(`${API_BASE}/records/?volume_id=${volumeId}`, {
 		headers: auth(token)
 	});
 	expect(resp.ok()).toBeTruthy();
@@ -102,12 +102,12 @@ async function setup(request: APIRequestContext): Promise<Ctx> {
 	const project = await post<{ id: number }>(request, token, '/projects/', {
 		name: `NEH-260 handover e2e ${suffix}`
 	});
-	const ready = await post<{ id: number }>(request, token, '/collections/', {
+	const ready = await post<{ id: number }>(request, token, '/volumes/', {
 		name: `Ready ${suffix}`,
 		project_id: project.id,
 		filename_stem: testStem()
 	});
-	const blocked = await post<{ id: number }>(request, token, '/collections/', {
+	const blocked = await post<{ id: number }>(request, token, '/volumes/', {
 		name: `Blocked ${suffix}`,
 		project_id: project.id,
 		filename_stem: testStem()
@@ -121,31 +121,31 @@ async function setup(request: APIRequestContext): Promise<Ctx> {
 	return {
 		token,
 		projectId: project.id,
-		readyCollectionId: ready.id,
+		readyVolumeId: ready.id,
 		readyRecordIds,
-		blockedCollectionId: blocked.id,
+		blockedVolumeId: blocked.id,
 		blockedRecordId
 	};
 }
 
 async function teardown(request: APIRequestContext, token: string, projectId: number) {
-	// Nothing cascades: records, then collections, then the project. The
+	// Nothing cascades: records, then volumes, then the project. The
 	// account is an admin, so records in review can be deleted too.
 	const cols = await (
-		await request.get(`${API_BASE}/collections/?project_id=${projectId}`, { headers: auth(token) })
+		await request.get(`${API_BASE}/volumes/?project_id=${projectId}`, { headers: auth(token) })
 	).json();
 	for (const col of cols) {
 		const recs = await (
-			await request.get(`${API_BASE}/records/?collection_id=${col.id}`, { headers: auth(token) })
+			await request.get(`${API_BASE}/records/?volume_id=${col.id}`, { headers: auth(token) })
 		).json();
 		for (const r of recs)
 			await request.delete(`${API_BASE}/records/${r.id}`, { headers: auth(token) });
-		await request.delete(`${API_BASE}/collections/${col.id}`, { headers: auth(token) });
+		await request.delete(`${API_BASE}/volumes/${col.id}`, { headers: auth(token) });
 	}
 	await request.delete(`${API_BASE}/projects/${projectId}`, { headers: auth(token) });
 }
 
-async function openVolume(page: Page, ctx: Ctx, collectionId: number) {
+async function openVolume(page: Page, ctx: Ctx, volumeId: number) {
 	await signInBrowser(
 		page,
 		API_BASE,
@@ -158,7 +158,7 @@ async function openVolume(page: Page, ctx: Ctx, collectionId: number) {
 			is_active: true
 		}
 	);
-	await page.goto(`/dashboard/projects/${ctx.projectId}/collections/${collectionId}`);
+	await page.goto(`/dashboard/projects/${ctx.projectId}/volumes/${volumeId}`);
 }
 
 test.describe('Volume top bar — send for review and take back (NEH-260)', () => {
@@ -173,7 +173,7 @@ test.describe('Volume top bar — send for review and take back (NEH-260)', () =
 	});
 
 	test('send the volume, then take it back', async ({ page, request }) => {
-		await openVolume(page, ctx, ctx.readyCollectionId);
+		await openVolume(page, ctx, ctx.readyVolumeId);
 
 		// The controls are mounted only after the records have loaded, on
 		// the client, so a visible button is already hydrated.
@@ -185,7 +185,7 @@ test.describe('Volume top bar — send for review and take back (NEH-260)', () =
 		await confirm.getByRole('button', { name: 'Enviar', exact: true }).click();
 
 		await expect(page.getByRole('status')).toHaveText('Se enviaron 2 registros a revisión.');
-		expect(await statuses(request, ctx.token, ctx.readyCollectionId)).toEqual([
+		expect(await statuses(request, ctx.token, ctx.readyVolumeId)).toEqual([
 			'in_review',
 			'in_review'
 		]);
@@ -201,7 +201,7 @@ test.describe('Volume top bar — send for review and take back (NEH-260)', () =
 		await takeBack.getByRole('button', { name: 'Retirar', exact: true }).click();
 
 		await expect(page.getByRole('status')).toHaveText('Se retiraron 2 registros de revisión.');
-		expect(await statuses(request, ctx.token, ctx.readyCollectionId)).toEqual([
+		expect(await statuses(request, ctx.token, ctx.readyVolumeId)).toEqual([
 			'captured',
 			'captured'
 		]);
@@ -212,7 +212,7 @@ test.describe('Volume top bar — send for review and take back (NEH-260)', () =
 		page,
 		request
 	}) => {
-		await openVolume(page, ctx, ctx.blockedCollectionId);
+		await openVolume(page, ctx, ctx.blockedVolumeId);
 
 		await page.getByRole('button', { name: 'Enviar a revisión' }).click();
 		await page.getByRole('dialog').getByRole('button', { name: 'Enviar', exact: true }).click();
@@ -224,7 +224,7 @@ test.describe('Volume top bar — send for review and take back (NEH-260)', () =
 		).toBeVisible();
 		await expect(refusal.getByText('Folio sin imagen')).toBeVisible();
 		await expect(refusal.getByText('Folio con imagen')).toBeHidden();
-		expect(await statuses(request, ctx.token, ctx.blockedCollectionId)).toEqual([
+		expect(await statuses(request, ctx.token, ctx.blockedVolumeId)).toEqual([
 			'captured',
 			'captured'
 		]);

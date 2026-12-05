@@ -633,15 +633,15 @@ export function stemFormTarget(
 	role: string | null | undefined,
 	state: UnitState | null,
 	projectId: number,
-	collectionId: number
+	volumeId: number
 ): { href?: string; note?: true } {
-	if (!projectId || !collectionId) return {};
+	if (!projectId || !volumeId) return {};
 	// The testing account gives no stem: the backend assigns it.
 	if (!setsVolumeCodes(role)) return {};
 	if (volumeCodesReadOnly(role, state)) return { note: true };
 	return projectsShownIn(state)
-		? { href: `/dashboard/projects/${projectId}?editVolume=${collectionId}` }
-		: { href: `/dashboard/volumes?editVolume=${collectionId}` };
+		? { href: `/dashboard/projects/${projectId}?editVolume=${volumeId}` }
+		: { href: `/dashboard/volumes?editVolume=${volumeId}` };
 }
 
 /** Where a volume page's back button goes. */

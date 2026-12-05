@@ -12,7 +12,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/stores', () => ({
 	page: {
 		subscribe(run: (value: { url: URL }) => void) {
-			run({ url: new URL('http://localhost/live-preview?projectId=2&collectionId=9') });
+			run({ url: new URL('http://localhost/live-preview?projectId=2&volumeId=9') });
 			return () => {};
 		}
 	}
@@ -45,7 +45,7 @@ function serve(mode: string, projectsShown: boolean) {
 				prerequisites: { backup: [], fisqua: [] }
 			});
 		}
-		if (path.endsWith('/collections/9')) {
+		if (path.endsWith('/volumes/9')) {
 			return json({
 				id: 9,
 				name: 'Tomo 17',
@@ -103,7 +103,7 @@ describe('capture screen: the needs-stem banner and the unit mode', () => {
 		serve('backup', false);
 		const screen = render(LivePreview);
 		await expect
-			.poll(() => screen.container.querySelector('.bc-collection')?.textContent ?? '')
+			.poll(() => screen.container.querySelector('.bc-volume')?.textContent ?? '')
 			.toContain('Tomo 17');
 		await vi.waitFor(() =>
 			expect(globalThis.fetch).toHaveBeenCalledWith(

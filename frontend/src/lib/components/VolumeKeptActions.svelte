@@ -5,7 +5,7 @@
 	// actions sit, and its confirmation.
 	//
 	// The layout shows it to admins only; the backend refuses both routes to
-	// anyone else (allow_admin in app/api/collections.py). Which action is
+	// anyone else (allow_admin in app/api/volumes.py). Which action is
 	// offered, and the message for each refusal, are in kept-volumes.ts. A
 	// refused release in Fisqua mode (a reference code Fisqua does not know, or
 	// no answer from Fisqua) shows its message, and Captua keeps the volume.
@@ -15,26 +15,26 @@
 	//
 	// Version: 0.4.0
 
-	import { collectionsApi, type VolumeOffsiteState } from '$lib/api';
+	import { volumesApi, type VolumeOffsiteState } from '$lib/api';
 	import { m } from '$lib/i18n';
 	import { dismissible, toBody, trapFocus } from '$lib/dialog';
 	import { keptActionErrorText, keptActionOf } from '$lib/kept-volumes';
 	import type { UnitMode } from '$lib/unit-mode';
 
 	let {
-		collectionId,
+		volumeId,
 		offsite,
 		isAdmin,
 		mode = null,
 		onChanged
 	}: {
-		collectionId: number;
+		volumeId: number;
 		offsite: VolumeOffsiteState;
 		isAdmin: boolean;
 		/** The unit's mode: a release only once it is known and not Scanner only (keptActionOf). Null when not known. */
 		mode?: UnitMode | null;
 		/** After a keep or a release, with the volume it was made for: the layout asks the offsite line again. */
-		onChanged: (collectionId: number) => void;
+		onChanged: (volumeId: number) => void;
 	} = $props();
 
 	let action = $derived(keptActionOf(offsite, isAdmin, mode));
@@ -55,13 +55,13 @@
 
 	async function confirm() {
 		if (!action) return;
-		const forId = collectionId;
+		const forId = volumeId;
 		const doing = action;
 		busy = true;
 		error = null;
 		try {
-			if (doing === 'release') await collectionsApi.releaseFromUnit(forId);
-			else await collectionsApi.keepOnUnit(forId);
+			if (doing === 'release') await volumesApi.releaseFromUnit(forId);
+			else await volumesApi.keepOnUnit(forId);
 			open = false;
 			onChanged(forId);
 		} catch (err) {

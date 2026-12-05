@@ -1,7 +1,7 @@
 // The received indicator (NEH-248): what the volume view and Configuración
 // say about the offsite copy of the image files.
 //
-// A volume's state comes from GET /collections/{id}/offsite
+// A volume's state comes from GET /volumes/{id}/offsite
 // (volume_upload_state in app/core/image_upload.py); the unit's from `images`
 // on GET /system/catalogue-backup (unit_upload_summary in the same file).
 // An object is verified, pending or refused; a refused object is one the

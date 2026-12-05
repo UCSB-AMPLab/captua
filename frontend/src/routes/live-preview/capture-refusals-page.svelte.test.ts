@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
 const current = vi.hoisted(() => ({ url: '' }));
-const BASE_URL = 'http://localhost/live-preview?projectId=2&collectionId=9';
+const BASE_URL = 'http://localhost/live-preview?projectId=2&volumeId=9';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/stores', () => ({
@@ -60,7 +60,7 @@ type Rec = {
 	status: string;
 	sequence: number;
 	capture_mode: string;
-	collection_id: number;
+	volume_id: number;
 	images: Img[];
 	missing_side: string | null;
 	missing_expected: string | null;
@@ -89,7 +89,7 @@ function rec(id: number, sequence: number, mode: 'dual' | 'single'): Rec {
 		status: 'captured',
 		sequence,
 		capture_mode: mode,
-		collection_id: 9,
+		volume_id: 9,
 		images:
 			mode === 'dual'
 				? [img(id * 10, id, 'left'), img(id * 10 + 1, id, 'right')]
@@ -218,7 +218,7 @@ function serve() {
 			return json({ pendingRecords: 0, volumes: [], turn: { state: 'free', unlockedBy: null } });
 		if (path.endsWith('/imports/digitisation-lists')) return json([]);
 		if (/\/records\/\d+\/rejections$/.test(path)) return json([]);
-		if (path.endsWith('/collections/9'))
+		if (path.endsWith('/volumes/9'))
 			return json({
 				id: 9,
 				name: 'Tomo 17',

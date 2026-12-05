@@ -1,4 +1,4 @@
-"""The quick scan routes, mounted at /quick-scan: a person's own session, its capture, its pictures and their collection.
+"""The quick scan routes, mounted at /quick-scan: a person's own session, its capture, its pictures and their volume.
 
 Every route is an administrator's or an operator's, and a quick-scan-only
 account's (role `quick_scan`, admitted by app.core.space_routes). Starting
@@ -233,7 +233,7 @@ def capture(
     session's (409 `quick_scan_root_changed`); the camera set-up is done
     (409 `camera_setup_needed`, as for a page) and the sides asked for have
     a camera (409 `quick_scan_camera_missing`); the session is marked as
-    having a capture in flight, so collection and discard wait for it; the
+    having a capture in flight, so volume and discard wait for it; the
     capture takes the camera hold (a finished session too); the
     numbers are reserved in a commit of their own (409 `quick_scan_full`,
     `quick_scan_removing` for a session being removed, or 404 for one a

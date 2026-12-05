@@ -1,12 +1,12 @@
 // NEH-209: Approve/Reject from Book view, end to end against a real
 // running backend (the docker compose dev stack, which the superproject's
-// `scripts/start-dev.sh` starts). Test data (project/collection/records/images)
+// `scripts/start-dev.sh` starts). Test data (project/volume/records/images)
 // is created and torn down via direct API calls in beforeAll/afterAll, since
 // this repo has no seed script.
 //
 // Requires an admin-role account to already exist in the target backend.
 // A reviewer is not enough: the backend creates records as 'captured', and
-// handing a collection over for review (captured -> in_review) needs an
+// handing a volume over for review (captured -> in_review) needs an
 // operator or admin, while approving needs a reviewer or admin. Only admin
 // can do both. Configure via env vars (falls back to the throwaway
 // `e2e_neh209` account provisioned in this dev environment):
@@ -28,8 +28,8 @@ const TINY_JPEG = Buffer.from(
 interface SetupResult {
 	token: string;
 	projectId: number;
-	dualCollectionId: number;
-	singleCollectionId: number;
+	dualVolumeId: number;
+	singleVolumeId: number;
 	dualRecordId: number;
 	singleRecordId: number;
 }
@@ -50,7 +50,7 @@ async function login(request: APIRequestContext): Promise<string> {
 async function createRecordWithImages(
 	request: APIRequestContext,
 	token: string,
-	collectionId: number,
+	volumeId: number,
 	title: string,
 	captureMode: 'single' | 'dual'
 ): Promise<number> {
@@ -58,7 +58,7 @@ async function createRecordWithImages(
 
 	const recResp = await request.post(`${API_BASE}/records/`, {
 		headers: authHeaders,
-		data: { title, collection_id: collectionId, capture_mode: captureMode }
+		data: { title, volume_id: volumeId, capture_mode: captureMode }
 	});
 	expect(recResp.ok(), await recResp.text()).toBeTruthy();
 	const record = await recResp.json();
@@ -77,12 +77,12 @@ async function createRecordWithImages(
 		expect(imgResp.ok(), await imgResp.text()).toBeTruthy();
 	}
 
-	// Hand the collection over, so the record reaches in_review — the only
+	// Hand the volume over, so the record reaches in_review — the only
 	// state a reviewer can approve or reject from (NEH-260). The backend
-	// creates records as captured, and promotion acts on a whole collection.
+	// creates records as captured, and promotion acts on a whole volume.
 	// Every record created before this one has already been promoted, so
 	// this one is the only captured record there.
-	const promoteResp = await request.post(`${API_BASE}/collections/${collectionId}/promote`, {
+	const promoteResp = await request.post(`${API_BASE}/volumes/${volumeId}/promote`, {
 		headers: authHeaders
 	});
 	expect(promoteResp.ok(), await promoteResp.text()).toBeTruthy();
@@ -103,31 +103,31 @@ async function setup(request: APIRequestContext): Promise<SetupResult> {
 	expect(projResp.ok(), await projResp.text()).toBeTruthy();
 	const project = await projResp.json();
 
-	const dualColResp = await request.post(`${API_BASE}/collections/`, {
+	const dualColResp = await request.post(`${API_BASE}/volumes/`, {
 		headers: authHeaders,
 		data: { name: `Dual ${suffix}`, project_id: project.id, filename_stem: testStem() }
 	});
 	expect(dualColResp.ok(), await dualColResp.text()).toBeTruthy();
-	const dualCollection = await dualColResp.json();
+	const dualVolume = await dualColResp.json();
 
-	const singleColResp = await request.post(`${API_BASE}/collections/`, {
+	const singleColResp = await request.post(`${API_BASE}/volumes/`, {
 		headers: authHeaders,
 		data: { name: `Single ${suffix}`, project_id: project.id, filename_stem: testStem() }
 	});
 	expect(singleColResp.ok(), await singleColResp.text()).toBeTruthy();
-	const singleCollection = await singleColResp.json();
+	const singleVolume = await singleColResp.json();
 
 	const dualRecordId = await createRecordWithImages(
 		request,
 		token,
-		dualCollection.id,
+		dualVolume.id,
 		'Dual-mode document',
 		'dual'
 	);
 	const singleRecordId = await createRecordWithImages(
 		request,
 		token,
-		singleCollection.id,
+		singleVolume.id,
 		'Single-mode document',
 		'single'
 	);
@@ -135,33 +135,33 @@ async function setup(request: APIRequestContext): Promise<SetupResult> {
 	return {
 		token,
 		projectId: project.id,
-		dualCollectionId: dualCollection.id,
-		singleCollectionId: singleCollection.id,
+		dualVolumeId: dualVolume.id,
+		singleVolumeId: singleVolume.id,
 		dualRecordId,
 		singleRecordId
 	};
 }
 
 async function teardown(request: APIRequestContext, token: string, projectId: number) {
-	// Neither DELETE /projects/{id} nor DELETE /collections/{id} cascade —
+	// Neither DELETE /projects/{id} nor DELETE /volumes/{id} cascade —
 	// both 409 on anything non-empty — so records must go first, then
-	// collections, then the project itself.
+	// volumes, then the project itself.
 	const authHeaders = { Authorization: `Bearer ${token}` };
 
-	const colsResp = await request.get(`${API_BASE}/collections/?project_id=${projectId}`, {
+	const colsResp = await request.get(`${API_BASE}/volumes/?project_id=${projectId}`, {
 		headers: authHeaders
 	});
-	const collections = await colsResp.json();
+	const volumes = await colsResp.json();
 
-	for (const collection of collections) {
-		const recsResp = await request.get(`${API_BASE}/records/?collection_id=${collection.id}`, {
+	for (const volume of volumes) {
+		const recsResp = await request.get(`${API_BASE}/records/?volume_id=${volume.id}`, {
 			headers: authHeaders
 		});
 		const records = await recsResp.json();
 		for (const record of records) {
 			await request.delete(`${API_BASE}/records/${record.id}`, { headers: authHeaders });
 		}
-		await request.delete(`${API_BASE}/collections/${collection.id}`, { headers: authHeaders });
+		await request.delete(`${API_BASE}/volumes/${volume.id}`, { headers: authHeaders });
 	}
 
 	await request.delete(`${API_BASE}/projects/${projectId}`, { headers: authHeaders });
@@ -170,7 +170,7 @@ async function teardown(request: APIRequestContext, token: string, projectId: nu
 async function openBookView(
 	page: import('@playwright/test').Page,
 	ctx: SetupResult,
-	collectionId: number
+	volumeId: number
 ) {
 	await signInBrowser(
 		page,
@@ -184,7 +184,7 @@ async function openBookView(
 			is_active: true
 		}
 	);
-	await page.goto(`/dashboard/projects/${ctx.projectId}/collections/${collectionId}`);
+	await page.goto(`/dashboard/projects/${ctx.projectId}/volumes/${volumeId}`);
 	// Switch to Book view (spread). The toolbar is in the server-rendered
 	// markup, so it can be clicked before the page has hydrated, and that
 	// click is lost: the view stays on list and the left panel, which only
@@ -244,7 +244,7 @@ test.describe('Book view — approve/reject (NEH-209)', () => {
 	});
 
 	test('dual-camera document: reject shows both images pending recapture', async ({ page }) => {
-		await openBookView(page, ctx, ctx.dualCollectionId);
+		await openBookView(page, ctx, ctx.dualVolumeId);
 
 		await flagErrors(page, ['Imagen movida']);
 		await page.getByRole('button', { name: 'Rechazar' }).click();
@@ -256,7 +256,7 @@ test.describe('Book view — approve/reject (NEH-209)', () => {
 	test('single-camera document: reject shows exactly one image pending recapture', async ({
 		page
 	}) => {
-		await openBookView(page, ctx, ctx.singleCollectionId);
+		await openBookView(page, ctx, ctx.singleVolumeId);
 
 		await flagErrors(page, ['Imagen movida']);
 		await page.getByRole('button', { name: 'Rechazar' }).click();
@@ -269,20 +269,20 @@ test.describe('Book view — approve/reject (NEH-209)', () => {
 		page,
 		request
 	}) => {
-		const colResp = await request.post(`${API_BASE}/collections/`, {
+		const colResp = await request.post(`${API_BASE}/volumes/`, {
 			headers: { Authorization: `Bearer ${ctx.token}` },
 			data: { name: `Approve ${Date.now()}`, project_id: ctx.projectId, filename_stem: testStem() }
 		});
-		const collection = await colResp.json();
+		const volume = await colResp.json();
 		await createRecordWithImages(
 			request,
 			ctx.token,
-			collection.id,
+			volume.id,
 			'Approve-me document',
 			'single'
 		);
 
-		await openBookView(page, ctx, collection.id);
+		await openBookView(page, ctx, volume.id);
 
 		await page.getByRole('button', { name: 'Aprobar' }).click();
 		await expect(page.getByText('¿Confirmas que quieres aprobar esta imagen?')).toBeVisible();
@@ -291,28 +291,28 @@ test.describe('Book view — approve/reject (NEH-209)', () => {
 		await expect(page.getByText(/pendiente de recaptura/)).toHaveCount(0);
 		await expect(page.locator('.approved-badge')).toHaveCount(1);
 		await expect(page.getByText('Aprobada')).toBeVisible();
-		// No navigation happened — still on the same collection URL.
-		await expect(page).toHaveURL(new RegExp(`/collections/${collection.id}$`));
+		// No navigation happened — still on the same volume URL.
+		await expect(page).toHaveURL(new RegExp(`/volumes/${volume.id}$`));
 	});
 
 	test('undo: approving then rejecting-to-undo brings the record back to in_review, fully interactive again', async ({
 		page,
 		request
 	}) => {
-		const colResp = await request.post(`${API_BASE}/collections/`, {
+		const colResp = await request.post(`${API_BASE}/volumes/`, {
 			headers: { Authorization: `Bearer ${ctx.token}` },
 			data: { name: `Undo ${Date.now()}`, project_id: ctx.projectId, filename_stem: testStem() }
 		});
-		const collection = await colResp.json();
+		const volume = await colResp.json();
 		const recordId = await createRecordWithImages(
 			request,
 			ctx.token,
-			collection.id,
+			volume.id,
 			'Undo document',
 			'single'
 		);
 
-		await openBookView(page, ctx, collection.id);
+		await openBookView(page, ctx, volume.id);
 
 		// Approve it.
 		await page.getByRole('button', { name: 'Aprobar' }).click();
@@ -349,20 +349,20 @@ test.describe('Book view — approve/reject (NEH-209)', () => {
 		page,
 		request
 	}) => {
-		const colResp = await request.post(`${API_BASE}/collections/`, {
+		const colResp = await request.post(`${API_BASE}/volumes/`, {
 			headers: { Authorization: `Bearer ${ctx.token}` },
 			data: { name: `Undo2 ${Date.now()}`, project_id: ctx.projectId, filename_stem: testStem() }
 		});
-		const collection = await colResp.json();
+		const volume = await colResp.json();
 		const recordId = await createRecordWithImages(
 			request,
 			ctx.token,
-			collection.id,
+			volume.id,
 			'Undo2 document',
 			'single'
 		);
 
-		await openBookView(page, ctx, collection.id);
+		await openBookView(page, ctx, volume.id);
 
 		// Reject it.
 		await flagErrors(page, ['Imagen movida']);
@@ -395,20 +395,20 @@ test.describe('Book view — approve/reject (NEH-209)', () => {
 	});
 
 	test('cancelling the confirm popup performs no action', async ({ page, request }) => {
-		const colResp = await request.post(`${API_BASE}/collections/`, {
+		const colResp = await request.post(`${API_BASE}/volumes/`, {
 			headers: { Authorization: `Bearer ${ctx.token}` },
 			data: { name: `Cancel ${Date.now()}`, project_id: ctx.projectId, filename_stem: testStem() }
 		});
-		const collection = await colResp.json();
+		const volume = await colResp.json();
 		const recordId = await createRecordWithImages(
 			request,
 			ctx.token,
-			collection.id,
+			volume.id,
 			'Cancel document',
 			'single'
 		);
 
-		await openBookView(page, ctx, collection.id);
+		await openBookView(page, ctx, volume.id);
 
 		await page.getByRole('button', { name: 'Aprobar' }).click();
 		await page.getByRole('dialog').getByRole('button', { name: 'Cancelar', exact: true }).click();
@@ -424,14 +424,14 @@ test.describe('Book view — approve/reject (NEH-209)', () => {
 		page,
 		request
 	}) => {
-		const colResp = await request.post(`${API_BASE}/collections/`, {
+		const colResp = await request.post(`${API_BASE}/volumes/`, {
 			headers: { Authorization: `Bearer ${ctx.token}` },
 			data: { name: `MultiTag ${Date.now()}`, project_id: ctx.projectId, filename_stem: testStem() }
 		});
-		const collection = await colResp.json();
-		await createRecordWithImages(request, ctx.token, collection.id, 'MultiTag document', 'single');
+		const volume = await colResp.json();
+		await createRecordWithImages(request, ctx.token, volume.id, 'MultiTag document', 'single');
 
-		await openBookView(page, ctx, collection.id);
+		await openBookView(page, ctx, volume.id);
 
 		await flagErrors(page, ['Imagen movida', 'Reflejo/Brillo']);
 		await addNote(page, 'nota independiente');
@@ -449,7 +449,7 @@ test.describe('Book view — approve/reject (NEH-209)', () => {
 		page,
 		request
 	}) => {
-		const colResp = await request.post(`${API_BASE}/collections/`, {
+		const colResp = await request.post(`${API_BASE}/volumes/`, {
 			headers: { Authorization: `Bearer ${ctx.token}` },
 			data: {
 				name: `FirstReason ${Date.now()}`,
@@ -457,16 +457,16 @@ test.describe('Book view — approve/reject (NEH-209)', () => {
 				filename_stem: testStem()
 			}
 		});
-		const collection = await colResp.json();
+		const volume = await colResp.json();
 		const recordId = await createRecordWithImages(
 			request,
 			ctx.token,
-			collection.id,
+			volume.id,
 			'FirstReason document',
 			'single'
 		);
 
-		await openBookView(page, ctx, collection.id);
+		await openBookView(page, ctx, volume.id);
 
 		// Pick "Reflejo/Brillo" (glare) first, then "Imagen movida" (blur) —
 		// saved as one annotation, so the reject sends the first of the two.
@@ -486,7 +486,7 @@ test.describe('Book view — approve/reject (NEH-209)', () => {
 		page,
 		request
 	}) => {
-		const colResp = await request.post(`${API_BASE}/collections/`, {
+		const colResp = await request.post(`${API_BASE}/volumes/`, {
 			headers: { Authorization: `Bearer ${ctx.token}` },
 			data: {
 				name: `Recapture ${Date.now()}`,
@@ -494,11 +494,11 @@ test.describe('Book view — approve/reject (NEH-209)', () => {
 				filename_stem: testStem()
 			}
 		});
-		const collection = await colResp.json();
+		const volume = await colResp.json();
 		const recordId = await createRecordWithImages(
 			request,
 			ctx.token,
-			collection.id,
+			volume.id,
 			'Recapture document',
 			'single'
 		);
@@ -508,14 +508,14 @@ test.describe('Book view — approve/reject (NEH-209)', () => {
 		});
 		expect(rejectResp.ok(), await rejectResp.text()).toBeTruthy();
 
-		await openBookView(page, ctx, collection.id);
+		await openBookView(page, ctx, volume.id);
 
 		await expect(page.getByRole('button', { name: 'Rechazar' })).toHaveCount(0);
 		await page.getByRole('button', { name: 'Recapturar imagen' }).click();
 
 		await expect(page).toHaveURL(
 			new RegExp(
-				`/live-preview\\?projectId=${ctx.projectId}&collectionId=${collection.id}&recordId=${recordId}$`
+				`/live-preview\\?projectId=${ctx.projectId}&volumeId=${volume.id}&recordId=${recordId}$`
 			)
 		);
 	});
@@ -524,7 +524,7 @@ test.describe('Book view — approve/reject (NEH-209)', () => {
 		page,
 		request
 	}) => {
-		const colResp = await request.post(`${API_BASE}/collections/`, {
+		const colResp = await request.post(`${API_BASE}/volumes/`, {
 			headers: { Authorization: `Bearer ${ctx.token}` },
 			data: {
 				name: `Regression ${Date.now()}`,
@@ -532,16 +532,16 @@ test.describe('Book view — approve/reject (NEH-209)', () => {
 				filename_stem: testStem()
 			}
 		});
-		const collection = await colResp.json();
+		const volume = await colResp.json();
 		await createRecordWithImages(
 			request,
 			ctx.token,
-			collection.id,
+			volume.id,
 			'Regression-check document',
 			'single'
 		);
 
-		await openBookView(page, ctx, collection.id);
+		await openBookView(page, ctx, volume.id);
 
 		// Rejection must not open a standalone dialog with this heading and a
 		// plain textarea that has no reason picker.

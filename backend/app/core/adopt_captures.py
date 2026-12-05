@@ -34,8 +34,8 @@ taken or skipped, is not empty, and is refused
 both stems, or without a projects root that can be written, no image is
 checked and no rename is built.
 
-The record-state refusal is POST /collections/{id}/move-records' own
-(app.api.collections.move_collection_records, through
+The record-state refusal is POST /volumes/{id}/move-records' own
+(app.api.volumes.move_volume_records, through
 app.api.records.is_movable): only a record still `captured` may change
 volume. That route's refusal of records stored offsite is not applied: an
 adoption exists to move them. Its refusal between a kept volume and one that
@@ -50,7 +50,7 @@ own (check_record_single_parent), so they change project with their volume.
 
 Names and paths come from the helpers that build them for capture and
 upload: capture_naming.capture_filename_index for `<stem>-img_<nnnn>`,
-storage_ops.collection_image_dir and collection_root_dir for the volume's
+storage_ops.volume_image_dir and volume_root_dir for the volume's
 `captures/` and root, paths.preview_sidecar_of and raw_sidecar_of for the
 sidecars' names, and image_upload.capture_key and preview_key for the keys,
 under the configured tenant. A sidecar is looked for in its directory's
@@ -119,7 +119,7 @@ and the new names (`new_name_collides`: a file there, a shot row holding the
 path, or a key taken). The shots' files are owned, so a file in
 `calibration/` no shot owns refuses as one in `captures/` does. A target
 with any key under its stem, a page's or a shot's, is refused
-(`target_has_offsite_keys`, app.models.collection.offsite_keys_under_stem).
+(`target_has_offsite_keys`, app.models.volume.offsite_keys_under_stem).
 A source with no colour card set plans exactly what it planned without
 them.
 
@@ -151,7 +151,7 @@ REFUSAL_CODES = (
     "target_sent_to_fisqua",            # the same, for the target
     "source_kept_on_unit",
     "target_kept_on_unit",
-    "source_has_sub_volumes",           # a collection has the source as its parent
+    "source_has_sub_volumes",           # a volume has the source as its parent
     "source_has_no_images",             # the source holds no image at all
     "source_has_open_colour_card_set",  # a colour card set of the source not yet taken or skipped
     "target_has_records",
@@ -335,7 +335,7 @@ def plan_adopt_captures(db: Session, source_id: int, target_id: int) -> AdoptPla
 
 def _plan(db: Session, source_id: int, target_id: int) -> AdoptPlan:
     from app.core.storage_ops import resolve_project
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     from app.core.adopt_journal import journal_exists
     from app.core.testing_space import is_testing
@@ -343,17 +343,17 @@ def _plan(db: Session, source_id: int, target_id: int) -> AdoptPlan:
     plan = AdoptPlan(source_id, target_id)
     if journal_exists():
         plan.refuse("adoption_unfinished")
-    source = db.get(Collection, source_id)
-    target = db.get(Collection, target_id)
+    source = db.get(Volume, source_id)
+    target = db.get(Volume, target_id)
     if source is None:
         plan.refuse("source_not_found")
     if target is None:
         plan.refuse("target_not_found")
     if source is not None and target is not None and source.id == target.id:
         plan.refuse("same_volume")
-    if source is not None and is_testing(db, collection_id=source.id):
+    if source is not None and is_testing(db, volume_id=source.id):
         plan.refuse("source_testing_volume")
-    if target is not None and is_testing(db, collection_id=target.id):
+    if target is not None and is_testing(db, volume_id=target.id):
         plan.refuse("target_testing_volume")
     if set(plan.refusals) - {"adoption_unfinished"}:
         plan._order()
@@ -372,7 +372,7 @@ def _plan(db: Session, source_id: int, target_id: int) -> AdoptPlan:
 
 def _check_volumes(db: Session, plan: AdoptPlan, source, target) -> None:
     from app.core.image_upload import configured_tenant_or_none
-    from app.models.collection import Collection, offsite_keys_under_stem
+    from app.models.volume import Volume, offsite_keys_under_stem
     from app.models.colour_card import ColourCardSet
     from app.models.fisqua import FisquaOutbox, FisquaStatus
     from app.models.record import Record
@@ -386,8 +386,8 @@ def _check_volumes(db: Session, plan: AdoptPlan, source, target) -> None:
     if target.queue_hidden_at is not None:
         plan.refuse("target_withdrawn")
     def sent(volume) -> bool:
-        return (db.query(FisquaOutbox.id).filter(FisquaOutbox.collection_id == volume.id).first() is not None
-                or db.query(FisquaStatus.collection_id).filter(FisquaStatus.collection_id == volume.id).first()
+        return (db.query(FisquaOutbox.id).filter(FisquaOutbox.volume_id == volume.id).first() is not None
+                or db.query(FisquaStatus.volume_id).filter(FisquaStatus.volume_id == volume.id).first()
                 is not None)
 
     if sent(source):
@@ -398,23 +398,23 @@ def _check_volumes(db: Session, plan: AdoptPlan, source, target) -> None:
         plan.refuse("source_kept_on_unit")
     if target.kept_on_unit:
         plan.refuse("target_kept_on_unit")
-    children = [cid for (cid,) in db.query(Collection.id).filter(Collection.parent_collection_id == source.id)
-                .order_by(Collection.id)]
+    children = [cid for (cid,) in db.query(Volume.id).filter(Volume.parent_volume_id == source.id)
+                .order_by(Volume.id)]
     if children:
         plan.refuse("source_has_sub_volumes")
         plan.details["source_has_sub_volumes"] = children
     open_sets = [sid for (sid,) in db.query(ColourCardSet.id).filter(
-        ColourCardSet.collection_id == source.id, ColourCardSet.outcome.is_(None)).order_by(ColourCardSet.id)]
+        ColourCardSet.volume_id == source.id, ColourCardSet.outcome.is_(None)).order_by(ColourCardSet.id)]
     if open_sets:
         plan.refuse("source_has_open_colour_card_set")
         plan.details["source_has_open_colour_card_set"] = open_sets
-    if db.query(Record.id).filter(Record.collection_id == target.id).first() is not None:
+    if db.query(Record.id).filter(Record.volume_id == target.id).first() is not None:
         plan.refuse("target_has_records")
     if target.has_images():
         plan.refuse("target_has_images")
     if (target.capture_counter or 0) > 0:
         plan.refuse("target_counter_raised")
-    card_sets = [sid for (sid,) in db.query(ColourCardSet.id).filter(ColourCardSet.collection_id == target.id)
+    card_sets = [sid for (sid,) in db.query(ColourCardSet.id).filter(ColourCardSet.volume_id == target.id)
                  .order_by(ColourCardSet.id)]
     if card_sets:
         plan.refuse("target_has_colour_card_sets")
@@ -457,14 +457,14 @@ def _plan_images(db: Session, plan: AdoptPlan, source, target) -> None:
     from app.core import image_upload
     from app.core.capture_naming import capture_filename_index
     from app.core.paths import METADATA_DIR, THUMBNAILS_DIR, is_raw_suffix, preview_sidecar_of, raw_sidecar_of
-    from app.core.storage_ops import collection_image_dir, collection_root_dir
+    from app.core.storage_ops import volume_image_dir, volume_root_dir
     from app.core.storage_override import StorageUnavailableError
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
 
-    records = db.query(Record).filter(Record.collection_id == source.id).order_by(Record.id).all()
+    records = db.query(Record).filter(Record.volume_id == source.id).order_by(Record.id).all()
     images = (db.query(RecordImage).join(Record, RecordImage.record_id == Record.id)
-              .filter(Record.collection_id == source.id).order_by(RecordImage.id).all())
+              .filter(Record.volume_id == source.id).order_by(RecordImage.id).all())
     rows = {}
     ids = [img.id for img in images]
     for start in range(0, len(ids), 500):
@@ -491,10 +491,10 @@ def _plan_images(db: Session, plan: AdoptPlan, source, target) -> None:
         plan.refuse("source_has_no_images")
     src_stem, tgt_stem = source.filename_stem, target.filename_stem
     try:
-        src_captures = collection_image_dir(db, source)
-        tgt_captures = collection_image_dir(db, target)
-        src_root = collection_root_dir(db, source)
-        tgt_root = collection_root_dir(db, target)
+        src_captures = volume_image_dir(db, source)
+        tgt_captures = volume_image_dir(db, target)
+        src_root = volume_root_dir(db, source)
+        tgt_root = volume_root_dir(db, target)
     except StorageUnavailableError:
         plan.refuse("storage_unavailable")
         return
@@ -827,12 +827,12 @@ def _plan_shots(db: Session, plan: AdoptPlan, source, src_root: Path, tgt_root: 
     from app.core.paths import CALIBRATION_DIR, raw_sidecar_of
     from app.models.colour_card import ColourCardObject, ColourCardSet, ColourCardShot
 
-    sets = db.query(ColourCardSet).filter(ColourCardSet.collection_id == source.id).order_by(ColourCardSet.id).all()
+    sets = db.query(ColourCardSet).filter(ColourCardSet.volume_id == source.id).order_by(ColourCardSet.id).all()
     plan.card_set_ids = [s.id for s in sets]
     if not sets:
         return
     shots = (db.query(ColourCardShot).join(ColourCardSet, ColourCardShot.set_id == ColourCardSet.id)
-             .filter(ColourCardSet.collection_id == source.id)
+             .filter(ColourCardSet.volume_id == source.id)
              .order_by(ColourCardSet.number, ColourCardShot.camera_index).all())
     rows = {}
     ids = [shot.id for shot in shots]

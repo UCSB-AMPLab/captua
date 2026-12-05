@@ -9,14 +9,14 @@ describe('routeOf', () => {
 		expect(routeOf('GET', '/records/to-retake/summary')?.admitted).toBe(false);
 		expect(routeOf('GET', '/records/to-retake')?.admitted).toBe(false);
 		expect(routeOf('GET', '/records/12')?.template).toBe('/records/{rec_id}');
-		expect(routeOf('GET', '/collections/count')?.template).toBe('/collections/count');
+		expect(routeOf('GET', '/volumes/count')?.template).toBe('/volumes/count');
 	});
 
 	it('matches the path exactly as sent, trailing slash included', () => {
 		expect(routeOf('GET', '/projects/')?.template).toBe('/projects/');
 		expect(routeOf('GET', '/projects')).toBeNull();
-		expect(routeOf('POST', '/collections/')?.admitted).toBe(true);
-		expect(routeOf('POST', '/collections')).toBeNull();
+		expect(routeOf('POST', '/volumes/')?.admitted).toBe(true);
+		expect(routeOf('POST', '/volumes')).toBeNull();
 		expect(routeOf('GET', '/projects/3')?.template).toBe('/projects/{project_id}');
 		expect(routeOf('GET', '/projects/3/')).toBeNull();
 		expect(routeOf('GET', '/health/')).toBeNull();
@@ -24,7 +24,7 @@ describe('routeOf', () => {
 
 	it('refuses what the table refuses and what it does not list', () => {
 		expect(routeOf('GET', '/projects/3/members')?.admitted).toBe(false);
-		expect(routeOf('GET', '/collections/3/offsite')?.admitted).toBe(false);
+		expect(routeOf('GET', '/volumes/3/offsite')?.admitted).toBe(false);
 		expect(routeOf('PUT', '/cameras/0/orientation')?.admitted).toBe(false);
 		expect(routeOf('GET', '/nowhere')).toBeNull();
 	});

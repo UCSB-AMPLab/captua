@@ -43,7 +43,7 @@ function serve(setupNeeded: boolean) {
 		const path = new URL(String(input), 'http://localhost').pathname;
 		if (path.endsWith('/cameras/setup'))
 			return json({ needs_setup: setupNeeded, reasons: [], confirmed_pair: null });
-		if (path.endsWith('/collections/9')) {
+		if (path.endsWith('/volumes/9')) {
 			return json({
 				id: 9,
 				name: 'Tomo 6',
@@ -60,7 +60,7 @@ function serve(setupNeeded: boolean) {
 }
 
 beforeEach(() => {
-	current.url = 'http://localhost/live-preview?projectId=2&collectionId=9';
+	current.url = 'http://localhost/live-preview?projectId=2&volumeId=9';
 	authStore.setSession({ id: 1, username: 'admin', email: null, role: 'admin', is_active: true });
 });
 afterEach(() => {

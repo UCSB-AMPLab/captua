@@ -60,7 +60,7 @@ function rawShot(camera_index: number, over: Record<string, unknown> = {}) {
 		captured_at: '2026-11-22T10:00:00',
 		captured_by: 'operator',
 		settings: {},
-		url: `/collections/9/colour-card/shots/${10 + camera_index}/preview`,
+		url: `/volumes/9/colour-card/shots/${10 + camera_index}/preview`,
 		...over
 	};
 }
@@ -122,13 +122,13 @@ let onLeave: Mock<() => void>;
 
 function props(over: Record<string, unknown> = {}) {
 	return {
-		collectionId: 9,
+		volumeId: 9,
 		captureMode: 'dual' as const,
 		leftIndex: 1,
 		reason: 'start' as const,
 		cameraName: (cam: number) => `camera ${cam + 1}`,
 		projectName: 'Rionegro',
-		collectionName: 'Tomo 6',
+		volumeName: 'Tomo 6',
 		stamp: () => ++clock,
 		onEvidence,
 		need: () => needNow,

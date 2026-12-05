@@ -26,8 +26,8 @@ def _shots(db, vol, root, outcome="taken", raw=False, number=None):
     """A completed set in `vol` with a shot from cameras 0 and 1, files on disk."""
     from app.models.colour_card import ColourCardSet, ColourCardShot
 
-    number = number or db.query(ColourCardSet).filter(ColourCardSet.collection_id == vol.id).count() + 1
-    s = ColourCardSet(collection_id=vol.id, number=number, outcome=outcome, capture_mode="dual", cameras=[],
+    number = number or db.query(ColourCardSet).filter(ColourCardSet.volume_id == vol.id).count() + 1
+    s = ColourCardSet(volume_id=vol.id, number=number, outcome=outcome, capture_mode="dual", cameras=[],
                       opened_at=datetime(2026, 11, 22), completed_at=None if outcome is None else datetime(2026, 11, 22),
                       after_image_id=0)
     db.add(s)
@@ -163,7 +163,7 @@ def _bag_volume(db, root):
     with (root / STEM / "metadata" / "manifest.jsonl").open("a") as fh:
         fh.write(json.dumps({"capture_id": "cid1", "files": [{"role": "single", "relative_path":
                              f"captures/{page.name}", "sha256": hashlib.sha256(data).hexdigest()}]}) + "\n")
-    rec = Record(title="r", collection_id=vol.id, status="approved", capture_mode="single", sequence=1)
+    rec = Record(title="r", volume_id=vol.id, status="approved", capture_mode="single", sequence=1)
     db.add(rec)
     db.commit()
     db.add(RecordImage(record_id=rec.id, filename=page.name, file_path=str(page), format="jpg", role="single",
@@ -176,12 +176,12 @@ def _bag_volume(db, root):
 def exporter(client, db_session, monkeypatch, tmp_path):
     from app.core import config
     from app.main import app
-    import app.api.collections as collections
+    import app.api.volumes as volumes
     from tests.unit.test_export_integrity import _contributor
     exports = tmp_path / "exp"
     exports.mkdir()
     monkeypatch.setattr(config.settings, "EXPORTS_ROOT", str(exports))
-    app.dependency_overrides[collections.allow_read_only] = lambda: _contributor()
+    app.dependency_overrides[volumes.allow_read_only] = lambda: _contributor()
     return client, exports
 
 
@@ -195,7 +195,7 @@ def test_the_bag_carries_the_taken_shots_in_its_calibration_folder(exporter, db_
     vol = _bag_volume(db_session, override_projects_root)
     shots = _shots(db_session, vol, override_projects_root, raw=True)
     _shots(db_session, vol, override_projects_root, outcome="skipped")
-    resp = client.post(f"/collections/{vol.id}/export")
+    resp = client.post(f"/volumes/{vol.id}/export")
     assert resp.status_code == 202, resp.text
     st = _run_to_completion(client, vol.id, resp.json()["job_id"])
     assert st["state"] == "done", st
@@ -220,7 +220,7 @@ def test_an_export_with_a_shot_missing_from_disk_is_refused(exporter, db_session
     vol = _bag_volume(db_session, override_projects_root)
     shots = _shots(db_session, vol, override_projects_root)
     (override_projects_root / STEM / "calibration" / shots[1].filename).unlink()
-    resp = client.post(f"/collections/{vol.id}/export")
+    resp = client.post(f"/volumes/{vol.id}/export")
     st = _run_to_completion(client, vol.id, resp.json()["job_id"])
     assert st["state"] == "failed"
     assert st["detail"] == {"reason": "missing_colour_card_files", "missing_colour_card_shot_ids": [shots[1].id]}
@@ -233,7 +233,7 @@ def test_an_export_with_a_shot_that_fails_its_checksum_is_refused(exporter, db_s
     vol = _bag_volume(db_session, override_projects_root)
     shots = _shots(db_session, vol, override_projects_root)
     (override_projects_root / STEM / "calibration" / shots[0].filename).write_bytes(b"other bytes")
-    resp = client.post(f"/collections/{vol.id}/export")
+    resp = client.post(f"/volumes/{vol.id}/export")
     st = _run_to_completion(client, vol.id, resp.json()["job_id"])
     assert st["state"] == "failed"
     assert st["error"] == "1 colour card shot(s) fail their checksum (possible corruption)."
@@ -246,7 +246,7 @@ def test_an_export_with_a_shot_that_fails_its_checksum_is_refused(exporter, db_s
 
 def _keep(client, vid):
     from tests.unit.test_capture_manifest_export import _as
-    return _as(client, "admin").post(f"/collections/{vid}/keep-on-unit")
+    return _as(client, "admin").post(f"/volumes/{vid}/keep-on-unit")
 
 
 @pytest.mark.unit
@@ -307,7 +307,7 @@ def test_a_shots_first_claim_takes_the_volume_row_for_share(remote, db_session, 
     monkeypatch.setattr(Query, "with_for_update", spy)
     image_upload._claim_card(db_session, None, image_upload.CardWork(shots[0].id, "shot"),
                              f"{TENANT}/{STEM}/calibration/{shots[0].filename}", state, local_sha1="0" * 40)
-    assert asked == [("Collection", {"read": True})]
+    assert asked == [("Volume", {"read": True})]
 
 
 # ---------------------------------------------------------------------------
@@ -435,7 +435,7 @@ def test_an_export_without_room_for_the_shots_is_refused_before_anything_is_writ
     usage = collections.namedtuple("usage", "total used free")
     monkeypatch.setattr(export_service.shutil, "disk_usage",
                         lambda p: usage(10 ** 12, 0, pages + export_service.FREE_SPACE_MARGIN + 1))
-    resp = client.post(f"/collections/{vol.id}/export")
+    resp = client.post(f"/volumes/{vol.id}/export")
     st = _run_to_completion(client, vol.id, resp.json()["job_id"])
     assert st["state"] == "failed" and st["detail"]["reason"] == "low_disk", st
     assert list(exports.glob("*.zip*")) == []

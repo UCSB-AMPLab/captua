@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The colour card step (NEH-340): over the whole capture screen, as "Which
 	// camera is this?" is, when the volume is asked for colour card shots
-	// (GET /collections/{id}/colour-card says needed). A colour card shot is a
+	// (GET /volumes/{id}/colour-card says needed). A colour card shot is a
 	// photograph of the colour reference card, one per camera, under the light
 	// and settings of the pages. The capture screen decides when it opens and
 	// takes no page capture while it is open; nothing dismisses it.
@@ -72,13 +72,13 @@
 	} from '$lib/colour-card';
 
 	let {
-		collectionId,
+		volumeId,
 		captureMode,
 		leftIndex = 0,
 		reason,
 		cameraName,
 		projectName = '',
-		collectionName = '',
+		volumeName = '',
 		captureGate,
 		stamp,
 		onEvidence,
@@ -87,7 +87,7 @@
 		onBusy,
 		onWorking
 	}: {
-		collectionId: number;
+		volumeId: number;
 		// The capture screen's mode: the cameras that take a shot.
 		captureMode: 'single' | 'dual';
 		// The camera of the left pane, shown first.
@@ -96,7 +96,7 @@
 		// A camera's name inside a sentence, as the capture screen names it.
 		cameraName: (cam: number) => string;
 		projectName?: string;
-		collectionName?: string;
+		volumeName?: string;
 		captureGate?: CaptureGate;
 		// The capture screen's check owns whether shots are needed: the step
 		// stamps each request when it starts (a recovery read) or each outcome
@@ -195,7 +195,7 @@
 		const op = life.begin('set');
 		working = true;
 		try {
-			const opened = await colourCardApi.openSet(collectionId, body(), op.signal);
+			const opened = await colourCardApi.openSet(volumeId, body(), op.signal);
 			if (!op.current()) return;
 			set = opened;
 			error = null;
@@ -214,7 +214,7 @@
 		const at = stamp();
 		working = true;
 		try {
-			const state = await colourCardApi.state(collectionId, { readCameras: true }, op.signal);
+			const state = await colourCardApi.state(volumeId, { readCameras: true }, op.signal);
 			if (!op.current()) return;
 			// The check decides whether the step stays; the step goes on with a
 			// set only from an answer the check applied, while it says needed.
@@ -261,7 +261,7 @@
 		shooting = cam;
 		error = null;
 		try {
-			const shot = await colourCardApi.takeShot(collectionId, setId, cam, op.signal);
+			const shot = await colourCardApi.takeShot(volumeId, setId, cam, op.signal);
 			if (!shotStillWanted(op, setId)) return;
 			set = {
 				...set,
@@ -282,7 +282,7 @@
 		working = true;
 		error = null;
 		try {
-			await colourCardApi.complete(collectionId, set.id, op.signal);
+			await colourCardApi.complete(volumeId, set.id, op.signal);
 			if (!op.current()) return;
 			// An outcome: the check asks the unit again once it has it.
 			onEvidence({ at: stamp(), need: false, outcome: true });
@@ -306,7 +306,7 @@
 		working = true;
 		error = null;
 		try {
-			await colourCardApi.skip(collectionId, body(), op.signal);
+			await colourCardApi.skip(volumeId, body(), op.signal);
 			if (!op.current()) return;
 			confirmingSkip = false;
 			onEvidence({ at: stamp(), need: false, outcome: true });
@@ -339,12 +339,12 @@
 	<div class="topbar">
 		<div class="topbar-title">
 			<span class="cc-name">{$m.cc_title}</span>
-			{#if projectName || collectionName}
+			{#if projectName || volumeName}
 				<nav class="breadcrumb" aria-label={$m.tb_breadcrumb_nav}>
 					{#if projectName}<span class="bc-item">{projectName}</span>{/if}
-					{#if projectName && collectionName}<span class="bc-item bc-sep" aria-hidden="true">/</span
+					{#if projectName && volumeName}<span class="bc-item bc-sep" aria-hidden="true">/</span
 						>{/if}
-					{#if collectionName}<span class="bc-item bc-collection">{collectionName}</span>{/if}
+					{#if volumeName}<span class="bc-item bc-volume">{volumeName}</span>{/if}
 				</nav>
 			{/if}
 		</div>
@@ -385,7 +385,7 @@
 								{:else if shot && shot.preview && !unshown[shot.capture_id]}
 									<img
 										class="cc-img"
-										src={colourCardApi.shotImageUrl(collectionId, shot)}
+										src={colourCardApi.shotImageUrl(volumeId, shot)}
 										alt={$m.cc_shot_alt(cameraName(cam))}
 										draggable="false"
 										onerror={() => (unshown = { ...unshown, [shot.capture_id]: true })}
@@ -516,7 +516,7 @@
 	.bc-sep {
 		flex-shrink: 0;
 	}
-	.bc-collection {
+	.bc-volume {
 		color: var(--color-light);
 		font-weight: var(--fw-bold);
 	}

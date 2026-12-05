@@ -68,7 +68,7 @@ order:
    assigns them), each image's filename, file_path, thumbnail_path and
    pair_id, the target's capture_counter, and the source's
    captures_adopted_at, which closes it, with captures_adopted_into_id, the
-   target (app.models.collection; an undone
+   target (app.models.volume; an undone
    adoption leaves it null, a finished one, by recovery too, leaves it set,
    since the commit decides both). The source must then hold no
    record (`source_records_changed` otherwise, once everything is put
@@ -350,11 +350,11 @@ def _lock(db: Session, source_id: int, target_id: int) -> list:
     from app.models.record import Record
 
     for _ in range(LOCK_ATTEMPTS):
-        records = (db.query(Record).filter(Record.collection_id == source_id)
+        records = (db.query(Record).filter(Record.volume_id == source_id)
                    .order_by(Record.id).with_for_update().all())
         for cid in sorted({source_id, target_id}):
             volume_stem.locked_volume_query(db, cid).first()
-        now_ids = {rid for (rid,) in db.query(Record.id).filter(Record.collection_id == source_id)}
+        now_ids = {rid for (rid,) in db.query(Record.id).filter(Record.volume_id == source_id)}
         if now_ids == {r.id for r in records}:
             return records
         db.rollback()
@@ -364,8 +364,8 @@ def _lock(db: Session, source_id: int, target_id: int) -> list:
 def _adopt_held(db: Session, source_id: int, target_id: int, *, actor, now: datetime, lister,
                 request_id: Optional[str] = None) -> dict:
     from app.core.adopt_captures import plan_adopt_captures
-    from app.core.storage_ops import collection_root_dir
-    from app.models.collection import Collection
+    from app.core.storage_ops import volume_root_dir
+    from app.models.volume import Volume
 
     # 2. The plan without locks, then the bucket, with no row locked.
     plan = plan_adopt_captures(db, source_id, target_id)
@@ -380,8 +380,8 @@ def _adopt_held(db: Session, source_id: int, target_id: int, *, actor, now: date
     if plan.records != len(records):
         db.rollback()
         raise AdoptRefused(409, ["source_records_changed"], message=CHANGED_MESSAGE)
-    source, target = db.get(Collection, source_id), db.get(Collection, target_id)
-    src_root, tgt_root = collection_root_dir(db, source), collection_root_dir(db, target)
+    source, target = db.get(Volume, source_id), db.get(Volume, target_id)
+    src_root, tgt_root = volume_root_dir(db, source), volume_root_dir(db, target)
 
     # 5. The lines of both manifests.
     target_lines, source_lines = _manifest_lines(db, plan, src_root, now)
@@ -675,12 +675,12 @@ def _rename_all(moves: List[Tuple[Path, Path]], moved: List[Tuple[Path, Path]]) 
 
 def _write_rows(db: Session, plan, records: list, source_id: int, target_id: int, *, now: datetime) -> None:
     from app.core import record_sequence
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record, RecordImage
 
     sequences = record_sequence.next_sequences(db, target_id, len(records))
     for rec, seq in zip(record_sequence.listing_order(records), sequences or []):
-        rec.collection_id = target_id
+        rec.volume_id = target_id
         rec.sequence = seq
     by_id = {r.image_id: r for r in plan.renames}
     ids = list(by_id)
@@ -692,21 +692,21 @@ def _write_rows(db: Session, plan, records: list, source_id: int, target_id: int
             img.pair_id = r.new_pair_id
             if r.new_thumbnail_path is not None:
                 img.thumbnail_path = str(r.new_thumbnail_path)
-    db.get(Collection, target_id).capture_counter = plan.counter_after
-    # The source is closed in this transaction (Collection.captures_adopted_at): an undone adoption leaves it open.
+    db.get(Volume, target_id).capture_counter = plan.counter_after
+    # The source is closed in this transaction (Volume.captures_adopted_at): an undone adoption leaves it open.
     # The target is recorded with it (NEH-424), so the emptied volume can name where its captures went.
-    source = db.get(Collection, source_id)
+    source = db.get(Volume, source_id)
     source.captures_adopted_at = now.replace(tzinfo=None)
     source.captures_adopted_into_id = target_id
     if plan.card_set_ids:
         _write_card_rows(db, plan, target_id)
     db.flush()
-    if db.query(Record.id).filter(Record.collection_id == source_id).first() is not None:
+    if db.query(Record.id).filter(Record.volume_id == source_id).first() is not None:
         raise _SourceChanged("the source still holds a record once its records were moved")
     if plan.card_set_ids:
         from app.models.colour_card import ColourCardSet
 
-        if db.query(ColourCardSet.id).filter(ColourCardSet.collection_id == source_id).first() is not None:
+        if db.query(ColourCardSet.id).filter(ColourCardSet.volume_id == source_id).first() is not None:
             raise _SourceChanged("the source still holds a colour card set once its sets were moved")
 
 
@@ -715,7 +715,7 @@ def _write_card_rows(db: Session, plan, target_id: int) -> None:
     from app.models.colour_card import ColourCardSet, ColourCardShot
 
     for card_set in db.query(ColourCardSet).filter(ColourCardSet.id.in_(plan.card_set_ids)):
-        card_set.collection_id = target_id
+        card_set.volume_id = target_id
     by_id = {r.shot_id: r for r in plan.shot_renames}
     ids = list(by_id)
     for start in range(0, len(ids), 500):

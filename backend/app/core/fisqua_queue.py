@@ -38,7 +38,7 @@ offsite hold (app.core.fisqua_outbox).
   they never change a record's status. The assignee is stored as sent: a
   retake entry arrives unassigned (null), and none is made up for it.
   A withdrawn item whose volume has no records hides the volume from Cola
-  (collections.queue_hidden_at; the row is kept); one whose volume has
+  (volumes.queue_hidden_at; the row is kept); one whose volume has
   records changes nothing; both are acknowledged as applied. A withdrawn
   item with no volume on the unit is skipped (withdrawn_not_on_unit). No
   record's status is ever changed here: rejections arrive only as QC
@@ -513,10 +513,10 @@ def _merge_attributes(current: Optional[str], fisqua: dict) -> Optional[str]:
     return json.dumps(attrs, ensure_ascii=False)
 
 
-def _has_records(db: Session, collection_id: int) -> bool:
+def _has_records(db: Session, volume_id: int) -> bool:
     from app.models.record import Record
 
-    return db.query(Record.id).filter(Record.collection_id == collection_id).first() is not None
+    return db.query(Record.id).filter(Record.volume_id == volume_id).first() is not None
 
 
 def _volume_by_code(db: Session, code: Any, lock: bool = False):
@@ -528,15 +528,15 @@ def _volume_by_code(db: Session, code: Any, lock: bool = False):
     either committed first and is seen, or waits for the queue's commit.
     FOR NO KEY UPDATE rather than FOR SHARE because the queue then updates
     the row (none of the columns it writes is a key), which would upgrade a
-    share lock in the same transaction. One collection row only, with no
+    share lock in the same transaction. One volume row only, with no
     other row lock in that transaction, so it closes no cycle with the
     lockers in app.core.kept_volumes ("Lock order").
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     if not isinstance(code, str) or not code or "\x00" in code:
         return None
-    query = db.query(Collection).filter(Collection.external_id == code)
+    query = db.query(Volume).filter(Volume.external_id == code)
     if lock:
         query = query.with_for_update(key_share=True).populate_existing()
     return query.first()
@@ -556,15 +556,15 @@ def _kept_volume_for(db: Session, code: Any, stem: Any) -> bool:
     """
     from sqlalchemy import or_
 
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     names = [v for v in (code, stem) if isinstance(v, str) and v and "\x00" not in v]
     if not names:
         return False
-    return db.query(Collection.id).filter(
-        Collection.kept_on_unit.is_(True),
-        Collection.testing.is_(False),
-        or_(Collection.external_id.in_(names), Collection.filename_stem.in_(names)),
+    return db.query(Volume.id).filter(
+        Volume.kept_on_unit.is_(True),
+        Volume.testing.is_(False),
+        or_(Volume.external_id.in_(names), Volume.filename_stem.in_(names)),
     ).first() is not None
 
 

@@ -334,7 +334,7 @@ def test_a_configuration_error_stops_the_unit_until_the_token_changes(client, db
     assert server.requests == []
 
     # The volume page and the system panel show it.
-    body = _as(client, "reviewer").get(f"/collections/{queued.col.id}/offsite").json()
+    body = _as(client, "reviewer").get(f"/volumes/{queued.col.id}/offsite").json()
     assert body["fisqua"]["config_error"]["status_code"] == code
     system = _as(client, "reviewer").get("/system/catalogue-backup").json()
     assert system["fisqua"]["config_error"]["status_code"] == code
@@ -466,7 +466,7 @@ def test_unknown_is_not_final_and_is_shown(client, db_session, queued):
     assert len(server.requests) == 2  # polled again
     db_session.expire_all()
     assert db_session.get(FisquaStatus, queued.col.id).status == "unknown"
-    body = _as(client, "reviewer").get(f"/collections/{queued.col.id}/offsite").json()
+    body = _as(client, "reviewer").get(f"/volumes/{queued.col.id}/offsite").json()
     assert body["fisqua"]["status"]["status"] == "unknown"
     assert row.manifest_id  # the row's manifest is untouched by an unknown answer
     assert _rows(db_session, queued.col)[0].state == "delivered"
@@ -482,7 +482,7 @@ def test_more_than_100_refs_are_asked_for_in_batches(db_session, override_projec
     vols = [StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}") for n in range(1, 206)]
     for v in vols:
-        db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=str(uuid.uuid4()), stem=v.stem,
+        db_session.add(FisquaOutbox(volume_id=v.col.id, manifest_id=str(uuid.uuid4()), stem=v.stem,
                                     state="delivered", attempts=1, delivered_at=_now(), created_at=_now()))
     db_session.commit()
     server = Server(*(lambda req: httpx.Response(200, json=[
@@ -533,7 +533,7 @@ def test_the_token_echoed_by_fisqua_never_reaches_rows_logs_or_the_api(client, d
     _poll(db_session, Server(httpx.Response(200, json=[{"ref": queued.col.external_id, "manifestId": mid,
                                                         "state": f"s {TOKEN}", "problems": [{"m": TOKEN}]}])))
     texts = [caplog.text,
-             _as(client, "admin").get(f"/collections/{queued.col.id}/offsite").text,
+             _as(client, "admin").get(f"/volumes/{queued.col.id}/offsite").text,
              _as(client, "admin").get("/system/catalogue-backup").text]
     for row in _rows(db_session, queued.col):
         texts += [str(row.response), str(row.problems), str(row.last_error), str(row.external_id)]
@@ -607,7 +607,7 @@ def test_the_fisqua_objects_report_the_hold(client, db_session, queued, hold):
     for held in (False, True):
         if held:
             hold.touch()
-        body = _as(client, "reviewer").get(f"/collections/{queued.col.id}/offsite").json()
+        body = _as(client, "reviewer").get(f"/volumes/{queued.col.id}/offsite").json()
         assert body["fisqua"]["held"] is held and body["fisqua"]["hold_file"] == str(hold)
         system = _as(client, "reviewer").get("/system/catalogue-backup").json()
         assert system["fisqua"]["held"] is held and system["fisqua"]["hold_file"] == str(hold)
@@ -664,7 +664,7 @@ def test_retry_after_on_a_status_answer_stops_the_pass_and_cools_the_poll(
     vols = [StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}") for n in range(1, 151)]
     for v in vols:
-        db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=str(_uuid.uuid4()), stem=v.stem,
+        db_session.add(FisquaOutbox(volume_id=v.col.id, manifest_id=str(_uuid.uuid4()), stem=v.stem,
                                     state="delivered", attempts=1, delivered_at=_now(), created_at=_now()))
     db_session.commit()
     server = Server(httpx.Response(code, headers={"Retry-After": "120"}), httpx.Response(200, json={"volumes": []}))
@@ -1251,7 +1251,7 @@ def test_a_version_refused_volume_with_a_closed_record_still_captured_is_not_res
     from app.core import config
     from app.models.record import Record
     _send(db_session, Server(_version_refusal()))
-    rec = Record(title="p", collection_id=queued.col.id, status="captured", capture_mode="dual",
+    rec = Record(title="p", volume_id=queued.col.id, status="captured", capture_mode="dual",
                  sequence=99, missing_side="both", closed_reason="foliation_skip")
     db_session.add(rec)
     db_session.commit()

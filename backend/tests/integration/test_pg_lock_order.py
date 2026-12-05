@@ -54,7 +54,7 @@ def pg(monkeypatch, tmp_path):
     from sqlalchemy.orm import sessionmaker
 
     from app.core.db import Base, DATABASE_URL, init_db
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record
 
@@ -80,10 +80,10 @@ def pg(monkeypatch, tmp_path):
             p = Project(name="P")
             db.add(p)
             db.commit()
-            v = Collection(name="V", project_id=p.id, filename_stem="co-test-v")
+            v = Volume(name="V", project_id=p.id, filename_stem="co-test-v")
             db.add(v)
             db.commit()
-            r = Record(title="r", status="captured", capture_mode="single", collection_id=v.id)
+            r = Record(title="r", status="captured", capture_mode="single", volume_id=v.id)
             db.add(r)
             db.commit()
             ids = {"volume": v.id, "record": r.id}
@@ -124,7 +124,7 @@ def _install_app(monkeypatch, tmp_path, Session):
     monkeypatch.setattr(capture_service, "is_camera_connected", lambda idx: True)
     monkeypatch.setattr(capture_service, "single_capture_image",
                         lambda project_name, camera_config, check_camera=False,
-                        include_resolution=False, collection_name=None, **_kw:
+                        include_resolution=False, volume_name=None, **_kw:
                         (str(tmp_path / "cap.jpg"), "cap-1", None))
     # The cameras' pages are taken as set: tests/unit/test_capture_refusals_set_up.py covers that refusal.
     from app.api import cameras as cameras_api
@@ -157,7 +157,7 @@ def _retake(volume_id, record_id):
 
     client = TestClient(app, raise_server_exceptions=False)
     return client.post("/cameras/capture", json={
-        "project_name": "P", "camera_index": 0, "collection_id": volume_id, "record_id": record_id})
+        "project_name": "P", "camera_index": 0, "volume_id": volume_id, "record_id": record_id})
 
 
 def _run_together(first, second):
@@ -179,12 +179,12 @@ def _run_together(first, second):
 
 
 def _images_and_counter(pg):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import RecordImage
 
     with pg["Session"]() as db:
         return (db.query(RecordImage).filter(RecordImage.record_id == pg["record"]).count(),
-                db.get(Collection, pg["volume"]).capture_counter)
+                db.get(Volume, pg["volume"]).capture_counter)
 
 
 @pytest.mark.integration

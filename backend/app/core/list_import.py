@@ -1,7 +1,7 @@
 """Import a Fisqua digitisation list (exchange contract 1.1, artefact 1).
 
 The list becomes a Project named after the basket (`list.name`), and each
-item becomes a volume (a row of `collections`):
+item becomes a volume (a row of `volumes`):
 
     referenceCode  -> external_id
     filenameStem   -> filename_stem (which must equal referenceCode)
@@ -30,7 +30,7 @@ is made up for a missing field. Re-importing a list rejects every item that
 is already on the unit, by its reference code or its stem, so nothing is
 created twice.
 
-Volumes are created through the Collection model, so its guards and the
+Volumes are created through the Volume model, so its guards and the
 table's constraints apply; an IntegrityError at commit (a duplicate written
 by a concurrent request between the check and the insert, or a CHECK) is
 reported as a reject, not raised.
@@ -83,10 +83,10 @@ from app.core.fisqua_contract import F_CAPTUA_VOLUME_ID
 from app.core.paths import project_dir_name
 from app.core.project_names import ProjectDirectoryTaken
 from app.core.db_errors import constraint_name
-from app.models.collection import (
+from app.models.volume import (
     FILENAME_STEM_MAX_LENGTH,
     FILENAME_STEM_PATTERN,
-    Collection,
+    Volume,
     ReferenceCodeDiffersFromStemError,
     StemDirectoryCollisionError,
     StemDirectoryOccupiedError,
@@ -111,13 +111,13 @@ MAPPED_ITEM_FIELDS = frozenset({"referenceCode", "filenameStem", "title", "dates
 # The `dates` subfields that have a column; any other goes under fisqua.dates.
 MAPPED_DATES_FIELDS = frozenset({"display", "start", "end"})
 
-# Column widths the values must fit (app/models/collection.py, project.py).
-_NAME_MAX_LENGTH = Collection.__table__.columns["name"].type.length
-_EXTERNAL_ID_MAX_LENGTH = Collection.__table__.columns["external_id"].type.length
-_DATE_MAX_LENGTH = Collection.__table__.columns["date"].type.length
+# Column widths the values must fit (app/models/volume.py, project.py).
+_NAME_MAX_LENGTH = Volume.__table__.columns["name"].type.length
+_EXTERNAL_ID_MAX_LENGTH = Volume.__table__.columns["external_id"].type.length
+_DATE_MAX_LENGTH = Volume.__table__.columns["date"].type.length
 _PROJECT_NAME_MAX_LENGTH = Project.__table__.columns["name"].type.length
 
-# collections.sequence is an Integer, which is int4 on Postgres.
+# volumes.sequence is an Integer, which is int4 on Postgres.
 _SEQUENCE_MIN, _SEQUENCE_MAX = -(2**31), 2**31 - 1
 
 _STEM_RE = re.compile(FILENAME_STEM_PATTERN)
@@ -171,15 +171,15 @@ REASONS = {
     "testing_space_refused": "The volume would put testing and real work together.",
 }
 
-# A refusal by the testing space's namespace rule at the flush (app.models.collection),
+# A refusal by the testing space's namespace rule at the flush (app.models.volume),
 # by the column refused, mapped to its reason.
 _TESTING_SPACE_REASONS = {
-    "collections.external_id": "reference_code_reserved",
-    "collections.filename_stem": "filename_stem_reserved",
-    "collections.name": "title_reserved",
+    "volumes.external_id": "reference_code_reserved",
+    "volumes.filename_stem": "filename_stem_reserved",
+    "volumes.name": "title_reserved",
 }
 
-# A refusal by app.models.collection's stem directory check, mapped to its reason.
+# A refusal by app.models.volume's stem directory check, mapped to its reason.
 _STEM_DIRECTORY_REASONS = {
     StemIsProjectDirectoryError: "filename_stem_is_project_directory",
     StemDirectoryOccupiedError: "filename_stem_directory_occupied",
@@ -602,7 +602,7 @@ def _title_reason(title: Any) -> Optional[str]:
     if not isinstance(title, str) or len(title) > _NAME_MAX_LENGTH or "\x00" in title:
         return "invalid_title"
     # The title is the volume's name, and a real volume's name never lies
-    # in the testing namespace (app.models.collection).
+    # in the testing namespace (app.models.volume).
     if _in_reserved_namespace(title):
         return "title_reserved"
     return None
@@ -796,7 +796,7 @@ def create_volume(db: Session, list_id: str, position: int, project_id: int, act
     """Create one checked item's volume in `project_id` and commit it: (its id, None), or (None, a reject reason).
 
     `values` are check_item's column values, to which a caller may add
-    other Collection columns. The volume is refused as reference_code_on_unit
+    other Volume columns. The volume is refused as reference_code_on_unit
     or filename_stem_on_unit when a volume on the unit already has its code
     or its stem; any failure at the database rolls back this volume only.
 
@@ -860,11 +860,11 @@ def _insert_volume(db: Session, project_id: int, actor: Optional[str], values: d
         if unit_mode.mode_for_insert(db) != expected_mode:
             db.rollback()
             return None, "mode_changed"
-    if db.query(Collection.id).filter(Collection.external_id == values["external_id"]).first():
+    if db.query(Volume.id).filter(Volume.external_id == values["external_id"]).first():
         return None, "reference_code_on_unit"
-    if db.query(Collection.id).filter(Collection.filename_stem == values["filename_stem"]).first():
+    if db.query(Volume.id).filter(Volume.filename_stem == values["filename_stem"]).first():
         return None, "filename_stem_on_unit"
-    volume = Collection(project_id=project_id, created_by=actor, **values)
+    volume = Volume(project_id=project_id, created_by=actor, **values)
     db.add(volume)
     db.flush()
     volume_id = volume.id

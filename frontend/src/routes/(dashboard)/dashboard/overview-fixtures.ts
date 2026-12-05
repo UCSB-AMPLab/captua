@@ -11,12 +11,12 @@ import {
 	activityApi,
 	cameraKindApi,
 	camerasApi,
-	collectionsApi,
+	volumesApi,
 	projectsApi,
 	recordsApi,
 	systemApi,
 	type CameraDevice,
-	type Collection,
+	type Volume,
 	type RetakeSummary,
 	type VolumeToSend
 } from '$lib/api';
@@ -91,7 +91,7 @@ export function freeable(bytes: number, modeAllows = true) {
 			bytes > 0
 				? [
 						{
-							collection_id: 7,
+							volume_id: 7,
 							project_id: 1,
 							name: 'Tomo 7',
 							filename_stem: 'co-ej-t007',
@@ -112,7 +112,7 @@ export const RETAKES: RetakeSummary = {
 	pendingRecords: 23,
 	volumes: [
 		{
-			collectionId: 12,
+			volumeId: 12,
 			projectId: 1,
 			name: 'Notaría primera, tomo 12',
 			filenameStem: 'co-ej-not-t012',
@@ -123,7 +123,7 @@ export const RETAKES: RetakeSummary = {
 			pendingRecordIds: Array.from({ length: 17 }, (_, i) => 501 + i)
 		},
 		{
-			collectionId: 7,
+			volumeId: 7,
 			projectId: 1,
 			name: 'Juzgado civil, legajo 7',
 			filenameStem: 'co-ej-juz-l007',
@@ -143,7 +143,7 @@ const NO_RETAKES: RetakeSummary = {
 	turn: { state: 'free', unlockedBy: null }
 };
 
-export function volume(id: number, over: Partial<Collection> = {}): Collection {
+export function volume(id: number, over: Partial<Volume> = {}): Volume {
 	return {
 		id,
 		name: `Tomo ${id}`,
@@ -155,7 +155,7 @@ export function volume(id: number, over: Partial<Collection> = {}): Collection {
 	};
 }
 
-export const VOLUMES: Collection[] = [
+export const VOLUMES: Volume[] = [
 	volume(1),
 	volume(2, { colour_card: { enabled: true, status: 'none' } as never }),
 	volume(3, { colour_card: { enabled: true, status: 'skipped' } as never }),
@@ -286,7 +286,7 @@ export function serveOverview(
 		devices?: CameraDevice[];
 		rescan?: CameraDevice[];
 		freeable?: unknown;
-		// GET /collections/to-send; none by default.
+		// GET /volumes/to-send; none by default.
 		toSend?: VolumeToSend[];
 		scheduler?: Scheduler;
 	} = {}
@@ -311,16 +311,16 @@ export function serveOverview(
 		{ id: 1, name: 'Proyecto', created_at: '2026-11-01T00:00:00' } as never
 	]);
 	if (state === 'figures') {
-		vi.spyOn(collectionsApi, 'count').mockRejectedValue(new Error('down'));
+		vi.spyOn(volumesApi, 'count').mockRejectedValue(new Error('down'));
 		vi.spyOn(recordsApi, 'count').mockRejectedValue(new Error('down'));
 	} else {
-		vi.spyOn(collectionsApi, 'count').mockResolvedValue(38);
+		vi.spyOn(volumesApi, 'count').mockResolvedValue(38);
 		vi.spyOn(recordsApi, 'count').mockResolvedValue(12480);
 	}
-	vi.spyOn(collectionsApi, 'listAll').mockResolvedValue(VOLUMES);
-	vi.spyOn(activityApi, 'collections').mockResolvedValue(
+	vi.spyOn(volumesApi, 'listAll').mockResolvedValue(VOLUMES);
+	vi.spyOn(activityApi, 'volumes').mockResolvedValue(
 		VOLUMES.map((v) => ({
-			collection_id: v.id,
+			volume_id: v.id,
 			status_counts: { captured: 5, rejected: 0, in_review: 0, approved: 0, excluded: 0 } as never,
 			record_count: 5,
 			last_status_change_at: null
@@ -328,7 +328,7 @@ export function serveOverview(
 	);
 	vi.spyOn(activityApi, 'daily').mockResolvedValue(daily());
 	vi.spyOn(recordsApi, 'toRetakeSummary').mockResolvedValue(notices ? RETAKES : NO_RETAKES);
-	const toSend = vi.spyOn(collectionsApi, 'toSend').mockResolvedValue(over.toSend ?? []);
+	const toSend = vi.spyOn(volumesApi, 'toSend').mockResolvedValue(over.toSend ?? []);
 	vi.spyOn(systemApi, 'getStorage').mockResolvedValue(
 		(notices ? storage(466, 507) : storage(200, 507)) as never
 	);

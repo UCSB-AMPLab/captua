@@ -107,7 +107,7 @@ describe('stemConflict', () => {
 	it('returns null for any other error', () => {
 		// The non-empty-volume 409 carries a string detail.
 		expect(
-			stemConflict(new ApiError('Cannot delete a non-empty collection', undefined, 409))
+			stemConflict(new ApiError('Cannot delete a non-empty volume', undefined, 409))
 		).toBeNull();
 		expect(
 			stemConflict(new ApiError('x', { message: 'x', constraint: 'ix_volumes_external_id' }, 409))

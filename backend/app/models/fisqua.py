@@ -1,7 +1,7 @@
 """What the unit sends Fisqua, and what Fisqua last said about each volume.
 
 `fisqua_outbox` has one row per capture manifest to deliver. A handover of
-a volume (POST /collections/{id}/promote) adds one when Fisqua is configured;
+a volume (POST /volumes/{id}/promote) adds one when Fisqua is configured;
 the worker (app.core.fisqua_outbox) builds the manifest once every object of
 the volume is verified in the bucket and hands it to the transport. States:
 
@@ -17,7 +17,7 @@ the volume is verified in the bucket and hands it to the transport. States:
   by this id.
 - `refused`: final, with `refusal` saying by whom. `not_exportable`: the unit
   could not build the manifest, and `problems` lists the capture_manifest
-  problems, as GET /collections/{id}/capture-manifest gives them.
+  problems, as GET /volumes/{id}/capture-manifest gives them.
   `fisqua`: Fisqua refused it, with its answer in `response` and any
   problems it named in `problems`.
 - `failed`: the last attempt ended in a transient error (`last_error`); the
@@ -29,9 +29,9 @@ the volume is verified in the bucket and hands it to the transport. States:
 
 `fisqua_status` holds, per volume, the latest status Fisqua gave for its
 latest delivered manifest. A table of its own rather than columns on
-collections: the poll writes it without touching the volume's row, which
+volumes: the poll writes it without touching the volume's row, which
 PATCH, the stem guards and the handover paths lock, and the Fisqua fields
-stay out of CollectionRead and the volume listings.
+stay out of VolumeRead and the volume listings.
 
 Version: 0.5.0
 """
@@ -63,7 +63,7 @@ class FisquaOutbox(Base):
     __tablename__ = "fisqua_outbox"
 
     id = Column(Integer, primary_key=True, index=True)
-    collection_id = Column("volume_id", Integer, ForeignKey("volumes.id", ondelete="CASCADE"), nullable=False, index=True)
+    volume_id = Column("volume_id", Integer, ForeignKey("volumes.id", ondelete="CASCADE"), nullable=False, index=True)
     manifest_id = Column(String(36), nullable=False)
     stem = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=_utcnow, nullable=False)
@@ -103,7 +103,7 @@ class FisquaOutbox(Base):
 class FisquaStatus(Base):
     __tablename__ = "fisqua_status"
 
-    collection_id = Column("volume_id", Integer, ForeignKey("volumes.id", ondelete="CASCADE"), primary_key=True)
+    volume_id = Column("volume_id", Integer, ForeignKey("volumes.id", ondelete="CASCADE"), primary_key=True)
     # The delivered manifest this status was asked for.
     manifest_id = Column(String(36), nullable=True)
     # Fisqua's own name for the state, as it gave it.

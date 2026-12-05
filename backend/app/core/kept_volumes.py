@@ -1,9 +1,9 @@
-"""Volumes Captua keeps on the unit (NEH-320): collections.kept_on_unit.
+"""Volumes Captua keeps on the unit (NEH-320): volumes.kept_on_unit.
 
 Scanner only (`offline`) is a mode in its own right: an institution may
 choose it so that its material stays on the unit. A volume created in that
 mode is created with `kept_on_unit` set, by both creation paths
-(POST /collections/ and the list import); an admin may set it on a new
+(POST /volumes/ and the list import); an admin may set it on a new
 volume in any mode (in fisqua mode, as part of the admin's override, with
 no reference-code check with Fisqua), or on an existing one through
 keep(), and only an admin clears it: release() for one volume and the
@@ -15,7 +15,7 @@ inside one that is not kept is allowed: an admin may keep one sub-volume
 as a test. Every path that sets or clears the flag, or changes a volume's
 parent, keeps it:
 
-* POST /collections/ (app.api.collections.create_collection): a volume
+* POST /volumes/ (app.api.volumes.create_volume): a volume
   created under a kept parent is created kept, the parent's flag read
   again with its row FOR SHARE in the insert's transaction (a keep or a
   release of the parent committed meanwhile is a 409 `mode_changed`). By
@@ -29,17 +29,17 @@ parent, keeps it:
 * The switch out of offline mode with `include`
   (app.core.unit_mode._decide_kept): releases every kept volume, so none
   is left to break the invariant.
-* A re-parent (PATCH /collections/{id}, refuse_kept_reparent): refused
+* A re-parent (PATCH /volumes/{id}, refuse_kept_reparent): refused
   only when the new parent is kept and the moving volume is not. A kept
   volume may move under a parent that is not kept, or to the top level.
   The moving volume's own sub-volumes keep their place under it, so they
   hold the invariant as they held it before.
-* Deletion: DELETE /collections/{id} refuses (409) while the volume
+* Deletion: DELETE /volumes/{id} refuses (409) while the volume
   still holds sub-volumes, and DELETE /projects/{id} while the project
   still holds volumes, so through the API a volume is deleted only once
   nothing is inside it. The foreign key's ondelete=CASCADE is not reached
   from the API.
-* No other path writes kept_on_unit or parent_collection_id.
+* No other path writes kept_on_unit or parent_volume_id.
 
 While a volume is kept:
 
@@ -66,26 +66,26 @@ The catalogue dump is a pg_dumpall of the whole database
 volume's records go offsite with the daily dump in backup and fisqua mode;
 its images stay on the unit.
 
-**Lock order.** The unit's settings row comes first, then collection
+**Lock order.** The unit's settings row comes first, then volume
 rows. The switch of mode (unit_mode.change) holds the settings row FOR
 UPDATE from its second check for kept volumes through its include and its
 commit; keep() and release() take it FOR SHARE (unit_mode.mode_for_insert)
-before any collection lock, as both creation paths do before their
+before any volume lock, as both creation paths do before their
 insert. So a keep, a release or a creation runs wholly before or after a
 switch: a keep committed first is seen whole by the include's query (a new
 statement under the switch's lock), and the switch's re-check sees a kept
 volume created after its first check. With no settings row yet (before
 start-up writes it, unit_mode.initialise) mode_for_insert locks nothing.
 
-Every path here that locks more than one collection row
+Every path here that locks more than one volume row
 takes them in ascending id order: refuse_kept_move (after the records'
 locks), lock_for_reparent, keep() and release(). A path that takes one
-collection row only (image_upload._claim, record FOR UPDATE then its
+volume row only (image_upload._claim, record FOR UPDATE then its
 volume FOR SHARE; the creation paths' parent FOR SHARE) cannot close a
 cycle with them. The switch's include (unit_mode._decide_kept) locks
 every kept row in ascending id order before its UPDATE, so it takes them
 in the same order. The claim is about locked reads: a path may read
-collection rows without a lock before it takes its locks (the PATCH reads
+volume rows without a lock before it takes its locks (the PATCH reads
 a volume's codes in fisqua mode, so that Fisqua is not asked while a row
 is held), and a read without a lock waits for no one.
 
@@ -96,20 +96,20 @@ creation paths' parent, the re-parent's new parent, refuse_kept_move's
 source, image_upload._claim's volume), FOR UPDATE (refuse_kept_move's
 target, record_sequence.next_sequences, the PATCH's own row) and FOR NO
 KEY UPDATE (another keep, release or include). It does not conflict with FOR KEY SHARE, the lock PostgreSQL
-takes implicitly on a collection row for the foreign-key check of every
-insert or key change of a row that references it: records.collection_id,
-record_status_changes.collection_id (POST /records/bulk-status inserts
+takes implicitly on a volume row for the foreign-key check of every
+insert or key change of a row that references it: records.volume_id,
+record_status_changes.volume_id (POST /records/bulk-status inserts
 them in record order, whatever their volumes' ids),
-fisqua_outbox.collection_id, fisqua_status.collection_id and
-collections.parent_collection_id itself. Those implicit
-lockers take collection rows in no particular order, so a FOR UPDATE here
+fisqua_outbox.volume_id, fisqua_status.volume_id and
+volumes.parent_volume_id itself. Those implicit
+lockers take volume rows in no particular order, so a FOR UPDATE here
 could deadlock with them; FOR NO KEY UPDATE does not wait for them. The
 paths that still take FOR UPDATE take one or two rows each, or several
 in id order:
 
 * refuse_kept_move's target (the records move, PATCH /records/{id},
   add_record), after the records' locks;
-* the PATCH of a volume (_locked_collection_query, or lock_for_reparent
+* the PATCH of a volume (_locked_volume_query, or lock_for_reparent
   with a new parent): FOR UPDATE because the PATCH may change
   filename_stem or external_id, both unique-indexed, which a flush would
   otherwise upgrade to FOR UPDATE under the lock it holds;
@@ -120,7 +120,7 @@ in id order:
 
 The Fisqua outbox's promotion (fisqua_outbox._kept_now) takes one volume
 row FOR SHARE before it moves a waiting row out of waiting_for_upload, so
-a keep and a promotion take turns on the volume's row; one collection row
+a keep and a promotion take turns on the volume's row; one volume row
 only, so it closes no cycle with the paths above. The Fisqua queue
 (fisqua_queue.apply_queue, through _volume_by_code) takes the one volume
 it is about to update, or hide on a withdrawal, FOR NO KEY UPDATE and
@@ -225,11 +225,11 @@ def kept_volumes(db: Session) -> list:
     good and are not listed.
     """
     from app.core.image_upload import _object_counts
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    rows = (db.query(Collection.id, Collection.name)
-            .filter(Collection.kept_on_unit.is_(True), Collection.testing.is_(False))
-            .order_by(Collection.id).all())
+    rows = (db.query(Volume.id, Volume.name)
+            .filter(Volume.kept_on_unit.is_(True), Volume.testing.is_(False))
+            .order_by(Volume.id).all())
     if not rows:
         return []
     from app.core.colour_card import uploadable_counts
@@ -241,7 +241,7 @@ def kept_volumes(db: Session) -> list:
             for cid, name in rows]
 
 
-def _lock(db: Session, collection_id: int, *, share: bool = False):
+def _lock(db: Session, volume_id: int, *, share: bool = False):
     """The volume's row, read afresh, FOR NO KEY UPDATE (FOR SHARE with `share`); None if it is gone.
 
     FOR NO KEY UPDATE, not FOR UPDATE: none of these writers changes the
@@ -249,9 +249,9 @@ def _lock(db: Session, collection_id: int, *, share: bool = False):
     that PostgreSQL takes on the row for each foreign-key check of a row
     that references it (see "Lock order" in the module docstring).
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    query = db.query(Collection).filter(Collection.id == collection_id)
+    query = db.query(Volume).filter(Volume.id == volume_id)
     query = query.with_for_update(read=True) if share else query.with_for_update(key_share=True)
     return query.populate_existing().first()
 
@@ -270,21 +270,21 @@ def _lock_in_id_order(db: Session, ids, *, share=()) -> dict:
 def _subtree(db: Session, root_id: int) -> dict:
     """The volume and every volume inside it, at any depth: {id: (kept_on_unit, filename_stem, external_id)}.
 
-    Read level by level through parent_collection_id, without locks; a
+    Read level by level through parent_volume_id, without locks; a
     malformed cyclic tree is read once round.
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     found: dict = {}
     frontier = [root_id]
-    root = (db.query(Collection.id, Collection.kept_on_unit, Collection.filename_stem, Collection.external_id)
-            .filter(Collection.id == root_id).first())
+    root = (db.query(Volume.id, Volume.kept_on_unit, Volume.filename_stem, Volume.external_id)
+            .filter(Volume.id == root_id).first())
     if root is None:
         return found
     found[root.id] = (bool(root.kept_on_unit), root.filename_stem, root.external_id)
     while frontier:
-        rows = (db.query(Collection.id, Collection.kept_on_unit, Collection.filename_stem, Collection.external_id)
-                .filter(Collection.parent_collection_id.in_(frontier)).all())
+        rows = (db.query(Volume.id, Volume.kept_on_unit, Volume.filename_stem, Volume.external_id)
+                .filter(Volume.parent_volume_id.in_(frontier)).all())
         frontier = []
         for row in rows:
             if row.id not in found:
@@ -293,7 +293,7 @@ def _subtree(db: Session, root_id: int) -> dict:
     return found
 
 
-def _with_detail(collection_id: int, verb: str, ids: list) -> str:
+def _with_detail(volume_id: int, verb: str, ids: list) -> str:
     """The detail of a keep or a release: the volume, then how many volumes inside it went with it, and their ids.
 
     Within unit_mode.DETAIL_MAX: when every id does not fit, as many as fit,
@@ -301,7 +301,7 @@ def _with_detail(collection_id: int, verb: str, ids: list) -> str:
     """
     from app.core.unit_mode import DETAIL_MAX
 
-    head = f"volume {collection_id}; {len(ids)} volume(s) inside it {verb} with it"
+    head = f"volume {volume_id}; {len(ids)} volume(s) inside it {verb} with it"
     if not ids:
         return head
     head += ": ids "
@@ -317,7 +317,7 @@ def _with_detail(collection_id: int, verb: str, ids: list) -> str:
     return head + ", ".join(str(x) for x in shown) + f" … {len(ids) - len(shown)} more"
 
 
-def _has_left_unit(db: Session, collection) -> bool:
+def _has_left_unit(db: Session, volume) -> bool:
     """Whether a file of the volume left or may be leaving the unit, or a manifest left or is leaving.
 
     A file counts from its first offsite row that is not refused: pending
@@ -338,7 +338,7 @@ def _has_left_unit(db: Session, collection) -> bool:
 
     from app.models.colour_card import ColourCardObject, ColourCardSet, ColourCardShot
 
-    collection_id = collection.id
+    volume_id = volume.id
     # A colour card shot's object counts as a page's does, attached or retired
     # from it (retired_shot_id): an adopted shot is offsite under its retired
     # keys until its upload under the new ones verifies, and the row counts
@@ -348,7 +348,7 @@ def _has_left_unit(db: Session, collection) -> bool:
                    .join(ColourCardShot, or_(ColourCardObject.shot_id == ColourCardShot.id,
                                              ColourCardObject.retired_shot_id == ColourCardShot.id))
                    .join(ColourCardSet, ColourCardShot.set_id == ColourCardSet.id)
-                   .filter(ColourCardSet.collection_id == collection_id, ColourCardObject.refused_at.is_(None),
+                   .filter(ColourCardSet.volume_id == volume_id, ColourCardObject.refused_at.is_(None),
                            ColourCardObject.local_sha1.isnot(None))
                    .first())
     if shot_copied is not None:
@@ -357,13 +357,13 @@ def _has_left_unit(db: Session, collection) -> bool:
               .join(RecordImage, or_(OffsiteObject.record_image_id == RecordImage.id,
                                      OffsiteObject.retired_image_id == RecordImage.id))
               .join(Record, RecordImage.record_id == Record.id)
-              .filter(Record.collection_id == collection_id, OffsiteObject.refused_at.is_(None))
+              .filter(Record.volume_id == volume_id, OffsiteObject.refused_at.is_(None))
               .first())
     if copied is not None:
         return True
     tenant = configured_tenant_or_none()
-    if tenant and collection.filename_stem:
-        prefix = f"{tenant}/{collection.filename_stem}/"
+    if tenant and volume.filename_stem:
+        prefix = f"{tenant}/{volume.filename_stem}/"
         orphan = (db.query(OffsiteObject.id)
                   .filter(OffsiteObject.record_image_id.is_(None), OffsiteObject.refused_at.is_(None),
                           func.substr(OffsiteObject.object_key, 1, len(prefix)) == prefix)
@@ -378,12 +378,12 @@ def _has_left_unit(db: Session, collection) -> bool:
         if orphan_shot is not None:
             return True
     sent = (db.query(FisquaOutbox.id)
-            .filter(FisquaOutbox.collection_id == collection_id, FisquaOutbox.state.notin_(_NOT_SENT))
+            .filter(FisquaOutbox.volume_id == volume_id, FisquaOutbox.state.notin_(_NOT_SENT))
             .first())
     return sent is not None
 
 
-def keep(db: Session, collection_id: int, actor: Optional[str]):
+def keep(db: Session, volume_id: int, actor: Optional[str]):
     """Keep an existing volume on the unit, and every volume inside it; commits. Returns the volume, or None if not found.
 
     The volumes inside it at any depth are kept with it; those already kept
@@ -413,12 +413,12 @@ def keep(db: Session, collection_id: int, actor: Optional[str]):
     takes the moving volume FOR UPDATE and its new parent FOR SHARE, all of
     which conflict with FOR NO KEY UPDATE.
 
-    The order cannot invert against the other lockers of collection rows:
+    The order cannot invert against the other lockers of volume rows:
     refuse_kept_move, lock_for_reparent and the switch's include
     (unit_mode._decide_kept) take theirs in ascending id order too
     (refuse_kept_move after the records', and keep takes no record lock);
     image_upload._claim takes a record FOR UPDATE and then one volume FOR
-    SHARE, and fisqua_outbox._kept_now one volume FOR SHARE, one collection
+    SHARE, and fisqua_outbox._kept_now one volume FOR SHARE, one volume
     row each, so with keep holding no record lock
     no cycle can close. The uploader's claim and a keep take turns on the
     volume's row: a claim committed first is a pending row here, and a keep
@@ -431,39 +431,39 @@ def keep(db: Session, collection_id: int, actor: Optional[str]):
         # The settings row FOR SHARE first, so a switch of mode (which holds
         # it FOR UPDATE through its include) runs before or after this keep.
         unit_mode.mode_for_insert(db)
-        tree = _subtree(db, collection_id)
+        tree = _subtree(db, volume_id)
         if not tree:
             db.rollback()
             return None
         locked = _lock_in_id_order(db, tree)
-        collection = locked.get(collection_id)
-        if collection is None:
+        volume = locked.get(volume_id)
+        if volume is None:
             db.rollback()
             return None
-        if set(_subtree(db, collection_id)) != set(tree):
+        if set(_subtree(db, volume_id)) != set(tree):
             db.rollback()
             continue
-        if collection.testing:
+        if volume.testing:
             db.rollback()
-            testing_space.refuse_testing_volume(collection)
-        if collection.kept_on_unit:
+            testing_space.refuse_testing_volume(volume)
+        if volume.kept_on_unit:
             db.rollback()
             raise KeepRefused(409, ALREADY_KEPT, ALREADY_KEPT_MESSAGE)
         volumes = [locked[i] for i in sorted(tree)]
         if any(_has_left_unit(db, member) for member in volumes):
             db.rollback()
             raise KeepRefused(409, ALREADY_LEFT_UNIT, ALREADY_LEFT_UNIT_MESSAGE)
-        with_it = [v.id for v in volumes if v.id != collection_id and not v.kept_on_unit]
+        with_it = [v.id for v in volumes if v.id != volume_id and not v.kept_on_unit]
         for member in volumes:
             member.kept_on_unit = True
-        unit_mode._log_in_session(db, "volume_kept_on_unit", _with_detail(collection_id, "kept", with_it),
-                                  actor=actor, subject=collection.name)
+        unit_mode._log_in_session(db, "volume_kept_on_unit", _with_detail(volume_id, "kept", with_it),
+                                  actor=actor, subject=volume.name)
         db.commit()
-        return collection
+        return volume
     raise KeepRefused(409, KEPT_CHANGED, KEPT_CHANGED_MESSAGE)
 
 
-def release(db: Session, collection_id: int, actor: Optional[str], *, check=None,
+def release(db: Session, volume_id: int, actor: Optional[str], *, check=None,
             mode: Optional[str] = None, check_for=None):
     """Release a kept volume, and every kept volume inside it; commits. Returns the volume, or None if not found.
 
@@ -493,7 +493,7 @@ def release(db: Session, collection_id: int, actor: Optional[str], *, check=None
     `check_for`, `check` is used whatever the mode.
 
     Locks: first the unit's settings row FOR SHARE (unit_mode.mode_for_insert,
-    after the check and before any collection lock), so a switch of mode
+    after the check and before any volume lock), so a switch of mode
     runs wholly before or after the release; then the parent FOR SHARE (so
     a keep of it waits, or commits first and is seen here), the volume and
     every volume inside it FOR NO KEY UPDATE, all in
@@ -509,14 +509,14 @@ def release(db: Session, collection_id: int, actor: Optional[str], *, check=None
     releases them, the same order as here.
     """
     from app.core import testing_space, unit_mode
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     mode_changed = False
     for _ in range(LOCK_ATTEMPTS):
         if check_for is not None:
             check = check_for(mode)
-        stored = (db.query(Collection.kept_on_unit, Collection.parent_collection_id, Collection.testing)
-                  .filter(Collection.id == collection_id).first())
+        stored = (db.query(Volume.kept_on_unit, Volume.parent_volume_id, Volume.testing)
+                  .filter(Volume.id == volume_id).first())
         if stored is None:
             db.rollback()
             return None
@@ -527,12 +527,12 @@ def release(db: Session, collection_id: int, actor: Optional[str], *, check=None
         if not stored.kept_on_unit:
             db.rollback()
             raise KeepRefused(409, NOT_KEPT, NOT_KEPT_MESSAGE)
-        parent_id = stored.parent_collection_id
-        if parent_id is not None and bool(db.query(Collection.kept_on_unit)
-                                          .filter(Collection.id == parent_id).scalar()):
+        parent_id = stored.parent_volume_id
+        if parent_id is not None and bool(db.query(Volume.kept_on_unit)
+                                          .filter(Volume.id == parent_id).scalar()):
             db.rollback()
             raise KeepRefused(409, KEPT_PARENT, KEPT_PARENT_MESSAGE)
-        tree = _subtree(db, collection_id)
+        tree = _subtree(db, volume_id)
         db.rollback()
         to_release = {i: codes[1:] for i, codes in tree.items() if codes[0]}
         if check is not None:
@@ -549,15 +549,15 @@ def release(db: Session, collection_id: int, actor: Optional[str], *, check=None
         mode_changed = False
         ids = set(tree) | ({parent_id} if parent_id is not None else set())
         locked = _lock_in_id_order(db, ids, share={parent_id} if parent_id is not None else ())
-        collection = locked.get(collection_id)
-        if collection is None:
+        volume = locked.get(volume_id)
+        if volume is None:
             db.rollback()
             return None
-        if not collection.kept_on_unit:
+        if not volume.kept_on_unit:
             db.rollback()
             raise KeepRefused(409, NOT_KEPT, NOT_KEPT_MESSAGE)
-        now = _subtree(db, collection_id)
-        if collection.parent_collection_id != parent_id or set(now) != set(tree) or (
+        now = _subtree(db, volume_id)
+        if volume.parent_volume_id != parent_id or set(now) != set(tree) or (
                 {i: codes[1:] for i, codes in now.items() if codes[0]} != to_release):
             # A parent, a volume inside it or a code changed since the read: rare.
             db.rollback()
@@ -568,24 +568,24 @@ def release(db: Session, collection_id: int, actor: Optional[str], *, check=None
             raise KeepRefused(409, KEPT_PARENT, KEPT_PARENT_MESSAGE)
         for i in to_release:
             locked[i].kept_on_unit = False
-        with_it = sorted(i for i in to_release if i != collection_id)
-        unit_mode._log_in_session(db, "volume_released_from_unit", _with_detail(collection_id, "released", with_it),
-                                  actor=actor, subject=collection.name)
+        with_it = sorted(i for i in to_release if i != volume_id)
+        unit_mode._log_in_session(db, "volume_released_from_unit", _with_detail(volume_id, "released", with_it),
+                                  actor=actor, subject=volume.name)
         db.commit()
-        return collection
+        return volume
     if mode_changed:
         raise KeepRefused(409, unit_mode.MODE_CHANGED, unit_mode.PREREQUISITE_MESSAGES[unit_mode.MODE_CHANGED])
     raise KeepRefused(409, KEPT_CHANGED, KEPT_CHANGED_MESSAGE)
 
 
-def refuse_kept_move(db: Session, from_collection_id: Optional[int], to_collection_id: Optional[int]) -> None:
+def refuse_kept_move(db: Session, from_volume_id: Optional[int], to_volume_id: Optional[int]) -> None:
     """KeepRefused (409, kept_on_unit_move) for a move of records between a kept volume and one that is not.
 
     A record outside every volume counts as not kept, so a record taken out
     of a kept volume, or put into one from outside every volume, is refused
     too. A move within one volume, or between two kept (or two not kept)
     volumes, passes. Every path that changes a record's volume calls it,
-    after its record locks: POST /collections/{id}/move-records,
+    after its record locks: POST /volumes/{id}/move-records,
     PATCH /records/{id} and POST /projects/{id}/add_record/{rec_id}. A volume's own re-parent is
     refuse_kept_reparent's.
 
@@ -597,24 +597,24 @@ def refuse_kept_move(db: Session, from_collection_id: Optional[int], to_collecti
     transaction, so the move never holds a share lock it then has to
     upgrade, which two moves into one volume could deadlock on.
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    if from_collection_id == to_collection_id:
+    if from_volume_id == to_volume_id:
         return
     flags = {}
-    for collection_id in sorted(i for i in (from_collection_id, to_collection_id) if i is not None):
-        query = db.query(Collection.kept_on_unit).filter(Collection.id == collection_id)
-        query = query.with_for_update() if collection_id == to_collection_id else query.with_for_update(read=True)
-        flags[collection_id] = bool(query.scalar())
+    for volume_id in sorted(i for i in (from_volume_id, to_volume_id) if i is not None):
+        query = db.query(Volume.kept_on_unit).filter(Volume.id == volume_id)
+        query = query.with_for_update() if volume_id == to_volume_id else query.with_for_update(read=True)
+        flags[volume_id] = bool(query.scalar())
 
-    def kept(collection_id: Optional[int]) -> bool:
-        return flags.get(collection_id, False) if collection_id is not None else False
+    def kept(volume_id: Optional[int]) -> bool:
+        return flags.get(volume_id, False) if volume_id is not None else False
 
-    if kept(from_collection_id) != kept(to_collection_id):
+    if kept(from_volume_id) != kept(to_volume_id):
         raise KeepRefused(409, KEPT_MOVE, KEPT_MOVE_MESSAGE)
 
 
-def lock_for_reparent(db: Session, collection_id: int, new_parent_id: Optional[int]):
+def lock_for_reparent(db: Session, volume_id: int, new_parent_id: Optional[int]):
     """The PATCH's row locks: the volume FOR UPDATE and its new parent FOR SHARE, in ascending id order.
 
     FOR UPDATE on the volume, not FOR NO KEY UPDATE: the PATCH may change
@@ -624,30 +624,30 @@ def lock_for_reparent(db: Session, collection_id: int, new_parent_id: Optional[i
     its lock. With
     no new parent, or a new parent that is the volume itself (refused later
     by the PATCH), the volume alone is locked. Taken before the PATCH reads
-    any other collection row under a lock (its read of the codes in fisqua
+    any other volume row under a lock (its read of the codes in fisqua
     mode, before this, takes none), so the PATCH never holds the
     higher of the two while it waits for the lower: refuse_kept_move,
     keep() and release() lock in the same ascending order, and
-    image_upload._claim and fisqua_outbox._kept_now lock one collection
+    image_upload._claim and fisqua_outbox._kept_now lock one volume
     row only, so none of them can close a cycle with it.
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    shares = () if new_parent_id is None or new_parent_id == collection_id else (new_parent_id,)
+    shares = () if new_parent_id is None or new_parent_id == volume_id else (new_parent_id,)
     locked = {}
-    for i in sorted({collection_id, *shares}):
-        if i == collection_id:
-            locked[i] = (db.query(Collection).filter(Collection.id == i).with_for_update()
+    for i in sorted({volume_id, *shares}):
+        if i == volume_id:
+            locked[i] = (db.query(Volume).filter(Volume.id == i).with_for_update()
                          .populate_existing().first())
         else:
             locked[i] = _lock(db, i, share=True)
-    return locked[collection_id]
+    return locked[volume_id]
 
 
-def refuse_kept_reparent(db: Session, collection, new_parent_id: Optional[int]) -> None:
+def refuse_kept_reparent(db: Session, volume, new_parent_id: Optional[int]) -> None:
     """KeepRefused (409, kept_on_unit_move) for a re-parent that would put a volume not kept inside a kept one.
 
-    `collection` is the moving volume; the caller holds its row FOR UPDATE
+    `volume` is the moving volume; the caller holds its row FOR UPDATE
     and the new parent's FOR SHARE (lock_for_reparent), so a keep or a
     release of either waits for the PATCH's commit or commits before this
     read. Refused only when the new parent is kept and the moving volume is
@@ -655,10 +655,10 @@ def refuse_kept_reparent(db: Session, collection, new_parent_id: Optional[int]) 
     under a parent not kept, or to the top level of a project (no parent);
     a volume not kept may move under any parent not kept.
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    if new_parent_id is None or collection.kept_on_unit:
+    if new_parent_id is None or volume.kept_on_unit:
         return
-    parent_kept = bool(db.query(Collection.kept_on_unit).filter(Collection.id == new_parent_id).scalar())
+    parent_kept = bool(db.query(Volume.kept_on_unit).filter(Volume.id == new_parent_id).scalar())
     if parent_kept:
         raise KeepRefused(409, KEPT_MOVE, KEPT_REPARENT_MESSAGE)

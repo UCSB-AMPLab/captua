@@ -3,7 +3,7 @@
 A role names a page: `left` is the even (verso) page of a pair, `right` the
 odd (recto) page. When the cameras were assigned the wrong way round, every
 pair of the volume was stored with its two roles exchanged. An administrator
-corrects the volume with one request (POST /collections/{id}/exchange-pages),
+corrects the volume with one request (POST /volumes/{id}/exchange-pages),
 and Captua exchanges `left` and `right`, in one transaction, in:
 
 * `record_images.role`, for every image of every record of the volume:
@@ -30,7 +30,7 @@ sent and are not changed.
 **Refusals.** A volume with a record in review, or with an outbox row that
 can still be sent (LIVE_OUTBOX_STATES), is refused with `volume_in_review`:
 the volume is withdrawn from review first (POST
-/collections/{id}/take-back), and handed over again afterwards in the normal
+/volumes/{id}/take-back), and handed over again afterwards in the normal
 way, with the corrected roles. Fisqua is told nothing about the exchange. A
 volume is also refused while camera work is running on the unit
 (`capture_running`), while space is being freed on it or its files restored
@@ -139,28 +139,28 @@ def _exchanged_warnings(warnings):
     return out
 
 
-def _record_ids(db: Session, collection_id: int) -> List[int]:
+def _record_ids(db: Session, volume_id: int) -> List[int]:
     from app.models.record import Record
 
-    return [rid for (rid,) in db.query(Record.id).filter(Record.collection_id == collection_id)]
+    return [rid for (rid,) in db.query(Record.id).filter(Record.volume_id == volume_id)]
 
 
-def _dual_shots(db: Session, collection_id: int):
+def _dual_shots(db: Session, volume_id: int):
     from app.models.colour_card import ColourCardSet, ColourCardShot
 
     return (db.query(ColourCardShot).join(ColourCardSet, ColourCardShot.set_id == ColourCardSet.id)
-            .filter(ColourCardSet.collection_id == collection_id, ColourCardSet.capture_mode == "dual",
+            .filter(ColourCardSet.volume_id == volume_id, ColourCardSet.capture_mode == "dual",
                     ColourCardShot.role.in_(tuple(OTHER)))
             .order_by(ColourCardShot.id).all())
 
 
-def counts(db: Session, collection_id: int) -> Dict[str, int]:
+def counts(db: Session, volume_id: int) -> Dict[str, int]:
     """What an exchange of the volume would change now: records, images and colour card shots."""
     from app.models.record import Record, RecordImage
 
-    ids = _record_ids(db, collection_id)
+    ids = _record_ids(db, volume_id)
     if not ids:
-        return {"records": 0, "images": 0, "colour_card_shots": len(_dual_shots(db, collection_id))}
+        return {"records": 0, "images": 0, "colour_card_shots": len(_dual_shots(db, volume_id))}
     image_rows = (db.query(RecordImage.record_id)
                   .filter(RecordImage.record_id.in_(ids), RecordImage.role.in_(tuple(OTHER))).all())
     missing = {rid for (rid,) in db.query(Record.id).filter(Record.id.in_(ids),
@@ -168,30 +168,30 @@ def counts(db: Session, collection_id: int) -> Dict[str, int]:
     return {
         "records": len({rid for (rid,) in image_rows} | missing),
         "images": len(image_rows),
-        "colour_card_shots": len(_dual_shots(db, collection_id)),
+        "colour_card_shots": len(_dual_shots(db, volume_id)),
     }
 
 
-def volume_in_review(db: Session, collection_id: int) -> bool:
+def volume_in_review(db: Session, volume_id: int) -> bool:
     """Whether a record of the volume is in review or the volume has a manifest that can still be sent."""
     from app.models.fisqua import FisquaOutbox
     from app.models.record import Record
 
-    if db.query(Record.id).filter(Record.collection_id == collection_id,
+    if db.query(Record.id).filter(Record.volume_id == volume_id,
                                   Record.status == "in_review").first() is not None:
         return True
-    return db.query(FisquaOutbox.id).filter(FisquaOutbox.collection_id == collection_id,
+    return db.query(FisquaOutbox.id).filter(FisquaOutbox.volume_id == volume_id,
                                             FisquaOutbox.state.in_(LIVE_OUTBOX_STATES)).first() is not None
 
 
-def _offsite_job_running(collection_id: int) -> bool:
+def _offsite_job_running(volume_id: int) -> bool:
     from app.core.offsite_free import offsite_jobs
 
-    return any(j["collection_id"] == collection_id
+    return any(j["volume_id"] == volume_id
                for action in ("free", "restore") for j in offsite_jobs.active(action))
 
 
-def _adoption_running(collection_id: int) -> bool:
+def _adoption_running(volume_id: int) -> bool:
     from app.core import adopt_journal
 
     running = adopt_journal.running()
@@ -199,93 +199,93 @@ def _adoption_running(collection_id: int) -> bool:
         return False
     named = {running.get("source_id"), running.get("target_id")}
     # A recovery or repair publishes no volume: it may touch any.
-    return collection_id in named or named == {None}
+    return volume_id in named or named == {None}
 
 
-def current_refusal(db: Session, collection_id: int) -> Optional[dict]:
+def current_refusal(db: Session, volume_id: int) -> Optional[dict]:
     """The refusal an exchange of the volume would meet now, as {code, message}, or None; takes no lock."""
     from app.core import adopt_journal, unit_activity
     from app.core.export_jobs import EXPORT_RUNNING_MESSAGE, export_jobs
 
-    if volume_in_review(db, collection_id):
+    if volume_in_review(db, volume_id):
         return {"code": IN_REVIEW, "message": IN_REVIEW_MESSAGE}
     if unit_activity.in_progress(unit_activity.CAMERA):
         return {"code": CAPTURE_RUNNING, "message": CAPTURE_RUNNING_MESSAGE}
-    if _offsite_job_running(collection_id):
+    if _offsite_job_running(volume_id):
         return {"code": OFFSITE_JOB_RUNNING, "message": OFFSITE_JOB_RUNNING_MESSAGE}
-    if _adoption_running(collection_id):
+    if _adoption_running(volume_id):
         return {"code": ADOPTION_RUNNING, "message": ADOPTION_RUNNING_MESSAGE}
-    if adopt_journal.journal_names_volume(collection_id):
+    if adopt_journal.journal_names_volume(volume_id):
         return {"code": "adoption_unfinished", "message": adopt_journal.unfinished_message()}
-    held = export_jobs.file_changes_refusal([collection_id], EXPORT_RUNNING_MESSAGE)
+    held = export_jobs.file_changes_refusal([volume_id], EXPORT_RUNNING_MESSAGE)
     if held is not None:
         return {"code": VOLUME_HELD, "message": held}
     return None
 
 
-def _refuse_now(db: Session, collection_id: int) -> None:
-    found = current_refusal(db, collection_id)
+def _refuse_now(db: Session, volume_id: int) -> None:
+    found = current_refusal(db, volume_id)
     if found is not None:
         db.rollback()
         raise refusal(409, found["code"], found["message"])
 
 
-def _manifest_root(db: Session, collection):
+def _manifest_root(db: Session, volume):
     """The directory whose metadata/manifest.jsonl is the volume's, or None for a volume without a stem."""
     from capture.project_manager import projects_root, volume_root
 
-    if not collection.filename_stem:
+    if not volume.filename_stem:
         return None
-    return volume_root(collection.filename_stem, projects_root())
+    return volume_root(volume.filename_stem, projects_root())
 
 
-def exchange_pages(db: Session, collection_id: int, actor: Optional[str]) -> dict:
+def exchange_pages(db: Session, volume_id: int, actor: Optional[str]) -> dict:
     """Exchange left and right throughout the volume (module header); the result, with the counts.
 
     Raises HTTPException: 404 for no such volume, 409 with {code, message}
     for a refusal. Commits.
     """
     from app.core.export_jobs import export_jobs
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    collection = db.get(Collection, collection_id)
-    if collection is None:
-        raise HTTPException(status_code=404, detail=f"Collection {collection_id} not found")
-    _refuse_now(db, collection_id)
-    hold = export_jobs.hold_for_file_changes([collection_id])
+    volume = db.get(Volume, volume_id)
+    if volume is None:
+        raise HTTPException(status_code=404, detail=f"Volume {volume_id} not found")
+    _refuse_now(db, volume_id)
+    hold = export_jobs.hold_for_file_changes([volume_id])
     try:
         hold.__enter__()
     except HTTPException as exc:
         db.rollback()
         raise refusal(409, VOLUME_HELD, str(exc.detail))
     try:
-        return _exchange_held(db, collection_id, actor)
+        return _exchange_held(db, volume_id, actor)
     finally:
         hold.__exit__(None, None, None)
 
 
-def _exchange_held(db: Session, collection_id: int, actor: Optional[str]) -> dict:
+def _exchange_held(db: Session, volume_id: int, actor: Optional[str]) -> dict:
     from app.core.adopt_journal import refuse_if_journaled
     from app.core.record_sequence import VolumeChangedError, lock_volume_records
     from app.models.record import Record, RecordImage, RecordRejection
     from app.models.system_log import SystemLog
 
     try:
-        volume, records = lock_volume_records(db, collection_id)
+        volume, records = lock_volume_records(db, volume_id)
     except VolumeChangedError:
         db.rollback()
         raise refusal(409, VOLUME_CHANGED, VOLUME_CHANGED_MESSAGE)
     if volume is None:
         db.rollback()
-        raise HTTPException(status_code=404, detail=f"Collection {collection_id} not found")
+        raise HTTPException(status_code=404, detail=f"Volume {volume_id} not found")
     # Again under the locks: a handover, a free or an adoption that began
     # while this request waited for them is seen now.
     try:
-        refuse_if_journaled([collection_id])
+        refuse_if_journaled([volume_id])
     except HTTPException:
         db.rollback()
         raise
-    _refuse_now(db, collection_id)
+    _refuse_now(db, volume_id)
 
     ids = sorted(r.id for r in records)
     image_ids: List[int] = []
@@ -320,11 +320,11 @@ def _exchange_held(db: Session, collection_id: int, actor: Optional[str]) -> dic
             if exchanged != rec.focal_length_warnings:
                 rec.focal_length_warnings = exchanged
 
-    shots = _dual_shots(db, collection_id)
+    shots = _dual_shots(db, volume_id)
     shot_ids = [s.id for s in shots]
     for shot in shots:
         shot.role = OTHER[shot.role]
-    for card_set in _dual_sets(db, collection_id):
+    for card_set in _dual_sets(db, volume_id):
         cameras = card_set.cameras
         if isinstance(cameras, list):
             card_set.cameras = [{**c, "role": OTHER[c["role"]]}
@@ -333,7 +333,7 @@ def _exchange_held(db: Session, collection_id: int, actor: Optional[str]) -> dic
     volume_name = volume.name
     stem = volume.filename_stem
     result = {
-        "collection_id": collection_id,
+        "volume_id": volume_id,
         "records": len(changed_records),
         "images": len(image_ids),
         "colour_card_shots": len(shot_ids),
@@ -347,15 +347,15 @@ def _exchange_held(db: Session, collection_id: int, actor: Optional[str]) -> dic
 
     annotated, reason = _annotate_manifest(db, volume, stem, actor, exchanged_at, result, image_ids, shot_ids)
     _finish_entry(db, entry_id, result, annotated, reason)
-    logger.info(f"Exchanged the pages of volume {collection_id}: {result}, manifest line "
+    logger.info(f"Exchanged the pages of volume {volume_id}: {result}, manifest line "
                 f"{'written' if annotated else 'not written (' + str(reason) + ')'}")
     return {**result, "manifest_annotated": annotated, "manifest_error": reason}
 
 
-def _dual_sets(db: Session, collection_id: int):
+def _dual_sets(db: Session, volume_id: int):
     from app.models.colour_card import ColourCardSet
 
-    return (db.query(ColourCardSet).filter(ColourCardSet.collection_id == collection_id,
+    return (db.query(ColourCardSet).filter(ColourCardSet.volume_id == volume_id,
                                            ColourCardSet.capture_mode == "dual")
             .order_by(ColourCardSet.id).all())
 

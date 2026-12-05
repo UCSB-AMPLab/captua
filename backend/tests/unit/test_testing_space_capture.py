@@ -66,7 +66,7 @@ class Unit:
 
     def __init__(self, db, client, root, backend):
         from app.core.security import create_access_token
-        from app.models.collection import Collection
+        from app.models.volume import Volume
         from app.models.project import Project
         from app.models.user import User
 
@@ -82,13 +82,13 @@ class Unit:
         self.real_project = Project(name="Proyecto real")
         db.add(self.real_project)
         db.commit()
-        self.real_volume = Collection(name="Tomo real", project_id=self.real_project.id, filename_stem="xx-real-1")
+        self.real_volume = Volume(name="Tomo real", project_id=self.real_project.id, filename_stem="xx-real-1")
         db.add(self.real_volume)
         db.commit()
         db.refresh(self.real_project)
         db.refresh(self.real_volume)
         resp = self.post("operator", "/cameras/capture/dual",
-                         {"project_name": self.real_project.name, "collection_id": self.real_volume.id})
+                         {"project_name": self.real_project.name, "volume_id": self.real_volume.id})
         assert resp.status_code == 200 and resp.json()["success"], resp.text
         self.real_record_id = resp.json()["record_id"]
 
@@ -108,8 +108,8 @@ class Unit:
         if project_id is not None:
             body["project_id"] = project_id
         if parent_id is not None:
-            body["parent_collection_id"] = parent_id
-        resp = self.post("testing", "/collections/", body)
+            body["parent_volume_id"] = parent_id
+        resp = self.post("testing", "/volumes/", body)
         assert resp.status_code == 201, resp.text
         return resp.json()
 
@@ -117,13 +117,13 @@ class Unit:
         """Every row of the material's and the log's tables, and every file under the projects root."""
         from sqlalchemy import select
         from app.models.camera import CameraSettings
-        from app.models.collection import Collection
+        from app.models.volume import Volume
         from app.models.project import Project
         from app.models.record import Record, RecordImage, RecordStatusChange
         from app.models.system_log import SystemLog
         self.db.expire_all()
         rows = {m.__tablename__: sorted(tuple(r) for r in self.db.execute(select(m.__table__)).all())
-                for m in (Project, Collection, Record, RecordImage, RecordStatusChange, CameraSettings)}
+                for m in (Project, Volume, Record, RecordImage, RecordStatusChange, CameraSettings)}
         rows["system_logs"] = sorted(
             (r.id, r.action) for r in self.db.query(SystemLog).filter(SystemLog.category != "access").all())
         files = sorted((str(p.relative_to(self.root)), p.read_bytes()) for p in self.root.rglob("*") if p.is_file())
@@ -183,7 +183,7 @@ def _row(db, model, row_id):
 @pytest.mark.parametrize("mode,projects_enabled", MODES)
 def test_the_testing_account_creates_a_project_a_volume_and_a_sub_volume(unit, lookups, mode, projects_enabled):
     from app.core.paths import project_dir_name
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     _unit(unit.db, mode, projects_enabled)
 
@@ -196,12 +196,12 @@ def test_the_testing_account_creates_a_project_a_volume_and_a_sub_volume(unit, l
     top = unit.volume(project_id=project["id"])
     sub = unit.volume(parent_id=top["id"], name="Cuadernillo")
     for body in (top, sub):
-        vol = _row(unit.db, Collection, body["id"])
+        vol = _row(unit.db, Volume, body["id"])
         assert vol.testing is True and vol.kept_on_unit is True
         assert vol.filename_stem == _series(vol.id) == body["filename_stem"]
         assert vol.external_id is None
-    assert _row(unit.db, Collection, top["id"]).project_id == project["id"]
-    assert _row(unit.db, Collection, sub["id"]).parent_collection_id == top["id"]
+    assert _row(unit.db, Volume, top["id"]).project_id == project["id"]
+    assert _row(unit.db, Volume, sub["id"]).parent_volume_id == top["id"]
     assert lookups == []
 
 
@@ -210,7 +210,7 @@ def test_the_testing_account_creates_a_project_a_volume_and_a_sub_volume(unit, l
 def test_a_top_level_testing_volume_needs_a_project(unit, mode, projects_enabled):
     _unit(unit.db, mode, projects_enabled)
     before = unit.snapshot()
-    resp = unit.post("testing", "/collections/", {"name": "Sin proyecto"})
+    resp = unit.post("testing", "/volumes/", {"name": "Sin proyecto"})
     assert resp.status_code == 400, resp.text
     assert unit.snapshot() == before
 
@@ -222,7 +222,7 @@ def test_the_testing_account_sends_no_stem_or_reference_code(unit, field, mode, 
     _unit(unit.db, mode, projects_enabled)
     project = unit.project()
     before = unit.snapshot()
-    resp = unit.post("testing", "/collections/", {"name": "Tomo", "project_id": project["id"],
+    resp = unit.post("testing", "/volumes/", {"name": "Tomo", "project_id": project["id"],
                                                   field: T + "elegido-1"})
     _code(resp, 409, "testing_volume_codes")
     assert unit.snapshot() == before
@@ -232,11 +232,11 @@ def test_the_testing_account_sends_no_stem_or_reference_code(unit, field, mode, 
 @pytest.mark.parametrize("kept", [False, True])
 @pytest.mark.parametrize("mode,projects_enabled", MODES)
 def test_kept_on_unit_from_the_testing_account_is_ignored(unit, kept, mode, projects_enabled):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(unit.db, mode, projects_enabled)
     project = unit.project()
     body = unit.volume(project_id=project["id"], kept_on_unit=kept)
-    assert _row(unit.db, Collection, body["id"]).kept_on_unit is True
+    assert _row(unit.db, Volume, body["id"]).kept_on_unit is True
 
 
 @pytest.mark.unit
@@ -266,8 +266,8 @@ def test_administrators_and_operators_create_no_testing_material(unit):
     _code(unit.post("admin", "/projects/", {"name": TP + "Pruebas"}), 409, "name_reserved")
     assert unit.post("operator", "/projects/", {"name": "Otro"}).status_code == 403
     for caller in ("admin", "operator"):
-        _not_found(unit.post(caller, "/collections/", {"name": "Tomo", "project_id": project["id"]}))
-        _not_found(unit.post(caller, "/collections/", {"name": "Tomo", "parent_collection_id": volume["id"]}))
+        _not_found(unit.post(caller, "/volumes/", {"name": "Tomo", "project_id": project["id"]}))
+        _not_found(unit.post(caller, "/volumes/", {"name": "Tomo", "parent_volume_id": volume["id"]}))
     assert unit.snapshot() == before
     # An administrator's project is real, whatever else the body says.
     resp = unit.post("admin", "/projects/", {"name": "Real", "testing": True})
@@ -313,7 +313,7 @@ def _manifests(root):
 
 
 def _capture(unit, caller, project_name, volume_id, dual=True, **extra):
-    body = {"project_name": project_name, "collection_id": volume_id, **extra}
+    body = {"project_name": project_name, "volume_id": volume_id, **extra}
     path = "/cameras/capture/dual" if dual else "/cameras/capture"
     if not dual:
         body.setdefault("camera_index", 0)
@@ -334,7 +334,7 @@ def test_a_testing_capture_writes_into_its_volume_only(unit, dual, mode, project
     resp = _capture(unit, "testing", project["name"], volume["id"], dual=dual)
     assert resp.status_code == 200 and resp.json()["success"], resp.text
     record = _row(unit.db, Record, resp.json()["record_id"])
-    assert record.collection_id == volume["id"] and record.status == "captured"
+    assert record.volume_id == volume["id"] and record.status == "captured"
     assert record.title.startswith(project["name"] + " - ") and T not in record.title.split(" - ")[0]
     images = unit.db.query(RecordImage).filter(RecordImage.record_id == record.id).all()
     assert len(images) == (2 if dual else 1)
@@ -409,9 +409,9 @@ def test_the_testing_account_creates_records_in_its_space_only(unit):
     from app.models.record import Record
     project, volume = _testing_volume(unit)
     resp = unit.post("testing", "/records/", {"title": "Hoja", "capture_mode": "single",
-                                              "collection_id": volume["id"]})
+                                              "volume_id": volume["id"]})
     assert resp.status_code == 200, resp.text
-    assert _row(unit.db, Record, resp.json()["id"]).collection_id == volume["id"]
+    assert _row(unit.db, Record, resp.json()["id"]).volume_id == volume["id"]
     before = unit.snapshot()
     # A testing record lives in a volume: one with no volume is refused, in the account's own project too.
     for extra in ({}, {"project_id": project["id"]}, {"project_id": 999999}):
@@ -421,9 +421,9 @@ def test_the_testing_account_creates_records_in_its_space_only(unit):
     _not_found(unit.post("testing", "/records/", {"title": "x", "capture_mode": "single",
                                                   "project_id": unit.real_project.id}))
     _not_found(unit.post("testing", "/records/", {"title": "x", "capture_mode": "single",
-                                                  "collection_id": unit.real_volume.id}))
+                                                  "volume_id": unit.real_volume.id}))
     _not_found(unit.post("operator", "/records/", {"title": "x", "capture_mode": "single",
-                                                   "collection_id": volume["id"]}))
+                                                   "volume_id": volume["id"]}))
     assert unit.snapshot() == before
 
 
@@ -442,38 +442,38 @@ def test_the_testing_account_uploads_and_marks_missing_pages_in_its_records(unit
     assert resp.status_code == 200, resp.text
     resp = unit.post("testing", f"/records/{rec}/close-missing", {"reason": "foliation_skip"})
     assert resp.status_code == 200, resp.text
-    resp = unit.post("testing", f"/collections/{volume['id']}/records/missing-opening",
+    resp = unit.post("testing", f"/volumes/{volume['id']}/records/missing-opening",
                      {"afterRecordId": rec, "count": 1})
     assert resp.status_code in (200, 201), resp.text
-    assert _row(unit.db, Record, resp.json()[0]["id"]).collection_id == volume["id"]
+    assert _row(unit.db, Record, resp.json()[0]["id"]).volume_id == volume["id"]
     before = unit.snapshot()
     _not_found(unit.post("testing", f"/records/{unit.real_record_id}/missing-page", {"side": "left"}))
     _not_found(unit.client.post(f"/records/{unit.real_record_id}/images", headers=unit.headers["testing"],
                                 files={"file": ("p.jpg", b"\xff\xd8upload", "image/jpeg")}))
-    _not_found(unit.post("testing", f"/collections/{unit.real_volume.id}/records/missing-opening",
+    _not_found(unit.post("testing", f"/volumes/{unit.real_volume.id}/records/missing-opening",
                          {"afterRecordId": unit.real_record_id, "count": 1}))
     assert unit.snapshot() == before
 
 
 @pytest.mark.unit
 def test_the_testing_account_moves_records_and_volumes_between_its_projects_only(unit):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record
     one, volume = _testing_volume(unit)
     two = unit.project("Otras pruebas")
     other = unit.volume(project_id=two["id"])
     # A testing record lives in a volume: it moves between the account's volumes, never into a project alone.
     rec = unit.post("testing", "/records/", {"title": "Hoja", "capture_mode": "single",
-                                             "collection_id": volume["id"]}).json()["id"]
+                                             "volume_id": volume["id"]}).json()["id"]
     assert unit.client.patch(f"/records/{rec}", headers=unit.headers["testing"],
-                             json={"collection_id": other["id"]}).status_code == 200
-    assert _row(unit.db, Record, rec).collection_id == other["id"]
+                             json={"volume_id": other["id"]}).status_code == 200
+    assert _row(unit.db, Record, rec).volume_id == other["id"]
     assert unit.post("testing", f"/projects/{two['id']}/add_record/{rec}").status_code == 403
-    resp = unit.post("testing", f"/projects/{one['id']}/move-collections", {"target_project_id": two["id"]})
+    resp = unit.post("testing", f"/projects/{one['id']}/move-volumes", {"target_project_id": two["id"]})
     assert resp.status_code == 200, resp.text
-    assert _row(unit.db, Collection, volume["id"]).project_id == two["id"]
+    assert _row(unit.db, Volume, volume["id"]).project_id == two["id"]
     before = unit.snapshot()
-    _not_found(unit.post("testing", f"/projects/{two['id']}/move-collections",
+    _not_found(unit.post("testing", f"/projects/{two['id']}/move-volumes",
                          {"target_project_id": unit.real_project.id}))
     assert unit.snapshot() == before
 
@@ -487,17 +487,17 @@ def test_a_full_volume_body_naming_testing_work_from_another_role_writes_nothing
     project, volume = _testing_volume(unit)
     _unit(unit.db, mode, projects_enabled)
     before = unit.snapshot()
-    for place in ({"project_id": project["id"]}, {"parent_collection_id": volume["id"]}):
+    for place in ({"project_id": project["id"]}, {"parent_volume_id": volume["id"]}):
         body = {"name": "Tomo completo", "filename_stem": "xx-completo-1", "external_id": "xx-completo-1",
                 "description": "d", "kept_on_unit": False, **place}
-        _not_found(unit.post(caller, "/collections/", body))
+        _not_found(unit.post(caller, "/volumes/", body))
     assert unit.snapshot() == before
     assert lookups == []
 
 
 @pytest.mark.unit
 def test_an_operators_testing_project_id_with_projects_hidden_is_not_found(unit):
-    """With projects hidden, POST /collections/ ignores an operator's project_id and uses the default project.
+    """With projects hidden, POST /volumes/ ignores an operator's project_id and uses the default project.
 
     A testing project_id is refused before the handler (app.api.space.enforce_space), so the operator learns
     nothing of it and no volume is put in the default project in its place.
@@ -505,7 +505,7 @@ def test_an_operators_testing_project_id_with_projects_hidden_is_not_found(unit)
     project = unit.project()
     _unit(unit.db, "offline", False)
     before = unit.snapshot()
-    _not_found(unit.post("operator", "/collections/", {"name": "Tomo", "filename_stem": "xx-oculto-1",
+    _not_found(unit.post("operator", "/volumes/", {"name": "Tomo", "filename_stem": "xx-oculto-1",
                                                        "project_id": project["id"]}))
     assert unit.snapshot() == before
 
@@ -519,10 +519,10 @@ def _volume_tree(root, stem):
 
 @pytest.mark.unit
 def test_a_dual_capture_whose_second_camera_fails_leaves_the_same_in_either_space(unit):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     project, volume = _testing_volume(unit)
     stem = volume["filename_stem"]
-    fresh = Collection(name="Nuevo real", project_id=unit.real_project.id, filename_stem="xx-real-2")
+    fresh = Volume(name="Nuevo real", project_id=unit.real_project.id, filename_stem="xx-real-2")
     unit.db.add(fresh)
     unit.db.commit()
     rows_before, files_before = unit.snapshot()
@@ -539,8 +539,8 @@ def test_a_dual_capture_whose_second_camera_fails_leaves_the_same_in_either_spac
     tree = ["captures/", "metadata/", "previews/", "thumbnails/"]
     assert _volume_tree(unit.root, stem) == tree
     assert _volume_tree(unit.root, "xx-real-2") == tree
-    assert unit.db.get(Collection, volume["id"]).capture_counter == 0
-    assert unit.db.get(Collection, fresh.id).capture_counter == 0
+    assert unit.db.get(Volume, volume["id"]).capture_counter == 0
+    assert unit.db.get(Volume, fresh.id).capture_counter == 0
     # The numbers given to the failed events are given again.
     unit.backend.fail_after_write = set()
     real = _capture(unit, "operator", unit.real_project.name, fresh.id).json()
@@ -562,7 +562,7 @@ def test_a_dual_capture_whose_second_camera_fails_leaves_the_same_in_either_spac
 @pytest.mark.unit
 def test_a_failed_testing_capture_leaves_nothing_that_blocks_real_work(unit):
     from app.core import unit_activity
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     project, volume = _testing_volume(unit)
     unit.backend.fail_after_write = {0, 1}
     resp = _capture(unit, "testing", project["name"], volume["id"])
@@ -571,7 +571,7 @@ def test_a_failed_testing_capture_leaves_nothing_that_blocks_real_work(unit):
     unit.backend.fail_after_write = set()
     resp = _capture(unit, "operator", unit.real_project.name, unit.real_volume.id)
     assert resp.status_code == 200 and resp.json()["success"], resp.text
-    fresh = Collection(name="Nuevo real", project_id=unit.real_project.id, filename_stem="xx-real-2")
+    fresh = Volume(name="Nuevo real", project_id=unit.real_project.id, filename_stem="xx-real-2")
     unit.db.add(fresh)
     unit.db.commit()
     resp = _capture(unit, "operator", unit.real_project.name, fresh.id)
@@ -623,7 +623,7 @@ def test_a_testing_volume_is_started_in_the_recaptures_turn_and_writes_no_event(
 
 @pytest.mark.unit
 def test_testing_records_never_count_for_the_turn(unit):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record
     project, volume = _testing_volume(unit)
     rec = _capture(unit, "testing", project["name"], volume["id"]).json()["record_id"]
@@ -635,10 +635,10 @@ def test_testing_records_never_count_for_the_turn(unit):
         assert _summary(unit, caller) == before[caller], caller
     # The administrator's testing summary lists the testing retake, and the turn is still real work's.
     testing = _summary(unit, "admin", space="testing")
-    assert [v["collectionId"] for v in testing["volumes"]] == [volume["id"]]
+    assert [v["volumeId"] for v in testing["volumes"]] == [volume["id"]]
     assert testing["turn"] == before["admin"]["turn"]
     # An operator starts a real volume while real work allows it.
-    fresh = Collection(name="Nuevo real", project_id=unit.real_project.id, filename_stem="xx-real-2")
+    fresh = Volume(name="Nuevo real", project_id=unit.real_project.id, filename_stem="xx-real-2")
     unit.db.add(fresh)
     unit.db.commit()
     resp = _capture(unit, "operator", unit.real_project.name, fresh.id)
@@ -653,14 +653,14 @@ def test_testing_records_never_count_for_the_turn(unit):
 @pytest.mark.parametrize("action", ["new_volume_started", "recapture_volume_completed", "rescan_volume_completed"])
 def test_record_event_writes_nothing_for_a_testing_volume(unit, action):
     from app.core import recapture_turn
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     project, volume = _testing_volume(unit)
     before = _events(unit.db, action)
-    recapture_turn.record_event(unit.db, action, unit.db.get(Collection, volume["id"]), "u-testing")
+    recapture_turn.record_event(unit.db, action, unit.db.get(Volume, volume["id"]), "u-testing")
     unit.db.commit()
     assert _events(unit.db, action) == before
     # The same call for a real volume writes one: the test can fail.
-    recapture_turn.record_event(unit.db, action, unit.db.get(Collection, unit.real_volume.id), "u-operator")
+    recapture_turn.record_event(unit.db, action, unit.db.get(Volume, unit.real_volume.id), "u-operator")
     unit.db.commit()
     assert len(_events(unit.db, action)) == len(before) + 1
 
@@ -817,20 +817,20 @@ def test_the_testing_account_works_from_switch_on_to_its_pictures(unit, monkeypa
     resp = client.post("/projects/", headers=h, json={"name": "Banco de pruebas"})
     assert resp.status_code == 200 and resp.json()["name"] == "Banco de pruebas", resp.text
     project = resp.json()
-    resp = client.post("/collections/", headers=h, json={"name": "Tomo de ensayo", "project_id": project["id"]})
+    resp = client.post("/volumes/", headers=h, json={"name": "Tomo de ensayo", "project_id": project["id"]})
     assert resp.status_code == 201, resp.text
     volume = resp.json()
     records = []
     for _ in range(2):
         resp = client.post("/cameras/capture/dual", headers=h,
-                           json={"project_name": "Banco de pruebas", "collection_id": volume["id"]})
+                           json={"project_name": "Banco de pruebas", "volume_id": volume["id"]})
         assert resp.status_code == 200 and resp.json()["success"], resp.text
         records.append(resp.json()["record_id"])
-    listed = client.get("/records/", headers=h, params={"collection_id": volume["id"]})
+    listed = client.get("/records/", headers=h, params={"volume_id": volume["id"]})
     assert listed.status_code == 200 and sorted(r["id"] for r in listed.json()) == sorted(records)
     assert all(len(r["images"]) == 2 for r in listed.json()), listed.json()
     assert [p["name"] for p in client.get("/projects/", headers=h).json()] == ["Banco de pruebas"]
-    assert [v["id"] for v in client.get("/collections/", headers=h).json()] == [volume["id"]]
+    assert [v["id"] for v in client.get("/volumes/", headers=h).json()] == [volume["id"]]
 
     # One picture of the first pair, and its preview, read as the account.
     image = (unit.db.query(RecordImage).filter(RecordImage.record_id == records[0])
@@ -840,15 +840,15 @@ def test_the_testing_account_works_from_switch_on_to_its_pictures(unit, monkeypa
     preview = client.get(f"/records/images/{image.id}/preview", headers=h)
     assert preview.status_code == 200 and preview.content, preview.text
     # The export is not the testing account's: no route takes its records to approved.
-    assert client.post(f"/collections/{volume['id']}/export", headers=h).status_code == 403
+    assert client.post(f"/volumes/{volume['id']}/export", headers=h).status_code == 403
 
     for caller in ("operator", "reviewer"):
         assert project["id"] not in {p["id"] for p in unit.get(caller, "/projects/").json()}
-        assert volume["id"] not in {v["id"] for v in unit.get(caller, "/collections/").json()}
+        assert volume["id"] not in {v["id"] for v in unit.get(caller, "/volumes/").json()}
         assert not set(records) & {r["id"] for r in unit.get(caller, "/records/").json()}
     assert project["id"] not in {p["id"] for p in unit.get("admin", "/projects/").json()}
     assert project["id"] in {p["id"] for p in unit.get("admin", "/projects/", params={"space": "testing"}).json()}
-    assert volume["id"] in {v["id"] for v in unit.get("admin", "/collections/", params={"space": "testing"}).json()}
+    assert volume["id"] in {v["id"] for v in unit.get("admin", "/volumes/", params={"space": "testing"}).json()}
     assert set(records) <= {r["id"] for r in unit.get("admin", "/records/", params={"space": "testing"}).json()}
 
 
@@ -874,7 +874,7 @@ def test_no_stem_the_pattern_admits_begins_with_the_project_prefix():
     import re
     from app.core.paths import project_dir_name
     from app.core.testing_space import series_stem
-    from app.models.collection import FILENAME_STEM_PATTERN
+    from app.models.volume import FILENAME_STEM_PATTERN
     assert TP.endswith("--") and "--" not in T
     for value in ("a--b", "a--", "--a", "x-y--z", TP, TP + "x", TP + "000500", TP + "a-b"):
         assert re.fullmatch(FILENAME_STEM_PATTERN, value) is None, value
@@ -888,12 +888,12 @@ def test_no_stem_the_pattern_admits_begins_with_the_project_prefix():
 
 def _force_next_volume_id(db, next_id):
     """The next volume the route inserts takes `next_id`: a volume with the id before it, put in directly."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     holder = Project(name="Proyecto de relleno")
     db.add(holder)
     db.commit()
-    db.add(Collection(id=next_id - 1, name="Relleno", project_id=holder.id, filename_stem="xx-relleno-1"))
+    db.add(Volume(id=next_id - 1, name="Relleno", project_id=holder.id, filename_stem="xx-relleno-1"))
     db.commit()
 
 

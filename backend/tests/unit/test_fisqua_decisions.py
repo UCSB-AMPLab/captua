@@ -100,7 +100,7 @@ def _history(db, rec):
 
 
 def _decisions_state(client, col):
-    return _as(client, "reviewer").get(f"/collections/{col.id}/offsite").json()["fisqua"]["decisions"]
+    return _as(client, "reviewer").get(f"/volumes/{col.id}/offsite").json()["fisqua"]["decisions"]
 
 
 # ---------------------------------------------------------------------------
@@ -488,7 +488,7 @@ def test_the_token_never_reaches_the_applied_report(client, db_session, handed, 
     caplog.set_level(logging.DEBUG)
     _decide(fake, row, [_reject(a, note=f"bad {TOKEN}"), {"captuaRecordId": TOKEN, "decision": "approved"}])
     _poll(db_session, fake)
-    text = json.dumps(_as(client, "admin").get(f"/collections/{vol.col.id}/offsite").json())
+    text = json.dumps(_as(client, "admin").get(f"/volumes/{vol.col.id}/offsite").json())
     assert TOKEN not in text and TOKEN not in caplog.text
     from app.models.record import RecordRejection
     assert all(TOKEN not in (r.comment or "") for r in db_session.query(RecordRejection).all())
@@ -524,7 +524,7 @@ def test_a_set_waits_for_any_pending_newer_row(client, db_session, handed, newer
     from app.core.fisqua_outbox import _now
     from app.models.fisqua import FisquaOutbox
     vol, (a, b), row, fake = handed
-    db_session.add(FisquaOutbox(collection_id=vol.col.id, manifest_id=str(_uuid.uuid4()), stem=vol.stem,
+    db_session.add(FisquaOutbox(volume_id=vol.col.id, manifest_id=str(_uuid.uuid4()), stem=vol.stem,
                                 state=newer_state, attempts=1 if newer_state == "failed" else 0,
                                 manifest={"id": "x"}, created_at=_now()))
     db_session.commit()
@@ -609,7 +609,7 @@ def test_a_promotion_committed_while_the_locks_were_awaited_makes_the_set_wait(c
     def promotion_lands_first(db, ids):
         other = SessionLocal()
         try:
-            other.add(FisquaOutbox(collection_id=vol.col.id, manifest_id=str(_uuid.uuid4()), stem=vol.stem,
+            other.add(FisquaOutbox(volume_id=vol.col.id, manifest_id=str(_uuid.uuid4()), stem=vol.stem,
                                    state="waiting_for_upload", attempts=0, created_at=_now()))
             other.commit()
         finally:
@@ -662,7 +662,7 @@ def test_status_and_decisions_are_asked_for_by_the_reference_sent(client, db_ses
 
     # The API refuses a reference code other than the stem (backend #140); a
     # row given one around the API is still asked for under the reference sent.
-    resp = _as(client, "admin").patch(f"/collections/{v.col.id}", json={"external_id": "xx-other-777"})
+    resp = _as(client, "admin").patch(f"/volumes/{v.col.id}", json={"external_id": "xx-other-777"})
     assert resp.status_code == 409, resp.text
     from tests.unit.test_fisqua_outbox import _reference_before_the_rule
     _reference_before_the_rule(db_session, v.col, "xx-other-777")
@@ -725,7 +725,7 @@ def test_status_batches_leave_calls_for_decisions_and_rotate_through_every_refer
         v = StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}")
         mid = str(_uuid.uuid4())
-        db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=mid, stem=v.stem,
+        db_session.add(FisquaOutbox(volume_id=v.col.id, manifest_id=mid, stem=v.stem,
                                     reference_code=v.stem, state="delivered", attempts=1,
                                     delivered_at=_now(), created_at=_now()))
         manifests[v.stem] = mid
@@ -784,7 +784,7 @@ def test_decisions_reads_rotate_so_failing_front_volumes_starve_none(
         v = StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}")
         mid = str(_uuid.uuid4())
-        db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=mid, stem=v.stem,
+        db_session.add(FisquaOutbox(volume_id=v.col.id, manifest_id=mid, stem=v.stem,
                                     reference_code=v.stem, state="delivered", attempts=1,
                                     delivered_at=_now(), created_at=_now()))
         manifests[v.stem], cids[v.stem] = mid, v.col.id
@@ -970,7 +970,7 @@ def test_an_exclusion_excludes_the_record_names_the_reviewer_and_makes_no_reject
     # The record reads back with its status, and so does its history.
     body = _as(client, "reviewer").get(f"/records/{a.id}").json()
     assert body["status"] == "excluded"
-    changes = _as(client, "reviewer").get(f"/collections/{vol.col.id}/status-changes")
+    changes = _as(client, "reviewer").get(f"/volumes/{vol.col.id}/status-changes")
     assert changes.status_code == 200, changes.text
     assert ("in_review", "excluded") in [(c["from_status"], c["to_status"]) for c in changes.json()]
 
@@ -1136,7 +1136,7 @@ def test_an_exclusions_note_is_kept_on_its_status_change(client, db_session, han
     assert _notes(db_session, a)[-2:] == [("approved", "in_review", None),
                                           ("in_review", "excluded", "duplicate of 0003")]
     assert _notes(db_session, b)[-1] == ("in_review", "excluded", None)
-    changes = _as(client, "reviewer").get(f"/collections/{vol.col.id}/status-changes").json()
+    changes = _as(client, "reviewer").get(f"/volumes/{vol.col.id}/status-changes").json()
     shown = {(c["record_id"], c["to_status"]): c["note"] for c in changes}
     assert shown[(a.id, "excluded")] == "duplicate of 0003"
     assert shown[(a.id, "approved")] is None
@@ -1202,7 +1202,7 @@ def _volume_order(db, vol):
     from app.models.record import Record
     db.expire_all()
     return [(r.id, r.sequence, r.missing_side) for r in
-            db.query(Record).filter(Record.collection_id == vol.col.id).order_by(Record.sequence, Record.id)]
+            db.query(Record).filter(Record.volume_id == vol.col.id).order_by(Record.sequence, Record.id)]
 
 
 @pytest.mark.unit
@@ -1369,9 +1369,9 @@ def test_a_set_with_requests_locks_the_volumes_records_then_its_row(client, db_s
     calls = []
     real_volume, real_records = record_sequence.lock_volume_records, fisqua_decisions._lock_records
 
-    def spy_volume(db, collection_id):
-        calls.append(("volume", collection_id))
-        return real_volume(db, collection_id)
+    def spy_volume(db, volume_id):
+        calls.append(("volume", volume_id))
+        return real_volume(db, volume_id)
 
     def spy_records(db, ids):
         calls.append(("records", tuple(ids)))

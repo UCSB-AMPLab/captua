@@ -162,7 +162,7 @@
 		cameraMode,
 		projectId,
 		projectName,
-		collectionId,
+		volumeId,
 		onCaptureDone,
 		devices = [],
 		rotateDeg = {},
@@ -195,7 +195,7 @@
 		cameraMode: 'single' | 'double';
 		projectId: number;
 		projectName: string;
-		collectionId: number;
+		volumeId: number;
 		onCaptureDone: () => void;
 		devices?: CameraDevice[];
 		rotateDeg?: Record<number, number>;
@@ -395,9 +395,9 @@
 	let camerasBusy = $derived(isCapturing || pageCapturing);
 	let captureFlash = $state(false);
 
-	// Ready only once projectId and collectionId have resolved, so no capture
+	// Ready only once projectId and volumeId have resolved, so no capture
 	// starts from an empty or malformed URL.
-	const captureReady = $derived(projectId > 0 && collectionId > 0);
+	const captureReady = $derived(projectId > 0 && volumeId > 0);
 	// Ready, with a stem, and nothing blocking capture (NEH-343): the only
 	// state that enables the capture button and the capture key.
 	const canCapture = $derived(captureReady && !needsStem && !captureBlocked && !captureBusy);
@@ -1235,11 +1235,11 @@
 	let checkController: AbortController | null = null;
 	let cancelSlow: (() => void) | null = null;
 
-	let seenCollectionId = untrack(() => collectionId);
+	let seenVolumeId = untrack(() => volumeId);
 	$effect(() => {
-		const id = collectionId;
-		if (id === seenCollectionId) return;
-		seenCollectionId = id;
+		const id = volumeId;
+		if (id === seenVolumeId) return;
+		seenVolumeId = id;
 		untrack(() => {
 			checkController?.abort();
 			cancelSlow?.();
@@ -1404,11 +1404,11 @@
 	// applies: still in that visit (the volume, without the page's visit),
 	// with the viewport mounted.
 	function attemptScope(): { at: number; current: () => boolean } {
-		const volume = collectionId;
+		const volume = volumeId;
 		const at = visitNow?.() ?? 0;
 		return {
 			at,
-			current: () => !destroyed && (visitNow ? visitNow() === at : collectionId === volume)
+			current: () => !destroyed && (visitNow ? visitNow() === at : volumeId === volume)
 		};
 	}
 
@@ -1466,7 +1466,7 @@
 		const payload = {
 			client_capture_id: a.clientCaptureId,
 			project_name: projectName,
-			collection_id: collectionId || undefined,
+			volume_id: volumeId || undefined,
 			record_title: defaultRecordTitle(),
 			...a.allowed
 		};
@@ -2803,7 +2803,7 @@
 	}
 
 	.float-btn {
-		/* 44px, not 64: the collection view's rail can afford 64 because it is a
+		/* 44px, not 64: the volume view's rail can afford 64 because it is a
        full-height bar; this panel sits inside the viewport. */
 		width: var(--touch-target-min);
 		height: var(--touch-target-min);

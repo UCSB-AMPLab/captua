@@ -2,7 +2,7 @@
 """Constraint-violation responses must never echo SQL or bound parameters.
 
 Guards the sanitized 409 helper and the schema-level single-parent rule that
-keeps a record's project/collection conflict from reaching the database at all.
+keeps a record's project/volume conflict from reaching the database at all.
 
 Version: 0.1.0-beta
 """
@@ -21,7 +21,7 @@ class _SqliteOrig(Exception):
 
 def _integrity_error():
     return IntegrityError(
-        "INSERT INTO records (project_id, collection_id) VALUES (?, ?)",
+        "INSERT INTO records (project_id, volume_id) VALUES (?, ?)",
         [1, 2],
         _SqliteOrig(),
     )
@@ -59,4 +59,4 @@ def test_sqlite_unique_message_maps_to_canonical_name():
 @pytest.mark.unit
 def test_record_create_rejects_two_parents_before_db():
     with pytest.raises(ValidationError):
-        RecordCreate(title="x", capture_mode="single", project_id=1, collection_id=2)
+        RecordCreate(title="x", capture_mode="single", project_id=1, volume_id=2)

@@ -30,7 +30,7 @@ vi.mock('$app/stores', async () => {
 });
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
-import { recordsApi, collectionsApi, ApiError, type RecordToRetake } from '$lib/api';
+import { recordsApi, volumesApi, ApiError, type RecordToRetake } from '$lib/api';
 import { authStore, type UserRole } from '$lib/stores/auth';
 import { locale } from '$lib/i18n';
 import { es } from '$lib/i18n/es';
@@ -42,7 +42,7 @@ const toRetake: RecordToRetake[] = [
 		recordId: 41,
 		title: '2026-10-20T09:15:00',
 		sequence: 12,
-		collectionId: 5,
+		volumeId: 5,
 		projectId: 3,
 		name: 'Tomo 6',
 		filenameStem: 'co-ahr-aht-006',
@@ -57,7 +57,7 @@ const toRetake: RecordToRetake[] = [
 		recordId: 42,
 		title: '2026-10-20T09:16:00',
 		sequence: null,
-		collectionId: 6,
+		volumeId: 6,
 		projectId: 4,
 		name: 'Tomo 7',
 		filenameStem: 'co-ahr-aht-007',
@@ -72,7 +72,7 @@ const toRetake: RecordToRetake[] = [
 		recordId: 43,
 		title: 'Sin rechazo registrado',
 		sequence: 3,
-		collectionId: 6,
+		volumeId: 6,
 		projectId: 4,
 		name: 'Tomo 7',
 		filenameStem: 'co-ahr-aht-007',
@@ -87,7 +87,7 @@ const toRetake: RecordToRetake[] = [
 		recordId: 44,
 		title: 'Registro suelto',
 		sequence: null,
-		collectionId: null,
+		volumeId: null,
 		projectId: null,
 		name: null,
 		filenameStem: null,
@@ -115,7 +115,7 @@ describe('Por recapturar', () => {
 		pageUrl.href = 'http://localhost/dashboard/retakes';
 		signIn('operator');
 		// The volumes are not read: each row carries its project.
-		vi.spyOn(collectionsApi, 'listAll').mockRejectedValue(new Error('not called'));
+		vi.spyOn(volumesApi, 'listAll').mockRejectedValue(new Error('not called'));
 	});
 	afterEach(() => {
 		vi.restoreAllMocks();
@@ -206,7 +206,7 @@ describe('Por recapturar', () => {
 			.nth(1)
 			.getByRole('button', { name: 'Volver a capturar' })
 			.click();
-		expect(gotoMock).toHaveBeenCalledWith('/live-preview?projectId=4&collectionId=6&recordId=42');
+		expect(gotoMock).toHaveBeenCalledWith('/live-preview?projectId=4&volumeId=6&recordId=42');
 	});
 
 	it('says when a record is in no volume, with no button', async () => {
@@ -220,7 +220,7 @@ describe('Por recapturar', () => {
 		await expect
 			.element(fourth.getByRole('button', { name: 'Volver a capturar' }))
 			.not.toBeInTheDocument();
-		expect(collectionsApi.listAll).not.toHaveBeenCalled();
+		expect(volumesApi.listAll).not.toHaveBeenCalled();
 	});
 
 	it('labels the comment as a note for a screen reader', async () => {
@@ -272,8 +272,8 @@ describe('Por recapturar', () => {
 			expect(screen.getByRole('listitem').elements()).toHaveLength(4);
 		});
 
-		it('filters the rows by ?collectionId= and keeps the select on that volume', async () => {
-			pageUrl.href = 'http://localhost/dashboard/retakes?collectionId=6';
+		it('filters the rows by ?volumeId= and keeps the select on that volume', async () => {
+			pageUrl.href = 'http://localhost/dashboard/retakes?volumeId=6';
 			vi.spyOn(recordsApi, 'toRetake').mockResolvedValue(toRetake);
 			const screen = render(Retakes);
 			await expect.element(screen.getByRole('listitem').first()).toBeVisible();
@@ -288,7 +288,7 @@ describe('Por recapturar', () => {
 			const screen = render(Retakes);
 			await expect.element(screen.getByRole('listitem').first()).toBeVisible();
 			await screen.getByRole('combobox', { name: 'Volumen' }).selectOptions('5');
-			expect(gotoMock).toHaveBeenCalledWith('?collectionId=5', {
+			expect(gotoMock).toHaveBeenCalledWith('?volumeId=5', {
 				replaceState: true,
 				keepFocus: true,
 				noScroll: true
@@ -297,7 +297,7 @@ describe('Por recapturar', () => {
 		});
 
 		it('choosing All volumes drops the query', async () => {
-			pageUrl.href = 'http://localhost/dashboard/retakes?collectionId=5';
+			pageUrl.href = 'http://localhost/dashboard/retakes?volumeId=5';
 			vi.spyOn(recordsApi, 'toRetake').mockResolvedValue(toRetake);
 			const screen = render(Retakes);
 			await expect.element(screen.getByRole('listitem').first()).toBeVisible();
@@ -311,7 +311,7 @@ describe('Por recapturar', () => {
 		});
 
 		it('says so when the volume in the query has no rows', async () => {
-			pageUrl.href = 'http://localhost/dashboard/retakes?collectionId=99';
+			pageUrl.href = 'http://localhost/dashboard/retakes?volumeId=99';
 			vi.spyOn(recordsApi, 'toRetake').mockResolvedValue(toRetake);
 			const screen = render(Retakes);
 			await expect
@@ -328,7 +328,7 @@ describe('Por recapturar', () => {
 		});
 
 		it('keeps the select while a volume is chosen, even when the rows span one volume', async () => {
-			pageUrl.href = 'http://localhost/dashboard/retakes?collectionId=5';
+			pageUrl.href = 'http://localhost/dashboard/retakes?volumeId=5';
 			vi.spyOn(recordsApi, 'toRetake').mockResolvedValue([toRetake[0]]);
 			const screen = render(Retakes);
 			const select = screen.getByRole('combobox', { name: 'Volumen' });
@@ -342,7 +342,7 @@ describe('Por recapturar', () => {
 			recordId: 50,
 			title: 'Par sin izquierda',
 			sequence: 8,
-			collectionId: 5,
+			volumeId: 5,
 			projectId: 3,
 			name: 'Tomo 6',
 			filenameStem: 'co-ahr-aht-006',
@@ -357,7 +357,7 @@ describe('Por recapturar', () => {
 			recordId: 51,
 			title: 'Par preparado',
 			sequence: 9,
-			collectionId: 5,
+			volumeId: 5,
 			projectId: 3,
 			name: 'Tomo 6',
 			filenameStem: 'co-ahr-aht-006',
@@ -430,7 +430,7 @@ describe('Por recapturar', () => {
 			recordId: 60,
 			title: 'Par vacío',
 			sequence: 96,
-			collectionId: 5,
+			volumeId: 5,
 			projectId: 3,
 			name: 'Tomo 6',
 			filenameStem: 'co-ahr-aht-006',
@@ -448,7 +448,7 @@ describe('Por recapturar', () => {
 			recordId: 61,
 			title: 'Par sin derecha',
 			sequence: 99,
-			collectionId: 5,
+			volumeId: 5,
 			projectId: 3,
 			name: 'Tomo 6',
 			filenameStem: 'co-ahr-aht-006',
@@ -481,7 +481,7 @@ describe('Por recapturar', () => {
 			await expect.element(row.getByText(es.missing_page_reason)).not.toBeInTheDocument();
 			await expect.element(row.getByRole('button', { name: es.retakes_no_opening })).toBeVisible();
 			await row.getByRole('button', { name: es.retakes_capture, exact: true }).click();
-			expect(gotoMock).toHaveBeenCalledWith('/live-preview?projectId=3&collectionId=5&recordId=60');
+			expect(gotoMock).toHaveBeenCalledWith('/live-preview?projectId=3&volumeId=5&recordId=60');
 		});
 
 		it('No opening here opens the close dialog; closing takes the row off the list', async () => {
@@ -537,7 +537,7 @@ describe('Por recapturar', () => {
 			const row = screen.getByRole('listitem').first();
 			await expect.element(row.getByText(es.retakes_page_missing_row('right'))).toBeVisible();
 			await row.getByRole('button', { name: es.retakes_capture, exact: true }).click();
-			expect(gotoMock).toHaveBeenCalledWith('/live-preview?projectId=3&collectionId=5&recordId=61');
+			expect(gotoMock).toHaveBeenCalledWith('/live-preview?projectId=3&volumeId=5&recordId=61');
 		});
 
 		it("writes which page is missing as plain muted text, like a rejection's explanation", async () => {
@@ -637,7 +637,7 @@ describe('Por recapturar: the page Fisqua rejected', () => {
 	beforeEach(() => {
 		locale.set('es');
 		signIn('operator');
-		vi.spyOn(collectionsApi, 'listAll').mockRejectedValue(new Error('not called'));
+		vi.spyOn(volumesApi, 'listAll').mockRejectedValue(new Error('not called'));
 	});
 	afterEach(() => {
 		vi.restoreAllMocks();

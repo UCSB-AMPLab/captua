@@ -65,7 +65,7 @@ let volumeReads: number[];
 
 beforeEach(() => {
 	locale.set('es');
-	current.url = 'http://localhost/live-preview?projectId=2&collectionId=9';
+	current.url = 'http://localhost/live-preview?projectId=2&volumeId=9';
 	volumeReads = [];
 	authStore.setSession({ id: 1, username: 'op', email: null, role: 'operator', is_active: true });
 	vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -79,7 +79,7 @@ beforeEach(() => {
 				prerequisites: { backup: [], fisqua: [] }
 			});
 		}
-		const vol = path.match(/\/collections\/(\d+)$/);
+		const vol = path.match(/\/volumes\/(\d+)$/);
 		if (vol) {
 			const id = Number(vol[1]);
 			volumeReads.push(id);
@@ -98,7 +98,7 @@ afterEach(() => {
 });
 
 const banner = (c: HTMLElement) => c.querySelector('.needs-stem-banner');
-const volumeName = (c: HTMLElement) => c.querySelector('.bc-collection')?.textContent?.trim() ?? '';
+const volumeName = (c: HTMLElement) => c.querySelector('.bc-volume')?.textContent?.trim() ?? '';
 
 describe('capture screen: another volume on the same mounted page', () => {
 	it('drops the old volume’s missing stem and name and reads the new volume', async () => {
@@ -110,7 +110,7 @@ describe('capture screen: another volume on the same mounted page', () => {
 		await expect.poll(() => banner(screen.container)).not.toBeNull();
 		await expect.poll(() => volumeName(screen.container)).toContain('Tomo 17');
 
-		current.set('http://localhost/live-preview?projectId=2&collectionId=10');
+		current.set('http://localhost/live-preview?projectId=2&volumeId=10');
 
 		await expect.poll(() => volumeReads).toContain(10);
 		await expect.poll(() => volumeName(screen.container)).toContain('Tomo 18');
@@ -126,7 +126,7 @@ describe('capture screen: another volume on the same mounted page', () => {
 		await expect.poll(() => volumeName(screen.container)).toContain('Tomo 17');
 		expect(banner(screen.container)).toBeNull();
 
-		current.set('http://localhost/live-preview?projectId=2&collectionId=10');
+		current.set('http://localhost/live-preview?projectId=2&volumeId=10');
 
 		await expect.poll(() => banner(screen.container)).not.toBeNull();
 		await expect.poll(() => volumeName(screen.container)).toContain('Tomo 18');
@@ -141,7 +141,7 @@ describe('capture screen: another volume on the same mounted page', () => {
 		const screen = render(LivePreview);
 		await expect.poll(() => volumeReads).toContain(9);
 
-		current.set('http://localhost/live-preview?projectId=2&collectionId=10');
+		current.set('http://localhost/live-preview?projectId=2&volumeId=10');
 		await expect.poll(() => volumeName(screen.container)).toContain('Tomo 18');
 
 		release9(json(volume(9, 'Tomo 17', null)));

@@ -18,7 +18,7 @@ from app.core.space_routes import QUICK_SCAN_ROLE
 from app.models.camera import CameraSettings
 from app.models.user import User
 from app.models.project import Project
-from app.models.collection import Collection
+from app.models.volume import Volume
 from app.schemas.camera import CameraSettingsCreate, CameraSettingsRead, CameraSettingsUpdate
 from app.core.thumbnail import generate_thumbnail
 from app.core import reduced_preview
@@ -75,7 +75,7 @@ PLACEHOLDER_NEEDS_DUAL_DETAIL = {
 }
 
 
-def _next_record_sequence(db: Session, collection_id: int) -> int:
+def _next_record_sequence(db: Session, volume_id: int) -> int:
 	"""The sequence a new capture's record takes: the one after the highest in its volume, from 1.
 
 	Assigned at capture time so export order never depends on the wall clock,
@@ -86,10 +86,10 @@ def _next_record_sequence(db: Session, collection_id: int) -> int:
 	the same value. A retake keeps its record's sequence and does not call
 	this.
 	"""
-	return next_sequences(db, collection_id, 1)[0]
+	return next_sequences(db, volume_id, 1)[0]
 
 
-def _refuse_capture_without_volume_or_stem(db: Session, collection_id: Optional[int], retake_record: Optional[Record]) -> None:
+def _refuse_capture_without_volume_or_stem(db: Session, volume_id: Optional[int], retake_record: Optional[Record]) -> None:
 	"""409 when the capture would go into no volume, into one without a filename_stem,
 	or, for a request with a record_id, into a volume other than the record's;
 	404 when the volume named does not exist.
@@ -103,27 +103,27 @@ def _refuse_capture_without_volume_or_stem(db: Session, collection_id: Optional[
 	journal names the volume (app.core.adopt_journal), or cannot be read:
 	its files may be at either of two names until startup recovery decides;
 	and 409 `captures_adopted_away` for a volume an adoption closed
-	(Collection.captures_adopted_at).
+	(Volume.captures_adopted_at).
 	"""
-	if not collection_id:
+	if not volume_id:
 		raise HTTPException(status_code=409, detail=VOLUME_REQUIRED_DETAIL)
 	# Locked, so a PATCH of the stem waits until this capture commits.
-	volume = locked_volume_query(db, collection_id).first()
+	volume = locked_volume_query(db, volume_id).first()
 	if volume is None:
-		raise HTTPException(status_code=404, detail=f"Collection {collection_id} not found")
+		raise HTTPException(status_code=404, detail=f"Volume {volume_id} not found")
 	# A testing volume a purge is removing takes no capture (app.core.testing_space).
 	from app.core.testing_space import refuse_volume_being_removed
 	refuse_volume_being_removed(volume)
 	from app.core import adopt_journal
-	if adopt_journal.journal_names_volume(collection_id):
+	if adopt_journal.journal_names_volume(volume_id):
 		raise HTTPException(status_code=409, detail={"code": "adoption_unfinished",
 		                                             "message": adopt_journal.unfinished_message()})
-	# A volume an adoption closed (Collection.captures_adopted_at) exists only to be deleted; read under its lock.
-	adopt_journal.refuse_if_adopted_away(db, [collection_id])
+	# A volume an adoption closed (Volume.captures_adopted_at) exists only to be deleted; read under its lock.
+	adopt_journal.refuse_if_adopted_away(db, [volume_id])
 	if retake_record is not None:
-		if retake_record.collection_id is None:
+		if retake_record.volume_id is None:
 			raise HTTPException(status_code=409, detail=VOLUME_REQUIRED_DETAIL)
-		if retake_record.collection_id != collection_id:
+		if retake_record.volume_id != volume_id:
 			raise HTTPException(status_code=409, detail=RETAKE_VOLUME_DETAIL)
 	if volume.filename_stem is None:
 		raise HTTPException(status_code=409, detail=STEM_REQUIRED_DETAIL)
@@ -168,7 +168,7 @@ def _refuse_a_retake_of_other_images(retake_record: Optional[Record], expected_i
 		raise HTTPException(status_code=409, detail=RECORD_CHANGED_DETAIL)
 
 
-def _refuse_a_new_volume_out_of_turn(db: Session, collection_id: int, retake_record: Optional[Record], user: User) -> bool:
+def _refuse_a_new_volume_out_of_turn(db: Session, volume_id: int, retake_record: Optional[Record], user: User) -> bool:
 	"""409 for an operator's capture that would start a new volume during the recaptures turn.
 
 	Returns whether the capture starts a new volume: it is not a retake and
@@ -187,10 +187,10 @@ def _refuse_a_new_volume_out_of_turn(db: Session, collection_id: int, retake_rec
 	refused for it, takes no turn lock and returns False, so it writes no
 	new_volume_started either.
 	"""
-	volume = db.get(Collection, collection_id)
+	volume = db.get(Volume, volume_id)
 	if volume is not None and volume.testing:
 		return False
-	if retake_record is not None or not recapture_turn.volume_is_empty(db, collection_id):
+	if retake_record is not None or not recapture_turn.volume_is_empty(db, volume_id):
 		return False
 	if recapture_turn.volume_is_full_rescan(volume):
 		return False
@@ -220,7 +220,7 @@ def _record_turn_events(db: Session, record: Record, starts_volume: bool, retook
 	"""
 	if not (starts_volume or retook_pending):
 		return
-	volume = db.get(Collection, record.collection_id)
+	volume = db.get(Volume, record.volume_id)
 	if volume is None or volume.testing:
 		return
 	if starts_volume:
@@ -228,7 +228,7 @@ def _record_turn_events(db: Session, record: Record, starts_volume: bool, retook
 		return
 	recapture_turn.lock_turn(db)
 	db.flush()  # the retaken record's new status and images, before the count
-	if recapture_turn.volume_pending(db, record.collection_id) == 0 and not (
+	if recapture_turn.volume_pending(db, record.volume_id) == 0 and not (
 			recapture_turn.volume_is_full_rescan(volume)
 			and not recapture_turn.has_event(db, recapture_turn.RESCAN_COMPLETED_ACTION, volume.id)):
 		recapture_turn.record_event(db, recapture_turn.COMPLETED_ACTION, volume, user.username)
@@ -294,9 +294,9 @@ def _refuse_a_real_capture_below_the_storage_reserve(db: Session, user: User, ro
 		raise
 
 
-def _resolve_capture_target(db: Session, project_name: str, collection_id: Optional[int],
+def _resolve_capture_target(db: Session, project_name: str, volume_id: Optional[int],
                             user: Optional[User] = None) -> tuple[str, Optional[str], Optional[str]]:
-	"""Authoritative (project_name, collection_name, stem) for the on-disk capture path.
+	"""Authoritative (project_name, volume_name, stem) for the on-disk capture path.
 
 	A volume with a file name stem captures into `<stem>/captures/`; one
 	without captures into its name-based directory under its project
@@ -305,13 +305,13 @@ def _resolve_capture_target(db: Session, project_name: str, collection_id: Optio
 	the stored one; `project_name` is read as `user` sends it
 	(_stored_capture_project_name).
 	"""
-	if collection_id:
-		col = db.query(Collection).filter(Collection.id == collection_id).first()
+	if volume_id:
+		col = db.query(Volume).filter(Volume.id == volume_id).first()
 		if not col:
-			raise HTTPException(status_code=404, detail=f"Collection {collection_id} not found")
+			raise HTTPException(status_code=404, detail=f"Volume {volume_id} not found")
 		resolved = resolve_project_name(db, col)
 		if not resolved:
-			raise HTTPException(status_code=422, detail=f"Collection {collection_id} is not attached to a project")
+			raise HTTPException(status_code=422, detail=f"Volume {volume_id} is not attached to a project")
 		return resolved, col.name, col.filename_stem
 	project = db.query(Project).filter(Project.name == _stored_capture_project_name(project_name, user)).first()
 	if not project:
@@ -319,7 +319,7 @@ def _resolve_capture_target(db: Session, project_name: str, collection_id: Optio
 	return project.name, None, None
 
 
-def _take_filename_index(db: Session, collection_id: int, stem: str, root) -> str:
+def _take_filename_index(db: Session, volume_id: int, stem: str, root) -> str:
 	"""The event's `<stem>-img_<nnnn>` (app.core.capture_naming.take_filename_index), or a 409.
 
 	Called once per capture event, after the refusals and before the
@@ -333,7 +333,7 @@ def _take_filename_index(db: Session, collection_id: int, stem: str, root) -> st
 	from capture.project_manager import image_output_dir
 
 	try:
-		return take_filename_index(db, collection_id, stem, image_output_dir("", None, stem, root))
+		return take_filename_index(db, volume_id, stem, image_output_dir("", None, stem, root))
 	except CaptureNameRefused as refused:
 		db.rollback()
 		raise HTTPException(status_code=409, detail=refused.detail)
@@ -472,7 +472,7 @@ class CaptureRequest(BaseModel):
 	rotate_deg: Optional[int] = None
 	record_id: Optional[int] = None  # Link to existing record, or create new if None
 	record_title: Optional[str] = None  # Used if creating new record
-	collection_id: Optional[int] = None  # Collection to link the record to
+	volume_id: Optional[int] = None  # Volume to link the record to
 	# The client's id for this capture (app.core.capture_requests): a request
 	# repeating it is answered from the saved capture. None captures as always.
 	client_capture_id: Optional[str] = None
@@ -514,7 +514,7 @@ class DualCaptureRequest(BaseModel):
 	record_title: Optional[str] = None  # Used if creating new record
 	sequence: Optional[int] = None  # Page number/order
 	left_camera_index: int = 0  # Which camera index maps to the left page (0 or 1)
-	collection_id: Optional[int] = None  # Collection to link the record to
+	volume_id: Optional[int] = None  # Volume to link the record to
 	# Insert the new record right after this record of the volume, moving
 	# every later record's sequence up one, instead of after the highest
 	# (contract 1.9 §10.2). Not with record_id. Sent as afterRecordId.
@@ -677,7 +677,7 @@ def offered_capture_formats() -> Optional[List[str]]:
 	return list(formats or [])
 
 
-def _testing_capture_format(db: Session, collection_id: Optional[int]) -> Optional[str]:
+def _testing_capture_format(db: Session, volume_id: Optional[int]) -> Optional[str]:
 	"""The capture format of a capture into this volume when it is testing work, else None.
 
 	A testing volume's format is its project's, the project found through
@@ -689,9 +689,9 @@ def _testing_capture_format(db: Session, collection_id: Optional[int]) -> Option
 	from app.models.project import DEFAULT_TESTING_CAPTURE_FORMAT
 	from capture.backends.base import normalise_image_format
 
-	if not collection_id:
+	if not volume_id:
 		return None
-	volume = db.get(Collection, collection_id)
+	volume = db.get(Volume, volume_id)
 	if volume is None or not volume.testing:
 		return None
 	project = storage_ops.resolve_project(db, volume)
@@ -699,7 +699,7 @@ def _testing_capture_format(db: Session, collection_id: Optional[int]) -> Option
 	return image_format or DEFAULT_TESTING_CAPTURE_FORMAT
 
 
-def _put_capture_format(db: Session, config_dict: dict, camera_index: int, collection_id: Optional[int]) -> None:
+def _put_capture_format(db: Session, config_dict: dict, camera_index: int, volume_id: Optional[int]) -> None:
 	"""Put the format a record capture takes into config_dict.
 
 	The order of precedence: for a capture into a testing volume, its
@@ -718,7 +718,7 @@ def _put_capture_format(db: Session, config_dict: dict, camera_index: int, colle
 	is taken in the format the camera holds, unchecked
 	(GPhoto2Backend.capture_image).
 	"""
-	testing_format = _testing_capture_format(db, collection_id)
+	testing_format = _testing_capture_format(db, volume_id)
 	if testing_format is not None:
 		config_dict["image_format"] = testing_format
 		return
@@ -804,7 +804,7 @@ def _flag_focal_lengths(db: Session, record: Record, images: dict) -> None:
 		logger.warning(f"Checking the focal lengths of record {record.id} failed: {exc!r}")
 
 
-def _refuse_a_capture_while_a_focal_length_notice_is_open(db: Session, collection_id: Optional[int],
+def _refuse_a_capture_while_a_focal_length_notice_is_open(db: Session, volume_id: Optional[int],
                                                            retake_record: Optional[Record]) -> None:
 	"""409 focal_length_notice_open while a focal length notice of the volume is not dismissed.
 
@@ -814,7 +814,7 @@ def _refuse_a_capture_while_a_focal_length_notice_is_open(db: Session, collectio
 	"""
 	from app.core import focal_length
 
-	target_volume_id = collection_id or (retake_record.collection_id if retake_record is not None else None)
+	target_volume_id = volume_id or (retake_record.volume_id if retake_record is not None else None)
 	focal_length.refuse_capture_while_open(db, target_volume_id)
 
 
@@ -1104,7 +1104,7 @@ def _alignment_evaluation(registry):
 	return evaluate(alignments, pair)
 
 
-def _refuse_a_capture_with_a_camera_to_adjust(db: Session, collection_id: Optional[int],
+def _refuse_a_capture_with_a_camera_to_adjust(db: Session, volume_id: Optional[int],
                                               retake_record: Optional[Record], raw_devices: list,
                                               camera_indices: List[int], allowed: bool, user: User) -> None:
 	"""409 camera_alignment_adjust while a camera the capture would trigger is recorded in the band "adjust" (NEH-462).
@@ -1126,8 +1126,8 @@ def _refuse_a_capture_with_a_camera_to_adjust(db: Session, collection_id: Option
 	any lens is read, the unit's turn lock taken, any number taken or any
 	shutter fired.
 	"""
-	target_volume_id = collection_id or (retake_record.collection_id if retake_record is not None else None)
-	volume = db.get(Collection, target_volume_id) if target_volume_id is not None else None
+	target_volume_id = volume_id or (retake_record.volume_id if retake_record is not None else None)
+	volume = db.get(Volume, target_volume_id) if target_volume_id is not None else None
 	if volume is None or volume.testing:
 		return
 	if allowed:
@@ -1156,7 +1156,7 @@ def _refuse_a_capture_with_a_camera_to_adjust(db: Session, collection_id: Option
 		})
 
 
-def _refuse_a_page_before_its_colour_card_shots(db: Session, collection_id: int, retake_record: Optional[Record]) -> None:
+def _refuse_a_page_before_its_colour_card_shots(db: Session, volume_id: int, retake_record: Optional[Record]) -> None:
 	"""409 colour_card_pending for a new page while the volume's colour card shots are due (app.core.colour_card).
 
 	A retake is never refused. Called after the volume refusals, with the
@@ -1165,7 +1165,7 @@ def _refuse_a_page_before_its_colour_card_shots(db: Session, collection_id: int,
 	if retake_record is not None:
 		return
 	from app.core import colour_card
-	colour_card.refuse_page_while_pending(db, db.get(Collection, collection_id))
+	colour_card.refuse_page_while_pending(db, db.get(Volume, volume_id))
 
 
 @router.get("/setup", response_model=CameraSetupResponse)
@@ -2262,7 +2262,7 @@ def _refuse_an_insert_that_retakes(after_record_id: Optional[int], record_id: Op
 		)
 
 
-def _lock_the_volume_for_an_insert(db: Session, after_record_id: Optional[int], collection_id: Optional[int]) -> None:
+def _lock_the_volume_for_an_insert(db: Session, after_record_id: Optional[int], volume_id: Optional[int]) -> None:
 	"""Lock the volume's records for an insert; 409 when records keep being added meanwhile.
 
 	Inserting rewrites the volume's order, so the volume's records are
@@ -2271,31 +2271,31 @@ def _lock_the_volume_for_an_insert(db: Session, after_record_id: Optional[int], 
 	_refuse_capture_without_volume_or_stem takes next. A capture that
 	inserts nothing, or names no volume, locks nothing here.
 	"""
-	if after_record_id is None or not collection_id:
+	if after_record_id is None or not volume_id:
 		return
 	try:
-		lock_volume_records(db, collection_id)
+		lock_volume_records(db, volume_id)
 	except VolumeChangedError:
 		db.rollback()
 		raise HTTPException(status_code=409, detail=VOLUME_CHANGED_MESSAGE)
 
 
 def _refuse_an_insert_after_a_record_elsewhere(db: Session, after_record_id: Optional[int],
-                                               collection_id: Optional[int]) -> None:
+                                               volume_id: Optional[int]) -> None:
 	"""404 for an afterRecordId that names no record, 422 for one in another volume; called after the volume refusals."""
 	if after_record_id is None:
 		return
 	after = db.get(Record, after_record_id)
 	if after is None:
 		raise HTTPException(status_code=404, detail=f"Record {after_record_id} not found")
-	if after.collection_id != collection_id:
+	if after.volume_id != volume_id:
 		raise HTTPException(
 			status_code=422,
-			detail=f"Record {after_record_id} is not in volume {collection_id}.",
+			detail=f"Record {after_record_id} is not in volume {volume_id}.",
 		)
 
 
-def _refuse_a_capture_the_cameras_are_not_ready_for(db: Session, collection_id: Optional[int],
+def _refuse_a_capture_the_cameras_are_not_ready_for(db: Session, volume_id: Optional[int],
                                                     retake_record: Optional[Record], camera_indices: List[int],
                                                     allow_misaligned_camera: bool, allow_lens_af: bool,
                                                     user: User) -> None:
@@ -2314,15 +2314,15 @@ def _refuse_a_capture_the_cameras_are_not_ready_for(db: Session, collection_id: 
 	fired.
 	"""
 	raw_devices = _refuse_a_capture_while_camera_setup_is_needed()
-	_refuse_a_page_before_its_colour_card_shots(db, collection_id, retake_record)
-	_refuse_a_capture_while_a_focal_length_notice_is_open(db, collection_id, retake_record)
-	_refuse_a_capture_with_a_camera_to_adjust(db, collection_id, retake_record, raw_devices,
+	_refuse_a_page_before_its_colour_card_shots(db, volume_id, retake_record)
+	_refuse_a_capture_while_a_focal_length_notice_is_open(db, volume_id, retake_record)
+	_refuse_a_capture_with_a_camera_to_adjust(db, volume_id, retake_record, raw_devices,
 	                                          camera_indices, allow_misaligned_camera, user)
 	_refuse_a_capture_while_a_lens_reads_af(camera_indices, allow_lens_af)
 
 
-def _capture_configs(db: Session, cameras: list, resolution, collection_id: Optional[int]) -> list:
-	"""The CameraConfig of each (camera_index, rotate_deg) in *cameras*, in their order, for a capture into collection_id.
+def _capture_configs(db: Session, cameras: list, resolution, volume_id: Optional[int]) -> list:
+	"""The CameraConfig of each (camera_index, rotate_deg) in *cameras*, in their order, for a capture into volume_id.
 
 	Each starts from the registry's configuration for its camera, with its
 	calibration (default_camera_config_from_registry), every camera's read
@@ -2341,24 +2341,24 @@ def _capture_configs(db: Session, cameras: list, resolution, collection_id: Opti
 		if rotate_deg is not None:
 			config_dict["rotate_deg"] = rotate_deg
 	for config_dict, (index, _) in zip(config_dicts, cameras):
-		_put_capture_format(db, config_dict, index, collection_id)
+		_put_capture_format(db, config_dict, index, volume_id)
 	configs = [CameraConfig(**config_dict) for config_dict in config_dicts]
 	for config, (_, rotate_deg) in zip(configs, cameras):
 		config.rotation_from_body = rotate_deg is None
 	return configs
 
 
-def _capture_project_id(db: Session, project_name: str, collection_id: Optional[int]) -> Optional[int]:
+def _capture_project_id(db: Session, project_name: str, volume_id: Optional[int]) -> Optional[int]:
 	"""The project_id a new capture's record takes: its project's, by the resolved name, or none in a volume.
 
 	The resolved project name is the one the files were written under, so
 	the record matches the on-disk tree. A record has a project_id or a
-	collection_id, not both (a database constraint): in a volume the
+	volume_id, not both (a database constraint): in a volume the
 	project is implicit through it. The project is read in both cases.
 	"""
 	project = db.query(Project).filter(Project.name == project_name).first()
 	project_id = project.id if project else None
-	return None if collection_id else project_id
+	return None if volume_id else project_id
 
 
 def _retaken(record: Record) -> Record:
@@ -2375,11 +2375,11 @@ def _added(db: Session, record: Record) -> Record:
 	return record
 
 
-def _new_dual_record_sequence(db: Session, collection_id: int, after_record_id: Optional[int]) -> int:
+def _new_dual_record_sequence(db: Session, volume_id: int, after_record_id: Optional[int]) -> int:
 	"""A new dual record's sequence: after a given record (contract 1.9 §10.2), under the locks taken first; otherwise after the highest."""
 	if after_record_id is not None:
-		return insert_after(db, collection_id, after_record_id, 1)[0]
-	return _next_record_sequence(db, collection_id)
+		return insert_after(db, volume_id, after_record_id, 1)[0]
+	return _next_record_sequence(db, volume_id)
 
 
 def _capture_thumbnail(file_path) -> Optional[str]:
@@ -2547,14 +2547,14 @@ def trigger_capture(
 		retake_record = _locked_record(db, request.record_id)
 		if not retake_record:
 			raise HTTPException(status_code=404, detail=f"Record {request.record_id} not found")
-	_refuse_capture_without_volume_or_stem(db, request.collection_id, retake_record)
+	_refuse_capture_without_volume_or_stem(db, request.volume_id, retake_record)
 	_refuse_retake_out_of_the_operators_hands(retake_record)
 	_refuse_a_retake_of_other_images(retake_record, request.expected_image_ids)
 	_refuse_a_single_retake_of(retake_record)
-	_refuse_a_capture_the_cameras_are_not_ready_for(db, request.collection_id, retake_record, [request.camera_index],
+	_refuse_a_capture_the_cameras_are_not_ready_for(db, request.volume_id, retake_record, [request.camera_index],
 	                                                request.allow_misaligned_camera, request.allow_lens_af,
 	                                                current_user)
-	starts_volume = _refuse_a_new_volume_out_of_turn(db, request.collection_id, retake_record, current_user)
+	starts_volume = _refuse_a_new_volume_out_of_turn(db, request.volume_id, retake_record, current_user)
 	retook_pending = retake_record is not None and recapture_turn.record_is_pending(retake_record)
 	# Every module the capture uses is imported here, the helpers' included,
 	# so a capture system that cannot be loaded is answered before any camera
@@ -2580,16 +2580,16 @@ def trigger_capture(
 	try:
 		# Get camera config from registry (with calibration if available)
 		camera_config, = _capture_configs(db, [(request.camera_index, request.rotate_deg)],
-		                                  request.resolution, request.collection_id)
+		                                  request.resolution, request.volume_id)
 
-		# Resolve the path from collection_id via the DB
-		project_name, collection_name, stem = _resolve_capture_target(db, request.project_name, request.collection_id, current_user)
+		# Resolve the path from volume_id via the DB
+		project_name, volume_name, stem = _resolve_capture_target(db, request.project_name, request.volume_id, current_user)
 
 		# Read once: the number is checked against, and the image written
 		# under, the same root.
 		root = projects_root()
 		# One capture event: its number, in the transaction that writes its image.
-		filename_index = _take_filename_index(db, request.collection_id, stem, root)
+		filename_index = _take_filename_index(db, request.volume_id, stem, root)
 		_refuse_a_real_capture_below_the_storage_reserve(db, current_user, root)
 
 		output_path, capture_id, pair_id = single_capture_image(
@@ -2597,7 +2597,7 @@ def trigger_capture(
 			camera_config=camera_config,
 			check_camera=False,  # Already checked
 			include_resolution=request.include_resolution_in_filename,
-			collection_name=collection_name,
+			volume_name=volume_name,
 			stem=stem,
 			filename_index=filename_index,
 			root=root
@@ -2609,7 +2609,7 @@ def trigger_capture(
 		file_size = file_path.stat().st_size if file_path.exists() else 0
 		resolution_width, resolution_height, exif_dict = _image_size_and_exif(file_path)
 		
-		effective_project_id = _capture_project_id(db, project_name, request.collection_id)
+		effective_project_id = _capture_project_id(db, project_name, request.volume_id)
 
 		# Get or create Record
 		is_recapture = retake_record is not None
@@ -2630,8 +2630,8 @@ def trigger_capture(
 				title=request.record_title or f"{display_project_name(project_name)} - {file_path.stem}",
 				description=f"Captured at {request.resolution} resolution",
 				project_id=effective_project_id,
-				collection_id=request.collection_id,
-				sequence=_next_record_sequence(db, request.collection_id),
+				volume_id=request.volume_id,
+				sequence=_next_record_sequence(db, request.volume_id),
 				created_by=current_user.username,
 				capture_mode="single",
 			))
@@ -2727,16 +2727,16 @@ def trigger_dual_capture(
 		retake_record = _locked_record(db, request.record_id)
 		if not retake_record:
 			raise HTTPException(status_code=404, detail=f"Record {request.record_id} not found")
-	_lock_the_volume_for_an_insert(db, request.after_record_id, request.collection_id)
-	_refuse_capture_without_volume_or_stem(db, request.collection_id, retake_record)
-	_refuse_an_insert_after_a_record_elsewhere(db, request.after_record_id, request.collection_id)
+	_lock_the_volume_for_an_insert(db, request.after_record_id, request.volume_id)
+	_refuse_capture_without_volume_or_stem(db, request.volume_id, retake_record)
+	_refuse_an_insert_after_a_record_elsewhere(db, request.after_record_id, request.volume_id)
 	_refuse_retake_out_of_the_operators_hands(retake_record)
 	_refuse_a_retake_of_other_images(retake_record, request.expected_image_ids)
 	_refuse_a_dual_retake_of(retake_record)
-	_refuse_a_capture_the_cameras_are_not_ready_for(db, request.collection_id, retake_record, [0, 1],
+	_refuse_a_capture_the_cameras_are_not_ready_for(db, request.volume_id, retake_record, [0, 1],
 	                                                request.allow_misaligned_camera, request.allow_lens_af,
 	                                                current_user)
-	starts_volume = _refuse_a_new_volume_out_of_turn(db, request.collection_id, retake_record, current_user)
+	starts_volume = _refuse_a_new_volume_out_of_turn(db, request.volume_id, retake_record, current_user)
 	retook_pending = retake_record is not None and recapture_turn.record_is_pending(retake_record)
 	# Imported here as in trigger_capture.
 	try:
@@ -2763,16 +2763,16 @@ def trigger_dual_capture(
 		# Get configs from registry with calibration
 		cam0_config, cam1_config = _capture_configs(
 			db, [(0, request.rotate_deg_cam0), (1, request.rotate_deg_cam1)],
-			request.resolution, request.collection_id)
+			request.resolution, request.volume_id)
 
-		# Resolve the path from collection_id via the DB
-		project_name, collection_name, stem = _resolve_capture_target(db, request.project_name, request.collection_id, current_user)
+		# Resolve the path from volume_id via the DB
+		project_name, volume_name, stem = _resolve_capture_target(db, request.project_name, request.volume_id, current_user)
 
 		# Read once (see trigger_capture).
 		root = projects_root()
 		# One capture event for the pair: one number, which both images carry
 		# and which is their pair id.
-		filename_index = _take_filename_index(db, request.collection_id, stem, root)
+		filename_index = _take_filename_index(db, request.volume_id, stem, root)
 		_refuse_a_real_capture_below_the_storage_reserve(db, current_user, root)
 
 		# left_camera_index says which physical camera takes the left page;
@@ -2787,14 +2787,14 @@ def trigger_dual_capture(
 			check_camera=False,
 			include_resolution=request.include_resolution_in_filename,
 			stagger_ms=request.stagger_ms,
-			collection_name=collection_name,
+			volume_name=volume_name,
 			stem=stem,
 			filename_index=filename_index,
 			root=root,
 			roles=[role0, role1]
 		)
 
-		effective_project_id = _capture_project_id(db, project_name, request.collection_id)
+		effective_project_id = _capture_project_id(db, project_name, request.volume_id)
 
 		# Get or create Record
 		is_recapture = retake_record is not None
@@ -2809,8 +2809,8 @@ def trigger_dual_capture(
 				title=request.record_title or f"{display_project_name(project_name)} - Dual capture",
 				description=f"Dual camera capture at {request.resolution} resolution",
 				project_id=effective_project_id,
-				collection_id=request.collection_id,
-				sequence=_new_dual_record_sequence(db, request.collection_id, request.after_record_id),
+				volume_id=request.volume_id,
+				sequence=_new_dual_record_sequence(db, request.volume_id, request.after_record_id),
 				created_by=current_user.username,
 				capture_mode="dual",
 			))
@@ -2883,7 +2883,7 @@ class FocalLengthNoticeResponse(BaseModel):
 
 
 class FocalLengthDismissRequest(BaseModel):
-	collection_id: StrictInt
+	volume_id: StrictInt
 
 
 class FocalLengthDismissResponse(BaseModel):
@@ -2892,7 +2892,7 @@ class FocalLengthDismissResponse(BaseModel):
 
 @router.get("/focal-length-notice", response_model=FocalLengthNoticeResponse)
 def get_focal_length_notice(
-	collection_id: int = Query(...),
+	volume_id: int = Query(...),
 	current_user: User = Depends(allow_read_only),
 	db: Session = Depends(get_db_dependency),
 ):
@@ -2904,7 +2904,7 @@ def get_focal_length_notice(
 	"""
 	from app.core import focal_length
 
-	return FocalLengthNoticeResponse(notice=focal_length.open_notice(db, collection_id))
+	return FocalLengthNoticeResponse(notice=focal_length.open_notice(db, volume_id))
 
 
 @router.post("/focal-length-notice/dismiss", response_model=FocalLengthDismissResponse)
@@ -2920,7 +2920,7 @@ def dismiss_focal_length_notice(
 	"""
 	from app.core import focal_length
 
-	dismissed = focal_length.dismiss(db, request.collection_id, current_user.username)
+	dismissed = focal_length.dismiss(db, request.volume_id, current_user.username)
 	db.commit()
 	return FocalLengthDismissResponse(dismissed=dismissed)
 

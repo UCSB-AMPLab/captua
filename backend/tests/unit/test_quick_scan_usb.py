@@ -595,7 +595,7 @@ def test_one_slot_for_quick_scan_and_testing_volume_copies(client, drives, cams,
     other = _session_with(client, people["other"][1])
     resp = _copy(client, people["other"][1], other)
     assert resp.status_code == 409 and resp.json()["detail"]["code"] == "usb_copy_busy", resp.text
-    assert usb_copy.usb_copies.active() == {"collection_id": None, "job_id": job_id}
+    assert usb_copy.usb_copies.active() == {"volume_id": None, "job_id": job_id}
     drives.gate.set()
     _wait(job_id)
 

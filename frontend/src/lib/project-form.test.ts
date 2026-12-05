@@ -66,7 +66,7 @@ describe('the bodies', () => {
 describe('projectSaveErrorText', () => {
 	const hold = refusedWith(
 		409,
-		'An export of a collection in this project is running. Wait for it to finish, then try again.'
+		'An export of a volume in this project is running. Wait for it to finish, then try again.'
 	);
 
 	it('files being read: its own message, for every role', () => {

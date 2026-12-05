@@ -534,7 +534,7 @@ def test_the_report_and_log_of_a_mixed_map(masters, db_session, override_project
     vol, img, entries = _raw_volume(db_session, override_projects_root, masters)
     entries.append({"imageId": "x"})
     report = _adopt(db_session, _map(vol, entries), apply=True)
-    assert set(report) == {"map_id", "filename_stem", "collection_id", "key_prefix", "entries", "applied",
+    assert set(report) == {"map_id", "filename_stem", "volume_id", "key_prefix", "entries", "applied",
                            "adopted", "adopted_present", "adopted_absent", "already_recorded", "refused",
                            "refused_counts"}
     assert report["key_prefix"] == f"{TENANT}/{STEM}/" and report["entries"] == 3

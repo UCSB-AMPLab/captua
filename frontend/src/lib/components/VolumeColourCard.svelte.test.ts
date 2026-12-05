@@ -28,7 +28,7 @@ const shot = (camera_index: number, over: Record<string, unknown> = {}) => ({
 	preview: true,
 	captured_at: '2026-11-22T10:00:00',
 	captured_by: 'ana',
-	url: `/collections/7/colour-card/shots/${10 + camera_index}/preview`,
+	url: `/volumes/7/colour-card/shots/${10 + camera_index}/preview`,
 	...over
 });
 
@@ -85,7 +85,7 @@ describe('VolumeColourCard', () => {
 	it('the flag, and the sets: when, by whom, outcome, shots and offsite delivery', async () => {
 		const read = vi.spyOn(colourCardApi, 'state').mockResolvedValue(STATE);
 		const { container } = render(VolumeColourCard, {
-			collectionId: 7,
+			volumeId: 7,
 			summary: { enabled: true, status: 'skipped', sets: 1 },
 			canOpen: true
 		});
@@ -115,7 +115,7 @@ describe('VolumeColourCard', () => {
 	it('a volume with no sets says so', async () => {
 		vi.spyOn(colourCardApi, 'state').mockResolvedValue({ ...STATE, status: 'none', sets: [] });
 		render(VolumeColourCard, {
-			collectionId: 7,
+			volumeId: 7,
 			summary: { enabled: true, status: 'none', sets: 0 },
 			canOpen: true
 		});
@@ -130,7 +130,7 @@ describe('VolumeColourCard', () => {
 			.mockRejectedValueOnce(new ApiError('x', undefined, 500))
 			.mockResolvedValueOnce(STATE);
 		render(VolumeColourCard, {
-			collectionId: 7,
+			volumeId: 7,
 			summary: { enabled: true, status: 'present', sets: 1 },
 			canOpen: true
 		});
@@ -144,7 +144,7 @@ describe('VolumeColourCard', () => {
 	it('shots present: no flag, the list still opens', async () => {
 		vi.spyOn(colourCardApi, 'state').mockResolvedValue(STATE);
 		const { container } = render(VolumeColourCard, {
-			collectionId: 7,
+			volumeId: 7,
 			summary: { enabled: true, status: 'present', sets: 1 },
 			canOpen: true
 		});
@@ -155,7 +155,7 @@ describe('VolumeColourCard', () => {
 	it('a reviewer gets the flag only', async () => {
 		const read = vi.spyOn(colourCardApi, 'state');
 		const { container } = render(VolumeColourCard, {
-			collectionId: 7,
+			volumeId: 7,
 			summary: { enabled: true, status: 'none', sets: 0 },
 			canOpen: false
 		});
@@ -167,7 +167,7 @@ describe('VolumeColourCard', () => {
 	it('nothing with the setting off', async () => {
 		const read = vi.spyOn(colourCardApi, 'state');
 		const { container } = render(VolumeColourCard, {
-			collectionId: 7,
+			volumeId: 7,
 			summary: { enabled: false },
 			canOpen: true
 		});
@@ -180,7 +180,7 @@ describe('VolumeColourCard: the keyboard focus', () => {
 	it('is inside the list of sets once it opens (NEH-423)', async () => {
 		vi.spyOn(colourCardApi, 'state').mockResolvedValue(STATE);
 		render(VolumeColourCard, {
-			collectionId: 7,
+			volumeId: 7,
 			summary: { enabled: true, status: 'skipped', sets: 1 },
 			canOpen: true
 		});

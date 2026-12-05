@@ -593,7 +593,7 @@ def _named(db, volume) -> list:
 
     rows = (db.query(RecordImage.file_path)
             .join(Record, RecordImage.record_id == Record.id)
-            .filter(Record.collection_id == volume.id, RecordImage.is_current.is_(True))
+            .filter(Record.volume_id == volume.id, RecordImage.is_current.is_(True))
             .order_by(RecordImage.id).all())
     masters = [Path(fp) for (fp,) in rows if fp]
     with_previews = any(m.suffix.lower() not in _JPEG_SUFFIXES for m in masters)
@@ -696,15 +696,15 @@ class _VolumeSource:
     started_action = "testing_usb_copy_started"
     ended_action = "testing_usb_copy_ended"
 
-    def __init__(self, collection_id: int, stem: str):
-        self.collection_id = collection_id
+    def __init__(self, volume_id: int, stem: str):
+        self.volume_id = volume_id
         self.stem = stem
 
     def read(self, db, job) -> list:
         """[(source path, path relative to the folder, size, None)]; job.skipped counts what was left out."""
-        from app.models.collection import Collection
+        from app.models.volume import Volume
 
-        volume = db.get(Collection, self.collection_id)
+        volume = db.get(Volume, self.volume_id)
         if volume is None:
             raise _Failed(USB_VOLUME_EMPTY)
         files, skipped = _sources(db, volume)
@@ -729,7 +729,7 @@ class _VolumeSource:
         return self.stem
 
     def detail(self, job) -> str:
-        return f"volume {self.collection_id} ({self.stem})"
+        return f"volume {self.volume_id} ({self.stem})"
 
     def end_detail(self, job) -> str:
         return ""
@@ -737,7 +737,7 @@ class _VolumeSource:
     def answer(self, job) -> dict:
         return {
             "job_id": job.id,
-            "collection_id": job.collection_id,
+            "volume_id": job.volume_id,
             "state": job.state,
             "done": job.done,
             "total": job.total,
@@ -753,12 +753,12 @@ class _VolumeSource:
 
 
 class UsbCopyJob:
-    def __init__(self, collection_id: Optional[int], stem: str, drive: dict, mountpoint: str, folder: str,
+    def __init__(self, volume_id: Optional[int], stem: str, drive: dict, mountpoint: str, folder: str,
                  actor: str, source=None):
         self.id = uuid.uuid4().hex
-        self.collection_id = collection_id
+        self.volume_id = volume_id
         self.stem = stem
-        self.source = source if source is not None else _VolumeSource(collection_id, stem)
+        self.source = source if source is not None else _VolumeSource(volume_id, stem)
         self.drive = dict(drive)
         self.device = drive["name"]
         self.label = drive.get("label")
@@ -1094,9 +1094,9 @@ class UsbCopyRegistry:
             return job if job is not None and job.state in ("queued", "running") else None
 
     def active(self) -> Optional[dict]:
-        """{collection_id, job_id} of the job that holds the slot now, or None; collection_id is None for a quick scan's."""
+        """{volume_id, job_id} of the job that holds the slot now, or None; volume_id is None for a quick scan's."""
         job = self.running()
-        return None if job is None else {"collection_id": job.collection_id, "job_id": job.id}
+        return None if job is None else {"volume_id": job.volume_id, "job_id": job.id}
 
     def holds_drive(self, *, device: Optional[str] = None, path=None) -> bool:
         """Whether a running copy holds this device (`/dev/<name>`), or a path at or below its mountpoint."""
@@ -1123,7 +1123,7 @@ class UsbCopyRegistry:
         from fastapi import HTTPException
         from app.core import testing_space
         from app.core.export_jobs import FilesChanging, export_jobs
-        from app.models.collection import Collection
+        from app.models.volume import Volume
 
         if not volume.testing:
             raise UsbRefused(409, USB_REAL_VOLUME)
@@ -1144,7 +1144,7 @@ class UsbCopyRegistry:
             except FilesChanging as exc:
                 raise UsbRefused(409, testing_space.TESTING_VOLUME_BUSY, str(exc)) from exc
             try:
-                row = db.query(Collection).filter(Collection.id == volume.id).populate_existing().first()
+                row = db.query(Volume).filter(Volume.id == volume.id).populate_existing().first()
                 if row is None:
                     raise HTTPException(status_code=404, detail=testing_space.not_found_detail())
                 testing_space.refuse_volume_being_removed(row)

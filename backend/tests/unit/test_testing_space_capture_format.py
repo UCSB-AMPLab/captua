@@ -83,7 +83,7 @@ class Unit:
 
     def __init__(self, db, client):
         from app.core.security import create_access_token
-        from app.models.collection import Collection
+        from app.models.volume import Volume
         from app.models.project import Project
         from app.models.user import User
 
@@ -98,7 +98,7 @@ class Unit:
         self.real_project = Project(name="Proyecto real")
         db.add(self.real_project)
         db.commit()
-        self.real_volume = Collection(name="Tomo real", project_id=self.real_project.id, filename_stem="xx-real-1")
+        self.real_volume = Volume(name="Tomo real", project_id=self.real_project.id, filename_stem="xx-real-1")
         db.add(self.real_volume)
         db.commit()
         db.refresh(self.real_project)
@@ -123,14 +123,14 @@ class Unit:
         if project_id is not None:
             body["project_id"] = project_id
         if parent_id is not None:
-            body["parent_collection_id"] = parent_id
-        resp = self.post("testing", "/collections/", body)
+            body["parent_volume_id"] = parent_id
+        resp = self.post("testing", "/volumes/", body)
         assert resp.status_code == 201, resp.text
         return resp.json()
 
     def capture(self, caller, project_name, volume_id, dual=False):
         path = "/cameras/capture/dual" if dual else "/cameras/capture"
-        body = {"project_name": project_name, "collection_id": volume_id}
+        body = {"project_name": project_name, "volume_id": volume_id}
         if not dual:
             body["camera_index"] = 0
         resp = self.post(caller, path, body)
@@ -405,7 +405,7 @@ def test_a_retake_in_a_testing_volume_takes_its_projects_format(unit, camera):
     project = unit.project(capture_format="JPEG")
     volume = unit.volume(project_id=project["id"])
     first = unit.capture("testing", project["name"], volume["id"])
-    resp = unit.post("testing", "/cameras/capture", {"project_name": project["name"], "collection_id": volume["id"],
+    resp = unit.post("testing", "/cameras/capture", {"project_name": project["name"], "volume_id": volume["id"],
                                                      "camera_index": 0, "record_id": first["record_id"]})
     assert resp.status_code == 200 and resp.json()["success"], resp.text
     assert [c.image_format for c in camera.configs] == ["JPEG", "JPEG"]

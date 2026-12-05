@@ -117,7 +117,7 @@ def test_every_reservation_is_released_by_run_or_discard():
 def test_start_restore_releases_the_reservation_when_preparing_fails(monkeypatch):
     from app.core import offsite_free, unit_activity
 
-    def refuse(db, collection_id):
+    def refuse(db, volume_id):
         raise offsite_free.FreeRefused("no read remote")
 
     monkeypatch.setattr(offsite_free, "_prepare_restore", refuse)

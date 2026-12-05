@@ -9,7 +9,7 @@ from datetime import datetime
 from datetime import date as dt_date
 
 # Valid status values. A record is born "captured", the state in which it is
-# still the operator's, and leaves it when she promotes the collection she has
+# still the operator's, and leaves it when she promotes the volume she has
 # finished (NEH-260).
 #
 # Without that state, a fresh capture is indistinguishable from work handed
@@ -34,12 +34,12 @@ RecordStatus = Literal["captured", "in_review", "rejected", "approved", "exclude
 # Allowed status transitions: (from_status, to_status) -> set of roles that can perform it.
 #
 # captured -> in_review is promotion: the operator handing finished work over.
-# It is reachable per record, but the act she performs is per collection, so
-# the endpoint she uses is POST /collections/{id}/promote, which applies this
-# transition across the collection's captured records.
+# It is reachable per record, but the act she performs is per volume, so
+# the endpoint she uses is POST /volumes/{id}/promote, which applies this
+# transition across the volume's captured records.
 #
 # rejected -> captured is prepare-for-retake: a rejected record returns to her
-# worklist, and is promoted again with its collection. Leaving captured is
+# worklist, and is promoted again with its volume. Leaving captured is
 # guarded by the replacement-image invariant in app/api/records.py — the
 # table checks only the pair and the role.
 #
@@ -50,8 +50,8 @@ RecordStatus = Literal["captured", "in_review", "rejected", "approved", "exclude
 #   types its status as RequestedRecordStatus rather than a restricted literal, so this
 #   table is the only thing keeping the generic and bulk endpoints from writing
 #   "rejected" with no reason and no record_rejections row.
-# - in_review -> captured. Taking a handover back is a collection-level act
-#   (POST /collections/{id}/take-back) and stays out of the per-record and bulk
+# - in_review -> captured. Taking a handover back is a volume-level act
+#   (POST /volumes/{id}/take-back) and stays out of the per-record and bulk
 #   paths, so one record cannot be withdrawn from a reviewer on its own.
 # - A retake, which supersedes the current images and is driven entirely by
 #   app/api/cameras.py rather than by a client-chosen status value. It leaves a
@@ -255,13 +255,13 @@ class RecordBase(BaseModel):
 
 class RecordCreate(RecordBase):
 	project_id: Optional[int] = None
-	collection_id: Optional[int] = None
+	volume_id: Optional[int] = None
 	created_by: Optional[str] = None
 
 	@model_validator(mode="after")
 	def _single_parent(self):
-		if self.project_id is not None and self.collection_id is not None:
-			raise ValueError("A record belongs to either a project or a collection, not both.")
+		if self.project_id is not None and self.volume_id is not None:
+			raise ValueError("A record belongs to either a project or a volume, not both.")
 		return self
 
 
@@ -272,7 +272,7 @@ class RecordUpdate(BaseModel):
 	date: Optional[str] = None
 	custom_attributes: Optional[str] = None
 	project_id: Optional[int] = None
-	collection_id: Optional[int] = None
+	volume_id: Optional[int] = None
 
 
 class RecordRead(RecordBase):
@@ -285,7 +285,7 @@ class RecordRead(RecordBase):
 	date_start: Optional[dt_date] = None
 	date_end: Optional[dt_date] = None
 	project_id: Optional[int] = None
-	collection_id: Optional[int] = None
+	volume_id: Optional[int] = None
 	created_by: Optional[str] = None
 	created_at: Optional[datetime]
 	modified_at: Optional[datetime]
@@ -395,7 +395,7 @@ class RecordToRetake(BaseModel):
 	recordId: int
 	title: str
 	sequence: Optional[int] = None
-	collectionId: Optional[int] = None
+	volumeId: Optional[int] = None
 	# The volume's own project_id: None for a nested volume, which has only a parent.
 	projectId: Optional[int] = None
 	# The volume's name and stem.
@@ -424,7 +424,7 @@ class RecordToRetake(BaseModel):
 # ==============================================================================
 
 class MissingOpeningsCreate(BaseModel):
-	"""POST /collections/{id}/records/missing-opening: placeholders right after a record of the volume."""
+	"""POST /volumes/{id}/records/missing-opening: placeholders right after a record of the volume."""
 	afterRecordId: int
 	# How many openings are missing; one when null or absent.
 	count: Optional[int] = Field(default=None, ge=1, le=MISSING_OPENINGS_MAX_COUNT)
@@ -456,7 +456,7 @@ class RecordStatusChangeRead(BaseModel):
 	id: int
 	# None once the record has been deleted; its history is kept.
 	record_id: Optional[int] = None
-	collection_id: Optional[int] = None
+	volume_id: Optional[int] = None
 	from_status: RecordStatus
 	to_status: RecordStatus
 	changed_by: Optional[str] = None

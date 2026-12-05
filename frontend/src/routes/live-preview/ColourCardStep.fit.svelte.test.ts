@@ -44,7 +44,7 @@ const rawShot = (camera_index: number, over: Record<string, unknown> = {}) => ({
 	preview: true,
 	captured_at: null,
 	captured_by: 'operator',
-	url: `/collections/9/colour-card/shots/${10 + camera_index}/preview`,
+	url: `/volumes/9/colour-card/shots/${10 + camera_index}/preview`,
 	...over
 });
 const set = (shots: unknown[]) =>
@@ -138,14 +138,14 @@ for (const [w, h] of [
 			});
 
 			const props = (reason: 'start' | 'begun_without' | 'settings_changed') => ({
-				collectionId: 9,
+				volumeId: 9,
 				captureMode: 'dual' as const,
 				leftIndex: 0,
 				reason,
 				cameraName: (cam: number) =>
 					msgs.lv_camera_in_sentence({ role: cam === 0 ? 'right' : 'left' }),
 				projectName: 'Archivo Histórico de Rionegro',
-				collectionName: 'Notaría primera, tomo 1834-1836',
+				volumeName: 'Notaría primera, tomo 1834-1836',
 				stamp: () => 0,
 				onEvidence: vi.fn(() => true),
 				need: () => true,

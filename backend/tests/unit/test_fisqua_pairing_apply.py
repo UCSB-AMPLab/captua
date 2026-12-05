@@ -219,7 +219,7 @@ def test_replace_credential_only_when_a_credential_exists(stub):
     assert apply(stub) == "linked"
     assert "--replace-credential" not in stub.argv()
     # The first link wrote the config, so the unit now has a credential.
-    # A second collection always carries a new token.
+    # A second volume always carries a new token.
     assert apply(stub, payload(token="cd" * 32)) == "linked"
     assert stub.argv()[-1] == "--replace-credential"
 

@@ -230,7 +230,7 @@ def mode_for_insert(db: Session) -> str:
     kept_on_unit and Fisqua-mode gates): read in the transaction that
     commits the insert, so a change of mode (change(), which takes the row
     FOR UPDATE) either commits before this read or waits for the insert's
-    commit. Lock order: unit_settings, then collections, as change() takes
+    commit. Lock order: unit_settings, then volumes, as change() takes
     them. With no row yet, the inferred mode, and nothing is locked.
     """
     from app.models.unit_settings import UnitSettings
@@ -535,10 +535,10 @@ def change(db: Session, *, actor: str, mode: Optional[str] = None,
 
 def _any_kept(db: Session) -> bool:
     """Whether any volume but a testing one is kept: testing volumes are kept for good and ask for no decision."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    return (db.query(Collection.id)
-            .filter(Collection.kept_on_unit.is_(True), Collection.testing.is_(False))
+    return (db.query(Volume.id)
+            .filter(Volume.kept_on_unit.is_(True), Volume.testing.is_(False))
             .first() is not None)
 
 
@@ -569,7 +569,7 @@ def _decide_kept(db: Session, kept: str, actor: Optional[str]) -> None:
 
     The kept rows are locked FOR NO KEY UPDATE in ascending id order (the row lock
     is taken above the sort) before the UPDATE that releases them, so the
-    include locks collection rows in the order keep(), release(),
+    include locks volume rows in the order keep(), release(),
     lock_for_reparent and refuse_kept_move take them (app.core.kept_volumes,
     "Lock order"). It holds the unit_settings row first, which none of
     those take, so that lock cannot close a cycle either.
@@ -577,16 +577,16 @@ def _decide_kept(db: Session, kept: str, actor: Optional[str]) -> None:
     Testing volumes (app.core.testing_space) are not among them: they stay
     kept whatever the decision, and are neither locked nor counted.
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    ids = [cid for (cid,) in db.query(Collection.id)
-           .filter(Collection.kept_on_unit.is_(True), Collection.testing.is_(False))
-           .order_by(Collection.id).with_for_update(key_share=True).all()]
+    ids = [cid for (cid,) in db.query(Volume.id)
+           .filter(Volume.kept_on_unit.is_(True), Volume.testing.is_(False))
+           .order_by(Volume.id).with_for_update(key_share=True).all()]
     if not ids:
         return
     if kept == KEPT_INCLUDE:
-        (db.query(Collection).filter(Collection.id.in_(ids))
-         .update({Collection.kept_on_unit: False}, synchronize_session=False))
+        (db.query(Volume).filter(Volume.id.in_(ids))
+         .update({Volume.kept_on_unit: False}, synchronize_session=False))
         _log_in_session(db, "kept_volumes_released", released_detail(ids), actor=actor)
         logger.info("Leaving offline mode: %d kept volume(s) released", len(ids))
     else:

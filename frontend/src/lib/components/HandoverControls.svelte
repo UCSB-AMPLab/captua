@@ -5,7 +5,7 @@
 	// notice that reports the result.
 	//
 	// Shown to operators and admins only; the backend refuses both calls to
-	// anyone else (allow_contributor in collections.py).
+	// anyone else (allow_contributor in volumes.py).
 	//
 	// A volume with any record pending a retake cannot be handed over (0.2.0):
 	// the backend refuses the promotion with a 409 `recaptures_pending`. Its
@@ -24,7 +24,7 @@
 	// The Overview's "Needs attention" sends one volume's new records from a
 	// row (NEH-457) through this same confirmation, refusal and notice. It
 	// passes no records, the number promote would send (`toSend`, from GET
-	// /collections/to-send), its own button (`trigger`, given the function
+	// /volumes/to-send), its own button (`trigger`, given the function
 	// that opens the confirmation and whether a send is in flight) in place
 	// of the top bar's, and `onNotice`, which takes the notice to draw it
 	// outside the row (the row can be gone by then), with how many records
@@ -43,7 +43,7 @@
 	// Version: 0.5.0
 
 	import { tick, type Snippet } from 'svelte';
-	import { collectionsApi, type Record } from '$lib/api';
+	import { volumesApi, type Record } from '$lib/api';
 	import { m } from '$lib/i18n';
 	import { dismissible, keepTabInButtons } from '$lib/dialog';
 	import {
@@ -57,7 +57,7 @@
 
 	let {
 		records,
-		collectionId,
+		volumeId,
 		pending = null,
 		missingSide = null,
 		toSend = null,
@@ -67,7 +67,7 @@
 		onChanged
 	}: {
 		records: Record[];
-		collectionId: number;
+		volumeId: number;
 		// The backend's pending count for the volume, when known.
 		pending?: number | null;
 		// How many of those miss a side, when known.
@@ -161,7 +161,7 @@
 		busy = true;
 		onSending?.(true);
 		try {
-			const { promoted } = await collectionsApi.promote(collectionId);
+			const { promoted } = await volumesApi.promote(volumeId);
 			dialog = null;
 			await reportChange(
 				promoted > 0 ? $m.col_handover_sent(promoted) : $m.col_handover_nothing_to_send,
@@ -205,7 +205,7 @@
 	async function confirmTakeBack() {
 		busy = true;
 		try {
-			const { taken_back } = await collectionsApi.takeBack(collectionId);
+			const { taken_back } = await volumesApi.takeBack(volumeId);
 			dialog = null;
 			await reportChange(
 				taken_back > 0 ? $m.col_takeback_done(taken_back) : $m.col_takeback_nothing

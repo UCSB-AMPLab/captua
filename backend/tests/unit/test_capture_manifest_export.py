@@ -1,4 +1,4 @@
-"""Capture manifest export (contract 1.1, artefact 2): GET /collections/{id}/capture-manifest.
+"""Capture manifest export (contract 1.1, artefact 2): GET /volumes/{id}/capture-manifest.
 
 The manifest is built from the catalogue, the capture manifests
 (`<stem>/metadata/manifest.jsonl`) and offsite_objects, never from the image
@@ -55,7 +55,7 @@ class StagedVolume:
 
     def __init__(self, db, projects_dir: Path, stem=STEM, name="Tomo 55", external_id=STEM,
                  project_name="Fondo Concejo", tenant=TENANT):
-        from app.models.collection import Collection
+        from app.models.volume import Volume
         from app.models.project import Project
 
         self.db = db
@@ -70,7 +70,7 @@ class StagedVolume:
             db.add(project)
             db.commit()
         self.project = project
-        self.col = Collection(name=name, project_id=project.id, filename_stem=stem,
+        self.col = Volume(name=name, project_id=project.id, filename_stem=stem,
                               external_id=external_id)
         db.add(self.col)
         db.commit()
@@ -99,7 +99,7 @@ class StagedVolume:
 
         if sequence is None:
             sequence = len(self.col.records) + 1
-        rec = Record(title=f"r{sequence}", collection_id=self.col.id, status=status,
+        rec = Record(title=f"r{sequence}", volume_id=self.col.id, status=status,
                      sequence=sequence, capture_mode="dual" if len(layout) == 2 else "single")
         self.db.add(rec)
         self.db.commit()
@@ -200,7 +200,7 @@ def vol(db_session, override_projects_root, tenant):
 
 
 def _export(client, col, role="operator"):
-    return _as(client, role).get(f"/collections/{col.id}/capture-manifest")
+    return _as(client, role).get(f"/volumes/{col.id}/capture-manifest")
 
 
 def _refusal(resp):
@@ -233,7 +233,7 @@ def test_reviewer_cannot_export(client, vol):
 
 @pytest.mark.unit
 def test_unknown_volume_is_404(client, vol):
-    assert _as(client, "operator").get("/collections/9999/capture-manifest").status_code == 404
+    assert _as(client, "operator").get("/volumes/9999/capture-manifest").status_code == 404
 
 
 # ---------------------------------------------------------------------------
@@ -492,12 +492,12 @@ def test_refused_with_a_tenant_that_is_not_a_prefix(client, vol, monkeypatch):
 
 @pytest.mark.unit
 def test_refused_with_no_stem(client, db_session, tenant):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     p = Project(name="P")
     db_session.add(p)
     db_session.commit()
-    col = Collection(name="Tomo", project_id=p.id)
+    col = Volume(name="Tomo", project_id=p.id)
     db_session.add(col)
     db_session.commit()
     problems = _refusal(_export(client, col))
@@ -1184,7 +1184,7 @@ def _missing_side(vol, side="left", status="captured", closed=None, note=None):
 def _placeholder(vol, status="captured", closed=None, note=None, request_id=None, sequence=None):
     """A placeholder: a dual record with no image that misses both pages."""
     from app.models.record import Record
-    rec = Record(title="p", collection_id=vol.col.id, status=status, capture_mode="dual",
+    rec = Record(title="p", volume_id=vol.col.id, status=status, capture_mode="dual",
                  sequence=sequence or len(vol.col.records) + 1, missing_side="both",
                  closed_reason=closed, closed_note=note, missing_request_id=request_id)
     vol.db.add(rec)
@@ -1331,7 +1331,7 @@ def test_once_recaptured_and_handed_over_it_is_an_ordinary_record(client, vol, d
     a = vol.record(status="captured")
     missing = _missing_side(vol)
     api = _as(client, "operator")
-    assert api.post(f"/collections/{vol.col.id}/promote").json()["promoted"] == 1
+    assert api.post(f"/volumes/{vol.col.id}/promote").json()["promoted"] == 1
     assert _entry(_export(client, vol.col).json(), missing)["status"] == "missing"
 
     # The retake: both pages, the lone image superseded, the side cleared, as trigger_dual_capture does.
@@ -1339,7 +1339,7 @@ def test_once_recaptured_and_handed_over_it_is_an_ordinary_record(client, vol, d
     vol.capture(missing, ("left", "right"))
     missing.missing_side = None
     db_session.commit()
-    resp = api.post(f"/collections/{vol.col.id}/promote")
+    resp = api.post(f"/volumes/{vol.col.id}/promote")
     assert resp.status_code == 200, resp.text
     assert resp.json()["promoted"] == 1
 
