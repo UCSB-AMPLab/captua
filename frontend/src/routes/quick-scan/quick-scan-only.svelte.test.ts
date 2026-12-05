@@ -393,7 +393,9 @@ describe("the volume page's load", () => {
 			'GET /collections/{collection_id}': { id: 2, name: 'Tomo 1' }
 		});
 		const data = await loadVolume();
-		expect(recorded.requests.map((r) => r.path).sort()).toEqual(['/collections/2', '/projects/1']);
+		expect(recorded.requests.map((r) => r.path).sort()).toEqual(
+			['/collections/2', '/projects/1'].sort()
+		);
 		expect(data.projectName).toBe('Rionegro');
 	});
 });
