@@ -355,12 +355,18 @@ def refuse_a_quick_scan(db: Session, user: User) -> None:
 
 
 def take(db: Session, session: QuickScanSession) -> None:
-    """A capture that passed its checks takes the hold: hold_activity_at is now, finished_at cleared; committed."""
-    (db.query(QuickScanSession).filter(QuickScanSession.id == session.id)
+    """A capture that passed its checks takes the hold: hold_activity_at is now, finished_at cleared; committed.
+
+    The session is not expired here: a removal may have deleted its row
+    meanwhile, and the reservation that follows answers that with 404
+    (app.core.quick_scan.reserve_numbers); the capture's touch expires it
+    once its pictures are stored.
+    """
+    session_id = session.id
+    (db.query(QuickScanSession).filter(QuickScanSession.id == session_id)
        .update({QuickScanSession.hold_activity_at: _now(), QuickScanSession.finished_at: None},
                synchronize_session=False))
     db.commit()
-    db.expire(session)
 
 
 def finish(db: Session, session: QuickScanSession) -> None:
