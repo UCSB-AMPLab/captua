@@ -4,7 +4,7 @@
 // and what the notice says for each state of GET /system/adoption and each
 // answer of POST /system/adoption/repair.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, expect, it } from 'vitest';
 import { es } from './i18n/es';
 import {
@@ -836,5 +836,87 @@ describe('notice reads requested by the layout', () => {
 		const operator = { ...idle, isAdmin: false };
 		expect(noticeReadOnChange(idle, { ...operator, named: true })).toBeNull();
 		expect(noticeReadOnChange(operator, idle)).toBe('enter');
+	});
+});
+
+// Branches of repairOutcomeOf and requestStateOf that the cases above do not reach.
+describe('repair outcomes and request states, edge cases', () => {
+	const err = (status: number, detail: unknown) =>
+		Object.assign(new Error('x'), { status, detail });
+
+	it('an answer whose result is any other string is unknown', () => {
+		expect(repairOutcomeOf({ result: 'something_new' })).toEqual({ kind: 'unknown', done: false });
+	});
+
+	it('a refusal with no code, or a detail that is not an object, is unknown', () => {
+		for (const e of [err(409, { message: 'E' }), err(409, { code: 7 }), err(409, ['x'])]) {
+			expect(repairOutcomeOf(e)).toEqual({ kind: 'unknown', done: false });
+		}
+	});
+
+	it('a digest that differs or an object not in the copy, with no file name, is other', () => {
+		for (const file of [undefined, { path: '' }, { path: 7 }, 'x', { path: '/p/dir/' }]) {
+			expect(repairOutcomeOf(err(409, { code: 'repair_digest_mismatch', file })).kind).toBe(
+				'other'
+			);
+			expect(repairOutcomeOf(err(409, { code: 'repair_object_missing', file })).kind).toBe('other');
+		}
+	});
+
+	it('takes the file name from the end of its path', () => {
+		expect(
+			repairOutcomeOf(err(409, { code: 'repair_object_missing', file: { path: 'only.cr2' } }))
+		).toEqual({ kind: 'absent', done: false, name: 'only.cr2' });
+	});
+
+	it('a repair not possible names the first file never uploaded, and is other without one', () => {
+		expect(
+			repairOutcomeOf(
+				err(409, {
+					code: 'repair_not_possible',
+					missing: [
+						{ name: 'a.raw', why_not: 'digest' },
+						'x',
+						{ name: 'b.raw', why_not: 'never_uploaded' },
+						{ name: 'c.raw', why_not: 'never_uploaded' }
+					]
+				})
+			)
+		).toEqual({ kind: 'never_uploaded', done: false, name: 'b.raw' });
+		for (const missing of [
+			[{ why_not: 'never_uploaded' }],
+			[{ name: '', why_not: 'never_uploaded' }],
+			[{ name: 7, why_not: 'never_uploaded' }],
+			[{ name: 'a.raw', why_not: 'digest' }],
+			'a.raw'
+		]) {
+			expect(repairOutcomeOf(err(409, { code: 'repair_not_possible', missing })).kind).toBe(
+				'other'
+			);
+		}
+	});
+
+	it('a 401, 403 or 422 when the state is asked for: the session, the role, an invalid id', () => {
+		expect(requestStateOf(err(401, undefined))).toEqual({ kind: 'session' });
+		expect(requestStateOf(err(403, { code: 'forbidden' }))).toEqual({ kind: 'forbidden' });
+		expect(requestStateOf(err(422, []))).toEqual({ kind: 'invalid' });
+	});
+
+	it('reads an error by its status even when it carries a state', () => {
+		expect(
+			requestStateOf(Object.assign(new Error('x'), { status: 401, state: 'running' }))
+		).toEqual({ kind: 'session' });
+		expect(requestStateOf({ status: 403, detail: null })).toEqual({ kind: 'forbidden' });
+	});
+
+	it('the closed state, and a refusal whose codes include other values', () => {
+		expect(requestStateOf({ state: 'closed' })).toEqual({ kind: 'closed' });
+		expect(requestStateOf({ state: 'refused', detail: { codes: ['a', 3, null, 'b'] } })).toEqual({
+			kind: 'refused',
+			codes: ['a', 'b']
+		});
+		expect(requestStateOf({ state: 'refused', detail: { codes: 'a' } })).toEqual({
+			kind: 'lookup_failed'
+		});
 	});
 });

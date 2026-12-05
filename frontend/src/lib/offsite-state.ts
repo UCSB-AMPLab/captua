@@ -21,7 +21,7 @@
 // The module imports only types from the API client, so the wording is tested
 // in the server project.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type { Messages } from './i18n';
 import type { UnitImageUploadSummary, VolumeOffsiteState } from '$lib/api';
@@ -97,6 +97,56 @@ function lastVerifiedArgs(iso: string | null, now: Date, locale: string) {
 }
 
 /**
+ * The kind and headline of a volume whose files are not being copied: the
+ * unit's mode takes no copy, the volume is kept on the unit, the unit's copy
+ * is misconfigured or off, the volume has no stem or no file. Null for a
+ * volume whose files are being copied.
+ */
+function notCopied(
+	s: VolumeOffsiteState,
+	unit: UnitUploadState | null,
+	msgs: Messages
+): [VolumeOffsiteKind, string] | null {
+	if (unit === 'mode_off') return ['mode_off', msgs.offsite_vol_mode_off];
+	if (s.kept_on_unit) return ['kept', msgs.offsite_vol_kept];
+	if (unit === 'misconfigured') return ['misconfigured', msgs.offsite_vol_misconfigured];
+	if (unit === 'off') return ['off', msgs.offsite_vol_off];
+	if (!s.uploadable) return ['no_stem', msgs.offsite_vol_no_stem];
+	if (s.total === 0) return ['empty', msgs.offsite_vol_empty];
+	return null;
+}
+
+/**
+ * The kind, headline and help of a volume whose files are being copied:
+ * attention for refused files, then freed, received or uploading.
+ */
+function copyLine(
+	s: VolumeOffsiteState,
+	freed: string | null,
+	msgs: Messages
+): Pick<VolumeOffsiteView, 'kind' | 'headline' | 'help'> {
+	if (s.refused > 0) {
+		return {
+			kind: 'attention',
+			headline: msgs.offsite_vol_attention(s.refused, s.verified, s.total, s.pending),
+			help: msgs.offsite_attention_help
+		};
+	}
+	if (s.received && freed) return { kind: 'freed', headline: msgs.offsite_vol_stored, help: null };
+	if (s.received)
+		return {
+			kind: 'received',
+			headline: msgs.offsite_vol_received(s.verified, s.total),
+			help: null
+		};
+	return {
+		kind: 'uploading',
+		headline: msgs.offsite_vol_uploading(s.verified, s.total, s.pending),
+		help: null
+	};
+}
+
+/**
  * The volume's line. `unit` is unitUploadState of the unit's summary, or
  * null when it is not known; off, mode_off or misconfigured means no file of
  * any volume is being copied, which the counts alone would not say.
@@ -122,48 +172,13 @@ export function volumeOffsiteView(
 	// Absent from a backend that predates freeing.
 	const freedFiles = s.freed_files ?? 0;
 	const freed = freedFiles > 0 ? msgs.offsite_vol_freed(freedFiles, s.freed_bytes ?? 0) : null;
-	const only = (kind: VolumeOffsiteKind, headline: string): VolumeOffsiteView => ({
-		kind,
-		headline,
-		lastVerified: null,
-		help: null,
-		freed
-	});
-	if (unit === 'mode_off') return only('mode_off', msgs.offsite_vol_mode_off);
-	if (s.kept_on_unit) return only('kept', msgs.offsite_vol_kept);
-	if (unit === 'misconfigured') return only('misconfigured', msgs.offsite_vol_misconfigured);
-	if (unit === 'off') return only('off', msgs.offsite_vol_off);
-	if (!s.uploadable) return only('no_stem', msgs.offsite_vol_no_stem);
-	if (s.total === 0) return only('empty', msgs.offsite_vol_empty);
+	const only = notCopied(s, unit, msgs);
+	if (only) return { kind: only[0], headline: only[1], lastVerified: null, help: null, freed };
 
 	const args = lastVerifiedArgs(s.last_verified_at, now, locale);
 	const lastVerified = args ? msgs.offsite_last_verified(...args) : null;
-	if (s.refused > 0) {
-		return {
-			kind: 'attention',
-			headline: msgs.offsite_vol_attention(s.refused, s.verified, s.total, s.pending),
-			lastVerified,
-			help: msgs.offsite_attention_help,
-			freed
-		};
-	}
-	if (s.received && freed)
-		return { kind: 'freed', headline: msgs.offsite_vol_stored, lastVerified, help: null, freed };
-	if (s.received)
-		return {
-			kind: 'received',
-			headline: msgs.offsite_vol_received(s.verified, s.total),
-			lastVerified,
-			help: null,
-			freed
-		};
-	return {
-		kind: 'uploading',
-		headline: msgs.offsite_vol_uploading(s.verified, s.total, s.pending),
-		lastVerified,
-		help: null,
-		freed
-	};
+	const { kind, headline, help } = copyLine(s, freed, msgs);
+	return { kind, headline, lastVerified, help, freed };
 }
 
 /** The volume's Fisqua state for VolumeFisquaLine: none for a volume Captua keeps on the unit (NEH-320). */

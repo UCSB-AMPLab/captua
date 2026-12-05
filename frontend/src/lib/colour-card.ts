@@ -90,46 +90,61 @@ function readShot(raw: unknown): ColourCardShot | null {
 	};
 }
 
+/** The camera indexes a set lists. */
+function cameraIndexes(cameras: unknown): number[] {
+	if (!Array.isArray(cameras)) return [];
+	return cameras.flatMap((c) =>
+		isObj(c) && typeof c.camera_index === 'number' ? [c.camera_index] : []
+	);
+}
+
+/** The settings each camera of a set read as automatic, for the cameras that list some. */
+function automaticOf(cameras: unknown): Record<number, string[]> {
+	const automatic: Record<number, string[]> = {};
+	if (!Array.isArray(cameras)) return automatic;
+	for (const c of cameras) {
+		if (!isObj(c) || typeof c.camera_index !== 'number' || !Array.isArray(c.automatic)) continue;
+		const listed = c.automatic.filter((k): k is string => typeof k === 'string');
+		if (listed.length) automatic[c.camera_index] = listed;
+	}
+	return automatic;
+}
+
+function shotsOf(shots: unknown): ColourCardShot[] {
+	if (!Array.isArray(shots)) return [];
+	return shots.flatMap((s) => {
+		const shot = readShot(s);
+		return shot ? [shot] : [];
+	});
+}
+
+function outcomeOf(outcome: unknown): ColourCardSet['outcome'] {
+	return outcome === 'taken' || outcome === 'skipped' ? outcome : null;
+}
+
+function deliveryOf(delivery: unknown): ColourCardSet['delivery'] {
+	return delivery === 'sent' || delivery === 'waiting' || delivery === 'undeliverable'
+		? delivery
+		: null;
+}
+
 /** A set as POST .../sets, .../complete and .../skip answer it, or null for another shape. */
 export function readColourCardSet(raw: unknown): ColourCardSet | null {
 	if (!isObj(raw) || typeof raw.id !== 'number') return null;
-	const cameras = Array.isArray(raw.cameras)
-		? raw.cameras.flatMap((c) =>
-				isObj(c) && typeof c.camera_index === 'number' ? [c.camera_index] : []
-			)
-		: [];
-	const automatic: Record<number, string[]> = {};
-	if (Array.isArray(raw.cameras)) {
-		for (const c of raw.cameras) {
-			if (!isObj(c) || typeof c.camera_index !== 'number' || !Array.isArray(c.automatic)) continue;
-			const listed = c.automatic.filter((k): k is string => typeof k === 'string');
-			if (listed.length) automatic[c.camera_index] = listed;
-		}
-	}
-	const shots = Array.isArray(raw.shots)
-		? raw.shots.flatMap((s) => {
-				const shot = readShot(s);
-				return shot ? [shot] : [];
-			})
-		: [];
-	const outcome = raw.outcome === 'taken' || raw.outcome === 'skipped' ? raw.outcome : null;
-	const delivery =
-		raw.delivery === 'sent' || raw.delivery === 'waiting' || raw.delivery === 'undeliverable'
-			? raw.delivery
-			: null;
+	const automatic = automaticOf(raw.cameras);
 	return {
 		id: raw.id,
 		number: typeof raw.number === 'number' ? raw.number : 0,
-		outcome,
+		outcome: outcomeOf(raw.outcome),
 		capture_mode: raw.capture_mode === 'single' ? 'single' : 'dual',
-		cameras,
+		cameras: cameraIndexes(raw.cameras),
 		...(Object.keys(automatic).length ? { automatic } : {}),
 		opened_at: str(raw.opened_at),
 		opened_by: str(raw.opened_by),
 		completed_at: str(raw.completed_at),
 		completed_by: str(raw.completed_by),
-		shots,
-		delivery,
+		shots: shotsOf(raw.shots),
+		delivery: deliveryOf(raw.delivery),
 		delivery_reason: str(raw.delivery_reason)
 	};
 }

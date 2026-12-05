@@ -353,6 +353,78 @@ export function endDeadSession(): void {
 	}
 }
 
+// The text of an error answer, and its detail when the detail is structured
+// (undefined for a string detail): the detail's message, or the detail as
+// JSON when it has none, or the string detail, or "HTTP <status>" for an
+// answer with no detail, or the request-failed text for a body that is not
+// JSON.
+async function errorDetailOf(response: Response): Promise<{ message: string; detail: unknown }> {
+	const errorData = await response.json().catch(() => ({ detail: get(m).api_request_failed }));
+	const detail = errorData.detail || `HTTP ${response.status}`;
+	// Some endpoints (e.g. the export blockers check) return a structured
+	// `detail` object instead of a string. Stringifying that object
+	// directly would throw "[object Object]" at callers, so pull out a
+	// readable message while keeping the raw detail available via ApiError.
+	if (typeof detail !== 'object' || detail === null) {
+		return { message: String(detail), detail: undefined };
+	}
+	return { message: (detail as { message?: string }).message || JSON.stringify(detail), detail };
+}
+
+// The error for an answer that is not ok, shared by apiRequest() and
+// apiRequestBlob(): an AuthError for a 401 or 403, an ApiError for anything
+// else, each with the detail's text as its message. A 401 that means this
+// tab's session is dead also ends the session first (endDeadSession).
+async function throwResponseError(
+	response: Response,
+	endpoint: string,
+	signal: RequestInit['signal']
+): Promise<never> {
+	const { message, detail } = await errorDetailOf(response);
+
+	// 401 means the session cookie is missing/invalid/expired (or its user
+	// was deactivated) — the session is genuinely dead, so clear it globally.
+	// Unless this tab had no session at all, which isDeadSession() checks.
+	// A 401 cannot mean "your session died" when there was no session, and
+	// reading it that way broke first-run setup: POST /auth/register on the
+	// first-user path 401s on a wrong bootstrap token (auth.py), the
+	// redirect fired, and the operator landed on /login — which on a fresh
+	// appliance has no account to log into. The setup page has handled that
+	// 401 all along and never got to render it.
+	// Logging out in another tab clears the cookie for every tab but leaves
+	// this tab's authStore holding the old user, which the route guards read.
+	// The next request then gets a 401 while this tab still shows itself as
+	// signed in; the user in authStore counts as a session here, so that 401
+	// clears it.
+	// 403 means the session is fine but the role/permission check for this one
+	// action failed (RoleChecker and every per-resource permission check in
+	// the backend run strictly after get_current_user, which is what raises
+	// 401 — so a 403 nearly always means a valid, active session. The
+	// exceptions are POST /auth/login, which returns 403 for an inactive user
+	// with no session at all, and POST /auth/register, which returns 403 when
+	// the caller's otherwise valid session belongs to an inactive user; and
+	// the backend's CSRF check returns 403 for a cookie-authenticated state
+	// change without X-Requested-With. All are harmless here, because a 403
+	// never clears the session). Treating it the same as a dead session would silently log a
+	// user out of a perfectly good session over a single denied action, and
+	// would swallow the inline "you can't do that" errors that callers
+	// (e.g. project member management, bulk status changes) already show.
+	// Only meaningful in the browser: clears the stale/rejected session and
+	// routes to /login so the UI never keeps rendering as a broken
+	// "logged-in" shell against a session the backend has already rejected.
+	if (isDeadSession(response.status, endpoint, signal) && browser) {
+		endDeadSession();
+	}
+
+	if (response.status === 401 || response.status === 403) {
+		// Pass the extracted string, not the raw detail: if an auth error ever
+		// carries a structured detail body, Error.message must stay readable.
+		throw new AuthError(response.status, message, detail);
+	}
+
+	throw new ApiError(message, detail, response.status, response.headers.get('Retry-After'));
+}
+
 // API request helper with authentication
 function apiRequest<T>(endpoint: string, options: ApiRequestOptions = {}): Promise<T> {
 	return withTimeLimit(options, (init) => sendApiRequest<T>(endpoint, init));
@@ -376,65 +448,7 @@ async function sendApiRequest<T>(endpoint: string, options: RequestInit): Promis
 		})
 	);
 
-	if (!response.ok) {
-		const errorData = await response.json().catch(() => ({ detail: get(m).api_request_failed }));
-		const detail = errorData.detail || `HTTP ${response.status}`;
-		// Some endpoints (e.g. the export blockers check) return a structured
-		// `detail` object instead of a string. Stringifying that object
-		// directly would throw "[object Object]" at callers, so pull out a
-		// readable message while keeping the raw detail available via ApiError.
-		const isStructuredDetail = typeof detail === 'object' && detail !== null;
-		const message = isStructuredDetail
-			? (detail as { message?: string }).message || JSON.stringify(detail)
-			: String(detail);
-
-		// 401 means the session cookie is missing/invalid/expired (or its user
-		// was deactivated) — the session is genuinely dead, so clear it globally.
-		// Unless this tab had no session at all, which isDeadSession() checks.
-		// A 401 cannot mean "your session died" when there was no session, and
-		// reading it that way broke first-run setup: POST /auth/register on the
-		// first-user path 401s on a wrong bootstrap token (auth.py), the
-		// redirect fired, and the operator landed on /login — which on a fresh
-		// appliance has no account to log into. The setup page has handled that
-		// 401 all along and never got to render it.
-		// Logging out in another tab clears the cookie for every tab but leaves
-		// this tab's authStore holding the old user, which the route guards read.
-		// The next request then gets a 401 while this tab still shows itself as
-		// signed in; the user in authStore counts as a session here, so that 401
-		// clears it.
-		// 403 means the session is fine but the role/permission check for this one
-		// action failed (RoleChecker and every per-resource permission check in
-		// the backend run strictly after get_current_user, which is what raises
-		// 401 — so a 403 nearly always means a valid, active session. The
-		// exceptions are POST /auth/login, which returns 403 for an inactive user
-		// with no session at all, and POST /auth/register, which returns 403 when
-		// the caller's otherwise valid session belongs to an inactive user; and
-		// the backend's CSRF check returns 403 for a cookie-authenticated state
-		// change without X-Requested-With. All are harmless here, because a 403
-		// never clears the session). Treating it the same as a dead session would silently log a
-		// user out of a perfectly good session over a single denied action, and
-		// would swallow the inline "you can't do that" errors that callers
-		// (e.g. project member management, bulk status changes) already show.
-		// Only meaningful in the browser: clears the stale/rejected session and
-		// routes to /login so the UI never keeps rendering as a broken
-		// "logged-in" shell against a session the backend has already rejected.
-		if (isDeadSession(response.status, endpoint, options.signal) && browser) {
-			endDeadSession();
-		}
-
-		if (response.status === 401 || response.status === 403) {
-			// Pass the extracted string, not the raw detail: if an auth error ever
-			// carries a structured detail body, Error.message must stay readable.
-			throw new AuthError(response.status, message, isStructuredDetail ? detail : undefined);
-		}
-
-		throw new ApiError(
-			message,
-			isStructuredDetail ? detail : undefined,
-			response.status,
-			response.headers.get('Retry-After')
-		);
-	}
+	if (!response.ok) await throwResponseError(response, endpoint, options.signal);
 
 	if (response.status === 204 || response.headers.get('content-length') === '0') {
 		return undefined as T;
@@ -465,29 +479,7 @@ async function sendApiRequestBlob(
 
 	const response = await fetch(`${base}${endpoint}`, sessionRequestInit(options));
 
-	if (!response.ok) {
-		const errorData = await response.json().catch(() => ({ detail: get(m).api_request_failed }));
-		const detail = errorData.detail || `HTTP ${response.status}`;
-		const isStructuredDetail = typeof detail === 'object' && detail !== null;
-		const message = isStructuredDetail
-			? (detail as { message?: string }).message || JSON.stringify(detail)
-			: String(detail);
-
-		if (isDeadSession(response.status, endpoint, options.signal) && browser) {
-			endDeadSession();
-		}
-
-		if (response.status === 401 || response.status === 403) {
-			throw new AuthError(response.status, message, isStructuredDetail ? detail : undefined);
-		}
-
-		throw new ApiError(
-			message,
-			isStructuredDetail ? detail : undefined,
-			response.status,
-			response.headers.get('Retry-After')
-		);
-	}
+	if (!response.ok) await throwResponseError(response, endpoint, options.signal);
 
 	return { blob: await response.blob(), headers: response.headers };
 }
@@ -1656,14 +1648,12 @@ export const recordsApi = {
 		skip?: number;
 		limit?: number;
 	}): Promise<Record[]> {
+		// In this order, each only when given.
 		const queryParams = new URLSearchParams();
-		if (params?.collection_id !== undefined)
-			queryParams.set('collection_id', params.collection_id.toString());
-		if (params?.project_id !== undefined)
-			queryParams.set('project_id', params.project_id.toString());
-		if (params?.orphaned !== undefined) queryParams.set('orphaned', params.orphaned.toString());
-		if (params?.skip !== undefined) queryParams.set('skip', params.skip.toString());
-		if (params?.limit !== undefined) queryParams.set('limit', params.limit.toString());
+		for (const key of ['collection_id', 'project_id', 'orphaned', 'skip', 'limit'] as const) {
+			const value = params?.[key];
+			if (value !== undefined) queryParams.set(key, value.toString());
+		}
 
 		const query = queryParams.toString();
 		return apiRequest<Record[]>(`/records/${query ? '?' + query : ''}`);

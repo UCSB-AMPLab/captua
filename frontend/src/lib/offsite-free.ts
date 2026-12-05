@@ -15,7 +15,7 @@
 // rather than being shown as the wrong one. No import of api.ts beyond types,
 // so the tests run in plain node.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 
 import type { Messages } from './i18n';
 import { REQUEST_TIMEOUT_MS } from './catalogue-backup';
@@ -286,6 +286,10 @@ function abortError(): DOMException {
 	return new DOMException('The poll was stopped', 'AbortError');
 }
 
+function throwIfAborted(signal: AbortSignal | undefined): void {
+	if (signal?.aborted) throw abortError();
+}
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -325,10 +329,29 @@ async function bounded<T>(
 }
 
 /**
+ * The number of failed requests in a row once `error` is counted, or the
+ * error that ends the poll: the caller's abort, a 404 for a job the backend
+ * no longer knows, or the request's error at the `maxFailures`th failure.
+ */
+function countFailure(
+	error: unknown,
+	failures: number,
+	maxFailures: number,
+	signal: AbortSignal | undefined
+): number {
+	throwIfAborted(signal);
+	const count = failures + 1;
+	if (isJobLost(error) || count >= maxFailures) throw error;
+	return count;
+}
+
+/**
  * Ask for the job's state every `intervalMs` until it is done or failed, and
  * return that last state. A request that fails is tried again, up to
  * `maxFailures` in a row (the unit's link can drop for a moment while the
- * job runs); then, or at once for a 404, the error is thrown.
+ * job runs); then, or at once for a 404, the error is thrown. The caller's
+ * abort is thrown as an AbortError before each wait, after it, and after
+ * each request, whatever the request ended in.
  */
 export async function pollOffsiteJob(
 	fetchStatus: (signal: AbortSignal) => Promise<OffsiteJobStatus>,
@@ -342,19 +365,17 @@ export async function pollOffsiteJob(
 ): Promise<OffsiteJobStatus> {
 	let failures = 0;
 	for (;;) {
-		if (signal?.aborted) throw abortError();
+		throwIfAborted(signal);
 		await wait(intervalMs);
-		if (signal?.aborted) throw abortError();
+		throwIfAborted(signal);
 		let status: OffsiteJobStatus;
 		try {
 			status = await bounded(fetchStatus, signal, requestTimeoutMs);
 		} catch (error) {
-			if (signal?.aborted) throw abortError();
-			failures += 1;
-			if (isJobLost(error) || failures >= maxFailures) throw error;
+			failures = countFailure(error, failures, maxFailures, signal);
 			continue;
 		}
-		if (signal?.aborted) throw abortError();
+		throwIfAborted(signal);
 		failures = 0;
 		if (status.state === 'done' || status.state === 'failed') return status;
 	}

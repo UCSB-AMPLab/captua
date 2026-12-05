@@ -1,4 +1,4 @@
-// Version: 0.3.0
+// Version: 0.5.0
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -60,5 +60,20 @@ describe('rejection comment', () => {
 		expect(isCommentTooLong(new ApiError('x', tooLongDetail, 409))).toBe(false);
 		expect(isCommentTooLong(new Error('Failed to fetch'))).toBe(false);
 		expect(isCommentTooLong(null)).toBe(false);
+	});
+
+	it('looks past entries that are not objects, and to the message when no entry names the comment', () => {
+		const mixed = [null, 'x', { loc: 'comment' }, { loc: ['body', 'comment'] }];
+		expect(isCommentTooLong(new ApiError('x', mixed, 422))).toBe(true);
+		const noComment = [null, { loc: ['body', 'reason'] }];
+		expect(isCommentTooLong(new ApiError('x', noComment, 422))).toBe(false);
+		expect(
+			isCommentTooLong(
+				new ApiError('A rejection comment can be at most 2,000 characters long.', noComment, 422)
+			)
+		).toBe(true);
+		expect(isCommentTooLong({ status: 422, detail: [{ loc: ['comment'] }] })).toBe(true);
+		expect(isCommentTooLong({ status: 422, message: 7 })).toBe(false);
+		expect(isCommentTooLong('at most 2,000 characters')).toBe(false);
 	});
 });

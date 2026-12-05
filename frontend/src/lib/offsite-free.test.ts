@@ -1,4 +1,4 @@
-// Version: 0.4.1
+// Version: 0.5.0
 
 import { describe, expect, it, vi } from 'vitest';
 import { es } from './i18n/es';
@@ -683,6 +683,118 @@ describe('freedAfterRead', () => {
 			counts(8, 4, 100)
 		);
 		expect(reload).not.toHaveBeenCalled();
+	});
+});
+
+// The waits, the number of requests and what ends the loop, as the poll
+// does them now; the default wait under fake timers.
+describe('pollOffsiteJob, timing and stops', () => {
+	const status = (state: OffsiteJobStatus['state']): OffsiteJobStatus => ({
+		job_id: 'j',
+		collection_id: 7,
+		action: 'free',
+		state,
+		result: null,
+		error: null
+	});
+	const noWait = () => Promise.resolve();
+
+	it('asks once every interval with the default wait, and leaves no timer', async () => {
+		vi.useFakeTimers();
+		try {
+			const asked: number[] = [];
+			const start = Date.now();
+			const answers = [status('queued'), status('running'), status('done')];
+			const fetchStatus = vi.fn(() => {
+				asked.push(Date.now() - start);
+				return Promise.resolve(answers.shift()!);
+			});
+			const done = pollOffsiteJob(fetchStatus, { intervalMs: 2000 });
+			await vi.advanceTimersByTimeAsync(6000);
+			await expect(done).resolves.toMatchObject({ state: 'done' });
+			expect(asked).toEqual([2000, 4000, 6000]);
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('gives up after five failed requests in a row by default', async () => {
+		const last = new TypeError('Failed to fetch');
+		const fetchStatus = vi.fn(() => Promise.reject(last));
+		await expect(pollOffsiteJob(fetchStatus, { intervalMs: 10, wait: noWait })).rejects.toBe(last);
+		expect(fetchStatus).toHaveBeenCalledTimes(5);
+	});
+
+	it('counts only failures in a row: an answer starts the count again', async () => {
+		const fail = () => Promise.reject(new TypeError('Failed to fetch'));
+		const answers: Array<() => Promise<OffsiteJobStatus>> = [
+			fail,
+			() => Promise.resolve(status('running')),
+			fail,
+			() => Promise.resolve(status('running')),
+			fail,
+			() => Promise.resolve(status('done'))
+		];
+		const fetchStatus = vi.fn(() => answers.shift()!());
+		const final = await pollOffsiteJob(fetchStatus, {
+			intervalMs: 10,
+			wait: noWait,
+			maxFailures: 2
+		});
+		expect(final.state).toBe('done');
+		expect(fetchStatus).toHaveBeenCalledTimes(6);
+	});
+
+	it('neither waits nor asks on a signal that is already aborted', async () => {
+		const controller = new AbortController();
+		controller.abort();
+		const wait = vi.fn(noWait);
+		const fetchStatus = vi.fn(() => Promise.resolve(status('done')));
+		await expect(
+			pollOffsiteJob(fetchStatus, { intervalMs: 10, wait, signal: controller.signal })
+		).rejects.toMatchObject({ name: 'AbortError' });
+		expect(wait).not.toHaveBeenCalled();
+		expect(fetchStatus).not.toHaveBeenCalled();
+	});
+
+	it('asks nothing when the caller aborts during the wait', async () => {
+		const controller = new AbortController();
+		const wait = vi.fn(async () => {
+			controller.abort();
+		});
+		const fetchStatus = vi.fn(() => Promise.resolve(status('done')));
+		await expect(
+			pollOffsiteJob(fetchStatus, { intervalMs: 10, wait, signal: controller.signal })
+		).rejects.toMatchObject({ name: 'AbortError' });
+		expect(fetchStatus).not.toHaveBeenCalled();
+	});
+
+	it('throws the abort, not the job, when the caller aborts as the job ends', async () => {
+		const controller = new AbortController();
+		const fetchStatus = vi.fn(() => {
+			controller.abort();
+			return Promise.resolve(status('done'));
+		});
+		await expect(
+			pollOffsiteJob(fetchStatus, { intervalMs: 10, wait: noWait, signal: controller.signal })
+		).rejects.toMatchObject({ name: 'AbortError' });
+	});
+
+	it("throws the abort, not the request's error, when the caller aborts during a failed request", async () => {
+		const controller = new AbortController();
+		const lost = new ApiError('Job not found', undefined, 404);
+		const fetchStatus = vi.fn(() => {
+			controller.abort();
+			return Promise.reject(lost);
+		});
+		const thrown = await pollOffsiteJob(fetchStatus, {
+			intervalMs: 10,
+			wait: noWait,
+			signal: controller.signal
+		}).catch((e: unknown) => e);
+		expect(thrown).not.toBe(lost);
+		expect(thrown).toMatchObject({ name: 'AbortError' });
 	});
 });
 

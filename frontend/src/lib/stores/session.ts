@@ -52,6 +52,57 @@ export interface CheckSessionOptions extends WaitForSessionOptions {
 	wait?: boolean;
 }
 
+// The signal the check runs on, `stop` to end it at the first answer the
+// backend does not give, and `release` to call when the check is over. A
+// check that waits runs on the caller's signal and is never stopped. One
+// that asks once (`wait: false`) runs on a controller of its own, aborted
+// when the caller's signal aborts, at once if it already has, and by `stop`;
+// `release` removes the listener it put on the caller's signal.
+function checkScope(
+	wait: boolean,
+	signal: AbortSignal | undefined
+): { signal: AbortSignal | undefined; stop: () => void; release: () => void } {
+	if (wait) return { signal, stop: () => {}, release: () => {} };
+	const controller = new AbortController();
+	const onAbort = () => controller.abort();
+	if (signal?.aborted) controller.abort();
+	else signal?.addEventListener('abort', onAbort, { once: true });
+	return {
+		signal: controller.signal,
+		stop: () => controller.abort(),
+		release: () => signal?.removeEventListener('abort', onAbort)
+	};
+}
+
+// Opens the session of the user /users/me answered with, unless this browser
+// signed out while the check was waiting for its answer, or
+// authStore.setSession refuses the user: a role the frontend does not know
+// (NEH-434), or a 200 with no user in it. Then there is no session, and the
+// cookie is cleared as the sign-in clears it.
+async function openSession(
+	outcome: SessionCheckOutcome<AuthUser> & { kind: 'valid' }
+): Promise<SessionCheckOutcome<AuthUser>> {
+	if (signedOutHere()) {
+		dropSavedUser();
+		return { kind: 'invalid' };
+	}
+	if (authStore.setSession(outcome.user)) return outcome;
+	if (outcome.user) console.error('[Session] Unrecognized role:', outcome.user.role);
+	else console.error('[Session] /users/me answered with no user');
+	await authApi.logout();
+	return { kind: 'invalid' };
+}
+
+// What the answer of /users/me means for the session: a user is opened
+// (openSession), and a rejected session still set in authStore is ended.
+async function settle(
+	outcome: SessionCheckOutcome<AuthUser>
+): Promise<SessionCheckOutcome<AuthUser>> {
+	if (outcome.kind === 'valid') return openSession(outcome);
+	if (outcome.kind === 'invalid' && authStore.isAuthenticated()) endRejectedSession();
+	return outcome;
+}
+
 // The session's user ('valid'), no session ('invalid'), or 'cancelled' when
 // `signal` aborted first or, with `wait: false`, the backend did not answer.
 // On 'valid' after asking, the user is set in authStore. On 'invalid', a
@@ -71,42 +122,20 @@ export async function checkSession({
 	const saved = authStore.getUser();
 	if (saved && !revalidate) return { kind: 'valid', user: saved };
 
-	const once = wait ? null : new AbortController();
-	const onAbort = () => once?.abort();
-	if (once) {
-		if (signal?.aborted) once.abort();
-		else signal?.addEventListener('abort', onAbort, { once: true });
-	}
-	const checkSignal = once ? once.signal : signal;
+	const scope = checkScope(wait, signal);
 	try {
-		const outcome = await waitForSession<AuthUser>(() => usersApi.me(checkSignal), {
-			signal: checkSignal,
+		const outcome = await waitForSession<AuthUser>(() => usersApi.me(scope.signal), {
+			signal: scope.signal,
 			delay,
 			sleep,
 			onWaiting: (waiting) => {
-				if (once && waiting) once.abort();
+				if (waiting) scope.stop();
 				onWaiting?.(waiting);
 			}
 		});
-		if (outcome.kind === 'valid' && signedOutHere()) {
-			// Signed out while the check was waiting for its answer.
-			dropSavedUser();
-			return { kind: 'invalid' };
-		}
-		if (outcome.kind === 'valid' && !authStore.setSession(outcome.user)) {
-			// A role the frontend does not know (authStore.setSession, NEH-434),
-			// or a 200 with no user in it: no session, and the cookie is cleared
-			// as the sign-in clears it.
-			if (outcome.user) console.error('[Session] Unrecognized role:', outcome.user.role);
-			else console.error('[Session] /users/me answered with no user');
-			await authApi.logout();
-			return { kind: 'invalid' };
-		}
-		if (outcome.kind === 'valid') return outcome;
-		if (outcome.kind === 'invalid' && authStore.isAuthenticated()) endRejectedSession();
-		return outcome;
+		return await settle(outcome);
 	} finally {
-		signal?.removeEventListener('abort', onAbort);
+		scope.release();
 	}
 }
 
