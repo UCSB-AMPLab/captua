@@ -640,53 +640,145 @@ def run_integrity_check(db: Session, verify_hashes: bool = True,
     verify_hashes recomputes sha256 for manifested files (the expensive part);
     max_hash_checks caps how many are hashed (None = all). Returns a report dict
     with a summary and per-category detail lists.
+
+    In order: the rows against the files (_check_rows), the files on disk
+    against what the rows and the manifests make known (_known_files,
+    _colour_card_files, _orphan_files), the bytes against the capture-time
+    digests (_check_hashes), and the records with neither a project nor a
+    volume.
     """
     images = db.query(RecordImage).all()
-
-    referenced: set = set()
-    missing_files: List[dict] = []
-    freed_files: List[dict] = []
-    missing_thumbnails: List[dict] = []
-    # A RAW preview kept on the card after its master was freed (a hand
-    # clearance of the masters only) has its master's name to go by.
-    kept_previews: set = set()
-
-    for img in images:
-        resolved = resolve_within_storage(img.file_path)
-        if img.master_freed_at is not None:
-            # Stored offsite and freed from the card on purpose: not missing (NEH-248).
-            freed_files.append({
-                "record_image_id": img.id,
-                "record_id": img.record_id,
-                "file_path": img.file_path,
-                "freed_at": img.master_freed_at.isoformat(),
-            })
-            if resolved is not None and is_raw_suffix(resolved) and img.preview_freed_at is None:
-                kept_previews.add(str(preview_sidecar_of(resolved)))
-            if resolved is not None and resolved.exists():
-                referenced.add(str(resolved))  # still on the card: its row's, not an orphan
-        elif resolved is None or not resolved.exists():
-            missing_files.append({
-                "record_image_id": img.id,
-                "record_id": img.record_id,
-                "file_path": img.file_path,
-            })
-        else:
-            referenced.add(str(resolved))
-        if img.thumbnail_path:
-            th = resolve_within_storage(img.thumbnail_path)
-            if th is None or not th.exists():
-                missing_thumbnails.append({
-                    "record_image_id": img.id,
-                    "thumbnail_path": img.thumbnail_path,
-                })
-            else:
-                referenced.add(str(th))
+    rows = _check_rows(images)
 
     # Manifest index is cheap (no hashing) and is needed both to spot-check hashes
     # and to recognize legitimate captured sidecars (e.g. raw files) that have no
     # dedicated row, so it is always built.
     index = build_fixity_index(config.settings.projects_dir.resolve())
+    known = _known_files(index, images, rows)
+    # Colour card shots (app.core.colour_card): each shot's master, its RAW
+    # preview and a multi-format capture's `.raw` buffer are known through
+    # the shot's row; a row whose master is gone is reported. The shots'
+    # manifest lines make nothing known (FixityIndex.calibration).
+    card_known, missing_card_files, card_shots = _colour_card_files(db)
+    known |= card_known
+
+    # files -> rows: image files known to neither the database nor the manifest
+    orphan_files = _orphan_files(known)
+
+    # bytes vs capture-time manifest hashes
+    hashes = _check_hashes(db, images, index, max_hash_checks) if verify_hashes else _HashFindings()
+
+    orphan_records = [
+        {"record_id": r.id, "title": r.title}
+        for r in db.query(Record).filter(
+            Record.project_id.is_(None), Record.collection_id.is_(None)
+        ).all()
+    ]
+
+    summary = {
+        "db_images": len(images),
+        "missing_files": len(rows.missing_files),
+        "freed_files": len(rows.freed_files),
+        "missing_thumbnails": len(rows.missing_thumbnails),
+        "orphan_files": len(orphan_files),
+        "hashes_checked": hashes.checked,
+        "hashes_eligible": hashes.eligible,
+        "hash_sampled": hashes.checked < hashes.eligible,
+        "manifest_mismatches": len(hashes.manifest_mismatches),
+        "manifest_missing_entry": len(hashes.manifest_missing_entry),
+        "orphan_records": len(orphan_records),
+        "colour_card_shots": card_shots,
+        "missing_colour_card_files": len(missing_card_files),
+        "colour_card_mismatches": len(hashes.card_mismatches),
+    }
+    # "ok" reflects hard divergences (data loss or corruption). Missing thumbnails
+    # are regenerable and a missing manifest entry is often benign (an image
+    # uploaded before uploads were written to the manifest has none), so they
+    # are reported but do not by themselves fail the check.
+    summary["ok"] = (
+        summary["missing_files"] == 0
+        and summary["missing_colour_card_files"] == 0
+        and summary["colour_card_mismatches"] == 0
+        and summary["orphan_files"] == 0
+        and summary["manifest_mismatches"] == 0
+    )
+
+    return {
+        "summary": summary,
+        "missing_files": rows.missing_files,
+        "freed_files": rows.freed_files,
+        "missing_thumbnails": rows.missing_thumbnails,
+        "orphan_files": orphan_files,
+        "manifest_mismatches": hashes.manifest_mismatches,
+        "manifest_missing_entry": hashes.manifest_missing_entry,
+        "orphan_records": orphan_records,
+        "missing_colour_card_files": missing_card_files,
+        "colour_card_mismatches": hashes.card_mismatches,
+    }
+
+
+@dataclass
+class _RowFindings:
+    """What run_integrity_check finds by checking each image row against the files (_check_rows)."""
+    # Resolved paths of the masters and thumbnails the rows name that are on disk.
+    referenced: Set[str] = field(default_factory=set)
+    missing_files: List[dict] = field(default_factory=list)
+    freed_files: List[dict] = field(default_factory=list)
+    missing_thumbnails: List[dict] = field(default_factory=list)
+    # A RAW preview kept on the card after its master was freed (a hand
+    # clearance of the masters only) has its master's name to go by.
+    kept_previews: Set[str] = field(default_factory=set)
+
+
+def _check_rows(images) -> _RowFindings:
+    """Each row's master and thumbnail against the files on disk, in row order (run_integrity_check)."""
+    rows = _RowFindings()
+    for img in images:
+        _check_master(rows, img)
+        if img.thumbnail_path:
+            _check_thumbnail(rows, img)
+    return rows
+
+
+def _check_master(rows: _RowFindings, img) -> None:
+    """A row's master: freed from the card, missing, or on disk and so referenced."""
+    resolved = resolve_within_storage(img.file_path)
+    if img.master_freed_at is not None:
+        # Stored offsite and freed from the card on purpose: not missing (NEH-248).
+        rows.freed_files.append({
+            "record_image_id": img.id,
+            "record_id": img.record_id,
+            "file_path": img.file_path,
+            "freed_at": img.master_freed_at.isoformat(),
+        })
+        if resolved is not None and is_raw_suffix(resolved) and img.preview_freed_at is None:
+            rows.kept_previews.add(str(preview_sidecar_of(resolved)))
+        if resolved is not None and resolved.exists():
+            rows.referenced.add(str(resolved))  # still on the card: its row's, not an orphan
+    elif resolved is None or not resolved.exists():
+        rows.missing_files.append({
+            "record_image_id": img.id,
+            "record_id": img.record_id,
+            "file_path": img.file_path,
+        })
+    else:
+        rows.referenced.add(str(resolved))
+
+
+def _check_thumbnail(rows: _RowFindings, img) -> None:
+    """A row's thumbnail: missing, or on disk and so referenced."""
+    th = resolve_within_storage(img.thumbnail_path)
+    if th is None or not th.exists():
+        rows.missing_thumbnails.append({
+            "record_image_id": img.id,
+            "thumbnail_path": img.thumbnail_path,
+        })
+    else:
+        rows.referenced.add(str(th))
+
+
+def _known_files(index: FixityIndex, images, rows: _RowFindings) -> Set[str]:
+    """The resolved paths the rows and the manifests make known, and the sidecars known through their masters."""
     manifest_paths: set = set()
     for paths in index.by_path.values():
         manifest_paths.update(paths.keys())
@@ -694,7 +786,7 @@ def run_integrity_check(db: Session, verify_hashes: bool = True,
     # the lines of deleted captures, so a preview counts as known only
     # through its master, below.
     manifest_paths -= index.previews
-    known = referenced | manifest_paths
+    known = rows.referenced | manifest_paths
     # A RAW master's `_preview.jpg` sidecar has no row and no manifest entry of
     # its own, so it counts as known when its master is known and still on
     # disk. The manifest is append-only and keeps the lines of deleted
@@ -717,16 +809,12 @@ def run_integrity_check(db: Session, verify_hashes: bool = True,
         for k in known
         if raw_buffer_of(Path(k), row_masters) is not None and Path(k).is_file()
     }
-    known |= kept_previews
-    # Colour card shots (app.core.colour_card): each shot's master, its RAW
-    # preview and a multi-format capture's `.raw` buffer are known through
-    # the shot's row; a row whose master is gone is reported. The shots'
-    # manifest lines make nothing known (FixityIndex.calibration).
-    card_known, missing_card_files, card_shots = _colour_card_files(db)
-    known |= card_known
-    card_mismatches: List[dict] = []
+    known |= rows.kept_previews
+    return known
 
-    # files -> rows: image files known to neither the database nor the manifest
+
+def _orphan_files(known: Set[str]) -> List[str]:
+    """The image files under the scan roots, resolved, that are not in `known`, in walk order."""
     orphan_files: List[str] = []
     for root in _scan_roots():
         for p in _iter_image_files(root):
@@ -736,116 +824,95 @@ def run_integrity_check(db: Session, verify_hashes: bool = True,
                 continue
             if rp not in known:
                 orphan_files.append(rp)
+    return orphan_files
 
-    # bytes vs capture-time manifest hashes
-    manifest_mismatches: List[dict] = []
-    manifest_missing_entry: List[dict] = []
-    hashes_checked = 0
-    hashes_eligible = 0
-    if verify_hashes:
-        # Finding the manifest entry is cheap, so it runs over every image (a
-        # missing entry is worth reporting for all). Only the sha256 recompute is
-        # expensive, so when capped it hashes a random sample of the eligible
-        # files rather than the first N - a bounded but representative sweep.
-        eligible: List[Tuple] = []
-        for img in images:
-            if not img.capture_id or img.master_freed_at is not None:
-                continue
-            resolved = resolve_within_storage(img.file_path)
-            if resolved is None or not resolved.exists():
-                continue  # already reported under missing_files
-            expected = index.expected(img.capture_id, img.id, resolved)
-            if expected is None:
-                manifest_missing_entry.append({
-                    "record_image_id": img.id,
-                    "capture_id": img.capture_id,
-                    "file_path": img.file_path,
-                })
-                continue
-            eligible.append((img, resolved, expected))
-        # Every colour card shot's master and preview on disk joins the same
-        # list (_colour_card_hash_targets), so one budget, max_hash_checks,
-        # bounds every file this check reads. The sample is drawn uniformly
-        # from the one combined list, the pages' own rule, so each file, page
-        # or shot, is as likely to be hashed as any other on every run, and
-        # neither kind can starve the other over repeated runs. Finding the
-        # files (a row's path, whether it exists) reads no contents and stays
-        # outside the budget, as it does for pages (missing_files,
-        # missing_colour_card_files).
-        eligible.extend(_colour_card_hash_targets(db))
 
-        hashes_eligible = len(eligible)
-        to_hash = eligible
-        if max_hash_checks is not None and hashes_eligible > max_hash_checks:
-            to_hash = random.sample(eligible, max_hash_checks)
+@dataclass
+class _HashFindings:
+    """What run_integrity_check finds by hashing files against their recorded digests (_check_hashes)."""
+    eligible: int = 0
+    checked: int = 0
+    manifest_mismatches: List[dict] = field(default_factory=list)
+    manifest_missing_entry: List[dict] = field(default_factory=list)
+    card_mismatches: List[dict] = field(default_factory=list)
 
-        for img, resolved, expected in to_hash:
-            try:
-                actual = _sha256(resolved)
-            except OSError:
-                continue
-            hashes_checked += 1
-            if isinstance(img, _ShotFile):
-                if actual != expected:
-                    card_mismatches.append({"colour_card_shot_id": img.shot_id, "kind": img.kind,
-                                            "file_path": img.file_path, "expected_sha256": expected,
-                                            "actual_sha256": actual})
-                continue
-            if actual != expected:
-                manifest_mismatches.append({
-                    "record_image_id": img.id,
-                    "file_path": img.file_path,
-                    "expected_sha256": expected,
-                    "actual_sha256": actual,
-                })
 
-    orphan_records = [
-        {"record_id": r.id, "title": r.title}
-        for r in db.query(Record).filter(
-            Record.project_id.is_(None), Record.collection_id.is_(None)
-        ).all()
-    ]
+def _check_hashes(db: Session, images, index: FixityIndex, max_hash_checks: Optional[int]) -> _HashFindings:
+    """Hash the pages' masters and the colour card shots' files, or a random sample of them, against their digests.
 
-    summary = {
-        "db_images": len(images),
-        "missing_files": len(missing_files),
-        "freed_files": len(freed_files),
-        "missing_thumbnails": len(missing_thumbnails),
-        "orphan_files": len(orphan_files),
-        "hashes_checked": hashes_checked,
-        "hashes_eligible": hashes_eligible,
-        "hash_sampled": hashes_checked < hashes_eligible,
-        "manifest_mismatches": len(manifest_mismatches),
-        "manifest_missing_entry": len(manifest_missing_entry),
-        "orphan_records": len(orphan_records),
-        "colour_card_shots": card_shots,
-        "missing_colour_card_files": len(missing_card_files),
-        "colour_card_mismatches": len(card_mismatches),
-    }
-    # "ok" reflects hard divergences (data loss or corruption). Missing thumbnails
-    # are regenerable and a missing manifest entry is often benign (an image
-    # uploaded before uploads were written to the manifest has none), so they
-    # are reported but do not by themselves fail the check.
-    summary["ok"] = (
-        summary["missing_files"] == 0
-        and summary["missing_colour_card_files"] == 0
-        and summary["colour_card_mismatches"] == 0
-        and summary["orphan_files"] == 0
-        and summary["manifest_mismatches"] == 0
-    )
+    Finding the manifest entry is cheap, so it runs over every image (a
+    missing entry is worth reporting for all). Only the sha256 recompute is
+    expensive, so when capped it hashes a random sample of the eligible
+    files rather than the first N - a bounded but representative sweep.
 
-    return {
-        "summary": summary,
-        "missing_files": missing_files,
-        "freed_files": freed_files,
-        "missing_thumbnails": missing_thumbnails,
-        "orphan_files": orphan_files,
-        "manifest_mismatches": manifest_mismatches,
-        "manifest_missing_entry": manifest_missing_entry,
-        "orphan_records": orphan_records,
-        "missing_colour_card_files": missing_card_files,
-        "colour_card_mismatches": card_mismatches,
-    }
+    Every colour card shot's master and preview on disk joins the same list
+    (_colour_card_hash_targets), so one budget, max_hash_checks, bounds
+    every file this check reads. The sample is drawn uniformly from the one
+    combined list, the pages' own rule, so each file, page or shot, is as
+    likely to be hashed as any other on every run, and neither kind can
+    starve the other over repeated runs. Finding the files (a row's path,
+    whether it exists) reads no contents and stays outside the budget, as
+    it does for pages (missing_files, missing_colour_card_files).
+    """
+    hashes = _HashFindings()
+    eligible = _page_hash_targets(images, index, hashes.manifest_missing_entry)
+    eligible.extend(_colour_card_hash_targets(db))
+
+    hashes.eligible = len(eligible)
+    to_hash = eligible
+    if max_hash_checks is not None and hashes.eligible > max_hash_checks:
+        to_hash = random.sample(eligible, max_hash_checks)
+
+    for img, resolved, expected in to_hash:
+        try:
+            actual = _sha256(resolved)
+        except OSError:
+            continue
+        hashes.checked += 1
+        if actual != expected:
+            _note_hash_mismatch(hashes, img, expected, actual)
+    return hashes
+
+
+def _page_hash_targets(images, index: FixityIndex, missing_entry: List[dict]) -> List[Tuple]:
+    """(row, resolved path, recorded sha256) for each page master on disk with a capture-time digest; no file is read.
+
+    A row with a capture id whose digest cannot be resolved is appended to
+    `missing_entry`. A row with no capture id, a freed master and a missing
+    file are passed over: the last is reported under missing_files.
+    """
+    eligible: List[Tuple] = []
+    for img in images:
+        if not img.capture_id or img.master_freed_at is not None:
+            continue
+        resolved = resolve_within_storage(img.file_path)
+        if resolved is None or not resolved.exists():
+            continue  # already reported under missing_files
+        expected = index.expected(img.capture_id, img.id, resolved)
+        if expected is None:
+            missing_entry.append({
+                "record_image_id": img.id,
+                "capture_id": img.capture_id,
+                "file_path": img.file_path,
+            })
+            continue
+        eligible.append((img, resolved, expected))
+    return eligible
+
+
+def _note_hash_mismatch(hashes: _HashFindings, target, expected: str, actual: str) -> None:
+    """Report a hashed file whose bytes differ from its recorded digest: a colour card shot's file, or a page's master."""
+    if isinstance(target, _ShotFile):
+        hashes.card_mismatches.append({"colour_card_shot_id": target.shot_id, "kind": target.kind,
+                                       "file_path": target.file_path, "expected_sha256": expected,
+                                       "actual_sha256": actual})
+        return
+    hashes.manifest_mismatches.append({
+        "record_image_id": target.id,
+        "file_path": target.file_path,
+        "expected_sha256": expected,
+        "actual_sha256": actual,
+    })
 
 
 @dataclass(frozen=True)
