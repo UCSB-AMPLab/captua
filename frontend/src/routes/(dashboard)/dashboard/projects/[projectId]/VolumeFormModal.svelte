@@ -42,6 +42,7 @@
 	import { collectionsApi, type Collection, type DescriptionMatch } from '$lib/api';
 	import { NAME_MAX_LENGTH, nameFromTitle } from '$lib/description-search';
 	import { stemProblem } from '$lib/volume-stem';
+	import { volumeCreateBody, volumeUpdateBody, type VolumeFormValues } from '$lib/volume-form';
 	import {
 		fisquaRefusalText,
 		fisquaVolumeRefusal,
@@ -180,52 +181,50 @@
 		refusal = null;
 
 		try {
-			const archMeta: Record<string, string> = {};
-			if (colDateStart) archMeta.date_start = colDateStart;
-			if (colDateEnd) archMeta.date_end = colDateEnd;
-			if (colCreator.trim()) archMeta.creator = colCreator.trim();
-			if (withCodes && colSignatura.trim()) archMeta.signatura = colSignatura.trim();
-			const archivalMetadata = Object.keys(archMeta).length > 0 ? archMeta : undefined;
-
-			const stem = colStem.trim();
+			const values: VolumeFormValues = {
+				name: colName,
+				description: colDesc,
+				dateStart: colDateStart,
+				dateEnd: colDateEnd,
+				creator: colCreator,
+				signatura: colSignatura,
+				stem: colStem
+			};
 			if (editing) {
-				// The stem is sent only when it changed to a non-empty value, and
-				// never once it is locked; null is never sent.
-				const stemChanged =
-					withCodes && !stemLocked && stem !== '' && stem !== (editing.filename_stem ?? '');
-				await collectionsApi.update(editing.id, {
-					name: colName.trim(),
-					description: colDesc.trim() || undefined,
-					archival_metadata: archivalMetadata,
-					...(stemChanged ? { filename_stem: stem } : {})
-				});
+				await collectionsApi.update(
+					editing.id,
+					volumeUpdateBody(values, { withCodes, stemLocked, savedStem: editing.filename_stem })
+				);
 			} else {
-				await collectionsApi.create({
-					name: colName.trim(),
-					description: colDesc.trim() || undefined,
-					...(projectId !== undefined ? { project_id: projectId } : {}),
-					created_by: $authStore.user?.username,
-					archival_metadata: archivalMetadata,
-					...(withCodes ? { filename_stem: stem } : {}),
-					...(showKept && keptOnUnit ? { kept_on_unit: true } : {})
-				});
+				await collectionsApi.create(
+					volumeCreateBody(values, {
+						withCodes,
+						projectId,
+						createdBy: $authStore.user?.username,
+						keptOnUnit: showKept && keptOnUnit
+					})
+				);
 			}
 			await onSaved();
 			onClose();
 		} catch (err) {
 			console.error('[VolumeForm] Error saving the volume:', err);
-			const fisqua = fisquaVolumeRefusal(err);
-			if (fisqua && fisqua.code !== 'volumes_from_fisqua') {
-				refusal = fisqua;
-				refusedStem = colStem;
-			} else {
-				// Known cases have their own message, anything else a generic one.
-				createError = volumeSaveErrorText(err, $m, role);
-				// The unit is in Fisqua mode after all: the screens follow it.
-				if (fisqua) reloadUnit();
-			}
+			showSaveError(err);
 		} finally {
 			isCreating = false;
+		}
+	}
+
+	function showSaveError(err: unknown) {
+		const fisqua = fisquaVolumeRefusal(err);
+		if (fisqua && fisqua.code !== 'volumes_from_fisqua') {
+			refusal = fisqua;
+			refusedStem = colStem;
+		} else {
+			// Known cases have their own message, anything else a generic one.
+			createError = volumeSaveErrorText(err, $m, role);
+			// The unit is in Fisqua mode after all: the screens follow it.
+			if (fisqua) reloadUnit();
 		}
 	}
 </script>
