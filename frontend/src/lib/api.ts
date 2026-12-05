@@ -431,7 +431,9 @@ function apiRequest<T>(endpoint: string, options: ApiRequestOptions = {}): Promi
 }
 
 async function sendApiRequest<T>(endpoint: string, options: RequestInit): Promise<T> {
-	const base = getApiBase();
+	// An absolute endpoint (the backend's loopback address, which the quick
+	// scan screen asks for its USB copy on the unit) is sent as it is.
+	const base = /^https?:\/\//.test(endpoint) ? '' : getApiBase();
 
 	// A FormData body (a file upload) goes without a Content-Type, so the
 	// browser writes the multipart one with its boundary.
@@ -868,18 +870,24 @@ export const quickScanApi = {
 		});
 	},
 
-	/** The USB drives plugged into the unit that a copy may go to. */
-	async usbDrives(): Promise<QuickScanUsbDrives> {
-		return apiRequest<QuickScanUsbDrives>('/quick-scan/usb-drives');
+	/**
+	 * The USB drives plugged into the unit that a copy may go to. Asked of
+	 * `base`, the backend's loopback address (first-run.ts, directBackendBase):
+	 * the backend answers only a request from the unit's own screen, and a
+	 * request through nginx never is one.
+	 */
+	async usbDrives(base: string): Promise<QuickScanUsbDrives> {
+		return apiRequest<QuickScanUsbDrives>(`${base}/quick-scan/usb-drives`);
 	},
 
 	/**
 	 * Copy the pictures to a USB drive on the unit, in the background. Once
 	 * every picture was copied and checked and the drive released, the backend
-	 * removes them from the unit.
+	 * removes them from the unit. Sent to `base`, the backend's loopback
+	 * address, as usbDrives is.
 	 */
-	async startUsbCopy(sessionId: string, device: string): Promise<{ job_id: string }> {
-		return apiRequest<{ job_id: string }>(`/quick-scan/sessions/${sessionId}/usb-copy`, {
+	async startUsbCopy(sessionId: string, device: string, base: string): Promise<{ job_id: string }> {
+		return apiRequest<{ job_id: string }>(`${base}/quick-scan/sessions/${sessionId}/usb-copy`, {
 			method: 'POST',
 			body: JSON.stringify({ device })
 		});

@@ -791,6 +791,8 @@ export const en: Messages = {
 	qs_usb_err_empty: 'There are no pictures to copy.',
 	qs_usb_err_restarting: 'Captua is restarting. Try again in a minute.',
 	qs_usb_err_removing: 'These pictures were already removed from the unit.',
+	qs_usb_err_unit_only:
+		"Pictures are copied to a USB drive only at the unit's own screen, with the drive plugged into the unit.",
 	qs_elsewhere_loading: "Reading the unit's address…",
 	qs_elsewhere_unavailable:
 		"Captua could not read the unit's address. Close this and press Collect on another device to try again.",

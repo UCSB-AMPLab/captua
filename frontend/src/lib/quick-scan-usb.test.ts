@@ -29,6 +29,7 @@ describe('usbCopyFailureText', () => {
 			expect(usbCopyFailureText('backend_restarting', msgs)).toBe(msgs.qs_usb_err_restarting);
 			expect(usbCopyFailureText('quick_scan_removing', msgs)).toBe(msgs.qs_usb_err_removing);
 			expect(usbCopyFailureText('not_found', msgs)).toBe(msgs.qs_usb_err_removing);
+			expect(usbCopyFailureText('quick_scan_usb_unit_only', msgs)).toBe(msgs.qs_usb_err_unit_only);
 		}
 	});
 

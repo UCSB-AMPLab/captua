@@ -47,12 +47,19 @@ writes a project, volume, record, image or manifest.
 * GET /sessions/{session_id}/usb-copy/status/{job_id}: that copy's status,
   for the person who started it only.
 
-Where the person is. The screen offers the USB copy on the unit's own
-screen and the download on any other device; the server cannot tell them
-apart through nginx (every request reaches it from the proxy) and allows
-both to every caller. A USB copy asked for from a phone copies to a drive
-plugged into the unit, which only someone at the unit can have plugged in,
-and the person who asked reads its result; it is not refused.
+Where the person is. The copy writes to whatever drive is in the unit and
+then removes the pictures from it, so the drive list and the start of a
+copy answer only a request from the unit's own screen
+(app.api.auth.request_is_local: a loopback socket peer, no forwarding
+header, a loopback Host) and refuse every other with 403
+`quick_scan_usb_unit_only`. A request through nginx, from any device, the
+kiosk included, reaches the backend from the Docker bridge with X-Real-IP
+and X-Forwarded-For set, so no header a client adds makes it local. The
+kiosk's page therefore sends these two requests to the backend's loopback
+address directly, with its session cookie (app.core.kiosk_cors). The
+status of a copy stays readable from anywhere by the person who started
+it. The download is allowed to every caller; the screen offers it on
+other devices only.
 
 Version: 0.5.0
 """
@@ -63,7 +70,7 @@ import logging
 from contextlib import contextmanager
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError
@@ -411,22 +418,38 @@ def _drive(entry: dict) -> dict:
             "free_bytes": entry["free_bytes"]}
 
 
+USB_UNIT_ONLY = "quick_scan_usb_unit_only"
+USB_UNIT_ONLY_MESSAGE = ("Pictures are copied to a USB drive only at the unit's own screen, with the drive "
+                         "plugged into the unit.")
+
+
+def _refuse_unless_on_the_unit(request: Request) -> None:
+    """403 `quick_scan_usb_unit_only` unless the request comes from the unit's own screen (request_is_local)."""
+    from app.api.auth import request_is_local
+
+    if not request_is_local(request):
+        raise HTTPException(status_code=403, detail={"code": USB_UNIT_ONLY, "message": USB_UNIT_ONLY_MESSAGE})
+
+
 def _own_copy(job, user: User) -> bool:
     from app.core.quick_scan import UsbSource
     return isinstance(job.source, UsbSource) and job.source.owner_id == user.id
 
 
 @router.get("/usb-drives")
-def usb_drives(current_user: User = Depends(allow_own_quick_scan)):
+def usb_drives(request: Request, current_user: User = Depends(allow_own_quick_scan)):
     """The USB drives a copy may go to (app.core.usb_copy.eligible_drives), with named fields only.
 
     {drives: [{name, label, size, fstype, free_bytes}], active: {session_id,
     job_id} of the caller's own copy while it holds the unit's one copy
     slot, or null, busy: whether any copy, of anyone's pictures or of a
     testing volume, holds the slot}. Nothing else about another person's
-    copy is given.
+    copy is given. 403 `quick_scan_usb_unit_only` for a request that is not
+    from the unit's own screen, before any drive is read.
     """
     from app.core import usb_copy
+
+    _refuse_unless_on_the_unit(request)
 
     job = usb_copy.usb_copies.running()
     active = ({"session_id": job.source.session_id, "job_id": job.id}
@@ -435,11 +458,12 @@ def usb_drives(current_user: User = Depends(allow_own_quick_scan)):
 
 
 @router.post("/sessions/{session_id}/usb-copy", status_code=202)
-def start_usb_copy(session_id: str, body: UsbCopyBody, current_user: User = Depends(allow_own_quick_scan),
-                   db: Session = Depends(get_db_dependency)):
+def start_usb_copy(session_id: str, body: UsbCopyBody, request: Request,
+                   current_user: User = Depends(allow_own_quick_scan), db: Session = Depends(get_db_dependency)):
     """Copy the caller's pictures to a USB drive on the unit, in the background; {job_id}.
 
-    404 for a session that is not the caller's, 409 `quick_scan_removing`
+    403 `quick_scan_usb_unit_only` for a request that is not from the unit's
+    own screen; 404 for a session that is not the caller's, 409 `quick_scan_removing`
     while it is removed, 409 `usb_empty` for a session with no pictures;
     then app.core.usb_copy's refusals: 409 `usb_copy_busy` while another
     copy runs on the unit, 422 `usb_not_eligible` for a device not offered,
@@ -450,6 +474,7 @@ def start_usb_copy(session_id: str, body: UsbCopyBody, current_user: User = Depe
     """
     from app.core import usb_copy
 
+    _refuse_unless_on_the_unit(request)
     with _refusals():
         session = qs.owned_session(db, current_user, session_id)
     if db.query(QuickScanImage).filter(QuickScanImage.session_id == session.id).first() is None:

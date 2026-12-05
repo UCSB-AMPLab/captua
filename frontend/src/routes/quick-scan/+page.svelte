@@ -37,7 +37,11 @@
 	// own screen it offers Copy to USB drive (the shared UsbCopyDialog) and
 	// Collect on another device (CollectElsewhere, the unit's addresses and
 	// the steps), and no download, which would be saved on the unit itself;
-	// on any other device it offers Download (ZIP) only. Until the answer is
+	// on any other device it offers Download (ZIP) only. The drive list and
+	// the start of a copy go to the backend's loopback address directly, with
+	// the session cookie: the backend refuses them through nginx
+	// (app/api/quick_scan.py, app/core/kiosk_cors.py); the copy's status goes
+	// through nginx as every other request. Until the answer is
 	// known neither is offered. A confirmation already asked for after a
 	// download is shown on both. After a copy that checked every picture and
 	// released the drive, the backend removes the pictures from the unit; a
@@ -104,6 +108,8 @@
 	let removedCount = $state(0);
 	// Whether this is the unit's own screen; null until the backend has answered.
 	let onUnit = $state<boolean | null>(null);
+	// The backend's loopback address, for the drive list and the start of a copy.
+	let directBase = $state<string | null>(null);
 	// The session the USB copy dialog copies, while it is open.
 	let usbFor = $state<string | null>(null);
 	let showElsewhere = $state(false);
@@ -135,7 +141,8 @@
 		}
 		allowed = true;
 		ensureUnit();
-		void isLocalUnit(directBackendBase(window.location.hostname)).then((local) => {
+		directBase = directBackendBase(window.location.hostname);
+		void isLocalUnit(directBase).then((local) => {
 			onUnit = local;
 		});
 		try {
@@ -269,7 +276,8 @@
 	}
 
 	async function listUsbDrives() {
-		const body = await quickScanApi.usbDrives();
+		if (!directBase) throw new Error('Not on the unit');
+		const body = await quickScanApi.usbDrives(directBase);
 		const mine = body.active && body.active.session_id === usbFor ? body.active.job_id : null;
 		return { drives: body.drives, mine, busy: body.busy && mine === null };
 	}
@@ -512,7 +520,7 @@
 		<UsbCopyDialog
 			key={sid}
 			listDrives={listUsbDrives}
-			start={(device) => quickScanApi.startUsbCopy(sid, device)}
+			start={(device) => quickScanApi.startUsbCopy(sid, device, directBase ?? '')}
 			status={(jobId: string): Promise<QuickScanUsbStatus> =>
 				quickScanApi.usbCopyStatus(sid, jobId)}
 			doneLines={usbCopyDoneLines}

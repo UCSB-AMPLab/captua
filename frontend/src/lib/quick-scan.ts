@@ -134,7 +134,8 @@ const USB_FAILURES: { [code: string]: keyof Messages } = {
 	usb_empty: 'qs_usb_err_empty',
 	backend_restarting: 'qs_usb_err_restarting',
 	quick_scan_removing: 'qs_usb_err_removing',
-	not_found: 'qs_usb_err_removing'
+	not_found: 'qs_usb_err_removing',
+	quick_scan_usb_unit_only: 'qs_usb_err_unit_only'
 };
 
 /** The message for a quick scan copy's failure or refused start; null for a code nobody names. */

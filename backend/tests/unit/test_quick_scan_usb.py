@@ -21,6 +21,13 @@ D. No removal when the session changed during the copy: a capture, a
 E. The unit: one slot shared with the testing volumes' copies; a restart
    (and a camera-kind change, which restarts the backend) refused while a
    quick scan copy runs, and a copy refused while a restart is pending.
+F. The unit's own screen: the drive list and the start of a copy answer
+   only a request the kiosk's browser sends to the backend's loopback
+   address directly (app.api.auth.request_is_local); a request through
+   nginx, from any device, is refused with 403 `quick_scan_usb_unit_only`
+   whatever forwarding or Host header it carries, and nothing is mounted,
+   copied or removed. The status stays readable through nginx by the
+   person who started the copy.
 
 The drives, the helper and the clock are stood in for as in
 tests/unit/test_testing_space_usb.py.
@@ -64,8 +71,16 @@ def _session_with(client, h, captures=1, cameras="both"):
     return sid
 
 
+def _kiosk(**kwargs):
+    """A client on the unit's own screen: the kiosk's browser asking the backend at its loopback address directly."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+    return TestClient(app, client=("127.0.0.1", 50000), base_url="http://localhost:8000", **kwargs)
+
+
 def _copy(client, h, sid, device="sda1"):
-    return client.post(f"/quick-scan/sessions/{sid}/usb-copy", headers=h, json={"device": device})
+    """The copy, asked for on the unit's own screen (the `client` the test passes reads everything else)."""
+    return _kiosk().post(f"/quick-scan/sessions/{sid}/usb-copy", headers=h, json={"device": device})
 
 
 def _wait(job_id):
@@ -131,7 +146,7 @@ def _failed(status, code):
 @pytest.mark.unit
 def test_the_drive_list_names_the_drives_with_named_fields_only(client, drives, people):
     h = people["operator"][1]
-    resp = client.get("/quick-scan/usb-drives", headers=h)
+    resp = _kiosk().get("/quick-scan/usb-drives", headers=h)
     assert resp.status_code == 200, resp.text
     assert resp.json() == {"drives": [{"name": "sda1", "label": "STICK", "size": 16 * 10 ** 9, "fstype": "vfat",
                                        "free_bytes": None}], "active": None, "busy": False}
@@ -142,9 +157,9 @@ def test_the_drive_list_names_ones_own_copy_and_only_says_busy_for_anothers(clie
     h, other = people["operator"][1], people["other"][1]
     sid = _session_with(client, h)
     job_id = _held(client, drives, h, sid)
-    mine = client.get("/quick-scan/usb-drives", headers=h).json()
+    mine = _kiosk().get("/quick-scan/usb-drives", headers=h).json()
     assert mine["active"] == {"session_id": sid, "job_id": job_id} and mine["busy"] is True
-    theirs = client.get("/quick-scan/usb-drives", headers=other).json()
+    theirs = _kiosk().get("/quick-scan/usb-drives", headers=other).json()
     assert theirs == {"drives": theirs["drives"], "active": None, "busy": True}
     drives.gate.set()
     _wait(job_id)
@@ -206,7 +221,7 @@ def test_the_owner_copies_with_the_switch_off_and_the_quick_scan_only_account_co
     if who == "plain":
         db_session.query(User).filter(User.id == user.id).update({User.quick_scan: False})
         db_session.commit()
-    assert client.get("/quick-scan/usb-drives", headers=h).status_code == 200
+    assert _kiosk().get("/quick-scan/usb-drives", headers=h).status_code == 200
     status = _run(client, h, sid)
     assert status["state"] == "done" and status["removed"] == 2, status
 
@@ -217,7 +232,7 @@ def test_the_testing_account_and_a_reviewer_reach_no_quick_scan_usb_route(client
     reviewer = _user(db_session, "rita", "reviewer")[1]
     sid = _session_with(client, people["operator"][1])
     for h in (people["testing"][1], reviewer):
-        assert client.get("/quick-scan/usb-drives", headers=h).status_code == 403
+        assert _kiosk().get("/quick-scan/usb-drives", headers=h).status_code == 403
         assert _copy(client, h, sid).status_code == 403
         assert client.get(f"/quick-scan/sessions/{sid}/usb-copy/status/x", headers=h).status_code == 403
 
@@ -576,9 +591,7 @@ def test_no_copy_starts_while_a_restart_is_pending(client, drives, cams, people)
 
 @pytest.mark.unit
 def test_a_thread_that_cannot_start_releases_the_slot_and_the_count(client, drives, cams, people, monkeypatch):
-    from fastapi.testclient import TestClient
     from app.core import unit_activity, usb_copy
-    from app.main import app
     h = people["operator"][1]
     sid = _session_with(client, h)
 
@@ -586,7 +599,7 @@ def test_a_thread_that_cannot_start_releases_the_slot_and_the_count(client, driv
         raise RuntimeError("can't start new thread")
 
     monkeypatch.setattr(usb_copy, "_start_thread", no_thread)
-    resp = TestClient(app, raise_server_exceptions=False).post(
+    resp = _kiosk(raise_server_exceptions=False).post(
         f"/quick-scan/sessions/{sid}/usb-copy", headers=h, json={"device": "sda1"})
     assert resp.status_code == 500
     assert usb_copy.usb_copies.running() is None
@@ -605,3 +618,95 @@ def test_the_copy_drives_no_camera_and_holds_none(client, drives, cams, people):
     drives.gate.set()
     _wait(job_id)
     assert len(cams.configs) == configs
+
+
+# ---------------------------------------------------------------------------
+# F. The unit's own screen
+# ---------------------------------------------------------------------------
+
+# What nginx (nginx.conf, location /api/) sends on: a peer on the Docker
+# bridge, the client's Host, X-Real-IP and X-Forwarded-For. A client can put
+# any of these in its own request; nginx overwrites X-Real-IP and appends to
+# X-Forwarded-For, and the peer stays the bridge.
+NGINX_PEER = ("172.30.0.2", 41000)
+FORGED = [
+    {},
+    {"Host": "localhost"},
+    {"Host": "127.0.0.1:8000"},
+    {"X-Real-IP": "127.0.0.1"},
+    {"X-Forwarded-For": "127.0.0.1"},
+    {"Forwarded": "for=127.0.0.1"},
+    {"Host": "localhost", "X-Real-IP": "127.0.0.1", "X-Forwarded-For": "127.0.0.1"},
+]
+
+
+def _through_nginx():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    return TestClient(app, client=NGINX_PEER, base_url="http://captua.local")
+
+
+def _unit_only(resp):
+    assert resp.status_code == 403, resp.text
+    assert resp.json()["detail"]["code"] == "quick_scan_usb_unit_only", resp.text
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("forged", FORGED, ids=lambda h: ",".join(f"{k}={v}" for k, v in h.items()) or "none")
+@pytest.mark.parametrize("where", ["nginx", "testclient"])
+def test_a_request_not_from_the_units_own_screen_is_refused_and_nothing_is_copied(
+        client, drives, cams, people, db_session, forged, where):
+    h = people["operator"][1]
+    sid = _session_with(client, h)
+    before = _pictures(db_session, sid)
+    remote = _through_nginx() if where == "nginx" else client
+    if where == "nginx":
+        forged = {"X-Real-IP": "192.168.10.77", "X-Forwarded-For": "192.168.10.77", **forged}
+    _unit_only(remote.get("/quick-scan/usb-drives", headers={**h, **forged}))
+    _unit_only(remote.post(f"/quick-scan/sessions/{sid}/usb-copy", headers={**h, **forged}, json={"device": "sda1"}))
+    assert drives.calls == [] and drives.lsblk_calls == 0
+    assert _pictures(db_session, sid) == before
+    assert _logs(db_session, "quick_scan_usb_copy_started") == []
+
+
+@pytest.mark.unit
+def test_a_loopback_request_through_a_proxy_on_the_unit_is_refused(client, drives, cams, people):
+    """A loopback peer that names a client in a forwarding header is a proxy, not the kiosk's browser."""
+    h = people["operator"][1]
+    sid = _session_with(client, h)
+    _unit_only(_kiosk().post(f"/quick-scan/sessions/{sid}/usb-copy", json={"device": "sda1"},
+                             headers={**h, "X-Forwarded-For": "192.168.10.77"}))
+    _unit_only(_kiosk().get("/quick-scan/usb-drives", headers={**h, "Host": "captua.local"}))
+    assert drives.calls == []
+
+
+@pytest.mark.unit
+def test_the_status_of_ones_own_copy_is_readable_from_another_device(client, drives, cams, people):
+    h = people["operator"][1]
+    sid = _session_with(client, h)
+    resp = _copy(client, h, sid)
+    assert resp.status_code == 202, resp.text
+    job = _wait(resp.json()["job_id"])
+    status = _through_nginx().get(f"/quick-scan/sessions/{sid}/usb-copy/status/{job.id}",
+                                  headers={**h, "X-Real-IP": "192.168.10.77"})
+    assert status.status_code == 200 and status.json()["removed"] == 2, status.text
+
+
+@pytest.mark.unit
+def test_the_kiosk_page_may_send_the_two_requests_with_its_session_cookie(client, drives, people):
+    """Credentialed CORS from http://localhost, for these two routes only, with the CSRF header allowed."""
+    k = _kiosk()
+    for method, path in (("GET", "/quick-scan/usb-drives"), ("POST", f"/quick-scan/sessions/{'a' * 32}/usb-copy")):
+        pre = k.options(path, headers={"Origin": "http://localhost", "Access-Control-Request-Method": method,
+                                       "Access-Control-Request-Headers": "content-type,x-requested-with"})
+        assert pre.status_code == 200, pre.text
+        assert pre.headers["access-control-allow-origin"] == "http://localhost"
+        assert pre.headers["access-control-allow-credentials"] == "true"
+    h = people["operator"][1]
+    got = k.get("/quick-scan/usb-drives", headers={**h, "Origin": "http://localhost"})
+    assert got.status_code == 200, got.text
+    assert got.headers["access-control-allow-origin"] == "http://localhost"
+    assert got.headers["access-control-allow-credentials"] == "true"
+    for origin in ("http://captua.local", "http://evil.example"):
+        other = k.options("/quick-scan/usb-drives", headers={"Origin": origin, "Access-Control-Request-Method": "GET"})
+        assert other.headers.get("access-control-allow-origin") != origin

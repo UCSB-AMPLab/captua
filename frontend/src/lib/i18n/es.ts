@@ -835,6 +835,8 @@ export const es = {
 	qs_usb_err_empty: 'No hay fotos para copiar.',
 	qs_usb_err_restarting: 'Captua se está reiniciando. Vuelve a intentarlo en un minuto.',
 	qs_usb_err_removing: 'Estas fotos ya se borraron del equipo.',
+	qs_usb_err_unit_only:
+		'Las fotos se copian a una memoria USB solo desde la pantalla del equipo, con la memoria conectada al equipo.',
 	qs_elsewhere_loading: 'Buscando la dirección del equipo…',
 	qs_elsewhere_unavailable:
 		'Captua no pudo leer la dirección del equipo. Cierra esto y presiona "Recoger en otro dispositivo" para intentarlo de nuevo.',

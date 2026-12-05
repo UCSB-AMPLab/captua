@@ -90,19 +90,18 @@ interface Backend {
 	session: ReturnType<typeof session> | null;
 	local: boolean;
 	status?: Record<string, unknown>;
-	calls: { method: string; path: string; body: Record<string, unknown> | null }[];
+	refuseStart?: boolean;
+	calls: { method: string; path: string; raw: string; body: Record<string, unknown> | null }[];
 }
 
 function serve(backend: Backend) {
 	authStore.setSession(backend.user as never);
 	return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-		const url = new URL(
-			typeof input === 'string' ? input : (input as Request).url,
-			'http://localhost:8000'
-		);
+		const raw = typeof input === 'string' ? input : (input as Request).url;
+		const url = new URL(raw, 'http://localhost:8000');
 		const method = (init?.method ?? 'GET').toUpperCase();
 		const body = init?.body ? JSON.parse(String(init.body)) : null;
-		backend.calls.push({ method, path: url.pathname, body });
+		backend.calls.push({ method, path: url.pathname, raw, body });
 		const path = url.pathname;
 		if (path === '/auth/setup/status')
 			return backend.local ? json({ local: true, needs_setup: false }) : json({}, 404);
@@ -115,6 +114,8 @@ function serve(backend: Backend) {
 		if (path === '/quick-scan/session') return json({ session: backend.session });
 		if (path === '/quick-scan/usb-drives')
 			return json({ drives: [STICK], active: null, busy: false });
+		if (path === `/quick-scan/sessions/${SID}/usb-copy` && backend.refuseStart)
+			return json({ detail: { code: 'quick_scan_usb_unit_only', message: 'x' } }, 403);
 		if (path === `/quick-scan/sessions/${SID}/usb-copy`) return json({ job_id: JOB }, 202);
 		if (path === `/quick-scan/sessions/${SID}/usb-copy/status/${JOB}`) {
 			const st = backend.status ?? copyStatus();
@@ -194,6 +195,11 @@ describe('the copy to a USB drive', () => {
 		const start = backend.calls.find((c) => c.path === `/quick-scan/sessions/${SID}/usb-copy`);
 		expect(start?.method).toBe('POST');
 		expect(start?.body).toEqual({ device: 'sda1' });
+		// The drive list and the start go to the backend's loopback address (directBackendBase).
+		const origin = `http://${window.location.hostname}:8000`;
+		expect(start?.raw).toBe(`${origin}/quick-scan/sessions/${SID}/usb-copy`);
+		const list = backend.calls.find((c) => c.path === '/quick-scan/usb-drives');
+		expect(list?.raw).toBe(`${origin}/quick-scan/usb-drives`);
 		await screen.getByRole('button', { name: en.common_close }).click();
 		await expect.element(screen.getByText(en.qs_removed(2))).toBeVisible();
 		expect(screen.container.querySelector('.qs-copy-usb')).toBeNull();
@@ -218,6 +224,14 @@ describe('the copy to a USB drive', () => {
 			.toBe(2);
 		await screen.getByRole('button', { name: en.common_close }).click();
 		await expect.element(screen.getByRole('button', { name: en.qs_copy_usb })).toBeVisible();
+	});
+
+	it('says the copy is made at the unit when the backend refuses a request that is not local', async () => {
+		serve({ user: OPERATOR, session: session(2), local: true, refuseStart: true, calls: [] });
+		const screen = render(QuickScanPage);
+		await screen.getByRole('button', { name: en.qs_copy_usb }).click();
+		await screen.getByRole('button', { name: en.testing_usb_start, exact: true }).click();
+		await expect.element(screen.getByText(en.qs_usb_err_unit_only)).toBeVisible();
 	});
 
 	it.each([
