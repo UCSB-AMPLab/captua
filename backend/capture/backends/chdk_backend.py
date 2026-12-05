@@ -617,6 +617,30 @@ def parse_live_view(data):
             zero and a screen, margins included, past _LV_MAX_SCREEN in
             either dimension.
     """
+    header = _read_lv_header(data)
+    vp = _read_lv_viewport_desc(data, header["vp_desc_start"])
+    _check_lv_viewport_shape(vp)
+    if vp["data_start"] <= 0:
+        # CHDK sends the descriptions whether or not the data is available,
+        # and zeroes the offset when it is not.
+        raise ValueError("live view frame has no viewport data")
+
+    row_bytes = (vp["buffer_width"] * 12) // 8
+    needed = vp["data_start"] + row_bytes * vp["visible_height"]
+    if needed > len(data):
+        raise ValueError(
+            f"live view frame is short: viewport needs {needed} bytes of "
+            f"{len(data)}"
+        )
+
+    info = dict(header)
+    info.update(vp)
+    info["row_bytes"] = row_bytes
+    return info
+
+
+def _read_lv_header(data):
+    """The lv_data_header fields of a frame. Raises ValueError for a short frame or another major version."""
     if len(data) < _LV_HEADER_SIZE:
         raise ValueError(
             f"live view frame is short: {len(data)} bytes, header needs "
@@ -631,8 +655,11 @@ def parse_live_view(data):
             f"{header['version_minor']} is not "
             f"{_LV_VERSION_MAJOR}.x; this decoder cannot read it"
         )
+    return header
 
-    start = header["vp_desc_start"]
+
+def _read_lv_viewport_desc(data, start):
+    """The lv_framebuffer_desc fields at `start`. Raises ValueError when there is none or it runs past the frame."""
     if start <= 0:
         raise ValueError("live view frame carries no viewport descriptor")
     if start + _LV_FB_DESC_SIZE > len(data):
@@ -640,9 +667,18 @@ def parse_live_view(data):
             f"live view frame is short: viewport descriptor at {start} needs "
             f"{_LV_FB_DESC_SIZE} bytes of {len(data)}"
         )
-    vp = dict(zip(
+    return dict(zip(
         _LV_FB_DESC_FIELDS, struct.unpack_from(_LV_FB_DESC_FMT, data, start)
     ))
+
+
+def _check_lv_viewport_shape(vp):
+    """Raise ValueError for a viewport this decoder cannot read.
+
+    In order: a framebuffer type other than LV_FB_YUV8, a visible width
+    past the buffer width, an empty viewport, a negative margin, and a
+    screen, margins included, past _LV_MAX_SCREEN in either dimension.
+    """
     if vp["fb_type"] != _LV_FB_YUV8:
         raise ValueError(
             f"viewport fb_type {vp['fb_type']} is not LV_FB_YUV8; this "
@@ -678,23 +714,6 @@ def parse_live_view(data):
             f"past the {_LV_MAX_SCREEN} px in either dimension this decoder "
             "will build a frame for"
         )
-    if vp["data_start"] <= 0:
-        # CHDK sends the descriptions whether or not the data is available,
-        # and zeroes the offset when it is not.
-        raise ValueError("live view frame has no viewport data")
-
-    row_bytes = (vp["buffer_width"] * 12) // 8
-    needed = vp["data_start"] + row_bytes * vp["visible_height"]
-    if needed > len(data):
-        raise ValueError(
-            f"live view frame is short: viewport needs {needed} bytes of "
-            f"{len(data)}"
-        )
-
-    info = dict(header)
-    info.update(vp)
-    info["row_bytes"] = row_bytes
-    return info
 
 
 def decode_viewport_rgb(data):
@@ -1035,6 +1054,49 @@ def _shutter_seconds(value):
     except (ValueError, ZeroDivisionError):
         return None
     return seconds if seconds > 0 else None
+
+
+class _CaptureAsk(NamedTuple):
+    """What one capture asks of a body, read from its CameraConfig and output path."""
+
+    camera_index: int
+    shutter: "float | None"
+    iso: "int | None"
+    raw: bool
+    destination: Path
+
+
+def _chdk_capture_ask(output_path, camera_config):
+    """Read a capture's request, refusing a format or an output name CHDK cannot honour.
+
+    Raises RuntimeError, before any body is touched, for an image_format
+    that is not one of _IMAGE_FORMATS and for an output name that is not a
+    JPEG's (see ChdkBackend._capture_image_once).
+    """
+    camera_index = getattr(camera_config, "camera_index", 0)
+    shutter = _shutter_seconds(getattr(camera_config, "shutter_speed", None))
+    iso = getattr(camera_config, "iso", None)
+    asked = getattr(camera_config, "image_format", None)
+    image_format = normalise_image_format(asked)
+    if asked is not None and image_format is None:
+        raise RuntimeError(
+            f"A CHDK camera captures {' or '.join(_IMAGE_FORMATS)}, not "
+            f"{asked}. Choose one of those for this camera."
+        )
+    destination = Path(output_path)
+    if destination.suffix.lower() not in _CAPTURE_SUFFIXES:
+        raise RuntimeError(
+            f"CHDK remote capture returns a JPEG, so it cannot be saved "
+            f"as {destination.suffix or 'a file with no suffix'} "
+            f"({destination.name}). The camera's configured encoding and "
+            "the name the capture service chose have to agree, and this "
+            "backend must not choose a different one: the service checks "
+            "that the name it picked is free, and a name chosen here "
+            "would not have been checked."
+        )
+    return _CaptureAsk(
+        camera_index, shutter, iso, image_format == "RAW+JPEG", destination
+    )
 
 
 class _ChdkBody:
@@ -1761,103 +1823,10 @@ class ChdkBackend(CameraBackend):
             present = {
                 (info.bus_num, info.device_num): info for info in infos
             }
-
-            with self._map_lock:
-                departed = [
-                    body for key, body in self._bodies.items()
-                    if key not in present
-                ]
-            for body in departed:
-                # Closing waits for anything still using the body, so an
-                # enumeration can be as slow as the capture it interrupts.
-                self._close_body(body, "no longer on the bus")
-
+            self._close_departed_locked(present)
             for key, info in present.items():
-                # Read before anything below can clear it: opening a body
-                # that had been dropped counts as its recovery, so by the
-                # time a card read fails the mark that says this is already
-                # the retry would be gone.
-                retried = key in self._evicted
-                with self._map_lock:
-                    body = self._bodies.get(key)
-                if body is not None and not self._is_the_same_body(body, info):
-                    self._close_body(
-                        body, "another body is at this address now"
-                    )
-                    body = None
-                if body is not None and not self._still_answering(body):
-                    body = None
-                fresh = body is None
-                if fresh and only is not None:
-                    with self._map_lock:
-                        allowed = (
-                            key in only and key not in self._keepalive_tried
-                        )
-                    if not allowed:
-                        continue
-                if fresh:
-                    body = self._open_body(info)
-                    if body is None:
-                        continue
-                if fresh or reread or not body.card_read:
-                    if not self._read_side_file(body):
-                        if retried:
-                            # A scan has already retried this one and it has
-                            # failed again, so it is the card rather than the
-                            # moment. Drop the mark: the index stays empty
-                            # until someone asks for a rescan, instead of
-                            # every connection check scanning the bus for a
-                            # body that will not answer.
-                            self._evicted.discard(key)
-                            self._mark_failed(key)
-                            self._close_body(
-                                body, "its card could not be read again"
-                            )
-                        else:
-                            # Marked like any other failure, including on a
-                            # body being opened for the first time, so the
-                            # next connection check looks at the bus again
-                            # and a read that failed for the moment rather
-                            # than for good is retried without anyone having
-                            # to rescan by hand.
-                            self._evict(body, "its card could not be read")
-                        continue
-                if fresh:
-                    with self._map_lock:
-                        self._bodies[key] = body
-                        self._published_body_count = len(self._bodies)
-
-            # Publishing is where a body changes index, and a capture that is
-            # already running on one is using the index it had when it
-            # started. Revalidating before the shutter cannot cover that: the
-            # capture has passed the check and is holding the body while this
-            # runs. So the new layout waits for every body in hand. Nothing
-            # is in flight when it lands, and anything that arrives after it
-            # revalidates against it.
-            #
-            # The locks are taken in key order, and only an enumeration ever
-            # holds more than one: a capture or a preview holds exactly the
-            # body it is using and reaches for nothing else, and enumerations
-            # are serialised by the layout lock, so there is no pair of
-            # threads that can each hold what the other wants.
-            with contextlib.ExitStack() as held:
-                with self._map_lock:
-                    in_hand = [
-                        self._bodies[key] for key in sorted(self._bodies)
-                    ]
-                for body in in_hand:
-                    held.enter_context(body.lock)
-
-                with self._map_lock:
-                    ordered = [
-                        self._bodies[key]
-                        for key in present if key in self._bodies
-                    ]
-                    self._indices = self._assign_indices(ordered)
-                    rows = [
-                        self._row(index, self._bodies[key])
-                        for index, key in sorted(self._indices.items())
-                    ]
+                self._reconcile_locked(key, info, reread, only)
+            rows = self._publish_layout_locked(present)
 
             with self._map_lock:
                 # A body a scan has looked for and not found is no longer a
@@ -1869,6 +1838,138 @@ class ChdkBackend(CameraBackend):
             self._load_image_formats()
             self._log_enumeration(rows)
             return rows
+
+    # The four steps below are _enumerate's, and each is called with
+    # _layout_lock held, as the _locked suffix says.
+
+    def _close_departed_locked(self, present):
+        """Close every open body whose address is not among those on the bus."""
+        with self._map_lock:
+            departed = [
+                body for key, body in self._bodies.items()
+                if key not in present
+            ]
+        for body in departed:
+            # Closing waits for anything still using the body, so an
+            # enumeration can be as slow as the capture it interrupts.
+            self._close_body(body, "no longer on the bus")
+
+    def _reconcile_locked(self, key, info, reread, only):
+        """Keep, reopen or open the body at one address on the bus, and read its card when it needs reading.
+
+        A body already open is kept when it is the same camera and still
+        answering; otherwise a body is opened at the address, if `only`
+        allows it (see _enumerate). Its card is read when the body is new,
+        when `reread` asks for it, or when it has never been read; a body
+        whose card cannot be read is dropped (_drop_unreadable_locked). A
+        new body that is read is added to the map.
+        """
+        # Read before anything below can clear it: opening a body
+        # that had been dropped counts as its recovery, so by the
+        # time a card read fails the mark that says this is already
+        # the retry would be gone.
+        retried = key in self._evicted
+        body = self._kept_body_locked(key, info)
+        fresh = body is None
+        if fresh:
+            if not self._may_open_locked(key, only):
+                return
+            body = self._open_body(info)
+            if body is None:
+                return
+        if fresh or reread or not body.card_read:
+            if not self._read_side_file(body):
+                self._drop_unreadable_locked(key, body, retried)
+                return
+        if fresh:
+            with self._map_lock:
+                self._bodies[key] = body
+                self._published_body_count = len(self._bodies)
+
+    def _kept_body_locked(self, key, info):
+        """The open body at this address when it is the same camera and still answering, else None.
+
+        A body that another camera has replaced at the address is closed
+        here. One that has stopped answering is left in the map for whoever
+        dropped it.
+        """
+        with self._map_lock:
+            body = self._bodies.get(key)
+        if body is not None and not self._is_the_same_body(body, info):
+            self._close_body(
+                body, "another body is at this address now"
+            )
+            return None
+        if body is not None and not self._still_answering(body):
+            return None
+        return body
+
+    def _may_open_locked(self, key, only):
+        """Whether this enumeration may open a body at this address (see _enumerate's `only`)."""
+        if only is None:
+            return True
+        with self._map_lock:
+            return key in only and key not in self._keepalive_tried
+
+    def _drop_unreadable_locked(self, key, body, retried):
+        """Drop a body whose card could not be read: closed for good after a retry, otherwise evicted."""
+        if retried:
+            # A scan has already retried this one and it has
+            # failed again, so it is the card rather than the
+            # moment. Drop the mark: the index stays empty
+            # until someone asks for a rescan, instead of
+            # every connection check scanning the bus for a
+            # body that will not answer.
+            self._evicted.discard(key)
+            self._mark_failed(key)
+            self._close_body(
+                body, "its card could not be read again"
+            )
+        else:
+            # Marked like any other failure, including on a
+            # body being opened for the first time, so the
+            # next connection check looks at the bus again
+            # and a read that failed for the moment rather
+            # than for good is retried without anyone having
+            # to rescan by hand.
+            self._evict(body, "its card could not be read")
+
+    def _publish_layout_locked(self, present):
+        """Lay the open bodies out on indices, with every body held, and return their rows.
+
+        Publishing is where a body changes index, and a capture that is
+        already running on one is using the index it had when it
+        started. Revalidating before the shutter cannot cover that: the
+        capture has passed the check and is holding the body while this
+        runs. So the new layout waits for every body in hand. Nothing
+        is in flight when it lands, and anything that arrives after it
+        revalidates against it.
+
+        The locks are taken in key order, and only an enumeration ever
+        holds more than one: a capture or a preview holds exactly the
+        body it is using and reaches for nothing else, and enumerations
+        are serialised by the layout lock, so there is no pair of
+        threads that can each hold what the other wants. The bodies are
+        handed to _assign_indices in the order the bus listed them.
+        """
+        with contextlib.ExitStack() as held:
+            with self._map_lock:
+                in_hand = [
+                    self._bodies[key] for key in sorted(self._bodies)
+                ]
+            for body in in_hand:
+                held.enter_context(body.lock)
+
+            with self._map_lock:
+                ordered = [
+                    self._bodies[key]
+                    for key in present if key in self._bodies
+                ]
+                self._indices = self._assign_indices(ordered)
+                return [
+                    self._row(index, self._bodies[key])
+                    for index, key in sorted(self._indices.items())
+                ]
 
     def _log_enumeration(self, rows):
         """Say, per body, everything the bench would otherwise have to probe."""
@@ -2147,28 +2248,8 @@ class ChdkBackend(CameraBackend):
                 name or a format this backend cannot honour, or RAW asked of
                 a pychdk older than _PYCHDK_DNG_VERSION.
         """
-        camera_index = getattr(camera_config, "camera_index", 0)
-        shutter = _shutter_seconds(getattr(camera_config, "shutter_speed", None))
-        iso = getattr(camera_config, "iso", None)
-        asked = getattr(camera_config, "image_format", None)
-        image_format = normalise_image_format(asked)
-        if asked is not None and image_format is None:
-            raise RuntimeError(
-                f"A CHDK camera captures {' or '.join(_IMAGE_FORMATS)}, not "
-                f"{asked}. Choose one of those for this camera."
-            )
-        raw = image_format == "RAW+JPEG"
-        destination = Path(output_path)
-        if destination.suffix.lower() not in _CAPTURE_SUFFIXES:
-            raise RuntimeError(
-                f"CHDK remote capture returns a JPEG, so it cannot be saved "
-                f"as {destination.suffix or 'a file with no suffix'} "
-                f"({destination.name}). The camera's configured encoding and "
-                "the name the capture service chose have to agree, and this "
-                "backend must not choose a different one: the service checks "
-                "that the name it picked is free, and a name chosen here "
-                "would not have been checked."
-            )
+        ask = _chdk_capture_ask(output_path, camera_config)
+        camera_index = ask.camera_index
 
         with self._in_use(
             camera_index, "capture", refuse_unusable=True,
@@ -2180,7 +2261,7 @@ class ChdkBackend(CameraBackend):
                 else:
                     # The id _row gives a body with no identity of its own.
                     body_identified(None, f"{body.slug}_idx{camera_index}")
-            if raw and not _shoot_takes_jpeg(body.device.shoot):
+            if ask.raw and not _shoot_takes_jpeg(body.device.shoot):
                 # Refused before anything is sent: the body is untouched and
                 # stays open for a JPEG capture.
                 raise RuntimeError(
@@ -2191,85 +2272,9 @@ class ChdkBackend(CameraBackend):
                     "pychdk."
                 )
             started = time.perf_counter()
-            # The mode switch is part of the capture and fails the same way:
-            # on a cold start it is the likeliest thing to time out, and it
-            # has to reach the operator as a timeout rather than as a
-            # generic failure.
-            stage = "switching to record mode"
-            try:
-                just_sent = self._ensure_record_mode(body)
-                if not just_sent:
-                    stage = "entering ALT mode"
-                    self._assert_alt(body)
-                stage = "remote capture"
-                # pychdk's shoot() sends the capture script itself, without
-                # the NOKILL flag, so the status check in _script is the only
-                # guard on it. shoot() returns once the data is in, and the
-                # capture script can still be running then; the next script
-                # sent to this body waits for it in _script.
-                # A RAW capture returns a DngCapture of two bytes objects;
-                # it is read by attribute, so no pychdk name is imported.
-                if raw:
-                    shot = self._script(
-                        body, "the capture script",
-                        lambda: body.device.shoot(
-                            stream=True, dng=True, jpeg=True,
-                            shutter_speed=shutter, market_iso=iso,
-                        ),
-                    )
-                    dng, image = shot.dng, shot.jpeg
-                else:
-                    dng = None
-                    image = self._script(
-                        body, "the capture script",
-                        lambda: body.device.shoot(
-                            stream=True, shutter_speed=shutter, market_iso=iso
-                        ),
-                    )
-            except TimeoutError as exc:
-                elapsed = time.perf_counter() - started
-                self.logger.error(
-                    f"[chdk] body {camera_index} ({body.port}): {stage} timed "
-                    f"out after {elapsed:.2f}s ({exc})"
-                )
-                self._evict(body, f"{stage} timed out")
-                raise CaptureTimeoutError(
-                    f"{body.port}: {stage} timed out after {elapsed:.1f}s"
-                ) from exc
-            except Exception as exc:
-                if stage == "remote capture" and _is_dng_error(exc):
-                    # Every part arrived and the DNG could not be assembled
-                    # from them: the same state as a picture that is not
-                    # whole, and cleared the same way.
-                    self._refuse_picture(
-                        camera_index, body, None,
-                        f"its raw data could not be assembled into a DNG "
-                        f"({exc})",
-                    )
-                elapsed = time.perf_counter() - started
-                named = _name_failure(exc)
-                self.logger.error(
-                    f"[chdk] body {camera_index} ({body.port}): {stage} failed "
-                    f"with {named} after {elapsed:.2f}s: {exc}"
-                )
-                # Whatever the class - a PTP response code, a pyusb transport
-                # error, anything else - the conversation broke in the middle
-                # and what the camera is doing now is unknown. The body is
-                # dropped and the next scan opens it again.
-                identity = body.hardware_id
-                self._evict(body, f"{stage} failed with {named}")
-                error = (
-                    _BodyGoneError if _is_gone_from_the_bus(exc) else RuntimeError
-                )(
-                    f"CHDK capture failed on {body.port} during {stage} with "
-                    f"{named}: {exc}"
-                )
-                if isinstance(error, _BodyGoneError):
-                    error.identity = identity
-                raise error from exc
-
+            dng, image = self._shoot_locked(body, ask, started)
             elapsed = time.perf_counter() - started
-            if not image or (raw and not dng):
+            if not image or (ask.raw and not dng):
                 self.logger.error(
                     f"[chdk] body {camera_index} ({body.port}): remote capture "
                     f"returned no bytes after {elapsed:.2f}s"
@@ -2285,36 +2290,143 @@ class ChdkBackend(CameraBackend):
                 raise RuntimeError(
                     f"CHDK capture on {body.port} returned no image data"
                 )
-
-            problem = _dng_problem(dng) if raw else None
-            if problem is not None:
-                self._refuse_picture(camera_index, body, dng, problem)
-            problem, file_number = self._picture_problem(body, image)
-            if problem is not None:
-                self._refuse_picture(camera_index, body, image, problem)
-
-            if raw:
-                master = destination.with_suffix(_DNG_SUFFIX)
-                picture_path = self._write_raw_capture(master, dng, image)
-                self.logger.info(
-                    f"[chdk] body {camera_index} ({body.port}): remote capture "
-                    f"ok, DNG of {len(dng)} bytes and JPEG of {len(image)} "
-                    f"bytes in {elapsed:.2f}s from shutter to disk, saved as "
-                    f"{master.name} with {picture_path.name}"
-                )
-            else:
-                master = picture_path = destination
-                atomic_write(
-                    destination, lambda tmp: Path(tmp).write_bytes(bytes(image))
-                )
-                self.logger.info(
-                    f"[chdk] body {camera_index} ({body.port}): remote capture "
-                    f"ok, {len(image)} bytes in {elapsed:.2f}s from shutter to "
-                    f"disk, saved as {destination.name}"
-                )
-            body.last_file_number = file_number
-            self._take_model_from_picture(body, picture_path)
+            master = self._save_shot_locked(body, ask, dng, image, elapsed)
             return str(master), None
+
+    def _shoot_locked(self, body, ask, started):
+        """Put the body in record mode and take the picture; return (DNG or None, JPEG). Called with the body's lock held.
+
+        A failure at any stage evicts the body and is raised: a timeout as
+        CaptureTimeoutError, a DNG the library could not assemble as
+        IncompleteCaptureError (_refuse_picture), a body gone from the bus
+        as _BodyGoneError, anything else as RuntimeError, each naming the
+        stage it happened at. `started` is the perf_counter reading the
+        durations in the log lines and errors are measured from.
+        """
+        # The mode switch is part of the capture and fails the same way:
+        # on a cold start it is the likeliest thing to time out, and it
+        # has to reach the operator as a timeout rather than as a
+        # generic failure.
+        stage = "switching to record mode"
+        try:
+            just_sent = self._ensure_record_mode(body)
+            if not just_sent:
+                stage = "entering ALT mode"
+                self._assert_alt(body)
+            stage = "remote capture"
+            # pychdk's shoot() sends the capture script itself, without
+            # the NOKILL flag, so the status check in _script is the only
+            # guard on it. shoot() returns once the data is in, and the
+            # capture script can still be running then; the next script
+            # sent to this body waits for it in _script.
+            # A RAW capture returns a DngCapture of two bytes objects;
+            # it is read by attribute, so no pychdk name is imported.
+            if ask.raw:
+                shot = self._script(
+                    body, "the capture script",
+                    lambda: body.device.shoot(
+                        stream=True, dng=True, jpeg=True,
+                        shutter_speed=ask.shutter, market_iso=ask.iso,
+                    ),
+                )
+                return shot.dng, shot.jpeg
+            return None, self._script(
+                body, "the capture script",
+                lambda: body.device.shoot(
+                    stream=True, shutter_speed=ask.shutter, market_iso=ask.iso
+                ),
+            )
+        except TimeoutError as exc:
+            elapsed = time.perf_counter() - started
+            self.logger.error(
+                f"[chdk] body {ask.camera_index} ({body.port}): {stage} timed "
+                f"out after {elapsed:.2f}s ({exc})"
+            )
+            self._evict(body, f"{stage} timed out")
+            raise CaptureTimeoutError(
+                f"{body.port}: {stage} timed out after {elapsed:.1f}s"
+            ) from exc
+        except Exception as exc:
+            raise self._shot_error_locked(
+                body, ask.camera_index, stage, exc, started
+            ) from exc
+
+    def _shot_error_locked(self, body, camera_index, stage, exc, started):
+        """Log and evict for a capture that failed at `stage` with anything but a timeout; return the error to raise.
+
+        Called with the body's lock held. A DNG the library could not
+        assemble is refused here instead (_refuse_picture raises).
+        """
+        if stage == "remote capture" and _is_dng_error(exc):
+            # Every part arrived and the DNG could not be assembled
+            # from them: the same state as a picture that is not
+            # whole, and cleared the same way.
+            self._refuse_picture(
+                camera_index, body, None,
+                f"its raw data could not be assembled into a DNG "
+                f"({exc})",
+            )
+        elapsed = time.perf_counter() - started
+        named = _name_failure(exc)
+        self.logger.error(
+            f"[chdk] body {camera_index} ({body.port}): {stage} failed "
+            f"with {named} after {elapsed:.2f}s: {exc}"
+        )
+        # Whatever the class - a PTP response code, a pyusb transport
+        # error, anything else - the conversation broke in the middle
+        # and what the camera is doing now is unknown. The body is
+        # dropped and the next scan opens it again.
+        identity = body.hardware_id
+        self._evict(body, f"{stage} failed with {named}")
+        error = (
+            _BodyGoneError if _is_gone_from_the_bus(exc) else RuntimeError
+        )(
+            f"CHDK capture failed on {body.port} during {stage} with "
+            f"{named}: {exc}"
+        )
+        if isinstance(error, _BodyGoneError):
+            error.identity = identity
+        return error
+
+    def _save_shot_locked(self, body, ask, dng, image, elapsed):
+        """Check the picture is whole, write it, and return the master's path. Called with the body's lock held.
+
+        A DNG or a JPEG that is not whole is refused (_refuse_picture) and
+        nothing is written. A RAW capture writes the JPEG as the DNG's
+        preview, then the DNG (_write_raw_capture); a JPEG capture writes
+        the JPEG under the name given.
+        """
+        camera_index = ask.camera_index
+        problem = _dng_problem(dng) if ask.raw else None
+        if problem is not None:
+            self._refuse_picture(camera_index, body, dng, problem)
+        problem, file_number = self._picture_problem(body, image)
+        if problem is not None:
+            self._refuse_picture(camera_index, body, image, problem)
+
+        destination = ask.destination
+        if ask.raw:
+            master = destination.with_suffix(_DNG_SUFFIX)
+            picture_path = self._write_raw_capture(master, dng, image)
+            self.logger.info(
+                f"[chdk] body {camera_index} ({body.port}): remote capture "
+                f"ok, DNG of {len(dng)} bytes and JPEG of {len(image)} "
+                f"bytes in {elapsed:.2f}s from shutter to disk, saved as "
+                f"{master.name} with {picture_path.name}"
+            )
+        else:
+            master = picture_path = destination
+            atomic_write(
+                destination, lambda tmp: Path(tmp).write_bytes(bytes(image))
+            )
+            self.logger.info(
+                f"[chdk] body {camera_index} ({body.port}): remote capture "
+                f"ok, {len(image)} bytes in {elapsed:.2f}s from shutter to "
+                f"disk, saved as {destination.name}"
+            )
+        body.last_file_number = file_number
+        self._take_model_from_picture(body, picture_path)
+        return master
 
     def _write_raw_capture(self, master, dng, jpeg):
         """Write a RAW capture's preview and then its DNG master. Returns the preview's path.
