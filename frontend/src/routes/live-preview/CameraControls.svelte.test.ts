@@ -410,6 +410,29 @@ describe("CameraControls — another person's quick scan holds the cameras (NEH-
 		expect(get(cameraStatus).hold?.username).toBe('vera');
 	});
 
+	it('a white balance calibration whose follow-up write is refused names the holder', async () => {
+		vi.spyOn(camerasApi, 'getCapabilities').mockResolvedValue({
+			backend: 'picamera2',
+			live_preview: true,
+			focus_control: false,
+			live_controls: true,
+			zoom: false,
+			autofocus_calibration: false,
+			dslr_settings: false
+		});
+		vi.spyOn(camerasApi, 'calibrateWhiteBalance').mockResolvedValue({
+			success: true,
+			awb_gains: [2, 1.5],
+			colour_temperature: 5200
+		} as never);
+		vi.spyOn(camerasApi, 'setCameraControls').mockRejectedValue(held());
+		const screen = render(CameraControls, baseProps());
+		await screen.getByRole('button', { name: 'Camera controls', exact: true }).click();
+		await screen.getByRole('button', { name: en.cam_wb_calibrate_aria }).click();
+		await expect.poll(() => get(cameraStatus).errorMessage).toBe(en.qs_err_holds_cameras('vera'));
+		expect(get(cameraStatus).hold?.username).toBe('vera');
+	});
+
 	it('a refused reconnect names the holder', async () => {
 		vi.spyOn(camerasApi, 'getCapabilities').mockResolvedValue(dslrCapabilities);
 		vi.spyOn(camerasApi, 'getDSLRSettings').mockResolvedValue({});

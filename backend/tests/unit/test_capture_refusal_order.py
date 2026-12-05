@@ -14,7 +14,8 @@ the helper ran: the route dependencies mark both before the first check.
 
 Before the chain, a route dependency refuses the capture while another
 person's quick scan holds the cameras (app.core.camera_hold, NEH-354): no
-helper of the chain runs then, so no camera is read.
+helper of the chain runs then, so no camera is read. A capture already
+stored under its client_capture_id is answered again even then.
 
 What each refusal answers (status, code and detail) is pinned by the
 suites of the refusals themselves; the unit and the fake camera are those
@@ -223,7 +224,8 @@ def _another_persons_hold(unit):
 
     now = utcnow()
     unit.db.add(QuickScanSession(id="a" * 32, owner_id=unit.users["admin"].id, owner_username="u-admin",
-                                 root=str(unit.root), started_at=now, last_activity_at=now, state="open"))
+                                 root=str(unit.root), started_at=now, last_activity_at=now, hold_activity_at=now,
+                                 state="open"))
     unit.db.commit()
 
 
@@ -244,3 +246,24 @@ def test_another_persons_hold_refuses_before_the_first_check(chain, kind):
     assert chain.backend.requested == shots
     assert _counts(chain) == counts
     assert not unit_activity.in_progress(unit_activity.CAMERA)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("kind", ["single", "dual"])
+def test_a_capture_already_stored_is_answered_again_during_another_persons_hold(chain, kind):
+    import uuid
+
+    cid = str(uuid.uuid4())
+    first = _send(chain, kind, client_capture_id=cid)
+    assert first.status_code == 200, first.text
+    _another_persons_hold(chain)
+    shots = list(chain.backend.requested)
+
+    again = _send(chain, kind, client_capture_id=cid)
+
+    assert again.status_code == 200, again.text
+    assert again.json()["record_id"] == first.json()["record_id"]
+    assert chain.backend.requested == shots
+    # A new id is still refused.
+    refused = _send(chain, kind, client_capture_id=str(uuid.uuid4()))
+    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "quick_scan_holds_cameras"

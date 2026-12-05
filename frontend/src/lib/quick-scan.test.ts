@@ -109,10 +109,10 @@ describe('the camera hold', () => {
 	it('names whoever did camera work for a volume a few minutes ago', () => {
 		const inUse = { status: 409, detail: { code: 'cameras_in_use', username: 'beto' } };
 		expect(quickScanErrorText(inUse, en)).toBe(
-			'beto is capturing a volume. Try again in a few minutes.'
+			'beto is using the cameras. Try again in a few minutes.'
 		);
 		expect(quickScanErrorText(inUse, es)).toBe(
-			'beto está capturando un volumen. Vuelve a intentarlo en unos minutos.'
+			'beto está usando las cámaras. Vuelve a intentarlo en unos minutos.'
 		);
 		expect(quickScanErrorText({ status: 409, detail: { code: 'cameras_in_use' } }, en)).toBe(
 			en.qs_err_other

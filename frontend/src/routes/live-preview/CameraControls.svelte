@@ -420,8 +420,12 @@
 							awb_enable: false,
 							colour_gains: [result.awb_gains[0], result.awb_gains[1]]
 						});
-					} catch {
-						/* ignore */
+					} catch (e) {
+						// Otherwise ignored; a refusal by another person's quick scan is said.
+						if (reportHold(e)) {
+							showWbResult(false, cameraHoldText(e, $m) ?? $m.cam_wb_error);
+							return;
+						}
 					}
 				}
 				cameraStatus.reportSuccess();

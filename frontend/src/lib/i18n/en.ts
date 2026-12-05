@@ -756,11 +756,12 @@ export const en: Messages = {
 	qs_err_holds_cameras: (name: string) =>
 		`${name} is using the cameras for a quick scan. You can capture when they finish, or after 10 minutes without a picture from them.`,
 	qs_err_cameras_in_use: (name: string) =>
-		`${name} is capturing a volume. Try again in a few minutes.`,
+		`${name} is using the cameras. Try again in a few minutes.`,
 	qs_finish: 'Finish',
 	qs_finished:
 		'You finished. Other people can use the cameras now. Your pictures stay on the unit until you collect them.',
 	qs_release_cameras: 'Release the cameras',
+	qs_release_failed: 'Captua could not release the cameras. Try again.',
 
 	// ── Users ────────────────────────────────────────────────────────────────
 	users_title: 'User Management',

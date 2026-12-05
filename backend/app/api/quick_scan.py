@@ -200,11 +200,12 @@ def capture(
     In order: the session is the caller's (404); a repeated
     client_capture_id is answered from its pictures; no one else holds the
     cameras (409 `quick_scan_holds_cameras`) or did camera work lately (409
-    `cameras_in_use`), and a finished session takes the hold again; the active root is the
+    `cameras_in_use`); the active root is the
     session's (409 `quick_scan_root_changed`); the camera set-up is done
     (409 `camera_setup_needed`, as for a page) and the sides asked for have
     a camera (409 `quick_scan_camera_missing`); the session is marked as
     having a capture in flight, so collection and discard wait for it; the
+    capture takes the camera hold (a finished session too); the
     numbers are reserved in a commit of their own (409 `quick_scan_full`,
     `quick_scan_removing` for a session being removed, or 404 for one a
     removal deleted), so a capture that fails or stops after the shutter
@@ -229,7 +230,6 @@ def capture(
         if stored:
             return _answer(db, session, stored)
         camera_hold.refuse_a_quick_scan(db, current_user)
-        camera_hold.take(db, session)
         qs.refuse_a_changed_root(session, _active_root())
         raw_devices = _refuse_a_capture_while_camera_setup_is_needed()
         sides = _sides_and_indices(raw_devices, body.cameras)
@@ -242,6 +242,9 @@ def capture(
         # is made again for it. A folder refused after the reservation leaves
         # the reserved numbers used.
         with _refusals():
+            # The checks that can refuse with no picture taken have passed:
+            # the capture takes the camera hold (app.core.camera_hold).
+            camera_hold.take(db, session)
             seqs, capture_no = qs.reserve_numbers(db, session, len(sides))
             folder = qs.capture_folder(session)
         with folder:

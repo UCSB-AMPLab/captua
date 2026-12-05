@@ -800,11 +800,12 @@ export const es = {
 	qs_err_holds_cameras: (name: string): string =>
 		`${name} está usando las cámaras para una captura rápida. Podrás capturar cuando termine, o después de 10 minutos sin que tome fotos.`,
 	qs_err_cameras_in_use: (name: string): string =>
-		`${name} está capturando un volumen. Vuelve a intentarlo en unos minutos.`,
+		`${name} está usando las cámaras. Vuelve a intentarlo en unos minutos.`,
 	qs_finish: 'Terminar',
 	qs_finished:
 		'Terminaste. Otras personas ya pueden usar las cámaras. Tus fotos se quedan en el equipo hasta que las recojas.',
 	qs_release_cameras: 'Liberar las cámaras',
+	qs_release_failed: 'Captua no pudo liberar las cámaras. Vuelve a intentarlo.',
 
 	// ── Users ────────────────────────────────────────────────────────────────
 	users_title: 'Gestión de Usuarios',
