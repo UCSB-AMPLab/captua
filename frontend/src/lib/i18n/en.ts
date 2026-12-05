@@ -474,7 +474,7 @@ export const en: Messages = {
 	camera_kind_refused_offsite_job_running:
 		'A volume is being freed or restored. Try again when that ends.',
 	camera_kind_refused_usb_copy_running:
-		'Pictures are being copied to a USB drive. Try again when the copy ends.',
+		'Captua is copying pictures to a USB drive. Try again when it finishes.',
 	camera_kind_refused_backend_restarting:
 		'A restart of Captua is in progress. Try again in a minute.',
 	camera_kind_refused_driver_unavailable: 'This unit lacks the driver for these cameras.',
@@ -678,9 +678,9 @@ export const en: Messages = {
 	log_event_quick_scan_downloaded_by_admin: (a: string, s: string) =>
 		`${a} downloaded the quick-scan pictures of ${s}.`,
 	log_event_quick_scan_expiry_root_unavailable: (_a: string, s: string) =>
-		`Captua did not remove the quick-scan pictures of ${s} on their date: they are on a drive the unit is not using now.`,
+		`Captua did not remove the quick-scan pictures of ${s} on the planned date: they are on a drive other than the one Captua now uses for captures.`,
 	log_event_quick_scan_unnamed_removed:
-		'Captua removed old quick-scan pictures from a folder that no quick scan on the unit names.',
+		'Captua removed some old quick-scan pictures kept in a folder that belongs to no quick scan on the unit.',
 	log_event_quick_scan_expiry_failed:
 		'Captua could not remove the quick-scan pictures nobody collected in time.',
 	log_detail_suffix: (detail: string) => ` — ${detail}`,
@@ -790,49 +790,56 @@ export const en: Messages = {
 	qs_collect_elsewhere: 'Collect on another device',
 	qs_usb_done: (n: number, folder: string) =>
 		n === 1
-			? `Captua copied the picture to the folder ${folder} on the USB drive and checked it.`
-			: `Captua copied the ${formatCount(n, 'en')} pictures to the folder ${folder} on the USB drive and checked each one.`,
+			? `Captua copied the picture to the folder ${folder} on the USB drive and checked that it matches the one on the unit.`
+			: `Captua copied the ${formatCount(n, 'en')} pictures to the folder ${folder} on the USB drive and checked that each one matches the one on the unit.`,
 	qs_usb_removed: (n: number) =>
 		n === 1 ? 'Captua removed it from the unit.' : 'Captua removed them from the unit.',
 	qs_usb_kept_changed:
 		'Pictures were taken or deleted during the copy, so Captua removed nothing from the unit. Copy them again to collect them all.',
 	qs_usb_kept_other:
-		'Captua could not remove the pictures from the unit, so they are still here. Copy them again, or remove them without collecting.',
+		'Captua could not remove the pictures from the unit, so they are still there. Copy them again, or remove them with "Remove without collecting".',
 	qs_usb_err_read:
 		'Captua could not read one of the pictures on the unit, so it removed nothing. Try again.',
 	qs_usb_err_verify:
-		'A picture on the USB drive does not match the one on the unit, so Captua removed nothing. Try again, or use another drive.',
+		'One of the pictures copied to the USB drive does not match the one on the unit, so Captua removed nothing. Try again, or use another drive.',
 	qs_usb_err_unmount:
-		'Captua copied the pictures but could not release the USB drive, so it removed nothing from the unit. Do not pull the drive out: an administrator has to unmount it.',
+		'Captua copied the pictures but could not unmount the USB drive, so it removed nothing from the unit. Do not pull the drive out until an administrator unmounts it in Settings › Storage.',
 	qs_usb_err_empty: 'There are no pictures to copy.',
 	qs_usb_err_restarting: 'Captua is restarting. Try again in a minute.',
 	qs_usb_err_removing: 'These pictures were already removed from the unit.',
+	qs_usb_err_being_removed: 'Captua is removing these pictures from the unit.',
+	qs_usb_err_exists:
+		'This USB drive already holds 20 copies of these pictures. Use another drive, or remove the older copies from this one.',
+	qs_usb_err_full:
+		'The USB drive does not have room for these pictures. Free space on it or use another drive.',
+	qs_usb_err_unverifiable:
+		'On this unit, Captua cannot check a copy on a drive in this format, so it copied nothing. Use a USB drive formatted as FAT32.',
 	qs_usb_err_unit_only:
-		"Pictures are copied to a USB drive only at the unit's own screen, with the drive plugged into the unit.",
+		"You can copy pictures to a USB drive only at the unit's own screen, with the drive plugged into the unit.",
 	qs_elsewhere_loading: "Reading the unit's address…",
 	qs_elsewhere_unavailable:
-		"Captua could not read the unit's address. Close this and press Collect on another device to try again.",
+		"Captua could not find the unit's address. Close this window and press Collect on another device again.",
 	qs_elsewhere_step_network: 'Connect your phone or computer to the same network as this unit.',
 	qs_elsewhere_step_open: 'In its web browser, open one of these addresses:',
-	qs_elsewhere_step_sign_in: 'Sign in with this account.',
+	qs_elsewhere_step_sign_in: 'Sign in with the account you use on this unit.',
 	qs_elsewhere_step_download: 'Open Quick scan and press Download (ZIP).',
 	// How long Captua keeps the pictures nobody collects; {date} is in the unit's time zone.
 	qs_expires: (date: string) =>
-		`If you do not collect them, Captua keeps them at least until ${date}.`,
+		`If you do not collect them, Captua keeps them at least until ${date}, then removes them from the unit.`,
 	qs_expires_note:
-		'After a download, they are kept for 24 hours for you to confirm that you have them.',
+		'When you download them, Captua keeps them for 24 hours so you can confirm that you have them.',
 	qs_expires_download: (date: string) =>
-		`If you do not confirm that you have them, Captua keeps them at least until ${date}.`,
+		`If you do not confirm that you have them, Captua keeps them at least until ${date}, then removes them from the unit.`,
 	// Settings › Storage: every person's uncollected quick-scan pictures, for the administrator.
 	qs_admin_title: 'Quick scans on this unit',
 	qs_admin_intro:
-		'Quick-scan pictures that nobody has collected yet. Captua removes them 7 days after the last picture, or 24 hours after a download that was not confirmed. A person whose account is deactivated, or whose role is now Reviewer, cannot reach their pictures: you can open them here and download them, or delete them. Each time you open someone’s pictures, it is written to the system log.',
+		'Quick-scan pictures that nobody has collected yet. Captua removes them 7 days after the last picture, or 24 hours after a download that was not confirmed. A person whose account is deactivated, or whose role is now Reviewer, cannot reach their pictures: you can open them here and download them, or delete them. Each time you open or download someone’s pictures, Captua records it in System activity.',
 	qs_admin_empty: 'No quick-scan pictures are waiting on this unit.',
 	qs_admin_error: 'Captua could not read the list of quick scans. Try again.',
 	qs_admin_owner_deleted: (name: string) => `${name} (account deleted)`,
-	qs_admin_kept_until: (date: string) => `Kept at least until ${date}`,
+	qs_admin_kept_until: (date: string) => `Captua keeps them at least until ${date}`,
 	qs_admin_downloaded: 'Downloaded, not confirmed',
-	qs_admin_removing: 'Being removed',
+	qs_admin_removing: 'Removing…',
 	qs_admin_open: 'Open',
 	qs_admin_pictures_of: (name: string) => `Quick-scan pictures of ${name}`,
 	qs_admin_open_picture: (n: number) => `Open picture ${formatCount(n, 'en')} in a new tab`,
@@ -887,7 +894,9 @@ export const en: Messages = {
 	users_delete_btn: 'Yes, delete',
 	// The person's uncollected quick-scan pictures (NEH-354), counted in the delete dialog.
 	users_delete_quick_scan: (pictures: number, sessions: number) =>
-		`This person has ${pictures === 1 ? '1 quick-scan picture' : `${formatCount(pictures, 'en')} quick-scan pictures`} on the unit that nobody collected (${sessions === 1 ? '1 quick scan' : `${formatCount(sessions, 'en')} quick scans`}). They are not deleted with the account: they stay in Settings › Storage until Captua removes them or you delete them.`,
+		pictures === 1
+			? 'This person has 1 uncollected picture on the unit, from 1 quick scan. If you delete the account, Captua does not remove it: it stays on the unit, and you can see it in Settings › Storage until Captua removes it or you delete it.'
+			: `This person has ${formatCount(pictures, 'en')} uncollected pictures on the unit, from ${sessions === 1 ? '1 quick scan' : `${formatCount(sessions, 'en')} quick scans`}. If you delete the account, Captua does not remove them: they stay on the unit, and you can see them in Settings › Storage until Captua removes them or you delete them.`,
 	// Refusals of the edit, create and delete forms (NEH-451), by the backend's code.
 	users_err_delete: 'Captua could not delete the user. Try again.',
 	users_err_exists: 'A user with this username or email already exists.',
