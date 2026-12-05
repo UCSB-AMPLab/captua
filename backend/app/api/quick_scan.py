@@ -114,6 +114,8 @@ def start_session(current_user: User = Depends(allow_quick_scan), db: Session = 
     camera_hold.refuse_a_quick_scan(db, current_user)
     with _refusals():
         session = qs.start_session(db, current_user, _active_root())
+    # A session holds the cameras from its start (app.core.camera_hold).
+    camera_hold.take(db, session)
     return qs.session_summary(db, session)
 
 

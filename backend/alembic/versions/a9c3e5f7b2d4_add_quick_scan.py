@@ -15,7 +15,7 @@ project and volume (app.core.quick_scan, app.models.quick_scan).
   the role yet.
 - `quick_scan_sessions`: id (String(32), the folder's name), owner_id
   (FK users ON DELETE SET NULL, nullable), owner_username, root,
-  started_at, last_activity_at, finished_at, hold_activity_at, downloaded_at, next_seq
+  started_at, last_activity_at, finished_at, downloaded_at, next_seq
   and next_capture_no (each default 1), revision (default 0) and state (`open` or `removing`,
   `check_quick_scan_session_state`), with at most one open session per
   owner (`uq_quick_scan_one_open_per_owner`, a partial unique index).
@@ -70,7 +70,6 @@ def upgrade() -> None:
         sa.Column('started_at', sa.DateTime(), nullable=False),
         sa.Column('last_activity_at', sa.DateTime(), nullable=False),
         sa.Column('finished_at', sa.DateTime(), nullable=True),
-        sa.Column('hold_activity_at', sa.DateTime(), nullable=True),
         sa.Column('downloaded_at', sa.DateTime(), nullable=True),
         sa.Column('next_seq', sa.Integer(), server_default=sa.text('1'), nullable=False),
         sa.Column('next_capture_no', sa.Integer(), server_default=sa.text('1'), nullable=False),

@@ -6,17 +6,28 @@ focus or zoom move, a calibration or a rescan by one person would change
 what the other is photographing. This module keeps them apart in both
 directions.
 
-**The hold.** Taking pictures holds the cameras; nothing else does. A
-quick scan session holds them for its owner while all of these are true:
+**The hold rests on a table in this process, timed on the monotonic
+clock.** Taking pictures holds the cameras; nothing else does. The table
+(`_holds`) maps a session to its owner and to the time, on
+`time.monotonic()`, of its start or of its last capture that passed this
+module's checks (`take`). A session holds the cameras for its owner while
+all of these are true:
 
-* it is open (`state = 'open'`), not finished (`finished_at IS NULL`), and
-  has an owner (a session whose account was deleted holds nothing);
-* its `hold_activity_at`, set when the session is started and when a
-  capture passes this module's checks (`take`), is less than
-  HOLD_IDLE_MINUTES old. Deleting a picture, downloading or reading them
-  does not renew it; `last_activity_at` keeps its other uses;
-* that time is not before this process started (`_started`) and not later
-  than now.
+* its entry is less than HOLD_IDLE_MINUTES old on the monotonic clock.
+  Deleting a picture, downloading or reading them does not renew it;
+* its row is open (`state = 'open'`), not finished (`finished_at IS
+  NULL`), and still its owner's: a session whose account was deleted, or
+  that a removal has taken, holds nothing. The database confirms these;
+  it holds no time of the hold.
+
+Finishing, an administrator's release and the removal of the session take
+its entry out. The table is empty when the backend starts, so a hold lasts
+at most HOLD_IDLE_MINUTES after the last picture within this process's
+life, and the holder's next picture after a start takes it again. The wall
+clock plays no part: a unit with no battery clock can boot up to an hour
+behind and be stepped by NTP, and a step in either direction changes no
+hold. `finished_at` stays in the database: it is what the screen shows
+after Finish.
 
 While another person holds them:
 
@@ -24,7 +35,8 @@ While another person holds them:
   holder's next picture uses, refuses the caller with 409
   `quick_scan_holds_cameras`, carrying the holder's username and the time
   until which the session holds the cameras unless the holder takes
-  another picture (`until`, UTC). These routes carry `volume_camera_work`
+  another picture (`until`, UTC: the monotonic remainder stated on the
+  wall clock at the time of the answer). These routes carry `volume_camera_work`
   as a dependency: every route of app.api.cameras counted as camera work
   (app.core.unit_activity), the three colour card POSTs of
   app.api.colour_card, DELETE /cameras/focus-lock/{i}, POST
@@ -65,9 +77,13 @@ of every route that carries `volume_camera_work`). A request answered 403
 or 422 notes nothing. The note is kept per account while the handler runs
 and with the time it ended. Starting a quick scan session, or capturing in
 one, is refused with 409 `cameras_in_use`, carrying that person's
-username, while another person's camera work is running, however long it
-runs, or ended in the last YIELD_MINUTES. The live preview is not counted:
-watching is not working.
+username, while another person's camera work is running (for at most
+RUNNING_LIMIT_MINUTES from its start, so a request that never returns does
+not refuse quick scans until a restart), or ended in the last
+YIELD_MINUTES. Both are timed on the same monotonic clock. A capture
+answered from its stored result (`capture_replay`) is no camera work: it
+is neither counted nor noted. The live preview is not counted: watching is
+not working.
 
 **Who is refused.** The roles that can do camera work: administrators,
 operators and the testing account (whose routes app.api.space.enforce_space
@@ -82,23 +98,20 @@ holds the cameras: the quick scan routes do not admit it.
 is not a lock. A volume request that passed the check a moment before
 someone started a quick scan runs to its end, so one request can overlap
 the first quick scan picture. The backends' per-camera locks still take
-the two shots one after the other.
+the two shots one after the other. Two quick scans that start at the same
+instant can both take the hold. A capture refused after `take` (its
+numbers full, its folder refused, the reserve, the camera) leaves the hold
+taken, since the person is at the cameras.
 
-**A start of the backend ends every hold.** A hold taken before this
-process started holds nothing, nor does one whose time is later than now.
-After an unclean power cut the unit's clock can run up to an hour behind
-the time a hold was taken; a hold read from the database alone would then
-refuse an operator for that long, with nobody able to release it. The
-holder's next picture takes the hold again in the ordinary way. The note
-of camera work is kept in this process only and is empty after a start:
-in the first YIELD_MINUTES after one, someone can start a quick scan
-although another person did camera work just before. Captua does not
-restart while camera work is in progress (app.core.unit_activity), so no
-request is cut. One backend process, as for app.core.unit_activity:
-nothing here is shared between processes.
+**One process.** The note of camera work is kept in this process too and
+is empty after a start: in the first YIELD_MINUTES after one, someone can
+start a quick scan although another person did camera work just before.
+Captua does not restart while camera work is in progress
+(app.core.unit_activity), so no request is cut. One backend process, as
+for app.core.unit_activity: nothing here is shared between processes.
 
-The clock is `_now` (naive UTC, as the tables store), replaced in the
-tests, as is `_started`.
+The monotonic clock is `_monotonic`, and the wall clock (for finished_at
+and a refusal's `until`) is `_now`; both are replaced in the tests.
 
 Version: 0.5.0
 """
@@ -109,6 +122,7 @@ import contextvars
 import functools
 import inspect
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -124,6 +138,9 @@ from app.models.user import User
 
 HOLD_IDLE_MINUTES = 10
 YIELD_MINUTES = 5
+# Running camera work refuses a quick scan for at most this long: a request that never returns must not
+# refuse quick scans until a restart.
+RUNNING_LIMIT_MINUTES = 10
 
 HOLDS_CAMERAS = "quick_scan_holds_cameras"
 CAMERAS_IN_USE = "cameras_in_use"
@@ -131,21 +148,24 @@ CAMERAS_IN_USE = "cameras_in_use"
 # The roles whose camera work this module refuses; any other role is answered by the route's own check.
 CAMERA_ROLES = ("admin", "operator", "testing")
 
+# Every time below is a reading of this clock, in seconds. It is never stepped, so a change of the
+# wall clock changes nothing here. Replaced in the tests.
+_monotonic = time.monotonic
+
 _lock = threading.Lock()
-# Who did camera work last, by account id: (username, when it began or ended, naive UTC).
-_work: dict[int, tuple[str, datetime]] = {}
-# Camera work running now, by account id: (username, how many requests).
-_running: dict[int, tuple[str, int]] = {}
-# The client_capture_id of the request, read by capture_replay; None for any other request.
+# The hold: session id -> (owner's account id, owner's username, when the session started or last took a picture).
+_holds: dict[str, tuple[int, str, float]] = {}
+# Who did camera work last, by account id: (username, when it began or ended).
+_work: dict[int, tuple[str, float]] = {}
+# Camera work running now, by account id: (username, when each running request began).
+_running: dict[int, tuple[str, list[float]]] = {}
+# The client_capture_id of the request, lower case, read by capture_replay; None for any other request.
 _replay_id: contextvars.ContextVar = contextvars.ContextVar("camera_hold_replay_id", default=None)
 
 
 def _now() -> datetime:
+    """The wall clock, naive UTC; used only to write finished_at and to state `until` in a refusal."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
-
-
-# When this process started: a hold taken before it holds nothing.
-_started: datetime = _now()
 
 
 def _utc_iso(value: datetime) -> str:
@@ -156,51 +176,59 @@ def _utc_iso(value: datetime) -> str:
 # The hold
 # ---------------------------------------------------------------------------
 
-def _holding(db: Session):
-    """The sessions that hold the cameras now (see the module's header)."""
-    now = _now()
-    since = now - timedelta(minutes=HOLD_IDLE_MINUTES)
+def _remaining(session_id: str) -> Optional[float]:
+    """Seconds the session still holds the cameras for, on the monotonic clock; None when it holds nothing."""
+    with _lock:
+        entry = _holds.get(session_id)
+    if entry is None:
+        return None
+    left = HOLD_IDLE_MINUTES * 60 - (_monotonic() - entry[2])
+    return left if left > 0 else None
+
+
+def _confirmed(db: Session, session_id: str, owner_id: int) -> Optional[QuickScanSession]:
+    """The session's row while it is open, not finished and still its owner's; None otherwise."""
     return (db.query(QuickScanSession)
-              .filter(QuickScanSession.state == "open", QuickScanSession.finished_at.is_(None),
-                      QuickScanSession.owner_id.isnot(None),
-                      QuickScanSession.hold_activity_at.isnot(None),
-                      QuickScanSession.hold_activity_at > since,
-                      QuickScanSession.hold_activity_at <= now,
-                      QuickScanSession.hold_activity_at >= _started))
+              .filter(QuickScanSession.id == session_id, QuickScanSession.state == "open",
+                      QuickScanSession.finished_at.is_(None), QuickScanSession.owner_id == owner_id)
+              .populate_existing().first())
 
 
 def holder(db: Session, user: Optional[User] = None) -> Optional[QuickScanSession]:
-    """The session that holds the cameras for someone other than `user`, the latest to take a picture; None if none does."""
-    query = _holding(db)
-    if user is not None:
-        query = query.filter(QuickScanSession.owner_id != user.id)
-    return query.order_by(QuickScanSession.hold_activity_at.desc()).populate_existing().first()
+    """The session that holds the cameras for someone other than `user`, the latest to take a picture; None if none does.
 
-
-def hold_until(session: QuickScanSession) -> datetime:
-    """The time until which the session holds the cameras, unless its owner takes another picture."""
-    return session.hold_activity_at + timedelta(minutes=HOLD_IDLE_MINUTES)
+    The table decides the timing; the database only confirms that the
+    session is still open, unfinished and its owner's.
+    """
+    now = _monotonic()
+    with _lock:
+        live = sorted(((at, sid, owner) for sid, (owner, _, at) in _holds.items()
+                       if now - at < HOLD_IDLE_MINUTES * 60 and (user is None or owner != user.id)),
+                      reverse=True)
+    for _, sid, owner in live:
+        session = _confirmed(db, sid, owner)
+        if session is not None:
+            return session
+    return None
 
 
 def holds(session: QuickScanSession) -> bool:
-    """Whether this session holds the cameras now."""
-    at = session.hold_activity_at
-    if session.state != "open" or session.finished_at is not None or session.owner_id is None or at is None:
-        return False
-    now = _now()
-    return _started <= at <= now and hold_until(session) > now
+    """Whether this session holds the cameras now, as far as the table and the session's own row tell."""
+    with _lock:
+        entry = _holds.get(session.id)
+    return (entry is not None and _remaining(session.id) is not None and session.state == "open"
+            and session.finished_at is None and session.owner_id is not None and session.owner_id == entry[0])
 
 
 def hold_summary(session: QuickScanSession) -> dict:
-    """`finished_at`, and `hold_until` (UTC) while the session holds the cameras, else null."""
-    return {
-        "finished_at": session.finished_at.isoformat() if session.finished_at is not None else None,
-        "hold_until": _utc_iso(hold_until(session)) if holds(session) else None,
-    }
+    """`finished_at`: what the screen shows after Finish. No screen reads how long the hold lasts."""
+    return {"finished_at": session.finished_at.isoformat() if session.finished_at is not None else None}
 
 
 def _held_refusal(session: QuickScanSession) -> HTTPException:
-    until = hold_until(session)
+    # `until` is the monotonic remainder stated on the wall clock at the time of the answer.
+    left = _remaining(session.id) or 0
+    until = _now() + timedelta(seconds=left)
     return HTTPException(status_code=409, detail={
         "code": HOLDS_CAMERAS,
         "message": (f"{session.owner_username} is using the cameras for a quick scan. You can capture when "
@@ -225,59 +253,69 @@ def _counts(user) -> bool:
     return user is not None and getattr(user, "role", None) in CAMERA_ROLES
 
 
-def begin_camera_work(user: User) -> None:
-    """`user`'s camera work begins: counted as running, and noted now."""
+def begin_camera_work(user: User) -> Optional[float]:
+    """`user`'s camera work begins: counted as running, and noted now. The token end_camera_work takes back."""
     if not _counts(user):
-        return
+        return None
+    began = _monotonic()
     with _lock:
-        _, running = _running.get(user.id, (user.username, 0))
-        _running[user.id] = (user.username, running + 1)
-        _work[user.id] = (user.username, _now())
+        _, running = _running.get(user.id, (user.username, []))
+        _running[user.id] = (user.username, running + [began])
+        _work[user.id] = (user.username, began)
+    return began
 
 
-def end_camera_work(user: User) -> None:
-    """`user`'s camera work ends: no longer running, and noted with the time it ended."""
-    if not _counts(user):
+def end_camera_work(user: User, began: Optional[float]) -> None:
+    """`user`'s camera work that began at `began` ends: no longer running, and noted with the time it ended."""
+    if began is None or not _counts(user):
         return
     with _lock:
-        _, running = _running.get(user.id, (user.username, 1))
-        if running <= 1:
-            _running.pop(user.id, None)
+        name, running = _running.get(user.id, (user.username, []))
+        running = list(running)
+        if began in running:
+            running.remove(began)
+        if running:
+            _running[user.id] = (name, running)
         else:
-            _running[user.id] = (user.username, running - 1)
-        _work[user.id] = (user.username, _now())
+            _running.pop(user.id, None)
+        _work[user.id] = (user.username, _monotonic())
 
 
 def other_camera_work(user: User) -> Optional[str]:
-    """The username of someone other than `user` whose camera work runs now, or ended in the last YIELD_MINUTES; else None."""
-    since = _now() - timedelta(minutes=YIELD_MINUTES)
+    """The username of someone other than `user` whose camera work runs (begun in the last RUNNING_LIMIT_MINUTES)
+    or ended in the last YIELD_MINUTES; else None."""
+    now = _monotonic()
     with _lock:
-        running = [name for uid, (name, _) in _running.items() if uid != user.id]
+        running = [name for uid, (name, began) in _running.items()
+                   if uid != user.id and any(now - b < RUNNING_LIMIT_MINUTES * 60 for b in began)]
         if running:
             return running[0]
-        recent = [(when, name) for uid, (name, when) in _work.items() if uid != user.id and when > since]
+        recent = [(when, name) for uid, (name, when) in _work.items()
+                  if uid != user.id and now - when < YIELD_MINUTES * 60]
     return max(recent)[1] if recent else None
 
 
 async def capture_replay(request: Request) -> None:
     """A volume capture's dependency, before the hold's: reads the client_capture_id of the body, if any.
 
-    An async dependency runs in the request's own task, so what it sets
-    reaches the sync dependencies after it (as unit_activity.camera_request
-    does). The body FastAPI has already read is read again from its cache.
+    The id is put in lower case, as the capture's model does, so the stored
+    row is found whatever case the client sends. An async dependency runs in
+    the request's own task, so what it sets reaches the sync dependencies and
+    the handler after it (as unit_activity.camera_request does). The body
+    FastAPI has already read is read again from its cache.
     """
     try:
         body = await request.json()
     except Exception:
         return
     cid = body.get("client_capture_id") if isinstance(body, dict) else None
-    _replay_id.set(cid if isinstance(cid, str) else None)
+    _replay_id.set(cid.lower() if isinstance(cid, str) else None)
 
 
-def _stored_capture(db: Session, user: User) -> bool:
+def _stored_capture(db: Optional[Session], user: User) -> bool:
     """Whether the request is a capture whose client_capture_id has a stored result in the caller's space."""
     cid = _replay_id.get()
-    if not cid:
+    if not cid or db is None or user is None:
         return False
     from app.core import capture_requests
 
@@ -300,18 +338,27 @@ def volume_camera_work(user: User = Depends(get_current_user), db: Session = Dep
 
 
 def _working(endpoint):
-    """The handler, counted as `current_user`'s camera work from when it is entered until it returns or raises."""
+    """The handler, counted as `current_user`'s camera work from when it is entered until it returns or raises.
+
+    A replay of a stored capture is answered from what was stored and uses
+    no camera: it is neither counted nor noted.
+    """
+    if inspect.iscoroutinefunction(inspect.unwrap(endpoint)) or inspect.iscoroutinefunction(endpoint):
+        raise TypeError(f"{endpoint.__name__} carries the camera hold, so it must be a plain function: the count "
+                        f"of running camera work would be raised and lowered before a coroutine's body runs")
     if "current_user" not in inspect.signature(endpoint).parameters:
         raise TypeError(f"{endpoint.__name__} carries the camera hold but takes no current_user")
 
     @functools.wraps(endpoint)
     def run(*args, **kwargs):
         user = kwargs.get("current_user")
-        begin_camera_work(user)
+        if _stored_capture(kwargs.get("db"), user):
+            return endpoint(*args, **kwargs)
+        began = begin_camera_work(user)
         try:
             return endpoint(*args, **kwargs)
         finally:
-            end_camera_work(user)
+            end_camera_work(user, began)
 
     run._camera_work = True
     return run
@@ -322,7 +369,8 @@ class CameraWorkRoute(APIRoute):
 
     The handler is wrapped (functools.wraps, so FastAPI reads its own
     signature), and only once: a router that includes this route builds it
-    again with the wrapped handler.
+    again with the wrapped handler. A coroutine handler is refused when the
+    route is registered.
     """
 
     def __init__(self, path: str, endpoint, **kwargs):
@@ -342,7 +390,8 @@ def refuse_a_quick_scan(db: Session, user: User) -> None:
 
     `quick_scan_holds_cameras` while another person's session holds them;
     otherwise `cameras_in_use`, with the username, while another person's
-    camera work runs or ended in the last YIELD_MINUTES.
+    camera work runs (for at most RUNNING_LIMIT_MINUTES) or ended in the last
+    YIELD_MINUTES.
     """
     refuse_while_another_holds(db, user)
     other = other_camera_work(user)
@@ -355,22 +404,34 @@ def refuse_a_quick_scan(db: Session, user: User) -> None:
 
 
 def take(db: Session, session: QuickScanSession) -> None:
-    """A capture that passed its checks takes the hold: hold_activity_at is now, finished_at cleared; committed.
+    """A session started, or a capture that passed its checks, takes the hold: the table holds it from now.
 
-    The session is not expired here: a removal may have deleted its row
-    meanwhile, and the reservation that follows answers that with 404
+    A finished session is unfinished first (committed). The session is not
+    expired here: a removal may have deleted its row meanwhile, and the
+    reservation that follows answers that with 404
     (app.core.quick_scan.reserve_numbers); the capture's touch expires it
     once its pictures are stored.
     """
-    session_id = session.id
-    (db.query(QuickScanSession).filter(QuickScanSession.id == session_id)
-       .update({QuickScanSession.hold_activity_at: _now(), QuickScanSession.finished_at: None},
-               synchronize_session=False))
-    db.commit()
+    session_id, owner_id, owner = session.id, session.owner_id, session.owner_username
+    if session.finished_at is not None:
+        (db.query(QuickScanSession).filter(QuickScanSession.id == session_id)
+           .update({QuickScanSession.finished_at: None}, synchronize_session=False))
+        db.commit()
+    if owner_id is None:
+        return
+    with _lock:
+        _holds[session_id] = (owner_id, owner, _monotonic())
+
+
+def forget(session_id: str) -> None:
+    """The session no longer holds the cameras: it was finished, released or removed."""
+    with _lock:
+        _holds.pop(session_id, None)
 
 
 def finish(db: Session, session: QuickScanSession) -> None:
     """The owner finished taking pictures: the session no longer holds the cameras; the pictures stay for collection."""
+    forget(session.id)
     (db.query(QuickScanSession).filter(QuickScanSession.id == session.id)
        .update({QuickScanSession.finished_at: _now()}, synchronize_session=False))
     db.commit()
@@ -378,11 +439,20 @@ def finish(db: Session, session: QuickScanSession) -> None:
 
 
 def release(db: Session, actor: str) -> list[str]:
-    """An administrator releases every hold; logged per holder as `quick_scan_hold_released`. The usernames released."""
-    held = _holding(db).populate_existing().all()
-    now = _now()
+    """An administrator releases every hold; logged per holder as `quick_scan_hold_released`. The usernames released.
+
+    Each session that held the cameras is marked finished, as Finish does,
+    and every entry of the table is removed.
+    """
+    now = _monotonic()
+    with _lock:
+        entries = list(_holds.items())
+        _holds.clear()
+    held = [session for sid, (owner, _, at) in entries if now - at < HOLD_IDLE_MINUTES * 60
+            for session in [_confirmed(db, sid, owner)] if session is not None]
+    finished = _now()
     for session in held:
-        session.finished_at = now
+        session.finished_at = finished
     db.commit()
     released = [session.owner_username for session in held]
     for name in released:
@@ -393,5 +463,6 @@ def release(db: Session, actor: str) -> list[str]:
 
 def _reset_for_tests() -> None:
     with _lock:
+        _holds.clear()
         _work.clear()
         _running.clear()

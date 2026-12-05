@@ -257,8 +257,8 @@ def start_session(db: Session, user: User, root: Path) -> QuickScanSession:
         raise QuickScanRefused(409, SESSION_OPEN, SESSION_OPEN_MESSAGE)
     now = utcnow()
     session = QuickScanSession(id=uuid.uuid4().hex, owner_id=user.id, owner_username=user.username,
-                               root=str(root), started_at=now, last_activity_at=now, hold_activity_at=now,
-                               next_seq=1, state="open")
+                               root=str(root), started_at=now, last_activity_at=now, next_seq=1,
+                               state="open")
     db.add(session)
     try:
         db.commit()
@@ -477,8 +477,7 @@ def image_summary(image: QuickScanImage) -> dict:
 def session_summary(db: Session, session: QuickScanSession) -> dict:
     """The session as GET /quick-scan/session answers it: its dates, its pictures in order, their count and size.
 
-    With `finished_at`, and `hold_until` while the session holds the cameras
-    (app.core.camera_hold).
+    With `finished_at` (app.core.camera_hold.hold_summary).
     """
     from app.core.camera_hold import hold_summary
 
@@ -875,9 +874,12 @@ def remove_session(db: Session, session: QuickScanSession, how: str, actor: str)
         for entry in left:
             logger.warning(f"Quick scan {session.id}: left on the unit: {entry}")
         _remove_empty_folders(folder, session)
-    owner = session.owner_username
+    owner, removed_id = session.owner_username, session.id
     db.delete(session)
     db.commit()
+    # A removed session holds the cameras no longer (app.core.camera_hold).
+    from app.core import camera_hold
+    camera_hold.forget(removed_id)
     action = "quick_scan_collected" if how == "download" else "quick_scan_discarded"
     detail = f"{counts['removed']} pictures, {size} bytes, {how}"
     if counts["missing"]:

@@ -80,8 +80,8 @@ def test_upgrade_adds_the_flag_off_the_role_value_and_the_tables(tmp_path):
         conn.execute(sa.text("INSERT INTO users (id, username, role) VALUES (2, 'solo', 'quick_scan')"))
     tables = set(sa.inspect(engine).get_table_names())
     assert {"quick_scan_sessions", "quick_scan_images"} <= tables
-    columns = {c["name"]: c for c in sa.inspect(engine).get_columns("quick_scan_sessions")}
-    assert columns["hold_activity_at"]["nullable"] is True
+    columns = {c["name"] for c in sa.inspect(engine).get_columns("quick_scan_sessions")}
+    assert "hold_activity_at" not in columns
     with pytest.raises(sa.exc.IntegrityError):
         with engine.begin() as conn:
             conn.execute(sa.text("INSERT INTO users (id, username, role) VALUES (3, 'x', 'visitor')"))
@@ -122,7 +122,7 @@ def test_the_models_match_the_migration():
                                 if getattr(c, "name", None) == "check_user_role"][0])
     assert QuickScanSession.__table__.c.id.type.length == 32
     assert QuickScanSession.__table__.c.owner_id.nullable is True
-    assert QuickScanSession.__table__.c.hold_activity_at.nullable is True
+    assert "hold_activity_at" not in QuickScanSession.__table__.c
     assert {c.name for c in QuickScanImage.__table__.columns} == {
         "id", "session_id", "seq", "capture_no", "side", "filename", "thumbnail", "size", "sha256",
         "client_capture_id", "created_at"}
