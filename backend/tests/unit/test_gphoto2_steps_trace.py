@@ -524,6 +524,13 @@ class _QuickSession(_CaptureSession):
         return 1.234, Path(output_path).with_suffix(suffix)
 
 
+RESTORE_FAILED_DETAIL = (
+    "camera 0 held imageformat='RAW' before a capture that had to be JPEG and could not be set back "
+    "to it; the session was closed, and a capture in another format is refused until a session open "
+    "sets it back"
+)
+
+
 def _quick_cfg():
     config = _cfg("JPEG")
     config.image_format_required = True
@@ -637,19 +644,14 @@ def test_a_refused_format_whose_set_back_fails_closes_the_session(monkeypatch):
         ("unlock", 0),
         ("system_log", {
             "level": "ERR", "action": "capture_format_restore_failed", "subject": "camera 0",
-            "detail": "camera 0 held imageformat='RAW' before a capture that had to be JPEG and could "
-                      "not be set back to it; the session was closed, and the next session open sets "
-                      "the stored format RAW+JPEG",
+            "detail": RESTORE_FAILED_DETAIL,
         }),
     ]
 
 
-@pytest.mark.parametrize("stored, after", [
-    ("RAW+JPEG", "the next session open sets the stored format RAW+JPEG"),
-    (None, "no format is stored for the body, so the camera can hold JPEG until its format is set again"),
-])
+@pytest.mark.parametrize("stored", ["RAW+JPEG", None])
 def test_a_set_back_that_fails_after_the_capture_closes_the_session_and_is_logged(
-        monkeypatch, caplog, stored, after):
+        monkeypatch, caplog, stored):
     caplog.set_level(logging.DEBUG, logger=LOGGER)
     events = []
     session = _QuickSession(events, held="RAW", stored_format=stored, refuse={"RAW"})
@@ -658,8 +660,7 @@ def test_a_set_back_that_fails_after_the_capture_closes_the_session_and_is_logge
     # The picture was taken in JPEG and is returned.
     assert backend.capture_image("/x/a.jpg", _quick_cfg()) == ("/x/a.jpg", None)
 
-    detail = ("camera 0 held imageformat='RAW' before a capture that had to be JPEG and could not be "
-              f"set back to it; the session was closed, and {after}")
+    detail = RESTORE_FAILED_DETAIL
     assert events[-5:] == [
         ("check", "JPEG", "a.jpg"),
         ("set", "imageformat", "RAW"),
@@ -723,6 +724,45 @@ def test_a_restore_row_that_cannot_be_written_leaves_the_capture_as_it_is(monkey
         "[gphoto2] Camera 0: the system log row for a capture format that was not set back was "
         "not written (OSError('db locked'))",
     )
+
+
+@pytest.mark.parametrize("hw_id", ["canon_S1", None])
+def test_while_a_format_is_not_set_back_a_capture_in_another_format_is_refused_before_the_shutter(
+        monkeypatch, caplog, hw_id):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    events = []
+    session = _QuickSession(events, held="RAW", stored_format="RAW+JPEG", refuse={"RAW"})
+    backend = _capture_backend(monkeypatch, session, hw_id=hw_id)
+    backend.capture_image("/x/a.jpg", _quick_cfg())
+    # Noted by the body's identity, or by its index for a body with none.
+    assert backend._unrestored_formats == {hw_id or ("index", 0): "RAW"}
+
+    events.clear()
+    with pytest.raises(gb.CaptureFormatNotRestoredError) as info:
+        backend.capture_image("/x/a.jpg", _cfg(), body_identified=lambda *a: events.append(("identified",)))
+    assert str(info.value).startswith("capture_format_not_restored: camera 0 ")
+    # Closed, so the next capture opens the session again and the open tries the write once more.
+    assert events == [("lock", 0), ("open", 0), ("identified",), ("close", 0), ("unlock", 0)]
+    assert _logs(caplog)[-1] == (
+        "WARNING",
+        "[gphoto2] Camera 0: a capture in another format than JPEG was refused before the shutter: "
+        "the camera's imageformat 'RAW' has not been set back since a capture that had to be JPEG; "
+        "session closed",
+    )
+
+    # A capture that must be JPEG goes on.
+    events.clear()
+    session.held = "L"
+    assert backend.capture_image("/x/a.jpg", _quick_cfg()) == ("/x/a.jpg", None)
+    assert ("capture", {}) in events
+
+
+def test_a_note_for_one_body_does_not_refuse_another(monkeypatch):
+    events = []
+    session = _QuickSession(events, held="RAW", stored_format="RAW+JPEG")
+    backend = _capture_backend(monkeypatch, session, hw_id="canon_S2")
+    backend._unrestored_formats = {"canon_S1": "RAW", ("index", 1): "RAW"}
+    assert backend.capture_image("/x/a.jpg", _cfg()) == ("/x/a.cr2", None)
 
 
 def test_a_capture_without_a_required_format_reads_and_writes_no_format(monkeypatch):

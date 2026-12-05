@@ -10,15 +10,21 @@ quick scan is refused before the shutter (CaptureFormatUnavailableError, 409
 camera refuses "L". When the value cannot be written back, the session is
 closed, so that the next open reads the camera again and sets the stored
 format when one is stored, and a `capture_format_restore_failed` row is
-written to the system log.
+written to the system log. The backend keeps a note of the value (by the
+body's identity, or by index for a body with none): the next open of that
+body writes it back before the stored format is set or a format adopted;
+while the note stands, nothing is adopted and a capture in another format
+is refused before the shutter (CaptureFormatNotRestoredError). The note
+lives in the process: a restart loses it, and the open is then as today.
 
 A. Alternations on one body, through a real _PTPSession against
    tests/unit/test_gphoto2_stored_format.py's fake libgphoto2: volume, quick,
    volume, with a stored format, with none stored (a value Captua does not
    adopt, and a body with no identity), and with a body that holds JPEG.
 B. Failures: the widget cannot be read, the camera refuses JPEG, the value
-   cannot be written back (with a stored format and with none), and a write
-   the camera ignores.
+   cannot be written back (with a stored format, with none, with no
+   identity) and is written at the next open, or fails again there, and a
+   write the camera ignores.
 C. capture.service.quick_scan_capture and the capture route map the refusal.
 
     python -m pytest tests/unit/test_gphoto2_quick_scan_format.py
@@ -31,6 +37,7 @@ from pathlib import Path
 
 import pytest
 
+import capture.backends.gphoto2_backend as gb
 from capture.backends.errors import CaptureFormatUnavailableError
 from tests.unit.test_gphoto2_stored_format import (  # noqa: F401  (rig, registry, system_log, backend are fixtures)
     HW_A, LOGGER, PORT_A, SERIAL_A, _record_capture, _store, _stored, backend, registry, rig, system_log,
@@ -166,43 +173,115 @@ def test_a_camera_that_refuses_jpeg_refuses_before_the_shutter_and_is_left_as_it
     assert system_log == []
 
 
-def test_a_failed_write_back_with_a_stored_format_closes_the_session_and_the_next_open_sets_it(
-        monkeypatch, tmp_path, caplog, rig, backend, registry, system_log):
-    rig.add(PORT_A, SERIAL_A, imageformat="RAW")
-    _store(registry, HW_A, "RAW+JPEG")
+# A body with a stored format; one with nothing stored that Captua does not
+# adopt ("RAW + L"); and one with no identity, noted by its index.
+BODIES = [
+    pytest.param(SERIAL_A, "RAW", "RAW+JPEG", ".cr2", id="stored"),
+    pytest.param(SERIAL_A, "RAW + L", None, ".cr2", id="nothing-stored"),
+    pytest.param(None, "RAW", None, ".cr2", id="no-identity"),
+]
+
+
+def _body(rig, registry, serial, held, stored):
+    rig.add(PORT_A, serial, imageformat=held)
+    if stored:
+        _store(registry, HW_A, stored)
+
+
+def _failed_write_back(monkeypatch, tmp_path, rig, backend, held):
+    """A volume capture, then a quick scan whose write-back the camera refuses."""
     _volume(monkeypatch, backend, tmp_path, 1)
-    rig.refused[(PORT_A, "imageformat")] = {"RAW"}
-    caplog.set_level(logging.ERROR, logger=LOGGER)
-
-    quick = _quick(backend, tmp_path, 1)
-
-    assert quick.suffix == ".jpg" and quick.exists()
+    rig.refused[(PORT_A, "imageformat")] = {held}
+    assert _quick(backend, tmp_path, 1).suffix == ".jpg"
     assert 0 not in backend._sessions
     assert rig.bodies[PORT_A]["imageformat"] == "L"
+
+
+@pytest.mark.parametrize("serial, held, stored, suffix", BODIES)
+def test_a_failed_write_back_is_made_at_the_next_open_and_the_volume_capture_is_as_before(
+        monkeypatch, tmp_path, caplog, rig, backend, registry, system_log, serial, held, stored, suffix):
+    _body(rig, registry, serial, held, stored)
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    _failed_write_back(monkeypatch, tmp_path, rig, backend, held)
     [row] = system_log
     assert row["action"] == "capture_format_restore_failed" and row["level"] == "ERR"
     assert row["subject"] == "camera 0"
-    assert "the next session open sets the stored format RAW+JPEG" in row["detail"]
-    assert any("could not be set back" in r.getMessage() for r in caplog.records)
+    assert "refused until a session open sets it back" in row["detail"]
+    assert any(r.levelno == logging.ERROR and "could not be set back" in r.getMessage()
+               for r in caplog.records)
 
     del rig.refused[(PORT_A, "imageformat")]
-    assert _volume(monkeypatch, backend, tmp_path, 2) == ".cr2"
-    assert rig.formats_written(PORT_A) == ["L", "RAW"]
-    assert _stored(HW_A, registry.registry_path) == "RAW+JPEG"
+    assert _volume(monkeypatch, backend, tmp_path, 2) == suffix
+
+    assert rig.bodies[PORT_A]["imageformat"] == held
+    assert rig.formats_written(PORT_A) == ["L", held]
+    assert backend._unrestored_formats == {}
+    # Nothing adopted from the JPEG the camera held: the stored format is what it was.
+    assert _stored(HW_A, registry.registry_path) == stored
+    assert any(f"imageformat set back to {held!r} at session open" in r.getMessage()
+               for r in caplog.records)
+    assert len(system_log) == 1
 
 
-def test_a_failed_write_back_with_nothing_stored_closes_the_session_and_says_so(
-        monkeypatch, tmp_path, rig, backend, registry, system_log):
-    rig.add(PORT_A, None, imageformat="RAW")
-    _volume(monkeypatch, backend, tmp_path, 1)
-    rig.refused[(PORT_A, "imageformat")] = {"RAW"}
+@pytest.mark.parametrize("serial, held, stored, suffix", BODIES)
+def test_a_write_back_that_fails_again_at_the_open_adopts_nothing_and_refuses_volume_captures(
+        monkeypatch, tmp_path, caplog, rig, backend, registry, system_log, serial, held, stored, suffix):
+    _body(rig, registry, serial, held, stored)
+    _failed_write_back(monkeypatch, tmp_path, rig, backend, held)
+    caplog.set_level(logging.ERROR, logger=LOGGER)
 
-    assert _quick(backend, tmp_path, 1).suffix == ".jpg"
+    with pytest.raises(gb.CaptureFormatNotRestoredError):
+        _volume(monkeypatch, backend, tmp_path, 2)
 
+    assert not list((tmp_path / "v2").glob("*"))
+    assert rig.bodies[PORT_A]["imageformat"] == "L"
+    assert _stored(HW_A, registry.registry_path) == stored
+    assert [r["action"] for r in system_log] == ["capture_format_restore_failed"] * 2
+    assert "at session open" in system_log[1]["detail"]
+    assert any(r.levelno == logging.ERROR and "at session open" in r.getMessage()
+               for r in caplog.records)
+    # The refusal closed the session: the next capture opens it again and tries once more.
     assert 0 not in backend._sessions
-    [row] = system_log
-    assert row["action"] == "capture_format_restore_failed"
-    assert "no format is stored for the body, so the camera can hold JPEG" in row["detail"]
+
+    # Still refused while the camera refuses the value.
+    with pytest.raises(gb.CaptureFormatNotRestoredError):
+        _volume(monkeypatch, backend, tmp_path, 3)
+
+    # Once the camera takes it, the note is dropped and the capture is as before.
+    del rig.refused[(PORT_A, "imageformat")]
+    assert _volume(monkeypatch, backend, tmp_path, 4) == suffix
+    assert backend._unrestored_formats == {}
+    assert rig.bodies[PORT_A]["imageformat"] == held
+    assert _stored(HW_A, registry.registry_path) == stored
+
+
+def test_a_quick_scan_goes_on_while_the_format_is_not_set_back(monkeypatch, tmp_path, rig, backend,
+                                                               registry, system_log):
+    _body(rig, registry, SERIAL_A, "RAW + L", None)
+    _failed_write_back(monkeypatch, tmp_path, rig, backend, "RAW + L")
+
+    assert _quick(backend, tmp_path, 2).suffix == ".jpg"
+    assert backend._unrestored_formats == {HW_A: "RAW + L"}
+
+
+def test_a_restart_loses_the_note_and_the_open_is_as_today(monkeypatch, tmp_path, rig, backend, registry,
+                                                           system_log):
+    """The note is process state: a new backend has none, and adopts the JPEG the camera holds."""
+    _body(rig, registry, SERIAL_A, "RAW + L", None)
+    _failed_write_back(monkeypatch, tmp_path, rig, backend, "RAW + L")
+    del rig.refused[(PORT_A, "imageformat")]
+    backend.cleanup()
+
+    restarted = gb.GPhoto2Backend(logging.getLogger(LOGGER))
+    restarted._registry_factory = backend._registry_factory
+    restarted._system_log = backend._system_log
+    try:
+        # As on a unit, the restarted backend finds the pinned body before it captures.
+        assert restarted.is_camera_connected(0)
+        assert _volume(monkeypatch, restarted, tmp_path, 2) == ".jpg"
+        assert _stored(HW_A, registry.registry_path) == "JPEG"
+    finally:
+        restarted.cleanup()
 
 
 def test_a_jpeg_write_the_camera_ignores_gives_a_raw_file_for_the_quick_scan_guard(

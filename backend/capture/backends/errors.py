@@ -38,6 +38,28 @@ class CaptureFormatUnavailableError(RuntimeError):
     """
 
 
+class CaptureFormatNotRestoredError(RuntimeError):
+    """A capture refused before the shutter because its camera still holds the format of a quick scan.
+
+    The camera's own format could not be written back after a capture that
+    had to be JPEG, and has not been written back since, so a capture in
+    another format would come out as JPEG. The message starts with the code
+    `capture_format_not_restored: camera <index> `, which the capture screen
+    matches in the `error` of a failed capture (capture-errors.ts); a dual
+    capture's error carries it after the camera's prefix.
+    """
+
+    CODE = "capture_format_not_restored"
+
+    def __init__(self, camera_index, held):
+        self.camera_index = camera_index
+        super().__init__(
+            f"{self.CODE}: camera {camera_index} still holds JPEG from a quick scan picture: its "
+            f"imageformat {held!r} could not be set back. Capture again; if this repeats, switch "
+            "the camera off and on."
+        )
+
+
 class PreviewFrameFailedError(RuntimeError):
     """A connected body with a live session did not deliver this preview frame.
 
