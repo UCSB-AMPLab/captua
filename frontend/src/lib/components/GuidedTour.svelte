@@ -19,7 +19,7 @@
 	// projects there are five, not six, and in Fisqua mode, for whoever cannot
 	// create volumes there, four (see $lib/tour.ts).
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { onDestroy, tick } from 'svelte';
 	import { page } from '$app/stores';
@@ -93,6 +93,13 @@
 		);
 	}
 
+	// The step's control is open, or holds one that is (a menu, a disclosure).
+	function isExpanded(el: HTMLElement): boolean {
+		return (
+			el.matches('[aria-expanded="true"]') || el.querySelector('[aria-expanded="true"]') !== null
+		);
+	}
+
 	function measure() {
 		modalOpen = document.querySelector('[aria-modal="true"]') !== null;
 		if (!$tour.active || !onRoute || !step?.target) {
@@ -101,9 +108,7 @@
 			return;
 		}
 		const el = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
-		targetExpanded =
-			!!el &&
-			(el.matches('[aria-expanded="true"]') || el.querySelector('[aria-expanded="true"]') !== null);
+		targetExpanded = !!el && isExpanded(el);
 		// A control inside a collapsed or hidden panel has no boxes.
 		if (!el || el.getClientRects().length === 0) {
 			rect = null;
