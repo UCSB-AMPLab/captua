@@ -163,6 +163,70 @@ def test_the_route_answers_404_when_there_is_none(client, db_session, override_p
     assert client.get("/records/images/999999/reduced").status_code == 404
 
 
+def _restore_drops(db, img):
+    """What a database restore from an earlier dump does to the image: its row is gone, its files are not."""
+    from sqlalchemy import text
+
+    image_id = img.id
+    db.execute(text("DELETE FROM record_images WHERE id = :i"), {"i": image_id})
+    db.commit()
+    db.expunge(img)
+    return image_id
+
+
+def _earlier_images_reduced_preview(db, root):
+    """An image with its reduced preview made, dropped by a restore; another image of the volume then takes its id."""
+    import os
+    import time
+
+    from app.core import reduced_preview
+
+    vol = _volume(db)
+    earlier = _image(db, vol, root, "f1.jpg", jpeg(2000, 1500))
+    made = reduced_preview.ensure(earlier.id, earlier.file_path)
+    assert _size(made) == ("JPEG", (1600, 1200))
+    old = time.time() - 3600
+    for path in (Path(earlier.file_path), made):
+        os.utime(path, (old, old))
+    image_id = _restore_drops(db, earlier)
+    later = _image(db, vol, root, "f2.jpg", jpeg(1500, 2000))
+    assert later.id == image_id
+    return vol, later, made
+
+
+@pytest.mark.unit
+def test_an_earlier_images_reduced_preview_is_not_shown_for_a_later_image_with_its_id(
+        client, db_session, override_projects_root):
+    vol, later, path = _earlier_images_reduced_preview(db_session, override_projects_root)
+    _as("reviewer")
+
+    response = client.get(f"/records/images/{later.id}/reduced")
+
+    assert response.status_code == 200
+    from PIL import Image
+    with Image.open(io.BytesIO(response.content)) as shown:
+        assert shown.size == (1200, 1600)
+    assert _size(path) == ("JPEG", (1200, 1600))
+
+
+@pytest.mark.unit
+def test_freeing_makes_again_an_earlier_images_reduced_preview_left_under_the_id(
+        remote, db_session, override_projects_root):
+    vol, later, path = _earlier_images_reduced_preview(db_session, override_projects_root)
+    from app.models.record import Record
+
+    assert _run(db_session)["uploaded"] == 1
+    for record in db_session.query(Record).filter(Record.collection_id == vol.id):
+        record.status = "in_review"
+    db_session.commit()
+
+    result = _free(db_session, vol)
+
+    assert result["refused"] == [], result
+    assert result["reduced_previews"] == {"made": 1, "failed": []}
+    assert _size(path) == ("JPEG", (1200, 1600))
+
+
 # ---------------------------------------------------------------------------
 # Freeing keeps it
 # ---------------------------------------------------------------------------
