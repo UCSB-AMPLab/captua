@@ -240,49 +240,62 @@ def _current_images(db: Session, records) -> dict:
 def _why_not(decision: dict) -> Optional[str]:
     """Why a decision cannot be applied, from its content alone; None when it can.
 
-    A rejection is checked by RecordRejectRequest, the request
-    POST /records/{id}/reject validates a reviewer's rejection with: the
-    reason one of PREDEFINED_REJECTION_REASONS, and `other` with a comment.
+    Each kind of decision is checked by its own function. A rejection is
+    checked by RecordRejectRequest, the request POST /records/{id}/reject
+    validates a reviewer's rejection with: the reason one of
+    PREDEFINED_REJECTION_REASONS, and `other` with a comment.
     """
+    kind = decision.get(fc.F_DECISION)
+    if kind == fc.DECISION_MISSING_PAGE:
+        return _why_not_missing_page(decision)
+    if kind == fc.DECISION_EXCLUDED:
+        return _why_not_excluded(decision)
+    if kind == fc.DECISION_REJECTED:
+        return _why_not_rejected(decision)
+    if kind == fc.DECISION_APPROVED:
+        return None
+    return "invalid_decision"
+
+
+def _note_too_long(decision: dict) -> bool:
+    from app.schemas.record import REJECTION_COMMENT_MAX_LENGTH
+
+    note = decision.get(fc.F_NOTE)
+    return isinstance(note, str) and len(note) > REJECTION_COMMENT_MAX_LENGTH
+
+
+def _why_not_missing_page(decision: dict) -> Optional[str]:
+    if decision.get(fc.F_SIDE) not in fc.MISSING_PAGE_SIDES:
+        return "invalid_side"
+    return "note_too_long" if _note_too_long(decision) else None
+
+
+def _why_not_excluded(decision: dict) -> Optional[str]:
+    # An exclusion carries no reason and no rotations (contract 1.6). Any
+    # reason at all is refused; rotations arrive as a list, and an empty
+    # one, or none, lists none.
+    if decision.get(fc.F_REASON) is not None:
+        return "invalid_reason"
+    if decision.get(fc.F_ROTATIONS):
+        return "invalid_decision"
+    return "note_too_long" if _note_too_long(decision) else None
+
+
+def _why_not_rejected(decision: dict) -> Optional[str]:
     from pydantic import ValidationError
 
-    from app.schemas.record import (
-        PREDEFINED_REJECTION_REASONS, REJECTION_COMMENT_MAX_LENGTH, RecordRejectRequest,
-    )
+    from app.schemas.record import PREDEFINED_REJECTION_REASONS, RecordRejectRequest
 
-    kind = decision.get(fc.F_DECISION)
-    if kind not in (fc.DECISION_APPROVED, fc.DECISION_REJECTED, fc.DECISION_EXCLUDED, fc.DECISION_MISSING_PAGE):
-        return "invalid_decision"
-    if kind == fc.DECISION_MISSING_PAGE:
-        if decision.get(fc.F_SIDE) not in fc.MISSING_PAGE_SIDES:
-            return "invalid_side"
-        note = decision.get(fc.F_NOTE)
-        if isinstance(note, str) and len(note) > REJECTION_COMMENT_MAX_LENGTH:
-            return "note_too_long"
-        return None
-    if kind == fc.DECISION_EXCLUDED:
-        # An exclusion carries no reason and no rotations (contract 1.6). Any
-        # reason at all is refused; rotations arrive as a list, and an empty
-        # one, or none, lists none.
-        if decision.get(fc.F_REASON) is not None:
-            return "invalid_reason"
-        if decision.get(fc.F_ROTATIONS):
-            return "invalid_decision"
-        note = decision.get(fc.F_NOTE)
-        if isinstance(note, str) and len(note) > REJECTION_COMMENT_MAX_LENGTH:
-            return "note_too_long"
-        return None
-    if kind == fc.DECISION_REJECTED:
-        reason = decision.get(fc.F_REASON)
-        if reason not in PREDEFINED_REJECTION_REASONS:
-            return "invalid_reason"
-        note = decision.get(fc.F_NOTE)
-        if isinstance(note, str) and len(note) > REJECTION_COMMENT_MAX_LENGTH:
-            return "note_too_long"
-        try:
-            RecordRejectRequest(predefined_reason=reason, comment=note if isinstance(note, str) else None)
-        except ValidationError:
-            return "other_without_note" if reason == "other" else "invalid_reason"
+    reason = decision.get(fc.F_REASON)
+    if reason not in PREDEFINED_REJECTION_REASONS:
+        return "invalid_reason"
+    if _note_too_long(decision):
+        return "note_too_long"
+    note = decision.get(fc.F_NOTE)
+    try:
+        RecordRejectRequest(predefined_reason=reason, comment=note if isinstance(note, str) else None)
+    except ValidationError:
+        return "other_without_note" if reason == "other" else "invalid_reason"
     return None
 
 
@@ -346,30 +359,37 @@ def _apply_one(db: Session, rec, decision: dict) -> str:
 
 
 def _apply_rotations(rec, decision: dict, report: dict) -> None:
+    """Set each current image's rotation correction to the decision's, or clear it; report each one skipped."""
     current = {(img.capture_id, img.role): img for img in rec.images if img.is_current}
     wanted = {}
     rotations = decision.get(fc.F_ROTATIONS) or []
     if not isinstance(rotations, list):
         rotations = []
     for rotation in rotations:
-        turns = rotation.get(fc.F_QUARTER_TURNS) if isinstance(rotation, dict) else None
-        role = rotation.get(fc.F_ROLE) if isinstance(rotation, dict) else None
-        key = (rotation.get(fc.F_CAPTURE_ID), role) if isinstance(rotation, dict) else None
-        why = None
-        if isinstance(turns, bool) or not isinstance(turns, int) or turns not in fc.QUARTER_TURNS:
-            why = "invalid_quarter_turns"
-        elif role not in fc.ROTATION_ROLES:
-            why = "invalid_role"
-        elif key not in current:
-            why = "no_such_image"
+        why = _why_not_rotation(rotation, current)
         if why is not None:
             report["counts"]["rotations_skipped"] += 1
             report["rotation_skips"].append({"captua_record_id": rec.id, "reason": why})
             continue
-        wanted[key] = turns
+        wanted[(rotation.get(fc.F_CAPTURE_ID), rotation.get(fc.F_ROLE))] = rotation.get(fc.F_QUARTER_TURNS)
     for key, img in current.items():
         img.rotation_correction_quarter_turns = wanted.get(key)
     report["counts"]["rotations"] += len(wanted)
+
+
+def _why_not_rotation(rotation: Any, current: dict) -> Optional[str]:
+    """Why one rotation cannot be applied to the record's current images, by (capture id, role); None when it can."""
+    if not isinstance(rotation, dict):
+        return "invalid_quarter_turns"
+    turns = rotation.get(fc.F_QUARTER_TURNS)
+    if isinstance(turns, bool) or not isinstance(turns, int) or turns not in fc.QUARTER_TURNS:
+        return "invalid_quarter_turns"
+    role = rotation.get(fc.F_ROLE)
+    if role not in fc.ROTATION_ROLES:
+        return "invalid_role"
+    if (rotation.get(fc.F_CAPTURE_ID), role) not in current:
+        return "no_such_image"
+    return None
 
 
 def _lock_records(db: Session, ids: list) -> dict:
