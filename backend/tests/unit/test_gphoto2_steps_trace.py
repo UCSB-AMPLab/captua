@@ -354,12 +354,18 @@ def test_capture_with_a_stored_format_and_none_named(monkeypatch, caplog):
     backend = _capture_backend(monkeypatch, session)
     seen = []
 
-    out = backend.capture_image("/x/a.jpg", _cfg(), focus_check=True, body_identified=seen.append)
+    def identified(*args):
+        seen.append(*args)
+        events.append(("identified",) + args)
+
+    out = backend.capture_image("/x/a.jpg", _cfg(), focus_check=True, body_identified=identified)
 
     assert out == ("/x/a.cr2", None)
     assert seen == ["canon_S1"]
     assert events == [
         ("lock", 0), ("open", 0),
+        # Once, under the lock, after the open and before the shutter.
+        ("identified", "canon_S1"),
         ("apply", None, {"image_format": "RAW"}),
         ("capture", {"focus_check": True}),
         ("end_run", 0, 7),
@@ -377,11 +383,15 @@ def test_capture_with_a_named_format_and_none_stored(monkeypatch, caplog):
     seen = []
     config = _cfg("raw")
 
-    backend.capture_image("/x/a.jpg", config, body_identified=lambda *a: seen.append(a))
+    backend.capture_image(
+        "/x/a.jpg", config,
+        body_identified=lambda *a: (seen.append(a), events.append(("identified",) + a)),
+    )
 
     assert seen == [(None, gb._hardware_id("Canon EOS", "idx0"))]
-    assert events[2:5] == [("apply", None, {}), ("capture", {}), ("end_run", 0, 7)]
-    assert events[5] == ("check", None, "a.cr2")
+    assert events[2] == ("identified", None, gb._hardware_id("Canon EOS", "idx0"))
+    assert events[3:6] == [("apply", None, {}), ("capture", {}), ("end_run", 0, 7)]
+    assert events[6] == ("check", None, "a.cr2")
     # The caller's config is left as it was; a copy carries the cleared format.
     assert config.image_format == "raw" and session.config is not config
     assert _logs(caplog)[0] == (
