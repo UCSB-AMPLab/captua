@@ -5,62 +5,94 @@ pictures on the unit when the person who took them does not collect them
 (app.core.quick_scan), and with the folders under `.captua-quick-scan`
 that no session's row names.
 
-* The two terms. A session's pictures are kept KEEP_DAYS (7) days after its
-  last capture (`last_capture_at`, or `started_at` before the first
-  picture); a deletion or a download does not move that date. Once a
-  download of every picture has been recorded (`downloaded_at`) and the
-  person has not confirmed it, they are kept KEEP_AFTER_DOWNLOAD_HOURS (24)
-  hours after that download instead of the 7 days, whether that date is
-  earlier or later than the 7 days' date. A capture or a deletion clears
-  `downloaded_at`, and the 7 days apply again. expires_at gives the date and which term applies; the
-  quick scan screen and the administrator's list show it.
+* Kept time, not dates. A unit has no battery clock: switched off for N
+  days, it starts N days behind (fake-hwclock restores the last time it
+  saved) and steps forward only when it reaches a time server, which
+  units with no network may not do for days. So expiry never compares two
+  readings of the unit's clock. It counts how long Captua has kept each
+  session's pictures, in seconds, in counters on the session's row:
+  `kept_since_capture` (from the last capture, or the start) and
+  `kept_since_download` (from the recorded download, read only while
+  `downloaded_at` is set). `last_capture_at`, `started_at` and
+  `downloaded_at` stay as facts for the screen and the log.
+* The accounting. Each run adds to every session's counters, to the
+  floor (lowered) and to the records of unnamed folders the time passed on
+  time.monotonic() since this process's previous accounting (account), so
+  a step of the unit's clock inside one life of the backend changes
+  nothing. Across a restart, the time the backend was not running is
+  credited once, when the application starts and before any request
+  (account_at_start): the unit's clock now less the clock written at the
+  last accounting (`quick_scan_accounting.wall_at`), never below 0 and
+  never more than START_CREDIT_CAP (7 days less one hour). With
+  fake-hwclock the restored clock is the last saved time, so the credit
+  after a power-off with no network is close to 0 and the pictures are
+  kept longer by the time the unit was off; a correction of the clock
+  later in that life credits nothing. If the start's accounting fails,
+  the first run only takes its starting point and credits nothing.
+* Events between two accountings. A capture sets `kept_since_capture`,
+  and a recorded download `kept_since_download`, to minus the time
+  already passed since the last accounting (pending), so the next
+  accounting brings it to the time since the event, not to the time
+  since the accounting before it.
+* The two terms. A session is due when `kept_since_capture` reaches
+  KEEP_DAYS (7) days or, while a download is recorded and not confirmed,
+  when `kept_since_download` reaches KEEP_AFTER_DOWNLOAD_HOURS (24)
+  hours, the 24 hours applying instead of the 7 days; and its floor
+  (`keep_floor`) is spent. A deletion that clears a recorded download
+  sets the floor to the time that was left under the 24 hours when that
+  is more than the 7 days leave, so a deletion never brings the removal
+  forward. A capture clears the floor. Nothing else makes a session due.
+  time_left gives the time left and which term applies; the screen shows
+  now plus that time as the earliest date the pictures can be removed.
 * The hourly run (QuickScanExpiryScheduler, started and stopped by the
-  application's lifespan beside the testing material's). Each open session
-  whose date is past is removed through app.core.quick_scan.remove_session,
-  under its row lock, as a person's own removal is: a session with a
-  capture in flight is refused there (`quick_scan_capture_running`) and
-  left for the next run; a capture that starts afterwards finds the session
-  `removing` or gone when it reserves its numbers, and is refused. A
+  application's lifespan beside the testing material's). After the
+  accounting, each open session that is due is read again under its row
+  lock and removed through app.core.quick_scan.remove_session, as a
+  person's own removal is: a session with a capture in flight is refused
+  there (`quick_scan_capture_running`) and left for the next run; a
+  capture that starts afterwards finds the session `removing` or gone when
+  it reserves its numbers, and is refused. Left for the next run, too: a
+  session with a ZIP being sent (app.core.quick_scan.streaming), one being
+  copied to a USB drive (app.core.quick_scan.copying), one whose stored
+  root is not a root the unit uses now, and one whose folder is refused
+  (not where Captua keeps it); the last two are written to the system log
+  the first time a run in this process leaves them
+  (`quick_scan_expiry_root_unavailable`, `quick_scan_remove_refused`). A
   session in `removing` is not touched: its removal stopped part-way, and
-  the next start of the backend opens it again
-  (reopen_interrupted_removals). A session whose stored root is not a root
-  the unit uses now (an external drive that is not mounted) is left until
-  it is; the first time a run in this process leaves such a session,
-  `quick_scan_expiry_root_unavailable` is written to the system log, once
-  (the fact is held in memory, so a restart writes it once more). A
-  session with a ZIP being sent (app.core.quick_scan.streaming) is left
-  for the next run, and so is a session being copied to a USB drive
-  (app.core.quick_scan.copying): a removal in the middle of the copy would
-  make it fail on a picture it can no longer read. Every removal writes `quick_scan_expired` to the
-  system log, with the owner, the number of pictures, their size and
-  which term ran out.
+  the next start opens it again (reopen_interrupted_removals). A session
+  whose removal raises is left, its failure written once per process
+  (`quick_scan_expiry_failed`), and the run goes on to the others and to
+  the folders. Every removal writes `quick_scan_expired`, with the owner,
+  the number of pictures, their size and which term ran out.
 * Folders no row names. A database restored from a dump can leave session
-  folders whose rows are gone. Once the newest of such a folder's files is
-  more than KEEP_DAYS old, the files in it named like a picture or a
-  thumbnail are removed, through the same chain of folder descriptors as
-  every other removal (app.core.quick_scan._Folder): the projects root,
-  `.captua-quick-scan` and the folder are each opened with O_NOFOLLOW, and
-  only folders named like a session id (32 lowercase hex digits) are
-  opened. Anything else is left and written to the backend's log; a
-  folder that still holds something is kept. Each such removal writes
-  `quick_scan_unnamed_removed` to the system log, with the folder's name
-  and how many pictures were removed.
+  folders whose rows are gone. Their age cannot be measured on the
+  unit's clock either, so each is recorded when a run first sees it
+  (`quick_scan_unnamed_folders`), its record accumulates kept time as the
+  sessions' counters do, and once it has 7 days the files in the folder
+  named like a picture or a thumbnail are removed, through the same chain
+  of folder descriptors as every other removal (app.core.quick_scan._Folder):
+  the projects root, `.captua-quick-scan`, the folder and its thumbnails
+  are each opened with O_NOFOLLOW, and only folders named like a session
+  id (32 lowercase hex digits) are opened. Anything else is left and
+  written to the backend's log; a folder that still holds something is
+  kept. A record is dropped when a run does not see its folder, or a
+  session row names it. Each removal writes `quick_scan_unnamed_removed`.
 
-The clock. The units have no battery clock: after a power cut a unit
-starts at the last time it saved, up to an hour behind, and steps forward
-when it reaches a time server. A date is due only when now is at or past
-it. When now is earlier than a stored time (the clock is behind the time a
-picture was stored), the elapsed time reads as negative and nothing is
-removed; the pictures are kept longer, never removed sooner. A time stored
-while the clock was behind is earlier than the true time by that much, so
-once the clock is right again the pictures can be removed early by at most
-that jump. The first run waits START_DELAY_SECONDS after the backend
-starts, so a unit that reaches a time server at start has its clock right
-before the first run. The clock is `_now` (naive UTC, as the tables
-store), replaced in the tests.
+The stated limit. A unit's clock that is wrong AHEAD of the last
+accounting's clock at a start credits time that did not pass, up to the
+cap; and so does a clock that was behind during the previous life (the
+last accounting wrote that stale time) and is right at this start: the
+credit then includes the error of the previous life's clock. One start
+alone credits at most 7 days less one hour, so it cannot make a picture
+taken in the last hour before it due; pictures older than that can be
+removed early by at most the cap.
 
-One backend process: the in-flight mark this module relies on is held in
-memory (app.core.quick_scan), as for the requests beside it.
+The clocks are `_monotonic` (time.monotonic) and `_now` (the unit's clock,
+naive UTC, as the tables store), replaced in the tests.
+
+One backend process: the starting point of the accounting, the in-flight
+mark and the counts this module reads are held in memory, as for the
+requests beside it.
 
 Version: 0.5.0
 """
@@ -71,21 +103,26 @@ import logging
 import os
 import re
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from sqlalchemy import case
 from sqlalchemy.orm import Session
 
 from app.core import quick_scan as qs
 from app.core.audit import log_event
 from app.core.paths import QUICK_SCAN_DIR, THUMBNAILS_DIR
 from app.core.scheduler_control import StoppableWorker
-from app.models.quick_scan import QuickScanSession
+from app.models.quick_scan import QuickScanAccounting, QuickScanSession, QuickScanUnnamedFolder
 
 logger = logging.getLogger(__name__)
 
 KEEP_DAYS = 7
 KEEP_AFTER_DOWNLOAD_HOURS = 24
+KEEP_SECONDS = KEEP_DAYS * 86400
+KEEP_AFTER_DOWNLOAD_SECONDS = KEEP_AFTER_DOWNLOAD_HOURS * 3600
+START_CREDIT_CAP = KEEP_SECONDS - 3600
 START_DELAY_SECONDS = 300
 INTERVAL_SECONDS = 3600
 
@@ -94,144 +131,275 @@ WHY = {
     "capture": f"{KEEP_DAYS} days after the last capture",
     "download": f"{KEEP_AFTER_DOWNLOAD_HOURS} hours after a download that was not confirmed",
 }
-WHY_UNNAMED = f"no session names the folder, and its newest file is more than {KEEP_DAYS} days old"
+WHY_UNNAMED = f"no session names the folder, and Captua has kept it {KEEP_DAYS} days since it first saw it"
 
 _SESSION_ID = re.compile(r"[0-9a-f]{32}")
 _run_lock = threading.Lock()
+_state_lock = threading.Lock()
+# time.monotonic() at this process's last accounting; None until the first.
+_last_mono: Optional[float] = None
+# What a run wrote to the system log once in this process, by session id.
+_root_unavailable_logged: set = set()
+_folder_refused_logged: set = set()
+_failure_logged: set = set()
 
 
 def _now() -> datetime:
-    """Now, naive UTC, as every timestamp of the tables is stored."""
+    """The unit's clock, naive UTC, as every timestamp of the tables is stored."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-def expires_at(session: QuickScanSession) -> tuple[datetime, str]:
-    """When the session's pictures are removed if nobody collects them, and which term applies.
+def _monotonic() -> float:
+    return time.monotonic()
 
-    `download`: 24 hours after a recorded download that was not confirmed.
-    `capture`: 7 days after the last capture, or after the start before the
-    first picture.
+
+def _reset_for_tests() -> None:
+    global _last_mono
+    with _state_lock:
+        _last_mono = None
+    _root_unavailable_logged.clear()
+    _folder_refused_logged.clear()
+    _failure_logged.clear()
+
+
+def pending() -> float:
+    """Seconds passed on time.monotonic() since this process's last accounting; 0 before the first."""
+    with _state_lock:
+        if _last_mono is None:
+            return 0.0
+        return max(0.0, _monotonic() - _last_mono)
+
+
+# ---------------------------------------------------------------------------
+# The accounting
+# ---------------------------------------------------------------------------
+
+def _add(db: Session, seconds: float) -> None:
+    """Add `seconds` of kept time to every session's counters and every unnamed folder's record; lower the floors."""
+    if seconds <= 0:
+        return
+    (db.query(QuickScanSession)
+       .update({QuickScanSession.kept_since_capture: QuickScanSession.kept_since_capture + seconds,
+                QuickScanSession.kept_since_download: QuickScanSession.kept_since_download + seconds,
+                QuickScanSession.keep_floor: case((QuickScanSession.keep_floor > seconds,
+                                                   QuickScanSession.keep_floor - seconds), else_=0.0)},
+               synchronize_session=False))
+    (db.query(QuickScanUnnamedFolder)
+       .update({QuickScanUnnamedFolder.kept: QuickScanUnnamedFolder.kept + seconds}, synchronize_session=False))
+
+
+def _write_wall(db: Session, wall: datetime) -> Optional[datetime]:
+    """Write the unit's clock to the accounting row; the clock it held before, or None for a first row."""
+    row = db.get(QuickScanAccounting, 1)
+    if row is None:
+        db.add(QuickScanAccounting(id=1, wall_at=wall))
+        return None
+    before = row.wall_at
+    row.wall_at = wall
+    return before
+
+
+def account_at_start(db: Session) -> float:
+    """At the application's start, before any request: credit the time the backend was not running; the credit.
+
+    The unit's clock now less the clock written at the last accounting,
+    never below 0 and never more than START_CREDIT_CAP; 0 when there is no
+    accounting row yet. Sets this process's starting point on
+    time.monotonic(). Commits.
     """
+    global _last_mono
+    wall = _now()
+    before = _write_wall(db, wall)
+    credit = 0.0
+    if before is not None:
+        credit = min(float(START_CREDIT_CAP), max(0.0, (wall - before).total_seconds()))
+    _add(db, credit)
+    db.commit()
+    with _state_lock:
+        _last_mono = _monotonic()
+    if credit:
+        logger.info(f"Quick scan: {credit:.0f} s credited for the time the backend was not running")
+    return credit
+
+
+def account(db: Session) -> float:
+    """Add the time passed on time.monotonic() since this process's last accounting; the seconds added. Commits.
+
+    Before any accounting in this process (the start's accounting
+    failed), only the starting point is taken: nothing is credited.
+    """
+    global _last_mono
+    mono = _monotonic()
+    with _state_lock:
+        previous = _last_mono
+    elapsed = 0.0 if previous is None else max(0.0, mono - previous)
+    _add(db, elapsed)
+    _write_wall(db, _now())
+    db.commit()
+    with _state_lock:
+        _last_mono = mono
+    return elapsed
+
+
+# ---------------------------------------------------------------------------
+# The terms
+# ---------------------------------------------------------------------------
+
+def time_left(session: QuickScanSession) -> tuple[float, str]:
+    """Seconds left before the session's pictures can be removed, never below 0, and which term applies.
+
+    `download` while a download is recorded (24 hours from it), else
+    `capture` (7 days from the last capture or the start); never less than
+    the floor a deletion left. Counts the time passed since the last
+    accounting.
+    """
+    passed = pending()
     if session.downloaded_at is not None:
-        return session.downloaded_at + timedelta(hours=KEEP_AFTER_DOWNLOAD_HOURS), "download"
-    since = session.last_capture_at or session.started_at
-    return since + timedelta(days=KEEP_DAYS), "capture"
+        left, term = KEEP_AFTER_DOWNLOAD_SECONDS - (session.kept_since_download + passed), "download"
+    else:
+        left, term = KEEP_SECONDS - (session.kept_since_capture + passed), "capture"
+    return max(0.0, left, session.keep_floor - passed), term
 
 
-def due(session: QuickScanSession, now: datetime) -> Optional[str]:
-    """Which term ran out (a key of WHY), or None while the session is kept. Never due while now is before its date."""
-    when, after = expires_at(session)
-    return after if now >= when else None
+def expires_at(session: QuickScanSession) -> tuple[datetime, str]:
+    """The earliest time on the unit's clock the pictures can be removed (now plus the time left), and the term."""
+    left, term = time_left(session)
+    return _now() + timedelta(seconds=left), term
 
 
-def expire_sessions(db: Session, now: Optional[datetime] = None) -> dict:
-    """Remove every open session whose date is past; {"expired": n, "skipped": n}.
+def due(session: QuickScanSession) -> Optional[str]:
+    """Which term ran out (a key of WHY), or None while the session is kept."""
+    left, term = time_left(session)
+    return term if left <= 0 else None
+
+
+def floor_for_deletion(session: QuickScanSession) -> Optional[float]:
+    """The floor a deletion leaves when it clears a recorded download, as of the last accounting; None for none.
+
+    Called before the deletion clears `downloaded_at`, on the row read
+    under its lock: the time left under the 24 hours, when it is more than
+    the 7 days would leave once the download is cleared.
+    """
+    if session.downloaded_at is None:
+        return None
+    passed = pending()
+    before = KEEP_AFTER_DOWNLOAD_SECONDS - (session.kept_since_download + passed)
+    after = KEEP_SECONDS - (session.kept_since_capture + passed)
+    if before <= after:
+        return None
+    return max(session.keep_floor, before + passed)
+
+
+# ---------------------------------------------------------------------------
+# The sessions
+# ---------------------------------------------------------------------------
+
+def _locked(db: Session, sid: str):
+    """The session's row, read afresh under its row lock (FOR UPDATE on PostgreSQL)."""
+    return (db.query(QuickScanSession).filter(QuickScanSession.id == sid)
+              .with_for_update().populate_existing())
+
+
+def _log_once(db: Session, logged: set, sid: str, *, level: str, action: str, subject: Optional[str],
+              detail: str) -> None:
+    if sid in logged:
+        return
+    logged.add(sid)
+    log_event(db, level=level, category="capture", action=action, actor=None, subject=subject,
+              detail=detail[:500])
+
+
+def _expire_one(db: Session, sid: str) -> str:
+    """Decide one session under its row lock: `expired`, `skipped` or `kept`."""
+    session = _locked(db, sid).first()
+    why = due(session) if session is not None and session.state == "open" else None
+    if why is None:
+        db.rollback()
+        return "kept"
+    owner, root = session.owner_username, session.root
+    if qs._known_root(session) is None:
+        db.rollback()
+        logger.info(f"Quick scan {sid} is due, but its root {root} is not in use now; left")
+        _log_once(db, _root_unavailable_logged, sid, level="WARN", action="quick_scan_expiry_root_unavailable",
+                  subject=owner, detail=f"session {sid}: its pictures are on {root}, which the unit does not use "
+                                        "now; they are removed once it does")
+        return "skipped"
+    for busy, what in ((qs.streaming, "a ZIP of it is being sent"),
+                       (qs.copying, "it is being copied to a USB drive")):
+        if busy(sid):
+            db.rollback()
+            logger.info(f"Quick scan {sid} is due, and {what}; left for the next run")
+            return "skipped"
+    try:
+        qs._Folder(session).close()
+    except qs.QuickScanRefused as refused:
+        db.rollback()
+        logger.info(f"Quick scan {sid} is due, and its folder is refused ({refused.code}); left")
+        _log_once(db, _folder_refused_logged, sid, level="WARN", action="quick_scan_remove_refused",
+                  subject=owner, detail=refused.code)
+        return "skipped"
+    try:
+        qs.remove_session(db, session, "expired", None, WHY[why])
+    except qs.QuickScanRefused as refused:
+        db.rollback()
+        logger.info(f"Quick scan {sid} is due and was left this run ({refused.code})")
+        return "skipped"
+    return "expired"
+
+
+def expire_sessions(db: Session) -> dict:
+    """Remove every open session that is due; {"expired": n, "skipped": n}.
 
     Each session is read again under its row lock, so a capture committed
-    since the list was read moves its date before it is decided. Skipped:
-    a session with a capture in flight, one on a root the unit does not use
-    now, and one whose removal was refused or failed (remove_session logs
-    those); each is tried again at the next run.
+    since the list was read resets its counter before it is decided. A
+    session whose decision raises is left, its failure written to the
+    system log once per process, and the run goes on.
     """
-    now = now or _now()
     ids = [sid for (sid,) in db.query(QuickScanSession.id).filter(QuickScanSession.state == "open").all()]
     db.rollback()
-    expired = skipped = 0
+    counts = {"expired": 0, "skipped": 0}
     for sid in ids:
-        session = (db.query(QuickScanSession).filter(QuickScanSession.id == sid)
-                     .with_for_update().populate_existing().first())
-        why = due(session, now) if session is not None and session.state == "open" else None
-        if why is None:
-            db.rollback()
-            continue
-        if qs._known_root(session) is None:
-            owner, root = session.owner_username, session.root
-            db.rollback()
-            logger.info(f"Quick scan {sid} is due, but its root {root} is not in use now; left")
-            _log_root_unavailable_once(db, sid, owner, root)
-            skipped += 1
-            continue
-        if qs.streaming(sid):
-            db.rollback()
-            logger.info(f"Quick scan {sid} is due, and a ZIP of it is being sent; left for the next run")
-            skipped += 1
-            continue
-        if qs.copying(sid):
-            db.rollback()
-            logger.info(f"Quick scan {sid} is due, and it is being copied to a USB drive; left for the next run")
-            skipped += 1
-            continue
         try:
-            qs.remove_session(db, session, "expired", None, WHY[why])
-        except qs.QuickScanRefused as refused:
+            outcome = _expire_one(db, sid)
+        except Exception as exc:
+            logger.exception(f"Quick scan {sid}: the expiry of this session raised")
             db.rollback()
-            logger.info(f"Quick scan {sid} is due and was left this run ({refused.code})")
-            skipped += 1
-            continue
-        expired += 1
-    return {"expired": expired, "skipped": skipped}
+            owner = db.query(QuickScanSession.owner_username).filter(QuickScanSession.id == sid).scalar()
+            db.rollback()
+            _log_once(db, _failure_logged, sid, level="ERR", action="quick_scan_expiry_failed", subject=owner,
+                      detail=f"session {sid}: {type(exc).__name__}: {exc}")
+            outcome = "skipped"
+        if outcome != "kept":
+            counts[outcome] += 1
+    return counts
 
 
-# The sessions whose skip for a root not in use was written to the system log in this process.
-_root_unavailable_logged: set = set()
+# ---------------------------------------------------------------------------
+# Folders no row names
+# ---------------------------------------------------------------------------
 
+def _remove_unnamed(db: Session, base: int, name: str) -> tuple[bool, bool]:
+    """Remove the pictures and thumbnails of one folder no row names; (anything removed, the folder gone).
 
-def _log_root_unavailable_once(db: Session, sid: str, owner: str, root: str) -> None:
-    """One system log line per session, the first time a run in this process leaves it for its root."""
-    if sid in _root_unavailable_logged:
-        return
-    _root_unavailable_logged.add(sid)
-    log_event(db, level="WARN", category="capture", action="quick_scan_expiry_root_unavailable", actor=None,
-              subject=owner, detail=f"session {sid}: its pictures are on {root}, which the unit does not use now; "
-                                    "they are removed once it does"[:500])
-
-
-def _utc(timestamp: float) -> datetime:
-    return datetime.fromtimestamp(timestamp, timezone.utc).replace(tzinfo=None)
-
-
-def _newest(folder: int, thumbnails: Optional[int]) -> datetime:
-    """The newest modification time of the two folders and of every entry in them, read through their descriptors."""
-    times = [os.fstat(folder).st_mtime]
-    for parent in (folder, thumbnails):
-        if parent is None:
-            continue
-        times.append(os.fstat(parent).st_mtime)
-        for name in os.listdir(parent):
-            try:
-                times.append(os.stat(name, dir_fd=parent, follow_symlinks=False).st_mtime)
-            except OSError:
-                pass
-    return _utc(max(times))
-
-
-def _remove_unnamed(db: Session, base: int, name: str, now: datetime) -> bool:
-    """Remove the pictures and thumbnails of one folder no row names, when its newest file is old enough.
-
-    True when anything was removed. The folder and its thumbnails folder are
-    opened with O_NOFOLLOW through `.captua-quick-scan`'s descriptor; only
-    regular files named like a picture are unlinked (app.core.quick_scan's
-    _unlink_in); anything else is left, logged, and keeps its folder.
+    The folder and its thumbnails folder are opened with O_NOFOLLOW through
+    `.captua-quick-scan`'s descriptor; only regular files named like a
+    picture are unlinked (app.core.quick_scan's _unlink_in); anything else
+    is left, logged, and keeps its folder.
     """
     try:
         folder = os.open(name, qs._NOFOLLOW_DIR, dir_fd=base)
     except OSError as exc:
         logger.warning(f"Quick scan: {QUICK_SCAN_DIR}/{name} is not a folder Captua opens ({exc!r}); left")
-        return False
+        return False, False
     thumbnails = None
+    gone = False
+    left: list = []
+    counts = {"": 0, THUMBNAILS_DIR: 0}
     try:
         try:
             thumbnails = qs._Folder._open(THUMBNAILS_DIR, folder)
         except OSError as exc:
-            logger.warning(f"Quick scan: {QUICK_SCAN_DIR}/{name}/{THUMBNAILS_DIR} is not opened ({exc!r}); left")
-        if now - _newest(folder, thumbnails) < timedelta(days=KEEP_DAYS):
-            return False
-        # A row made since the list was read names it now: it is a session's folder.
-        if db.query(QuickScanSession.id).filter(QuickScanSession.id == name).first() is not None:
-            db.rollback()
-            return False
-        left: list = []
-        counts = {"": 0, THUMBNAILS_DIR: 0}
+            left.append(f"{THUMBNAILS_DIR}: not a folder Captua opens ({exc!r})")
         for parent, where in ((folder, ""), (thumbnails, THUMBNAILS_DIR)):
             if parent is None:
                 continue
@@ -245,6 +413,7 @@ def _remove_unnamed(db: Session, base: int, name: str, now: datetime) -> bool:
         for parent, child in ((folder, THUMBNAILS_DIR), (base, name)):
             try:
                 os.rmdir(child, dir_fd=parent)
+                gone = child == name
             except OSError:
                 pass
     finally:
@@ -254,63 +423,119 @@ def _remove_unnamed(db: Session, base: int, name: str, now: datetime) -> bool:
     for entry in left:
         logger.warning(f"Quick scan: {QUICK_SCAN_DIR}/{name}: left on the unit: {entry}")
     if not counts[""] and not counts[THUMBNAILS_DIR]:
-        return False
+        return False, gone
     detail = f"{counts['']} pictures, {counts[THUMBNAILS_DIR]} thumbnails, folder {name} ({WHY_UNNAMED})"
     if left:
         detail += f"; {len(left)} file(s) left on the unit"
     log_event(db, level="INFO", category="capture", action="quick_scan_unnamed_removed", actor=None,
               subject=name, detail=detail)
-    return True
+    return True, gone
 
 
-def remove_unnamed_folders(db: Session, now: Optional[datetime] = None) -> int:
-    """Remove the old pictures of the session folders no row names, on every root the unit can read; how many folders.
+def _unnamed_seen(root) -> list:
+    """The names of the session-like folders under `<root>/.captua-quick-scan`, read through the descriptor chain."""
+    try:
+        root_fd = os.open(str(root), qs._DIR_FLAGS)
+    except OSError:
+        return []
+    try:
+        try:
+            base = qs._Folder._open(QUICK_SCAN_DIR, root_fd)
+        except OSError as exc:
+            logger.warning(f"Quick scan: {root}/{QUICK_SCAN_DIR} is not opened ({exc!r}); left")
+            return []
+        if base is None:
+            return []
+        try:
+            names = []
+            for name in sorted(os.listdir(base)):
+                if _SESSION_ID.fullmatch(name):
+                    names.append(name)
+                else:
+                    logger.warning(f"Quick scan: {root}/{QUICK_SCAN_DIR}/{name} is not named like a session; left")
+            return names
+        finally:
+            os.close(base)
+    finally:
+        os.close(root_fd)
+
+
+def _with_base(root, fn):
+    root_fd = os.open(str(root), qs._DIR_FLAGS)
+    try:
+        base = qs._Folder._open(QUICK_SCAN_DIR, root_fd)
+        if base is None:
+            return False, False
+        try:
+            return fn(base)
+        finally:
+            os.close(base)
+    finally:
+        os.close(root_fd)
+
+
+def remove_unnamed_folders(db: Session) -> int:
+    """Record, age and remove the session folders no row names, on every root the unit can read; how many removed.
 
     The roots are those app.core.testing_space's _known_roots gives with no
-    problem (the default root, and the storage override's while it is
-    usable). The names of every session row, whatever its state, are read
-    first; a folder named by none of them is a candidate.
+    problem. A folder seen for the first time is recorded with no kept
+    time; one whose record has KEEP_SECONDS is removed; the record of a
+    folder a run does not see, or that a session row names, is dropped.
     """
     from app.core.testing_space import _known_roots
 
-    now = now or _now()
     named = {sid for (sid,) in db.query(QuickScanSession.id).all()}
-    db.rollback()
-    removed = 0
+    records = {r.id: r for r in db.query(QuickScanUnnamedFolder).all()}
+    seen: dict = {}
     for root, problem in _known_roots():
         if problem is not None:
             continue
-        try:
-            root_fd = os.open(str(root), qs._DIR_FLAGS)
-        except OSError:
+        for name in _unnamed_seen(root):
+            if name not in named:
+                seen.setdefault(name, root)
+    passed = pending()
+    for name in set(records) - set(seen):
+        db.delete(records.pop(name))
+    for name, root in seen.items():
+        if name not in records:
+            db.add(QuickScanUnnamedFolder(id=name, root=str(root), kept=-passed, first_seen_at=_now()))
+    db.commit()
+    removed = 0
+    for name, record in records.items():
+        if record.kept + passed < KEEP_SECONDS:
             continue
+        # A row made since the names were read names it now: it is a session's folder.
+        if db.query(QuickScanSession.id).filter(QuickScanSession.id == name).first() is not None:
+            db.rollback()
+            continue
+        root = seen[name]
         try:
-            try:
-                base = qs._Folder._open(QUICK_SCAN_DIR, root_fd)
-            except OSError as exc:
-                logger.warning(f"Quick scan: {root}/{QUICK_SCAN_DIR} is not opened ({exc!r}); left")
-                continue
-            if base is None:
-                continue
-            try:
-                for name in sorted(os.listdir(base)):
-                    if not _SESSION_ID.fullmatch(name):
-                        logger.warning(f"Quick scan: {root}/{QUICK_SCAN_DIR}/{name} is not named like a session; left")
-                        continue
-                    if name not in named and _remove_unnamed(db, base, name, now):
-                        removed += 1
-            finally:
-                os.close(base)
-        finally:
-            os.close(root_fd)
+            anything, gone = _with_base(root, lambda base: _remove_unnamed(db, base, name))
+            if anything:
+                removed += 1
+            if gone:
+                db.query(QuickScanUnnamedFolder).filter(QuickScanUnnamedFolder.id == name).delete()
+                db.commit()
+        except OSError as exc:
+            logger.warning(f"Quick scan: {root}/{QUICK_SCAN_DIR}/{name} could not be removed ({exc!r}); left")
     return removed
 
 
-def run(db: Session, now: Optional[datetime] = None) -> dict:
-    """One run: the expired sessions, then the folders no row names. {"expired", "skipped", "unnamed"}."""
-    now = now or _now()
-    result = expire_sessions(db, now)
-    result["unnamed"] = remove_unnamed_folders(db, now)
+def run(db: Session) -> dict:
+    """One run: the accounting, the sessions that are due, then the folders no row names.
+
+    {"expired", "skipped", "unnamed"}. A failure of one session does not
+    stop the others (expire_sessions); a failure of the folders' step is
+    logged and reported as 0 removed.
+    """
+    account(db)
+    result = expire_sessions(db)
+    try:
+        result["unnamed"] = remove_unnamed_folders(db)
+    except Exception:
+        logger.exception("Quick scan: the removal of folders no session names raised")
+        db.rollback()
+        result["unnamed"] = 0
     return result
 
 
@@ -363,7 +588,7 @@ class QuickScanExpiryScheduler(StoppableWorker):
             return {"status": "busy"}
         db = SessionLocal()
         try:
-            return run(db, _now())
+            return run(db)
         except Exception as exc:
             logger.exception("The scheduled removal of expired quick-scan pictures raised")
             db.rollback()

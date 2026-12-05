@@ -46,10 +46,13 @@ capture.service.quick_scan_capture).
   back from the drive and compares its SHA-256 with the one stored here,
   and only then, with the drive unmounted, are they removed
   (remove_after_usb_copy).
-* Expiry. Pictures nobody collected are removed 7 days after the
-  session's last capture (`last_capture_at`, set by store_picture), or 24
-  hours after a download that was not confirmed, by the hourly run of
-  app.core.quick_scan_expiry; session_summary gives the date
+* Expiry. Pictures nobody collected are removed once Captua has kept
+  them 7 days since the session's last capture, or 24 hours since a
+  download that was not confirmed, measured as kept time, not as dates of
+  the unit's clock, by the hourly run of app.core.quick_scan_expiry. The
+  start of a session, store_picture and the download's mark set the
+  counters; a deletion that clears a download sets the floor
+  (remove_picture). session_summary gives the earliest date
   (expiry_summary).
 * An administrator lists every session (sessions_list), reads any one's
   pictures and deletes it (any_session); app.api.quick_scan_admin.
@@ -364,9 +367,11 @@ def start_session(db: Session, user: User, root: Path) -> QuickScanSession:
     if open_session_of(db, user) is not None:
         raise QuickScanRefused(409, SESSION_OPEN, SESSION_OPEN_MESSAGE)
     now = utcnow()
+    from app.core.quick_scan_expiry import pending
+
     session = QuickScanSession(id=uuid.uuid4().hex, owner_id=user.id, owner_username=user.username,
                                root=str(root), started_at=now, last_activity_at=now, next_seq=1,
-                               state="open")
+                               state="open", kept_since_capture=-pending())
     db.add(session)
     try:
         db.commit()
@@ -545,10 +550,16 @@ def store_picture(db: Session, session: QuickScanSession, seq: int, capture_no: 
                            thumbnail=_thumbnail(master, seq), size=master.stat().st_size, sha256=_sha256(master),
                            client_capture_id=client_capture_id, created_at=utcnow())
     db.add(image)
-    # The clock of the 7 days (app.core.quick_scan_expiry): a stored picture
-    # moves it, in the transaction that stores the row; a deletion does not.
+    # The 7 days start again (app.core.quick_scan_expiry), in the transaction
+    # that stores the row: the kept time since the capture starts at minus the
+    # time already passed since the last accounting, and a capture clears the
+    # floor a deletion left. last_capture_at is a fact for the screen.
+    from app.core.quick_scan_expiry import pending
+
     (db.query(QuickScanSession).filter(QuickScanSession.id == session.id)
-       .update({QuickScanSession.last_capture_at: image.created_at}, synchronize_session=False))
+       .update({QuickScanSession.last_capture_at: image.created_at,
+                QuickScanSession.kept_since_capture: -pending(), QuickScanSession.keep_floor: 0.0},
+               synchronize_session=False))
     return image
 
 
@@ -611,6 +622,10 @@ def session_summary(db: Session, session: QuickScanSession) -> dict:
 
 def expiry_summary(session: QuickScanSession) -> dict:
     """`expires_at` (naive UTC), `expires_after` (`capture` or `download`) and the unit's `time_zone` to show it in.
+
+    `expires_at` is the unit's clock now plus the kept time left
+    (app.core.quick_scan_expiry.time_left): the earliest the pictures can
+    be removed, which the screens word as "kept at least until".
 
     The time zone is the unit's (app.core.timezone), named here because a
     quick-scan-only account reads no other route that gives it.
@@ -825,15 +840,22 @@ class _Sink:
 
 
 def _mark_downloaded(session_id: str, as_of: int) -> None:
-    """Set downloaded_at, in a session of its own, when the session still holds what the ZIP was built from."""
+    """Set downloaded_at, in a session of its own, when the session still holds what the ZIP was built from.
+
+    The 24 hours start from it (app.core.quick_scan_expiry): the kept time
+    since the download starts at minus the time already passed since the
+    last accounting.
+    """
     from app.core.db import SessionLocal
+    from app.core.quick_scan_expiry import pending
 
     db = SessionLocal()
     try:
         (db.query(QuickScanSession)
            .filter(QuickScanSession.id == session_id, QuickScanSession.state == "open",
                    QuickScanSession.revision == as_of)
-           .update({QuickScanSession.downloaded_at: utcnow()}, synchronize_session=False))
+           .update({QuickScanSession.downloaded_at: utcnow(), QuickScanSession.kept_since_download: -pending()},
+                   synchronize_session=False))
         db.commit()
     except Exception as exc:
         db.rollback()
@@ -1016,8 +1038,18 @@ def remove_picture(db: Session, session: QuickScanSession, seq: int, actor: str)
         raise QuickScanRefused(500, REMOVE_FAILED, REMOVE_FAILED_MESSAGE)
     for entry in left:
         logger.warning(f"Quick scan {session.id}: left on the unit: {entry}")
+    # A deletion clears a recorded download, and the 7 days apply again; when
+    # they leave less time than the 24 hours did, the floor keeps the 24
+    # hours' end, so a deletion never brings the removal forward
+    # (app.core.quick_scan_expiry). Read under the row lock the route took.
+    from app.core.quick_scan_expiry import floor_for_deletion
+
+    floor = floor_for_deletion(session)
     db.delete(image)
     touch(db, session)
+    if floor is not None:
+        (db.query(QuickScanSession).filter(QuickScanSession.id == session.id)
+           .update({QuickScanSession.keep_floor: floor}, synchronize_session=False))
     db.commit()
 
 
