@@ -1,0 +1,757 @@
+"""This suite pins, step by step, five pieces of GPhoto2Backend and
+_PTPSession: how _build_port_map lays detected bodies out on indices and
+prunes its caches, how settle_exposure writes, reads back and reports the
+unit's exposure, how capture_image resolves a capture's format and names the
+body before the shutter, and the order of every lock, claim, read, release
+and publication _identify_unknown_ports and _enumerate_port_map make for
+each port, with the rows and log lines they produce.
+
+The backend is built without its constructor, and every step these methods
+delegate (sessions, brief claims, serial learning, pins) is replaced by a
+recorder, so each trace is the method's own decisions. No camera and no
+python-gphoto2 are needed.
+
+Version: 0.5.0
+"""
+
+import contextlib
+import logging
+import threading
+import types
+
+import pytest
+
+import capture.backends.gphoto2_backend as gb
+
+pytestmark = pytest.mark.unit
+
+LOGGER = "test.gphoto2.steps"
+
+
+def _logs(caplog):
+    return [(r.levelname, r.getMessage()) for r in caplog.records if r.name == LOGGER]
+
+
+def _bare_backend():
+    backend = object.__new__(gb.GPhoto2Backend)
+    backend.logger = logging.getLogger(LOGGER)
+    backend._map_lock = threading.Lock()
+    backend._port_map = {}
+    backend._logged_port_map = None
+    backend._pins = {}
+    backend._serial_by_port = {}
+    backend._roles_by_port = {}
+    backend._body_model_by_port = {}
+    backend._usb_attachments = {}
+    backend._last_detected = []
+    backend._last_scan_at = None
+    backend._log_lines = None
+    return backend
+
+
+# ---------------------------------------------------------------------------
+# _build_port_map
+# ---------------------------------------------------------------------------
+
+
+class _Occupy:
+    def __init__(self):
+        self.calls = []
+
+    def occupy(self, index, port, serial):
+        self.calls.append((index, port, serial))
+
+
+def test_build_port_map_lays_out_by_pin_then_lowest_free_index(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    backend = _bare_backend()
+    backend._log_lines = _Occupy()
+    pins = {2: "S9", 0: "S2", 6: "S2"}
+    serial_by_port = {"p1": "S1", "p2": "S2", "p3": "S3", "p4": "S2", "gone": "S8"}
+    backend._body_model_by_port = {"p1": ("m", "S1", "b"), "gone": ("m", "S8", "b")}
+    backend._roles_by_port = {"p2": ("hw", "left"), "gone": ("hw", "right")}
+    detected = [("M1", "p1"), ("M2", "p2"), ("M3", "p3"), ("M4", "p4"), ("M5", "p5")]
+
+    port_map = backend._build_port_map(pins, serial_by_port, detected)
+
+    assert port_map == {1: ("M1", "p1"), 0: ("M2", "p2"), 3: ("M3", "p3"),
+                        4: ("M4", "p4"), 5: ("M5", "p5")}
+    assert list(port_map) == [1, 0, 3, 4, 5]
+    # The caches passed in and held are pruned in place.
+    assert serial_by_port == {"p1": "S1", "p2": "S2", "p3": "S3", "p4": "S2"}
+    assert backend._body_model_by_port == {"p1": ("m", "S1", "b")}
+    assert backend._roles_by_port == {"p2": ("hw", "left")}
+    assert backend._log_lines.calls == [
+        (1, "p1", "S1"), (0, "p2", "S2"), (3, "p3", "S3"), (4, "p4", "S2"), (5, "p5", None),
+    ]
+    assert _logs(caplog) == [
+        ("INFO", "[gphoto2] Detected camera 0: M2 on p2"),
+        ("INFO", "[gphoto2] Detected camera 1: M1 on p1"),
+        ("INFO", "[gphoto2] Detected camera 3: M3 on p3"),
+        ("INFO", "[gphoto2] Detected camera 4: M4 on p4"),
+        ("INFO", "[gphoto2] Detected camera 5: M5 on p5"),
+    ]
+    # A detection passed in is not remembered.
+    assert backend._last_detected == [] and backend._last_scan_at is None
+
+
+def test_build_port_map_with_no_pins_is_positional():
+    backend = _bare_backend()
+    port_map = backend._build_port_map({}, {}, [("A", "p1"), ("B", "p2")])
+    assert port_map == {0: ("A", "p1"), 1: ("B", "p2")}
+
+
+def test_build_port_map_detects_when_given_no_detection(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    backend = _bare_backend()
+    events = []
+
+    class Camera:
+        @staticmethod
+        def autodetect():
+            events.append("autodetect")
+            return [["A", "p1"], ["B", "p2"]]
+
+    @contextlib.contextmanager
+    def unattributed():
+        events.append("enter unattributed")
+        yield
+        events.append("leave unattributed")
+
+    monkeypatch.setattr(gb, "gp", types.SimpleNamespace(Camera=Camera), raising=False)
+    monkeypatch.setattr(gb.camera_log_lines, "unattributed", unattributed)
+    monkeypatch.setattr(gb, "_usb_attachment", lambda port: ("att", port))
+    monkeypatch.setattr(gb, "_monotonic", lambda: 42.0)
+
+    port_map = backend._build_port_map({}, {})
+
+    assert events == ["enter unattributed", "autodetect", "leave unattributed"]
+    assert port_map == {0: ("A", "p1"), 1: ("B", "p2")}
+    assert backend._usb_attachments == {"p1": ("att", "p1"), "p2": ("att", "p2")}
+    assert backend._last_detected == [("A", "p1"), ("B", "p2")]
+    assert backend._last_scan_at == 42.0
+
+
+def test_build_port_map_with_nothing_detected_warns(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    backend = _bare_backend()
+    backend._logged_port_map = {0: ("A", "p1")}
+    serial_by_port = {"p1": "S1"}
+
+    assert backend._build_port_map({0: "S1"}, serial_by_port, []) == {}
+    assert serial_by_port == {}
+    assert _logs(caplog) == [
+        ("INFO", "[gphoto2] Camera 0: A on p1 is no longer detected"),
+        ("WARNING", "[gphoto2] No cameras detected by autodetect()."),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# _PTPSession.settle_exposure
+# ---------------------------------------------------------------------------
+
+
+def _session(monkeypatch, events, read, *, refuse=(), readback=None, readback_fails=False):
+    session = object.__new__(gb._PTPSession)
+    session.port = "usb:001,004"
+    session._label = "Camera 0 (left)"
+    session._logger = logging.getLogger(LOGGER)
+    session.exposure_read = dict(read)
+    session.exposure_choices = {"iso": ["100", "200"], "aperture": ["4"]}
+
+    def set_config(widget, value):
+        events.append(("set", widget, value))
+        return widget not in refuse
+
+    class Cam:
+        def get_config(self):
+            events.append(("get_config",))
+            if readback_fails:
+                raise RuntimeError("busy")
+            return "cfg"
+
+    @contextlib.contextmanager
+    def wait_log(port, reason):
+        events.append(("wait", port, reason))
+        yield {}
+
+    session._set_config = set_config
+    session._cam = Cam()
+    monkeypatch.setattr(gb, "_wait_log", wait_log)
+    monkeypatch.setattr(gb, "_exposure_of", lambda cfg: (dict(readback or {}), {"iso": ["400"]}))
+    return session
+
+
+def test_settle_exposure_with_nothing_chosen(monkeypatch):
+    events = []
+    for chosen in (None, {}, {"iso": None, "other": "x"}):
+        session = _session(monkeypatch, events, {"iso": "100"})
+        session.settle_exposure(chosen)
+        assert session.exposure_unconfirmed == [] and session.exposure_set == {}
+    assert events == []
+
+
+def test_settle_exposure_writes_reads_back_and_reports(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    events = []
+    session = _session(
+        monkeypatch, events,
+        read={"white_balance": "Daylight", "iso": "100", "shutter_speed": "1/60"},
+        refuse={"shutterspeed"},
+        readback={"white_balance": "Daylight", "iso": "200", "shutter_speed": "1/60", "aperture": "5.6"},
+    )
+    chosen = {"aperture": "8", "shutter_speed": "1/125", "iso": "200", "white_balance": "Daylight"}
+
+    session.settle_exposure(chosen)
+
+    # Written in KEYS order, the one already held skipped; read back once.
+    assert events == [
+        ("set", "iso", "200"),
+        ("set", "shutterspeed", "1/125"),
+        ("set", "aperture", "8"),
+        ("wait", "usb:001,004", "exposure read-back"),
+        ("get_config",),
+    ]
+    assert session.exposure_read == {
+        "white_balance": "Daylight", "iso": "200", "shutter_speed": "1/60", "aperture": "5.6"}
+    assert session.exposure_choices == {"iso": ["400"], "aperture": ["4"]}
+    assert session.exposure_set == {"white_balance": "Daylight", "iso": "200"}
+    assert session.exposure_unconfirmed == ["shutter_speed", "aperture"]
+    assert _logs(caplog) == [
+        ("WARNING", "[gphoto2] Camera 0 (left): shutter_speed was not set to '1/125': "
+                    "the camera refused it; captures go on with the camera's own setting"),
+        ("WARNING", "[gphoto2] Camera 0 (left): aperture was not set to '8': "
+                    "the camera reads '5.6'; captures go on with the camera's own setting"),
+        ("INFO", "[gphoto2] Camera 0 (left): exposure set by the unit: "
+                 "white_balance='Daylight', iso='200'"),
+    ]
+
+
+def test_settle_exposure_when_the_read_back_fails(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    events = []
+    session = _session(monkeypatch, events, read={"iso": "100", "aperture": "8"}, readback_fails=True)
+
+    session.settle_exposure({"iso": "200", "aperture": "8", "white_balance": "Auto"})
+
+    assert events == [
+        ("set", "whitebalance", "Auto"),
+        ("set", "iso", "200"),
+        ("wait", "usb:001,004", "exposure read-back"),
+        ("get_config",),
+    ]
+    # What was read at open stands; a setting written is unconfirmed, one
+    # already held is set.
+    assert session.exposure_read == {"iso": "100", "aperture": "8"}
+    assert session.exposure_set == {"aperture": "8"}
+    assert session.exposure_unconfirmed == ["white_balance", "iso"]
+    assert [m for _, m in _logs(caplog)] == [
+        "[gphoto2] Camera 0 (left): white_balance was not set to 'Auto': it could not be "
+        "read back; captures go on with the camera's own setting",
+        "[gphoto2] Camera 0 (left): iso was not set to '200': it could not be read back; "
+        "captures go on with the camera's own setting",
+        "[gphoto2] Camera 0 (left): exposure set by the unit: aperture='8'",
+    ]
+
+
+def test_settle_exposure_with_nothing_confirmed_logs_no_summary(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    events = []
+    session = _session(monkeypatch, events, read={}, refuse={"iso"}, readback={})
+    session.settle_exposure({"iso": "200"})
+    assert session.exposure_set == {}
+    assert [lvl for lvl, _ in _logs(caplog)] == ["WARNING"]
+
+
+# ---------------------------------------------------------------------------
+# capture_image
+# ---------------------------------------------------------------------------
+
+
+class _CaptureSession:
+    def __init__(self, events, stored_format=None, model="Canon EOS"):
+        self.events = events
+        self.stored_format = stored_format
+        self.model = model
+
+    def apply_dslr_config(self, config, **kwargs):
+        self.events.append(("apply", getattr(config, "image_format", "?"), kwargs))
+        self.config = config
+
+    def capture(self, output_path, **kwargs):
+        from pathlib import Path
+
+        self.events.append(("capture", kwargs))
+        return 1.234, Path(output_path).with_suffix(".cr2")
+
+
+def _capture_backend(monkeypatch, session, hw_id="canon_S1", mismatch=None, fail=None):
+    backend = _bare_backend()
+    events = session.events
+    monkeypatch.setattr(
+        gb, "gp", types.SimpleNamespace(GPhoto2Error=type("GPhoto2Error", (Exception,), {})),
+        raising=False)
+    backend._sessions = {0: session}
+    backend._get_camera_lock = lambda index: _RecLock(events, index)
+
+    def get_or_open(index):
+        events.append(("open", index))
+        if fail is not None:
+            raise fail
+        return session
+
+    backend._get_or_open_session = get_or_open
+    backend._body_hardware_id = lambda index, s: hw_id
+    backend._preview_attempt = lambda: (7, 0.0)
+    backend._end_preview_failure_run_at = lambda index, n: events.append(("end_run", index, n))
+    backend._check_produced_format = lambda index, s, intended, path: (
+        events.append(("check", intended, path.name)) or mismatch)
+    backend._write_camera_log_lines = lambda index, s, exc: events.append(("log_lines", index, type(exc).__name__))
+    backend._close_session = lambda index: events.append(("close", index))
+    backend._system_log = lambda **row: events.append(("system_log", row))
+    return backend
+
+
+class _RecLock:
+    def __init__(self, events, index):
+        self.events, self.index = events, index
+
+    def __enter__(self):
+        self.events.append(("lock", self.index))
+
+    def __exit__(self, *a):
+        self.events.append(("unlock", self.index))
+
+
+def _cfg(image_format=None):
+    from capture.camera import CameraConfig
+
+    return CameraConfig(camera_index=0, image_format=image_format)
+
+
+def test_capture_with_a_stored_format_and_none_named(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    events = []
+    session = _CaptureSession(events, stored_format="RAW")
+    backend = _capture_backend(monkeypatch, session)
+    seen = []
+
+    out = backend.capture_image("/x/a.jpg", _cfg(), focus_check=True, body_identified=seen.append)
+
+    assert out == ("/x/a.cr2", None)
+    assert seen == ["canon_S1"]
+    assert events == [
+        ("lock", 0), ("open", 0),
+        ("apply", None, {"image_format": "RAW"}),
+        ("capture", {"focus_check": True}),
+        ("end_run", 0, 7),
+        ("check", "RAW", "a.cr2"),
+        ("unlock", 0),
+    ]
+    assert _logs(caplog) == [("INFO", "[gphoto2] Camera 0: captured a.cr2 in 1.23s")]
+
+
+def test_capture_with_a_named_format_and_none_stored(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    events = []
+    session = _CaptureSession(events, stored_format=None)
+    backend = _capture_backend(monkeypatch, session, hw_id=None)
+    seen = []
+    config = _cfg("raw")
+
+    backend.capture_image("/x/a.jpg", config, body_identified=lambda *a: seen.append(a))
+
+    assert seen == [(None, gb._hardware_id("Canon EOS", "idx0"))]
+    assert events[2:5] == [("apply", None, {}), ("capture", {}), ("end_run", 0, 7)]
+    assert events[5] == ("check", None, "a.cr2")
+    # The caller's config is left as it was; a copy carries the cleared format.
+    assert config.image_format == "raw" and session.config is not config
+    assert _logs(caplog)[0] == (
+        "INFO",
+        f"[gphoto2] Camera 0: the capture's format {gb.normalise_image_format('raw') or 'raw'} "
+        "was not applied: the session holds no stored format for this body, so the capture "
+        "is taken in the format the camera holds",
+    )
+
+
+def test_capture_with_a_named_format_and_a_stored_one(monkeypatch):
+    events = []
+    session = _CaptureSession(events, stored_format="JPEG")
+    backend = _capture_backend(monkeypatch, session)
+    config = _cfg("RAW")
+    backend.capture_image("/x/a.jpg", config)
+    assert events[2] == ("apply", "RAW", {"image_format": "JPEG"})
+    assert session.config is config
+    assert events[5] == ("check", "RAW", "a.cr2")
+
+
+def test_capture_with_an_unknown_body_ignores_the_stored_format(monkeypatch):
+    events = []
+    session = _CaptureSession(events, stored_format="RAW")
+    backend = _capture_backend(monkeypatch, session, hw_id=None)
+    backend.capture_image("/x/a.jpg", _cfg())
+    assert events[2] == ("apply", None, {})
+    assert events[5] == ("check", None, "a.cr2")
+
+
+def test_capture_writes_a_format_mismatch_after_the_lock(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    events = []
+    session = _CaptureSession(events, stored_format="RAW")
+    backend = _capture_backend(monkeypatch, session, mismatch={"kind": "format"})
+    backend.capture_image("/x/a.jpg", _cfg())
+    assert events[-2:] == [("unlock", 0), ("system_log", {"kind": "format"})]
+
+    events.clear()
+
+    def failing_log(**row):
+        events.append(("system_log", row))
+        raise OSError("db locked")
+
+    backend._system_log = failing_log
+    assert backend.capture_image("/x/a.jpg", _cfg()) == ("/x/a.cr2", None)
+    assert events[-4:] == [("system_log", {"kind": "format"}), ("lock", 0), ("close", 0), ("unlock", 0)]
+    assert _logs(caplog)[-1] == (
+        "WARNING",
+        "[gphoto2] Camera 0: the system log row for a capture format mismatch was not "
+        "written (OSError('db locked'))",
+    )
+
+
+def test_capture_open_failures(monkeypatch):
+    events = []
+    session = _CaptureSession(events)
+    backend = _capture_backend(monkeypatch, session, fail=gb.CameraNotConnectedError("no body"))
+    with pytest.raises(gb.CameraNotConnectedError):
+        backend.capture_image("/x/a.jpg", _cfg())
+    assert events == [("lock", 0), ("open", 0), ("unlock", 0)]
+
+    events.clear()
+    backend = _capture_backend(monkeypatch, session, fail=ValueError("odd"))
+    with pytest.raises(ValueError):
+        backend.capture_image("/x/a.jpg", _cfg())
+    assert events == [("lock", 0), ("open", 0), ("log_lines", 0, "ValueError"), ("unlock", 0)]
+
+
+def test_capture_failure_closes_and_reports(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    events = []
+
+    class Failing(_CaptureSession):
+        def capture(self, output_path, **kwargs):
+            self.events.append(("capture", kwargs))
+            raise gb.CaptureTimeoutError("no file in 30s")
+
+    session = Failing(events, stored_format="RAW")
+    backend = _capture_backend(monkeypatch, session)
+    with pytest.raises(RuntimeError) as info:
+        backend.capture_image("/x/a.jpg", _cfg())
+    assert str(info.value) == "DSLR capture failed: no file in 30s"
+    assert events[-3:] == [("log_lines", 0, "CaptureTimeoutError"), ("close", 0), ("unlock", 0)]
+    assert _logs(caplog)[-1] == (
+        "ERROR", "[gphoto2] Camera 0: capture timed out: no file in 30s; session closed")
+
+    events.clear()
+
+    class Other(_CaptureSession):
+        def capture(self, output_path, **kwargs):
+            raise KeyError("x")
+
+    backend = _capture_backend(monkeypatch, Other(events, stored_format="RAW"))
+    with pytest.raises(KeyError):
+        backend.capture_image("/x/a.jpg", _cfg())
+    assert events[-3:] == [("log_lines", 0, "KeyError"), ("close", 0), ("unlock", 0)]
+
+
+# ---------------------------------------------------------------------------
+# _identify_unknown_ports and _enumerate_port_map
+# ---------------------------------------------------------------------------
+
+
+class _Cfg:
+    def __init__(self, serial, fail=False):
+        self.serial, self.fail = serial, fail
+
+    def get_child_by_name(self, name):
+        assert name == "serialnumber"
+        if self.fail:
+            raise RuntimeError("busy")
+        return types.SimpleNamespace(get_value=lambda: f"  {self.serial}  ")
+
+
+class _Cam:
+    def __init__(self, events, port, serial="", fail=False):
+        self.events, self.port, self.serial, self.fail = events, port, serial, fail
+
+    def get_config(self):
+        self.events.append(("get_config", self.port))
+        if self.fail:
+            raise RuntimeError("busy")
+        return _Cfg(self.serial)
+
+
+class _Sess:
+    def __init__(self, events, port, serial="", reread=None, model="Canon EOS"):
+        self.port, self.serial, self.model = port, serial, model
+        self._cam = _Cam(events, port, reread or "", fail=reread is None)
+
+
+class _IdxLock:
+    def __init__(self, events, index, not_answering=False):
+        self.events, self.index, self.not_answering = events, index, not_answering
+
+    def __enter__(self):
+        self.acquire()
+
+    def __exit__(self, *a):
+        self.release()
+
+    def acquire(self):
+        if self.not_answering:
+            self.events.append(("lock refused", self.index))
+            raise gb.CameraNotAnsweringError(self.index)
+        self.events.append(("lock", self.index))
+
+    def release(self):
+        self.events.append(("unlock", self.index))
+
+
+def _walk_backend(monkeypatch, port_map, *, sessions=(), brief=None, current_map=None,
+                  learn=lambda i, p, s: True, not_answering=(), serial_by_port=None,
+                  pins=None, contradicts=()):
+    """`sessions`: index -> _Sess matching the map. `brief`: port -> (actual port,
+    serial or Exception, raise on read) for the brief claim."""
+    events = []
+    backend = _bare_backend()
+    backend._port_map = dict(port_map)
+    backend._serial_by_port = dict(serial_by_port or {})
+    backend._pins = dict(pins or {})
+    sessions = dict(sessions)
+    brief = dict(brief or {})
+    backend._get_camera_lock = lambda i: _IdxLock(events, i, i in not_answering)
+
+    def matches(i):
+        events.append(("matches?", i))
+        return sessions.get(i)
+
+    def get_port_map():
+        events.append(("map",))
+        return dict(current_map if current_map is not None else port_map)
+
+    def brief_camera(i, model, port):
+        events.append(("brief", i, model, port))
+        actual, serial, read_fails = brief[port]
+        if isinstance(serial, BaseException):
+            raise serial
+        return _Cam(events, actual, serial, fail=read_fails), actual
+
+    @contextlib.contextmanager
+    def wait_log(port, reason):
+        events.append(("wait", port, reason))
+        yield {}
+
+    @contextlib.contextmanager
+    def unattributed():
+        events.append(("unattributed",))
+        yield
+
+    backend._session_matches_map = matches
+    backend._get_port_map = get_port_map
+    backend._brief_camera = brief_camera
+    backend._record_port_move = lambda old, new: events.append(("move", old, new))
+    backend._finish_identification = lambda cam, port, i: events.append(("finish", port, i))
+    backend._release_port = lambda i, port: events.append(("release", i, port))
+    backend._learn_serial = lambda i, p, s: events.append(("learn", i, p, s)) or learn(i, p, s)
+    backend._set_stored_format_when_identified = lambda i, s: events.append(("stored_format", i))
+    backend._pinned_serial_confirmed_by_port = lambda i, p: (
+        events.append(("pinned_confirmed", i, p)) or "")
+    backend._contradicts_pins = lambda i, s: i in contradicts
+    monkeypatch.setattr(gb, "_wait_log", wait_log)
+    monkeypatch.setattr(gb.camera_log_lines, "unattributed", unattributed)
+    monkeypatch.setattr(gb, "_exposure_of", lambda cfg: ({"iso": "100"}, {"iso": ["100"]}))
+    monkeypatch.setattr(gb, "_session_exposure", lambda s: {"from": s.port})
+    monkeypatch.setattr(gb.usb_topology, "from_gphoto2_port", lambda port, sysfs_root=None: f"topo-{port}")
+    return backend, events
+
+
+def test_identify_unknown_ports_every_path(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    port_map = {
+        0: ("M", "known"),          # serial already known: skipped
+        1: ("M", "s-ok"),           # session holds a serial
+        2: ("M", "s-reread"),       # session without one; the re-read answers
+        3: ("M", "s-none"),         # session without one; the re-read fails
+        4: ("M", "moved"),          # no session; the map moved on
+        5: ("M", "b-ok"),           # brief claim reads a serial after a reset move
+        6: ("M", "b-held"),         # brief claim refused: another index holds it
+        7: ("M", "b-fail"),         # brief claim opens; the read fails
+        8: ("M", "b-err"),          # brief claim cannot open
+    }
+    current = dict(port_map)
+    current[4] = ("M", "elsewhere")
+    backend, events = _walk_backend(
+        monkeypatch, port_map,
+        serial_by_port={"known": "S0"},
+        sessions={1: _Sess([], "s-ok-port", "S1"), 2: None, 3: None},
+        current_map=current,
+        brief={"b-ok": ("b-ok-new", "S5", False),
+               "b-held": (None, gb._PortClaimedError("b-held", 0, "Camera 0"), False),
+               "b-fail": ("b-fail", "", True),
+               "b-err": (None, RuntimeError("init failed"), False)},
+        learn=lambda i, p, s: i == 5,
+    )
+    sess2 = _Sess(events, "s-reread-port", "", reread="S2")
+    sess3 = _Sess(events, "s-none-port", "", reread=None)
+    backend._session_matches_map = lambda i: events.append(("matches?", i)) or {
+        1: _Sess(events, "s-ok-port", "S1"), 2: sess2, 3: sess3}.get(i)
+
+    assert backend._identify_unknown_ports() is True
+
+    assert sess2.serial == "S2" and sess3.serial == ""
+    assert events == [
+        ("lock", 1), ("matches?", 1), ("learn", 1, "s-ok-port", "S1"), ("unlock", 1),
+        ("lock", 2), ("matches?", 2), ("get_config", "s-reread-port"),
+        ("learn", 2, "s-reread-port", "S2"), ("stored_format", 2), ("unlock", 2),
+        ("lock", 3), ("matches?", 3), ("get_config", "s-none-port"), ("unlock", 3),
+        ("lock", 4), ("matches?", 4), ("map",), ("unlock", 4),
+        ("lock", 5), ("matches?", 5), ("map",), ("brief", 5, "M", "b-ok"),
+        ("move", "b-ok", "b-ok-new"), ("wait", "b-ok-new", "identification read"),
+        ("get_config", "b-ok-new"), ("finish", "b-ok-new", 5), ("release", 5, "b-ok-new"),
+        ("unattributed",), ("learn", 5, "b-ok-new", "S5"), ("unlock", 5),
+        ("lock", 6), ("matches?", 6), ("map",), ("brief", 6, "M", "b-held"),
+        ("release", 6, "b-held"), ("unattributed",), ("unlock", 6),
+        ("lock", 7), ("matches?", 7), ("map",), ("brief", 7, "M", "b-fail"),
+        ("move", "b-fail", "b-fail"), ("wait", "b-fail", "identification read"),
+        ("get_config", "b-fail"), ("finish", "b-fail", 7), ("release", 7, "b-fail"),
+        ("unattributed",), ("unlock", 7),
+        ("lock", 8), ("matches?", 8), ("map",), ("brief", 8, "M", "b-err"),
+        ("release", 8, "b-err"), ("unattributed",), ("unlock", 8),
+    ]
+    assert _logs(caplog) == [
+        ("INFO", "[gphoto2] Camera 3: no serial could be read from s-none; it stays provisional"),
+        ("INFO", "[gphoto2] Camera 6: identification skipped for b-held: held by index 0"),
+        ("INFO", "[gphoto2] Camera 7: no serial could be read from b-fail; it stays provisional"),
+        ("INFO", "[gphoto2] Camera 8: no serial could be read from b-err; it stays provisional"),
+    ]
+
+
+def test_identify_unknown_ports_learns_nothing(monkeypatch):
+    backend, events = _walk_backend(monkeypatch, {0: ("M", "p")}, serial_by_port={"p": "S"})
+    assert backend._identify_unknown_ports() is False
+    assert events == []
+
+
+def test_identify_survives_a_failing_finish(monkeypatch):
+    backend, events = _walk_backend(monkeypatch, {0: ("M", "p")}, brief={"p": ("p", "S", False)})
+
+    def finish(cam, port, i):
+        events.append(("finish", port, i))
+        raise RuntimeError("exit failed")
+
+    backend._finish_identification = finish
+    assert backend._identify_unknown_ports() is True
+    assert events[-5:] == [("finish", "p", 0), ("release", 0, "p"), ("unattributed",),
+                           ("learn", 0, "p", "S"), ("unlock", 0)]
+
+
+def test_enumerate_port_map_every_path(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    port_map = {
+        0: ("M0", "na"),          # init hung: built from the cache
+        1: ("M1", "s-ok"),        # session with a serial
+        2: ("M2", "s-reread"),    # session re-read answers
+        3: ("M3", "s-none"),      # session re-read fails: no serial
+        4: ("M4", "moved"),       # no session; the map moved on: left out
+        5: ("M5", "b-ok"),        # brief read after a reset move
+        6: ("M6", "b-held"),      # brief claim refused: left out
+        7: ("M7", "b-err"),       # brief claim cannot open: no serial
+        8: ("M8", "contra"),      # contradicts the pins: left out
+    }
+    current = dict(port_map)
+    current[4] = ("M4", "elsewhere")
+    backend, events = _walk_backend(
+        monkeypatch, port_map, not_answering={0}, serial_by_port={"na": "S0"},
+        current_map=current, pins={0: "S0", 1: "S1", 5: "S9"}, contradicts={8},
+        brief={"b-ok": ("b-ok-new", "S5", False),
+               "b-held": (None, gb._PortClaimedError("b-held", 1, "Camera 1"), False),
+               "b-err": (None, RuntimeError("init failed"), False),
+               "contra": ("contra", "SX", False)},
+        learn=lambda i, p, s: i == 2,
+    )
+    sessions = {1: _Sess(events, "s-ok-port", "S1", model="Body1"),
+                2: _Sess(events, "s-reread-port", "", reread="S2"),
+                3: _Sess(events, "s-none-port", "", reread=None)}
+    backend._session_matches_map = lambda i: events.append(("matches?", i)) or sessions.get(i)
+
+    rows, learned = backend._enumerate_port_map(port_map)
+
+    assert learned is True
+    assert sessions[1].serial == "S1" and sessions[2].serial == "S2"
+    assert events == [
+        ("lock refused", 0),
+        ("lock", 1), ("matches?", 1), ("learn", 1, "s-ok-port", "S1"), ("unlock", 1),
+        ("lock", 2), ("matches?", 2), ("get_config", "s-reread-port"),
+        ("learn", 2, "s-reread-port", "S2"), ("stored_format", 2), ("unlock", 2),
+        ("lock", 3), ("matches?", 3), ("get_config", "s-none-port"), ("unlock", 3),
+        ("pinned_confirmed", 3, "s-none-port"),
+        ("lock", 4), ("matches?", 4), ("map",), ("unlock", 4),
+        ("lock", 5), ("matches?", 5), ("map",), ("brief", 5, "M5", "b-ok"),
+        ("move", "b-ok", "b-ok-new"), ("wait", "b-ok-new", "identification read"),
+        ("get_config", "b-ok-new"), ("finish", "b-ok-new", 5), ("release", 5, "b-ok-new"),
+        ("unattributed",), ("learn", 5, "b-ok-new", "S5"), ("unlock", 5),
+        ("lock", 6), ("matches?", 6), ("map",), ("brief", 6, "M6", "b-held"),
+        ("release", 6, "b-held"), ("unattributed",), ("unlock", 6),
+        ("lock", 7), ("matches?", 7), ("map",), ("brief", 7, "M7", "b-err"),
+        ("release", 7, "b-err"), ("unattributed",), ("unlock", 7),
+        ("pinned_confirmed", 7, "b-err"),
+        ("lock", 8), ("matches?", 8), ("map",), ("brief", 8, "M8", "contra"),
+        ("move", "contra", "contra"), ("wait", "contra", "identification read"),
+        ("get_config", "contra"), ("finish", "contra", 8), ("release", 8, "contra"),
+        ("unattributed",), ("learn", 8, "contra", "SX"), ("unlock", 8),
+    ]
+
+    def row(idx, model, port, serial, role, not_answering, exposure):
+        return {
+            "index": idx, "model": model,
+            "hardware_id": gb._hardware_id(model, serial or f"idx{idx}"),
+            "serial": serial or None, "location": f"USB {port}", "port": port,
+            "has_aperture_control": True, "supports_zoom": False,
+            "usb_port": f"topo-{port}", "role_guess": role,
+            "role_guess_source": "gphoto2_pin" if role else None,
+            "not_answering": not_answering, "exposure": exposure,
+        }
+
+    assert rows == [
+        row(0, "M0", "na", "S0", "left", True, None),
+        row(1, "Body1", "s-ok-port", "S1", "right", False, {"from": "s-ok-port"}),
+        row(2, "Canon EOS", "s-reread-port", "S2", None, False, {"from": "s-reread-port"}),
+        row(3, "Canon EOS", "s-none-port", "", None, False, {"from": "s-none-port"}),
+        row(5, "M5", "b-ok-new", "S5", None, False,
+            {"read": {"iso": "100"}, "choices": {"iso": ["100"]}, "unconfirmed": []}),
+        row(7, "M7", "b-err", "", None, False, None),
+    ]
+    assert _logs(caplog) == [
+        ("INFO", "[gphoto2] Camera 6: listing skipped for b-held: held by index 1"),
+        ("WARNING", "[gphoto2] Camera 8: body 'SX' on contra contradicts the pins; leaving this row out"),
+    ]
+
+
+def test_enumerate_brief_read_that_fails_keeps_the_exposure_read_before_it(monkeypatch):
+    backend, events = _walk_backend(monkeypatch, {0: ("M", "p")}, brief={"p": ("p", "S", False)})
+
+    class HalfCfg(_Cfg):
+        def get_child_by_name(self, name):
+            raise RuntimeError("no serial widget")
+
+    class HalfCam(_Cam):
+        def get_config(self):
+            self.events.append(("get_config", self.port))
+            return HalfCfg("")
+
+    backend._brief_camera = lambda i, m, p: (events.append(("brief", i, m, p)) or HalfCam(events, p), p)
+    rows, learned = backend._enumerate_port_map({0: ("M", "p")})
+    assert learned is False
+    assert rows[0]["serial"] is None
+    assert rows[0]["exposure"] == {"read": {"iso": "100"}, "choices": {"iso": ["100"]}, "unconfirmed": []}
+    assert ("learn", 0, "p", "") not in events
+    assert events[-2:] == [("unlock", 0), ("pinned_confirmed", 0, "p")]

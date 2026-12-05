@@ -68,6 +68,28 @@ _CROP_ALIGN_PX = 16
 # back can still be a frame completed under the preview's zoom.
 _UNZOOMED_MAX_FRAMES = 8
 
+# The frame metadata kept for archival documentation, in the order it is
+# recorded, each with the conversion applied to its value (None keeps the
+# value as picamera2 gives it).
+_ARCHIVAL_FIELDS = (
+    # Exposure information (critical for reproducibility)
+    ("ExposureTime", None),         # in microseconds
+    ("AnalogueGain", float),
+    ("DigitalGain", float),
+    # Focus information
+    ("LensPosition", float),        # in dioptres
+    ("FocusFoM", None),             # Focus Figure of Merit
+    # Colour/white balance information
+    ("ColourGains", list),          # [red, blue] gains
+    ("ColourTemperature", None),    # in Kelvin
+    # Timing information (exact capture moment)
+    ("SensorTimestamp", None),      # nanoseconds since boot
+    # Sensor configuration
+    ("SensorBlackLevels", list),
+    # Image quality metrics
+    ("Lux", float),                 # Scene brightness
+)
+
 
 def _crop_rect(crop) -> Tuple[int, int, int, int]:
     """(x, y, width, height) of a ScalerCrop value, however the build reports it.
@@ -343,41 +365,11 @@ class Picamera2Backend(CameraBackend):
         Returns:
             Dict with archival-relevant metadata fields
         """
-        archival = {}
-        
-        # Exposure information (critical for reproducibility)
-        if 'ExposureTime' in metadata:
-            archival['ExposureTime'] = metadata['ExposureTime']  # in microseconds
-        if 'AnalogueGain' in metadata:
-            archival['AnalogueGain'] = float(metadata['AnalogueGain'])
-        if 'DigitalGain' in metadata:
-            archival['DigitalGain'] = float(metadata['DigitalGain'])
-        
-        # Focus information
-        if 'LensPosition' in metadata:
-            archival['LensPosition'] = float(metadata['LensPosition'])  # in dioptres
-        if 'FocusFoM' in metadata:
-            archival['FocusFoM'] = metadata['FocusFoM']  # Focus Figure of Merit
-        
-        # Color/white balance information
-        if 'ColourGains' in metadata:
-            archival['ColourGains'] = list(metadata['ColourGains'])  # [red, blue] gains
-        if 'ColourTemperature' in metadata:
-            archival['ColourTemperature'] = metadata['ColourTemperature']  # in Kelvin
-        
-        # Timing information (exact capture moment)
-        if 'SensorTimestamp' in metadata:
-            archival['SensorTimestamp'] = metadata['SensorTimestamp']  # nanoseconds since boot
-        
-        # Sensor configuration
-        if 'SensorBlackLevels' in metadata:
-            archival['SensorBlackLevels'] = list(metadata['SensorBlackLevels'])
-        
-        # Image quality metrics
-        if 'Lux' in metadata:
-            archival['Lux'] = float(metadata['Lux'])  # Scene brightness
-        
-        return archival
+        return {
+            name: convert(metadata[name]) if convert else metadata[name]
+            for name, convert in _ARCHIVAL_FIELDS
+            if name in metadata
+        }
     
     def capture_image(
         self,
@@ -642,102 +634,31 @@ class Picamera2Backend(CameraBackend):
         camera_config,
         capture_output: bool = False
     ) -> str:
-        """Internal capture implementation - must be called with the camera lock held."""
+        """Internal capture implementation - must be called with the camera lock held.
+
+        The steps before the frame are _settle_before_frame_locked's; the
+        frame is _unzoomed_frame_locked's; the files are _save_request's. The
+        request is released whatever the save does, and any failure is
+        logged and raised as a RuntimeError.
+        """
         try:
             picam2 = self._get_camera(camera_config.camera_index)
 
             use_yuv = self._uses_yuv(camera_config)
             needs_reconfigure = self._ensure_configured(picam2, camera_config)
+            self._settle_before_frame_locked(picam2, camera_config, needs_reconfigure)
 
-            controls = self._config_to_picamera2_controls(camera_config)
-
-            # Apply controls after start
-            if controls:
-                picam2.set_controls(controls)
-            
-            # Manual focus if lens position specified
-            if hasattr(camera_config, 'lens_position') and camera_config.lens_position is not None:
-                self.logger.debug(f"Setting manual focus: LensPosition={camera_config.lens_position}")
-                picam2.set_controls({"LensPosition": camera_config.lens_position})
-            
-            # Temporal denoise warmup (Pi 5 feature)
-            # Skip frames after camera start to let temporal denoise algorithm build history
-            # This produces cleaner images with better noise reduction
-            if hasattr(camera_config, 'denoise_frames') and camera_config.denoise_frames > 0 and needs_reconfigure:
-                # Only apply warmup if we just reconfigured (camera was stopped/restarted)
-                # Calculate delay: assuming ~30fps, each frame is ~33ms
-                warmup_delay = camera_config.denoise_frames * 0.033
-                self.logger.debug(f"Temporal denoise warmup: skipping {camera_config.denoise_frames} frames ({warmup_delay:.2f}s)")
-                time.sleep(warmup_delay)
-            
-            # Trigger autofocus cycle if enabled
-            # This ensures sharp images by focusing before capture
-            if camera_config.autofocus_on_capture:
-                self.logger.debug(f"Triggering autofocus for camera {camera_config.camera_index}")
-                success = picam2.autofocus_cycle()
-                if success:
-                    self.logger.debug(f"Autofocus succeeded")
-                else:
-                    self.logger.warning(f"Autofocus failed for camera {camera_config.camera_index}")
-            
-            # Wait for auto-exposure to stabilize
-            # Timeout allows AE to converge for proper exposure
-            if camera_config.timeout > 0:
-                self.logger.debug(f"Waiting {camera_config.timeout}ms for AE stabilization")
-                time.sleep(camera_config.timeout / 1000.0)
-            
             # Capture image directly to file with metadata
             # YUV420->JPEG is done efficiently by libcamera/picamera2
             # No manual PIL conversion needed
             self.logger.info(f"Capturing image to: {output_path}")
-
-            # Reset ScalerCrop to the configuration's unzoomed rectangle -
-            # zoom is preview-only - and take the first frame actually exposed
-            # at it, not one the pipeline had already completed under the
-            # preview's zoom.
-            _unzoomed_rect = self._unzoomed_rect(picam2, camera_config.camera_index)
-            if _unzoomed_rect is not None:
-                request = self._capture_unzoomed_request(picam2, _unzoomed_rect)
-            else:
-                # Nothing to reset to and nothing to check against; take the
-                # next request as it comes.
-                request = picam2.capture_request()
+            request = self._unzoomed_frame_locked(picam2, camera_config.camera_index)
             try:
                 metadata = request.get_metadata()
-                
-                if camera_config.raw:
-                    # Multi-format capture: save both JPEG and raw buffer
-                    # Raw buffer contains full sensor data for archival preservation
-                    # JPEG provides quick viewing/preview
-                    
-                    # Generate raw filename (.raw extension for now due to picamera2 DNG bug).
-                    # The name is the one the delete paths derive (raw_sidecar_of).
-                    from app.core.paths import raw_sidecar_of
-                    raw_path = raw_sidecar_of(Path(output_path))
-                    
-                    # Save JPEG first (durable: temp + fsync + atomic replace)
-                    atomic_write(output_path, lambda tmp: request.save("main", tmp))
-                    self.logger.debug(f"Saved JPEG: {Path(output_path).name}")
-
-                    # Save raw buffer directly (workaround for picamera2 save_dng bug)
-                    # picamera2 0.3.33 has a bug: Picamera2Camera.__init__() signature mismatch
-                    # Saving raw sensor data as binary until library is fixed
-                    try:
-                        raw_buffer = request.make_buffer("raw")
-                        atomic_write(raw_path, lambda tmp: Path(tmp).write_bytes(raw_buffer))
-                        self.logger.debug(f"Saved raw buffer: {raw_path.name}")
-                        output_path = (str(output_path), str(raw_path))
-                    except Exception as e:
-                        self.logger.warning(f"Failed to save raw buffer: {e}, continuing with JPEG only")
-                        output_path = str(output_path)
-                else:
-                    # Standard JPEG/PNG capture only (durable: temp + fsync + atomic replace)
-                    atomic_write(output_path, lambda tmp: request.save("main", tmp))
-                    self.logger.debug(f"Saved {'JPEG' if use_yuv else 'PNG'} with quality={camera_config.quality}")
-                    
+                output_path = self._save_request(request, output_path, camera_config, use_yuv)
             finally:
                 request.release()
-            
+
             # Extract relevant metadata for archival documentation
             archival_metadata = self._extract_archival_metadata(metadata)
             self.logger.debug(f"Captured metadata: {archival_metadata}")
@@ -753,7 +674,104 @@ class Picamera2Backend(CameraBackend):
         except Exception as e:
             self.logger.error(f"Failed to capture image: {e}")
             raise RuntimeError(f"Picamera2 capture failed: {e}")
-    
+
+    def _settle_before_frame_locked(self, picam2, camera_config, needs_reconfigure: bool) -> None:
+        """Set the controls and wait for focus and exposure before a still. Called with the camera lock held.
+
+        In order: the AWB and AF controls, the manual lens position when one
+        is set, the temporal denoise warm-up after a reconfiguration, the
+        autofocus cycle when asked for, and the auto-exposure wait.
+        """
+        controls = self._config_to_picamera2_controls(camera_config)
+
+        # Apply controls after start
+        if controls:
+            picam2.set_controls(controls)
+
+        # Manual focus if lens position specified
+        if hasattr(camera_config, 'lens_position') and camera_config.lens_position is not None:
+            self.logger.debug(f"Setting manual focus: LensPosition={camera_config.lens_position}")
+            picam2.set_controls({"LensPosition": camera_config.lens_position})
+
+        # Temporal denoise warmup (Pi 5 feature)
+        # Skip frames after camera start to let temporal denoise algorithm build history
+        # This produces cleaner images with better noise reduction
+        if hasattr(camera_config, 'denoise_frames') and camera_config.denoise_frames > 0 and needs_reconfigure:
+            # Only apply warmup if we just reconfigured (camera was stopped/restarted)
+            # Calculate delay: assuming ~30fps, each frame is ~33ms
+            warmup_delay = camera_config.denoise_frames * 0.033
+            self.logger.debug(f"Temporal denoise warmup: skipping {camera_config.denoise_frames} frames ({warmup_delay:.2f}s)")
+            time.sleep(warmup_delay)
+
+        # Trigger autofocus cycle if enabled
+        # This ensures sharp images by focusing before capture
+        if camera_config.autofocus_on_capture:
+            self.logger.debug(f"Triggering autofocus for camera {camera_config.camera_index}")
+            if picam2.autofocus_cycle():
+                self.logger.debug(f"Autofocus succeeded")
+            else:
+                self.logger.warning(f"Autofocus failed for camera {camera_config.camera_index}")
+
+        # Wait for auto-exposure to stabilize
+        # Timeout allows AE to converge for proper exposure
+        if camera_config.timeout > 0:
+            self.logger.debug(f"Waiting {camera_config.timeout}ms for AE stabilization")
+            time.sleep(camera_config.timeout / 1000.0)
+
+    def _unzoomed_frame_locked(self, picam2, camera_index: int):
+        """The completed request a still is saved from. Called with the camera lock held; the caller releases it.
+
+        Reset ScalerCrop to the configuration's unzoomed rectangle - zoom is
+        preview-only - and take the first frame actually exposed at it, not
+        one the pipeline had already completed under the preview's zoom.
+        """
+        _unzoomed_rect = self._unzoomed_rect(picam2, camera_index)
+        if _unzoomed_rect is not None:
+            return self._capture_unzoomed_request(picam2, _unzoomed_rect)
+        # Nothing to reset to and nothing to check against; take the
+        # next request as it comes.
+        return picam2.capture_request()
+
+    def _save_request(self, request, output_path, camera_config, use_yuv: bool):
+        """Write a still's files from its request; return the path the capture reports.
+
+        Without a raw stream, the main stream is written to output_path and
+        output_path is returned as given. With one, the JPEG is written first,
+        then the raw buffer beside it, and the pair is returned as strings;
+        when the raw buffer cannot be written, the JPEG's path alone, as a
+        string. Every file is written durably (temp, fsync, atomic replace).
+        """
+        if not camera_config.raw:
+            # Standard JPEG/PNG capture only
+            atomic_write(output_path, lambda tmp: request.save("main", tmp))
+            self.logger.debug(f"Saved {'JPEG' if use_yuv else 'PNG'} with quality={camera_config.quality}")
+            return output_path
+
+        # Multi-format capture: save both JPEG and raw buffer
+        # Raw buffer contains full sensor data for archival preservation
+        # JPEG provides quick viewing/preview
+
+        # Generate raw filename (.raw extension for now due to picamera2 DNG bug).
+        # The name is the one the delete paths derive (raw_sidecar_of).
+        from app.core.paths import raw_sidecar_of
+        raw_path = raw_sidecar_of(Path(output_path))
+
+        # Save JPEG first
+        atomic_write(output_path, lambda tmp: request.save("main", tmp))
+        self.logger.debug(f"Saved JPEG: {Path(output_path).name}")
+
+        # Save raw buffer directly (workaround for picamera2 save_dng bug)
+        # picamera2 0.3.33 has a bug: Picamera2Camera.__init__() signature mismatch
+        # Saving raw sensor data as binary until library is fixed
+        try:
+            raw_buffer = request.make_buffer("raw")
+            atomic_write(raw_path, lambda tmp: Path(tmp).write_bytes(raw_buffer))
+            self.logger.debug(f"Saved raw buffer: {raw_path.name}")
+            return (str(output_path), str(raw_path))
+        except Exception as e:
+            self.logger.warning(f"Failed to save raw buffer: {e}, continuing with JPEG only")
+            return str(output_path)
+
     def capture_preview(
         self,
         camera_index: int,

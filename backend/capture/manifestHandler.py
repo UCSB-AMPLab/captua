@@ -192,6 +192,57 @@ def generate_manifest_project(
         default_camera_config=default_camera_config
     )
 
+def _default_roles(count: int) -> List[str]:
+    """The roles a record's files take when the caller names none: single, left/right, or cam0..camN."""
+    if count == 1:
+        return ["single"]
+    if count == 2:
+        return ["left", "right"]
+    return [f"cam{i}" for i in range(count)]
+
+
+def _capture_file(role: str, path, mimetype: str, project_root: Optional[Path],
+                  rotate_deg: Optional[int]) -> CaptureFile:
+    """The files entry for one written file: its size, then its digest, read from disk."""
+    return CaptureFile(
+        role=role,
+        relative_path=_relative_capture_path(path, project_root),
+        bytes=os.path.getsize(path),
+        mimetype=mimetype,
+        sha256=compute_sha256(path),
+        rotate_deg=rotate_deg,
+    )
+
+
+def _files_of_capture(path, config, role: str, project_root: Optional[Path]) -> List[CaptureFile]:
+    """The files entries one camera's capture adds to a record, in order.
+
+    `path` is the master, or a (JPEG, raw buffer) tuple for a multi-format
+    capture: the JPEG under the role, the raw buffer under `<role>_raw`. A
+    RAW master, or a raw buffer, with a `_preview.jpg` sidecar is followed
+    by its `<role>_preview` entry.
+    """
+    rotate_deg = recorded_rotation(config)
+    if isinstance(path, tuple):
+        jpeg_path, raw_path = path
+        files = [_capture_file(role, jpeg_path, f"image/{config.encoding}", project_root, rotate_deg)]
+        # Note: Using .raw extension due to picamera2 DNG save bug
+        # Contains compressed raw sensor data (Pi 5) or packed pixels (Pi 4)
+        files.append(_capture_file(f"{role}_raw", raw_path, "application/octet-stream",
+                                   project_root, rotate_deg))
+        master = raw_path
+    else:
+        files = [_capture_file(role, path, f"image/{config.encoding}", project_root, rotate_deg)]
+        master = path
+    # A RAW master's preview is the image Fisqua's pipeline reads
+    # (exchange contract 1.1, section 4), so its digest is recorded
+    # here, with the master's, rather than in a record of its own.
+    preview = _preview_file(master, role, project_root, rotate_deg)
+    if preview is not None:
+        files.append(preview)
+    return files
+
+
 def generate_manifest_record(
     project_name: str,
     img_paths: list,
@@ -220,59 +271,12 @@ def generate_manifest_record(
         CaptureRecord object
     """
     if roles is None:
-        if len(img_paths) == 1:
-            roles = ["single"]
-        elif len(img_paths) == 2:
-            roles = ["left", "right"]
-        else:
-            roles = [f"cam{i}" for i in range(len(img_paths))]
-    
-    # Handle both single paths and multi-format (JPEG+raw) tuples
-    files = []
-    for i, (path, config, role) in enumerate(zip(img_paths, cam_configs, roles)):
-        rotate_deg = recorded_rotation(config)
-        # Check if path is a tuple (multi-format: JPEG + raw buffer)
-        if isinstance(path, tuple):
-            jpeg_path, raw_path = path
-            
-            files.append(CaptureFile(
-                role=role,
-                relative_path=_relative_capture_path(jpeg_path, project_root),
-                bytes=os.path.getsize(jpeg_path),
-                mimetype=f"image/{config.encoding}",
-                sha256=compute_sha256(jpeg_path),
-                rotate_deg=rotate_deg,
-            ))
+        roles = _default_roles(len(img_paths))
 
-            # Note: Using .raw extension due to picamera2 DNG save bug
-            # Contains compressed raw sensor data (Pi 5) or packed pixels (Pi 4)
-            files.append(CaptureFile(
-                role=f"{role}_raw",
-                relative_path=_relative_capture_path(raw_path, project_root),
-                bytes=os.path.getsize(raw_path),
-                mimetype="application/octet-stream",  # Binary raw sensor data
-                sha256=compute_sha256(raw_path),
-                rotate_deg=rotate_deg,
-            ))
-            preview = _preview_file(raw_path, role, project_root, rotate_deg)
-            if preview is not None:
-                files.append(preview)
-        else:
-            files.append(CaptureFile(
-                role=role,
-                relative_path=_relative_capture_path(path, project_root),
-                bytes=os.path.getsize(path),
-                mimetype=f"image/{config.encoding}",
-                sha256=compute_sha256(path),
-                rotate_deg=rotate_deg,
-            ))
-            # A RAW master's preview is the image Fisqua's pipeline reads
-            # (exchange contract 1.1, section 4), so its digest is recorded
-            # here, with the master's, rather than in a record of its own.
-            preview = _preview_file(path, role, project_root, rotate_deg)
-            if preview is not None:
-                files.append(preview)
-    
+    files = []
+    for path, config, role in zip(img_paths, cam_configs, roles):
+        files.extend(_files_of_capture(path, config, role, project_root))
+
     cameras = []
     for config in cam_configs:
         # Key metadata by camera_index so an asymmetric-None result never misattributes it
@@ -282,14 +286,13 @@ def generate_manifest_record(
             config=config.to_dict(),
             camera_controls_metadata=metadata
         ))
-    
+
     timing = {}
-    if times:
-        for i, t in enumerate(times):
-            timing[f'camera{i+1}_seconds'] = t
+    for i, t in enumerate(times or ()):
+        timing[f'camera{i+1}_seconds'] = t
     if stagger is not None:
         timing['stagger_ms'] = stagger
-    
+
     return CaptureRecord(
         project_name=project_name,
         pair_id=pair_id,
