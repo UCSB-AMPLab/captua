@@ -1,0 +1,308 @@
+[
+ {
+  "data": {
+   "uploads/up.jpg": "upload"
+  },
+  "error": null,
+  "files": {
+   "proj/mala/images/main/B1.jpg": "b1",
+   "proj/uno/images/main/M1.jpg": "m1",
+   "proj/uno/images/thumbnails/m1_thumb.jpg": "thumb m1",
+   "xx-test-c1/calibration/card_c0.jpg": "card",
+   "xx-test-c1/calibration/card_c0.raw": "card buffer",
+   "xx-test-c1/captures/same.jpg": "same",
+   "xx-test-c1/captures/same.part.jpg": "temp",
+   "xx-test-c1/metadata/manifest.jsonl.part": "{}\n",
+   "xx-test-c1/thumbnails/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_thumb.jpg": "generated",
+   "xx-test-c1/thumbnails/img999_1600.jpg": "reduced"
+  },
+  "label": "dry run",
+  "log": [
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: temporary file of an interrupted write, left where it is: <root>/xx-test-c1/captures/same.part.jpg"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: generated thumbnail no row references, left where it is: <root>/xx-test-c1/thumbnails/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_thumb.jpg"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: generated thumbnail no row references, left where it is: <root>/xx-test-c1/thumbnails/img999_1600.jpg"
+   ]
+  ],
+  "report": {
+   "adopted": [],
+   "captures_without_record": {},
+   "completed_journal": false,
+   "dry_run": true,
+   "failed": [],
+   "freed_paths_moved": [
+    {
+     "collection_id": 1,
+     "from": "<root>/proj/uno/images/main/P1.CR2",
+     "image_id": 4,
+     "kind": "capture",
+     "record_id": 4,
+     "to": "<root>/xx-test-c1/captures/P1.CR2"
+    }
+   ],
+   "left_unreferenced": [],
+   "manifest_copy_failed": [],
+   "manifest_records_copied": 0,
+   "manifests_repaired": {},
+   "moved": [
+    {
+     "collection_id": 1,
+     "from": "<root>/proj/uno/images/main/M1.jpg",
+     "image_id": 5,
+     "record_id": 5,
+     "to": "<root>/xx-test-c1/captures/M1.jpg"
+    }
+   ],
+   "orphan_thumbnails_left": [
+    "<root>/xx-test-c1/thumbnails/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_thumb.jpg",
+    "<root>/xx-test-c1/thumbnails/img999_1600.jpg"
+   ],
+   "out_of_place": 6,
+   "pending_journal": false,
+   "root": "<root>",
+   "sidecars_moved": [],
+   "sidecars_not_moved": [],
+   "sidecars_pending": [],
+   "skipped": [
+    {
+     "image_id": 1,
+     "path": "<root>/../elsewhere/out.jpg",
+     "reason": "outside_storage"
+    },
+    {
+     "image_id": 2,
+     "path": "<data>/uploads/up.jpg",
+     "reason": "outside_projects_root"
+    },
+    {
+     "image_id": 6,
+     "path": "<root>/proj/mala/images/main/B1.jpg",
+     "reason": "no_stem"
+    }
+   ],
+   "stale_parts_removed": 1,
+   "temp_files_left": [
+    "<root>/xx-test-c1/captures/same.part.jpg"
+   ],
+   "thumbnails_cleared": [],
+   "thumbnails_moved": [],
+   "thumbnails_not_moved": []
+  },
+  "rows": [
+   [
+    1,
+    "<root>/../elsewhere/out.jpg",
+    "out.jpg",
+    null,
+    null
+   ],
+   [
+    2,
+    "<root>/../data/uploads/up.jpg",
+    "up.jpg",
+    null,
+    null
+   ],
+   [
+    3,
+    "<root>/xx-test-c1/captures/../captures/same.jpg",
+    "same.jpg",
+    null,
+    null
+   ],
+   [
+    4,
+    "<root>/proj/uno/images/main/P1.CR2",
+    "P1.CR2",
+    null,
+    null
+   ],
+   [
+    5,
+    "<root>/proj/uno/images/main/M1.jpg",
+    "M1.jpg",
+    "<root>/proj/uno/images/thumbnails/m1_thumb.jpg",
+    null
+   ],
+   [
+    6,
+    "<root>/proj/mala/images/main/B1.jpg",
+    "B1.jpg",
+    null,
+    null
+   ]
+  ]
+ },
+ {
+  "data": {
+   "uploads/up.jpg": "upload"
+  },
+  "error": null,
+  "files": {
+   "proj/mala/images/main/B1.jpg": "b1",
+   "xx-test-c1/calibration/card_c0.jpg": "card",
+   "xx-test-c1/calibration/card_c0.raw": "card buffer",
+   "xx-test-c1/captures/M1.jpg": "m1",
+   "xx-test-c1/captures/same.jpg": "same",
+   "xx-test-c1/captures/same.part.jpg": "temp",
+   "xx-test-c1/metadata/": null,
+   "xx-test-c1/thumbnails/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_thumb.jpg": "generated",
+   "xx-test-c1/thumbnails/img999_1600.jpg": "reduced",
+   "xx-test-c1/thumbnails/m1_thumb.jpg": "thumb m1"
+  },
+  "label": "run",
+  "log": [
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: removed <root>/xx-test-c1/metadata/manifest.jsonl.part, left by an interrupted manifest copy"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: temporary file of an interrupted write, left where it is: <root>/xx-test-c1/captures/same.part.jpg"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: generated thumbnail no row references, left where it is: <root>/xx-test-c1/thumbnails/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_thumb.jpg"
+   ],
+   [
+    "WARNING",
+    "app.core.volume_layout",
+    "Volume layout: generated thumbnail no row references, left where it is: <root>/xx-test-c1/thumbnails/img999_1600.jpg"
+   ]
+  ],
+  "report": {
+   "adopted": [],
+   "captures_without_record": {},
+   "completed_journal": false,
+   "dry_run": false,
+   "failed": [],
+   "freed_paths_moved": [
+    {
+     "collection_id": 1,
+     "from": "<root>/proj/uno/images/main/P1.CR2",
+     "image_id": 4,
+     "kind": "capture",
+     "record_id": 4,
+     "to": "<root>/xx-test-c1/captures/P1.CR2"
+    },
+    {
+     "collection_id": 1,
+     "from": "<root>/proj/uno/images/main/P1_preview.jpg",
+     "image_id": 4,
+     "kind": "preview",
+     "record_id": 4,
+     "to": "<root>/xx-test-c1/previews/P1_preview.jpg"
+    }
+   ],
+   "left_unreferenced": [],
+   "manifest_copy_failed": [],
+   "manifest_records_copied": 0,
+   "manifests_repaired": {},
+   "moved": [
+    {
+     "collection_id": 1,
+     "from": "<root>/proj/uno/images/main/M1.jpg",
+     "image_id": 5,
+     "record_id": 5,
+     "to": "<root>/xx-test-c1/captures/M1.jpg"
+    }
+   ],
+   "orphan_thumbnails_left": [
+    "<root>/xx-test-c1/thumbnails/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_thumb.jpg",
+    "<root>/xx-test-c1/thumbnails/img999_1600.jpg"
+   ],
+   "out_of_place": 6,
+   "pending_journal": false,
+   "root": "<root>",
+   "sidecars_moved": [],
+   "sidecars_not_moved": [],
+   "sidecars_pending": [],
+   "skipped": [
+    {
+     "image_id": 1,
+     "path": "<root>/../elsewhere/out.jpg",
+     "reason": "outside_storage"
+    },
+    {
+     "image_id": 2,
+     "path": "<data>/uploads/up.jpg",
+     "reason": "outside_projects_root"
+    },
+    {
+     "image_id": 6,
+     "path": "<root>/proj/mala/images/main/B1.jpg",
+     "reason": "no_stem"
+    }
+   ],
+   "stale_parts_removed": 1,
+   "temp_files_left": [
+    "<root>/xx-test-c1/captures/same.part.jpg"
+   ],
+   "thumbnails_cleared": [],
+   "thumbnails_moved": [
+    {
+     "from": "<root>/proj/uno/images/thumbnails/m1_thumb.jpg",
+     "to": "<root>/xx-test-c1/thumbnails/m1_thumb.jpg"
+    }
+   ],
+   "thumbnails_not_moved": []
+  },
+  "rows": [
+   [
+    1,
+    "<root>/../elsewhere/out.jpg",
+    "out.jpg",
+    null,
+    null
+   ],
+   [
+    2,
+    "<root>/../data/uploads/up.jpg",
+    "up.jpg",
+    null,
+    null
+   ],
+   [
+    3,
+    "<root>/xx-test-c1/captures/../captures/same.jpg",
+    "same.jpg",
+    null,
+    null
+   ],
+   [
+    4,
+    "<root>/xx-test-c1/captures/P1.CR2",
+    "P1.CR2",
+    null,
+    null
+   ],
+   [
+    5,
+    "<root>/xx-test-c1/captures/M1.jpg",
+    "M1.jpg",
+    "<root>/xx-test-c1/thumbnails/m1_thumb.jpg",
+    null
+   ],
+   [
+    6,
+    "<root>/proj/mala/images/main/B1.jpg",
+    "B1.jpg",
+    null,
+    null
+   ]
+  ]
+ }
+]
