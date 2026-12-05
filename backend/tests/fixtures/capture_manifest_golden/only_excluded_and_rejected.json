@@ -1,0 +1,12 @@
+{
+ "refused": "ManifestRefused",
+ "message": "The capture manifest cannot be exported, because Fisqua would refuse it: No record under review or approved has an image, and no record is missing and open, so Fisqua has no page to register. Hand over records with images.",
+ "problems": [
+  {
+   "rule": "no_pages",
+   "message": "No record under review or approved has an image, and no record is missing and open, so Fisqua has no page to register. Hand over records with images.",
+   "record_ids": [],
+   "image_ids": []
+  }
+ ]
+}

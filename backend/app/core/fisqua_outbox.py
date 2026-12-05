@@ -99,7 +99,7 @@ every error text, and the settings hold it as a SecretStr. The unit-level
 configuration error keeps only a short fingerprint of the configuration
 (environment, base URL, token) that failed.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import hashlib
@@ -490,32 +490,63 @@ def _current_stop() -> Optional[dict]:
     path = _config_error_path()
     with _config_lock:
         try:
-            entry = json.loads(path.read_text(encoding="utf-8"))
+            entry = _stop_entry(path)
         except FileNotFoundError:
             return None
-        except (OSError, ValueError):
-            entry = None
-        if not isinstance(entry, dict):
-            entry = None if entry is None else {}
         if entry is not None and entry.get("config_fingerprint") == config_fingerprint():
             return entry
         if entry and set(entry) <= set(PENDING_KEYS):
             return None  # only work left by a cleared version stop: no stop
-        pending = {key: entry[key] for key in PENDING_KEYS if key in entry} if entry else {}
-        if entry and entry.get("reason") == fc.VERSION_REASON:
-            pending[REBUILD_UNSENT_KEY] = True
-            if isinstance(entry.get("retest_row"), int):
-                pending[REBUILD_KEY] = entry["retest_row"]
-        try:
-            if pending:
-                _write_stop(pending)
-            else:
-                path.unlink()
-        except OSError:
-            pass
+        _keep_only(path, _work_left_by(entry))
         if entry is not None:
             logger.info("The Fisqua configuration was changed since Fisqua refused it; sending resumes")
         return None
+
+
+def _stop_entry(path) -> Optional[dict]:
+    """The stop file's entry: a dict, {} for JSON that is not an object, None when it cannot be read.
+
+    FileNotFoundError when there is no stop file. The caller holds _config_lock.
+    """
+    try:
+        entry = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise
+    except (OSError, ValueError):
+        return None
+    if not isinstance(entry, dict):
+        return None if entry is None else {}
+    return entry
+
+
+def _work_left_by(entry: Optional[dict]) -> dict:
+    """What a stop for a changed configuration leaves to be built again (PENDING_KEYS); {} when nothing.
+
+    The work it carried already, and, for a version stop, the manifests
+    built but never sent and its last retest row.
+    """
+    if not entry:
+        return {}
+    pending = {key: entry[key] for key in PENDING_KEYS if key in entry}
+    if entry.get("reason") == fc.VERSION_REASON:
+        pending[REBUILD_UNSENT_KEY] = True
+        if isinstance(entry.get("retest_row"), int):
+            pending[REBUILD_KEY] = entry["retest_row"]
+    return pending
+
+
+def _keep_only(path, pending: dict) -> None:
+    """Leave the stop file holding only `pending`, or remove it when that is empty; a failure is ignored.
+
+    The caller holds _config_lock.
+    """
+    try:
+        if pending:
+            _write_stop(pending)
+        else:
+            path.unlink()
+    except OSError:
+        pass
 
 
 def _rebuild_stale_retest(db: Session) -> None:
@@ -922,67 +953,29 @@ def _promote(db: Session, row, result: _Run) -> None:
     the row waiting.
     """
     from app.core import capture_manifest
-    from app.core.adopt_journal import journal_names_volume
-    from app.core.export_jobs import FilesChanging, export_jobs
-    from app.core.image_upload import volume_upload_state
     from app.models.collection import Collection
 
     collection = db.get(Collection, row.collection_id)
     if collection is None:
         return
-    if collection.kept_on_unit:
-        # Kept on the unit (app.core.kept_volumes): the row waits, whatever the volume's state.
-        result.waiting += 1
-        return
-    state = volume_upload_state(db, collection)
-    if state["uploadable"] and not state["received"]:
+    if _waits_for_its_files(db, collection):
         result.waiting += 1
         return
     problem = _reference_problem(collection)
     if problem is not None:
         db.rollback()
-        if _kept_now(db, row.collection_id):
-            db.rollback()
-            result.waiting += 1
-            return
-        if _move(db, row.id, "waiting_for_upload", state="refused", refusal="not_exportable",
-                 problems=[problem], last_error=problem["message"]):
-            result.not_exportable += 1
-            logger.warning("Fisqua manifest %s for volume %s is not exportable: reference_code_differs",
-                           row.manifest_id, collection.id)
+        _refuse_not_exportable(db, row, collection, [problem], problem["message"],
+                               "reference_code_differs", result)
         return
-    manifest_uuid = uuid.UUID(row.manifest_id)
     try:
-        with export_jobs.hold_for_reading([collection.id]):
-            # Under the hold an adoption's own hold excludes: while an adoption runs this read is refused
-            # (FilesChanging), and one that returned with its journal kept is seen here, so no manifest is
-            # built from rows and files its startup recovery has still to finish or undo.
-            if journal_names_volume(collection.id):
-                db.rollback()
-                result.waiting += 1
-                return
-            doc = capture_manifest.build_capture_manifest(db, collection, new_id=lambda: manifest_uuid)
-    except FilesChanging:
-        db.rollback()
-        result.waiting += 1
-        return
-    except capture_manifest.CalibrationWaiting:
-        # Its colour card shots are still being uploaded: the evaluation that
-        # builds the manifest is the one that holds it (colour_card.evaluate).
-        db.rollback()
-        result.waiting += 1
-        return
+        doc = _build_under_hold(db, row, collection)
     except capture_manifest.ManifestRefused as exc:
         db.rollback()
-        if _kept_now(db, row.collection_id):
-            db.rollback()
-            result.waiting += 1
-            return
-        if _move(db, row.id, "waiting_for_upload", state="refused", refusal="not_exportable",
-                 problems=[p.as_dict() for p in exc.problems], last_error=scrub(exc.message)):
-            result.not_exportable += 1
-            logger.warning("Fisqua manifest %s for volume %s is not exportable: %s",
-                           row.manifest_id, collection.id, ", ".join(p.rule for p in exc.problems))
+        _refuse_not_exportable(db, row, collection, [p.as_dict() for p in exc.problems], scrub(exc.message),
+                               ", ".join(p.rule for p in exc.problems), result)
+        return
+    if doc is None:
+        result.waiting += 1
         return
     db.rollback()  # end the build's read transaction
     if _kept_now(db, row.collection_id):
@@ -993,6 +986,63 @@ def _promote(db: Session, row, result: _Run) -> None:
     if _move(db, row.id, "waiting_for_upload", state="ready", manifest=doc,
              reference_code=sent_ref[:255] if isinstance(sent_ref, str) and sent_ref else None):
         result.promoted += 1
+
+
+def _waits_for_its_files(db: Session, collection) -> bool:
+    """Whether the volume's row waits: kept on the unit, or with objects not yet verified in the bucket."""
+    from app.core.image_upload import volume_upload_state
+
+    if collection.kept_on_unit:
+        # Kept on the unit (app.core.kept_volumes): the row waits, whatever the volume's state.
+        return True
+    state = volume_upload_state(db, collection)
+    return state["uploadable"] and not state["received"]
+
+
+def _build_under_hold(db: Session, row, collection) -> Optional[dict]:
+    """The volume's manifest under the row's id, built under export_jobs.hold_for_reading; None when it waits.
+
+    It waits while an adoption holds the volume or its journal names it,
+    and while its colour card shots are still being uploaded; each is
+    rolled back first. ManifestRefused, for a volume the builder refuses,
+    is raised once the hold is let go.
+    """
+    from app.core import capture_manifest
+    from app.core.adopt_journal import journal_names_volume
+    from app.core.export_jobs import FilesChanging, export_jobs
+
+    manifest_uuid = uuid.UUID(row.manifest_id)
+    try:
+        with export_jobs.hold_for_reading([collection.id]):
+            # Under the hold an adoption's own hold excludes: while an adoption runs this read is refused
+            # (FilesChanging), and one that returned with its journal kept is seen here, so no manifest is
+            # built from rows and files its startup recovery has still to finish or undo.
+            if journal_names_volume(collection.id):
+                db.rollback()
+                return None
+            return capture_manifest.build_capture_manifest(db, collection, new_id=lambda: manifest_uuid)
+    except FilesChanging:
+        db.rollback()
+        return None
+    except capture_manifest.CalibrationWaiting:
+        # Its colour card shots are still being uploaded: the evaluation that
+        # builds the manifest is the one that holds it (colour_card.evaluate).
+        db.rollback()
+        return None
+
+
+def _refuse_not_exportable(db: Session, row, collection, problems: list, last_error: str, rules: str,
+                           result: _Run) -> None:
+    """Refuse a waiting row as not_exportable, with `problems`, unless the volume was kept meanwhile (_kept_now)."""
+    if _kept_now(db, row.collection_id):
+        db.rollback()
+        result.waiting += 1
+        return
+    if _move(db, row.id, "waiting_for_upload", state="refused", refusal="not_exportable",
+             problems=problems, last_error=last_error):
+        result.not_exportable += 1
+        logger.warning("Fisqua manifest %s for volume %s is not exportable: %s",
+                       row.manifest_id, collection.id, rules)
 
 
 def _redacted(answer: TransportResult) -> TransportResult:
@@ -1235,55 +1285,18 @@ def _retest_version_stop(db: Session, transport, clock: Callable[[], datetime], 
     way (`stopping`), nothing is sent and the time of the last retest is
     left as it was.
     """
-    from app.models.fisqua import FisquaOutbox
-
     stop = _current_stop()
     if stop is None or stop.get("reason") != fc.VERSION_REASON or isinstance(transport, NullTransport):
         return False
     now = _naive(clock())
     fingerprint = stop["config_fingerprint"]
     retest_row = stop.get("retest_row")
-    last = None
-    if retest_row is not None:
-        last = (db.query(FisquaOutbox.manifest_id, FisquaOutbox.state, FisquaOutbox.problems,
-                         FisquaOutbox.next_attempt_at)
-                .filter(FisquaOutbox.id == retest_row).first())
-        db.rollback()
-        if last is not None and _retest_read(last.state, last.problems):
-            return _retest_cleared(fingerprint, last.manifest_id, last.state, result)
-    since = [t for t in (_parse_stop_time(stop.get("at")), _parse_stop_time(stop.get("retest_at")))
-             if t is not None]
-    if since and now < max(since) + _retest_interval():
+    last = _last_retest(db, retest_row)
+    if last is not None and _retest_read(last.state, last.problems):
+        return _retest_cleared(fingerprint, last.manifest_id, last.state, result)
+    if not _retest_due(stop, last, now) or stopping():
         return False
-    if last is not None and last.state == "failed" and last.next_attempt_at is not None \
-            and _naive(last.next_attempt_at) > now:
-        return False
-    if stopping():
-        return False
-
-    row = None
-    for kind, row_id, collection in _retest_candidates(db, retest_row):
-        if kind == "hand_over":
-            collection = _lock_version_refused(db, collection.id, row_id)
-            if collection is None:
-                continue
-            new = enqueue_handover(db, collection)
-            db.commit()
-            if new is None:
-                continue
-            row_id, kind = new.id, "build"
-        if kind == "build":
-            waiting = db.get(FisquaOutbox, row_id)
-            if waiting is None or waiting.state != "waiting_for_upload":
-                db.rollback()
-                continue
-            _promote(db, waiting, result)
-        db.expire_all()
-        candidate = db.get(FisquaOutbox, row_id)
-        if candidate is not None and candidate.state in ("ready", "failed"):
-            row = candidate
-            break
-        db.rollback()
+    row = _first_sendable(db, retest_row, result)
     if row is None or stopping():
         db.rollback()
         return False
@@ -1295,8 +1308,81 @@ def _retest_version_stop(db: Session, transport, clock: Callable[[], datetime], 
     logger.info("Fisqua version stop retest: sending manifest %s of volume %s", manifest_id, volume_id)
     _note_retest(fingerprint, now, row.id)
     _send(db, row, transport, clock, result)
+    return _retest_answered(db, row.id, fingerprint, manifest_id, result)
+
+
+def _last_retest(db: Session, retest_row: Optional[int]):
+    """The manifest id, state, problems and next attempt of the row the last retest sent, or None."""
+    from app.models.fisqua import FisquaOutbox
+
+    if retest_row is None:
+        return None
+    last = (db.query(FisquaOutbox.manifest_id, FisquaOutbox.state, FisquaOutbox.problems,
+                     FisquaOutbox.next_attempt_at)
+            .filter(FisquaOutbox.id == retest_row).first())
+    db.rollback()
+    return last
+
+
+def _retest_due(stop: dict, last, now: datetime) -> bool:
+    """Whether a retest is due: an interval after the stop or the last retest, and after a failed row's next attempt."""
+    since = [t for t in (_parse_stop_time(stop.get("at")), _parse_stop_time(stop.get("retest_at")))
+             if t is not None]
+    if since and now < max(since) + _retest_interval():
+        return False
+    return not (last is not None and last.state == "failed" and last.next_attempt_at is not None
+                and _naive(last.next_attempt_at) > now)
+
+
+def _first_sendable(db: Session, retest_row: Optional[int], result: "_Run"):
+    """The first of _retest_candidates that is, or can now be, built and sent (`ready` or `failed`); None if none."""
+    from app.models.fisqua import FisquaOutbox
+
+    for kind, row_id, collection in _retest_candidates(db, retest_row):
+        row_id = _built_candidate(db, kind, row_id, collection, result)
+        if row_id is None:
+            continue
+        db.expire_all()
+        candidate = db.get(FisquaOutbox, row_id)
+        if candidate is not None and candidate.state in ("ready", "failed"):
+            return candidate
+        db.rollback()
+    return None
+
+
+def _built_candidate(db: Session, kind: str, row_id: int, collection, result: "_Run") -> Optional[int]:
+    """The candidate's row once handed over again and built, as _retest_candidates names it; None to skip it.
+
+    A `hand_over` volume is handed over again under a new row (when it
+    still qualifies under its lock, _lock_version_refused), which is then
+    built as a `build` row is: promoted (_promote) if it is still waiting.
+    """
+    from app.models.fisqua import FisquaOutbox
+
+    if kind == "hand_over":
+        collection = _lock_version_refused(db, collection.id, row_id)
+        if collection is None:
+            return None
+        new = enqueue_handover(db, collection)
+        db.commit()
+        if new is None:
+            return None
+        row_id, kind = new.id, "build"
+    if kind == "build":
+        waiting = db.get(FisquaOutbox, row_id)
+        if waiting is None or waiting.state != "waiting_for_upload":
+            db.rollback()
+            return None
+        _promote(db, waiting, result)
+    return row_id
+
+
+def _retest_answered(db: Session, row_id: int, fingerprint: str, manifest_id: str, result: "_Run") -> bool:
+    """Settle the version stop from the retest row's answer, and say so in the journal. True when it cleared."""
+    from app.models.fisqua import FisquaOutbox
+
     state, problems = (db.query(FisquaOutbox.state, FisquaOutbox.problems)
-                       .filter(FisquaOutbox.id == row.id).one())
+                       .filter(FisquaOutbox.id == row_id).one())
     db.rollback()
     after = _current_stop()
     wait = int(_retest_interval().total_seconds())
@@ -1320,7 +1406,7 @@ def _send(db: Session, row, transport, clock: Callable[[], datetime], result: _R
     """Send one row. False when sending is to stop.
 
     Sending stops when Fisqua refuses the unit's configuration, or refuses the
-    manifest for version.
+    manifest for version, or the transport refuses it for the unit's mode.
 
     Times are read from `clock` when each thing happens: the attempt when the
     row is claimed, and every deadline from when the answer came, so a long
@@ -1333,28 +1419,21 @@ def _send(db: Session, row, transport, clock: Callable[[], datetime], result: _R
                  last_attempt_at=clock(), next_attempt_at=None):
         return True
     manifest = db.query(FisquaOutbox.manifest).filter(FisquaOutbox.id == row.id).scalar()
-    try:
-        answer = transport.send_manifest(manifest)
-    except Exception as exc:  # the transport is not trusted to classify every failure
-        answer = TransportResult(outcome="error", error=f"{type(exc).__name__}: {exc}")
+    answer = _ask(lambda: transport.send_manifest(manifest))
     now = _naive(clock())
     answer = _redacted(answer)
 
     if answer.outcome == "delivered":
-        if _move(db, row.id, "sending", state="delivered", delivered_at=now, response=answer.response,
-                 external_id=answer.external_id, last_error=None, cancel_requested=None):
-            _keep_status(db, row.collection_id, row.manifest_id, answer.status, None, None, now)
-            logger.info("Fisqua accepted manifest %s of volume %s: %s",
-                        row.manifest_id, row.collection_id, answer.status or "no state given")
-        result.delivered += 1
-    elif answer.outcome == "off_in_this_mode":
+        _record_delivered(db, row, answer, now, result)
+        return True
+    if answer.outcome == "off_in_this_mode":
         # The transport refused it for the unit's mode, and sent nothing: it
         # goes back to ready, without an attempt counted, and is sent once
         # the unit is back in fisqua mode.
         _end_send(db, row.id, state="ready", attempts=attempts - 1)
         result.status = "off_in_this_mode"
         return False
-    elif answer.outcome == "config_error":
+    if answer.outcome == "config_error":
         # Not this manifest's fault: it goes back to ready, to be sent as it
         # is once the configuration is changed.
         _end_send(db, row.id, state="ready", attempts=attempts - 1,
@@ -1362,37 +1441,65 @@ def _send(db: Session, row, transport, clock: Callable[[], datetime], result: _R
         record_config_error(answer.status_code, answer.reason, now)
         result.status = "config_error"
         return False
-    elif answer.outcome == "refused":
-        _move(db, row.id, "sending", state="refused", refusal="fisqua", response=answer.response,
-              problems=answer.problems, last_error=scrub(answer.error) if answer.error else None,
-              cancel_requested=None)
-        result.refused += 1
-        logger.warning("Fisqua refused manifest %s of volume %s", row.manifest_id, row.collection_id)
-        _log_object_missing(db, row, answer.problems)
-        if answer.status_code == 400 and _version_refusal(answer.problems):
-            # Fisqua cannot read what this software writes: final for this
-            # manifest, as the contract has it, and a stop for the unit, so
-            # later handovers wait for an update instead of each being sent
-            # and refused (_rebuild_unsent rebuilds those already built).
-            record_config_error(400, fc.VERSION_REASON, now)
-            _rebuild_unsent(db)
-            result.status = "config_error"
-            return False
-    else:
-        error = scrub(answer.error or f"unexpected outcome {answer.outcome!r}")
-        wait = retry_delay(attempts)
-        if answer.retry_after is not None:
-            wait = max(wait, timedelta(seconds=answer.retry_after))
-        ended = _end_send(db, row.id, state="failed", last_error=error, response=answer.response,
-                          next_attempt_at=now + wait)
-        if ended == "failed":
-            result.failed += 1
-            logger.warning("Sending manifest %s of volume %s to Fisqua failed (attempt %s): %s",
-                           row.manifest_id, row.collection_id, attempts, error)
-        else:
-            logger.info("Sending manifest %s of volume %s to Fisqua failed after it was %s; not retried",
-                        row.manifest_id, row.collection_id, ended)
+    if answer.outcome == "refused":
+        return _record_refused(db, row, answer, now, result)
+    _record_failed(db, row, answer, attempts, now, result)
     return True
+
+
+def _ask(call: Callable[[], TransportResult]) -> TransportResult:
+    """The transport's answer to `call`, or an `error` result naming what it raised."""
+    try:
+        return call()
+    except Exception as exc:  # the transport is not trusted to classify every failure
+        return TransportResult(outcome="error", error=f"{type(exc).__name__}: {exc}")
+
+
+def _record_delivered(db: Session, row, answer: TransportResult, now: datetime, result: _Run) -> None:
+    """A row Fisqua accepted: delivered, with Fisqua's word on the volume kept, unless it is no longer sending."""
+    if _move(db, row.id, "sending", state="delivered", delivered_at=now, response=answer.response,
+             external_id=answer.external_id, last_error=None, cancel_requested=None):
+        _keep_status(db, row.collection_id, row.manifest_id, answer.status, None, None, now)
+        logger.info("Fisqua accepted manifest %s of volume %s: %s",
+                    row.manifest_id, row.collection_id, answer.status or "no state given")
+    result.delivered += 1
+
+
+def _record_refused(db: Session, row, answer: TransportResult, now: datetime, result: _Run) -> bool:
+    """A row Fisqua refused: refused for good. False when the refusal was for version, which stops the unit."""
+    _move(db, row.id, "sending", state="refused", refusal="fisqua", response=answer.response,
+          problems=answer.problems, last_error=scrub(answer.error) if answer.error else None,
+          cancel_requested=None)
+    result.refused += 1
+    logger.warning("Fisqua refused manifest %s of volume %s", row.manifest_id, row.collection_id)
+    _log_object_missing(db, row, answer.problems)
+    if answer.status_code == 400 and _version_refusal(answer.problems):
+        # Fisqua cannot read what this software writes: final for this
+        # manifest, as the contract has it, and a stop for the unit, so
+        # later handovers wait for an update instead of each being sent
+        # and refused (_rebuild_unsent rebuilds those already built).
+        record_config_error(400, fc.VERSION_REASON, now)
+        _rebuild_unsent(db)
+        result.status = "config_error"
+        return False
+    return True
+
+
+def _record_failed(db: Session, row, answer: TransportResult, attempts: int, now: datetime, result: _Run) -> None:
+    """A row whose send failed in transit: failed, to be tried again after retry_delay or Fisqua's Retry-After."""
+    error = scrub(answer.error or f"unexpected outcome {answer.outcome!r}")
+    wait = retry_delay(attempts)
+    if answer.retry_after is not None:
+        wait = max(wait, timedelta(seconds=answer.retry_after))
+    ended = _end_send(db, row.id, state="failed", last_error=error, response=answer.response,
+                      next_attempt_at=now + wait)
+    if ended == "failed":
+        result.failed += 1
+        logger.warning("Sending manifest %s of volume %s to Fisqua failed (attempt %s): %s",
+                       row.manifest_id, row.collection_id, attempts, error)
+    else:
+        logger.info("Sending manifest %s of volume %s to Fisqua failed after it was %s; not retried",
+                    row.manifest_id, row.collection_id, ended)
 
 
 def run_fisqua_outbox(db: Session, *, transport: Optional[FisquaTransport] = None,
@@ -1406,97 +1513,26 @@ def run_fisqua_outbox(db: Session, *, transport: Optional[FisquaTransport] = Non
     hold exists, app.core.offsite_hold: nothing is promoted or sent, and no
     call is made), "no_transport" (rows are promoted, nothing is sent), "config_error" (Fisqua refused the
     configuration: rows are promoted, nothing is sent until it changes), "done",
-    "stopped", "error".
+    "stopped", "error". The pass itself is _send_pass, under the step lock;
+    a pass that ran to its end, or raised, is logged (_log_pass).
     """
-    from app.models.fisqua import FisquaOutbox
-
-    if not fisqua_configured():
-        return {"status": "disabled"}
-    # Outside fisqua mode the link makes no call (app.core.unit_mode); the
-    # rows stay as they are and go out if the unit returns to fisqua.
-    from app.core import unit_mode
-
-    if not unit_mode.link_on(db):
-        return unit_mode.off(db)
-    # Promotion too: while the hold exists the one-time commands are still
-    # completing the objects' state, and a volume can read as received, or
-    # not exportable, on what they have not yet written.
-    if offsite_hold.held("fisqua outbox"):
-        return {"status": "held", "hold_file": str(offsite_hold.hold_file())}
+    # Promotion is gated by the hold too: while the hold exists the one-time
+    # commands are still completing the objects' state, and a volume can read
+    # as received, or not exportable, on what they have not yet written.
+    closed = _gated(db, "fisqua outbox")
+    if closed is not None:
+        return closed
     owned = transport is None
     transport = transport if transport is not None else get_transport()
     try:
-        if clock is None:
-            fixed = _naive(now)
-            clock = (lambda: fixed) if fixed is not None else _now
+        clock = _pass_clock(now, clock)
         now = _naive(clock())
         result = _Run()
-
-        def stopping() -> bool:
-            if stop is not None and stop.is_set():
-                result.status = "stopped"
-                return True
-            # A switch out of fisqua mode stops the pass before the next row.
-            if not unit_mode.link_on(db):
-                result.status = unit_mode.OFF_STATUS
-                return True
-            return False
-
+        stopping = _stopping(db, stop, result)
         with _step_lock:
             try:
-                # Only this step sends, and one at a time, so a row found
-                # `sending` was left by a run that did not finish. Fisqua may or
-                # may not have it; it is sent again with the same manifest id,
-                # and Fisqua answers a repeated id with its original answer.
-                for (row_id,) in db.query(FisquaOutbox.id).filter(FisquaOutbox.state == "sending").all():
-                    _end_send(db, row_id, state="failed", next_attempt_at=now,
-                              last_error="interrupted while sending")
-
-                # Read the stop first: an update that cleared a version stop
-                # leaves its retest row to be built again.
-                config_error()
-                _rebuild_stale_retest(db)
-
-                # Not `stop`: that is the caller's shutdown event, which stopping() reads.
-                unit_stop = config_error()
-                if unit_stop is not None and unit_stop.get("reason") == fc.VERSION_REASON:
-                    # Nothing is built under the software Fisqua could not read,
-                    # but the one manifest of a retest, once an interval.
-                    if not _retest_version_stop(db, transport, clock, result, stopping):
-                        if result.status not in ("stopped", "off_in_this_mode"):
-                            result.status = "config_error"
-                        return result.as_dict()
-                    unit_stop = None
-                if unit_stop is None:
-                    _resend_version_refusals(db)
-
-                for row in (db.query(FisquaOutbox).filter(FisquaOutbox.state == "waiting_for_upload")
-                            .order_by(FisquaOutbox.id).all()):
-                    if stopping():
-                        return result.as_dict()
-                    _promote(db, row, result)
-
-                if isinstance(transport, NullTransport):
-                    result.status = "no_transport"
+                if not _send_pass(db, transport, clock, now, result, stopping):
                     return result.as_dict()
-                if config_error() is not None:
-                    result.status = "config_error"
-                    return result.as_dict()
-
-                due = (db.query(FisquaOutbox)
-                       .filter((FisquaOutbox.state == "ready")
-                               | ((FisquaOutbox.state == "failed") & (FisquaOutbox.next_attempt_at <= now)))
-                       .order_by(FisquaOutbox.id).limit(fc.MAX_SENDS_PER_PASS).all())
-                # At most MAX_SENDS_PER_PASS (the contract's calls a minute); the
-                # rest are sent on the next pass.
-                for row in due:
-                    if stopping():
-                        return result.as_dict()
-                    if not call_budget.take():
-                        result.status = "rate_limited"
-                        break
-                    if not _send(db, row, transport, clock, result):
-                        break
             except Exception:
                 db.rollback()
                 logger.exception("The Fisqua outbox step raised")
@@ -1506,6 +1542,144 @@ def run_fisqua_outbox(db: Session, *, transport: Optional[FisquaTransport] = Non
     finally:
         if owned:
             close_transport(transport)
+
+
+def _gated(db: Session, hold_name: str) -> Optional[dict]:
+    """What a send pass or a poll answers, with no call, when it cannot run; None when it can.
+
+    `disabled` when Fisqua is not configured; the unit mode's answer outside
+    fisqua mode (app.core.unit_mode), where the link makes no call and the
+    rows stay as they are; `held` while the offsite upload hold exists
+    (app.core.offsite_hold), which names the pass `hold_name`.
+    """
+    if not fisqua_configured():
+        return {"status": "disabled"}
+    from app.core import unit_mode
+
+    if not unit_mode.link_on(db):
+        return unit_mode.off(db)
+    if offsite_hold.held(hold_name):
+        return {"status": "held", "hold_file": str(offsite_hold.hold_file())}
+    return None
+
+
+def _pass_clock(now: Optional[datetime], clock: Optional[Callable[[], datetime]]) -> Callable[[], datetime]:
+    """`clock`, else one that always answers `now`, else _now."""
+    if clock is not None:
+        return clock
+    fixed = _naive(now)
+    return (lambda: fixed) if fixed is not None else _now
+
+
+def _stopping(db: Session, stop: Optional[threading.Event], result: _Run) -> Callable[[], bool]:
+    """Whether the pass is to stop before its next row: a shutdown (`stop`), or a switch out of fisqua mode.
+
+    The status it sets says which: `stopped`, or the unit mode's.
+    """
+    from app.core import unit_mode
+
+    def stopping() -> bool:
+        if stop is not None and stop.is_set():
+            result.status = "stopped"
+            return True
+        # A switch out of fisqua mode stops the pass before the next row.
+        if not unit_mode.link_on(db):
+            result.status = unit_mode.OFF_STATUS
+            return True
+        return False
+
+    return stopping
+
+
+def _send_pass(db: Session, transport, clock: Callable[[], datetime], now: datetime, result: _Run,
+               stopping: Callable[[], bool]) -> bool:
+    """The pass under the step lock: recover, settle the stops, promote, send. False when it ended early.
+
+    A pass that ends early (stopped, a stop that holds, no transport, a
+    switch out of fisqua mode) is not logged.
+    """
+    from app.models.fisqua import FisquaOutbox
+
+    _recover_interrupted(db, now)
+    # Read the stop first: an update that cleared a version stop
+    # leaves its retest row to be built again.
+    config_error()
+    _rebuild_stale_retest(db)
+    if not _stops_settled(db, transport, clock, result, stopping):
+        return False
+    for row in (db.query(FisquaOutbox).filter(FisquaOutbox.state == "waiting_for_upload")
+                .order_by(FisquaOutbox.id).all()):
+        if stopping():
+            return False
+        _promote(db, row, result)
+    if isinstance(transport, NullTransport):
+        result.status = "no_transport"
+        return False
+    if config_error() is not None:
+        result.status = "config_error"
+        return False
+    return _send_due(db, transport, clock, now, result, stopping)
+
+
+def _recover_interrupted(db: Session, now: datetime) -> None:
+    """Make every row left `sending` by a run that did not finish `failed`, due now.
+
+    Only the send step sends, and one at a time, so a row found `sending`
+    was left by a run that did not finish. Fisqua may or may not have it;
+    it is sent again with the same manifest id, and Fisqua answers a
+    repeated id with its original answer.
+    """
+    from app.models.fisqua import FisquaOutbox
+
+    for (row_id,) in db.query(FisquaOutbox.id).filter(FisquaOutbox.state == "sending").all():
+        _end_send(db, row_id, state="failed", next_attempt_at=now, last_error="interrupted while sending")
+
+
+def _stops_settled(db: Session, transport, clock: Callable[[], datetime], result: _Run,
+                   stopping: Callable[[], bool]) -> bool:
+    """Whether the pass may go on past the unit's stop. False while a version stop holds.
+
+    Under a version stop nothing is built under the software Fisqua could
+    not read, but the one manifest of a retest, once an interval
+    (_retest_version_stop); one that clears the stop lets the pass go on.
+    With no stop left, the volumes refused for version are handed over again
+    (_resend_version_refusals). The unit's stop is not `stop`: that is the
+    caller's shutdown event, which `stopping` reads.
+    """
+    unit_stop = config_error()
+    if unit_stop is not None and unit_stop.get("reason") == fc.VERSION_REASON:
+        if not _retest_version_stop(db, transport, clock, result, stopping):
+            if result.status not in ("stopped", "off_in_this_mode"):
+                result.status = "config_error"
+            return False
+        unit_stop = None
+    if unit_stop is None:
+        _resend_version_refusals(db)
+    return True
+
+
+def _send_due(db: Session, transport, clock: Callable[[], datetime], now: datetime, result: _Run,
+              stopping: Callable[[], bool]) -> bool:
+    """Send each `ready` row and each `failed` row now due, oldest first. False when the pass was stopped.
+
+    At most MAX_SENDS_PER_PASS (the contract's calls a minute), each after a
+    call from the shared call_budget; the rest are sent on the next pass.
+    """
+    from app.models.fisqua import FisquaOutbox
+
+    due = (db.query(FisquaOutbox)
+           .filter((FisquaOutbox.state == "ready")
+                   | ((FisquaOutbox.state == "failed") & (FisquaOutbox.next_attempt_at <= now)))
+           .order_by(FisquaOutbox.id).limit(fc.MAX_SENDS_PER_PASS).all())
+    for row in due:
+        if stopping():
+            return False
+        if not call_budget.take():
+            result.status = "rate_limited"
+            break
+        if not _send(db, row, transport, clock, result):
+            break
+    return True
 
 
 def _log_pass(result: "_Run") -> None:
@@ -1590,18 +1764,13 @@ def poll_fisqua_status(db: Session, *, transport: Optional[FisquaTransport] = No
 
     Answers "held", with no call, while the offsite upload hold exists
     (app.core.offsite_hold), and "off_in_this_mode", with no call, outside
-    fisqua mode (app.core.unit_mode).
+    fisqua mode (app.core.unit_mode). The poll itself is _poll_step, under
+    the step lock; a poll that ran to its end, or raised, is logged
+    (_log_poll).
     """
-    from app.models.fisqua import FisquaOutbox
-
-    if not fisqua_configured():
-        return {"status": "disabled"}
-    from app.core import unit_mode
-
-    if not unit_mode.link_on(db):
-        return unit_mode.off(db)
-    if offsite_hold.held("fisqua status poll"):
-        return {"status": "held", "hold_file": str(offsite_hold.hold_file())}
+    closed = _gated(db, "fisqua status poll")
+    if closed is not None:
+        return closed
     owned = transport is None
     transport = transport if transport is not None else get_transport()
     try:
@@ -1612,93 +1781,9 @@ def poll_fisqua_status(db: Session, *, transport: Optional[FisquaTransport] = No
                   "decisions_fetched": 0, "decisions_applied": 0, "decisions_stale": 0}
         with _step_lock:
             try:
-                if config_error() is not None:
-                    return {**result, "status": "config_error"}
-                # Fisqua asked the unit to wait (Retry-After on a status or
-                # decisions answer); sends keep their own per-row backoff.
-                if call_budget.cooling():
-                    return {**result, "status": "cooling_down"}
-                wanted = volumes_to_poll(db)
-                db.rollback()
-                global _status_cursor
-                refs = sorted(wanted)
-                if _status_cursor is not None:
-                    from bisect import bisect_right
-                    at = bisect_right(refs, _status_cursor)
-                    refs = refs[at:] + refs[:at]
-                result["asked"] = len(refs)
-                # {collection id: (ref, decisionsId)} for each entry offering a set.
-                offered = {}
-                for start in range(0, len(refs), fc.MAX_REFS_PER_CALL):
-                    chunk = refs[start:start + fc.MAX_REFS_PER_CALL]
-                    # A switch out of fisqua mode stops the poll before the next call.
-                    if not unit_mode.link_on(db):
-                        db.rollback()
-                        return {**result, "status": unit_mode.OFF_STATUS}
-                    if not call_budget.take(reserve=fc.DECISIONS_RESERVED_CALLS):
-                        result["status"] = "rate_limited"
-                        break
-                    result["calls"] += 1
-                    _status_cursor = chunk[-1]
-                    try:
-                        answer = transport.get_status(chunk)
-                    except Exception as exc:
-                        answer = TransportResult(outcome="error", error=f"{type(exc).__name__}: {exc}")
-                    answer = _redacted(answer)
-                    if answer.outcome == "off_in_this_mode":
-                        return {**result, "status": "off_in_this_mode"}
-                    if answer.outcome == "config_error":
-                        record_config_error(answer.status_code, answer.reason, now)
-                        return {**result, "status": "config_error"}
-                    if answer.outcome != "status":
-                        logger.warning("Asking Fisqua for the status of %s volume(s) failed: %s",
-                                       len(chunk), scrub(answer.error or answer.outcome))
-                        if answer.retry_after is not None:
-                            call_budget.cool_down(answer.retry_after)
-                            return {**result, "status": "cooling_down"}
-                        result["status"] = "error"
-                        continue
-                    for entry in answer.volumes or []:
-                        ref = entry.get(fc.F_REF)
-                        if ref not in wanted or ref not in chunk:
-                            continue
-                        cid, _manifest_id = wanted[ref]
-                        manifest_id = entry.get(fc.F_MANIFEST_ID)
-                        manifest_id = manifest_id if isinstance(manifest_id, str) else None
-                        state = entry.get(fc.F_STATE)
-                        problems = entry.get(fc.F_PROBLEMS)
-                        if _keep_status(db, cid, manifest_id, state if isinstance(state, str) else None,
-                                        _parse_time(entry.get(fc.F_ENTERED_AT)),
-                                        problems if problems else None, now):
-                            result["changed"] += 1
-                        result["answered"] += 1
-                        decisions_id = entry.get(fc.F_DECISIONS_ID)
-                        if isinstance(decisions_id, str) and decisions_id:
-                            offered[cid] = (ref, decisions_id)
-                            _keep_offered(db, cid, decisions_id[:255])
-                        # Recover a lost answer only when Fisqua accepted the
-                        # manifest. One it refused is left failed and sent again
-                        # with the same id: Fisqua replays its stored answer, and
-                        # the refusal takes the one path every refusal takes
-                        # (_send), object-missing incident included.
-                        if manifest_id is not None and state != fc.STATE_REFUSED:
-                            lost = (db.query(FisquaOutbox.id)
-                                    .filter(FisquaOutbox.collection_id == cid,
-                                            FisquaOutbox.manifest_id == manifest_id,
-                                            FisquaOutbox.state == "failed")
-                                    .scalar())
-                            db.rollback()
-                            volume_id = entry.get(fc.F_VOLUME_ID)
-                            if lost is not None and _move(
-                                    db, lost, "failed", state="delivered", delivered_at=now,
-                                    response=entry, last_error=None, next_attempt_at=None,
-                                    external_id=str(volume_id) if volume_id not in (None, "") else None):
-                                result["recovered"] += 1
-                if not unit_mode.link_on(db):
-                    db.rollback()
-                    return {**result, "status": unit_mode.OFF_STATUS}
-                if _fetch_decisions(db, transport, offered, now, result) is False:
-                    return {**result, "status": "config_error"}
+                ended = _poll_step(db, transport, now, result)
+                if ended is not None:
+                    return {**result, "status": ended}
             except Exception:
                 db.rollback()
                 logger.exception("The Fisqua status poll raised")
@@ -1708,6 +1793,139 @@ def poll_fisqua_status(db: Session, *, transport: Optional[FisquaTransport] = No
     finally:
         if owned:
             close_transport(transport)
+
+
+def _poll_step(db: Session, transport, now: datetime, result: dict) -> Optional[str]:
+    """The poll under the step lock: status batches, then decisions reads. The status it ended early with, or None.
+
+    A poll that ends early (a stop, a Retry-After still running, a switch
+    out of fisqua mode, a configuration error) answers that status and is
+    not logged. Batches start after the reference asked for last
+    (_status_cursor) and leave DECISIONS_RESERVED_CALLS of the call budget
+    for the decisions reads.
+    """
+    from app.core import unit_mode
+
+    if config_error() is not None:
+        return "config_error"
+    # Fisqua asked the unit to wait (Retry-After on a status or
+    # decisions answer); sends keep their own per-row backoff.
+    if call_budget.cooling():
+        return "cooling_down"
+    wanted = volumes_to_poll(db)
+    db.rollback()
+    refs = _after_cursor(sorted(wanted), _status_cursor)
+    result["asked"] = len(refs)
+    # {collection id: (ref, decisionsId)} for each entry offering a set.
+    offered = {}
+    for start in range(0, len(refs), fc.MAX_REFS_PER_CALL):
+        chunk = refs[start:start + fc.MAX_REFS_PER_CALL]
+        # A switch out of fisqua mode stops the poll before the next call.
+        if not unit_mode.link_on(db):
+            db.rollback()
+            return unit_mode.OFF_STATUS
+        if not call_budget.take(reserve=fc.DECISIONS_RESERVED_CALLS):
+            result["status"] = "rate_limited"
+            break
+        ended = _ask_status(db, transport, chunk, wanted, now, result, offered)
+        if ended is not None:
+            return ended
+    if not unit_mode.link_on(db):
+        db.rollback()
+        return unit_mode.OFF_STATUS
+    if _fetch_decisions(db, transport, offered, now, result) is False:
+        return "config_error"
+    return None
+
+
+def _after_cursor(refs: list, cursor: Optional[str]) -> list:
+    """`refs`, sorted, rotated to start after `cursor`, so the references after it are asked for first."""
+    if cursor is None:
+        return refs
+    from bisect import bisect_right
+
+    at = bisect_right(refs, cursor)
+    return refs[at:] + refs[:at]
+
+
+def _ask_status(db: Session, transport, chunk: list, wanted: dict, now: datetime, result: dict,
+                offered: dict) -> Optional[str]:
+    """Ask Fisqua for one batch of references and keep each answer. The status the poll ends with, or None.
+
+    A transient failure marks the poll `error` and goes on to the next
+    batch, unless Fisqua sent a Retry-After, which ends the poll
+    `cooling_down`.
+    """
+    global _status_cursor
+    result["calls"] += 1
+    _status_cursor = chunk[-1]
+    answer = _redacted(_ask(lambda: transport.get_status(chunk)))
+    if answer.outcome == "off_in_this_mode":
+        return "off_in_this_mode"
+    if answer.outcome == "config_error":
+        record_config_error(answer.status_code, answer.reason, now)
+        return "config_error"
+    if answer.outcome != "status":
+        logger.warning("Asking Fisqua for the status of %s volume(s) failed: %s",
+                       len(chunk), scrub(answer.error or answer.outcome))
+        if answer.retry_after is not None:
+            call_budget.cool_down(answer.retry_after)
+            return "cooling_down"
+        result["status"] = "error"
+        return None
+    for entry in answer.volumes or []:
+        _keep_entry(db, entry, chunk, wanted, now, result, offered)
+    return None
+
+
+def _keep_entry(db: Session, entry: dict, chunk: list, wanted: dict, now: datetime, result: dict,
+                offered: dict) -> None:
+    """Keep Fisqua's answer for one volume of the batch; note a decisions set it offers; recover a lost answer.
+
+    An entry for a reference not asked for in this batch is ignored.
+    """
+    ref = entry.get(fc.F_REF)
+    if ref not in wanted or ref not in chunk:
+        return
+    cid, _manifest_id = wanted[ref]
+    manifest_id = entry.get(fc.F_MANIFEST_ID)
+    manifest_id = manifest_id if isinstance(manifest_id, str) else None
+    state = entry.get(fc.F_STATE)
+    problems = entry.get(fc.F_PROBLEMS)
+    if _keep_status(db, cid, manifest_id, state if isinstance(state, str) else None,
+                    _parse_time(entry.get(fc.F_ENTERED_AT)),
+                    problems if problems else None, now):
+        result["changed"] += 1
+    result["answered"] += 1
+    decisions_id = entry.get(fc.F_DECISIONS_ID)
+    if isinstance(decisions_id, str) and decisions_id:
+        offered[cid] = (ref, decisions_id)
+        _keep_offered(db, cid, decisions_id[:255])
+    # Recover a lost answer only when Fisqua accepted the
+    # manifest. One it refused is left failed and sent again
+    # with the same id: Fisqua replays its stored answer, and
+    # the refusal takes the one path every refusal takes
+    # (_send), object-missing incident included.
+    if manifest_id is not None and state != fc.STATE_REFUSED and _recover_lost_answer(db, cid, manifest_id,
+                                                                                      entry, now):
+        result["recovered"] += 1
+
+
+def _recover_lost_answer(db: Session, collection_id: int, manifest_id: str, entry: dict, now: datetime) -> bool:
+    """Mark delivered the volume's `failed` row Fisqua's answer names by its manifest id. True if there was one."""
+    from app.models.fisqua import FisquaOutbox
+
+    lost = (db.query(FisquaOutbox.id)
+            .filter(FisquaOutbox.collection_id == collection_id,
+                    FisquaOutbox.manifest_id == manifest_id,
+                    FisquaOutbox.state == "failed")
+            .scalar())
+    db.rollback()
+    volume_id = entry.get(fc.F_VOLUME_ID)
+    return lost is not None and _move(
+        db, lost, "failed", state="delivered", delivered_at=now,
+        response=entry, last_error=None, next_attempt_at=None,
+        external_id=str(volume_id) if volume_id not in (None, "") else None)
 
 
 def _log_poll(result: dict) -> None:
@@ -1737,67 +1955,85 @@ def _fetch_decisions(db: Session, transport, offered: dict, now: datetime, resul
     Each read takes a call from the shared call_budget; when it is spent,
     the rest are read at a later tick. Reads start after the reference read
     last (_decisions_cursor), so no volume's set is starved by others that
-    keep waiting or failing. False when Fisqua refused the unit's
+    keep waiting or failing. A switch out of fisqua mode stops the reads
+    before the next one. False when Fisqua refused the unit's
     configuration, and the poll is to stop.
     """
-    global _decisions_cursor
-    from bisect import bisect_right
-
-    from app.core.fisqua_decisions import apply_decisions
-    from app.models.fisqua import FisquaStatus
+    from app.core import unit_mode
 
     order = sorted(offered.items(), key=lambda item: item[1][0])
     if _decisions_cursor is not None:
+        from bisect import bisect_right
+
         at = bisect_right([ref for _cid, (ref, _d) in order], _decisions_cursor)
         order = order[at:] + order[:at]
-    from app.core import unit_mode
-
     for cid, (ref, decisions_id) in order:
         if not unit_mode.link_on(db):
             db.rollback()
             result["status"] = unit_mode.OFF_STATUS
             break
-        status = db.get(FisquaStatus, cid)
-        seen = (status.decisions_id, status.decisions_stale_id) if status is not None else (None, None)
-        db.rollback()
-        if decisions_id in seen:
+        if _decisions_seen(db, cid, decisions_id):
             continue
         if not call_budget.take():
             result["status"] = "rate_limited"
             break
-        result["decisions_fetched"] += 1
-        _decisions_cursor = ref
-        try:
-            answer = transport.get_decisions(ref)
-        except Exception as exc:
-            answer = TransportResult(outcome="error", error=f"{type(exc).__name__}: {exc}")
-        answer = _redacted(answer)
-        if answer.outcome == "off_in_this_mode":
-            result["status"] = "off_in_this_mode"
-            break
-        if answer.outcome == "config_error":
-            record_config_error(answer.status_code, answer.reason, now)
+        step = _read_decisions(db, transport, cid, ref, now, result)
+        if step == "config_error":
             return False
-        if answer.outcome == "no_decisions":
-            # Status offered a set the read does not show yet. The offer stays
-            # unread, so the volume is polled and the set read again next tick.
-            logger.info("Fisqua has no decisions to give for volume %s yet; read again at the next poll", cid)
-            continue
-        if answer.outcome != "decisions":
-            logger.warning("Reading Fisqua's decisions for volume %s failed: %s",
-                           cid, scrub(answer.error or answer.outcome))
-            if answer.retry_after is not None:
-                call_budget.cool_down(answer.retry_after)
-                result["status"] = "cooling_down"
-                break
-            result["status"] = "error"
-            continue
-        applied = apply_decisions(db, cid, answer.response, now)
-        if applied["status"] == "applied":
-            result["decisions_applied"] += 1
-        elif applied["status"] == "stale":
-            result["decisions_stale"] += 1
+        if step == "stop":
+            break
     return True
+
+
+def _decisions_seen(db: Session, collection_id: int, decisions_id: str) -> bool:
+    """Whether the set was applied, or seen stale, already."""
+    from app.models.fisqua import FisquaStatus
+
+    status = db.get(FisquaStatus, collection_id)
+    seen = (status.decisions_id, status.decisions_stale_id) if status is not None else (None, None)
+    db.rollback()
+    return decisions_id in seen
+
+
+def _read_decisions(db: Session, transport, collection_id: int, ref: str, now: datetime, result: dict) -> str:
+    """Read one volume's decisions set and apply it (app.core.fisqua_decisions.apply_decisions).
+
+    What the reads do next: `next` to go on, `stop` to stop them (a switch
+    out of fisqua mode, or a Retry-After), `config_error` when Fisqua
+    refused the unit's configuration.
+    """
+    global _decisions_cursor
+    from app.core.fisqua_decisions import apply_decisions
+
+    result["decisions_fetched"] += 1
+    _decisions_cursor = ref
+    answer = _redacted(_ask(lambda: transport.get_decisions(ref)))
+    if answer.outcome == "off_in_this_mode":
+        result["status"] = "off_in_this_mode"
+        return "stop"
+    if answer.outcome == "config_error":
+        record_config_error(answer.status_code, answer.reason, now)
+        return "config_error"
+    if answer.outcome == "no_decisions":
+        # Status offered a set the read does not show yet. The offer stays
+        # unread, so the volume is polled and the set read again next tick.
+        logger.info("Fisqua has no decisions to give for volume %s yet; read again at the next poll", collection_id)
+        return "next"
+    if answer.outcome != "decisions":
+        logger.warning("Reading Fisqua's decisions for volume %s failed: %s",
+                       collection_id, scrub(answer.error or answer.outcome))
+        if answer.retry_after is not None:
+            call_budget.cool_down(answer.retry_after)
+            result["status"] = "cooling_down"
+            return "stop"
+        result["status"] = "error"
+        return "next"
+    applied = apply_decisions(db, collection_id, answer.response, now)
+    if applied["status"] == "applied":
+        result["decisions_applied"] += 1
+    elif applied["status"] == "stale":
+        result["decisions_stale"] += 1
+    return "next"
 
 
 class FisquaStatusScheduler(StoppableWorker):

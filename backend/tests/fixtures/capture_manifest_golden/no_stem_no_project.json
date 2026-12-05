@@ -1,0 +1,28 @@
+{
+ "refused": "ManifestRefused",
+ "message": "The capture manifest cannot be exported, because Fisqua would refuse it: The volume has no file name stem, so its images have no keys Fisqua can read. Give the volume its stem (its Fisqua reference code). The volume is not in a project, and the manifest names its project. Move the volume into a project. The capture manifest holds no valid sha256 for 1 image(s) (records 1). The manifest is never built from recomputed digests; run the integrity check on the volume and resolve what it reports.",
+ "problems": [
+  {
+   "rule": "no_stem",
+   "message": "The volume has no file name stem, so its images have no keys Fisqua can read. Give the volume its stem (its Fisqua reference code).",
+   "record_ids": [],
+   "image_ids": []
+  },
+  {
+   "rule": "no_project",
+   "message": "The volume is not in a project, and the manifest names its project. Move the volume into a project.",
+   "record_ids": [],
+   "image_ids": []
+  },
+  {
+   "rule": "sha256_missing",
+   "message": "The capture manifest holds no valid sha256 for 1 image(s) (records 1). The manifest is never built from recomputed digests; run the integrity check on the volume and resolve what it reports.",
+   "record_ids": [
+    1
+   ],
+   "image_ids": [
+    1
+   ]
+  }
+ ]
+}

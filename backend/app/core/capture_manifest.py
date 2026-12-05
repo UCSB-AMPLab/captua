@@ -104,7 +104,7 @@ The export is refused, with every problem named, when Fisqua's registration
 reject the volume for a reason the unit can know, or when the keys are not
 of the form §4 gives them. The checks are listed in RULES.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import re
@@ -306,54 +306,93 @@ def _record_entry(rec, out_images) -> dict:
 
 def build_capture_manifest(db: Session, collection, *, now: Optional[datetime] = None,
                            new_id: Callable[[], uuid.UUID] = uuid.uuid4) -> dict:
-    """The capture manifest of one volume, or ManifestRefused naming every problem (module header)."""
-    from app.core.image_upload import ImageUploadMisconfigured, configured_tenant
-    from app.core.integrity import build_fixity_index
+    """The capture manifest of one volume, or ManifestRefused naming every problem (module header).
+
+    The volume's configuration is checked first (tenant, stem, project),
+    then its records (_check_records), then each record's current images,
+    which _list_records turns into the records' entries while recording the
+    problems of each. The page keys, the pages and the colour card shots are
+    checked last, and every problem found is raised at once.
+    """
     from app.core.storage_ops import resolve_project
     from app.core.version import system_version
-    from app.models.offsite_object import OffsiteObject
-    from app.models.record import Record
 
-    problems: List[Problem] = []
-
-    tenant = None
-    try:
-        tenant = configured_tenant()
-        if tenant is None:
-            problems.append(Problem(
-                "tenant_missing",
-                "No tenant is configured on this unit, so the manifest has no transfer root. "
-                "Set CAPTUA_OFFSITE_TENANT to the tenant's prefix and restart the backend."))
-    except ImageUploadMisconfigured as exc:
-        problems.append(Problem("tenant_invalid", f"{exc}. Correct it and restart the backend."))
-
+    tenant, problems = _tenant()
     stem = collection.filename_stem
     if stem is None:
         problems.append(Problem(
             "no_stem",
             "The volume has no file name stem, so its images have no keys Fisqua can read. "
             "Give the volume its stem (its Fisqua reference code)."))
-
     project = resolve_project(db, collection)
     if project is None:
         problems.append(Problem(
             "no_project",
             "The volume is not in a project, and the manifest names its project. Move the volume into a project."))
 
-    # The records, their images and their rejections in one statement, so a
-    # record's status and its current images are read at one instant: a page
-    # marked missing (app.api.records.mark_missing_page) committed between
-    # two reads could pair an old approved status with only its surviving
-    # image, listing that image as a page and leaving out missingSide.
-    records = (
+    records = _records_at_one_instant(db, collection)
+    found = _Collector()
+    _check_records(records, found)
+    current = _current_images(records)
+    rows = _offsite_rows(db, current)
+    ctx = _ImageContext(rows=rows, index=_fixity_index(db, collection), keys=_keys(tenant, stem), found=found)
+    out_records, emitted, count = _list_records(records, current, ctx)
+    _check_page_keys(ctx.page_keys, found)
+
+    # Fisqua accepts a delivery with no page while one record is an open
+    # missing one, which holds the volume (contract 1.9 §10.3, amended).
+    if count.pages == 0 and count.open_missing == 0:
+        problems.append(Problem(
+            "no_pages",
+            "No record under review or approved has an image, and no record is missing and open, so "
+            "Fisqua has no page to register. Hand over records with images."))
+
+    problems.extend(_problems(found, tenant, stem))
+    calibration_status, calibration, calibration_problems = _calibration(db, collection, tenant, stem, emitted)
+    problems.extend(calibration_problems)
+    _refuse_if_any(problems)
+    return _document(collection, tenant, project, out_records, calibration_status, calibration,
+                     system=system_version(), now=now, new_id=new_id)
+
+
+def _tenant():
+    """The configured tenant prefix, and the problem it raises when there is none or it is not a prefix."""
+    from app.core.image_upload import ImageUploadMisconfigured, configured_tenant
+
+    try:
+        tenant = configured_tenant()
+    except ImageUploadMisconfigured as exc:
+        return None, [Problem("tenant_invalid", f"{exc}. Correct it and restart the backend.")]
+    if tenant is None:
+        return None, [Problem(
+            "tenant_missing",
+            "No tenant is configured on this unit, so the manifest has no transfer root. "
+            "Set CAPTUA_OFFSITE_TENANT to the tenant's prefix and restart the backend.")]
+    return tenant, []
+
+
+def _records_at_one_instant(db: Session, collection) -> list:
+    """The volume's records with their images and rejections, in sequence order, read in one statement.
+
+    One statement, so a record's status and its current images are read at
+    one instant: a page marked missing (app.api.records.mark_missing_page)
+    committed between two reads could pair an old approved status with only
+    its surviving image, listing that image as a page and leaving out
+    missingSide.
+    """
+    from app.models.record import Record
+
+    return (
         db.query(Record)
         .options(joinedload(Record.images), joinedload(Record.rejections))
         .filter(Record.collection_id == collection.id)
         .order_by(Record.sequence.nulls_last(), Record.id)
         .all()
     )
-    found = _Collector()
 
+
+def _check_records(records, found: _Collector) -> None:
+    """Record the records still captured and the sequences missing or repeated."""
     by_sequence: Dict[int, List[int]] = {}
     for rec in records:
         # An open missing record stays captured on the unit; it is listed as
@@ -369,75 +408,134 @@ def build_capture_manifest(db: Session, collection, *, now: Optional[datetime] =
             for rid in ids:
                 found.add("sequence_repeated", rid)
 
-    current = {rec.id: sorted((i for i in rec.images if i.is_current),
-                              key=lambda i: (ROLE_ORDER.get(i.role, 3), i.id))
-               for rec in records}
+
+def _current_images(records) -> Dict[int, list]:
+    """Each record's current images, left, right, single, then any other role, each role by id."""
+    return {rec.id: sorted((i for i in rec.images if i.is_current),
+                           key=lambda i: (ROLE_ORDER.get(i.role, 3), i.id))
+            for rec in records}
+
+
+def _offsite_rows(db: Session, current: Dict[int, list]) -> dict:
+    """The offsite_objects rows of the current images, by (image id, kind), read 500 images at a time."""
+    from app.models.offsite_object import OffsiteObject
+
     image_ids = [i.id for imgs in current.values() for i in imgs]
     rows = {}
     for start in range(0, len(image_ids), 500):
         chunk = image_ids[start:start + 500]
         for row in db.query(OffsiteObject).filter(OffsiteObject.record_image_id.in_(chunk)):
             rows[(row.record_image_id, row.kind)] = row
+    return rows
+
+
+def _fixity_index(db: Session, collection):
+    """The capture manifests' digests, from the projects the volume's space can read (app.core.testing_space)."""
+    from app.core.integrity import build_fixity_index
     from app.core.testing_space import manifest_filter
+
     projects_dir = config.settings.projects_dir.resolve()
-    index = build_fixity_index(projects_dir, include=manifest_filter(db, bool(collection.testing), projects_dir))
+    return build_fixity_index(projects_dir, include=manifest_filter(db, bool(collection.testing), projects_dir))
 
-    capture_prefix = f"{tenant}/{stem}/{CAPTURES_DIR}/" if tenant and stem else None
-    preview_prefix = f"{tenant}/{stem}/{PREVIEWS_DIR}/" if tenant and stem else None
-    file_form = re.compile(rf"^{re.escape(stem)}-img_\d{{4,}}_c\d+\.[A-Za-z0-9]+$") if stem else None
 
-    page_keys: Dict[str, List[tuple]] = {}
-    emitted: List[dict] = []  # the image entries written, with their image ids, for the colour card shots
+@dataclass
+class _Keys:
+    """The offsite key forms of the volume (§4): None, each, without a tenant and a stem."""
+
+    tenant: Optional[str]
+    capture_prefix: Optional[str]
+    preview_prefix: Optional[str]
+    file_form: Optional[re.Pattern]
+
+
+def _keys(tenant: Optional[str], stem: Optional[str]) -> _Keys:
+    return _Keys(
+        tenant=tenant,
+        capture_prefix=f"{tenant}/{stem}/{CAPTURES_DIR}/" if tenant and stem else None,
+        preview_prefix=f"{tenant}/{stem}/{PREVIEWS_DIR}/" if tenant and stem else None,
+        file_form=re.compile(rf"^{re.escape(stem)}-img_\d{{4,}}_c\d+\.[A-Za-z0-9]+$") if stem else None,
+    )
+
+
+@dataclass
+class _ImageContext:
+    """What every image entry is checked against, and where its problems and page keys are recorded."""
+
+    rows: dict
+    index: object
+    keys: _Keys
+    found: _Collector
+    page_keys: Dict[str, List[tuple]] = field(default_factory=dict)
+
+
+@dataclass
+class _Count:
+    """The pages of the volume, and its records missing and open."""
+
+    pages: int = 0
+    open_missing: int = 0
+
+
+def _list_records(records, current, ctx: _ImageContext):
+    """The records' manifest entries, the image entries written (with their image ids) and the count.
+
+    The entries written, each with `_image_id`, are what the colour card
+    shots are placed against (colour_card.evaluate).
+    """
     out_records = []
-    pages = 0
-    open_missing = 0
+    emitted: List[dict] = []
+    count = _Count()
     for rec in records:
         imgs = current[rec.id]
-        layout = tuple(sorted(i.role or "" for i in imgs))
-        # An excluded record is not a page, so its roles are not checked; a
-        # missing one may have no image at all (module header).
-        if imgs and rec.status != "excluded" and layout not in VALID_LAYOUTS:
-            found.add("roles_invalid", rec.id, note=f"record {rec.id}: {', '.join(i.role or 'no role' for i in imgs)}")
-        elif not imgs and rec.status in HANDED_OVER and not _is_missing(rec):
-            found.add("roles_invalid", rec.id, note=f"record {rec.id}: no image")
+        _check_layout(rec, imgs, ctx.found)
         if imgs and rec.status in HANDED_OVER and not _is_open_missing(rec):
-            pages += len(imgs)
-        if _contradicts_its_side(rec, imgs):
-            found.add("missing_side_contradicted", rec.id,
-                      note=f"record {rec.id}: misses {rec.missing_side}, has "
-                           f"{', '.join(i.role or 'no role' for i in imgs) or 'no image'}")
+            count.pages += len(imgs)
         if _is_open_missing(rec) and rec.status != "excluded":
-            open_missing += 1
-
+            count.open_missing += 1
         out_images = []
         for img in imgs:
-            entry = _image_entry(img, rec, rows, index, tenant, capture_prefix, preview_prefix,
-                                 file_form, found, page_keys)
+            entry = _image_entry(img, rec, ctx)
             if entry is not None:
                 out_images.append(entry)
                 emitted.append({**entry, "_image_id": img.id})
         out_records.append(_record_entry(rec, out_images))
+    return out_records, emitted, count
 
+
+def _check_layout(rec, imgs, found: _Collector) -> None:
+    """Record a record's roles Fisqua does not accept, and the images that contradict its missing side."""
+    layout = tuple(sorted(i.role or "" for i in imgs))
+    # An excluded record is not a page, so its roles are not checked; a
+    # missing one may have no image at all (module header).
+    if imgs and rec.status != "excluded" and layout not in VALID_LAYOUTS:
+        found.add("roles_invalid", rec.id, note=f"record {rec.id}: {', '.join(i.role or 'no role' for i in imgs)}")
+    elif not imgs and rec.status in HANDED_OVER and not _is_missing(rec):
+        found.add("roles_invalid", rec.id, note=f"record {rec.id}: no image")
+    if _contradicts_its_side(rec, imgs):
+        found.add("missing_side_contradicted", rec.id,
+                  note=f"record {rec.id}: misses {rec.missing_side}, has "
+                       f"{', '.join(i.role or 'no role' for i in imgs) or 'no image'}")
+
+
+def _check_page_keys(page_keys: Dict[str, List[tuple]], found: _Collector) -> None:
+    """Record every image stored under a page key another image also has."""
     for key, owners in page_keys.items():
         if len(owners) > 1:
             for rid, iid in owners:
                 found.add("page_key_repeated", rid, iid, note=key)
 
-    # Fisqua accepts a delivery with no page while one record is an open
-    # missing one, which holds the volume (contract 1.9 §10.3, amended).
-    if pages == 0 and open_missing == 0:
-        problems.append(Problem(
-            "no_pages",
-            "No record under review or approved has an image, and no record is missing and open, so "
-            "Fisqua has no page to register. Hand over records with images."))
 
-    problems.extend(_problems(found, tenant, stem))
+def _calibration(db: Session, collection, tenant: Optional[str], stem: Optional[str], emitted: List[dict]):
+    """The volume's calibrationStatus, its colour card shots and the problems they raise (contract 1.12 §13).
 
-    # Colour card shots (contract 1.12 §13, app.core.colour_card): one
-    # evaluation gives what is carried, the status, and what is waited for.
+    One evaluation (app.core.colour_card) gives what is carried, the status,
+    and what is waited for.
+    """
     from app.core import colour_card
+
     evaluated = colour_card.evaluate(db, collection, tenant, emitted)
-    calibration_status, calibration = evaluated.status, evaluated.entries
+    calibration = evaluated.entries
+    problems: List[Problem] = []
     if calibration:
         key_problems, identity_problems = colour_card.manifest_problems(stem, calibration, emitted)
         if key_problems:
@@ -456,11 +554,21 @@ def build_capture_manifest(db: Session, collection, *, now: Optional[datetime] =
             "calibration_not_uploaded",
             f"{evaluated.waiting} object(s) of the volume's colour card shots are not yet verified in the offsite "
             "bucket. Wait for the offsite upload to verify them, then export again."))
-    if problems:
-        if [p.rule for p in problems] == ["calibration_not_uploaded"]:
-            raise CalibrationWaiting(problems)
-        raise ManifestRefused(problems)
+    return evaluated.status, calibration, problems
 
+
+def _refuse_if_any(problems: List[Problem]) -> None:
+    """Raise CalibrationWaiting when the only problem is shots not yet verified, ManifestRefused for any other."""
+    if not problems:
+        return
+    if [p.rule for p in problems] == ["calibration_not_uploaded"]:
+        raise CalibrationWaiting(problems)
+    raise ManifestRefused(problems)
+
+
+def _document(collection, tenant: str, project, out_records: list, calibration_status: str, calibration: list,
+              *, system: str, now: Optional[datetime], new_id: Callable[[], uuid.UUID]) -> dict:
+    """The manifest itself, once no problem was found; `system` is the unit's system version."""
     stamp = (now or _now()).astimezone(timezone.utc)
     return {
         "contract": CONTRACT,
@@ -469,7 +577,7 @@ def build_capture_manifest(db: Session, collection, *, now: Optional[datetime] =
         "id": str(new_id()),
         "generatedAt": stamp.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "generatedBy": {"system": "captua", "instance": tenant,
-                        "systemVersion": system_version()},
+                        "systemVersion": system},
         # The unit does not record which digitisation list a volume came
         # from, so there is no list id to reply to.
         "inReplyTo": None,
@@ -478,7 +586,7 @@ def build_capture_manifest(db: Session, collection, *, now: Optional[datetime] =
         "volumes": [{
             "externalId": reference_code(collection),
             "captuaCollectionId": collection.id,
-            "stem": stem,
+            "stem": collection.filename_stem,
             "title": collection.name,
             "records": out_records,
             "calibrationStatus": calibration_status,
@@ -511,80 +619,25 @@ def _digest(index, capture_id: str, image_id: Optional[int], path: Path, key_nam
     return sha
 
 
-def _image_entry(img, rec, rows, index, tenant, capture_prefix, preview_prefix, file_form, found, page_keys):
-    """One image's manifest entry, or None when a problem was recorded for it."""
-    ok = True
+def _image_entry(img, rec, ctx: _ImageContext) -> Optional[dict]:
+    """One image's manifest entry, or None when a problem was recorded for it.
+
+    Its capture object is checked first (_capture_filename), then, for a
+    RAW, its preview (_preview), then the digests the capture manifests hold
+    (_digests). Each records its own problems, so one image can raise
+    several; an image with no capture id has no digest to look up.
+    """
     if not img.capture_id:
-        found.add("capture_id_missing", rec.id, img.id)
-        ok = False
-
-    cap = rows.get((img.id, "capture"))
-    state = _object_state(cap)
-    filename = None
-    if state == "refused":
-        found.add("upload_refused", rec.id, img.id, note=f"{cap.object_key} ({cap.refusal})")
-        ok = False
-    elif state != "verified":
-        found.add("not_uploaded", rec.id, img.id)
-        ok = False
-    elif capture_prefix is not None:
-        key = cap.object_key
-        name = key[len(capture_prefix):] if key.startswith(capture_prefix) else None
-        if not name or "/" in name:
-            found.add("key_outside", rec.id, img.id, note=key)
-            ok = False
-        elif not file_form.match(name) or not PAGE_KEY_PATTERN.match(name.rsplit(".", 1)[0]):
-            found.add("filename_form", rec.id, img.id, note=name)
-            ok = False
-        else:
-            filename = name
-            page_keys.setdefault(name.rsplit(".", 1)[0], []).append((rec.id, img.id))
-
-    preview_key = None
-    preview_path = None
-    # RAW when the file on disk is, or when the name its offsite key carries
-    # is: an adopted object is matched by SHA1, so its key can name a RAW
-    # while the file on disk does not, and Fisqua decides from the key's name.
-    raw_key = cap is not None and is_raw_suffix(Path(_key_name(cap.object_key)))
-    if is_raw_suffix(Path(img.file_path)) or raw_key:
-        preview_path = preview_sidecar_of(_resolved(img.file_path))
-        prow = rows.get((img.id, "preview"))
-        pstate = _object_state(prow)
-        if pstate == "refused":
-            found.add("upload_refused", rec.id, img.id, note=f"{prow.object_key} ({prow.refusal})")
-            ok = False
-        elif pstate == "pending" or (pstate == "absent" and preview_path.is_file()):
-            found.add("preview_not_uploaded", rec.id, img.id)
-            ok = False
-        elif pstate == "absent":
-            # Fisqua's pipeline reads the preview where there is one,
-            # otherwise the capture, and its runner has no RAW decoder.
-            found.add("raw_without_preview", rec.id, img.id, note=_key_name(img.file_path))
-            ok = False
-        elif pstate == "verified":
-            preview_key = prow.object_key
-            if filename is not None and preview_prefix is not None:
-                wanted = f"{preview_prefix}{filename.rsplit('.', 1)[0]}{PREVIEW_SIDECAR_SUFFIX}"
-                if preview_key != wanted:
-                    found.add("key_outside", rec.id, img.id, note=preview_key)
-                    ok = False
-
+        ctx.found.add("capture_id_missing", rec.id, img.id)
+    cap = ctx.rows.get((img.id, "capture"))
+    filename, capture_ok = _capture_filename(img, rec, cap, ctx)
+    preview_key, preview_path, preview_ok = _preview(img, rec, cap, filename, ctx)
     if not img.capture_id:
         return None
-    sha = _digest(index, img.capture_id, img.id, _resolved(img.file_path),
-                  _key_name(cap.object_key) if cap is not None else None)
-    if sha is None or not SHA256_PATTERN.match(sha):
-        found.add("sha256_missing", rec.id, img.id)
-        ok = False
-    preview_sha = None
-    if preview_key is not None:
-        preview_sha = _digest(index, img.capture_id, None, preview_path, _key_name(preview_key))
-        if preview_sha is None or not SHA256_PATTERN.match(preview_sha):
-            found.add("preview_sha256_missing", rec.id, img.id)
-            ok = False
-
-    if not ok or tenant is None or filename is None:
+    sha, preview_sha, digests_ok = _digests(img, rec, cap, preview_key, preview_path, ctx)
+    if not (capture_ok and preview_ok and digests_ok) or ctx.keys.tenant is None or filename is None:
         return None
+    tenant = ctx.keys.tenant
     entry = {
         "captureId": img.capture_id,
         "pairId": img.pair_id,
@@ -599,6 +652,93 @@ def _image_entry(img, rec, rows, index, tenant, capture_prefix, preview_prefix, 
     if config.settings.FISQUA_ROTATE_DEG and img.rotate_deg in ROTATE_DEGREES:
         entry["rotateDeg"] = int(img.rotate_deg)
     return entry
+
+
+def _capture_filename(img, rec, cap, ctx: _ImageContext):
+    """The capture's file name under `<stem>/captures/`, and whether its object raised no problem.
+
+    The name is None for an object not verified offsite, for a key outside
+    the volume's captures or not of the contract's form, and when the volume
+    has no key form (no tenant or no stem), which raises no problem here.
+    A good name is recorded under its page key, the name without its suffix.
+    """
+    state = _object_state(cap)
+    if state == "refused":
+        ctx.found.add("upload_refused", rec.id, img.id, note=f"{cap.object_key} ({cap.refusal})")
+        return None, False
+    if state != "verified":
+        ctx.found.add("not_uploaded", rec.id, img.id)
+        return None, False
+    prefix = ctx.keys.capture_prefix
+    if prefix is None:
+        return None, True
+    key = cap.object_key
+    name = key[len(prefix):] if key.startswith(prefix) else None
+    if not name or "/" in name:
+        ctx.found.add("key_outside", rec.id, img.id, note=key)
+        return None, False
+    if not ctx.keys.file_form.match(name) or not PAGE_KEY_PATTERN.match(name.rsplit(".", 1)[0]):
+        ctx.found.add("filename_form", rec.id, img.id, note=name)
+        return None, False
+    ctx.page_keys.setdefault(name.rsplit(".", 1)[0], []).append((rec.id, img.id))
+    return name, True
+
+
+def _preview(img, rec, cap, filename: Optional[str], ctx: _ImageContext):
+    """A RAW image's preview key and sidecar path, and whether its preview raised no problem.
+
+    An image that is not RAW has no preview: (None, None, True). The key is
+    set whenever the preview object is verified, even when it is not named
+    for its capture, so its digest is still looked up.
+    """
+    # RAW when the file on disk is, or when the name its offsite key carries
+    # is: an adopted object is matched by SHA1, so its key can name a RAW
+    # while the file on disk does not, and Fisqua decides from the key's name.
+    raw_key = cap is not None and is_raw_suffix(Path(_key_name(cap.object_key)))
+    if not (is_raw_suffix(Path(img.file_path)) or raw_key):
+        return None, None, True
+    preview_path = preview_sidecar_of(_resolved(img.file_path))
+    prow = ctx.rows.get((img.id, "preview"))
+    pstate = _object_state(prow)
+    if pstate == "refused":
+        ctx.found.add("upload_refused", rec.id, img.id, note=f"{prow.object_key} ({prow.refusal})")
+        return None, preview_path, False
+    if pstate == "pending" or (pstate == "absent" and preview_path.is_file()):
+        ctx.found.add("preview_not_uploaded", rec.id, img.id)
+        return None, preview_path, False
+    if pstate == "absent":
+        # Fisqua's pipeline reads the preview where there is one,
+        # otherwise the capture, and its runner has no RAW decoder.
+        ctx.found.add("raw_without_preview", rec.id, img.id, note=_key_name(img.file_path))
+        return None, preview_path, False
+    preview_key = prow.object_key
+    if filename is not None and ctx.keys.preview_prefix is not None:
+        wanted = f"{ctx.keys.preview_prefix}{filename.rsplit('.', 1)[0]}{PREVIEW_SIDECAR_SUFFIX}"
+        if preview_key != wanted:
+            ctx.found.add("key_outside", rec.id, img.id, note=preview_key)
+            return preview_key, preview_path, False
+    return preview_key, preview_path, True
+
+
+def _digests(img, rec, cap, preview_key: Optional[str], preview_path: Optional[Path], ctx: _ImageContext):
+    """The capture-time sha256 of the image and of its preview, and whether both were found and valid."""
+    ok = True
+    sha = _digest(ctx.index, img.capture_id, img.id, _resolved(img.file_path),
+                  _key_name(cap.object_key) if cap is not None else None)
+    if not _is_sha256(sha):
+        ctx.found.add("sha256_missing", rec.id, img.id)
+        ok = False
+    preview_sha = None
+    if preview_key is not None:
+        preview_sha = _digest(ctx.index, img.capture_id, None, preview_path, _key_name(preview_key))
+        if not _is_sha256(preview_sha):
+            ctx.found.add("preview_sha256_missing", rec.id, img.id)
+            ok = False
+    return sha, preview_sha, ok
+
+
+def _is_sha256(value: Optional[str]) -> bool:
+    return value is not None and SHA256_PATTERN.match(value) is not None
 
 
 def _problems(found: _Collector, tenant: Optional[str], stem: Optional[str]) -> List[Problem]:
