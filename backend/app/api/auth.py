@@ -1062,6 +1062,14 @@ def delete_user(
         if other_active_admins == 0:
             raise HTTPException(status_code=400, detail=_refusal(LAST_ACTIVE_ADMIN))
     deleted_username = user.username
+    # The person's uncollected quick-scan pictures stay, under the username
+    # kept on their sessions, and expire as usual (app.core.quick_scan_expiry);
+    # an administrator reaches them in Settings > Storage. The foreign key
+    # sets owner_id null too; it is set here so that no session points at an
+    # id a later account could take, whatever the database enforces.
+    from app.models.quick_scan import QuickScanSession
+    (db.query(QuickScanSession).filter(QuickScanSession.owner_id == user.id)
+       .update({QuickScanSession.owner_id: None}, synchronize_session=False))
     db.delete(user)
     db.commit()
     log_event(db, level="INFO", category="access", action="user_deleted",

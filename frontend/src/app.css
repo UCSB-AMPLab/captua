@@ -888,6 +888,98 @@ select.input {
 	gap: 8px;
 }
 
+/* Until when the pictures are kept, on the quick scan screen (QuickScanExpiry). */
+.qs-expiry {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+
+.qs-expiry p {
+	margin: 0;
+}
+
+.qs-expiry-note {
+	font-size: var(--text-xs);
+}
+
+/* Settings > Storage: every person's uncollected quick-scan pictures (QuickScanSessionsCard). */
+.qs-admin {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 18px 20px;
+}
+
+.qs-admin-head {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.qs-admin-title {
+	font-size: var(--text-base);
+	color: var(--color-light);
+	font-weight: var(--fw-medium);
+}
+
+.qs-admin-desc,
+.qs-admin-status {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+
+.qs-admin-status-error {
+	color: var(--color-error);
+}
+
+.qs-admin-list {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.qs-admin-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	padding: 10px 0;
+	border-top: 1px solid var(--border-color);
+}
+
+.qs-admin-info {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.qs-admin-owner {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-semibold);
+	color: var(--color-light);
+	overflow-wrap: anywhere;
+}
+
+.qs-admin-figures {
+	font-size: var(--text-xs);
+	color: var(--color-light-grey);
+}
+
+.qs-admin-strip {
+	flex-wrap: wrap;
+	max-height: 60vh;
+	margin-bottom: 12px;
+	overflow-y: auto;
+}
+
 /* ============================================================================
    SLIDERS
    ============================================================================ */

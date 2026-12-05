@@ -239,6 +239,12 @@ ROLE_LISTS_BEFORE = {
     ('POST', '/quick-scan/sessions/{session_id}/discard'): (('admin', 'operator'),),
     ('POST', '/quick-scan/session/finish'): (('admin', 'operator'),),
     ('POST', '/quick-scan/hold/release'): (('admin',),),
+    # Everyone's quick scans: the administrator's view (app.api.quick_scan_admin).
+    ('GET', '/quick-scan/sessions'): (('admin',),),
+    ('GET', '/quick-scan/sessions/{session_id}/admin'): (('admin',),),
+    ('GET', '/quick-scan/sessions/{session_id}/admin/images/{seq}/thumbnail'): (('admin',),),
+    ('GET', '/quick-scan/sessions/{session_id}/admin/images/{seq}/file'): (('admin',),),
+    ('DELETE', '/quick-scan/sessions/{session_id}/admin'): (('admin',),),
     ('GET', '/health'): (),
 }
 
@@ -360,7 +366,8 @@ PATH_NOT_MATERIAL = {
     "client_capture_id": "a client's id for one capture request; the lookup answers only a stored capture whose "
                          "record is in the caller's space, and 404 for any other",
     "request_id": "a client's id for one adoption request; adoptions are an administrator's and real work only",
-    "session_id": "a quick scan session; the handler answers 404 unless it is the caller's",
+    "session_id": "a quick scan session; the handler answers 404 unless it is the caller's, or the caller is an "
+                  "administrator on an administrator's route (app.api.quick_scan_admin)",
     "seq": "a picture's number within a quick scan session, read only within the caller's own session",
 }
 # Query and body fields that name material, and the kind each names.
@@ -569,6 +576,11 @@ QUICK_SCAN_NEEDS_SWITCH = {
 # The administrator's quick scan routes: not a quick scan route of the caller's own, so no quick_scan entry.
 QUICK_SCAN_ADMIN = {
     ("POST", "/quick-scan/hold/release"),
+    ("GET", "/quick-scan/sessions"),
+    ("GET", "/quick-scan/sessions/{session_id}/admin"),
+    ("GET", "/quick-scan/sessions/{session_id}/admin/images/{seq}/thumbnail"),
+    ("GET", "/quick-scan/sessions/{session_id}/admin/images/{seq}/file"),
+    ("DELETE", "/quick-scan/sessions/{session_id}/admin"),
 }
 
 
@@ -2711,6 +2723,28 @@ def test_every_object_of_app_routes_is_a_route_of_the_table_or_listed_outside_it
 
     walk(app.routes)
     assert len(leaves) == len(list(iter_route_contexts(app.routes)))
+
+
+# The administrator's quick scan routes, refused to the quick-scan-only account by decision: they
+# reach other people's sessions and pictures (app.api.quick_scan_admin).
+QUICK_SCAN_ACCOUNT_REFUSED_ADMIN = {
+    ("POST", "/quick-scan/hold/release"): "releases another person's hold on the cameras",
+    ("GET", "/quick-scan/sessions"): "lists every person's quick scans",
+    ("GET", "/quick-scan/sessions/{session_id}/admin"): "opens another person's pictures",
+    ("GET", "/quick-scan/sessions/{session_id}/admin/images/{seq}/thumbnail"): "another person's pictures",
+    ("GET", "/quick-scan/sessions/{session_id}/admin/images/{seq}/file"): "another person's pictures",
+    ("DELETE", "/quick-scan/sessions/{session_id}/admin"): "deletes another person's pictures",
+}
+
+
+@pytest.mark.unit
+def test_the_administrators_quick_scan_routes_admit_neither_restricted_account():
+    from app.core.space_routes import ROUTES, Entry
+    assert set(QUICK_SCAN_ACCOUNT_REFUSED_ADMIN) == QUICK_SCAN_ADMIN
+    for key in QUICK_SCAN_ACCOUNT_REFUSED_ADMIN:
+        assert key not in QUICK_SCAN_ACCOUNT_ROUTES, key
+        assert ROUTES[key] == Entry(), key
+        assert ROLE_LISTS_BEFORE[key] == (("admin",),), key
 
 
 @pytest.mark.unit

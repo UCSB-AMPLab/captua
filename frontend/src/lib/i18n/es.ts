@@ -700,6 +700,16 @@ export const es = {
 		`${a} borró las fotos de la captura rápida de ${s} sin recogerlas.`,
 	log_event_quick_scan_hold_released: (a: string, s: string): string =>
 		`${a} liberó las cámaras que ${s} tenía para una captura rápida.`,
+	log_event_quick_scan_expired: (_a: string, s: string): string =>
+		`Captua borró las fotos de la captura rápida de ${s}: nadie las recogió a tiempo.`,
+	log_event_quick_scan_opened_by_admin: (a: string, s: string): string =>
+		`${a} abrió las fotos de la captura rápida de ${s}.`,
+	log_event_quick_scan_deleted_by_admin: (a: string, s: string): string =>
+		`${a} borró las fotos de la captura rápida de ${s}.`,
+	log_event_quick_scan_unnamed_removed:
+		'Captua borró fotos antiguas de captura rápida de una carpeta que no corresponde a ninguna captura rápida del equipo.',
+	log_event_quick_scan_expiry_failed:
+		'Captua no pudo borrar las fotos de captura rápida que nadie recogió a tiempo.',
 	log_detail_suffix: (detail: string) => ` — ${detail}`,
 	log_actor_system: 'sistema',
 	config_section_maintenance: 'Mantenimiento',
@@ -805,6 +815,31 @@ export const es = {
 	qs_finished:
 		'Terminaste. Otras personas ya pueden usar las cámaras. Tus fotos se quedan en el equipo hasta que las recojas.',
 	qs_release_cameras: 'Liberar las cámaras',
+	// Cuánto tiempo guarda Captua las fotos que nadie recoge; {date} va en la zona horaria del equipo.
+	qs_expires: (date: string): string => `Si no las recoges, se borran del equipo el ${date}.`,
+	qs_expires_note:
+		'Después de una descarga, se guardan 24 horas para que confirmes que las tienes.',
+	qs_expires_download: (date: string): string =>
+		`Si no confirmas que las tienes, se borran del equipo el ${date}.`,
+	// Configuración > Almacenamiento: las fotos de captura rápida sin recoger de todas las personas.
+	qs_admin_title: 'Capturas rápidas en este equipo',
+	qs_admin_intro:
+		'Fotos de captura rápida que nadie ha recogido. Captua las borra 7 días después de la última foto, o 24 horas después de una descarga que no se confirmó. Una persona con la cuenta desactivada, o que ahora tiene el rol Revisor, no puede ver sus fotos: puedes abrirlas aquí y guardar las que necesite, o borrarlas. Cada vez que abres las fotos de otra persona, queda anotado en el registro del sistema.',
+	qs_admin_empty: 'No hay fotos de captura rápida pendientes en este equipo.',
+	qs_admin_error: 'Captua no pudo leer la lista de capturas rápidas. Vuelve a intentarlo.',
+	qs_admin_owner_deleted: (name: string): string => `${name} (cuenta eliminada)`,
+	qs_admin_kept_until: (date: string): string => `Se guardan hasta el ${date}`,
+	qs_admin_downloaded: 'Descargadas, sin confirmar',
+	qs_admin_removing: 'Se están borrando',
+	qs_admin_open: 'Abrir',
+	qs_admin_pictures_of: (name: string): string => `Fotos de la captura rápida de ${name}`,
+	qs_admin_open_picture: (n: number): string =>
+		`Abrir la foto ${formatCount(n, 'es')} en una pestaña nueva`,
+	qs_admin_open_error: 'Captua no pudo abrir estas fotos. Vuelve a intentarlo.',
+	qs_admin_delete_question: (name: string, n: number): string =>
+		n === 1
+			? `¿Borrar del equipo la foto de la captura rápida de ${name}? No se puede deshacer.`
+			: `¿Borrar del equipo las ${formatCount(n, 'es')} fotos de la captura rápida de ${name}? No se puede deshacer.`,
 
 	// ── Users ────────────────────────────────────────────────────────────────
 	users_title: 'Gestión de Usuarios',
@@ -850,6 +885,9 @@ export const es = {
 	// when the account has an email address, and the "?" comes last.
 	users_delete_confirm_pre: '¿Estás seguro que quieres eliminar a ',
 	users_delete_btn: 'Sí, eliminar',
+	// Las fotos de captura rápida sin recoger de la persona (NEH-354), contadas en el diálogo de eliminar.
+	users_delete_quick_scan: (pictures: number, sessions: number): string =>
+		`Esta persona tiene en el equipo ${pictures === 1 ? '1 foto de captura rápida' : `${formatCount(pictures, 'es')} fotos de captura rápida`} que nadie ha recogido (${sessions === 1 ? '1 captura rápida' : `${formatCount(sessions, 'es')} capturas rápidas`}). No se borran con la cuenta: quedan en Configuración > Almacenamiento hasta que Captua las borre o hasta que tú las borres.`,
 	// Refusals of the edit, create and delete forms (NEH-451), by the backend's code.
 	users_err_delete: 'Captua no pudo eliminar al usuario. Intenta de nuevo.',
 	users_err_exists: 'Ya existe un usuario con ese nombre de usuario o ese correo.',

@@ -41,6 +41,13 @@ capture.service.quick_scan_capture).
   last byte has been handed on, and only while the session holds the
   pictures the ZIP was built from; a capture or a deletion afterwards
   clears it.
+* Expiry. Pictures nobody collected are removed 7 days after the
+  session's last capture (`last_capture_at`, set by store_picture), or 24
+  hours after a download that was not confirmed, by the hourly run of
+  app.core.quick_scan_expiry; session_summary gives the date
+  (expiry_summary).
+* An administrator lists every session (sessions_list), reads any one's
+  pictures and deletes it (any_session); app.api.quick_scan_admin.
 * Removal. Only the files the session's rows name are removed, each only
   when it is a regular file directly in the session's folder or its
   `thumbnails/`, reached through no symlink. Then the two folders are
@@ -72,6 +79,19 @@ instead:
   only when no row names it and no capture is running: it runs after
   every row's files are removed, in a removal that refused a session with
   a capture in flight.
+* Expiry and an administrator's deletion (app.core.quick_scan_expiry,
+  app.api.quick_scan_admin) remove a session through remove_session, with
+  the session's row lock taken first (any_session with `lock`, or the
+  expiry run's own locked read), so they rest on the row lock and the
+  in-flight mark as a person's own removal does. An administrator's
+  reading of another person's pictures goes through open_picture, so it
+  rests on the descriptor chain.
+* The sweep of folders no row names (quick_scan_expiry.remove_unnamed_folders)
+  removes only regular files named like a picture, in a folder named like
+  a session id that no row names and whose newest file is more than 7 days
+  old, through the descriptor chain. No capture can write there: a capture
+  needs its session's row, and a row made after the names were read is
+  found by the check made just before the folder's files are removed.
 
 The stated limit. The camera backend and the thumbnail maker write into
 the session's folder by path, after the descriptor chain has been opened
@@ -436,6 +456,10 @@ def store_picture(db: Session, session: QuickScanSession, seq: int, capture_no: 
                            thumbnail=_thumbnail(master, seq), size=master.stat().st_size, sha256=_sha256(master),
                            client_capture_id=client_capture_id, created_at=utcnow())
     db.add(image)
+    # The clock of the 7 days (app.core.quick_scan_expiry): a stored picture
+    # moves it, in the transaction that stores the row; a deletion does not.
+    (db.query(QuickScanSession).filter(QuickScanSession.id == session.id)
+       .update({QuickScanSession.last_capture_at: image.created_at}, synchronize_session=False))
     return image
 
 
@@ -493,7 +517,71 @@ def session_summary(db: Session, session: QuickScanSession) -> dict:
         "bytes": sum(i.size for i in images),
         "images": [image_summary(i) for i in images],
         **hold_summary(session),
+        **expiry_summary(session),
     }
+
+
+def expiry_summary(session: QuickScanSession) -> dict:
+    """`expires_at` (naive UTC), `expires_after` (`capture` or `download`) and the unit's `time_zone` to show it in.
+
+    The time zone is the unit's (app.core.timezone), named here because a
+    quick-scan-only account reads no other route that gives it.
+    """
+    from app.core.quick_scan_expiry import expires_at
+
+    when, after = expires_at(session)
+    zone = unit_zone()
+    return {"last_capture_at": _iso(session.last_capture_at), "expires_at": _iso(when), "expires_after": after,
+            "time_zone": getattr(zone, "key", "UTC")}
+
+
+def sessions_list(db: Session) -> dict:
+    """Every session on the unit, as an administrator's list shows it: owner, dates, pictures, size, state, expiry.
+
+    No picture is named. `owner_id` is null once the owner's account was
+    deleted; `owner_username` stays. With the totals, and the unit's time
+    zone to show the dates in.
+    """
+    from sqlalchemy import func
+
+    figures = dict((sid, (count, size)) for sid, count, size in
+                   db.query(QuickScanImage.session_id, func.count(QuickScanImage.id),
+                            func.coalesce(func.sum(QuickScanImage.size), 0))
+                     .group_by(QuickScanImage.session_id).all())
+    sessions = db.query(QuickScanSession).order_by(QuickScanSession.started_at).all()
+    rows = []
+    for session in sessions:
+        count, size = figures.get(session.id, (0, 0))
+        rows.append({
+            "id": session.id,
+            "owner_id": session.owner_id,
+            "owner_username": session.owner_username,
+            "started_at": _iso(session.started_at),
+            "downloaded_at": _iso(session.downloaded_at),
+            "state": session.state,
+            "count": int(count),
+            "bytes": int(size),
+            **expiry_summary(session),
+        })
+    return {"sessions": rows, "count": sum(r["count"] for r in rows), "bytes": sum(r["bytes"] for r in rows),
+            "time_zone": getattr(unit_zone(), "key", "UTC")}
+
+
+def any_session(db: Session, session_id: str, *, lock: bool = False) -> QuickScanSession:
+    """An administrator's reading of a session of any owner: 404 when none has this id, 409 while it is removed.
+
+    With `lock`, the row is locked until the transaction ends, as
+    owned_session locks it for its owner's removals.
+    """
+    query = db.query(QuickScanSession).filter(QuickScanSession.id == session_id)
+    if lock:
+        query = query.with_for_update()
+    session = query.populate_existing().first()
+    if session is None:
+        raise QuickScanRefused(404, NOT_FOUND, "No quick scan on this unit has this id.")
+    if session.state != "open":
+        raise QuickScanRefused(409, REMOVING, REMOVING_MESSAGE)
+    return session
 
 
 def picture_name_of(image: QuickScanImage, thumbnail: bool = False) -> Optional[str]:
@@ -815,7 +903,17 @@ def remove_picture(db: Session, session: QuickScanSession, seq: int, actor: str)
     db.commit()
 
 
-def remove_session(db: Session, session: QuickScanSession, how: str, actor: str) -> int:
+# The system log's action for each way a session's pictures leave the unit (remove_session's `how`).
+REMOVAL_ACTIONS = {
+    "download": "quick_scan_collected",
+    "discard": "quick_scan_discarded",
+    "expired": "quick_scan_expired",
+    "admin": "quick_scan_deleted_by_admin",
+}
+
+
+def remove_session(db: Session, session: QuickScanSession, how: str, actor: Optional[str],
+                   why: Optional[str] = None) -> int:
     """Remove every picture of the session and its rows, log it, and return how many pictures were removed.
 
     The folder is opened first (_Folder): a stored root that is not a
@@ -833,7 +931,10 @@ def remove_session(db: Session, session: QuickScanSession, how: str, actor: str)
     (_remove_orphans). The log line counts the pictures removed, those whose
     file was already missing, the orphans, and the files left; anything
     left keeps the folder. `how` is `download` (a confirmed download,
-    `quick_scan_collected`) or `discard` (`quick_scan_discarded`).
+    `quick_scan_collected`), `discard` (`quick_scan_discarded`), `expired`
+    (`quick_scan_expired`, by app.core.quick_scan_expiry, with no actor) or
+    `admin` (`quick_scan_deleted_by_admin`, the administrator as actor);
+    `why`, when given, ends the log line's detail.
     """
     try:
         folder = _Folder(session)
@@ -877,8 +978,10 @@ def remove_session(db: Session, session: QuickScanSession, how: str, actor: str)
     owner = session.owner_username
     db.delete(session)
     db.commit()
-    action = "quick_scan_collected" if how == "download" else "quick_scan_discarded"
+    action = REMOVAL_ACTIONS[how]
     detail = f"{counts['removed']} pictures, {size} bytes, {how}"
+    if why:
+        detail += f" ({why})"
     if counts["missing"]:
         detail += f"; {counts['missing']} missing"
     if orphans:
