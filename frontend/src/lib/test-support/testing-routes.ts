@@ -220,6 +220,12 @@ export const ROUTES: [Method, string, boolean][] = [
 	['POST', '/quick-scan/sessions/{session_id}/usb-copy', false],
 	['GET', '/quick-scan/sessions/{session_id}/usb-copy/status/{job_id}', false],
 	['POST', '/quick-scan/hold/release', false],
+	['GET', '/quick-scan/sessions', false],
+	['GET', '/quick-scan/sessions/{session_id}/admin', false],
+	['GET', '/quick-scan/sessions/{session_id}/admin/images/{seq}/thumbnail', false],
+	['GET', '/quick-scan/sessions/{session_id}/admin/images/{seq}/file', false],
+	['GET', '/quick-scan/sessions/{session_id}/admin/download', false],
+	['DELETE', '/quick-scan/sessions/{session_id}/admin', false],
 
 	// Admitted to the testing account.
 	['PUT', '/users/me/language', true],

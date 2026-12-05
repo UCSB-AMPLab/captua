@@ -45,7 +45,6 @@ function session(count: number, downloaded_at: string | null = null) {
 		last_activity_at: '2026-12-04T15:00:00',
 		downloaded_at,
 		finished_at: null as string | null,
-		hold_until: '2026-12-04T15:10:00+00:00' as string | null,
 		folder: 'quick-scan_20261204-100000',
 		count,
 		bytes: count * 1000,
@@ -89,8 +88,7 @@ function serve(backend: Backend) {
 		if (path === '/quick-scan/session/finish' && backend.session) {
 			backend.session = {
 				...backend.session,
-				finished_at: '2026-12-04T15:06:00',
-				hold_until: null
+				finished_at: '2026-12-04T15:06:00'
 			};
 			return json(backend.session);
 		}

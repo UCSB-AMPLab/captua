@@ -508,6 +508,62 @@ def test_a_capture_in_flight_when_the_copy_ends_keeps_every_picture(client, driv
 
 
 @pytest.mark.unit
+def test_the_expiry_run_leaves_a_session_being_copied_for_its_next_run(client, drives, cams, people, db_session):
+    from datetime import timedelta
+    from app.core import quick_scan as qs
+    from app.core import quick_scan_expiry as qe
+    from app.core.db import SessionLocal
+    from app.models.quick_scan import QuickScanSession
+    h = people["operator"][1]
+    sid = _session_with(client, h)
+    row = db_session.get(QuickScanSession, sid)
+    now = row.last_capture_at + timedelta(days=qe.KEEP_DAYS + 1)
+    job_id = _held(client, drives, h, sid)
+    assert qs.copying(sid)
+    x = SessionLocal()
+    try:
+        assert qe.expire_sessions(x, now) == {"expired": 0, "skipped": 1}
+    finally:
+        x.close()
+    assert _pictures(db_session, sid)
+    drives.gate.set()
+    job = _wait(job_id)
+    assert job.to_dict()["removed"] == 2 and not qs.copying(sid)
+
+
+@pytest.mark.unit
+def test_the_copy_count_ends_with_a_copy_that_fails_or_never_starts(client, drives, cams, people, monkeypatch):
+    from app.core import quick_scan as qs, usb_copy
+    h = people["operator"][1]
+    sid = _session_with(client, h)
+    drives.fail.add("mount")
+    _failed(_run(client, h, sid), "usb_mount")
+    assert not qs.copying(sid)
+    monkeypatch.setattr(usb_copy, "_start_thread", lambda target, args: (_ for _ in ()).throw(RuntimeError("no")))
+    assert _kiosk(raise_server_exceptions=False).post(f"/quick-scan/sessions/{sid}/usb-copy", headers=h,
+                                                      json={"device": "sda1"}).status_code == 500
+    assert not qs.copying(sid)
+
+
+@pytest.mark.unit
+def test_an_administrators_delete_during_the_copy_is_not_held_and_nothing_else_is_removed(
+        client, drives, cams, people, db_session):
+    """As the owner's discard: the administrator chose to remove the pictures; the copy then finds them gone."""
+    admin = _user(db_session, "jefa", "admin")[1]
+    h = people["operator"][1]
+    sid = _session_with(client, h)
+    job_id = _held(client, drives, h, sid)
+    resp = client.delete(f"/quick-scan/sessions/{sid}/admin", headers=admin)
+    assert resp.status_code == 200, resp.text
+    drives.gate.set()
+    _wait(job_id)
+    status = client.get(f"/quick-scan/sessions/{sid}/usb-copy/status/{job_id}", headers=h).json()
+    assert status["removed"] is None, status
+    assert status["error"] == "usb_read" or status["kept"] == "not_found", status
+    assert _logs(db_session, "quick_scan_collected_usb") == []
+
+
+@pytest.mark.unit
 def test_a_session_discarded_during_the_copy_is_reported_and_nothing_else_is_removed(client, drives, cams,
                                                                                     people, db_session):
     h = people["operator"][1]

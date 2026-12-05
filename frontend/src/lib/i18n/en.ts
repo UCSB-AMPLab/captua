@@ -186,7 +186,7 @@ export const en: Messages = {
 	role_operator_desc: 'Document digitization',
 	role_reviewer_desc: 'Quality control',
 	role_quick_scan: 'Quick scan only',
-	role_quick_scan_desc: 'Takes pictures, no volumes',
+	role_quick_scan_desc: 'Picture taking, no volumes',
 
 	// ── Camera statuses (shared) ─────────────────────────────────────────────
 	camera_not_detected: 'Not detected',
@@ -666,7 +666,23 @@ export const en: Messages = {
 	log_event_quick_scan_usb_copy_ended: (a: string, s: string) =>
 		`Captua finished copying the quick-scan pictures of ${s} to a USB drive.`,
 	log_event_quick_scan_hold_released: (a: string, s: string) =>
-		`${a} released the cameras ${s} held for a quick scan.`,
+		`${a} released the cameras ${s} was using for a quick scan.`,
+	log_event_quick_scan_expired: (_a: string, s: string) =>
+		`Captua removed the quick-scan pictures of ${s}: nobody collected them in time.`,
+	log_event_quick_scan_opened_by_admin: (a: string, s: string) =>
+		`${a} opened the quick-scan pictures of ${s}.`,
+	log_event_quick_scan_deleted_by_admin: (a: string, s: string) =>
+		`${a} deleted the quick-scan pictures of ${s}.`,
+	log_event_quick_scan_picture_opened_by_admin: (a: string, s: string) =>
+		`${a} opened a quick-scan picture of ${s}.`,
+	log_event_quick_scan_downloaded_by_admin: (a: string, s: string) =>
+		`${a} downloaded the quick-scan pictures of ${s}.`,
+	log_event_quick_scan_expiry_root_unavailable: (_a: string, s: string) =>
+		`Captua did not remove the quick-scan pictures of ${s} on their date: they are on a drive the unit is not using now.`,
+	log_event_quick_scan_unnamed_removed:
+		'Captua removed old quick-scan pictures from a folder that no quick scan on the unit names.',
+	log_event_quick_scan_expiry_failed:
+		'Captua could not remove the quick-scan pictures nobody collected in time.',
 	log_detail_suffix: (detail: string) => ` — ${detail}`,
 	log_actor_system: 'system',
 	config_section_maintenance: 'Maintenance',
@@ -755,19 +771,19 @@ export const en: Messages = {
 		'Captua now stores captures on another drive. Collect these pictures, then take new ones.',
 	qs_err_capture_failed: 'The picture could not be taken. Check the cameras, then try again.',
 	qs_err_format_unavailable:
-		'Captua could not set a camera to JPEG and took no picture. Check the cameras, then try again.',
+		'Captua could not set a camera to JPEG, so it took no picture. Check the cameras, then try again.',
 	qs_err_format_not_chosen:
-		'Captua cannot take quick scan pictures with this camera until a capture format is chosen for it. Only an operator or an administrator can choose it, under Format in the camera controls of the capture screen.',
+		'No capture format has been chosen for this camera yet, so Captua cannot use it for a quick scan. Only an operator or an administrator can choose it, on the capture screen: Camera Controls › Format.',
 	qs_err_other: 'Something went wrong. Try again.',
 	qs_err_capture_running: 'Captua is still taking a picture. Wait for it, then try again.',
 	// The camera hold: one person at a time uses the cameras while someone quick scans.
 	qs_err_holds_cameras: (name: string) =>
-		`${name} is using the cameras for a quick scan. You can capture when they finish, or after 10 minutes without a picture from them.`,
+		`${name} is using the cameras for a quick scan. You can capture when they finish, or once they have gone ten minutes without taking a picture.`,
 	qs_err_cameras_in_use: (name: string) =>
-		`${name} is capturing a volume. Try again in a few minutes.`,
+		`${name} is using the cameras. Try again in a few minutes.`,
 	qs_finish: 'Finish',
 	qs_finished:
-		'You finished. Other people can use the cameras now. Your pictures stay on the unit until you collect them.',
+		'You finished. Other people can use the cameras now. Captua keeps your pictures on the unit until you collect them.',
 	qs_release_cameras: 'Release the cameras',
 	// Collecting on the unit: a copy to a USB drive, or the steps to collect on another device.
 	qs_copy_usb: 'Copy to USB drive',
@@ -800,6 +816,32 @@ export const en: Messages = {
 	qs_elsewhere_step_open: 'In its web browser, open one of these addresses:',
 	qs_elsewhere_step_sign_in: 'Sign in with this account.',
 	qs_elsewhere_step_download: 'Open Quick scan and press Download (ZIP).',
+	// How long Captua keeps the pictures nobody collects; {date} is in the unit's time zone.
+	qs_expires: (date: string) =>
+		`If you do not collect them, they are removed from the unit on ${date}.`,
+	qs_expires_note:
+		'After a download, they are kept for 24 hours for you to confirm that you have them.',
+	qs_expires_download: (date: string) =>
+		`If you do not confirm that you have them, they are removed from the unit on ${date}.`,
+	// Settings › Storage: every person's uncollected quick-scan pictures, for the administrator.
+	qs_admin_title: 'Quick scans on this unit',
+	qs_admin_intro:
+		'Quick-scan pictures that nobody has collected yet. Captua removes them 7 days after the last picture, or 24 hours after a download that was not confirmed. A person whose account is deactivated, or whose role is now Reviewer, cannot reach their pictures: you can open them here and download them, or delete them. Each time you open someone’s pictures, it is written to the system log.',
+	qs_admin_empty: 'No quick-scan pictures are waiting on this unit.',
+	qs_admin_error: 'Captua could not read the list of quick scans. Try again.',
+	qs_admin_owner_deleted: (name: string) => `${name} (account deleted)`,
+	qs_admin_kept_until: (date: string) => `Kept until ${date}`,
+	qs_admin_downloaded: 'Downloaded, not confirmed',
+	qs_admin_removing: 'Being removed',
+	qs_admin_open: 'Open',
+	qs_admin_pictures_of: (name: string) => `Quick-scan pictures of ${name}`,
+	qs_admin_open_picture: (n: number) => `Open picture ${formatCount(n, 'en')} in a new tab`,
+	qs_admin_open_error: 'Captua could not open these pictures. Try again.',
+	qs_admin_delete_question: (name: string, n: number) =>
+		n === 1
+			? `Delete the quick-scan picture of ${name} from the unit? This cannot be undone.`
+			: `Delete the ${formatCount(n, 'en')} quick-scan pictures of ${name} from the unit? This cannot be undone.`,
+	qs_release_failed: 'Captua could not release the cameras. Try again.',
 
 	// ── Users ────────────────────────────────────────────────────────────────
 	users_title: 'User Management',
@@ -843,6 +885,9 @@ export const en: Messages = {
 	users_delete_title: 'Delete user?',
 	users_delete_confirm_pre: 'Are you sure you want to delete ',
 	users_delete_btn: 'Yes, delete',
+	// The person's uncollected quick-scan pictures (NEH-354), counted in the delete dialog.
+	users_delete_quick_scan: (pictures: number, sessions: number) =>
+		`This person has ${pictures === 1 ? '1 quick-scan picture' : `${formatCount(pictures, 'en')} quick-scan pictures`} on the unit that nobody collected (${sessions === 1 ? '1 quick scan' : `${formatCount(sessions, 'en')} quick scans`}). They are not deleted with the account: they stay in Settings › Storage until Captua removes them or you delete them.`,
 	// Refusals of the edit, create and delete forms (NEH-451), by the backend's code.
 	users_err_delete: 'Captua could not delete the user. Try again.',
 	users_err_exists: 'A user with this username or email already exists.',

@@ -18,7 +18,8 @@
 	// with "Copy now" (NEH-359, OffsiteUploadNow) and the list of volumes that
 	// can be freed (FreeableVolumes); the primary path and the drive controls (mount,
 	// activate, revert to internal storage) only with `canManageDrives`, the
-	// administrator.
+	// administrator, who also sees every person's uncollected quick-scan
+	// pictures (NEH-354, QuickScanSessionsCard).
 	//
 	// Version: 0.5.0
 
@@ -31,6 +32,7 @@
 	import FisquaLinkCard from './FisquaLinkCard.svelte';
 	import TestingSpaceCard from './TestingSpaceCard.svelte';
 	import FreeableVolumes from './FreeableVolumes.svelte';
+	import QuickScanSessionsCard from './QuickScanSessionsCard.svelte';
 	import OffsiteUploadNow from './OffsiteUploadNow.svelte';
 	import CameraKindCard from './CameraKindCard.svelte';
 	import ColourCardSetting from './ColourCardSetting.svelte';
@@ -398,6 +400,13 @@
 
 			<!-- The volumes that can be freed (NEH-380); after a free, the usage figure is read again. -->
 			<FreeableVolumes onFreed={loadStorage} />
+
+			{#if canManageDrives}
+				<div class="section-divider"></div>
+				<!-- Every person's uncollected quick-scan pictures (NEH-354), the administrator's only;
+				     after a deletion, the usage figure is read again. -->
+				<QuickScanSessionsCard onRemoved={loadStorage} />
+			{/if}
 
 			{#if canManageDrives}
 				<div class="section-divider"></div>

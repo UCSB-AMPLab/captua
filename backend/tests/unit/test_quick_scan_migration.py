@@ -60,14 +60,15 @@ def _engine(tmp_path):
 
 
 @pytest.mark.unit
-def test_it_follows_the_focal_length_revision_and_is_the_only_head():
+def test_it_follows_the_focal_length_revision_on_the_one_line_of_revisions():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
     mod = _load_migration()
     assert (mod.revision, mod.down_revision) == (REVISION, PARENT)
     script = ScriptDirectory.from_config(Config(str(BACKEND_ROOT / "alembic.ini")))
-    assert script.get_heads() == [REVISION]
+    [head] = script.get_heads()
+    assert REVISION in {r.revision for r in script.walk_revisions(base="base", head=head)}
 
 
 @pytest.mark.unit
@@ -80,6 +81,8 @@ def test_upgrade_adds_the_flag_off_the_role_value_and_the_tables(tmp_path):
         conn.execute(sa.text("INSERT INTO users (id, username, role) VALUES (2, 'solo', 'quick_scan')"))
     tables = set(sa.inspect(engine).get_table_names())
     assert {"quick_scan_sessions", "quick_scan_images"} <= tables
+    columns = {c["name"] for c in sa.inspect(engine).get_columns("quick_scan_sessions")}
+    assert "hold_activity_at" not in columns
     with pytest.raises(sa.exc.IntegrityError):
         with engine.begin() as conn:
             conn.execute(sa.text("INSERT INTO users (id, username, role) VALUES (3, 'x', 'visitor')"))
@@ -120,6 +123,7 @@ def test_the_models_match_the_migration():
                                 if getattr(c, "name", None) == "check_user_role"][0])
     assert QuickScanSession.__table__.c.id.type.length == 32
     assert QuickScanSession.__table__.c.owner_id.nullable is True
+    assert "hold_activity_at" not in QuickScanSession.__table__.c
     assert {c.name for c in QuickScanImage.__table__.columns} == {
         "id", "session_id", "seq", "capture_no", "side", "filename", "thumbnail", "size", "sha256",
         "client_capture_id", "created_at"}

@@ -29,6 +29,7 @@ from app.api.imports import router as imports_router
 from app.api.fisqua import router as fisqua_router
 from app.api.network import router as network_router
 from app.api.quick_scan import router as quick_scan_router
+from app.api.quick_scan_admin import router as quick_scan_admin_router
 from app.api.space import enforce_space
 
 # How long the shutdown waits for the CHDK start-up scan to end before it
@@ -167,6 +168,11 @@ async def lifespan(app: FastAPI):
     from app.core.testing_space import testing_expiry_scheduler
 
     testing_expiry_scheduler.start()
+    # Remove every hour the quick-scan pictures nobody collected in time
+    # (app.core.quick_scan_expiry).
+    from app.core.quick_scan_expiry import quick_scan_expiry_scheduler
+
+    quick_scan_expiry_scheduler.start()
     # Open the CHDK cameras now rather than at the first camera request, so
     # the keep-alive covers a body switched on before anyone opens the
     # dashboard. Last, so a start-up step that fails leaves no camera open.
@@ -183,6 +189,7 @@ async def lifespan(app: FastAPI):
 
     pairing_registry.shutdown()
     testing_expiry_scheduler.stop()
+    quick_scan_expiry_scheduler.stop()
     fisqua_status_scheduler.stop()
     image_upload_scheduler.stop()
     catalogue_backup_scheduler.stop()
@@ -254,6 +261,7 @@ app.include_router(imports_router, prefix="/imports", tags=["imports"], dependen
 app.include_router(fisqua_router, prefix="/fisqua", tags=["fisqua"], dependencies=_SPACE)
 app.include_router(network_router, prefix="/network", tags=["network"], dependencies=_SPACE)
 app.include_router(quick_scan_router, prefix="/quick-scan", tags=["quick-scan"], dependencies=_SPACE)
+app.include_router(quick_scan_admin_router, prefix="/quick-scan", tags=["quick-scan"], dependencies=_SPACE)
 
 
 from app.core.storage_override import StorageUnavailableError

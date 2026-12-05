@@ -54,6 +54,10 @@
 	// hold again. A start or a capture refused because another person holds
 	// the cameras, or did camera work a few minutes ago, says who.
 	//
+	// While the session holds pictures, the screen says until when Captua
+	// keeps them if nobody collects them (QuickScanExpiry): 7 days after the
+	// last picture, or 24 hours after a download that was not confirmed.
+	//
 	// Version: 0.5.0
 
 	import { onDestroy, onMount } from 'svelte';
@@ -88,6 +92,7 @@
 	import QuickScanDownload from './QuickScanDownload.svelte';
 	import QuickScanAccountBar from './QuickScanAccountBar.svelte';
 	import CollectElsewhere from './CollectElsewhere.svelte';
+	import QuickScanExpiry from './QuickScanExpiry.svelte';
 
 	const POLL_DOWNLOAD_MS = 2000;
 
@@ -404,6 +409,9 @@
 
 		{#if session?.finished_at}
 			<p class="qs-notice" role="status">{$m.qs_finished}</p>
+		{/if}
+		{#if session && session.count > 0 && session.expires_at && step !== 'removed'}
+			<QuickScanExpiry {session} />
 		{/if}
 
 		{#if error}

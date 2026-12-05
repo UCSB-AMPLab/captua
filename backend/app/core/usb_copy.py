@@ -1007,10 +1007,16 @@ def _work(job: UsbCopyJob) -> None:
 
 
 class _Counted:
-    """A job's count in app.core.unit_activity, as the hold a job keeps for its run: entered at the start, left once."""
+    """A job's counts, as the hold a job keeps for its run: entered at the start, left once.
 
-    def __init__(self, kind: Optional[str]):
-        self.kind = kind
+    The source's unit_activity kind, and the source's own count (its
+    `begin` and `end`, when it has them: a quick scan's session is counted
+    as being copied, so its expiry waits).
+    """
+
+    def __init__(self, source):
+        self.source = source
+        self.kind = getattr(source, "activity", None)
         self.entered = False
 
     def __enter__(self):
@@ -1018,7 +1024,10 @@ class _Counted:
 
         if self.kind is not None:
             unit_activity.enter(self.kind)
-            self.entered = True
+        begin = getattr(self.source, "begin", None)
+        if begin is not None:
+            begin()
+        self.entered = True
         return self
 
     def __exit__(self, *exc) -> None:
@@ -1026,7 +1035,11 @@ class _Counted:
 
         if self.entered:
             self.entered = False
-            unit_activity.leave(self.kind)
+            if self.kind is not None:
+                unit_activity.leave(self.kind)
+            end = getattr(self.source, "end", None)
+            if end is not None:
+                end()
 
 
 class UsbCopyRegistry:
@@ -1144,7 +1157,7 @@ class UsbCopyRegistry:
         drive = _find(device)
         if drive is None:
             raise UsbRefused(422, USB_NOT_ELIGIBLE)
-        counted = _Counted(source.activity)
+        counted = _Counted(source)
         try:
             counted.__enter__()
         except unit_activity.Refused:

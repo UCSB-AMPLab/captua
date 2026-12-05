@@ -17,6 +17,11 @@
 // odd/recto page, is the left camera's, and role `left`, the even/verso
 // page, the right camera's.
 //
+// The date until which Captua keeps a session's pictures (`expires_at`,
+// UTC) is shown in the unit's time zone (`time_zone`, from the same
+// answer), with no zone name after it: the person reads it as the time on
+// the unit's clock, wherever their own device's clock is set (unitDate).
+//
 // The copy to a USB drive on the unit (slice 4): the message for each way a
 // copy ends (usbCopyFailureText, usbCopyDoneLines), and the addresses at
 // which another device on the unit's network opens Captua
@@ -31,6 +36,7 @@
 // Version: 0.5.0
 
 import type { Messages } from './i18n';
+import { formatApiDate } from './format-date';
 import { usbFailureText } from './testing-space';
 
 const REFUSALS: { [code: string]: keyof Messages } = {
@@ -121,6 +127,33 @@ export function nextCollectStep(
 	if (step === 'removed') return step;
 	if (downloadedAt) return 'confirm';
 	return step === 'confirm' ? 'idle' : step;
+}
+
+/**
+ * A date of the API (`iso`, naive UTC) as weekday, day, month and time in
+ * the unit's time zone `zone`, with no zone name; in the browser's zone when
+ * `zone` is not one the browser knows.
+ */
+export function unitDate(
+	iso: string,
+	zone: string | null | undefined,
+	locale: 'es' | 'en'
+): string {
+	const options: Intl.DateTimeFormatOptions = {
+		weekday: 'long',
+		day: 'numeric',
+		month: 'long',
+		hour: 'numeric',
+		minute: '2-digit'
+	};
+	if (zone) {
+		try {
+			return formatApiDate(iso, locale, { ...options, timeZone: zone });
+		} catch {
+			// An unknown zone name: the browser's own zone below.
+		}
+	}
+	return formatApiDate(iso, locale, options);
 }
 
 // ---------------------------------------------------------------------------

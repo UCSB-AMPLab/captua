@@ -333,6 +333,15 @@ export function modeRefusal(error: unknown): string[] | null {
 }
 
 /** One translated line per problem code; the backend's English is never shown. */
+/**
+ * Whether the unit is paired with Fisqua: its configuration has Fisqua's
+ * address and credential (no `fisqua_not_configured` among the fisqua
+ * prerequisites). False while the state is not known.
+ */
+export function pairedWithFisqua(state: UnitState | null): boolean {
+	return !!state && !state.prerequisites.fisqua.includes('fisqua_not_configured');
+}
+
 export function unitProblemText(code: string, msgs: Messages): string {
 	switch (code) {
 		case 'offsite_not_configured':
