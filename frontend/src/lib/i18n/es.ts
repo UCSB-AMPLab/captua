@@ -758,7 +758,8 @@ export const es = {
 		n === 1
 			? '¿Pudiste abrir el archivo ZIP y ver la foto?'
 			: `¿Pudiste abrir el archivo ZIP y ver las ${formatCount(n, 'es')} fotos?`,
-	qs_confirm_yes: (n: number) => (n === 1 ? 'Sí, borrarla del equipo' : 'Sí, borrarlas del equipo'),
+	qs_confirm_yes: (n: number): string =>
+		n === 1 ? 'Sí, borrarla del equipo' : 'Sí, borrarlas del equipo',
 	qs_download_again: 'Descargar de nuevo',
 	qs_discard: 'Borrar sin recoger',
 	qs_discard_question: (n: number) =>
@@ -766,7 +767,7 @@ export const es = {
 			? '¿Borrar esta foto del equipo sin recogerla? No se puede deshacer.'
 			: `¿Borrar estas ${formatCount(n, 'es')} fotos del equipo sin recogerlas? No se puede deshacer.`,
 	qs_discard_yes: 'Borrar',
-	qs_removed: (n: number) =>
+	qs_removed: (n: number): string =>
 		n === 1 ? 'Captua borró la foto del equipo.' : 'Captua borró las fotos del equipo.',
 	qs_err_setup_needed:
 		'Las cámaras no están configuradas. Solo un operario o un administrador puede configurarlas.',
