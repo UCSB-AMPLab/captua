@@ -60,7 +60,7 @@
 	// unmounted, the key is cleared at once and a save still running is
 	// aborted (its AbortController is passed to the request).
 	//
-	// Version: 0.4.0
+	// Version: 0.5.0
 
 	import { onMount } from 'svelte';
 	import { m } from '$lib/i18n';
@@ -312,19 +312,10 @@
 		try {
 			const result = await call(ctrl.signal);
 			if (!alive) return;
-			outcome = result.outcome;
-			stickFile = fromStick ? result.stickFile : null;
-			replaceAsked = false;
-			replace = false;
-			if (result.outcome === 'restarting') waitForRestart();
-			if (result.outcome === 'restart_needed') restartFirst = true;
+			showSaved(result, fromStick);
 		} catch (err) {
 			if (!alive) return;
-			const d = detailOf(err);
-			refusal = d;
-			stickFile = fromStick && d.stickFile === 'kept' ? 'kept' : null;
-			if (d.code === 'replace_required' || d.code === 'saved_credential_unusable')
-				replaceAsked = true;
+			showRefused(detailOf(err), fromStick);
 		} finally {
 			if (pending === ctrl) pending = null;
 			applicationKey = '';
@@ -332,6 +323,24 @@
 			// The save invalidated any read in flight; `restarting` reads in its wait.
 			if (alive && !restarting) readSettings();
 		}
+	}
+
+	function showSaved(result: OffsiteSaveResult, fromStick: boolean) {
+		outcome = result.outcome;
+		stickFile = fromStick ? result.stickFile : null;
+		replaceAsked = false;
+		replace = false;
+		if (result.outcome === 'restarting') waitForRestart();
+		if (result.outcome === 'restart_needed') restartFirst = true;
+	}
+
+	// A refused save: its detail, the stick's file kept when the unit says so,
+	// and the Replace box asked for when the credential must be replaced.
+	function showRefused(d: Detail, fromStick: boolean) {
+		refusal = d;
+		stickFile = fromStick && d.stickFile === 'kept' ? 'kept' : null;
+		if (d.code === 'replace_required' || d.code === 'saved_credential_unusable')
+			replaceAsked = true;
 	}
 
 	function importStick() {
