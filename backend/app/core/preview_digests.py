@@ -44,7 +44,7 @@ come from that read, not from the listing query; the file is identified by
 its inode on both sides of the hash, and the row must read the same
 afterwards.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import json
@@ -67,17 +67,17 @@ def backfill_preview_digests(db: Session, stem: str, *, apply: bool = False) -> 
     """Record a `preview_digest` for each preview of the volume that has no digest (module header).
 
     Raises ValueError for a stem no volume has. Without `apply` nothing is
-    written; the report says what would be.
+    written; the report says what would be. Each RAW image is judged by
+    _consider, in image order; the manifest lines are appended, and the run
+    logged, only after every image has been judged and the reads committed.
     """
-    from capture.manifestHandler import PREVIEW_DIGEST_RECORD_TYPE, append_manifest_lines
-
     from app.core import audit
-    from app.core.image_upload import _image_state, stable_digests
     from app.core.integrity import build_fixity_index
-    from app.core.paths import is_raw_suffix, preview_sidecar_of, resolve_within_storage
+    from app.core.paths import is_raw_suffix
     from app.models.collection import Collection
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
+    from capture.manifestHandler import append_manifest_lines
 
     stem = (stem or "").strip()
     collection = db.query(Collection).filter(Collection.filename_stem == stem).one_or_none() if stem else None
@@ -105,75 +105,13 @@ def backfill_preview_digests(db: Session, stem: str, *, apply: bool = False) -> 
     for img in images:
         if not img.file_path or not is_raw_suffix(Path(img.file_path)):
             continue
-        entry = {"image_id": img.id, "record_id": img.record_id, "current": bool(img.is_current)}
-        # The query above is a snapshot. The row is read again, and only
-        # that read is used: it must still exist and still be in this
-        # volume, and its path and capture id are the ones that count.
-        state = _image_state(db, img.id)
-        if state is None or state.collection_id != collection.id:
-            report["changed"].append(entry)
-            continue
-        if not state.file_path or not is_raw_suffix(Path(state.file_path)):
-            report["changed"].append(entry)
-            continue
-        if not state.capture_id:
-            report["no_capture_id"].append(entry)
-            continue
-        master = resolve_within_storage(state.file_path)
-        preview = resolve_within_storage(str(preview_sidecar_of(master))) if master is not None else None
-        if preview is None:
-            report["outside_volume"].append(entry)
-            continue
-        entry["path"] = str(preview)
-        if index.expected(state.capture_id, None, preview) is not None:
+        outcome, entry, line = _consider(db, img, collection.id, volume_dir, index, rows.get(img.id))
+        if outcome == "already_recorded":
             report["already_recorded"] += 1
             continue
-        # Read now, as the state is: freeing may have run since the listing.
-        freed_at = (db.query(RecordImage.preview_freed_at)
-                    .filter(RecordImage.id == img.id).scalar())
-        if freed_at is not None:
-            report["freed"].append(entry)
-            continue
-        if not preview.is_file():
-            report["missing"].append(entry)
-            continue
-        if not preview.is_relative_to(volume_dir):
-            report["outside_volume"].append(entry)
-            continue
-
-        try:
-            before = preview.stat()
-            digests = stable_digests(preview)
-            after = preview.stat()
-        except OSError:
-            digests = None
-        if digests is None or (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino):
-            report["unreadable"].append(entry)
-            continue
-        if _image_state(db, img.id) != state:
-            report["changed"].append(entry)
-            continue
-        sha1, sha256 = digests
-
-        row = rows.get(img.id)
-        if row is not None and row.local_sha1 != sha1:
-            report["sha1_differs"].append({**entry, "offsite_key": row.object_key,
-                                           "offsite_sha1": row.local_sha1, "local_sha1": sha1})
-            continue
-
-        computed_at = _now().isoformat()
-        relative = str(preview.relative_to(volume_dir))
-        lines.append(json.dumps({
-            "record_type": PREVIEW_DIGEST_RECORD_TYPE,
-            "capture_id": state.capture_id,
-            "image_id": img.id,
-            "files": [{"role": f"{img.role or 'single'}_preview", "relative_path": relative,
-                       "bytes": after.st_size, "mimetype": "image/jpeg", "sha256": sha256}],
-            "computed_at": computed_at,
-            "backfilled": True,
-        }, ensure_ascii=False))
-        report["backfilled"].append({**entry, "relative_path": relative, "sha256": sha256,
-                                     "bytes": after.st_size, "checked_against_offsite": row is not None})
+        report[outcome].append(entry)
+        if line is not None:
+            lines.append(line)
     db.commit()  # no transaction stays open from the reads
 
     if apply:
@@ -185,3 +123,112 @@ def backfill_preview_digests(db: Session, stem: str, *, apply: bool = False) -> 
                                 f"missing={len(report['missing'])} unreadable={len(report['unreadable'])} "
                                 f"changed={len(report['changed'])}"))
     return report
+
+
+def _consider(db: Session, img, collection_id: int, volume_dir: Path, index, row) -> tuple:
+    """(outcome, report entry, manifest line or None) for one RAW image of the volume.
+
+    The outcome names the report list the entry goes in, or is
+    "already_recorded". `row` is the preview's offsite row, or None. The
+    line is set only for "backfilled".
+    """
+    from app.core.image_upload import _image_state
+
+    entry = {"image_id": img.id, "record_id": img.record_id, "current": bool(img.is_current)}
+    # The listing query is a snapshot. The row is read again, and only
+    # that read is used: it must still exist and still be in this
+    # volume, and its path and capture id are the ones that count.
+    state = _image_state(db, img.id)
+    outcome, preview = _locate_preview(db, img.id, state, collection_id, volume_dir, index, entry)
+    if outcome is not None:
+        return outcome, entry, None
+
+    outcome, digests, size = _hash_preview(db, img.id, state, preview)
+    if outcome is not None:
+        return outcome, entry, None
+    sha1, sha256 = digests
+
+    if row is not None and row.local_sha1 != sha1:
+        return "sha1_differs", {**entry, "offsite_key": row.object_key,
+                                "offsite_sha1": row.local_sha1, "local_sha1": sha1}, None
+
+    relative = str(preview.relative_to(volume_dir))
+    line = _preview_digest_line(state.capture_id, img, relative, size, sha256)
+    return "backfilled", {**entry, "relative_path": relative, "sha256": sha256,
+                          "bytes": size, "checked_against_offsite": row is not None}, line
+
+
+def _locate_preview(db: Session, image_id: int, state, collection_id: int, volume_dir: Path,
+                    index, entry: dict) -> tuple:
+    """(outcome, None) for a preview that is not to be hashed, or (None, its path).
+
+    Checked in this order: the fresh row is gone, has left the volume or no
+    longer names a RAW master (changed); it has no capture id; the preview
+    is outside the storage roots (outside_volume); the manifests already
+    give it a digest; it has been freed, read now since freeing may have run
+    since the listing; it is not on disk (missing); it is outside the
+    volume's directory (outside_volume). Sets entry["path"] once the
+    preview's path is known.
+    """
+    from app.core.paths import is_raw_suffix, preview_sidecar_of, resolve_within_storage
+    from app.models.record import RecordImage
+
+    if state is None or state.collection_id != collection_id:
+        return "changed", None
+    if not state.file_path or not is_raw_suffix(Path(state.file_path)):
+        return "changed", None
+    if not state.capture_id:
+        return "no_capture_id", None
+    master = resolve_within_storage(state.file_path)
+    preview = resolve_within_storage(str(preview_sidecar_of(master))) if master is not None else None
+    if preview is None:
+        return "outside_volume", None
+    entry["path"] = str(preview)
+    if index.expected(state.capture_id, None, preview) is not None:
+        return "already_recorded", None
+    freed_at = (db.query(RecordImage.preview_freed_at)
+                .filter(RecordImage.id == image_id).scalar())
+    if freed_at is not None:
+        return "freed", None
+    if not preview.is_file():
+        return "missing", None
+    if not preview.is_relative_to(volume_dir):
+        return "outside_volume", None
+    return None, preview
+
+
+def _hash_preview(db: Session, image_id: int, state, preview: Path) -> tuple:
+    """(outcome, None, None) when the hash cannot be trusted, or (None, (sha1, sha256), size).
+
+    The file is identified by its inode on both sides of the hash
+    (unreadable when it differs or the read fails), and the image's row
+    must read the same afterwards (changed when it does not).
+    """
+    from app.core.image_upload import _image_state, stable_digests
+
+    try:
+        before = preview.stat()
+        digests = stable_digests(preview)
+        after = preview.stat()
+    except OSError:
+        digests = None
+    if digests is None or (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino):
+        return "unreadable", None, None
+    if _image_state(db, image_id) != state:
+        return "changed", None, None
+    return None, digests, after.st_size
+
+
+def _preview_digest_line(capture_id: str, img, relative: str, size: int, sha256: str) -> str:
+    """The `preview_digest` manifest line for one preview (module header)."""
+    from capture.manifestHandler import PREVIEW_DIGEST_RECORD_TYPE
+
+    return json.dumps({
+        "record_type": PREVIEW_DIGEST_RECORD_TYPE,
+        "capture_id": capture_id,
+        "image_id": img.id,
+        "files": [{"role": f"{img.role or 'single'}_preview", "relative_path": relative,
+                   "bytes": size, "mimetype": "image/jpeg", "sha256": sha256}],
+        "computed_at": _now().isoformat(),
+        "backfilled": True,
+    }, ensure_ascii=False)
