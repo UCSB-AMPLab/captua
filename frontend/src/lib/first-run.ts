@@ -12,6 +12,8 @@
 // sets no session: the wizard signs in through the normal API afterwards.
 //
 // No Svelte or SvelteKit imports, so the module runs in the Node test project.
+//
+// Version: 0.5.0
 
 import type { Locale } from './i18n';
 
@@ -72,6 +74,28 @@ export class FirstRunTimeout extends Error {
 		super('No answer from the unit');
 		this.name = 'FirstRunTimeout';
 	}
+}
+
+/**
+ * Whether a failed registration is a refusal the backend made about what was
+ * entered, or the token's or set-up's refusal: the account was not created.
+ * A 401 or 403 that is not the token's means an account now exists (only an
+ * administrator creates accounts then); a timeout, an error with no status,
+ * or any other answer leaves it uncertain.
+ */
+export function isFieldRefusal(err: unknown): boolean {
+	if (err instanceof FirstRunTimeout) return false;
+	const status = (err as { status?: unknown } | null)?.status;
+	if (typeof status !== 'number') return false;
+	if (namesTokenOrSetup(err)) return true;
+	if (status === 401 || status === 403) return false;
+	return status >= 400 && status < 500;
+}
+
+// The refusal's message names the bootstrap token or the set-up being unavailable.
+function namesTokenOrSetup(err: unknown): boolean {
+	const detail = String((err as { message?: string } | null)?.message ?? '').toLowerCase();
+	return detail.includes('bootstrap token') || detail.includes('setup is unavailable');
 }
 
 export interface FirstAccount {

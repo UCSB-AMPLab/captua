@@ -2,7 +2,10 @@
 // address, port 8000, whether the request is local, and creates the first
 // administrator there without a token. The address is formed only for a page
 // opened as localhost or 127.0.0.1, and every failure of the direct status
-// call counts as "not local".
+// call counts as "not local". isFieldRefusal says which failed registrations
+// leave no account behind.
+//
+// Version: 0.5.0
 import { describe, expect, it, vi } from 'vitest';
 import {
 	directBackendBase,
@@ -10,7 +13,8 @@ import {
 	registerAtUnit,
 	FirstRunError,
 	FirstRunTimeout,
-	REGISTER_TIMEOUT_MS
+	REGISTER_TIMEOUT_MS,
+	isFieldRefusal
 } from './first-run';
 
 function json(body: unknown, status = 200) {
@@ -134,5 +138,35 @@ describe('registerAtUnit', () => {
 			(e) => e
 		);
 		expect(error).toBeInstanceOf(FirstRunTimeout);
+	});
+});
+
+describe('isFieldRefusal', () => {
+	const refused = (status: number, message = 'x') => new FirstRunError(status, message);
+
+	it('a 4xx about what was entered, or the token or set-up refused: the account was not made', () => {
+		expect(isFieldRefusal(refused(400))).toBe(true);
+		expect(isFieldRefusal(refused(409, 'Username already exists'))).toBe(true);
+		expect(isFieldRefusal(refused(422))).toBe(true);
+		expect(isFieldRefusal(refused(499))).toBe(true);
+		expect(isFieldRefusal(refused(401, 'Invalid bootstrap token'))).toBe(true);
+		expect(isFieldRefusal(refused(403, 'Setup is unavailable'))).toBe(true);
+		// The token's refusal wins over any status, a 5xx included.
+		expect(isFieldRefusal(refused(503, 'No BOOTSTRAP TOKEN configured'))).toBe(true);
+		expect(isFieldRefusal({ status: 400, message: 'plain object' })).toBe(true);
+	});
+
+	it('a 401 or 403 that is not the token: an account now exists, so not a refusal', () => {
+		expect(isFieldRefusal(refused(401, 'Not authenticated'))).toBe(false);
+		expect(isFieldRefusal(refused(403, 'Forbidden'))).toBe(false);
+	});
+
+	it('a timeout, no status, a 3xx or a 5xx: uncertain', () => {
+		expect(isFieldRefusal(new FirstRunTimeout())).toBe(false);
+		expect(isFieldRefusal(new TypeError('Failed to fetch'))).toBe(false);
+		expect(isFieldRefusal(null)).toBe(false);
+		expect(isFieldRefusal({ status: '400' })).toBe(false);
+		expect(isFieldRefusal(refused(399))).toBe(false);
+		expect(isFieldRefusal(refused(500))).toBe(false);
 	});
 });
