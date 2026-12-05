@@ -216,8 +216,7 @@ export const ROUTES: [Method, string, boolean][] = [
 	['POST', '/quick-scan/sessions/{session_id}/collected', false],
 	['POST', '/quick-scan/sessions/{session_id}/discard', false],
 
-	// Admitted to the testing account and to a quick-scan-only account; not
-	// listed above before NEH-354.
+	// Admitted to the testing account.
 	['PUT', '/users/me/language', true],
 	['GET', '/system/timezone', true]
 ];
@@ -243,7 +242,6 @@ export const QUICK_SCAN_ACCOUNT_ROUTES = new Set([
 	'GET /users/me',
 	'PUT /users/me/language',
 	'GET /system/unit',
-	'GET /system/timezone',
 	'GET /network/status',
 	'GET /cameras/devices',
 	'GET /cameras/setup',

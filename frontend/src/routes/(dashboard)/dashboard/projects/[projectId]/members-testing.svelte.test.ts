@@ -1,7 +1,8 @@
 // The "add a collaborator" list of the project page leaves out the testing
-// account (NEH-391): it is never a member of a real project.
+// account (NEH-391): it is never a member of a real project. It leaves out a
+// quick-scan-only account too (NEH-354), which works on no volume.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
@@ -40,7 +41,8 @@ beforeEach(() => {
 	vi.spyOn(collectionsApi, 'listAll').mockResolvedValue([]);
 	vi.spyOn(usersApi, 'list').mockResolvedValue([
 		{ id: 2, username: 'ana', email: null, role: 'operator', is_active: true },
-		{ id: 3, username: 'unit-testing', email: null, role: 'testing', is_active: true }
+		{ id: 3, username: 'unit-testing', email: null, role: 'testing', is_active: true },
+		{ id: 4, username: 'vera', email: null, role: 'quick_scan', is_active: true }
 	]);
 });
 afterEach(() => {
@@ -49,7 +51,7 @@ afterEach(() => {
 });
 
 describe('project page: adding a collaborator', () => {
-	it('offers real users and not the testing account', async () => {
+	it('offers real users, and not the testing account or a quick-scan-only account', async () => {
 		const screen = render(ProjectPage);
 		await page.getByRole('button', { name: en.pd_members }).click();
 		await expect
@@ -63,5 +65,6 @@ describe('project page: adding a collaborator', () => {
 			o.textContent?.trim()
 		);
 		expect(options).not.toContain('unit-testing');
+		expect(options).not.toContain('vera');
 	});
 });

@@ -40,8 +40,10 @@ default: the field defaults to False, and the only entries that set it are
 QUICK_SCAN, the quick scan routes at the end of the table, and the few
 reads its screen needs, each marked where it stands with a comment that
 begins "Quick-scan-only account:". Where such a read carries more than
-the account should see, its handler gives the account a reduced answer
-(GET /system/unit, GET /network/status). Nothing else admits it: it is in
+the account should see, its handler builds the account's answer from
+named fields only (GET /system/unit, GET /network/status, GET
+/cameras/devices, GET /cameras/setup, GET /cameras/capabilities), so a
+field added to the full answer later does not reach it. Nothing else admits it: it is in
 no RoleChecker's list, and a route outside this table cannot be reached
 without a session check that refuses it. No route is served outside the
 table: the backend mounts no static files and serves no websocket, and
@@ -176,7 +178,8 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
 
     # Cameras. The testing account reads them and captures with them; it
     # changes nothing of their configuration.
-    # Quick-scan-only account: the live panes and the set-up check of its screen read these four.
+    # Quick-scan-only account: the live panes and the set-up check of its screen read these four; the
+    # first three answer it named fields only (app.api.cameras).
     ("GET", "/cameras/devices"): Entry(testing=True, quick_scan=True),
     ("GET", "/cameras/setup"): Entry(testing=True, quick_scan=True),
     ("PUT", "/cameras/roles"): Entry(),
@@ -337,14 +340,13 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
     ("GET", "/system/integrity"): Entry(),
     ("GET", "/system/temperature"): Entry(testing=True),
     ("GET", "/system/catalogue-backup"): Entry(),
-    # Quick-scan-only account: the capture key, in a reduced answer (app.api.system.get_unit).
+    # Quick-scan-only account: the capture key, in an answer of named keys (app.api.system.get_unit).
     ("GET", "/system/unit"): Entry(testing=True, quick_scan=True),
     ("PUT", "/system/unit"): Entry(),
     # Admin and operator; not the testing account.
     ("PUT", "/system/unit/capture-key"): Entry(),
     # Read by every role and the testing account; set by an admin.
-    # Quick-scan-only account: the dates on its screen.
-    ("GET", "/system/timezone"): Entry(testing=True, quick_scan=True),
+    ("GET", "/system/timezone"): Entry(testing=True),
     ("PUT", "/system/timezone"): Entry(),
     ("GET", "/system/testing"): Entry(),
     ("PUT", "/system/testing"): Entry(),

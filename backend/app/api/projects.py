@@ -905,6 +905,10 @@ def list_project_members(
     return implicit + explicit
 
 
+QUICK_SCAN_ACCOUNT = "quick_scan_account"
+QUICK_SCAN_ACCOUNT_MESSAGE = "A quick-scan-only account works on no volume, so it is never a project member."
+
+
 @router.post("/{project_id}/members", response_model=ProjectMemberRead, status_code=201)
 def add_project_member(
     project_id: int,
@@ -912,7 +916,13 @@ def add_project_member(
     current_user: User = Depends(allow_admin),
     db: Session = Depends(get_db_dependency),
 ):
-    """Add a user to a project with a given role (operator|reviewer). Admin only."""
+    """Add a user to a project with a given role (operator|reviewer). Admin only.
+
+    Neither the testing account nor a quick-scan-only account (role
+    `quick_scan`, NEH-354) is made a member: the first is managed through
+    the unit's testing settings, and the second works on no volume (422
+    `quick_scan_account`).
+    """
     p = db.query(Project).filter(Project.id == project_id).first()
     if not p:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -929,6 +939,10 @@ def add_project_member(
         testing_space.refuse_testing_account(target_user)
     except testing_space.SpaceRefused as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail())
+    from app.core.space_routes import QUICK_SCAN_ROLE
+    if target_user.role == QUICK_SCAN_ROLE:
+        raise HTTPException(status_code=422, detail={"code": QUICK_SCAN_ACCOUNT,
+                                                     "message": QUICK_SCAN_ACCOUNT_MESSAGE})
 
     existing = db.query(ProjectMember).filter(
         ProjectMember.project_id == project_id,
