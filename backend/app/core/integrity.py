@@ -598,31 +598,39 @@ def verify_images_against_manifest(images) -> List[dict]:
         resolved = resolve_within_storage(img.file_path)
         if resolved is None or not resolved.exists():
             continue
-        expected = index.expected(img.capture_id, img.id, resolved)
-        if expected is None:
-            if img.capture_id in index.captured:
-                mismatches.append({
-                    "reason": "unresolved",
-                    "record_image_id": img.id,
-                    "record_id": img.record_id,
-                    "capture_id": img.capture_id,
-                    "file_path": img.file_path,
-                })
-            continue
-        try:
-            actual = _sha256(resolved)
-        except OSError:
-            continue
-        if actual != expected:
-            mismatches.append({
-                "reason": "mismatch",
-                "record_image_id": img.id,
-                "record_id": img.record_id,
-                "file_path": img.file_path,
-                "expected_sha256": expected,
-                "actual_sha256": actual,
-            })
+        failure = _manifest_failure(index, img, resolved)
+        if failure is not None:
+            mismatches.append(failure)
     return mismatches
+
+
+def _manifest_failure(index: FixityIndex, img, resolved: Path) -> Optional[dict]:
+    """How an image on disk fails verify_images_against_manifest, or None when it passes or cannot be checked."""
+    expected = index.expected(img.capture_id, img.id, resolved)
+    if expected is None:
+        if img.capture_id not in index.captured:
+            return None
+        return {
+            "reason": "unresolved",
+            "record_image_id": img.id,
+            "record_id": img.record_id,
+            "capture_id": img.capture_id,
+            "file_path": img.file_path,
+        }
+    try:
+        actual = _sha256(resolved)
+    except OSError:
+        return None
+    if actual == expected:
+        return None
+    return {
+        "reason": "mismatch",
+        "record_image_id": img.id,
+        "record_id": img.record_id,
+        "file_path": img.file_path,
+        "expected_sha256": expected,
+        "actual_sha256": actual,
+    }
 
 
 def run_integrity_check(db: Session, verify_hashes: bool = True,
