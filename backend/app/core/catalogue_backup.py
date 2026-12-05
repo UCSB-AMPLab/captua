@@ -381,11 +381,8 @@ def write_dump(dest: Path) -> tuple[int, str]:
 
     Returns the uncompressed byte count and the gzip file's SHA1. Streamed
     rather than buffered: a catalogue grows with the collection, and the
-    appliance has little memory to spare. Every failure is a BackupError:
-    the dump not started (_start_dump), the file not written (OSError while
-    streaming or closing), the process not exiting (_reap_dump), a non-zero
-    exit or a kill at the deadline (_refuse_a_failed_dump), a dump under
-    _MIN_DUMP_BYTES, or the file not read back (_sha1_of_dump).
+    appliance has little memory to spare. Every failure is a BackupError,
+    a dump under _MIN_DUMP_BYTES among them.
     """
     argv = dump_argv()
 
@@ -747,13 +744,10 @@ def _record(db: Session, *, action: str, level: str, subject: Optional[str],
 
 
 def _status_without_a_dump(db: Session, today: Optional[date]) -> Optional[dict]:
-    """The status of a run that takes no dump, or None when the dump is due.
+    """The status of a run that takes no dump, in run_catalogue_backup's order, or None when the dump is due.
 
-    In this order: "disabled" (no remote, or no tenant), "misconfigured" (a
-    tenant that is not a prefix), the offline mode's status, "held", and
-    "up-to-date". The mode and the hold are read on every run, after the
-    sweep: offline mode takes no dump, a change of mode takes effect at the
-    next tick (app.core.unit_mode), and a held unit still clears its card.
+    The mode and the hold are read on every run, after the sweep: a change
+    of mode takes effect at the next tick, and a held unit still clears its card.
     """
     if not config.settings.OFFSITE_REMOTE.strip():
         return {"status": "disabled"}
