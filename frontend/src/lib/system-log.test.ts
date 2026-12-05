@@ -20,6 +20,7 @@ const ACTIONS = [
 	'camera_kind_cleared',
 	'capture_counter_raised',
 	'capture_format_mismatch',
+	'capture_format_restore_failed',
 	'capture_manifest_exported',
 	'catalogue_backup_failed',
 	'catalogue_backup_verified',

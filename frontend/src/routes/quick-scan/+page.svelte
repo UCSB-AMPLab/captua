@@ -6,8 +6,14 @@
 	// Full screen, like the capture screen, outside the (dashboard) group, so
 	// it checks the session itself, asking the backend again so that a quick
 	// scan switched off since sign-in is seen: anyone but an administrator or
-	// an operator with quick scan switched on (canQuickScan) is sent to the
-	// overview.
+	// an operator with quick scan switched on, or a quick-scan-only account
+	// (canQuickScan), is sent to the overview.
+	//
+	// A quick-scan-only account (NEH-354) has this screen only: its header
+	// has no link back to the overview, but its language and its account
+	// menu (QuickScanAccountBar), with no power control. For every account
+	// the unit is read once (ensureUnit), so the unit's capture key works
+	// here; the backend gives a quick-scan-only account a reduced answer.
 	//
 	// The person chooses Both cameras, Left camera or Right camera; the
 	// backend decides which body is which from the roles confirmed in the
@@ -46,7 +52,7 @@
 	import { m } from '$lib/i18n';
 	import { authStore } from '$lib/stores/auth';
 	import { requireSession } from '$lib/stores/session';
-	import { canQuickScan } from '$lib/unit-mode';
+	import { canQuickScan, ensureUnit, quickScanOnly } from '$lib/unit-mode';
 	import {
 		cameraIndices,
 		nextCollectStep,
@@ -59,6 +65,7 @@
 	import { dialogOpen, dismissible, trapFocus } from '$lib/dialog';
 	import QuickScanPane from './QuickScanPane.svelte';
 	import QuickScanDownload from './QuickScanDownload.svelte';
+	import QuickScanAccountBar from './QuickScanAccountBar.svelte';
 
 	const POLL_DOWNLOAD_MS = 2000;
 
@@ -87,6 +94,7 @@
 	const sessionCheck = new AbortController();
 
 	let ready = $derived(allowed && !loading && !needsSetup);
+	let onlyQuickScan = $derived(quickScanOnly($authStore.user?.role));
 	let images = $derived(session?.images ?? []);
 
 	function applySession(next: QuickScanSession | null) {
@@ -101,6 +109,7 @@
 			return;
 		}
 		allowed = true;
+		ensureUnit();
 		try {
 			const [current, setup, devices, caps] = await Promise.all([
 				quickScanApi.session(),
@@ -271,11 +280,16 @@
 {#if allowed}
 	<div class="qs-screen">
 		<header class="qs-header">
-			<a class="btn btn-ghost" href="/dashboard">{$m.qs_back}</a>
+			{#if !onlyQuickScan}
+				<a class="btn btn-ghost" href="/dashboard">{$m.qs_back}</a>
+			{/if}
 			<h1 class="qs-title">{$m.nav_quick_scan}</h1>
 			<p class="qs-summary" role="status">
 				{$m.qs_count(session?.count ?? 0)} · {$m.qs_size(session?.bytes ?? 0)}
 			</p>
+			{#if onlyQuickScan}
+				<QuickScanAccountBar />
+			{/if}
 		</header>
 
 		{#if needsSetup}

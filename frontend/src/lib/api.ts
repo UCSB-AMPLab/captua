@@ -635,7 +635,7 @@ export interface CreateUserData {
 	username: string;
 	email: string | null;
 	password: string;
-	role: 'admin' | 'operator' | 'reviewer';
+	role: 'admin' | 'operator' | 'reviewer' | 'quick_scan';
 }
 
 export const usersApi = {
@@ -685,7 +685,10 @@ export const usersApi = {
 	},
 
 	/** Change a user's role. Requires an admin session. */
-	async updateRole(id: number, role: 'admin' | 'operator' | 'reviewer'): Promise<UserRead> {
+	async updateRole(
+		id: number,
+		role: 'admin' | 'operator' | 'reviewer' | 'quick_scan'
+	): Promise<UserRead> {
 		return apiRequest<UserRead>(`/auth/users/${id}/role`, {
 			method: 'PATCH',
 			body: JSON.stringify({ role })

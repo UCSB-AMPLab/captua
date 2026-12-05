@@ -15,6 +15,10 @@
 // none); any other request is answered 403, as the backend answers it, and is
 // kept in `refused`, so a test asserts that list is empty.
 //
+// recordRequests(handlers, 'quick_scan') records a quick-scan-only account's
+// requests instead (NEH-354): admitted are the PUBLIC routes and the routes of
+// QUICK_SCAN_ACCOUNT_ROUTES, the backend's entries with `quick_scan=True`.
+//
 // Version: 0.5.0
 
 import { vi } from 'vitest';
@@ -212,8 +216,59 @@ export const ROUTES: [Method, string, boolean][] = [
 	['POST', '/quick-scan/sessions/{session_id}/collected', false],
 	['POST', '/quick-scan/sessions/{session_id}/discard', false],
 	['POST', '/quick-scan/session/finish', false],
-	['POST', '/quick-scan/hold/release', false]
+	['POST', '/quick-scan/hold/release', false],
+
+	// Admitted to the testing account and to a quick-scan-only account; not
+	// listed above before NEH-354.
+	['PUT', '/users/me/language', true],
+	['GET', '/system/timezone', true]
 ];
+
+// The PUBLIC entries of the backend's table: they need no session.
+const PUBLIC_ROUTES = new Set([
+	'GET /openapi.json',
+	'GET /docs',
+	'GET /docs/oauth2-redirect',
+	'GET /redoc',
+	'GET /health',
+	'GET /auth/setup/status',
+	'POST /auth/register',
+	'POST /auth/login',
+	'POST /auth/logout',
+	'POST /auth/refresh',
+	'POST /auth/password-reset'
+]);
+
+// The backend's entries with `quick_scan=True`: the routes a quick-scan-only
+// account is admitted to (NEH-354). Every other route answers it 403.
+export const QUICK_SCAN_ACCOUNT_ROUTES = new Set([
+	'GET /users/me',
+	'PUT /users/me/language',
+	'GET /system/unit',
+	'GET /system/timezone',
+	'GET /network/status',
+	'GET /cameras/devices',
+	'GET /cameras/setup',
+	'GET /cameras/capabilities',
+	'GET /cameras/preview/{camera_index}',
+	'GET /quick-scan/session',
+	'POST /quick-scan/session',
+	'POST /quick-scan/sessions/{session_id}/capture',
+	'GET /quick-scan/sessions/{session_id}/images/{seq}/thumbnail',
+	'GET /quick-scan/sessions/{session_id}/images/{seq}/file',
+	'DELETE /quick-scan/sessions/{session_id}/images/{seq}',
+	'GET /quick-scan/sessions/{session_id}/download',
+	'POST /quick-scan/sessions/{session_id}/collected',
+	'POST /quick-scan/sessions/{session_id}/discard',
+	'POST /quick-scan/session/finish'
+]);
+
+/** Whether the account is admitted to the route with this `"METHOD /template"` key. */
+function admits(account: 'testing' | 'quick_scan', route: CompiledRoute): boolean {
+	if (account === 'testing') return route.admitted;
+	const key = `${route.method} ${route.template}`;
+	return PUBLIC_ROUTES.has(key) || QUICK_SCAN_ACCOUNT_ROUTES.has(key);
+}
 
 const API_BASE = 'http://localhost:8000';
 
@@ -292,7 +347,10 @@ function readBody(init: RequestInit | undefined): unknown {
  * a JSON body. A request to an admitted route with no handler answers 200
  * with `null`.
  */
-export function recordRequests(handlers: { [route: string]: Handler | Response | object } = {}) {
+export function recordRequests(
+	handlers: { [route: string]: Handler | Response | object } = {},
+	account: 'testing' | 'quick_scan' = 'testing'
+) {
 	const requests: RecordedRequest[] = [];
 	const refused: RecordedRequest[] = [];
 	const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -311,7 +369,7 @@ export function recordRequests(handlers: { [route: string]: Handler | Response |
 			body: readBody(init)
 		};
 		requests.push(req);
-		if (!route || !route.admitted) {
+		if (!route || !admits(account, route)) {
 			refused.push(req);
 			return json({ detail: 'Operation not permitted' }, 403);
 		}

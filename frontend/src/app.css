@@ -589,6 +589,13 @@ select.input {
 	vertical-align: middle;
 }
 
+/* The edit dialog's line when an operator becomes a quick-scan-only account (NEH-354). */
+.users-qs-fisqua-note {
+	margin: 12px 0 0;
+	color: var(--color-warning);
+	font-size: var(--text-sm);
+}
+
 .qs-screen {
 	display: flex;
 	flex-direction: column;
@@ -617,6 +624,46 @@ select.input {
 	margin: 0 0 0 auto;
 	color: var(--color-light-grey);
 	font-size: var(--text-sm);
+}
+
+/* A quick-scan-only account's language and account menu (NEH-354). */
+.qs-account {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.qs-languages {
+	display: flex;
+	gap: 4px;
+}
+
+.qs-language {
+	padding: 8px 12px;
+	min-height: var(--touch-target-min);
+	border-radius: var(--radius-md);
+	border: var(--border-width) solid var(--border-color);
+	background-color: transparent;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	color: var(--color-light-grey);
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.qs-language:hover:not(:disabled) {
+	color: var(--color-light);
+}
+
+.qs-language.active {
+	border-color: var(--color-light);
+	color: var(--color-light);
+	font-weight: var(--fw-bold);
+}
+
+.qs-language:disabled {
+	cursor: not-allowed;
 }
 
 .qs-panes {

@@ -574,7 +574,8 @@ QUICK_SCAN_ADMIN = {
 
 @pytest.mark.unit
 def test_the_quick_scan_routes_need_the_switch_and_their_entries_say_so():
-    """Starting a session and a capture need the switch; every /quick-scan entry but an administrator's has quick_scan=True."""
+    """Starting a session and a capture need the switch; every /quick-scan entry but an administrator's has
+    quick_scan=True; the testing account reaches no /quick-scan route."""
     from app.core.space_routes import ROUTES
     for method, path, context in _route_contexts():
         dependant = _dependant(context)
@@ -586,7 +587,7 @@ def test_the_quick_scan_routes_need_the_switch_and_their_entries_say_so():
         # collection and discard of their own pictures need the role and ownership only.
         switch = (method, path) in QUICK_SCAN_NEEDS_SWITCH
         assert needs == ([switch] if on_quick_scan else [False] * len(needs)), (method, path)
-        assert ROUTES[(method, path)].quick_scan is on_quick_scan, (method, path)
+        # Which routes admit the quick-scan-only account is section H's.
         assert not ROUTES[(method, path)].testing or not on_quick_scan, (method, path)
 
 
@@ -2623,3 +2624,222 @@ def test_stored_image_paths_are_written_by_the_server_only():
                 if isinstance(annotation, type) and issubclass(annotation, RecordImageBase):
                     bodies.append((sorted(route.methods), route.path))
     assert bodies == []
+
+
+# ---------------------------------------------------------------------------
+# H. The quick-scan-only account (NEH-354)
+# ---------------------------------------------------------------------------
+
+# Every route the quick-scan-only account (role `quick_scan`) is admitted to,
+# and why. Every other route of the application refuses it with a 403: an
+# entry admits it only with quick_scan=True, which no entry has by default.
+# A route set to admit it, or a route that admits it any other way, fails
+# test_the_table_admits_the_quick_scan_account_to_these_routes_only until it
+# is listed here.
+QUICK_SCAN_ACCOUNT_ROUTES = {
+    ("GET", "/users/me"): "its own profile, which every page's session check reads",
+    ("PUT", "/users/me/language"): "its own language",
+    ("GET", "/system/unit"): "the capture key; a reduced answer that names no volume, project or account",
+    ("GET", "/system/timezone"): "the unit's time zone, for the dates on the quick scan screen",
+    ("GET", "/network/status"): "the unit's name and addresses, for collecting on another device; "
+                                "a reduced answer with no Wi-Fi, gateway, DNS or connection details",
+    ("GET", "/cameras/devices"): "which bodies are connected, for the live panes",
+    ("GET", "/cameras/setup"): "whether the cameras need setting up before a capture",
+    ("GET", "/cameras/capabilities"): "whether the backend gives a continuous preview",
+    ("GET", "/cameras/preview/{camera_index}"): "the live panes",
+    ("GET", "/quick-scan/session"): "its own session",
+    ("POST", "/quick-scan/session"): "starting a session",
+    ("POST", "/quick-scan/sessions/{session_id}/capture"): "taking pictures",
+    ("GET", "/quick-scan/sessions/{session_id}/images/{seq}/thumbnail"): "its own pictures",
+    ("GET", "/quick-scan/sessions/{session_id}/images/{seq}/file"): "its own pictures",
+    ("DELETE", "/quick-scan/sessions/{session_id}/images/{seq}"): "deleting one of its own pictures",
+    ("GET", "/quick-scan/sessions/{session_id}/download"): "collecting its own pictures",
+    ("POST", "/quick-scan/sessions/{session_id}/collected"): "collecting its own pictures",
+    ("POST", "/quick-scan/sessions/{session_id}/discard"): "removing its own pictures",
+    ("POST", "/quick-scan/session/finish"): "giving up the cameras its session holds (app.core.camera_hold)",
+}
+
+# Objects in app.routes that are not one route of the table, and why each is
+# served without it. None today: the backend mounts no static files, serves
+# no websocket and no other application. nginx serves the update page
+# (@captua_update_page) from its own folder while Captua is stopped; it
+# reaches no backend route and holds no material.
+ROUTES_OUTSIDE_THE_TABLE = {}
+
+
+@pytest.fixture
+def qs_world(world):
+    """The world with a quick-scan-only account, `quick_scan`, with its switch off."""
+    from app.core.security import create_access_token
+    from app.models.user import User
+    user = User(username="u-quick-scan", hashed_password="x", role="quick_scan", is_active=True)
+    world.db.add(user)
+    world.db.commit()
+    world.db.refresh(user)
+    world.users["quick_scan"] = user
+    world.headers["quick_scan"] = {"Authorization": f"Bearer {create_access_token(str(user.id))}"}
+    return world
+
+
+@pytest.mark.unit
+def test_every_object_of_app_routes_is_a_route_of_the_table_or_listed_outside_it():
+    """app.routes itself, included routers walked: a mount, a websocket or a host must be decided too.
+
+    Every object is an HTTP route (a Starlette Route, FastAPI's APIRoute and its subclasses included), or an included
+    router whose own routes are walked the same way, or is listed in
+    ROUTES_OUTSIDE_THE_TABLE. The HTTP routes are as many as the route
+    contexts the table is checked against (test_every_route_has_exactly_one_entry_and_every_entry_a_route),
+    so none is served without an entry.
+    """
+    from fastapi.routing import iter_route_contexts
+    from starlette.routing import Route
+    from app.main import app
+
+    leaves = []
+
+    def walk(routes):
+        for route in routes:
+            if type(route).__name__ == "_IncludedRouter":
+                walk(route.original_router.routes)
+                continue
+            path = getattr(route, "path", None)
+            if path in ROUTES_OUTSIDE_THE_TABLE:
+                continue
+            # An HTTP route, FastAPI's or a subclass of it; a Mount, a WebSocketRoute or a Host is not a Route.
+            assert isinstance(route, Route), f"{type(route).__name__} {path} is not in the table"
+            leaves.append(route)
+
+    walk(app.routes)
+    assert len(leaves) == len(list(iter_route_contexts(app.routes)))
+
+
+@pytest.mark.unit
+def test_the_table_admits_the_quick_scan_account_to_these_routes_only():
+    from app.core.space_routes import ROUTES
+    assert {key for key, entry in ROUTES.items() if entry.quick_scan} == set(QUICK_SCAN_ACCOUNT_ROUTES)
+    for key in QUICK_SCAN_ACCOUNT_ROUTES:
+        assert not ROUTES[key].public and not ROUTES[key].targets and not ROUTES[key].lists, key
+
+
+@pytest.mark.unit
+def test_the_role_checker_admits_the_quick_scan_account_where_the_table_does():
+    """With its switch on or off: the role is the capability, and the switch is never read for it."""
+    from app.core.space_routes import ROUTES
+    from app.models.user import User
+    for flag in (False, True):
+        account = User(username="qs", role="quick_scan", is_active=True, quick_scan=flag)
+        for method, path, context in _route_contexts():
+            dependant = _dependant(context)
+            if dependant is None:
+                continue
+            for checker in _role_checkers(dependant):
+                assert checker.admits(account, (method, path)) is ROUTES[(method, path)].quick_scan, \
+                    (method, path, flag)
+
+
+def _quick_scan_refused():
+    from app.core.space_routes import ROUTES
+    return [pytest.param(m, p, id=f"{m} {p}") for (m, p), e in ROUTES.items()
+            if not e.public and (m, p) not in QUICK_SCAN_ACCOUNT_ROUTES]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("method,path", _quick_scan_refused())
+def test_the_quick_scan_account_is_refused_where_not_admitted(qs_world, client, method, path):
+    """Every route of the table but the public ones and QUICK_SCAN_ACCOUNT_ROUTES: a route added later is in it too."""
+    from app.core.space_routes import ROUTES
+    before = qs_world.snapshot()
+    resp = _request(qs_world, client, "quick_scan", method, path, ROUTES[(method, path)])
+    assert resp.status_code == 403, resp.text
+    assert resp.json() == {"detail": "Operation not permitted"}
+    assert qs_world.snapshot() == before
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("method,path", sorted(QUICK_SCAN_ACCOUNT_ROUTES), ids=lambda v: str(v))
+def test_the_quick_scan_account_passes_the_rule_on_its_routes(qs_world, client, method, path):
+    """Past enforce_space and the route's own RoleChecker (replaced by a 418 here; its admits is tested above)."""
+    from app.core.space_routes import ROUTES
+    _trap_role_checkers((method, path))
+    if not _checkers_of((method, path)):
+        return  # the profile routes, exercised in test_the_quick_scan_account_reads_and_sets_its_own_profile
+    resp = _request(qs_world, client, "quick_scan", method, path, ROUTES[(method, path)])
+    assert resp.status_code == 418, resp.text
+
+
+@pytest.mark.unit
+def test_the_quick_scan_account_reads_and_sets_its_own_profile(qs_world, client):
+    h = qs_world.headers["quick_scan"]
+    me = client.get("/users/me", headers=h)
+    assert me.status_code == 200 and me.json()["role"] == "quick_scan", me.text
+    resp = client.put("/users/me/language", headers=h, json={"language": "en"})
+    assert resp.status_code == 200 and resp.json()["language"] == "en", resp.text
+
+
+@pytest.mark.unit
+def test_a_route_with_no_entry_refuses_the_quick_scan_account(qs_world, db_session):
+    from fastapi import HTTPException
+    from starlette.requests import Request
+    import asyncio
+    from app.api.space import enforce_space
+    from app.main import app
+    token = qs_world.headers["quick_scan"]["Authorization"].encode()
+    request = Request({"type": "http", "method": "GET", "path": "/elsewhere", "query_string": b"",
+                       "headers": [(b"authorization", token)], "route": object(), "app": app,
+                       "path_params": {}})
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(enforce_space(request, db=db_session))
+    assert refused.value.status_code == 403
+
+
+@pytest.mark.unit
+def test_the_quick_scan_account_reads_a_reduced_unit(qs_world, client, db_session):
+    """The capture key and the language, and nothing that names a volume, a project or an account."""
+    from datetime import datetime
+    from app.core import unit_mode
+    # Who set the mode, a capture key, and the default project, as a unit in use holds them.
+    row = unit_mode._ensure_row(db_session)
+    row.mode_set_by, row.mode_set_at = "u-admin", datetime(2026, 12, 1, 9, 0)
+    db_session.commit()
+    unit_mode.set_capture_key(db_session, {"code": "KeyB", "key": "b"}, actor="u-admin")
+    unit_mode.default_project(db_session, actor="u-admin")
+    db_session.commit()
+    full = client.get("/system/unit", headers=qs_world.headers["admin"]).json()
+    assert full["modeSetBy"] == "u-admin" and full["defaultProjectId"] is not None and full["captureKey"]
+    resp = client.get("/system/unit", headers=qs_world.headers["quick_scan"])
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert set(body) == set(full)
+    assert body["defaultProjectId"] is None
+    assert body["keptVolumes"] == [] and body["prerequisites"] == []
+    assert body["modeSetBy"] is None and body["modeSetAt"] is None
+    assert body["projectsShown"] is False
+    for key in ("mode", "projectsEnabled", "captureKey", "defaultLanguage", "version"):
+        assert body[key] == full[key], key
+
+
+@pytest.mark.unit
+def test_the_quick_scan_account_reads_the_units_name_and_addresses_only(qs_world, client, monkeypatch):
+    from app.api import network as network_api
+    from app.core import network
+    full = {
+        "hostname": "captua", "wifiDevice": "wlan0",
+        "permissions": {"scan": True, "control": True, "modify": True},
+        "interfaces": [{"device": "wlan0", "type": "wifi", "state": "connected", "connection": "Archivo",
+                        "mac": "aa:bb", "ipv4": ["192.168.1.20/24"], "ipv6": ["fe80::1/64"],
+                        "gateway": "192.168.1.1", "dns": ["192.168.1.1"], "ssid": "Archivo", "signal": 70,
+                        "connectionUuid": "u-1"}],
+        "problems": [{"code": "no_address", "device": "eth0"}],
+    }
+    monkeypatch.setattr(network_api, "_require_nmcli", lambda: None)
+    monkeypatch.setattr(network, "status", lambda: full)
+    assert client.get("/network/status", headers=qs_world.headers["operator"]).json() == full
+    body = client.get("/network/status", headers=qs_world.headers["quick_scan"]).json()
+    assert body == {
+        "hostname": "captua", "wifiDevice": None,
+        "permissions": {"scan": False, "control": False, "modify": False},
+        "interfaces": [{"device": "wlan0", "type": "wifi", "state": "connected", "connection": None,
+                        "mac": None, "ipv4": ["192.168.1.20/24"], "ipv6": [], "gateway": None, "dns": [],
+                        "ssid": None, "signal": None, "connectionUuid": None}],
+        "problems": [],
+    }

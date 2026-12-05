@@ -186,6 +186,8 @@ export const en: Messages = {
 	role_admin_desc: 'Full system management',
 	role_operator_desc: 'Document digitization',
 	role_reviewer_desc: 'Quality control',
+	role_quick_scan: 'Quick scan only',
+	role_quick_scan_desc: 'Takes pictures, no volumes',
 
 	// ── Camera statuses (shared) ─────────────────────────────────────────────
 	camera_not_detected: 'Not detected',
@@ -560,6 +562,8 @@ export const en: Messages = {
 		`Captua raised the capture counter of ${s}.`,
 	log_event_capture_format_mismatch: (a: string, s: string) =>
 		`A camera captured in a format other than the one set (${s}).`,
+	log_event_capture_format_restore_failed: (a: string, s: string) =>
+		`Captua could not set a camera back to its format after a quick scan picture (${s}).`,
 	log_event_volume_rebuilt: (a: string, s: string) =>
 		`Captua rebuilt the records of ${s} from its files.`,
 	log_event_preview_digests_backfilled: (a: string, s: string) =>
@@ -712,6 +716,8 @@ export const en: Messages = {
 	qs_enlarge: (n: number) => `Enlarge picture ${formatCount(n, 'en')}`,
 	qs_delete_picture: (n: number) => `Delete picture ${formatCount(n, 'en')}`,
 	qs_back: 'Back to the overview',
+	qs_language: 'Language',
+	qs_account: 'Your account',
 	qs_download: 'Download (ZIP)',
 	qs_confirm_question: (n: number) =>
 		n === 1
@@ -741,6 +747,8 @@ export const en: Messages = {
 	qs_err_root_changed:
 		'Captua now stores captures on another drive. Collect these pictures, then take new ones.',
 	qs_err_capture_failed: 'The picture could not be taken. Check the cameras, then try again.',
+	qs_err_format_unavailable:
+		'Captua could not set a camera to JPEG and took no picture. Check the cameras, then try again.',
 	qs_err_other: 'Something went wrong. Try again.',
 	// The camera hold: one person at a time uses the cameras while someone quick scans.
 	qs_err_holds_cameras: (name: string, until: Date) =>
@@ -770,6 +778,7 @@ export const en: Messages = {
 	users_never_signed_in: 'Never',
 	// Quick scan, switched on per administrator or operator (NEH-354).
 	users_col_quick_scan: 'Quick scan',
+	users_quick_scan_only_not_operator: 'This person will no longer be an operator in Fisqua.',
 	users_quick_scan_for: (name: string) => `Quick scan for ${name}`,
 	users_err_quick_scan: "Captua could not change this user's access to quick scan.",
 	users_modal_edit_title: 'Edit user',
@@ -1628,6 +1637,13 @@ export const en: Messages = {
 	lv_af_capture_anyway: 'Capture anyway',
 	lv_err_lens_af: (side: 'left' | 'right' | 'both' | 'single') =>
 		`Captua did not capture: ${side === 'left' ? 'the right camera reads' : side === 'right' ? 'the left camera reads' : side === 'both' ? 'both cameras read' : 'the camera reads'} AF`,
+	// A capture refused because Captua could not set a camera back to its own
+	// format after a quick scan picture. `side` is the page a camera takes, as
+	// in lv_err_lens_af.
+	lv_err_format_not_restored: (side: 'left' | 'right' | 'both' | 'single') =>
+		side === 'both'
+			? 'Captua did not capture: after a quick scan picture, Captua could not set both cameras back to their own format. Capture again; if this repeats, switch them off and on.'
+			: `Captua did not capture: after a quick scan picture, Captua could not set ${side === 'left' ? 'the right camera' : side === 'right' ? 'the left camera' : 'the camera'} back to its own format. Capture again; if this repeats, switch it off and on.`,
 	// NEH-462: a capture refused while a camera's recorded alignment needs
 	// adjusting. `side` is the page a camera takes, as in lv_af_body.
 	lv_align_title: (both: boolean) =>

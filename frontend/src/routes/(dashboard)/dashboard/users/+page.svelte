@@ -26,22 +26,26 @@
 	// and operator's row, the administrator's own included, and nothing on a
 	// reviewer's or the testing account's: quick scan is theirs only. A
 	// change is sent at once; one the backend refuses is undone and said.
+	// A quick-scan-only account (role `quick_scan`, NEH-354) is created or
+	// made from the edit dialog's fourth role, "Quick scan only"; it has no
+	// switch, its role being the capability. When the edit dialog changes an
+	// administrator or an operator into one, a line under the roles says that
+	// the person will no longer be an operator in Fisqua.
 	//
 	// Version: 0.5.0
 
 	import { onMount } from 'svelte';
 	import { usersApi, type UserRead } from '$lib/api';
 	import { m, locale, roleLabel } from '$lib/i18n';
-	import { normalizeEmail, emailFormatError } from '$lib/email-field';
+	import { newUserBody, newUserFormError } from '$lib/user-form';
 	import { dismissible, trapFocus } from '$lib/dialog';
 	import { authStore } from '$lib/stores/auth';
 	import { setsUserPasswords } from '$lib/unit-mode';
-	import { PASSWORD_MIN_LENGTH, passwordTooShort } from '$lib/password-rule';
 	import { userRefusalText } from '$lib/user-refusal';
 	import { formatApiDate } from '$lib/format-date';
 	import SetPasswordDialog from './SetPasswordDialog.svelte';
 
-	type UserRole = 'operator' | 'reviewer' | 'admin';
+	type UserRole = 'operator' | 'reviewer' | 'admin' | 'quick_scan';
 	type UserStatus = 'active' | 'inactive';
 
 	let users = $state<UserRead[]>([]);
@@ -105,6 +109,14 @@
 
 	// The edit dialog is for the administrator's own account: role and status are shown, disabled.
 	let editingOwnAccount = $derived(isEditMode && editingUserId === $authStore.user?.id);
+
+	// The edit dialog takes an administrator or an operator, who is on Fisqua's
+	// operators list, out of it by making them a quick-scan-only account.
+	let leavesFisquaOperators = $derived.by(() => {
+		if (!isEditMode || formRole !== 'quick_scan') return false;
+		const role = users.find((u) => u.id === editingUserId)?.role;
+		return role === 'admin' || role === 'operator';
+	});
 
 	// The user whose password the dialog sets, and the one whose was set last.
 	let passwordUser = $state<UserRead | null>(null);
@@ -199,66 +211,58 @@
 
 	async function handleSaveUser() {
 		formError = '';
+		if (isEditMode) await saveEditedUser();
+		else await createUser();
+	}
 
-		if (isEditMode) {
-			// Edit: only role and active status can change
-			if (!editingUserId) return;
-			isSaving = true;
-			try {
-				const original = users.find((u) => u.id === editingUserId)!;
-				if (formRole !== original.role) {
-					await usersApi.updateRole(editingUserId, formRole);
-				}
-				if (formIsActive !== original.is_active) {
-					await usersApi.setActive(editingUserId, formIsActive);
-				}
-				await loadUsers();
-				showUserModal = false;
-			} catch (err) {
-				console.error('[Users] Error saving:', err);
-				formError = userRefusalText(err, $m, $m.users_err_save);
-			} finally {
-				isSaving = false;
+	// Edit: only the role and the active status can change, each sent only
+	// when it changed, the role first.
+	async function saveEditedUser() {
+		if (!editingUserId) return;
+		isSaving = true;
+		try {
+			const original = users.find((u) => u.id === editingUserId)!;
+			if (formRole !== original.role) {
+				await usersApi.updateRole(editingUserId, formRole);
 			}
-		} else {
-			// Create: validate then call API
-			if (!formUsername.trim()) {
-				formError = $m.users_val_username_required;
-				return;
+			if (formIsActive !== original.is_active) {
+				await usersApi.setActive(editingUserId, formIsActive);
 			}
-			if (emailFormatError(formEmail)) {
-				formError = $m.users_val_email_format;
-				return;
-			}
-			if (!formPassword.trim()) {
-				formError = $m.users_val_password_required;
-				return;
-			}
-			if (passwordTooShort(formPassword)) {
-				formError = $m.common_password_too_short(PASSWORD_MIN_LENGTH);
-				return;
-			}
-			if (formPassword !== formConfirm) {
-				formError = $m.users_val_password_mismatch;
-				return;
-			}
+			await loadUsers();
+			showUserModal = false;
+		} catch (err) {
+			console.error('[Users] Error saving:', err);
+			formError = userRefusalText(err, $m, $m.users_err_save);
+		} finally {
+			isSaving = false;
+		}
+	}
 
-			isSaving = true;
-			try {
-				await usersApi.create({
-					username: formUsername.trim(),
-					email: normalizeEmail(formEmail),
-					password: formPassword,
-					role: formRole
-				});
-				await loadUsers();
-				showUserModal = false;
-			} catch (err) {
-				console.error('[Users] Error creating:', err);
-				formError = userRefusalText(err, $m, $m.users_err_create);
-			} finally {
-				isSaving = false;
-			}
+	// Create: the form is checked (newUserFormError), then sent.
+	async function createUser() {
+		const values = {
+			username: formUsername,
+			email: formEmail,
+			password: formPassword,
+			confirm: formConfirm,
+			role: formRole
+		};
+		const invalid = newUserFormError(values, $m);
+		if (invalid) {
+			formError = invalid;
+			return;
+		}
+
+		isSaving = true;
+		try {
+			await usersApi.create(newUserBody(values));
+			await loadUsers();
+			showUserModal = false;
+		} catch (err) {
+			console.error('[Users] Error creating:', err);
+			formError = userRefusalText(err, $m, $m.users_err_create);
+		} finally {
+			isSaving = false;
 		}
 	}
 
@@ -335,7 +339,8 @@
 	let ROLES: { value: UserRole; label: string; desc: string }[] = $derived([
 		{ value: 'reviewer', label: $m.role_reviewer, desc: $m.role_reviewer_desc },
 		{ value: 'operator', label: $m.role_operator, desc: $m.role_operator_desc },
-		{ value: 'admin', label: $m.role_admin, desc: $m.role_admin_desc }
+		{ value: 'admin', label: $m.role_admin, desc: $m.role_admin_desc },
+		{ value: 'quick_scan', label: $m.role_quick_scan, desc: $m.role_quick_scan_desc }
 	]);
 </script>
 
@@ -405,6 +410,7 @@
 				<option value="operator">{$m.role_operator}</option>
 				<option value="reviewer">{$m.role_reviewer}</option>
 				<option value="admin">{$m.role_admin}</option>
+				<option value="quick_scan">{$m.role_quick_scan}</option>
 			</select>
 		</div>
 
@@ -858,7 +864,21 @@
 								onclick={() => (formRole = roleOpt.value)}
 							>
 								<div class="role-option-icon">
-									{#if roleOpt.value === 'operator'}
+									{#if roleOpt.value === 'quick_scan'}
+										<svg
+											width="18"
+											height="18"
+											viewBox="0 0 24 24"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="2"
+										>
+											<path
+												d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
+											/>
+											<circle cx="12" cy="13" r="4" />
+										</svg>
+									{:else if roleOpt.value === 'operator'}
 										<svg
 											width="18"
 											height="18"
@@ -899,6 +919,12 @@
 
 				{#if editingOwnAccount}
 					<p class="own-account-note">{$m.users_own_account_note}</p>
+				{/if}
+
+				{#if leavesFisquaOperators}
+					<p class="users-qs-fisqua-note" role="status">
+						{$m.users_quick_scan_only_not_operator}
+					</p>
 				{/if}
 
 				{#if formError}
