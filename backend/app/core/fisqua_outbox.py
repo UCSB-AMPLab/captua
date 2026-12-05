@@ -1285,55 +1285,18 @@ def _retest_version_stop(db: Session, transport, clock: Callable[[], datetime], 
     way (`stopping`), nothing is sent and the time of the last retest is
     left as it was.
     """
-    from app.models.fisqua import FisquaOutbox
-
     stop = _current_stop()
     if stop is None or stop.get("reason") != fc.VERSION_REASON or isinstance(transport, NullTransport):
         return False
     now = _naive(clock())
     fingerprint = stop["config_fingerprint"]
     retest_row = stop.get("retest_row")
-    last = None
-    if retest_row is not None:
-        last = (db.query(FisquaOutbox.manifest_id, FisquaOutbox.state, FisquaOutbox.problems,
-                         FisquaOutbox.next_attempt_at)
-                .filter(FisquaOutbox.id == retest_row).first())
-        db.rollback()
-        if last is not None and _retest_read(last.state, last.problems):
-            return _retest_cleared(fingerprint, last.manifest_id, last.state, result)
-    since = [t for t in (_parse_stop_time(stop.get("at")), _parse_stop_time(stop.get("retest_at")))
-             if t is not None]
-    if since and now < max(since) + _retest_interval():
+    last = _last_retest(db, retest_row)
+    if last is not None and _retest_read(last.state, last.problems):
+        return _retest_cleared(fingerprint, last.manifest_id, last.state, result)
+    if not _retest_due(stop, last, now) or stopping():
         return False
-    if last is not None and last.state == "failed" and last.next_attempt_at is not None \
-            and _naive(last.next_attempt_at) > now:
-        return False
-    if stopping():
-        return False
-
-    row = None
-    for kind, row_id, collection in _retest_candidates(db, retest_row):
-        if kind == "hand_over":
-            collection = _lock_version_refused(db, collection.id, row_id)
-            if collection is None:
-                continue
-            new = enqueue_handover(db, collection)
-            db.commit()
-            if new is None:
-                continue
-            row_id, kind = new.id, "build"
-        if kind == "build":
-            waiting = db.get(FisquaOutbox, row_id)
-            if waiting is None or waiting.state != "waiting_for_upload":
-                db.rollback()
-                continue
-            _promote(db, waiting, result)
-        db.expire_all()
-        candidate = db.get(FisquaOutbox, row_id)
-        if candidate is not None and candidate.state in ("ready", "failed"):
-            row = candidate
-            break
-        db.rollback()
+    row = _first_sendable(db, retest_row, result)
     if row is None or stopping():
         db.rollback()
         return False
@@ -1345,8 +1308,81 @@ def _retest_version_stop(db: Session, transport, clock: Callable[[], datetime], 
     logger.info("Fisqua version stop retest: sending manifest %s of volume %s", manifest_id, volume_id)
     _note_retest(fingerprint, now, row.id)
     _send(db, row, transport, clock, result)
+    return _retest_answered(db, row.id, fingerprint, manifest_id, result)
+
+
+def _last_retest(db: Session, retest_row: Optional[int]):
+    """The manifest id, state, problems and next attempt of the row the last retest sent, or None."""
+    from app.models.fisqua import FisquaOutbox
+
+    if retest_row is None:
+        return None
+    last = (db.query(FisquaOutbox.manifest_id, FisquaOutbox.state, FisquaOutbox.problems,
+                     FisquaOutbox.next_attempt_at)
+            .filter(FisquaOutbox.id == retest_row).first())
+    db.rollback()
+    return last
+
+
+def _retest_due(stop: dict, last, now: datetime) -> bool:
+    """Whether a retest is due: an interval after the stop or the last retest, and after a failed row's next attempt."""
+    since = [t for t in (_parse_stop_time(stop.get("at")), _parse_stop_time(stop.get("retest_at")))
+             if t is not None]
+    if since and now < max(since) + _retest_interval():
+        return False
+    return not (last is not None and last.state == "failed" and last.next_attempt_at is not None
+                and _naive(last.next_attempt_at) > now)
+
+
+def _first_sendable(db: Session, retest_row: Optional[int], result: "_Run"):
+    """The first of _retest_candidates that is, or can now be, built and sent (`ready` or `failed`); None if none."""
+    from app.models.fisqua import FisquaOutbox
+
+    for kind, row_id, collection in _retest_candidates(db, retest_row):
+        row_id = _built_candidate(db, kind, row_id, collection, result)
+        if row_id is None:
+            continue
+        db.expire_all()
+        candidate = db.get(FisquaOutbox, row_id)
+        if candidate is not None and candidate.state in ("ready", "failed"):
+            return candidate
+        db.rollback()
+    return None
+
+
+def _built_candidate(db: Session, kind: str, row_id: int, collection, result: "_Run") -> Optional[int]:
+    """The candidate's row once handed over again and built, as _retest_candidates names it; None to skip it.
+
+    A `hand_over` volume is handed over again under a new row (when it
+    still qualifies under its lock, _lock_version_refused), which is then
+    built as a `build` row is: promoted (_promote) if it is still waiting.
+    """
+    from app.models.fisqua import FisquaOutbox
+
+    if kind == "hand_over":
+        collection = _lock_version_refused(db, collection.id, row_id)
+        if collection is None:
+            return None
+        new = enqueue_handover(db, collection)
+        db.commit()
+        if new is None:
+            return None
+        row_id, kind = new.id, "build"
+    if kind == "build":
+        waiting = db.get(FisquaOutbox, row_id)
+        if waiting is None or waiting.state != "waiting_for_upload":
+            db.rollback()
+            return None
+        _promote(db, waiting, result)
+    return row_id
+
+
+def _retest_answered(db: Session, row_id: int, fingerprint: str, manifest_id: str, result: "_Run") -> bool:
+    """Settle the version stop from the retest row's answer, and say so in the journal. True when it cleared."""
+    from app.models.fisqua import FisquaOutbox
+
     state, problems = (db.query(FisquaOutbox.state, FisquaOutbox.problems)
-                       .filter(FisquaOutbox.id == row.id).one())
+                       .filter(FisquaOutbox.id == row_id).one())
     db.rollback()
     after = _current_stop()
     wait = int(_retest_interval().total_seconds())
