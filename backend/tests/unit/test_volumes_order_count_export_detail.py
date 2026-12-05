@@ -410,3 +410,11 @@ def test_export_download_reads_both_prefixes(read_client, db_session, monkeypatc
     assert resp.status_code == 200 and resp.content == b"newer"
     assert f"{newest}_{col.id}_20261202T100000Z.zip" in resp.headers["content-disposition"]
 
+
+@pytest.mark.unit
+@pytest.mark.parametrize("path", ["/collections/", "/collections/1", "/collections/1/export/download"])
+def test_no_route_under_collections(read_client, db_session, path):
+    """The API routes volumes under /volumes only; /collections, its 0.4.x path, has no alias."""
+    from app.main import app
+    assert not [p for p in app.openapi()["paths"] if p.startswith("/collections")]
+    assert read_client.get(path).status_code == 404
