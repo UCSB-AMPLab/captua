@@ -250,41 +250,38 @@ export function isStemRequired(error: unknown): boolean {
 }
 
 /**
- * The catalogue message for a failed capture or retake, for the signed-in
- * `role`; `single` says whether the capture was in single-camera mode, and
- * `leftCameraIndex` which camera takes the left page (for `lens_on_af`).
+ * The message for what became of the attempt itself: not saved (the check
+ * after a timeout found nothing, or a lookup had closed the id), unknown,
+ * or failed with `success: false`, where only a camera that is not connected
+ * has a message of its own. Null for every other error.
  */
-export function captureErrorText(
-	error: unknown,
-	msgs: Messages,
-	role?: string | null,
-	single = false,
-	leftCameraIndex = 0
-): string {
+function attemptText(error: unknown, msgs: Messages): string | null {
 	if (error instanceof CaptureNotSaved) return msgs.lv_capture_not_saved;
 	if (error instanceof CaptureOutcomeUnknown)
 		return msgs.lv_capture_unknown(error.attempt, error.single);
 	// A request whose id a lookup had already closed (NEH-401): nothing was saved.
 	if (isCaptureAbandoned(error)) return msgs.lv_capture_not_saved;
-	if (error instanceof CaptureFailed) {
-		const camera = error.backendError?.match(CAMERA_NOT_CONNECTED);
-		if (camera) return msgs.lv_err_camera_not_connected(Number(camera[1]));
-		return msgs.lv_capture_error;
-	}
-	if (!(error instanceof Error)) return msgs.lv_capture_error;
-	// The testing account's refusals (NEH-391) carry a code: not enough space
-	// kept for real work, a volume outside the testing space. Other roles get
-	// the messages below.
-	const testing = testingRefusalText(error, msgs, role);
-	if (testing) return testing;
-	// Below the storage reserve (NEH-380): whoever can free space is sent to
-	// Settings > Storage; everyone else is told whom to ask.
-	if (isStorageReserve(error)) {
-		return canFreeVolumes(role) ? msgs.lv_err_storage_reserve_free : msgs.lv_err_storage_reserve;
-	}
-	// A volume whose captures a move took into another volume (NEH-419) takes no capture.
-	if (isAdoptedAway(error)) return adoptedAwayText(error, msgs);
-	// The unit not ready for a page capture (NEH-427, NEH-425): matched on the code.
+	if (!(error instanceof CaptureFailed)) return null;
+	const camera = error.backendError?.match(CAMERA_NOT_CONNECTED);
+	return camera ? msgs.lv_err_camera_not_connected(Number(camera[1])) : msgs.lv_capture_error;
+}
+
+/**
+ * Below the storage reserve (NEH-380): whoever can free space is sent to
+ * Settings > Storage; everyone else is told whom to ask. Null for any
+ * other error.
+ */
+function storageReserveText(error: unknown, msgs: Messages, role?: string | null): string | null {
+	if (!isStorageReserve(error)) return null;
+	return canFreeVolumes(role) ? msgs.lv_err_storage_reserve_free : msgs.lv_err_storage_reserve;
+}
+
+/**
+ * The unit not ready for a page capture, matched on the 409's code: the
+ * cameras' set-up (NEH-427), the colour card shots (NEH-425) and the notice
+ * of a changed focal length (NEH-302). Null for any other error.
+ */
+function unitNotReadyText(error: unknown, msgs: Messages, single: boolean): string | null {
 	const refusal = conflictCode(error);
 	if (refusal?.code === 'camera_setup_needed') {
 		return isCameraListUnreadable(refusal.detail)
@@ -293,27 +290,120 @@ export function captureErrorText(
 	}
 	if (refusal?.code === 'colour_card_pending') return msgs.cc_needed;
 	if (refusal?.code === 'focal_length_notice_open') return msgs.fl_needed;
-	// A lens on AF (NEH-335), matched on the code; the camera by its page.
+	return null;
+}
+
+/**
+ * A camera that stops the capture, named by its page: a lens on AF
+ * (NEH-335) or a camera to adjust (NEH-462), matched on the code; and an
+ * alignment override from anyone but an administrator. Null for any other
+ * error.
+ */
+function cameraRefusalText(
+	error: unknown,
+	msgs: Messages,
+	single: boolean,
+	leftCameraIndex: number
+): string | null {
 	const onAf = lensAfCameras(error);
 	if (onAf) return msgs.lv_err_lens_af(lensAfSide(onAf, leftCameraIndex, single));
 	const toAdjust = alignmentRefusal(error);
 	if (toAdjust) return msgs.lv_err_alignment(lensAfSide(toAdjust.cameras, leftCameraIndex, single));
 	if (isAlignmentOverrideRefused(error)) return msgs.lv_err_alignment_admin_only;
-	// The recapture turn's 409 (0.2.0) carries a code: matched on it, not on its text.
+	return null;
+}
+
+/**
+ * The refusals about the volume and the record, matched on their code (the
+ * recapture turn's 409, from 0.2.0) or by volume-stem.ts. Null for any
+ * other error.
+ */
+function volumeRefusalText(error: Error, msgs: Messages): string | null {
 	if (isRecaptureTurnRefusal(error)) return msgs.err_recapture_turn;
 	if (isVolumeRequired(error)) return msgs.lv_err_no_volume;
 	if (isStemRequired(error)) return msgs.lv_needs_stem;
 	if (isWrongRetakeVolume(error)) return msgs.lv_err_retake_volume;
-	const status = statusOf(error);
-	if (status === 409 && error.message === RETAKE_STATUS_DETAIL) return msgs.lv_err_retake_status;
-	if (status === 409 && error.message === NAME_TOO_LONG_DETAIL) return msgs.lv_err_name_too_long;
-	if (status === 409 && error.message === NUMBERS_TAKEN_DETAIL) return msgs.lv_err_numbers_taken;
-	if (status === 409 && error.message === CAPTURE_LIMIT_DETAIL) return msgs.lv_err_capture_limit;
-	if (status === 404 && VOLUME_NOT_FOUND.test(error.message)) return msgs.lv_err_volume_not_found;
-	if (status === 404 && RECORD_NOT_FOUND.test(error.message)) return msgs.lv_err_record_not_found;
-	if (status === 422 && error.message === RESOLUTION_IN_FILENAME_DETAIL)
-		return msgs.lv_err_resolution_in_name;
-	const mode = status === 422 ? error.message.match(RETAKE_MODE) : null;
-	if (mode) return msgs.lv_err_retake_mode(mode[1] as 'single' | 'dual');
-	return msgs.lv_capture_error;
+	return null;
+}
+
+/** The 409s matched on the backend's exact text. */
+function conflictText(message: string, msgs: Messages): string | null {
+	if (message === RETAKE_STATUS_DETAIL) return msgs.lv_err_retake_status;
+	if (message === NAME_TOO_LONG_DETAIL) return msgs.lv_err_name_too_long;
+	if (message === NUMBERS_TAKEN_DETAIL) return msgs.lv_err_numbers_taken;
+	if (message === CAPTURE_LIMIT_DETAIL) return msgs.lv_err_capture_limit;
+	return null;
+}
+
+/** The 404s matched on the backend's text. */
+function notFoundText(message: string, msgs: Messages): string | null {
+	if (VOLUME_NOT_FOUND.test(message)) return msgs.lv_err_volume_not_found;
+	if (RECORD_NOT_FOUND.test(message)) return msgs.lv_err_record_not_found;
+	return null;
+}
+
+/** The 422s matched on the backend's text. */
+function unprocessableText(message: string, msgs: Messages): string | null {
+	if (message === RESOLUTION_IN_FILENAME_DETAIL) return msgs.lv_err_resolution_in_name;
+	const mode = message.match(RETAKE_MODE);
+	return mode ? msgs.lv_err_retake_mode(mode[1] as 'single' | 'dual') : null;
+}
+
+/** The refusals matched on their status and the backend's text; null for any other. */
+function detailText(error: Error, msgs: Messages): string | null {
+	switch (statusOf(error)) {
+		case 409:
+			return conflictText(error.message, msgs);
+		case 404:
+			return notFoundText(error.message, msgs);
+		case 422:
+			return unprocessableText(error.message, msgs);
+		default:
+			return null;
+	}
+}
+
+/**
+ * The message for a refused request, in the order the cases are tried: the
+ * testing account's refusals (NEH-391), which carry a code (not enough space
+ * kept for real work, a volume outside the testing space; other roles get
+ * the messages after them), the storage reserve, a volume whose captures a
+ * move took into another volume (NEH-419), the unit not ready, a camera
+ * that stops the capture, the volume and record refusals, and the texts matched by status. Null for any other.
+ */
+function refusalText(
+	error: Error,
+	msgs: Messages,
+	role: string | null | undefined,
+	single: boolean,
+	leftCameraIndex: number
+): string | null {
+	return (
+		(testingRefusalText(error, msgs, role) || null) ??
+		storageReserveText(error, msgs, role) ??
+		(isAdoptedAway(error) ? adoptedAwayText(error, msgs) : null) ??
+		unitNotReadyText(error, msgs, single) ??
+		cameraRefusalText(error, msgs, single, leftCameraIndex) ??
+		volumeRefusalText(error, msgs) ??
+		detailText(error, msgs)
+	);
+}
+
+/**
+ * The catalogue message for a failed capture or retake, for the signed-in
+ * `role`; `single` says whether the capture was in single-camera mode, and
+ * `leftCameraIndex` which camera takes the left page (for `lens_on_af`).
+ * Anything without a message of its own gets lv_capture_error.
+ */
+export function captureErrorText(
+	error: unknown,
+	msgs: Messages,
+	role?: string | null,
+	single = false,
+	leftCameraIndex = 0
+): string {
+	const attempt = attemptText(error, msgs);
+	if (attempt !== null) return attempt;
+	if (!(error instanceof Error)) return msgs.lv_capture_error;
+	return refusalText(error, msgs, role, single, leftCameraIndex) ?? msgs.lv_capture_error;
 }
