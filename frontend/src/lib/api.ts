@@ -2073,6 +2073,11 @@ export interface CaptureRequest {
 	// True takes the capture while a lens reads AF, for this request only
 	// ("Capture anyway"); otherwise the backend refuses 409 lens_on_af (NEH-335).
 	allow_lens_af?: boolean;
+	// An administrator's "Capture anyway" while a camera's recorded alignment
+	// needs adjusting, for this request only; otherwise the backend refuses
+	// 409 camera_alignment_adjust, and 403 alignment_override_admin_only when
+	// anyone else sends it (NEH-462).
+	allow_misaligned_camera?: boolean;
 }
 
 export interface DualCaptureRequest {
@@ -2096,6 +2101,83 @@ export interface DualCaptureRequest {
 	client_capture_id?: string;
 	// As in CaptureRequest (NEH-335).
 	allow_lens_af?: boolean;
+	// As in CaptureRequest (NEH-462).
+	allow_misaligned_camera?: boolean;
+}
+
+// The alignment card (NEH-462), read by the backend's capture.alignment_card:
+// codes and numbers only; src/lib/alignment.ts words the advice.
+export type AlignmentBand = 'good' | 'acceptable' | 'adjust';
+
+export interface AlignmentGutter {
+	picture_edge: 'top' | 'bottom' | 'left' | 'right';
+	// True when the gutter edge is inside the picture (part of the facing page shows).
+	inside: boolean;
+	distance_mm: number;
+	signed_mm: number;
+	end_a_signed_mm: number;
+	end_b_signed_mm: number;
+	// The picture leaves out more of the page at the gutter than it may.
+	outside_beyond_tolerance: boolean;
+}
+
+export interface AlignmentResult {
+	read: boolean;
+	// Why the card was not read: 'no_markers', 'one_marker' or 'unreadable'.
+	why?: string;
+	card_version?: string;
+	markers_found?: number[];
+	markers_missing?: { id: number; outside_picture: boolean }[];
+	card_too_small?: boolean;
+	rotation_deg?: number;
+	rotation_band?: AlignmentBand;
+	tilt_deg?: number;
+	tilt_about_gutter_deg?: number;
+	tilt_along_gutter_deg?: number;
+	tilt_band?: AlignmentBand;
+	band?: AlignmentBand;
+	gutter?: AlignmentGutter | null;
+	dpi_along_gutter?: number;
+	dpi_across_gutter?: number;
+	card_fill_fraction?: number;
+	reprojection_error_px?: number;
+	focal_source?: string;
+	focal_assumed?: boolean;
+	distortion?: string;
+}
+
+export interface AlignmentRecord {
+	recorded_at: string;
+	recorded_by: string;
+	role: 'left' | 'right';
+	pair: { left: string | null; right: string | null };
+	readings: AlignmentResult;
+}
+
+export interface AlignmentReading {
+	camera_index: number;
+	rotation_deg: number | null;
+	result: AlignmentResult;
+	// Base64 JPEG of the picture with the card's outline drawn on it.
+	overlay_jpeg: string | null;
+	// The set-up step's record; always null for the camera check's reading.
+	recorded: AlignmentRecord | null;
+}
+
+export interface AlignmentCamera {
+	// The page role: 'left' the even/verso page, 'right' the odd/recto page.
+	role: 'left' | 'right';
+	hardware_id: string | null;
+	state: 'missing' | 'stale' | 'recorded';
+	band: AlignmentBand | null;
+	alignment: AlignmentRecord | null;
+}
+
+export interface AlignmentStatus {
+	step_due: boolean;
+	cameras: AlignmentCamera[];
+	// False when the unit cannot read the card (no OpenCV in the backend).
+	available: boolean;
 }
 
 export interface CaptureResponse {
@@ -2569,6 +2651,41 @@ export const camerasApi = {
 				left: { hardware_id: leftHardwareId },
 				right: { hardware_id: rightHardwareId }
 			})
+		});
+	},
+
+	/**
+	 * The cameras' alignment as recorded in the camera set-up, and whether the
+	 * step is due (GET /cameras/alignment, NEH-462). Read from the unit's
+	 * registry; no camera is touched.
+	 */
+	async getAlignment(): Promise<AlignmentStatus> {
+		return apiRequest<AlignmentStatus>('/cameras/alignment');
+	},
+
+	/**
+	 * The camera check's "Check alignment with the card": a test capture with
+	 * the camera and the card read in it (POST /cameras/alignment-check/{n}).
+	 * Nothing is recorded. 503 with code alignment_unavailable when the unit
+	 * cannot read the card; the test capture's own errors otherwise.
+	 */
+	async checkAlignment(cameraIndex: number): Promise<AlignmentReading> {
+		return apiRequest<AlignmentReading>(`/cameras/alignment-check/${cameraIndex}`, {
+			timeoutMs: CAMERA_REQUEST_TIMEOUT_MS,
+			method: 'POST'
+		});
+	},
+
+	/**
+	 * The camera set-up's alignment step (POST /cameras/alignment/{n}):
+	 * administrators only. As checkAlignment, and the reading is recorded for
+	 * the camera when the card was read. 409 alignment_role_unknown when the
+	 * camera holds no confirmed page.
+	 */
+	async recordAlignment(cameraIndex: number): Promise<AlignmentReading> {
+		return apiRequest<AlignmentReading>(`/cameras/alignment/${cameraIndex}`, {
+			timeoutMs: CAMERA_REQUEST_TIMEOUT_MS,
+			method: 'POST'
 		});
 	},
 

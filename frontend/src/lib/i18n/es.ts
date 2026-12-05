@@ -208,6 +208,16 @@ export const es = {
 	// For a role without the camera block (the reviewer).
 	dash_subtitle_no_cameras: 'Volúmenes en curso y actividad.',
 	dash_attention_title: 'Por resolver',
+	// "Por resolver": the cameras' recorded alignment (NEH-462), administrators only.
+	dash_align_title: 'Registra la alineación de las cámaras',
+	dash_align_missing:
+		'Captua no tiene registrada la alineación de las cámaras. Fotografía la tarjeta de alineación con cada cámara.',
+	dash_align_stale:
+		'Las cámaras conectadas ya no son el mismo par que cuando se registró su alineación. Vuelve a fotografiar la tarjeta de alineación con cada cámara.',
+	dash_align_adjust_title: 'Hay que ajustar una cámara',
+	dash_align_adjust:
+		'La alineación registrada de una cámara está por fuera de los límites, y Captua no permite capturar en los volúmenes hasta que se vuelva a registrar dentro de ellos. Ajusta la cámara y vuelve a fotografiar la tarjeta de alineación con ella.',
+	dash_align_go: 'Registrar la alineación',
 	// "Por resolver": volumes sent to review before with new records not
 	// sent (NEH-457). The row's button is col_handover_confirm_submit.
 	dash_unsent_title: (n: number) =>
@@ -1643,6 +1653,21 @@ export const es = {
 	lv_af_capture_anyway: 'Capturar de todos modos',
 	lv_err_lens_af: (side: 'left' | 'right' | 'both' | 'single'): string =>
 		`Captua no hizo la captura: ${side === 'left' ? 'la cámara derecha marca' : side === 'right' ? 'la cámara izquierda marca' : side === 'both' ? 'las dos cámaras marcan' : 'la cámara marca'} AF`,
+	// NEH-462: a capture refused while a camera's recorded alignment needs
+	// adjusting. `side` is the page a camera takes, as in lv_af_body.
+	lv_align_title: (both: boolean): string =>
+		both ? 'Hay que ajustar las dos cámaras' : 'Hay que ajustar una cámara',
+	lv_align_body: (side: 'left' | 'right' | 'both' | 'single'): string =>
+		side === 'both'
+			? 'La alineación de las cámaras, registrada con la tarjeta de alineación, está por fuera de los límites.'
+			: `La alineación de ${side === 'left' ? 'la cámara derecha' : side === 'right' ? 'la cámara izquierda' : 'la cámara'}, registrada con la tarjeta de alineación, está por fuera de los límites.`,
+	lv_align_fix: 'Ajusta la cámara y vuelve a registrar su alineación con la tarjeta de alineación.',
+	lv_align_admin: 'Como administrador, puedes capturar de todos modos.',
+	lv_align_ask_admin: 'Mientras tanto, solo un administrador puede capturar.',
+	lv_err_alignment: (side: 'left' | 'right' | 'both' | 'single'): string =>
+		`Captua no hizo la captura: hay que ajustar ${side === 'left' ? 'la cámara derecha' : side === 'right' ? 'la cámara izquierda' : side === 'both' ? 'las dos cámaras' : 'la cámara'}`,
+	lv_err_alignment_admin_only:
+		'Captua no hizo la captura: solo un administrador puede capturar mientras haya que ajustar la alineación de una cámara.',
 	// NEH-302: a camera's focal length changed during the volume. `camera`
 	// names a camera ('left' and 'right' are cameras here, not pages), and
 	// the values are millimetres as the EXIF gave them.
@@ -1799,6 +1824,85 @@ export const es = {
 	camcheck_turn_aria: (side: 'left' | 'right') =>
 		`Girar la captura de la página ${side === 'left' ? 'par/verso' : 'impar/recto'} 90° en el sentido de las manecillas del reloj`,
 	camcheck_turn_title: 'Girar 90° en el sentido de las manecillas del reloj',
+	// ── The alignment card (NEH-462) ──────────────────────────────────────────
+	// "Revisar la alineación con la tarjeta" in the camera check (no record),
+	// and the alignment step (an administrator's, recorded). The gutter is
+	// "pliegue central" and the card's gutter edge "borde del pliegue", as
+	// printed on the card.
+	align_check_open: 'Revisar la alineación con la tarjeta',
+	align_step_open: 'Registrar la alineación de las cámaras',
+	align_step_title: 'Alineación de las cámaras',
+	align_intro:
+		'Pon la tarjeta de alineación plana sobre una página, con el borde del pliegue en el pliegue central, donde se juntan las dos páginas. Tómale una foto con la cámara de esa página. Después pasa la tarjeta a la página de enfrente y tómale una foto con la otra cámara.',
+	align_check_note:
+		'Captua no registra esta revisión. No cambia nada de lo que está registrado para las cámaras.',
+	align_step_note:
+		'Captua registra la lectura de cada cámara. Mientras haya que ajustar una cámara, Captua no permite capturar en los volúmenes.',
+	align_print: 'Imprimir la tarjeta',
+	align_print_letter: 'Carta',
+	align_print_a4: 'A4',
+	align_print_hint: 'Imprímela al 100 % y mide con una regla su línea de 200 mm.',
+	align_take: 'Fotografiar la tarjeta',
+	align_take_again: 'Volver a fotografiar la tarjeta',
+	align_taking: 'Captua está fotografiando la tarjeta y leyéndola…',
+	align_band: (band: 'good' | 'acceptable' | 'adjust'): string =>
+		band === 'good' ? 'Bien' : band === 'acceptable' ? 'Aceptable' : 'Ajustar',
+	align_not_read: (why: string): string =>
+		why === 'one_marker'
+			? 'Captua leyó solo uno de los cuatro cuadros de la tarjeta y necesita al menos dos. Revisa si hay reflejos o sombras sobre la tarjeta y si sale completa en la foto.'
+			: why === 'unreadable'
+				? 'Captua no pudo leer la foto. Vuelve a fotografiar la tarjeta.'
+				: 'Captua no encontró la tarjeta en la foto. Revisa que la tarjeta salga completa, enfocada y con luz pareja, sin reflejos.',
+	align_too_small:
+		'La tarjeta sale demasiado pequeña en la foto para que la lectura sea confiable. Acerca la cámara a la página o usa más zoom.',
+	align_marker_outside: 'Parte de la tarjeta queda fuera de la foto.',
+	align_marker_unread:
+		'Uno de los cuadros de la tarjeta sale en la foto, pero Captua no lo pudo leer. Revisa si tiene reflejos, una sombra o algo que lo tape.',
+	align_rotation_ok: 'Giro: no hay que cambiar nada.',
+	align_turn: (clockwise: boolean, little: boolean): string =>
+		`Gira la cámara ${little ? 'un poco ' : ''}en el sentido ${clockwise ? 'de las manecillas del reloj' : 'contrario a las manecillas del reloj'}, mirándola desde atrás.`,
+	align_tilt_ok: 'Inclinación: no hay que cambiar nada.',
+	align_tip_gutter: (towardGutter: boolean, little: boolean): string =>
+		`Inclina la cámara ${little ? 'un poco ' : ''}para que apunte más hacia ${towardGutter ? 'el pliegue central' : 'el borde exterior de la página'}.`,
+	align_tip_end: (end: 'A' | 'B', little: boolean): string =>
+		`Inclina la cámara ${little ? 'un poco ' : ''}para que apunte más hacia el extremo de la tarjeta marcado con ${end}.`,
+	align_gutter_inside: (mm: number): string =>
+		`El borde del pliegue queda ${formatDecimal(mm, 'es', 1)} mm dentro de la foto: en la foto se ven ${formatDecimal(mm, 'es', 1)} mm de la página de enfrente.`,
+	align_gutter_outside: (mm: number, move: boolean): string =>
+		move
+			? `El borde del pliegue queda ${formatDecimal(mm, 'es', 1)} mm fuera de la foto: a la foto le faltan ${formatDecimal(mm, 'es', 1)} mm de esta página junto al pliegue central. Mueve la cámara hacia el pliegue central.`
+			: `El borde del pliegue queda ${formatDecimal(mm, 'es', 1)} mm fuera de la foto.`,
+	align_focal_assumed:
+		'La foto no indica la distancia focal, así que Captua supuso una: la inclinación puede tener un error de una quinta parte o más.',
+	align_details: 'Detalles',
+	align_d_rotation: 'Giro',
+	align_d_tilt: 'Inclinación',
+	align_d_tilt_gutter: 'Inclinación respecto al borde del pliegue',
+	align_d_tilt_along: 'Inclinación a lo largo del pliegue central',
+	align_d_degrees: (deg: number): string => `${formatDecimal(deg, 'es', 2, 2)}°`,
+	align_d_gutter: 'Borde del pliegue (positivo: dentro de la foto)',
+	align_d_gutter_value: (middle: number, endA: number, endB: number): string =>
+		`${formatDecimal(middle, 'es', 1, 1)} mm (extremo A: ${formatDecimal(endA, 'es', 1, 1)} mm; extremo B: ${formatDecimal(endB, 'es', 1, 1)} mm)`,
+	align_d_dpi: 'Resolución en la tarjeta',
+	align_d_dpi_value: (along: number, across: number): string =>
+		`${formatDecimal(along, 'es', 0)} DPI a lo largo del pliegue central y ${formatDecimal(across, 'es', 0)} DPI en sentido perpendicular`,
+	align_d_fill: 'Parte de la foto que ocupa la tarjeta',
+	align_d_percent: (pct: number): string => `${formatDecimal(pct, 'es', 0)} %`,
+	align_d_markers: 'Cuadros leídos',
+	align_d_markers_value: (n: number): string => `${n} de 4`,
+	align_recorded: (date: string, by: string): string => `Registrada el ${date} por ${by}.`,
+	align_not_recorded: 'Todavía no está registrada.',
+	align_stale: 'Está registrada para otro par de cámaras. Vuelve a fotografiar la tarjeta.',
+	align_failed:
+		'Captua no pudo fotografiar la tarjeta. Revisa que la cámara esté encendida y conectada, y vuelve a intentarlo.',
+	align_unavailable:
+		'Este equipo no puede leer la tarjeta de alineación: le falta una parte del software. Avisa al administrador.',
+	align_role_unknown:
+		'Captua no sabe qué página fotografía esta cámara. Indica la página de cada cámara y vuelve a intentarlo.',
+	align_done: 'Listo',
+	align_later: 'Más tarde',
+	align_overlay_alt: (camera: string): string =>
+		`La foto que tomó ${camera}, con el contorno de la tarjeta en verde y su borde del pliegue en rojo`,
 	// ── "¿Qué cámara es cuál?" (NEH-343) ──────────────────────────────────────
 	camwhich_open: 'Cambiar la página de cada cámara',
 	camwhich_ask_title: '¿Cuál de las dos imágenes es la página impar/recto?',

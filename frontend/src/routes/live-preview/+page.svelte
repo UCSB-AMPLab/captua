@@ -211,6 +211,24 @@
 	// in the guide or out of it, apply their answer only while the visit they
 	// started in is current.
 	//
+	// A camera whose recorded alignment needs adjusting (NEH-462,
+	// src/lib/alignment.ts): a capture from any of those paths that the
+	// backend refuses with 409 camera_alignment_adjust opens
+	// AlignmentRefusalDialog through the same askCaptureAnyway. An
+	// administrator's "Capture anyway" sends it again with
+	// allow_misaligned_camera; anyone else is told that only an administrator
+	// can capture meanwhile, and the path shows the refusal's message. Each
+	// resend carries every allowance of its attempt so far, so a resend
+	// refused for the other reason is asked about once more, and never twice
+	// for the same one.
+	//
+	// The alignment step (NEH-462, AlignmentCardDialog in mode `step`), an
+	// administrator's: opened on arrival with `alignment=1` (the Overview's
+	// notice) and after the pages of the cameras are saved while
+	// GET /cameras/alignment says the step is due. It waits while the cameras
+	// need set-up or "Which camera is this?" is open. "Check alignment with
+	// the card" in the camera check opens the same dialog as a check.
+	//
 	// A focal length that changed (NEH-302, src/lib/focal-length.ts): after
 	// every capture stored from any path, on arrival, on a change of volume
 	// and after a capture the backend refused with 409
@@ -322,6 +340,9 @@
 	import CloseMissingDialog from '$lib/components/CloseMissingDialog.svelte';
 	import ColourCardStep from './ColourCardStep.svelte';
 	import LensAfDialog from './LensAfDialog.svelte';
+	import AlignmentRefusalDialog from './AlignmentRefusalDialog.svelte';
+	import AlignmentCardDialog from './AlignmentCardDialog.svelte';
+	import { alignmentRefusal, type CaptureAllowance } from '$lib/alignment';
 	import FocalLengthNoticeDialog from './FocalLengthNoticeDialog.svelte';
 	import { focalLengthWarnings, type FocalLengthNotice } from '$lib/focal-length';
 	import { lensAfCameras, lensAfSide, type LensAfSide } from '$lib/lens-af';
@@ -342,6 +363,8 @@
 	let volumeChosen = $derived(projectId > 0 && collectionId > 0);
 	// `check=1` opens the camera check on arrival (the Overview's link).
 	let checkOnArrival = untrack(() => $page.url.searchParams.get('check') === '1');
+	// `alignment=1` opens the alignment step on arrival, for an administrator (NEH-462).
+	let alignmentOnArrival = untrack(() => $page.url.searchParams.get('alignment') === '1');
 	// A successful retake that came from that flow returns to Book view instead
 	// of staying on /live-preview. A retake started from a thumbnail on this
 	// page does not navigate anywhere.
@@ -881,21 +904,56 @@
 	// The open "Capture anyway" question, with how its answer is handed back.
 	// Raw, so that the object held is the one asked (answerLensAf compares it).
 	let lensAf = $state.raw<{ side: LensAfSide; resolve: (anyway: boolean) => void } | null>(null);
-	// Asks whether to capture anyway after a 409 lens_on_af, for the attempt
-	// of visit `at`; resolves false, without a dialog, for any other error and
-	// for an attempt of an earlier visit, and false on "Cancel" and when a
+	// The open question after a camera to adjust (NEH-462), as lensAf.
+	let alignAsk = $state.raw<{
+		side: LensAfSide;
+		mayOverride: boolean;
+		resolve: (anyway: boolean) => void;
+	} | null>(null);
+	// Asks whether to capture anyway after a 409 lens_on_af or
+	// camera_alignment_adjust, for the attempt of visit `at` whose resend so
+	// far carries `allowed`. Resolves with the allowances the next resend
+	// carries (`allowed` and the new one) on "Capture anyway", and null,
+	// without a dialog, for any other error, a refusal `allowed` already
+	// answers and an attempt of an earlier visit; null on "Cancel", on
+	// "Close" (a camera to adjust, for anyone but an administrator) and when a
 	// change of visit closed the dialog first (closeLensAf).
-	function askCaptureAnyway(error: unknown, single: boolean, at: number): Promise<boolean> {
-		const cameras = lensAfCameras(error);
-		if (!cameras || destroyed || visit !== at) return Promise.resolve(false);
+	function askCaptureAnyway(
+		error: unknown,
+		single: boolean,
+		at: number,
+		allowed: CaptureAllowance = {}
+	): Promise<CaptureAllowance | null> {
+		if (destroyed || visit !== at) return Promise.resolve(null);
+		const cameras = allowed.allow_lens_af ? null : lensAfCameras(error);
+		const align = allowed.allow_misaligned_camera ? null : alignmentRefusal(error);
+		if (!cameras && !align) return Promise.resolve(null);
 		closeLensAf();
 		return new Promise((resolve) => {
-			const asked = {
-				side: lensAfSide(cameras, leftCameraIndex, single),
-				resolve: (anyway: boolean) =>
-					resolve(anyway && lensAf === asked && !destroyed && visit === at)
-			};
-			lensAf = asked;
+			if (cameras) {
+				const asked = {
+					side: lensAfSide(cameras, leftCameraIndex, single),
+					resolve: (anyway: boolean) =>
+						resolve(
+							anyway && lensAf === asked && !destroyed && visit === at
+								? { ...allowed, allow_lens_af: true }
+								: null
+						)
+				};
+				lensAf = asked;
+			} else if (align) {
+				const asked = {
+					side: lensAfSide(align.cameras, leftCameraIndex, single),
+					mayOverride: align.mayOverride,
+					resolve: (anyway: boolean) =>
+						resolve(
+							anyway && align.mayOverride && alignAsk === asked && !destroyed && visit === at
+								? { ...allowed, allow_misaligned_camera: true }
+								: null
+						)
+				};
+				alignAsk = asked;
+			}
 		});
 	}
 	// The dialog's own answer, for the dialog open now.
@@ -904,11 +962,19 @@
 		open?.resolve(anyway);
 		if (lensAf === open) lensAf = null;
 	}
-	// Answers the open dialog "no" and closes it: another volume, the screen going.
+	function answerAlignment(anyway: boolean) {
+		const open = alignAsk;
+		open?.resolve(anyway);
+		if (alignAsk === open) alignAsk = null;
+	}
+	// Answers the open question "no" and closes it: another volume, the screen going.
 	function closeLensAf() {
 		const open = lensAf;
 		lensAf = null;
 		open?.resolve(false);
+		const openAlign = alignAsk;
+		alignAsk = null;
+		openAlign?.resolve(false);
 	}
 	// The volume's open focal length notice (NEH-302); null when none is open
 	// or none was read.
@@ -1140,6 +1206,19 @@
 	let setupBlocked = $derived(setupNeeded && !canSetUp);
 	// "Change which camera is which", from the camera check.
 	let whichByHand = $state(false);
+	// The alignment step (NEH-462), an administrator's.
+	let isAdminUser = $derived($userRole === 'admin');
+	let alignmentStepOpen = $state(false);
+	// After the pages of the cameras are saved: the step, when it is due.
+	async function offerAlignmentStep() {
+		if (!isAdminUser) return;
+		try {
+			const status = await camerasApi.getAlignment();
+			if (!destroyed && status.available && status.step_due) alignmentStepOpen = true;
+		} catch (e) {
+			console.error('[LivePreview] Error reading the cameras alignment:', e);
+		}
+	}
 	// The bodies of the last device listing, to ask again when they change.
 	let lastHardwareKey: string | null = null;
 
@@ -1238,6 +1317,7 @@
 		cameraSetup = answer.setup;
 		setupAnswered = true;
 		whichByHand = false;
+		void offerAlignmentStep();
 	}
 	// Set once the first load has settled (records, volume, recapture summary,
 	// and the retake modal of a `recordId`), so the check never opens before
@@ -1412,20 +1492,20 @@
 		anotherBusy = true;
 		showAnotherError(null);
 		try {
-			await captureAnotherOnce(start, false, visit);
+			await captureAnotherOnce(start, {}, visit);
 		} finally {
 			anotherBusy = false;
 		}
 	}
 
 	// One request of "Capture another here", for the attempt of visit `at`;
-	// `allowLensAf` is "Capture anyway"'s.
+	// `allowed` is what "Capture anyway" allowed for it.
 	async function captureAnotherOnce(
 		start: NonNullable<typeof filled>,
-		allowLensAf: boolean,
+		allowed: CaptureAllowance,
 		at: number
 	) {
-		let anyway = false;
+		let anyway: CaptureAllowance | null = null;
 		try {
 			// The same fields as LiveViewport's capture, inserted after the record filled last.
 			const sent = await pageCapture(
@@ -1443,7 +1523,7 @@
 						left_camera_index: leftCameraIndex,
 						rotate_deg_cam0: rotateDeg[0] ?? 0,
 						rotate_deg_cam1: rotateDeg[1] ?? 0,
-						...(allowLensAf ? { allow_lens_af: true } : {})
+						...allowed
 					}),
 				{
 					stored: async (result) => {
@@ -1465,7 +1545,7 @@
 			if (!sent.result.success) throw new CaptureFailed(sent.result.error);
 		} catch (error) {
 			console.error('[LivePreview] Error capturing another opening:', error);
-			anyway = !allowLensAf && (await askCaptureAnyway(error, false, at));
+			anyway = await askCaptureAnyway(error, false, at, allowed);
 			// An attempt of an earlier visit ends silently.
 			if (visit !== at) return;
 			if (!anyway) {
@@ -1476,7 +1556,7 @@
 				});
 			}
 		}
-		if (anyway) await captureAnotherOnce(start, true, at);
+		if (anyway) await captureAnotherOnce(start, anyway, at);
 	}
 
 	function handlePlaceholderClosed() {
@@ -1545,6 +1625,7 @@
 		}
 
 		if (checkOnArrival) openCameraCheck();
+		if (alignmentOnArrival && authStore.getUser()?.role === 'admin') alignmentStepOpen = true;
 
 		// Not one of `tasks`: nothing waits for the focus check.
 		camerasApi
@@ -1876,14 +1957,19 @@
 		const single = !(record.capture_mode === 'dual' || record.missing_side === 'both');
 		const at = visit;
 		try {
-			try {
-				await retake(record, fromViewport, precheck, expectedImageIds);
-			} catch (error) {
-				// A lens on AF: "Capture anyway" sends the same retake again, allowed.
-				const anyway = await askCaptureAnyway(error, single, at);
-				if (visit !== at) throw new AttemptEnded();
-				if (!anyway) throw error;
-				await retake(record, fromViewport, precheck, expectedImageIds, true);
+			// A lens on AF or a camera to adjust: "Capture anyway" sends the same
+			// retake again, allowed. Each answer adds an allowance, so this ends.
+			let allowed: CaptureAllowance = {};
+			for (;;) {
+				try {
+					await retake(record, fromViewport, precheck, expectedImageIds, allowed);
+					break;
+				} catch (error) {
+					const anyway = await askCaptureAnyway(error, single, at, allowed);
+					if (visit !== at) throw new AttemptEnded();
+					if (!anyway) throw error;
+					allowed = anyway;
+				}
 			}
 		} catch (error) {
 			if (error instanceof AttemptEnded) throw error;
@@ -1932,9 +2018,8 @@
 		fromViewport = false,
 		precheck?: () => Promise<void>,
 		expectedImageIds?: () => number[] | undefined,
-		allowLensAf = false
+		allow: CaptureAllowance = {}
 	) {
-		const allow = allowLensAf ? { allow_lens_af: true } : {};
 		// A retake is sent in the mode of the record retaken, whatever the screen
 		// shows (the backend refuses another mode). A placeholder is a whole
 		// opening, closed or not: only a dual capture fills it. An open one gets
@@ -2491,6 +2576,14 @@
 	<LensAfDialog side={lensAf.side} onAnswer={answerLensAf} />
 {/if}
 
+{#if alignAsk}
+	<AlignmentRefusalDialog
+		side={alignAsk.side}
+		mayOverride={alignAsk.mayOverride}
+		onAnswer={answerAlignment}
+	/>
+{/if}
+
 {#if focalNotice}
 	<FocalLengthNoticeDialog
 		notice={focalNotice}
@@ -2520,6 +2613,16 @@
 		zoomControls={canSetUp}
 		{captureGate}
 		onSettingsWritten={() => colourCard.request()}
+		canRecordAlignment={isAdminUser}
+	/>
+{/if}
+
+{#if alignmentStepOpen && isAdminUser && !setupNeeded && !whichByHand}
+	<AlignmentCardDialog
+		mode="step"
+		leftIndex={leftCameraIndex}
+		{captureGate}
+		onClose={() => (alignmentStepOpen = false)}
 	/>
 {/if}
 

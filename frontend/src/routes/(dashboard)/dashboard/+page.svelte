@@ -47,8 +47,10 @@
 	//
 	// Among the notices of "Needs attention", right above the storage notice,
 	// an administrator sees a move of captures the unit could not settle
-	// (NEH-420, AdoptionNotice), then the unit's exposure when it is not chosen
-	// or a camera did not take it (NEH-346, ExposureNotice).
+	// (NEH-420, AdoptionNotice). After the volumes to send, an administrator
+	// sees the unit's exposure when it is not chosen or a camera did not take
+	// it (NEH-346, ExposureNotice), then the cameras' alignment when the step
+	// is due or a camera needs adjusting (NEH-462, AlignmentNotice).
 	//
 	// After the retake notice, the roles that send to review (admin and
 	// operator, canHandOver) see the volumes sent to review before that hold
@@ -114,6 +116,7 @@
 	import ActivityCalendar from './ActivityCalendar.svelte';
 	import StorageAlert from './StorageAlert.svelte';
 	import AdoptionNotice from '$lib/components/AdoptionNotice.svelte';
+	import AlignmentNotice from './AlignmentNotice.svelte';
 	import RetakeBand from './RetakeBand.svelte';
 	import UnsentVolumes from './UnsentVolumes.svelte';
 	import { newestRead } from '$lib/newest-read';
@@ -566,11 +569,13 @@
 						{/if}
 						<!-- A move of captures the unit could not settle (NEH-420): administrators only. -->
 						<AdoptionNotice />
-						<!-- The unit's exposure (NEH-346): administrators only. -->
-						<ExposureNotice />
 						<StorageAlert />
 						<RetakeBand summary={retakeSummary} canRetake={canSeeCameras} />
 						<UnsentVolumes volumes={volumesToSend} onChanged={reloadAfterSend} />
+						<!-- The unit's exposure (NEH-346): administrators only. -->
+						<ExposureNotice />
+						<!-- The cameras' alignment (NEH-462): administrators only. -->
+						<AlignmentNotice />
 					</div>
 				</section>
 

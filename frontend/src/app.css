@@ -2220,6 +2220,172 @@ tr:hover .drag-handle {
 	min-height: var(--touch-target-min);
 }
 
+/* ── Capture screen: the alignment card (AlignmentCardDialog, NEH-462) ──
+   Over the capture screen and the camera check, below the refusal
+   questions (.fl-backdrop, 1010). One pane per camera, side by side when
+   there is room. AlignmentRefusalDialog takes the .fl-* look above. */
+.al-backdrop {
+	position: fixed;
+	inset: 0;
+	background-color: rgba(0, 0, 0, 0.6);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 1005;
+	padding: 24px;
+}
+.al-dialog {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	background-color: var(--color-surface-alt);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 20px 24px;
+	width: 100%;
+	max-width: 960px;
+	box-shadow: var(--shadow-lg);
+}
+.al-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+/* The camera check's details (CameraCheck.svelte) hold three actions with
+   "Check alignment with the card": they wrap on a narrow screen. */
+.cd-card .modal-actions {
+	flex-wrap: wrap;
+}
+.al-head-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
+}
+.al-title {
+	margin: 0;
+	font-size: var(--text-h4);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+}
+.al-text {
+	margin: 0;
+	font-size: var(--text-base);
+	line-height: 1.45;
+	color: var(--color-light);
+}
+.al-note {
+	color: var(--color-light-grey);
+}
+.al-print {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 14px;
+}
+.al-print a {
+	color: var(--color-secondary);
+	min-height: var(--touch-target-min);
+	display: inline-flex;
+	align-items: center;
+}
+.al-print-label {
+	font-weight: var(--fw-semibold);
+}
+.al-panes {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+	gap: 16px;
+}
+.al-pane {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 12px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-lg);
+	background-color: var(--color-surface-alt-2);
+	min-width: 0;
+}
+.al-camera {
+	margin: 0;
+	font-size: var(--text-base);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+}
+.al-recorded {
+	margin: 0;
+	font-size: var(--text-base);
+	color: var(--color-light-grey);
+}
+.al-take {
+	min-height: var(--touch-target-min);
+	align-self: flex-start;
+}
+.al-error {
+	margin: 0;
+	font-size: var(--text-base);
+	color: var(--color-warning);
+}
+.al-overlay {
+	display: block;
+	width: 100%;
+	height: auto;
+	border-radius: var(--radius-md);
+}
+.al-result {
+	margin: 0;
+}
+.al-band {
+	display: inline-block;
+	padding: 2px 10px;
+	border-radius: var(--radius-full);
+	border: 1px solid currentColor;
+	font-weight: var(--fw-bold);
+	font-size: var(--text-base);
+}
+.al-band-good {
+	color: var(--color-success);
+	background-color: var(--color-success-bg);
+}
+.al-band-acceptable {
+	color: var(--color-warning);
+	background-color: var(--color-warning-bg);
+}
+.al-band-adjust {
+	color: var(--color-error);
+	background-color: var(--color-error-bg);
+}
+.al-advice {
+	margin: 0;
+	padding-left: 20px;
+	font-size: var(--text-base);
+	line-height: 1.45;
+	color: var(--color-light);
+}
+.al-details summary {
+	cursor: pointer;
+	min-height: var(--touch-target-min);
+	display: flex;
+	align-items: center;
+	color: var(--color-light-grey);
+}
+.al-details dl {
+	margin: 0;
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 4px 12px;
+	font-size: var(--text-base);
+	color: var(--color-light);
+}
+.al-details dt {
+	color: var(--color-light-grey);
+}
+.al-details dd {
+	margin: 0;
+}
+
 /* ============================================================================
 LOGO and BRANDING
    ============================================================================ */

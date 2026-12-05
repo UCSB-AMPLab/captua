@@ -63,6 +63,13 @@
 	//   off and on and then to restart the unit, and offers PowerControl's
 	//   "Restart the unit", which any signed-in role may use.
 	//
+	// - The alignment card (NEH-462): "Check alignment with the card" in the
+	//   camera details (the foot has no room for it on the unit's 800x480
+	//   screen) opens AlignmentCardDialog over them, which photographs the
+	//   card with each camera and records nothing. For an administrator
+	//   (`canRecordAlignment`) the dialog also offers the recorded alignment
+	//   step. Its reads take this check's gate, as test captures.
+	//
 	// Nothing closes the check while the cameras are working. The layout
 	// section of the mock-up is not part of it.
 	//
@@ -91,6 +98,7 @@
 	import { PairPanZoom } from '$lib/pair-pan-zoom.svelte';
 	import { createCaptureGate, type CaptureGate } from '$lib/capture-check';
 	import RefocusModal from './RefocusModal.svelte';
+	import AlignmentCardDialog from './AlignmentCardDialog.svelte';
 	import CameraCheckViewer from './CameraCheckViewer.svelte';
 	import PageCameraLabel from '$lib/components/PageCameraLabel.svelte';
 	import PowerControl from '$lib/components/PowerControl.svelte';
@@ -107,7 +115,8 @@
 		onChangeRoles,
 		zoomControls = true,
 		captureGate,
-		onSettingsWritten
+		onSettingsWritten,
+		canRecordAlignment = false
 	}: {
 		// The camera that takes the left page: 1 when the viewport is swapped.
 		leftIndex?: number;
@@ -130,7 +139,13 @@
 		// A zoom step write has settled, confirmed or refused (NEH-340: the
 		// capture screen asks again whether colour card shots are needed).
 		onSettingsWritten?: () => void;
+		// An administrator: the alignment card dialog offers the recorded step (NEH-462).
+		canRecordAlignment?: boolean;
 	} = $props();
+
+	// "Check alignment with the card" (NEH-462), and the button that opened it.
+	let alignmentOpen = $state(false);
+	let alignmentButton = $state<HTMLButtonElement | null>(null);
 
 	const gate: CaptureGate = untrack(() => captureGate) ?? createCaptureGate();
 
@@ -847,6 +862,17 @@
 		</div>
 	</div>
 
+	{#if alignmentOpen}
+		<AlignmentCardDialog
+			mode="check"
+			canRecord={canRecordAlignment}
+			{leftIndex}
+			captureGate={gate}
+			returnTo={() => alignmentButton}
+			onClose={() => (alignmentOpen = false)}
+		/>
+	{/if}
+
 	{#if viewerOpen}
 		<CameraCheckViewer
 			left={shotOf('left').status === 'ok' ? (shotOf('left').url ?? null) : null}
@@ -891,6 +917,12 @@
 					{/each}
 				</div>
 				<div class="modal-actions">
+					<button
+						class="modal-btn change"
+						bind:this={alignmentButton}
+						onclick={() => (alignmentOpen = true)}
+						disabled={operating}>{$m.align_check_open}</button
+					>
 					{#if onChangeRoles}
 						<button class="modal-btn change" onclick={changeRoles} disabled={operating}
 							>{$m.camwhich_open}</button

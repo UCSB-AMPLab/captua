@@ -470,6 +470,11 @@ class CaptureRequest(BaseModel):
 	# True takes the capture while a lens reads AF, for this request only
 	# (the screen's "Capture anyway"); false is refused 409 lens_on_af (NEH-335).
 	allow_lens_af: bool = False
+	# True takes the capture into a real volume while a camera's recorded
+	# alignment is in the band "adjust", for this request only: an
+	# administrator's "Capture anyway". Anyone else sending it is refused 403
+	# alignment_override_admin_only (NEH-462).
+	allow_misaligned_camera: bool = False
 
 	@field_validator("rotate_deg")
 	@classmethod
@@ -509,6 +514,8 @@ class DualCaptureRequest(BaseModel):
 	expected_image_ids: Optional[List[int]] = Field(default=None, max_length=MAX_EXPECTED_IMAGE_IDS)
 	# As CaptureRequest.allow_lens_af, for both cameras.
 	allow_lens_af: bool = False
+	# As CaptureRequest.allow_misaligned_camera, for both cameras.
+	allow_misaligned_camera: bool = False
 
 	model_config = ConfigDict(populate_by_name=True)
 
@@ -988,8 +995,12 @@ CAMERA_LIST_UNREADABLE = "camera_list_unreadable"
 CAMERA_LIST_UNREADABLE_MESSAGE = "Captua could not read the camera list to check which page each camera photographs. Reload the camera list, then capture."
 
 
-def _refuse_a_capture_while_camera_setup_is_needed() -> None:
+def _refuse_a_capture_while_camera_setup_is_needed() -> list:
 	"""409 camera_setup_needed while the cameras' pages are not set, or when the camera list cannot be read.
+
+	Returns the device rows it listed, for the alignment refusal
+	(_refuse_a_capture_with_a_camera_to_adjust), so the bodies are listed
+	once per capture request.
 
 	The check GET /cameras/setup reports (_setup_report), on one listing of
 	the backend's bodies: one list_devices call per capture request, beside
@@ -1018,6 +1029,7 @@ def _refuse_a_capture_while_camera_setup_is_needed() -> None:
 			"message": CAMERA_SETUP_NEEDED_MESSAGE,
 			"reasons": [reason.code for reason in report.reasons],
 		})
+	return raw_devices
 
 
 LENS_ON_AF = "lens_on_af"
@@ -1045,6 +1057,74 @@ def _refuse_a_capture_while_a_lens_reads_af(camera_indices: List[int], allowed: 
 			"code": LENS_ON_AF,
 			"message": LENS_ON_AF_MESSAGE,
 			"cameras": on_af,
+		})
+
+
+CAMERA_ALIGNMENT_ADJUST = "camera_alignment_adjust"
+CAMERA_ALIGNMENT_ADJUST_MESSAGE = "A camera's recorded alignment needs adjusting. Adjust the camera and check its alignment again in the camera set-up, or ask an administrator to capture anyway."
+ALIGNMENT_OVERRIDE_ADMIN_ONLY = "alignment_override_admin_only"
+ALIGNMENT_OVERRIDE_ADMIN_ONLY_MESSAGE = "Only an administrator may capture while a camera's alignment needs adjusting."
+
+
+def _alignment_evaluation(registry):
+	"""capture.camera_alignment.evaluate on what the registry holds; a registry of None holds nothing."""
+	from capture.camera_alignment import evaluate
+
+	pair = registry.get_confirmed_pair() if registry else None
+	bodies = [hw for hw in (pair or {}).values() if hw]
+	alignments = {hw: registry.get_alignment(hw) for hw in bodies} if registry else {}
+	return evaluate(alignments, pair)
+
+
+def _refuse_a_capture_with_a_camera_to_adjust(db: Session, collection_id: Optional[int],
+                                              retake_record: Optional[Record], raw_devices: list,
+                                              camera_indices: List[int], allowed: bool, user: User) -> None:
+	"""409 camera_alignment_adjust while a camera the capture would trigger is recorded in the band "adjust" (NEH-462).
+
+	Only a capture into a real volume is checked: a testing volume's is
+	never refused. The alignment is the one recorded in the camera set-up
+	for the pair confirmed now (capture.camera_alignment); a body with no
+	alignment recorded, or one recorded for another pair, refuses nothing:
+	the Overview asks an administrator for the step instead. A check from
+	the camera check's "Check alignment with the card" is never recorded,
+	so it never refuses or allows anything here. The cameras are named by
+	index through `raw_devices`, the rows the set-up refusal listed. The
+	detail's `cameras` are the indices refused. `allowed` is the request's
+	allow_misaligned_camera: from an administrator the capture is taken and
+	nothing is kept for a later request; from anyone else it is refused 403
+	alignment_override_admin_only. Every page capture, retakes and inserts
+	included, is checked; the test captures are not. A registry that cannot
+	be read refuses nothing. Called after the focal length refusal, before
+	any lens is read, the unit's turn lock taken, any number taken or any
+	shutter fired.
+	"""
+	volume_id = collection_id or (retake_record.collection_id if retake_record is not None else None)
+	volume = db.get(Collection, volume_id) if volume_id is not None else None
+	if volume is None or volume.testing:
+		return
+	if allowed:
+		if user.role == "admin":
+			return
+		raise HTTPException(status_code=403, detail={
+			"code": ALIGNMENT_OVERRIDE_ADMIN_ONLY,
+			"message": ALIGNMENT_OVERRIDE_ADMIN_ONLY_MESSAGE,
+		})
+	try:
+		from capture.camera_alignment import bodies_to_adjust
+		to_adjust = set(bodies_to_adjust(_alignment_evaluation(_get_camera_registry())))
+	except Exception as exc:
+		logger.warning(f"Reading the cameras' recorded alignment for a capture failed: {exc!r}")
+		return
+	if not to_adjust:
+		return
+	body_at = {dev.get("index"): dev.get("hardware_id") for dev in raw_devices or []}
+	refused = [i for i in camera_indices if body_at.get(i) in to_adjust]
+	if refused:
+		raise HTTPException(status_code=409, detail={
+			"code": CAMERA_ALIGNMENT_ADJUST,
+			"message": CAMERA_ALIGNMENT_ADJUST_MESSAGE,
+			"cameras": refused,
+			"may_override": user.role == "admin",
 		})
 
 
@@ -1793,6 +1873,36 @@ def _page_layout_header(
 		return None
 
 
+def _take_test_capture(camera_index: int, resolution: str, focus_check: bool = False):
+	"""A test capture (capture.service.test_capture_bytes), its failures answered as HTTP errors.
+
+	A camera that is not connected is a 404, checked before the service is
+	called; a camera that is not answering a 503 camera_not_answering
+	(NEH-418); a capture that timed out a 504; any other failure a 500.
+	POST /cameras/test-capture/{camera_index} and the alignment card's
+	routes take their pictures through here.
+	"""
+	from capture.service import test_capture_bytes, is_camera_connected
+	from capture.backends.errors import CameraNotAnsweringError
+
+	if not is_camera_connected(camera_index):
+		raise HTTPException(status_code=404, detail=f"Camera {camera_index} is not connected")
+
+	try:
+		return test_capture_bytes(camera_index, resolution, focus_check=focus_check)
+	except CameraNotAnsweringError as e:
+		raise _not_answering(e)
+	except RuntimeError as e:
+		if _is_capture_timeout(e):
+			raise HTTPException(status_code=504, detail=str(e))
+		raise HTTPException(status_code=500, detail=str(e))
+	except HTTPException:
+		raise
+	except Exception:
+		logger.exception("Test capture failed")
+		raise HTTPException(status_code=500, detail="Test capture failed")
+
+
 @router.post("/test-capture/{camera_index}", dependencies=_CAMERA_BUSY)
 def test_capture(
 	camera_index: int,
@@ -1848,26 +1958,8 @@ def test_capture(
 	if layout and page_side is None:
 		raise HTTPException(status_code=422, detail="layout=true needs page_side=left or page_side=right")
 
-	from capture.service import test_capture_bytes, is_camera_connected
-	from capture.backends.errors import CameraNotAnsweringError
-
-	if not is_camera_connected(camera_index):
-		raise HTTPException(status_code=404, detail=f"Camera {camera_index} is not connected")
-
-	try:
-		taken = test_capture_bytes(camera_index, resolution, focus_check=focus_check)
-		image_bytes, elapsed_time = taken
-	except CameraNotAnsweringError as e:
-		raise _not_answering(e)
-	except RuntimeError as e:
-		if _is_capture_timeout(e):
-			raise HTTPException(status_code=504, detail=str(e))
-		raise HTTPException(status_code=500, detail=str(e))
-	except HTTPException:
-		raise
-	except Exception:
-		logger.exception("Test capture failed")
-		raise HTTPException(status_code=500, detail="Test capture failed")
+	taken = _take_test_capture(camera_index, resolution, focus_check=focus_check)
+	image_bytes, elapsed_time = taken
 
 	headers = {
 		"X-Capture-Seconds": f"{elapsed_time:.3f}",
@@ -1888,6 +1980,203 @@ def test_capture(
 		media_type="image/jpeg",
 		headers=headers,
 	)
+
+
+# ---------------------------------------------------------------------------
+# The alignment card (NEH-462)
+# ---------------------------------------------------------------------------
+
+ALIGNMENT_UNAVAILABLE = "alignment_unavailable"
+ALIGNMENT_UNAVAILABLE_MESSAGE = "This unit cannot read the alignment card: OpenCV is not installed in the backend's environment."
+ALIGNMENT_ROLE_UNKNOWN = "alignment_role_unknown"
+ALIGNMENT_ROLE_UNKNOWN_MESSAGE = "Captua does not know which page this camera photographs. Confirm which camera is which, then check its alignment."
+
+# The resolution of an alignment card picture: the largest preset, so the
+# markers' corners are found as finely as the camera allows.
+ALIGNMENT_RESOLUTION = "high"
+
+
+class AlignmentCamera(BaseModel):
+	"""One page role's camera and its recorded alignment (capture.camera_alignment.evaluate)."""
+	role: Literal["left", "right"]
+	hardware_id: Optional[str] = None
+	state: Literal["missing", "stale", "recorded"]
+	band: Optional[Literal["good", "acceptable", "adjust"]] = None
+	# The stored value, as CameraRegistry.set_alignment wrote it: recorded_at,
+	# recorded_by, role, pair and readings (capture.alignment_card.summary).
+	alignment: Optional[dict] = None
+
+
+class AlignmentStatus(BaseModel):
+	"""The cameras' recorded alignment and whether the set-up step is due."""
+	step_due: bool
+	cameras: List[AlignmentCamera]
+	# False when this unit cannot read the card (no OpenCV).
+	available: bool
+
+
+class AlignmentReading(BaseModel):
+	"""One picture of the alignment card, read."""
+	camera_index: int
+	# The clockwise turn the picture was given before it was read; null when
+	# the capture reported none and it was read as delivered.
+	rotation_deg: Optional[int] = None
+	# capture.alignment_card's result: codes and numbers, no prose.
+	result: dict
+	# The reduced picture with the card's outline drawn on it, as a base64
+	# JPEG; null when the picture could not be decoded.
+	overlay_jpeg: Optional[str] = None
+	# For the set-up step: what was recorded, or null when the card was not
+	# read. Always null for the camera check's reading.
+	recorded: Optional[dict] = None
+
+
+def _alignment_status(registry) -> AlignmentStatus:
+	from capture.alignment_card import available
+
+	evaluation = _alignment_evaluation(registry)
+	return AlignmentStatus(
+		step_due=evaluation["step_due"],
+		cameras=[AlignmentCamera(**camera) for camera in evaluation["cameras"].values()],
+		available=available(),
+	)
+
+
+def _refuse_alignment_unavailable() -> None:
+	"""503 alignment_unavailable when OpenCV cannot be imported; checked before any camera is touched."""
+	from capture.alignment_card import available
+
+	if not available():
+		raise HTTPException(status_code=503, detail={
+			"code": ALIGNMENT_UNAVAILABLE,
+			"message": ALIGNMENT_UNAVAILABLE_MESSAGE,
+		})
+
+
+def _read_alignment_card(camera_index: int) -> AlignmentReading:
+	"""Take a test capture with the camera and read the alignment card in it.
+
+	The picture is turned upright by the rotation the capture applied, as
+	the page layout check does (capture.page_layout); a capture that reported
+	none is read as delivered. The overlay is a reduced JPEG of that upright
+	picture with the card's outline and gutter edge drawn on it. A 6000 x
+	4000 JPEG is read in under a second on a Raspberry Pi 5.
+	"""
+	import base64
+
+	from capture import alignment_card
+
+	taken = _take_test_capture(camera_index, ALIGNMENT_RESOLUTION)
+	image_bytes = taken[0]
+	rotation = getattr(taken, "rotate_deg", None)
+	if rotation not in (0, 90, 180, 270):
+		rotation = None
+	try:
+		result, gray = alignment_card.read_jpeg(image_bytes, rotation_deg=rotation or 0)
+		overlay = alignment_card.overlay_jpeg(gray, result) if gray is not None else None
+	except alignment_card.AlignmentUnavailable:
+		raise HTTPException(status_code=503, detail={
+			"code": ALIGNMENT_UNAVAILABLE,
+			"message": ALIGNMENT_UNAVAILABLE_MESSAGE,
+		})
+	except Exception:
+		logger.exception(f"Reading the alignment card in camera {camera_index}'s picture failed")
+		raise HTTPException(status_code=500, detail="Reading the alignment card failed")
+	return AlignmentReading(
+		camera_index=camera_index,
+		rotation_deg=rotation,
+		result=result,
+		overlay_jpeg=base64.b64encode(overlay).decode("ascii") if overlay is not None else None,
+	)
+
+
+@router.get("/alignment", response_model=AlignmentStatus)
+def get_alignment(current_user: User = Depends(allow_read_only)):
+	"""
+	The cameras' alignment as recorded in the camera set-up, and whether the step is due (NEH-462).
+
+	For each page role, the body of the pair confirmed now and the alignment
+	recorded for it: `missing` (never recorded), `stale` (recorded with
+	another pair) or `recorded`, with its band. `step_due` is true while
+	either is not recorded. Read from the camera registry only: no camera is
+	touched, and a unit without OpenCV answers too, with `available` false.
+	"""
+	return _alignment_status(_get_camera_registry())
+
+
+@router.post("/alignment-check/{camera_index}", response_model=AlignmentReading, dependencies=_CAMERA_BUSY)
+def check_alignment(camera_index: int, current_user: User = Depends(allow_contributor)):
+	"""
+	The camera check's "Check alignment with the card": take a test capture and read the card (NEH-462).
+
+	Anyone who may take the camera check's test captures may read the card.
+	Nothing is recorded and nothing in the set-up changes, so this reading
+	never refuses or allows a capture. 503 alignment_unavailable when this
+	unit cannot read the card, before the camera is touched; the test
+	capture's own errors as POST /cameras/test-capture/{camera_index}
+	answers them. A picture in which the card is not found is answered 200
+	with result.read false and its reason.
+	"""
+	_refuse_alignment_unavailable()
+	return _read_alignment_card(camera_index)
+
+
+@router.post("/alignment/{camera_index}", response_model=AlignmentReading, dependencies=_CAMERA_BUSY)
+def record_alignment(camera_index: int, current_user: User = Depends(allow_admin)):
+	"""
+	The camera set-up's alignment step: take a test capture, read the card and record the reading (NEH-462).
+
+	An administrator's. The camera must hold a page role in the pair
+	confirmed now: the body at camera_index (by the backend's device list)
+	is looked up in the registry's confirmed pair, and a camera that is not
+	listed, has no identity or is not in the pair is a 409
+	alignment_role_unknown, before the camera is touched. When the card is
+	read, the readings (capture.alignment_card.summary) are recorded on the
+	body's registry record with the time, the administrator's username, the
+	role and the pair (CameraRegistry.set_alignment), replacing the one
+	before, whatever the band; when it is not, nothing is recorded. The
+	answer is the reading and what was recorded. A registry that cannot be
+	written raises StorageUnavailableError, which the app answers with 503.
+	"""
+	_refuse_alignment_unavailable()
+	try:
+		from capture.camera_registry import CameraRegistry
+		from capture.camera_roles import has_identity
+		from capture.service import get_backend
+		from capture import alignment_card
+	except ImportError as e:
+		raise HTTPException(status_code=503, detail=f"Capture system not available: {e}")
+
+	try:
+		raw_devices = get_backend().list_devices()
+	except Exception as exc:
+		logger.exception(f"Listing cameras for the alignment step failed: {exc}")
+		raise HTTPException(status_code=503, detail=f"Camera listing failed: {exc}")
+	rows = [dev for dev in raw_devices if dev.get("index") == camera_index]
+	if not rows:
+		raise HTTPException(status_code=404, detail=f"Camera {camera_index} is not connected")
+	row = rows[0]
+	registry = CameraRegistry()
+	pair = registry.get_confirmed_pair()
+	role = None
+	if pair is not None and has_identity(row) and not row.get("identity_ambiguous"):
+		role = next((r for r, hw in pair.items() if hw == row.get("hardware_id")), None)
+	if role is None:
+		raise HTTPException(status_code=409, detail={
+			"code": ALIGNMENT_ROLE_UNKNOWN,
+			"message": ALIGNMENT_ROLE_UNKNOWN_MESSAGE,
+		})
+
+	reading = _read_alignment_card(camera_index)
+	if reading.result.get("read"):
+		reading.recorded = registry.set_alignment(
+			row["hardware_id"],
+			alignment_card.summary(reading.result),
+			role=role,
+			pair=pair,
+			recorded_by=current_user.username,
+		)
+	return reading
 
 
 def _commit_capture(db: Session, request, kind: str, user: User) -> Optional[dict]:
@@ -1958,9 +2247,12 @@ def trigger_capture(
 			status_code=422,
 			detail=f"Record {retake_record.id} was captured in '{retake_record.capture_mode}' mode; use the dual-capture endpoint to recapture it."
 		)
-	_refuse_a_capture_while_camera_setup_is_needed()
+	raw_devices = _refuse_a_capture_while_camera_setup_is_needed()
 	_refuse_a_page_before_its_colour_card_shots(db, request.collection_id, retake_record)
 	_refuse_a_capture_while_a_focal_length_notice_is_open(db, request.collection_id, retake_record)
+	_refuse_a_capture_with_a_camera_to_adjust(db, request.collection_id, retake_record, raw_devices,
+	                                          [request.camera_index], request.allow_misaligned_camera,
+	                                          current_user)
 	_refuse_a_capture_while_a_lens_reads_af([request.camera_index], request.allow_lens_af)
 	starts_volume = _refuse_a_new_volume_out_of_turn(db, request.collection_id, retake_record, current_user)
 	retook_pending = retake_record is not None and recapture_turn.record_is_pending(retake_record)
@@ -2221,9 +2513,11 @@ def trigger_dual_capture(
 			status_code=422,
 			detail=f"Record {retake_record.id} was captured in '{retake_record.capture_mode}' mode; use the single-capture endpoint to recapture it."
 		)
-	_refuse_a_capture_while_camera_setup_is_needed()
+	raw_devices = _refuse_a_capture_while_camera_setup_is_needed()
 	_refuse_a_page_before_its_colour_card_shots(db, request.collection_id, retake_record)
 	_refuse_a_capture_while_a_focal_length_notice_is_open(db, request.collection_id, retake_record)
+	_refuse_a_capture_with_a_camera_to_adjust(db, request.collection_id, retake_record, raw_devices,
+	                                          [0, 1], request.allow_misaligned_camera, current_user)
 	_refuse_a_capture_while_a_lens_reads_af([0, 1], request.allow_lens_af)
 	starts_volume = _refuse_a_new_volume_out_of_turn(db, request.collection_id, retake_record, current_user)
 	retook_pending = retake_record is not None and recapture_turn.record_is_pending(retake_record)

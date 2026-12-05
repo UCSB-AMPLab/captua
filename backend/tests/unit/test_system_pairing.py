@@ -354,6 +354,8 @@ TRACKED_CAMERA_ROUTES = {
     ("POST", "/focus/{camera_index}"), ("POST", "/focus-lock/{camera_index}"),
     ("POST", "/settings/{camera_index}"), ("POST", "/calibrate"), ("POST", "/calibrate/white-balance"),
     ("PUT", "/dslr/{camera_index}/settings"), ("POST", "/rescan"), ("PUT", "/exposure"),
+    # The alignment card's reads take a test capture (NEH-462).
+    ("POST", "/alignment-check/{camera_index}"), ("POST", "/alignment/{camera_index}"),
 }
 
 

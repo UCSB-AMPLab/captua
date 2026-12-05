@@ -1,0 +1,221 @@
+// What the interface says about an alignment card reading (NEH-462): the
+// advice in plain words from the backend's codes and numbers, the numbers
+// under "Details", and the capture refusal while a camera needs adjusting.
+//
+// Version: 0.5.0
+
+import { describe, expect, it } from 'vitest';
+import { en } from './i18n/en';
+import { es } from './i18n/es';
+import {
+	alignmentAdvice,
+	alignmentDetails,
+	alignmentReadRefusal,
+	alignmentRefusal,
+	isAlignmentOverrideRefused,
+	type AlignmentReadingFields
+} from './alignment';
+import { captureErrorText } from './capture-errors';
+
+class ApiError extends Error {
+	detail?: unknown;
+	status?: number;
+	constructor(message: string, detail?: unknown, status?: number) {
+		super(message);
+		this.name = 'ApiError';
+		this.detail = detail;
+		this.status = status;
+	}
+}
+
+const GUTTER_INSIDE = {
+	inside: true,
+	distance_mm: 4,
+	signed_mm: 4,
+	end_a_signed_mm: 4.2,
+	end_b_signed_mm: 3.8,
+	outside_beyond_tolerance: false
+};
+
+function reading(extra: Partial<AlignmentReadingFields> = {}): AlignmentReadingFields {
+	return {
+		read: true,
+		markers_found: [21, 22, 23, 24],
+		markers_missing: [],
+		card_too_small: false,
+		rotation_deg: 0.1,
+		rotation_band: 'good',
+		tilt_deg: 0.2,
+		tilt_about_gutter_deg: 0.2,
+		tilt_along_gutter_deg: 0.05,
+		tilt_band: 'good',
+		band: 'good',
+		gutter: GUTTER_INSIDE,
+		dpi_along_gutter: 331.4,
+		dpi_across_gutter: 330.6,
+		card_fill_fraction: 0.38,
+		focal_assumed: false,
+		...extra
+	};
+}
+
+describe('alignmentAdvice', () => {
+	it('says nothing needs changing in the band good, and where the gutter edge falls', () => {
+		expect(alignmentAdvice(reading(), en)).toEqual([
+			'Rotation: no change needed.',
+			'Tilt: no change needed.',
+			'The gutter edge is 4 mm inside the picture: that much of the facing page shows.'
+		]);
+	});
+
+	it('turns the camera clockwise for a positive rotation, a little when acceptable', () => {
+		const acceptable = alignmentAdvice(
+			reading({ rotation_deg: 0.8, rotation_band: 'acceptable' }),
+			en
+		);
+		expect(acceptable[0]).toBe('Turn the camera a little clockwise, as seen from behind it.');
+		const adjust = alignmentAdvice(reading({ rotation_deg: -2, rotation_band: 'adjust' }), en);
+		expect(adjust[0]).toBe('Turn the camera counterclockwise, as seen from behind it.');
+	});
+
+	it('tips the camera toward the gutter when the lens points toward the outer edge, and toward the other end', () => {
+		const lines = alignmentAdvice(
+			reading({
+				tilt_deg: 2,
+				tilt_band: 'adjust',
+				tilt_about_gutter_deg: 1.6,
+				tilt_along_gutter_deg: -1.2
+			}),
+			en
+		);
+		expect(lines).toContain('Tip the camera so that it points more toward the gutter.');
+		expect(lines).toContain(
+			'Tip the camera so that it points more toward the end of the card marked B.'
+		);
+
+		const other = alignmentAdvice(
+			reading({
+				tilt_deg: 1,
+				tilt_band: 'acceptable',
+				tilt_about_gutter_deg: -0.9,
+				tilt_along_gutter_deg: 0.05
+			}),
+			en
+		);
+		expect(other).toContain(
+			'Tip the camera a little so that it points more toward the outer edge of the page.'
+		);
+		expect(other.some((l) => l.includes('end of the card'))).toBe(false);
+	});
+
+	it('asks for the camera to move toward the gutter only beyond the tolerance', () => {
+		const out = { ...GUTTER_INSIDE, inside: false, distance_mm: 4, signed_mm: -4 };
+		expect(
+			alignmentAdvice(reading({ gutter: { ...out, outside_beyond_tolerance: true } }), en).at(-1)
+		).toBe(
+			'The gutter edge is 4 mm outside the picture: that much of this page at the gutter is missing. Move the camera toward the gutter.'
+		);
+		expect(
+			alignmentAdvice(
+				reading({ gutter: { ...out, distance_mm: 0.5, outside_beyond_tolerance: false } }),
+				en
+			).at(-1)
+		).toBe('The gutter edge is 0.5 mm outside the picture.');
+	});
+
+	it('says why no reading was made, and what a partial card means', () => {
+		expect(alignmentAdvice({ read: false, why: 'one_marker' }, en)).toEqual([
+			en.align_not_read('one_marker')
+		]);
+		const lines = alignmentAdvice(
+			reading({
+				card_too_small: true,
+				markers_missing: [
+					{ id: 23, outside_picture: false },
+					{ id: 24, outside_picture: true }
+				],
+				focal_assumed: true
+			}),
+			en
+		);
+		expect(lines.slice(0, 3)).toEqual([
+			en.align_too_small,
+			en.align_marker_outside,
+			en.align_marker_unread
+		]);
+		expect(lines.at(-1)).toBe(en.align_focal_assumed);
+	});
+
+	it("writes the Spanish with a decimal comma and the card's words for the gutter", () => {
+		const g = { ...GUTTER_INSIDE, distance_mm: 4.25 };
+		expect(alignmentAdvice(reading({ gutter: g }), es).at(-1)).toContain(
+			'El borde del pliegue queda 4,3 mm'
+		);
+		expect(
+			alignmentAdvice(reading({ tilt_deg: 2, tilt_band: 'adjust', tilt_about_gutter_deg: 2 }), es)
+		).toContain('Inclina la cámara para que apunte más hacia el pliegue central.');
+	});
+});
+
+describe('alignmentDetails', () => {
+	it('lists the numbers in the language of the catalogue', () => {
+		const rows = alignmentDetails(reading({ rotation_deg: -0.456 }), es);
+		expect(rows[0]).toEqual(['Giro', '-0,46°']);
+		expect(rows.find(([label]) => label === es.align_d_dpi)?.[1]).toBe(
+			'331 DPI a lo largo del pliegue central y 331 DPI en sentido perpendicular'
+		);
+		expect(rows.at(-1)).toEqual(['Cuadros leídos', '4 de 4']);
+		expect(alignmentDetails({ read: false }, en)).toEqual([]);
+	});
+});
+
+const adjust = (cameras: unknown, mayOverride = false) =>
+	new ApiError(
+		'English',
+		{ code: 'camera_alignment_adjust', message: 'English', cameras, may_override: mayOverride },
+		409
+	);
+
+describe('alignmentRefusal', () => {
+	it('answers the cameras of a 409 camera_alignment_adjust and whether the caller may override', () => {
+		expect(alignmentRefusal(adjust([0]))).toEqual({ cameras: [0], mayOverride: false });
+		expect(alignmentRefusal(adjust([0, 1], true))).toEqual({ cameras: [0, 1], mayOverride: true });
+	});
+
+	it('answers null for anything else', () => {
+		expect(
+			alignmentRefusal(new ApiError('x', { code: 'camera_alignment_adjust', cameras: [0] }, 403))
+		).toBeNull();
+		expect(
+			alignmentRefusal(new ApiError('x', { code: 'lens_on_af', cameras: [0] }, 409))
+		).toBeNull();
+		expect(alignmentRefusal(adjust([]))).toBeNull();
+		expect(alignmentRefusal(null)).toBeNull();
+	});
+
+	it('tells the refusals of a read apart', () => {
+		expect(alignmentReadRefusal(new ApiError('x', { code: 'alignment_unavailable' }, 503))).toBe(
+			'alignment_unavailable'
+		);
+		expect(alignmentReadRefusal(new ApiError('x', { code: 'alignment_role_unknown' }, 409))).toBe(
+			'alignment_role_unknown'
+		);
+		expect(alignmentReadRefusal(new ApiError('x', 'Camera 0 is not connected', 404))).toBeNull();
+	});
+});
+
+describe('captureErrorText: the alignment refusals', () => {
+	it("names the camera to adjust by its page, never the backend's text", () => {
+		for (const msgs of [en, es]) {
+			expect(captureErrorText(adjust([1]), msgs, 'operator', false, 0)).toBe(
+				msgs.lv_err_alignment('right')
+			);
+			expect(captureErrorText(adjust([0, 1]), msgs, 'operator', false, 0)).toBe(
+				msgs.lv_err_alignment('both')
+			);
+			const override = new ApiError('x', { code: 'alignment_override_admin_only' }, 403);
+			expect(isAlignmentOverrideRefused(override)).toBe(true);
+			expect(captureErrorText(override, msgs, 'operator')).toBe(msgs.lv_err_alignment_admin_only);
+		}
+	});
+});
