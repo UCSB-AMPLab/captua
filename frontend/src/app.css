@@ -1828,6 +1828,59 @@ tr:hover .drag-handle {
 	font-size: var(--text-sm);
 	color: var(--color-light);
 }
+
+/* Exchanging the odd and even pages of a volume: the dialog of
+   VolumeExchangePages.svelte. */
+.exchange-pages-backdrop {
+	position: fixed;
+	inset: 0;
+	background-color: rgba(0, 0, 0, 0.65);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 300;
+	padding: 24px;
+}
+.exchange-pages-card {
+	background-color: var(--color-surface);
+	border: var(--border-width) solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 28px;
+	width: 100%;
+	max-width: 520px;
+	max-height: 100%;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	box-shadow: var(--shadow-lg);
+	outline: none;
+}
+.exchange-pages-title {
+	margin: 0;
+	font-size: var(--text-h4);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+}
+.exchange-pages-body {
+	margin: 0;
+	font-size: var(--text-base);
+	line-height: 1.5;
+	color: var(--color-light);
+}
+.exchange-pages-muted {
+	color: var(--color-light-grey);
+}
+.exchange-pages-warning {
+	color: var(--color-warning);
+}
+.exchange-pages-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 4px;
+}
 .offsite-dialog-choices {
 	display: flex;
 	flex-direction: column;

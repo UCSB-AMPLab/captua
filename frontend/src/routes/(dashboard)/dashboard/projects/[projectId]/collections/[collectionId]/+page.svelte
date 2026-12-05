@@ -22,6 +22,12 @@
 	// A testing volume also offers a copy of its pictures to a USB drive, to the
 	// testing account and the administrator (UsbCopyDialog.svelte).
 	//
+	// An administrator has, in the toolbar beside the export, the exchange of
+	// the volume's odd and even pages (NEH-408, VolumeExchangePages.svelte):
+	// for a volume captured with the cameras assigned to the wrong pages. After
+	// an exchange the page reads its records again, so the pages are shown
+	// exchanged.
+	//
 	// Version: 0.5.0
 
 	import { onMount, untrack } from 'svelte';
@@ -43,6 +49,7 @@
 	import {
 		canCopyToUsb,
 		canHandOver as handsOver,
+		canManageOffsite,
 		inTestingSpace,
 		takesPartInWorkflow
 	} from '$lib/unit-mode';
@@ -59,6 +66,7 @@
 	import ThumbnailStrip from './ThumbnailStrip.svelte';
 	import RecordStatusBar from '$lib/components/RecordStatusBar.svelte';
 	import HandoverControls from '$lib/components/HandoverControls.svelte';
+	import VolumeExchangePages from '$lib/components/VolumeExchangePages.svelte';
 	import { getVolumeTopbar } from '$lib/volume-topbar';
 	import { retakeUrl } from '$lib/queue';
 	import { dismissible, trapFocus } from '$lib/dialog';
@@ -162,6 +170,11 @@
 		canCopyToUsb($userRole, ($page.data as PageData).collectionTesting === true)
 	);
 	let showUsbDialog = $state(false);
+
+	// The exchange of the volume's odd and even pages: the administrator only
+	// (the backend refuses anyone else).
+	let offersPageExchange = $derived(canManageOffsite($userRole));
+	let exchangeDialog = $state<{ open: () => void } | null>(null);
 
 	let followsWorkflow = $derived(!!$userRole && takesPartInWorkflow($userRole));
 
@@ -724,9 +737,22 @@
 			onExport={followsWorkflow ? () => (showChooserModal = true) : undefined}
 			onDownloadPictures={followsWorkflow ? undefined : downloadImagesZip}
 			onCopyToUsb={offersUsbCopy ? () => (showUsbDialog = true) : undefined}
+			onExchangePages={offersPageExchange ? () => exchangeDialog?.open() : undefined}
 		/>
 	</div>
 </div>
+
+{#if offersPageExchange}
+	{#key collectionId}
+		<VolumeExchangePages
+			bind:this={exchangeDialog}
+			{collectionId}
+			onExchanged={(forId) => {
+				if (forId === collectionId) loadRecords({ inPlace: true });
+			}}
+		/>
+	{/key}
+{/if}
 
 {#if inspectedRecord}
 	<ImageViewerModal

@@ -1,4 +1,4 @@
-# Version: 0.1.0-beta
+# Version: 0.5.0
 
 from dataclasses import dataclass, field, asdict
 from typing import List, Dict, Optional, Union
@@ -363,12 +363,20 @@ PREVIEW_DIGEST_RECORD_TYPE = "preview_digest"
 # not a page: no record or image row is ever made from this line.
 CALIBRATION_RECORD_TYPE = "calibration"
 
-# Records that carry a capture id but are not capture records: the fixity
-# index reads them, but the export bag, the startup repair of a volume's
-# manifest, a rebuild from disk and the index's set of captured ids do not
-# count them.
+# The page roles of a volume exchanged by an administrator
+# (app.core.page_exchange), written after the exchange is committed:
+# `{"record_type": "role_exchange", "exchanged_at", "exchanged_by",
+# "records", "images", "image_ids", "colour_card_shots",
+# "colour_card_shot_ids"}`. It carries no capture id. The capture records
+# keep the roles written at capture time; the rows hold the roles now.
+ROLE_EXCHANGE_RECORD_TYPE = "role_exchange"
+
+# Records that are not capture records: the fixity index reads those that
+# carry a capture id, but the export bag, the startup repair of a volume's
+# manifest, a rebuild from disk, an adoption's copies and the index's set of
+# captured ids do not count them.
 NON_CAPTURE_RECORD_TYPES = frozenset({RELOCATION_RECORD_TYPE, PREVIEW_DIGEST_RECORD_TYPE,
-                                      CALIBRATION_RECORD_TYPE})
+                                      CALIBRATION_RECORD_TYPE, ROLE_EXCHANGE_RECORD_TYPE})
 
 
 def is_capture_record(entry) -> bool:
@@ -487,5 +495,19 @@ def append_calibration_record(volume_root: Path, payload: Dict) -> None:
     metadata_dir = volume_root / "metadata"
     metadata_dir.mkdir(parents=True, exist_ok=True)
     line = (json.dumps({"record_type": CALIBRATION_RECORD_TYPE, **payload}, ensure_ascii=False) + "\n").encode("utf-8")
+    with _manifest_append_lock:
+        _append_line(metadata_dir / "manifest.jsonl", line)
+
+
+def append_role_exchange_record(volume_root: Path, payload: Dict) -> None:
+    """Append a page exchange's line (ROLE_EXCHANGE_RECORD_TYPE) to a volume's capture manifest.
+
+    `payload` carries every key but `record_type`, which is set here. One
+    O_APPEND write, fsynced, a newline first if the last line is torn, as
+    append_manifest_record writes. Raises OSError when it cannot be written.
+    """
+    metadata_dir = volume_root / "metadata"
+    metadata_dir.mkdir(parents=True, exist_ok=True)
+    line = (json.dumps({"record_type": ROLE_EXCHANGE_RECORD_TYPE, **payload}, ensure_ascii=False) + "\n").encode("utf-8")
     with _manifest_append_lock:
         _append_line(metadata_dir / "manifest.jsonl", line)

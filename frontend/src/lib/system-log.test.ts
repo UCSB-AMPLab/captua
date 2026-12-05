@@ -7,7 +7,7 @@
 // underscores. An entry from today shows its time; an older one its date as
 // well, since the list can span days.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { describe, expect, it } from 'vitest';
 import { describeLogEntry, formatLogTime, SYSTEM_LOG_LIMIT } from './system-log';
 import { formatApiDate } from './format-date';
@@ -59,6 +59,7 @@ const ACTIONS = [
 	'new_volume_started',
 	'offsite_settings_refused',
 	'offsite_settings_saved',
+	'pages_exchanged',
 	'power_poweroff',
 	'power_reboot',
 	'preview_digests_backfilled',

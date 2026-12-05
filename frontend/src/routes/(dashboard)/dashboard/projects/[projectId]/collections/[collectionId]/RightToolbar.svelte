@@ -9,7 +9,9 @@
 	// "Download pictures" button takes the place of the export button and
 	// downloads the volume's pictures as a ZIP at once. With `onCopyToUsb` (a
 	// testing volume, for the testing account and the administrator) a button
-	// opens the copy to a USB drive.
+	// opens the copy to a USB drive. With `onExchangePages` (the
+	// administrator, NEH-408) a button opens the exchange of the volume's odd
+	// and even pages.
 
 	import { stepZoom } from '$lib/pan-zoom';
 
@@ -22,7 +24,8 @@
 		onZoomChange,
 		onExport,
 		onDownloadPictures,
-		onCopyToUsb
+		onCopyToUsb,
+		onExchangePages
 	}: {
 		viewMode: 'list' | 'spread' | 'grid';
 		zoom: number;
@@ -33,6 +36,7 @@
 		onExport?: () => void;
 		onDownloadPictures?: () => void;
 		onCopyToUsb?: () => void;
+		onExchangePages?: () => void;
 	} = $props();
 
 	function handleZoomIn() {
@@ -225,6 +229,20 @@
 			aria-label={$m.testing_usb_copy}
 		>
 			<span class="material-symbols-outlined icon-md">usb</span>
+		</button>
+	{/if}
+
+	{#if onExchangePages}
+		{#if !onExport && !onDownloadPictures && !onCopyToUsb}<div class="divider"></div>{/if}
+		<button
+			class="tool-btn"
+			data-exchange-pages
+			onclick={onExchangePages}
+			title={$m.pgx_action}
+			aria-label={$m.pgx_action}
+			aria-haspopup="dialog"
+		>
+			<span class="material-symbols-outlined icon-md">swap_horiz</span>
 		</button>
 	{/if}
 </div>

@@ -158,7 +158,15 @@ manifest, and their offsite-freed lines. None blocks the run when K is at
 least the highest number the old records used: their keys then carry numbers
 1 to K, and the planned ones K + 1 on.
 
-Version: 0.3.0
+A rebuilt volume whose pages an administrator has since exchanged
+(app.core.page_exchange) holds the other role on every image, missing side
+and colour card shot than the plan gives, and its manifest holds a
+`role_exchange` line that this command does not read. A run on such a volume
+reports each record as differing in its images (`images`, or
+`<role>.<field>`) and refuses to treat it as done. The run is not repeated
+on a volume after its pages are exchanged.
+
+Version: 0.5.0
 """
 
 import argparse

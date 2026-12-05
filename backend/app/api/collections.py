@@ -1,4 +1,4 @@
-# Version: 0.4.1
+# Version: 0.5.0
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.encoders import jsonable_encoder
@@ -1936,6 +1936,43 @@ def take_back_collection(
               actor=current_user.username, subject=collection.name,
               detail=f"{taken_back} records")
     return {"collection_id": collection_id, "taken_back": taken_back}
+
+
+@router.get("/{collection_id}/exchange-pages")
+def plan_exchange_pages(
+    collection_id: int,
+    current_user: User = Depends(allow_admin),
+    db: Session = Depends(get_db_dependency)
+):
+    """What exchanging the volume's pages would change now, and the refusal it would meet (app.core.page_exchange).
+
+    `records`, `images` and `colour_card_shots` are counted without locks;
+    `refusal` is {code, message} or null. The exchange decides again.
+    """
+    from app.core import page_exchange
+
+    if db.get(Collection, collection_id) is None:
+        raise HTTPException(status_code=404, detail=f"Collection {collection_id} not found")
+    return {"collection_id": collection_id, **page_exchange.counts(db, collection_id),
+            "refusal": page_exchange.current_refusal(db, collection_id)}
+
+
+@router.post("/{collection_id}/exchange-pages", status_code=200)
+def exchange_pages(
+    collection_id: int,
+    current_user: User = Depends(allow_admin),
+    db: Session = Depends(get_db_dependency)
+):
+    """Exchange the page roles, left and right, of every record of the volume (app.core.page_exchange).
+
+    For a volume captured with the cameras assigned to the wrong pages. Only
+    an administrator. 409 with {code, message} when refused: `volume_in_review`
+    first of all. The result gives the counts and whether the volume's
+    manifest was annotated (`manifest_annotated`, `manifest_error`).
+    """
+    from app.core import page_exchange
+
+    return page_exchange.exchange_pages(db, collection_id, current_user.username)
 
 
 @router.get("/{collection_id}/status-changes", response_model=List[RecordStatusChangeRead])
