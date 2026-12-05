@@ -2,7 +2,7 @@
 // buttons show for which mix of statuses, what each dialog says, and what is
 // reported after promote and take-back answer.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
@@ -10,6 +10,7 @@ vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 import { collectionsApi, ApiError, type Record as ApiRecord } from '$lib/api';
 import HandoverControls from './HandoverControls.svelte';
+import { buttonDialogTabCases, outsideButton, press } from '$lib/test-support/button-dialog-tab';
 
 type S = ApiRecord['status'];
 let nextId = 1;
@@ -388,5 +389,46 @@ describe('HandoverControls', () => {
 		await expect.element(screen.getByRole('dialog')).toBeVisible();
 		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 		await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+	});
+	describe('Tab in the send dialog', () => {
+		buttonDialogTabCases(async () => {
+			const screen = mount(recs({ captured: 1 }));
+			await screen.getByRole('button', { name: 'Enviar a revisión' }).click();
+			await expect.element(screen.getByRole('dialog')).toBeVisible();
+			return {
+				card: screen.getByRole('dialog').element() as HTMLElement,
+				first: screen.getByRole('button', { name: 'Cancelar' }).element() as HTMLElement,
+				last: screen.getByRole('button', { name: 'Enviar', exact: true }).element() as HTMLElement
+			};
+		});
+
+		it('while every button is disabled, Tab goes through the controls always reachable, then to the dialog', async () => {
+			promoteSpy.mockReturnValue(new Promise(() => {}));
+			const screen = mount(recs({ captured: 1 }));
+			await screen.getByRole('button', { name: 'Enviar a revisión' }).click();
+			await screen.getByRole('button', { name: 'Enviar', exact: true }).click();
+			await expect.element(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+			const card = screen.getByRole('dialog').element() as HTMLElement;
+			card.focus();
+			expect(press('Tab').defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(card);
+			const r1 = outsideButton('r1', true);
+			const r2 = outsideButton('r2', true);
+			card.focus();
+			expect(press('Tab', true).defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(r1);
+			expect(press('Tab').defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(r2);
+			expect(press('Tab', true).defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(card);
+		});
+
+		it('with no dialog open, Tab is left to the browser', async () => {
+			const screen = mount(recs({ captured: 1 }));
+			const trigger = screen.getByRole('button', { name: 'Enviar a revisión' });
+			(trigger.element() as HTMLElement).focus();
+			expect(press('Tab').defaultPrevented).toBe(false);
+			expect(press('Tab', true).defaultPrevented).toBe(false);
+		});
 	});
 });
