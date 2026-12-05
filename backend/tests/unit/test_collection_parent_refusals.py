@@ -1,11 +1,14 @@
 """The parent checks of POST /collections/ and PATCH /collections/{id}, and DELETE's refusals of a non-empty volume.
 
-POST: a parent volume that does not exist is a 404. PATCH: a volume cannot be its
-own parent (400), a parent that does not exist is a 404, and a parent
-inside the volume's own subtree is a 400, at any depth. DELETE: a volume
-that still holds sub-volumes or records is a 409 naming both counts; a
-directory the disk refuses to remove is a 500, logged at ERROR, and the
-row stays.
+POST: with projects shown, a volume that names both a project and a parent
+volume is a 400, and a project or a parent volume that does not exist is a
+404; nothing is created. PATCH: a volume cannot be its own parent (400), a
+parent that does not exist is a 404, and a parent inside the volume's own
+subtree is a 400, at any depth. DELETE: a volume that still holds
+sub-volumes or records is a 409 naming both counts; a volume whose
+directory still holds a file another volume's record points at is a 409,
+and the row and the file stay; a directory the disk refuses to remove is a
+500, logged at ERROR, and the row stays.
 
 The projects and volumes are built as test_volume_change_log.py builds
 them.
@@ -19,10 +22,42 @@ import logging
 
 import pytest
 
+from tests.unit.test_unit_mode import _unit
 from tests.unit.test_volume_change_log import _project, _volume, operator  # noqa: F401  (fixture)
 
 
+def _volume_count(db):
+    from app.models.collection import Collection
+    db.expire_all()
+    return db.query(Collection).count()
+
+
 # ---- POST ----------------------------------------------------------------
+
+@pytest.mark.unit
+def test_a_new_volume_naming_both_a_project_and_a_parent_is_a_400(operator, db_session):
+    _unit(db_session, "offline", projects_enabled=True)
+    p = _project(db_session, "P")
+    parent = _volume(db_session, "Parent", p)
+
+    resp = operator.post("/collections/", json={"name": "N", "filename_stem": "xx-new-1",
+                                                "project_id": p.id, "parent_collection_id": parent.id})
+
+    assert resp.status_code == 400, resp.text
+    assert resp.json()["detail"] == "Cannot specify both project_id and parent_collection_id"
+    assert _volume_count(db_session) == 1
+
+
+@pytest.mark.unit
+def test_a_new_volume_in_a_missing_project_is_a_404(operator, db_session):
+    _unit(db_session, "offline", projects_enabled=True)
+
+    resp = operator.post("/collections/", json={"name": "N", "filename_stem": "xx-new-1", "project_id": 999999})
+
+    assert resp.status_code == 404, resp.text
+    assert resp.json()["detail"] == "Project 999999 not found"
+    assert _volume_count(db_session) == 0
+
 
 @pytest.mark.unit
 def test_a_new_volume_under_a_missing_parent_is_a_404(operator, db_session):
@@ -99,6 +134,34 @@ def test_a_volume_with_sub_volumes_and_records_is_not_deleted(operator, db_sessi
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"] == ("Cannot delete a non-empty collection: 1 sub-collection(s) and 2 record(s) "
                                      "remain. Move or delete them first.")
+
+
+@pytest.mark.unit
+def test_a_directory_holding_another_volumes_file_is_not_emptied(operator, db_session):
+    from app.core.storage_ops import collection_root_dir
+    from app.models.collection import Collection
+    from app.models.record import Record, RecordImage
+    p = _project(db_session, "P")
+    v = _volume(db_session, "V", p)
+    other = _volume(db_session, "Other", p)
+    col_dir = collection_root_dir(db_session, v)
+    kept = col_dir / "images" / "main" / "page.jpg"
+    kept.parent.mkdir(parents=True)
+    kept.write_bytes(b"jpeg")
+    rec = Record(title="r", collection_id=other.id, capture_mode="single")
+    db_session.add(rec)
+    db_session.commit()
+    db_session.add(RecordImage(record_id=rec.id, filename=kept.name, file_path=str(kept), format="jpg"))
+    db_session.commit()
+
+    resp = operator.delete(f"/collections/{v.id}")
+
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["detail"] == ("Collection directory still holds files referenced by other records. "
+                                     "Move those records first.")
+    db_session.expire_all()
+    assert db_session.get(Collection, v.id) is not None
+    assert kept.read_bytes() == b"jpeg"
 
 
 @pytest.mark.unit

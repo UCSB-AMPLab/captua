@@ -7,9 +7,11 @@ volume without a stem (409, ibid.), a content type that is not an image
 (400) and a declared size over the cap (413). The type is checked before
 the size. A body over the cap that declares no size is refused while it is
 streamed (413), and its partial file unlinked; a save that fails otherwise
-is a 500, logged, with its file unlinked. A commit that fails unlinks the
-file and its thumbnail and is a 500; a file that cannot be unlinked then is
-logged at WARNING with its path. An upload whose name has no image suffix
+is a 500, logged, with its file unlinked. A thumbnail that cannot be made
+is logged at WARNING under the name the client sent, and the upload is
+stored without one. A commit that fails unlinks the file and its thumbnail
+and is a 500; a file or a thumbnail that cannot be unlinked then is logged
+at WARNING with its path, and the answer is the same 500. An upload whose name has no image suffix
 is stored under the suffix of its content type.
 
 The volume and the record are those of test_upload_in_manifest.py.
@@ -156,6 +158,68 @@ def test_a_failed_commit_logs_a_file_it_cannot_unlink(client, db_session, captur
     assert any(m.startswith("Upload not recorded and its file could not be unlinked, left on disk: ")
                and m.endswith(": busy") for m in warnings), warnings
     assert _captures(override_projects_root) == [f"{STEM}-img_0001_c0.jpg"]
+
+
+@pytest.mark.unit
+def test_a_thumbnail_that_cannot_be_made_is_logged_and_the_upload_stored_without_one(
+        client, db_session, capture_settings, override_projects_root, volume, monkeypatch, caplog):
+    from app.api import records
+    from app.models.record import RecordImage
+    rec = _record(db_session, volume)
+
+    def fails(file_path, thumbnails_dir):
+        raise OSError("cannot decode")
+
+    monkeypatch.setattr(records, "generate_thumbnail", fails)
+
+    with caplog.at_level(logging.WARNING, logger="app.api.records"):
+        resp = _as_admin(client).post(f"/records/{rec.id}/images", files={"file": ("p.jpg", _jpeg(), "image/jpeg")})
+
+    assert resp.status_code == 200, resp.text
+    assert (resp.json()["filename"], resp.json()["thumbnail_path"]) == (f"{STEM}-img_0001_c0.jpg", None)
+    db_session.expire_all()
+    (row,) = db_session.query(RecordImage).all()
+    assert (row.record_id, row.filename, row.thumbnail_path) == (rec.id, f"{STEM}-img_0001_c0.jpg", None)
+    assert _captures(override_projects_root) == [f"{STEM}-img_0001_c0.jpg"]
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert "Failed to generate thumbnail for p.jpg: cannot decode" in warnings, warnings
+
+
+@pytest.mark.unit
+def test_a_failed_commit_logs_a_thumbnail_it_cannot_unlink(client, db_session, capture_settings,
+                                                          override_projects_root, volume, monkeypatch, caplog):
+    from app.api import records
+    rec = _record(db_session, volume)
+    real_commit = db_session.commit
+    thumbnails = []
+
+    def failing_commit():
+        raise RuntimeError("disk full at commit")
+
+    def delete_thumbnail(path):
+        thumbnails.append(path)
+        raise OSError("busy")
+
+    monkeypatch.setattr(db_session, "commit", failing_commit)
+    monkeypatch.setattr(records, "delete_thumbnail", delete_thumbnail)
+
+    with caplog.at_level(logging.WARNING, logger="app.api.records"):
+        resp = _as_admin(client).post(f"/records/{rec.id}/images", files={"file": ("p.jpg", _jpeg(), "image/jpeg")})
+
+    monkeypatch.setattr(db_session, "commit", real_commit)
+    assert resp.status_code == 500, resp.text
+    assert resp.json()["detail"] == "Failed to save image record"
+    (thumbnail,) = thumbnails
+    assert thumbnail and thumbnail.endswith(".jpg")
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert (f"Upload not recorded and its thumbnail could not be unlinked, left on disk: {thumbnail}: busy"
+            in warnings), warnings
+    assert not any("its file could not be unlinked" in m for m in warnings), warnings
+    assert _captures(override_projects_root) == []
+    assert _images(db_session) == 0
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert any(r.getMessage() == "Failed to persist image record: disk full at commit" and r.exc_info
+               for r in errors), [r.getMessage() for r in errors]
 
 
 @pytest.mark.unit
