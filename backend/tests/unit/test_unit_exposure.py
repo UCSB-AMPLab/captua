@@ -747,6 +747,111 @@ def test_a_set_back_that_cannot_be_read_back_records_no_white_balance(
 
 
 @pytest.mark.unit
+def test_a_session_opened_with_nothing_chosen_watches_the_values_its_captures_carry(
+        monkeypatch, rig, backend, registry, tmp_path):
+    # The session opened while the projects drive was absent: the registry read
+    # empty, so nothing was chosen at open. The drive is back, and the captures'
+    # configuration carries ISO 100.
+    rig.add(PORT_A, SERIAL_A, auto=True)
+    rows = []
+    backend._system_log = lambda **row: rows.append(row)
+    backend._get_or_open_session(0)
+    assert backend._sessions[0].exposure_wanted == {}
+    backend.capture_image(tmp_path / "a.jpg", types.SimpleNamespace(camera_index=0, iso=100))
+    assert rig.bodies[PORT_A]["iso"] == "100" and rows == []
+
+    rig.bodies[PORT_A]["iso"] = "800"
+    seen = _at_the_shutter(monkeypatch, rig, PORT_A)
+    config = types.SimpleNamespace(camera_index=0, iso=100)
+    backend.capture_image(tmp_path / "b.jpg", config)
+
+    assert seen == ["100"]
+    assert config.iso == 100
+    assert [r["action"] for r in rows] == ["capture_exposure_set_back"]
+
+
+def _unreadable_once(monkeypatch, widget, reason="exposure check"):
+    """Make `widget` unreadable in the tree of the session's next fetch for `reason`; the fetch itself succeeds."""
+    real_read = gb._PTPSession._read_back_exposure
+    real_get = gb.gp.Camera.get_config
+    armed, left = [False], [1]
+
+    def get_config(self):
+        cfg = real_get(self)
+        if not armed[0]:
+            return cfg
+        armed[0] = False
+        child = cfg.get_child_by_name
+
+        def get_child_by_name(name):
+            found = child(name)
+            if name == widget:
+                def unreadable():
+                    raise _GPhoto2Error(f"-1: {name} could not be read")
+                found.get_value = unreadable
+            return found
+
+        cfg.get_child_by_name = get_child_by_name
+        return cfg
+
+    def read(self, why="exposure read-back"):
+        if why == reason and left[0] > 0:
+            left[0] -= 1
+            armed[0] = True
+        return real_read(self, why)
+
+    monkeypatch.setattr(gb.gp.Camera, "get_config", get_config)
+    monkeypatch.setattr(gb._PTPSession, "_read_back_exposure", read)
+
+
+@pytest.mark.unit
+def test_a_confirmed_setting_that_could_not_be_read_once_is_not_reported_as_changed(
+        monkeypatch, rig, backend, registry, tmp_path):
+    rows = _chosen_rig(rig, backend, registry)
+    _take(backend, tmp_path, "a")
+    _unreadable_once(monkeypatch, "iso")
+    seen = _at_the_shutter(monkeypatch, rig, PORT_A)
+
+    unread = _take(backend, tmp_path, "b")
+
+    # Written and read back as an off-target setting is; the read-back reads it.
+    assert rows == []
+    assert seen == ["100"]
+    assert unread.iso == 100
+    assert _row(backend, 0)["exposure"]["unconfirmed"] == []
+
+    # The next capture is ordinary: no write, no row.
+    writes = len(rig.written(PORT_A, "iso"))
+    _take(backend, tmp_path, "c")
+    assert len(rig.written(PORT_A, "iso")) == writes and rows == []
+
+    # A real change after it is reported once.
+    rig.bodies[PORT_A]["iso"] = "800"
+    _take(backend, tmp_path, "d")
+    assert [r["action"] for r in rows] == ["capture_exposure_set_back"]
+
+
+@pytest.mark.unit
+def test_a_setting_unread_at_the_check_and_at_the_read_back_is_recorded_as_none(
+        monkeypatch, rig, backend, registry, tmp_path):
+    rows = _chosen_rig(rig, backend, registry)
+    _take(backend, tmp_path, "a")
+    _unreadable_once(monkeypatch, "iso")
+    _unreadable_once(monkeypatch, "iso", reason="exposure read-back")
+
+    config = _take(backend, tmp_path, "b")
+
+    assert rows == []
+    assert config.iso is None
+    assert _row(backend, 0)["exposure"]["unconfirmed"] == ["iso"]
+
+    # Read at its target by the next capture: confirmed again, no row.
+    again = _take(backend, tmp_path, "c")
+    assert again.iso == 100 and rows == []
+    assert _row(backend, 0)["exposure"]["unconfirmed"] == []
+
+
+@pytest.mark.unit
 def test_a_settings_read_between_a_change_on_the_camera_and_a_capture_hides_nothing(
         monkeypatch, rig, backend, registry, tmp_path):
     # The capture controls, the refocus dialog and every colour card shot read the settings.
