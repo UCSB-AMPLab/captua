@@ -1625,13 +1625,6 @@ export const en: Messages = {
 	lv_af_capture_anyway: 'Capture anyway',
 	lv_err_lens_af: (side: 'left' | 'right' | 'both' | 'single') =>
 		`Captua did not capture: ${side === 'left' ? 'the right camera reads' : side === 'right' ? 'the left camera reads' : side === 'both' ? 'both cameras read' : 'the camera reads'} AF`,
-	// A capture refused because Captua could not set a camera back to its own
-	// format after a quick scan picture. `side` is the page a camera takes, as
-	// in lv_err_lens_af.
-	lv_err_format_not_restored: (side: 'left' | 'right' | 'both' | 'single') =>
-		side === 'both'
-			? 'Captua did not capture: after a quick scan picture, Captua could not set both cameras back to their own format. Capture again; if this repeats, switch them off and on.'
-			: `Captua did not capture: after a quick scan picture, Captua could not set ${side === 'left' ? 'the right camera' : side === 'right' ? 'the left camera' : 'the camera'} back to its own format. Capture again; if this repeats, switch it off and on.`,
 	// NEH-462: a capture refused while a camera's recorded alignment needs
 	// adjusting. `side` is the page a camera takes, as in lv_af_body.
 	lv_align_title: (both: boolean) =>

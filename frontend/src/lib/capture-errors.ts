@@ -32,9 +32,7 @@
 //   administrator (NEH-462, alignment.ts);
 // - a request answered 200 with `success: false`, which the capture screen
 //   turns into a CaptureFailed carrying the backend's `error`: a camera that
-//   is not connected, a camera Captua could not set back to its own format
-//   after a quick scan picture (`capture_format_not_restored`), or the text
-//   of whatever failed during the capture.
+//   is not connected, or the text of whatever failed during the capture.
 // A request that ended in a timeout is not a failure the backend reported:
 // the capture screen asks the backend for the capture's id (capture-check.ts),
 // and only what that check ends in reaches this file: a CaptureNotSaved when
@@ -98,11 +96,6 @@ const RETAKE_MODE = /^Record \d+ was captured in '(single|dual)' mode;/;
 
 // The `error` of a 200 with success false when a camera is not connected.
 const CAMERA_NOT_CONNECTED = /^Camera (\d+) is not connected$/;
-
-// CaptureFormatNotRestoredError in capture/backends/errors.py: a camera that
-// Captua could not set back to its own format after a quick scan picture. The
-// code starts the camera's text; a dual capture's error carries one per camera.
-const FORMAT_NOT_RESTORED = /capture_format_not_restored: camera (\d+) /g;
 
 /** A capture the backend answered with `success: false`; `backendError` is its `error`, never shown. */
 export class CaptureFailed extends Error {
@@ -254,17 +247,6 @@ export function refusalReread(
 /** Whether a capture was refused with the backend's 409 for a volume without a stem. */
 export function isStemRequired(error: unknown): boolean {
 	return isConflict(error) && error instanceof Error && error.message === STEM_REQUIRED_DETAIL;
-}
-
-/**
- * The cameras whose format was not set back after a quick scan picture,
- * named in the `error` of a capture that failed with `success: false`;
- * null when it names none.
- */
-function formatNotRestoredCameras(error: unknown): number[] | null {
-	if (!(error instanceof CaptureFailed) || !error.backendError) return null;
-	const cameras = [...error.backendError.matchAll(FORMAT_NOT_RESTORED)].map((m) => Number(m[1]));
-	return cameras.length ? cameras : null;
 }
 
 /**
@@ -420,9 +402,6 @@ export function captureErrorText(
 	single = false,
 	leftCameraIndex = 0
 ): string {
-	const notRestored = formatNotRestoredCameras(error);
-	if (notRestored)
-		return msgs.lv_err_format_not_restored(lensAfSide(notRestored, leftCameraIndex, single));
 	const attempt = attemptText(error, msgs);
 	if (attempt !== null) return attempt;
 	if (!(error instanceof Error)) return msgs.lv_capture_error;
