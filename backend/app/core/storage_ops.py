@@ -5,7 +5,7 @@ These helpers keep the image files on disk consistent with the database when
 records are re-parented (move) or their container is removed (delete), and
 provide the guard that stops a delete from erasing files still referenced by surviving records.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import errno
@@ -15,6 +15,7 @@ import logging
 import os
 import shutil
 import uuid
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, List, Optional, Tuple
 
@@ -455,14 +456,7 @@ def relocate_image(
     dst = target_dir / src.name
     if src.resolve() == dst.resolve():
         return False  # already in place
-    sibling_masters: set = set()
-    if img.record is not None:
-        for other in img.record.images:
-            if other is img:
-                continue
-            resolved = resolve_within_storage(other.file_path)
-            if resolved is not None:
-                sibling_masters.add(resolved)
+    sibling_masters = _sibling_masters(img)
     sidecar = _raw_sidecar_to_carry(src)
     raw_buffer = _raw_buffer_to_carry(src, sibling_masters, object_session(img))
     if _name_taken(dst, src, sibling_masters):
@@ -472,37 +466,66 @@ def relocate_image(
     if moved is not None:
         moved.append((src, dst))
     if relocations is not None:
-        record = relocation_of(img, src, dst, fixity_index or FixityIndexOnce())
-        if record is not None:
-            relocations.append(record)
+        _note_relocation(img, src, dst, relocations, fixity_index)
     img.file_path = str(dst)
     if img.filename == src.name:
         img.filename = dst.name
 
     if sidecar is not None:
-        # In a volume's stem layout the sidecar goes to `previews/`, not beside
-        # the master (preview_sidecar_of), so its directory may not exist yet.
-        sidecar_dst = preview_sidecar_of(dst)
-        try:
-            sidecar_dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(sidecar), str(sidecar_dst))
-            if moved is not None:
-                moved.append((sidecar, sidecar_dst))
-        except OSError as e:
-            logger.warning(f"Moved {src} to {dst} but its preview sidecar could not follow, left at {sidecar}: {e}")
-            if not_moved is not None:
-                not_moved.append(sidecar.name)
+        _carry_preview_sidecar(sidecar, dst, src, not_moved, moved)
 
     if raw_buffer is not None:
         # Beside the master under its final stem, so a renamed master keeps it (raw_sidecar_of).
         _carry_sidecar(raw_buffer, raw_sidecar_of(dst), dst, src, not_moved, moved)
 
+    _drop_the_thumbnail(img, old_thumbnails)
+    return True
+
+
+def _drop_the_thumbnail(img: RecordImage, old_thumbnails: Optional[List[Path]]) -> None:
+    """Clear the row's thumbnail path and hand the old file, when inside the storage roots, to `old_thumbnails`."""
     old_thumb = resolve_within_storage(img.thumbnail_path)
     img.thumbnail_path = None
     if old_thumb is not None and old_thumbnails is not None:
         old_thumbnails.append(old_thumb)
 
-    return True
+
+def _note_relocation(img: RecordImage, src: Path, dst: Path, relocations: List[Relocation],
+                     fixity_index: Optional[FixityIndexOnce]) -> None:
+    """Append the relocation record the move of `img` from `src` to `dst` needs, if any (relocation_of)."""
+    record = relocation_of(img, src, dst, fixity_index or FixityIndexOnce())
+    if record is not None:
+        relocations.append(record)
+
+
+def _sibling_masters(img: RecordImage) -> set:
+    """The resolved stored paths, inside the storage roots, of the other images of `img`'s record."""
+    sibling_masters: set = set()
+    if img.record is not None:
+        for other in img.record.images:
+            if other is img:
+                continue
+            resolved = resolve_within_storage(other.file_path)
+            if resolved is not None:
+                sibling_masters.add(resolved)
+    return sibling_masters
+
+
+def _carry_preview_sidecar(sidecar: Path, master_dst: Path, src: Path,
+                           not_moved: Optional[List[str]], moved: Optional[List[Tuple[Path, Path]]]) -> None:
+    """Move a RAW master's preview to preview_sidecar_of its final path; a failure is logged at WARNING and listed in `not_moved`."""
+    # In a volume's stem layout the sidecar goes to `previews/`, not beside
+    # the master (preview_sidecar_of), so its directory may not exist yet.
+    sidecar_dst = preview_sidecar_of(master_dst)
+    try:
+        sidecar_dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(sidecar), str(sidecar_dst))
+        if moved is not None:
+            moved.append((sidecar, sidecar_dst))
+    except OSError as e:
+        logger.warning(f"Moved {src} to {master_dst} but its preview sidecar could not follow, left at {sidecar}: {e}")
+        if not_moved is not None:
+            not_moved.append(sidecar.name)
 
 
 def undo_relocations(moved: List[Tuple[Path, Path]]) -> List[Path]:
@@ -632,91 +655,127 @@ def relocate_images_and_commit(
     pairs are logged: a record names its image and its capture checksum, so
     it holds whichever way the commit went.
     """
-    moved: List[Tuple[Path, Path]] = []
-    old_thumbnails: List[Path] = []
-    relocations: List[Relocation] = []
+    run = _RelocationRun()
     fixity_index = FixityIndexOnce()
-    new_paths: dict = {}
     try:
         for img, target_dir in moves:
-            if relocate_image(img, target_dir, not_moved, moved, old_thumbnails, relocations, fixity_index):
-                new_paths[img.id] = img.file_path
+            if relocate_image(img, target_dir, not_moved, run.moved, run.old_thumbnails, run.relocations,
+                              fixity_index):
+                run.new_paths[img.id] = img.file_path
     except Exception as e:
         _rollback_logged(db, operation)
         # The rows still name the old paths, so the moves are reversed to match them.
-        not_restored = undo_relocations(moved)
-        if not_restored:
-            logger.exception(
-                f"{operation} failed on disk; {len(not_restored)} file(s) could not be put back: "
-                f"{[str(p) for p in not_restored]}"
-            )
-            raise HTTPException(
-                status_code=500,
-                detail="Failed to move the image files on disk, and some files could not be put back where they were",
-            ) from e
-        logger.exception(f"{operation} failed on disk; the files moved so far are back where they were")
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to move the image files on disk. The files are back where they were",
-        ) from e
+        _undo_a_failed_move(run, operation, e)
     except BaseException:
         _rollback_logged(db, operation)
-        undo_relocations(moved)
+        undo_relocations(run.moved)
         raise
-
-    def log_unknown_outcome() -> None:
-        for orig, current in moved:
-            logger.error(f"{operation}: commit outcome unknown; file left at {current}, originally at {orig}")
-        # A record names its image and carries its capture checksum, so it is
-        # true whether or not the rows landed: once a row names the file's new
-        # path (the commit landed, or the row is fixed by hand from the lines
-        # above), the integrity check resolves the file through it.
-        write_relocation_records(relocations)
 
     try:
         db.commit()
     except Exception as e:
         rolled_back = _rollback_logged(db, operation)
-        if not moved:
+        if not run.moved:
             raise  # no file moved (a metadata-only update, say), so nothing to put back
-        landed = _relocation_landed(db, new_paths) if rolled_back else None
-        if landed:
-            logger.warning(
-                f"{operation}: the commit raised but its rows hold the new paths, so it landed; "
-                f"the files stay where they were moved: {e}"
-            )
-            write_relocation_records(relocations)
-            _unlink_old_thumbnails(old_thumbnails)
-            return
-        if landed is None:
-            log_unknown_outcome()
-            logger.exception(f"{operation} DB commit failed and its outcome could not be determined; no file was moved back")
-            raise HTTPException(
-                status_code=500,
-                detail="The database update failed and its outcome could not be determined; the files were left at their new paths",
-            ) from e
-        not_restored = undo_relocations(moved)
-        if not_restored:
-            logger.exception(
-                f"{operation} DB commit failed; {len(not_restored)} file(s) could not be put back: "
-                f"{[str(p) for p in not_restored]}"
-            )
-            raise HTTPException(
-                status_code=500,
-                detail="Files were moved on disk but the database update failed, and some files could not be put back where they were",
-            ) from e
-        logger.exception(f"{operation} DB commit failed; the files are back where they were")
-        raise HTTPException(
-            status_code=500,
-            detail="The database update failed; the files are back where they were. Please retry",
-        ) from e
+        _settle_a_failed_commit(db, run, rolled_back, operation, e)
+        return
     except BaseException:
         _rollback_logged(db, operation)
-        log_unknown_outcome()
+        _log_unknown_outcome(run, operation)
         raise
 
-    write_relocation_records(relocations)
-    _unlink_old_thumbnails(old_thumbnails)
+    _finish_landed(run)
+
+
+@dataclass
+class _RelocationRun:
+    """What relocate_images_and_commit's moves left to undo or to finish.
+
+    `moved`: (original, new) pairs in the order the files moved.
+    `old_thumbnails`: to unlink once the commit has landed. `relocations`:
+    to write once the commit has landed, or when its outcome is unknown.
+    `new_paths`: image id to the file_path relocate_image set, for
+    _relocation_landed.
+    """
+
+    moved: List[Tuple[Path, Path]] = field(default_factory=list)
+    old_thumbnails: List[Path] = field(default_factory=list)
+    relocations: List[Relocation] = field(default_factory=list)
+    new_paths: dict = field(default_factory=dict)
+
+
+def _finish_landed(run: _RelocationRun) -> None:
+    """Write the relocation records and unlink the old thumbnails of moves whose commit landed."""
+    write_relocation_records(run.relocations)
+    _unlink_old_thumbnails(run.old_thumbnails)
+
+
+def _log_unknown_outcome(run: _RelocationRun, operation: str) -> None:
+    """Log every (original, new) pair at ERROR for recovery by hand, then write the relocation records."""
+    for orig, current in run.moved:
+        logger.error(f"{operation}: commit outcome unknown; file left at {current}, originally at {orig}")
+    # A record names its image and carries its capture checksum, so it is
+    # true whether or not the rows landed: once a row names the file's new
+    # path (the commit landed, or the row is fixed by hand from the lines
+    # above), the integrity check resolves the file through it.
+    write_relocation_records(run.relocations)
+
+
+def _undo_a_failed_move(run: _RelocationRun, operation: str, error: Exception) -> None:
+    """Put back the files moved before a move raised, and raise the 500 that says whether all went back."""
+    not_restored = undo_relocations(run.moved)
+    if not_restored:
+        logger.exception(
+            f"{operation} failed on disk; {len(not_restored)} file(s) could not be put back: "
+            f"{[str(p) for p in not_restored]}"
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to move the image files on disk, and some files could not be put back where they were",
+        ) from error
+    logger.exception(f"{operation} failed on disk; the files moved so far are back where they were")
+    raise HTTPException(
+        status_code=500,
+        detail="Failed to move the image files on disk. The files are back where they were",
+    ) from error
+
+
+def _settle_a_failed_commit(db: Session, run: _RelocationRun, rolled_back: bool, operation: str,
+                            error: Exception) -> None:
+    """Act on a commit that raised after files moved: keep them if it landed, else undo or raise unknown.
+
+    Returns only when the rows hold the new paths; otherwise raises a 500.
+    """
+    landed = _relocation_landed(db, run.new_paths) if rolled_back else None
+    if landed:
+        logger.warning(
+            f"{operation}: the commit raised but its rows hold the new paths, so it landed; "
+            f"the files stay where they were moved: {error}"
+        )
+        _finish_landed(run)
+        return
+    if landed is None:
+        _log_unknown_outcome(run, operation)
+        logger.exception(f"{operation} DB commit failed and its outcome could not be determined; no file was moved back")
+        raise HTTPException(
+            status_code=500,
+            detail="The database update failed and its outcome could not be determined; the files were left at their new paths",
+        ) from error
+    not_restored = undo_relocations(run.moved)
+    if not_restored:
+        logger.exception(
+            f"{operation} DB commit failed; {len(not_restored)} file(s) could not be put back: "
+            f"{[str(p) for p in not_restored]}"
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Files were moved on disk but the database update failed, and some files could not be put back where they were",
+        ) from error
+    logger.exception(f"{operation} DB commit failed; the files are back where they were")
+    raise HTTPException(
+        status_code=500,
+        detail="The database update failed; the files are back where they were. Please retry",
+    ) from error
 
 
 def _utc_stamp() -> str:
@@ -905,8 +964,6 @@ def reconcile_pending_rename(db: Session) -> None:
     journal is kept, and the case is logged `project_rename_not_completed`
     (_rename_not_completed).
     """
-    from app.core.paths import project_dir_name
-
     j = read_rename_journal()
     if not j:
         return
@@ -921,50 +978,80 @@ def reconcile_pending_rename(db: Session) -> None:
 
     taken = bool(projects_sharing_directory(db, j["new_name"], exclude_id=project.id))
 
-    # DB already carries the new name, so the move preceded the commit and files
-    # belong at new_root; repair only if a crash left them at old_root.
     if project.name == j["new_name"]:
-        if old_root.exists():
-            if new_root.exists():
-                _rename_not_completed(db, j, "both directories exist; the tree is not moved onto the new one")
-                return
-            if taken:
-                _rename_not_completed(db, j, f"another project's name maps to {project_dir_name(j['new_name'])}")
-                return
-            try:
-                move_project_tree(old_root, new_root)
-            except OSError:
-                logger.exception("[ERROR] Rename reconciliation could not move %s -> %s", old_root, new_root)
-                return  # keep the journal so the next startup retries
-        clear_rename_journal()
+        _complete_the_move(db, j, old_root, new_root, taken)
         return
-
-    # DB still carries the old name: finish the DB side only if the files already moved.
     if project.name == j["old_name"]:
-        if new_root.exists() and not old_root.exists():
-            if taken:
-                _rename_not_completed(db, j, f"another project's name maps to {project_dir_name(j['new_name'])}")
-                return
-            if not j.get("old_root_existed", True):
-                _rename_not_completed(db, j, "the project had no tree when the rename began, so the directory "
-                                             "at the new name is not its tree")
-                return
-            project.name = j["new_name"]
-            for img in db.query(RecordImage).all():
-                new_fp = rebase_stored_path(img.file_path, old_root, new_root)
-                if new_fp:
-                    img.file_path = new_fp
-                new_tp = rebase_stored_path(img.thumbnail_path, old_root, new_root)
-                if new_tp:
-                    img.thumbnail_path = new_tp
-            db.commit()
-            logger.warning("Completed interrupted project rename %r -> %r after restart", j["old_name"], j["new_name"])
-        # Otherwise the move never happened and the DB is consistent at the old name.
-        clear_rename_journal()
+        _complete_the_database_side(db, j, project, old_root, new_root, taken)
         return
 
     # Name matches neither side (renamed again since): the journal is stale.
     clear_rename_journal()
+
+
+def _complete_the_move(db: Session, j: dict, old_root: Path, new_root: Path, taken: bool) -> None:
+    """The database already carries the new name: move the tree to new_root if a crash left it at old_root.
+
+    The move preceded the commit, so the files belong at new_root. Left as
+    it is, journal kept and logged, when both directories exist or another
+    project's name maps to the new one; journal kept for the next startup
+    when the move fails. The journal is cleared once the tree is at new_root,
+    or when there is no tree at old_root.
+    """
+    from app.core.paths import project_dir_name
+
+    if old_root.exists():
+        if new_root.exists():
+            _rename_not_completed(db, j, "both directories exist; the tree is not moved onto the new one")
+            return
+        if taken:
+            _rename_not_completed(db, j, f"another project's name maps to {project_dir_name(j['new_name'])}")
+            return
+        try:
+            move_project_tree(old_root, new_root)
+        except OSError:
+            logger.exception("[ERROR] Rename reconciliation could not move %s -> %s", old_root, new_root)
+            return  # keep the journal so the next startup retries
+    clear_rename_journal()
+
+
+def _complete_the_database_side(db: Session, j: dict, project: Project, old_root: Path, new_root: Path,
+                                taken: bool) -> None:
+    """The database still carries the old name: finish the database side only if the files already moved.
+
+    The files moved when new_root exists and old_root does not. Then the
+    rename is left as it is, journal kept and logged, when another project's
+    name maps to new_root or the project had no tree when the rename began;
+    otherwise the project takes the new name and every image path under
+    old_root is rebased. In every other state the move never happened, the
+    database is consistent at the old name, and the journal is cleared.
+    """
+    from app.core.paths import project_dir_name
+
+    if new_root.exists() and not old_root.exists():
+        if taken:
+            _rename_not_completed(db, j, f"another project's name maps to {project_dir_name(j['new_name'])}")
+            return
+        if not j.get("old_root_existed", True):
+            _rename_not_completed(db, j, "the project had no tree when the rename began, so the directory "
+                                         "at the new name is not its tree")
+            return
+        _rebase_the_renamed_project(db, j, project, old_root, new_root)
+    clear_rename_journal()
+
+
+def _rebase_the_renamed_project(db: Session, j: dict, project: Project, old_root: Path, new_root: Path) -> None:
+    """Give the project its new name and rebase every image's file and thumbnail path under old_root; commit."""
+    project.name = j["new_name"]
+    for img in db.query(RecordImage).all():
+        new_fp = rebase_stored_path(img.file_path, old_root, new_root)
+        if new_fp:
+            img.file_path = new_fp
+        new_tp = rebase_stored_path(img.thumbnail_path, old_root, new_root)
+        if new_tp:
+            img.thumbnail_path = new_tp
+    db.commit()
+    logger.warning("Completed interrupted project rename %r -> %r after restart", j["old_name"], j["new_name"])
 
 
 def projects_sharing_directory(db: Session, name: str, exclude_id: Optional[int] = None) -> List[int]:
