@@ -770,8 +770,12 @@ def test_a_session_opened_with_nothing_chosen_watches_the_values_its_captures_ca
     assert [r["action"] for r in rows] == ["capture_exposure_set_back"]
 
 
-def _unreadable_once(monkeypatch, widget, reason="exposure check"):
-    """Make `widget` unreadable in the tree of the session's next fetch for `reason`; the fetch itself succeeds."""
+def _unreadable_once(monkeypatch, widget, reason="exposure check", missing=False):
+    """Make `widget` unreadable in the tree of the session's next fetch for `reason`; the fetch itself succeeds.
+
+    With `missing`, the widget is not found in that tree at all (its lookup
+    fails), instead of found and unreadable.
+    """
     real_read = gb._PTPSession._read_back_exposure
     real_get = gb.gp.Camera.get_config
     armed, left = [False], [1]
@@ -784,6 +788,8 @@ def _unreadable_once(monkeypatch, widget, reason="exposure check"):
         child = cfg.get_child_by_name
 
         def get_child_by_name(name):
+            if name == widget and missing:
+                raise _GPhoto2Error(f"-105: {name} not found")
             found = child(name)
             if name == widget:
                 def unreadable():
@@ -805,11 +811,12 @@ def _unreadable_once(monkeypatch, widget, reason="exposure check"):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("missing", [False, True], ids=["unreadable", "not_found"])
 def test_a_confirmed_setting_that_could_not_be_read_once_is_not_reported_as_changed(
-        monkeypatch, rig, backend, registry, tmp_path):
+        monkeypatch, rig, backend, registry, tmp_path, missing):
     rows = _chosen_rig(rig, backend, registry)
     _take(backend, tmp_path, "a")
-    _unreadable_once(monkeypatch, "iso")
+    _unreadable_once(monkeypatch, "iso", missing=missing)
     seen = _at_the_shutter(monkeypatch, rig, PORT_A)
 
     unread = _take(backend, tmp_path, "b")
@@ -832,23 +839,42 @@ def test_a_confirmed_setting_that_could_not_be_read_once_is_not_reported_as_chan
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("missing", [False, True], ids=["unreadable", "not_found"])
 def test_a_setting_unread_at_the_check_and_at_the_read_back_is_recorded_as_none(
-        monkeypatch, rig, backend, registry, tmp_path):
+        monkeypatch, rig, backend, registry, tmp_path, missing, caplog):
     rows = _chosen_rig(rig, backend, registry)
     _take(backend, tmp_path, "a")
-    _unreadable_once(monkeypatch, "iso")
-    _unreadable_once(monkeypatch, "iso", reason="exposure read-back")
+    _unreadable_once(monkeypatch, "iso", missing=missing)
+    _unreadable_once(monkeypatch, "iso", reason="exposure read-back", missing=missing)
 
-    config = _take(backend, tmp_path, "b")
+    with caplog.at_level(logging.INFO):
+        config = _take(backend, tmp_path, "b")
 
     assert rows == []
     assert config.iso is None
     assert _row(backend, 0)["exposure"]["unconfirmed"] == ["iso"]
+    assert "changed on the camera" not in caplog.text
 
     # Read at its target by the next capture: confirmed again, no row.
     again = _take(backend, tmp_path, "c")
     assert again.iso == 100 and rows == []
     assert _row(backend, 0)["exposure"]["unconfirmed"] == []
+
+
+@pytest.mark.unit
+def test_a_setting_not_found_at_the_opens_read_back_is_unconfirmed_as_not_read(
+        monkeypatch, rig, backend, registry, tmp_path, caplog):
+    rig.add(PORT_A, SERIAL_A, auto=True)
+    registry.set_exposure(CHOSEN, "admin")
+    _unreadable_once(monkeypatch, "iso", reason="exposure read-back", missing=True)
+
+    with caplog.at_level(logging.WARNING):
+        backend._get_or_open_session(0)
+
+    assert _row(backend, 0)["exposure"]["unconfirmed"] == ["iso"]
+    warnings = " ".join(r.getMessage() for r in caplog.records if r.levelno == logging.WARNING)
+    assert "iso was not set to '100': it could not be read back" in warnings
+    assert "the camera reads None" not in warnings
 
 
 @pytest.mark.unit

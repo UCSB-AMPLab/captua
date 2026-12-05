@@ -73,7 +73,9 @@ Each shot appends a `calibration` line to the volume's manifest
 **Set numbers.** A new set (open_set, skip) is numbered one above the
 highest number in the volume's rows, in the names in its `calibration/`
 folder (shot_set_number) and in the `set_number` of its manifest's
-`calibration` lines. When a rollback restores a database dump, the rows no
+`calibration` lines. Only a name Captua writes for a shot counts, and only
+a number the set number column can hold one above (SET_NUMBER_MAX); any
+other file in the folder, and any other `set_number`, is ignored. When a rollback restores a database dump, the rows no
 longer name sets whose files and lines stay on the drive; their numbers are
 not given again. A folder or manifest that does not exist holds no number
 (a new volume has neither). When one exists and cannot be read, or the
@@ -94,6 +96,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import secrets
 import threading
 import uuid
@@ -105,6 +108,8 @@ from typing import Dict, Iterable, List, Optional, Tuple
 from fastapi import HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
+
+from app.core.paths import RAW_SIDECAR_SUFFIX, RAW_SUFFIXES
 
 logger = logging.getLogger(__name__)
 
@@ -668,8 +673,9 @@ def _numbers_on_disk(stem: str) -> List[int]:
                     continue
                 if not (isinstance(line, dict) and line.get("record_type") == CALIBRATION_RECORD_TYPE):
                     continue
-                if type(line.get("set_number")) is int:
-                    numbers.append(line["set_number"])
+                number = line.get("set_number")
+                if type(number) is int and 0 <= number <= SET_NUMBER_MAX:
+                    numbers.append(number)
     except FileNotFoundError:
         pass
     return numbers
@@ -831,23 +837,49 @@ def shot_stem(stem: str, number: int, camera_index: int) -> str:
     return f"{stem}{SHOT_MARK}{number:02d}{CAMERA_MARK}{camera_index}"
 
 
-def shot_set_number(stem: str, name: str) -> Optional[int]:
-    """The set number in `name` when it begins with a shot_stem of `stem`, whatever follows; else None.
+# The highest set number counted from a name or a manifest line: one above it
+# must still fit the INTEGER column of colour_card_sets.number.
+SET_NUMBER_MAX = 2 ** 31 - 2
 
-    What follows may be a suffix, `_preview.jpg`, or a temporary or backup
-    name's `.part-<hex>` or `.old-<hex>`, so every file a shot leaves keeps
-    its number.
+# What follows a shot_stem in the names take_shot and _save_shot write: a
+# master's or an extra file's suffix (the capture encodings of CameraConfig,
+# a RAW suffix, a raw sidecar's `.raw`), `_preview.jpg`, a backup name's
+# `.old-<hex>` before either, or a temporary name's `.part-<hex>` before
+# either (the backend may change the temporary master's suffix).
+_SHOT_SUFFIX = "|".join(sorted({"jpg", "jpeg", "png", "bmp", "rgb", "yuv420", RAW_SIDECAR_SUFFIX.lstrip(".")}
+                               | {suffix.lstrip(".") for suffix in RAW_SUFFIXES}))
+_HEX = "[0-9a-f]{8}"
+_SHOT_TAIL = re.compile(
+    rf"(?:\.part-{_HEX})?(?:_preview(?:\.old-{_HEX})?\.jpg|(?:\.old-{_HEX})?\.(?i:{_SHOT_SUFFIX}))")
+
+
+def shot_set_number(stem: str, name: str) -> Optional[int]:
+    """The set number in `name` when it is a name Captua writes for a shot of `stem`; else None.
+
+    The name must be a shot_stem of `stem` exactly (the number and camera
+    read from it, put back through shot_stem, give the same characters),
+    followed by one of the tails Captua writes (_SHOT_TAIL): a suffix,
+    `_preview.jpg`, or a temporary or backup name's `.part-<hex>` or
+    `.old-<hex>`, so every file a shot leaves keeps its number. Any other
+    file in the folder (a note, a copy under another name) is ignored, and
+    so is a number above SET_NUMBER_MAX.
     """
     head = f"{stem}{SHOT_MARK}"
     if not name.startswith(head):
         return None
     digits, mark, rest = name[len(head):].partition(CAMERA_MARK)
-    if not mark or len(digits) < 2 or not (digits.isascii() and digits.isdigit()):
+    if not mark or not (digits.isascii() and digits.isdigit()):
         return None
     camera = rest[:len(rest) - len(rest.lstrip("0123456789"))]
-    if not camera or rest[len(camera):][:1] not in ("", ".", "_"):
+    if not camera:
         return None
-    return int(digits)
+    number = int(digits)
+    end = len(head) + len(digits) + len(mark) + len(camera)
+    if name[:end] != shot_stem(stem, number, int(camera)):
+        return None
+    if number > SET_NUMBER_MAX or not _SHOT_TAIL.fullmatch(name[end:]):
+        return None
+    return number
 
 
 def take_shot(db: Session, collection_id: int, set_id: int, camera_index: int, user,

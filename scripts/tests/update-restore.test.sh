@@ -538,6 +538,22 @@ g -C "$UP/super" commit -qam "B on A2"
 SHA_V2="$(branch_with v2 HEAD awk '{ print } NR == 1 { print "# captua-update-handover: 2" }')" || exit 1
 g -C "$UP/super" checkout -q dev
 
+# released <version>: a commit on A with <version> in VERSION, and a branch
+# up-<version> on it that carries B's files, for an update from a released
+# version and a rollback to it. Prints the first commit's id.
+released() {
+    g -C "$UP/super" checkout -q -b "rel-$1" "$SHA_A"
+    echo "$1" > "$UP/super/VERSION"
+    g -C "$UP/super" commit -qam "$1"
+    git -C "$UP/super" rev-parse HEAD
+    g -C "$UP/super" checkout -q -b "up-$1"
+    g -C "$UP/super" checkout -q "$SHA_B" -- .
+    g -C "$UP/super" commit -qam "B on $1"
+    g -C "$UP/super" checkout -q dev
+}
+SHA_REL_040="$(released 0.4.0)" || exit 1
+SHA_REL_050="$(released 0.5.0)" || exit 1
+
 # The unit: a clone on dev at A, tracking the remote's dev (at B).
 TEMPLATE="$WORK/template"
 git clone -q "$UP/super" "$TEMPLATE" 2>/dev/null
@@ -879,6 +895,43 @@ eq "$(cat "$CASE_DIR/pixi_env")" "lock-A" "pixi environment is A's again"
 before "pixi install --locked lock=lock-A" "systemctl start captua"
 has "Pixi env:  corresponds to the restored version (installed again for the restored backend/pixi.lock)"
 hasnt "NOT CONFIRMED"
+# The files of work done after the backup (NEH-340). A's VERSION is not a
+# release number, so the colour card sentence holds for any version.
+has "  Work done after the backup (pictures, colour card shots, retakes) is no
+  longer in the database; its pictures and shots remain on disk."
+has "  In a volume where a colour card set was photographed or retaken after
+  the backup, look at the volume's calibration folder before photographing
+  the next set there: a file in it can have no row in the restored
+  database, or a row made for an earlier shot, and a version before 0.5.0
+  numbers the next set from the database and can replace a file already
+  on disk."
+hasnt "the version put back"
+
+# The rollback to a release before 0.5.0 names it; one to 0.5.0 does not.
+FAKE_UNIT_AT="$SHA_REL_040" FAKE_UPSTREAM=up-0.4.0 FAKE_HEALTHY_VERSIONS="0.4.0 B" \
+    run_case "rollback to 0.4.0" --yes
+CASE="rollback to 0.4.0: the rollback"
+FAKE_HEALTHY_VERSIONS="0.4.0 B" \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+head_is "$SHA_REL_040" 0.4.0
+has "  Work done after the backup (pictures, colour card shots, retakes) is no
+  longer in the database; its pictures and shots remain on disk."
+has "  In a volume where a colour card set was photographed or retaken after
+  the backup, look at the volume's calibration folder before photographing
+  the next set there: the version put back (0.4.0) numbers the next set
+  from the database and can replace a file already on disk."
+
+FAKE_UNIT_AT="$SHA_REL_050" FAKE_UPSTREAM=up-0.5.0 FAKE_HEALTHY_VERSIONS="0.5.0 B" \
+    run_case "rollback to 0.5.0" --yes
+CASE="rollback to 0.5.0: the rollback"
+FAKE_HEALTHY_VERSIONS="0.5.0 B" \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+head_is "$SHA_REL_050" 0.5.0
+has "a version before 0.5.0
+  numbers the next set from the database"
+hasnt "the version put back"
 
 run_case "rollback after an update, offline" --yes
 CASE="rollback after an update, offline: the rollback"
