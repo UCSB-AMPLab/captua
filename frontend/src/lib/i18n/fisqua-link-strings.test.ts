@@ -212,7 +212,7 @@ describe('Fisqua link strings', () => {
 		expect(t).toMatch(/about a minute/);
 		const e = es.offsite_set_saved_restarting;
 		expect(e).toBe(
-			'Configuración guardada. Hay un reinicio de Captua en curso para que empiece a usarla, que tarda alrededor de un minuto.'
+			'Configuración guardada. Hay un reinicio de Captua en curso, que tarda alrededor de un minuto. Después del reinicio, Captua usará la configuración nueva.'
 		);
 	});
 });
