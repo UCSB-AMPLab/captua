@@ -14,6 +14,12 @@ C. Deleting: through remove_session under the row lock, refused while a
    capture is in flight, logged with who deleted whose.
 D. A person who cannot reach their pictures: deleted (the session keeps the
    username and is listed), turned reviewer, or deactivated.
+E. Each full picture read is logged with its number; the ZIP for recovery
+   changes nothing; an administrator's own session is not logged.
+F. The privacy log does not fail open: a line that cannot be committed
+   refuses the read with 500 and nothing is served. Every read of another
+   person's session (thumbnails included) has an opening line in the last
+   10 minutes. The owner is compared by id, not by username.
 
     python -m pytest tests/unit/test_quick_scan_admin.py
 
@@ -280,3 +286,78 @@ def test_an_administrator_reading_their_own_session_writes_no_log_line(client, d
 def test_only_an_administrator_downloads_another_persons_zip(client, db_session, people, cams, who):
     _, otto_sid = _two_sessions(client, people)
     assert client.get(f"/quick-scan/sessions/{otto_sid}/admin/download", headers=people[who][1]).status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# F. Rulings of the verification, round 1: the privacy log does not fail
+#    open, every read of another person's session has an opening line, and
+#    the comparison with the owner is by id
+# ---------------------------------------------------------------------------
+
+def _refuse_the_log(monkeypatch, action):
+    from app.models.system_log import SystemLog
+    real_init = SystemLog.__init__
+
+    def boom(self, *args, **kwargs):
+        if kwargs.get("action") == action:
+            raise RuntimeError("db write failed")
+        return real_init(self, *args, **kwargs)
+
+    monkeypatch.setattr(SystemLog, "__init__", boom)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("path,action", [
+    ("admin", "quick_scan_opened_by_admin"),
+    ("admin/images/1/file", "quick_scan_picture_opened_by_admin"),
+    ("admin/images/1/thumbnail", "quick_scan_opened_by_admin"),
+    ("admin/download", "quick_scan_downloaded_by_admin"),
+])
+def test_a_read_whose_log_line_cannot_be_written_is_refused(client, db_session, people, cams, monkeypatch,
+                                                            path, action):
+    """The verifier's probe: the line is committed first; when it cannot be, nothing is served."""
+    from app.core import quick_scan as qs
+    ana_sid, _ = _two_sessions(client, people)
+    _refuse_the_log(monkeypatch, action)
+    resp = client.get(f"/quick-scan/sessions/{ana_sid}/{path}", headers=people["admin"][1])
+    assert resp.status_code == 500, resp.text
+    assert resp.json()["detail"]["code"] == "quick_scan_log_failed"
+    assert b"\xff\xd8" not in resp.content
+    assert _logs(db_session, action) == []
+    assert qs.streaming(ana_sid) is False
+
+
+@pytest.mark.unit
+def test_thumbnails_read_directly_write_one_opening_line(client, db_session, people, cams, monkeypatch):
+    """The verifier's probe, as an assertion; ten minutes later (monotonic) a read writes the line again."""
+    from app.api import quick_scan_admin
+    mono = [1000.0]
+    monkeypatch.setattr(quick_scan_admin, "_monotonic", lambda: mono[0])
+    quick_scan_admin._reset_for_tests()
+    ana_sid, otto_sid = _two_sessions(client, people)
+    h = people["admin"][1]
+    for seq in (1, 2, 1):
+        assert client.get(f"/quick-scan/sessions/{ana_sid}/admin/images/{seq}/thumbnail", headers=h).status_code == 200
+    assert _logs(db_session, "quick_scan_opened_by_admin") == [("jefa", "ana", "2 pictures")]
+    assert client.get(f"/quick-scan/sessions/{otto_sid}/admin/images/1/file", headers=h).status_code == 200
+    assert _logs(db_session, "quick_scan_opened_by_admin")[1:] == [("jefa", "otto", "1 pictures")]
+    assert _logs(db_session, "quick_scan_picture_opened_by_admin") == [("jefa", "otto", "picture 1")]
+    mono[0] += 9 * 60
+    assert client.get(f"/quick-scan/sessions/{ana_sid}/admin/images/1/thumbnail", headers=h).status_code == 200
+    assert len(_logs(db_session, "quick_scan_opened_by_admin")) == 2
+    mono[0] += 2 * 60
+    assert client.get(f"/quick-scan/sessions/{ana_sid}/admin/download", headers=h).status_code == 200
+    assert _logs(db_session, "quick_scan_opened_by_admin")[2:] == [("jefa", "ana", "2 pictures")]
+    assert _logs(db_session, "quick_scan_downloaded_by_admin") == [("jefa", "ana", "2 pictures")]
+    quick_scan_admin._reset_for_tests()
+
+
+@pytest.mark.unit
+def test_an_administrator_with_a_deleted_owners_username_is_still_logged(client, db_session, people, cams):
+    """The owner is compared by id: an administrator who took the username of a deleted owner reads another's."""
+    ana_sid, otto_sid = _two_sessions(client, people)
+    otto = people["other"][0]
+    assert client.delete(f"/auth/users/{otto.id}", headers=people["admin"][1]).status_code == 200
+    _, new_otto = _user(db_session, "otto", "admin")
+    assert client.get(f"/quick-scan/sessions/{otto_sid}/admin", headers=new_otto).status_code == 200
+    assert _logs(db_session, "quick_scan_opened_by_admin") == [("otto", "otto", "1 pictures")]
