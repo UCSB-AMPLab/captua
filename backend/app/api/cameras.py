@@ -36,7 +36,8 @@ from app.core import capture_requests
 from app.core import unit_exposure
 from app.core.unit_exposure import camera_settings_columns
 
-router = APIRouter()
+# Routes that carry the camera hold count their handler as camera work (app.core.camera_hold).
+router = APIRouter(route_class=camera_hold.CameraWorkRoute)
 logger = logging.getLogger(__name__)
 
 allow_admin = RoleChecker(["admin"])
@@ -47,10 +48,14 @@ allow_contributor = RoleChecker(["admin", "operator"])
 # camera_request marks the request's context as that work, so a camera init
 # that never returns inside it can be told apart (NEH-418).
 # volume_camera_work refuses the request while another person's quick scan
-# holds the cameras, before the handler's first check, and otherwise notes
-# the work, so a quick scan waits for it (app.core.camera_hold, NEH-354).
+# holds the cameras, before the handler's first check; the router's route
+# class notes the work once the handler is entered, so a quick scan waits
+# for it (app.core.camera_hold, NEH-354). A capture also reads its
+# client_capture_id first, so a capture already stored is answered again.
 _CAMERA_HOLD = Depends(camera_hold.volume_camera_work)
 _CAMERA_BUSY = [Depends(unit_activity.tracked), Depends(unit_activity.camera_request), _CAMERA_HOLD]
+_CAPTURE_BUSY = [Depends(unit_activity.tracked), Depends(unit_activity.camera_request),
+                 Depends(camera_hold.capture_replay), _CAMERA_HOLD]
 allow_read_only = RoleChecker(["admin", "operator", "reviewer"])
 
 
@@ -2509,7 +2514,7 @@ def _commit_capture(db: Session, request, kind: str, user: User) -> Optional[dic
 		return stored
 
 
-@router.post("/capture", response_model=CaptureResponse, dependencies=_CAMERA_BUSY)
+@router.post("/capture", response_model=CaptureResponse, dependencies=_CAPTURE_BUSY)
 @capture_requests.answered_first("single")
 def trigger_capture(
 	request: CaptureRequest,
@@ -2688,7 +2693,7 @@ def trigger_capture(
 		return CaptureResponse(success=False, error=str(e))
 
 
-@router.post("/capture/dual", response_model=CaptureResponse, dependencies=_CAMERA_BUSY)
+@router.post("/capture/dual", response_model=CaptureResponse, dependencies=_CAPTURE_BUSY)
 @capture_requests.answered_first("dual")
 def trigger_dual_capture(
 	request: DualCaptureRequest,
@@ -3084,7 +3089,8 @@ def calibrate_white_balance(
 		return WhiteBalanceCalibrationResponse(success=False, error=str(e))
 
 
-@router.post("/calibrate/white-balance/manual", response_model=WhiteBalanceCalibrationResponse)
+@router.post("/calibrate/white-balance/manual", response_model=WhiteBalanceCalibrationResponse,
+             dependencies=[_CAMERA_HOLD])
 def commit_manual_white_balance(
 	request: WhiteBalanceManualRequest,
 	current_user: User = Depends(allow_contributor)
@@ -3291,7 +3297,7 @@ class OrientationRequest(BaseModel):
 	hardware_id: str
 
 
-@router.put("/{camera_index}/orientation", response_model=DeviceInfo)
+@router.put("/{camera_index}/orientation", response_model=DeviceInfo, dependencies=[_CAMERA_HOLD])
 def set_camera_orientation(
 	camera_index: int,
 	request: OrientationRequest,
@@ -3355,7 +3361,7 @@ def set_camera_orientation(
 	raise HTTPException(status_code=404, detail=f"Camera {camera_index} is not connected")
 
 
-@router.post("/", response_model=CameraSettingsRead)
+@router.post("/", response_model=CameraSettingsRead, dependencies=[_CAMERA_HOLD])
 def create_camera_settings(
 	payload: CameraSettingsCreate,
 	current_user: User = Depends(allow_contributor),
@@ -3400,7 +3406,7 @@ def get_camera_settings(
 	return CameraSettingsRead.model_validate(cs)
 
 
-@router.put("/settings/{id}", response_model=CameraSettingsRead)
+@router.put("/settings/{id}", response_model=CameraSettingsRead, dependencies=[_CAMERA_HOLD])
 def update_camera_settings(
 	id: int,
 	payload: CameraSettingsUpdate,
@@ -3421,7 +3427,7 @@ def update_camera_settings(
 	return CameraSettingsRead.model_validate(cs)
 
 
-@router.delete("/settings/{id}")
+@router.delete("/settings/{id}", dependencies=[_CAMERA_HOLD])
 def delete_camera_settings(
 	id: int,
 	current_user: User = Depends(allow_contributor),

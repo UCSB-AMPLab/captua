@@ -186,7 +186,7 @@ export const en: Messages = {
 	role_operator_desc: 'Document digitization',
 	role_reviewer_desc: 'Quality control',
 	role_quick_scan: 'Quick scan only',
-	role_quick_scan_desc: 'Takes pictures, no volumes',
+	role_quick_scan_desc: 'Picture taking, no volumes',
 
 	// ── Camera statuses (shared) ─────────────────────────────────────────────
 	camera_not_detected: 'Not detected',
@@ -658,7 +658,7 @@ export const en: Messages = {
 	log_event_quick_scan_discarded: (a: string, s: string) =>
 		`${a} removed the quick-scan pictures of ${s} without collecting them.`,
 	log_event_quick_scan_hold_released: (a: string, s: string) =>
-		`${a} released the cameras ${s} held for a quick scan.`,
+		`${a} released the cameras ${s} was using for a quick scan.`,
 	log_detail_suffix: (detail: string) => ` — ${detail}`,
 	log_actor_system: 'system',
 	config_section_maintenance: 'Maintenance',
@@ -747,20 +747,21 @@ export const en: Messages = {
 		'Captua now stores captures on another drive. Collect these pictures, then take new ones.',
 	qs_err_capture_failed: 'The picture could not be taken. Check the cameras, then try again.',
 	qs_err_format_unavailable:
-		'Captua could not set a camera to JPEG and took no picture. Check the cameras, then try again.',
+		'Captua could not set a camera to JPEG, so it took no picture. Check the cameras, then try again.',
 	qs_err_format_not_chosen:
-		'Captua cannot take quick scan pictures with this camera until a capture format is chosen for it. Only an operator or an administrator can choose it, under Format in the camera controls of the capture screen.',
+		'No capture format has been chosen for this camera yet, so Captua cannot use it for a quick scan. Only an operator or an administrator can choose it, on the capture screen: Camera Controls › Format.',
 	qs_err_other: 'Something went wrong. Try again.',
 	qs_err_capture_running: 'Captua is still taking a picture. Wait for it, then try again.',
 	// The camera hold: one person at a time uses the cameras while someone quick scans.
 	qs_err_holds_cameras: (name: string) =>
-		`${name} is using the cameras for a quick scan. You can capture when they finish, or after 10 minutes without a picture from them.`,
+		`${name} is using the cameras for a quick scan. You can capture when they finish, or once they have gone ten minutes without taking a picture.`,
 	qs_err_cameras_in_use: (name: string) =>
-		`${name} is capturing a volume. Try again in a few minutes.`,
+		`${name} is using the cameras. Try again in a few minutes.`,
 	qs_finish: 'Finish',
 	qs_finished:
-		'You finished. Other people can use the cameras now. Your pictures stay on the unit until you collect them.',
+		'You finished. Other people can use the cameras now. Captua keeps your pictures on the unit until you collect them.',
 	qs_release_cameras: 'Release the cameras',
+	qs_release_failed: 'Captua could not release the cameras. Try again.',
 
 	// ── Users ────────────────────────────────────────────────────────────────
 	users_title: 'User Management',

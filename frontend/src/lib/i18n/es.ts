@@ -199,7 +199,7 @@ export const es = {
 	role_operator_desc: 'Digitalización de documentos',
 	role_reviewer_desc: 'Control de calidad',
 	role_quick_scan: 'Solo captura rápida',
-	role_quick_scan_desc: 'Toma fotos, sin volúmenes',
+	role_quick_scan_desc: 'Toma de fotos, sin volúmenes',
 
 	// ── Camera statuses (shared) ─────────────────────────────────────────────
 	camera_not_detected: 'No detectada',
@@ -699,7 +699,7 @@ export const es = {
 	log_event_quick_scan_discarded: (a: string, s: string): string =>
 		`${a} borró las fotos de la captura rápida de ${s} sin recogerlas.`,
 	log_event_quick_scan_hold_released: (a: string, s: string): string =>
-		`${a} liberó las cámaras que ${s} tenía para una captura rápida.`,
+		`${a} liberó las cámaras que ${s} estaba usando para una captura rápida.`,
 	log_detail_suffix: (detail: string) => ` — ${detail}`,
 	log_actor_system: 'sistema',
 	config_section_maintenance: 'Mantenimiento',
@@ -790,21 +790,22 @@ export const es = {
 		'Captua ahora guarda las capturas en otro disco. Recoge estas fotos y luego toma otras.',
 	qs_err_capture_failed: 'No se pudo tomar la foto. Revisa las cámaras y vuelve a intentarlo.',
 	qs_err_format_unavailable:
-		'Captua no pudo configurar una cámara en JPEG y no tomó ninguna foto. Revisa las cámaras y vuelve a intentarlo.',
+		'Captua no pudo configurar una cámara en JPEG, así que no tomó ninguna foto. Revisa las cámaras y vuelve a intentarlo.',
 	qs_err_format_not_chosen:
-		'Captua no puede tomar fotos de captura rápida con esta cámara hasta que se elija su formato de captura. Solo un operario o un administrador puede elegirlo, en Formato, en los controles de cámara de la pantalla de captura.',
+		'Todavía no se ha elegido el formato de captura de esta cámara, así que Captua no puede usarla para la captura rápida. Solo un operario o un administrador puede elegirlo, en la pantalla de captura: Controles de cámara › Formato.',
 	qs_err_other: 'Algo salió mal. Vuelve a intentarlo.',
 	qs_err_capture_running:
 		'Captua todavía está tomando una foto. Espera a que termine y vuelve a intentarlo.',
 	// El bloqueo de las cámaras: una sola persona las usa mientras alguien hace una captura rápida.
 	qs_err_holds_cameras: (name: string): string =>
-		`${name} está usando las cámaras para una captura rápida. Podrás capturar cuando termine, o después de 10 minutos sin que tome fotos.`,
+		`${name} está usando las cámaras para una captura rápida. Podrás capturar cuando termine o cuando lleve diez minutos sin tomar fotos.`,
 	qs_err_cameras_in_use: (name: string): string =>
-		`${name} está capturando un volumen. Vuelve a intentarlo en unos minutos.`,
+		`${name} está usando las cámaras. Vuelve a intentarlo en unos minutos.`,
 	qs_finish: 'Terminar',
 	qs_finished:
-		'Terminaste. Otras personas ya pueden usar las cámaras. Tus fotos se quedan en el equipo hasta que las recojas.',
+		'Terminaste. Otras personas ya pueden usar las cámaras. Captua guarda tus fotos en el equipo hasta que las recojas.',
 	qs_release_cameras: 'Liberar las cámaras',
+	qs_release_failed: 'Captua no pudo liberar las cámaras. Vuelve a intentarlo.',
 
 	// ── Users ────────────────────────────────────────────────────────────────
 	users_title: 'Gestión de Usuarios',

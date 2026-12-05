@@ -257,7 +257,8 @@ def start_session(db: Session, user: User, root: Path) -> QuickScanSession:
         raise QuickScanRefused(409, SESSION_OPEN, SESSION_OPEN_MESSAGE)
     now = utcnow()
     session = QuickScanSession(id=uuid.uuid4().hex, owner_id=user.id, owner_username=user.username,
-                               root=str(root), started_at=now, last_activity_at=now, next_seq=1, state="open")
+                               root=str(root), started_at=now, last_activity_at=now, hold_activity_at=now,
+                               next_seq=1, state="open")
     db.add(session)
     try:
         db.commit()

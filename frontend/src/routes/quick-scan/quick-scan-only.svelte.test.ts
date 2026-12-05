@@ -5,7 +5,8 @@
 // no link back to the overview, but the language and the account menu,
 // with no Shut down or Restart; every request the screen sends is to a route
 // the backend admits the account to. The Users page offers the role, and
-// says that an operator made one leaves Fisqua's operators.
+// says that an operator made one leaves Fisqua's operators, on a unit
+// paired with Fisqua only.
 //
 // Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -38,6 +39,7 @@ import {
 	hasPowerControl,
 	homeFor,
 	opensPage,
+	pairedWithFisqua,
 	resetUnit,
 	setsVolumeCodes,
 	takesPartInWorkflow,
@@ -264,7 +266,26 @@ describe('the Users page', () => {
 		{ ...ADMIN, quick_scan: false }
 	].map((u) => ({ ...u, created_at: '2026-01-01T00:00:00Z' }));
 
-	function serveUsers() {
+	// The unit's state: paired with Fisqua unless `paired` is false.
+	function unitBody(paired: boolean) {
+		return {
+			mode: paired ? 'fisqua' : 'offline',
+			projectsEnabled: true,
+			projectsShown: true,
+			defaultProjectId: null,
+			prerequisites: { backup: [], fisqua: paired ? [] : ['fisqua_not_configured'] },
+			keptVolumes: []
+		};
+	}
+
+	function unitState(paired: boolean) {
+		return { ...unitBody(paired), keptVolumes: [] } as unknown as Parameters<
+			typeof pairedWithFisqua
+		>[0];
+	}
+
+	function serveUsers(paired = true) {
+		resetUnit();
 		authStore.setSession(ADMIN);
 		const sent: { method: string; path: string; body: unknown }[] = [];
 		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -276,6 +297,7 @@ describe('the Users page', () => {
 				body: init?.body ? JSON.parse(String(init.body)) : null
 			});
 			if (url.pathname === '/auth/users') return json(people);
+			if (url.pathname === '/system/unit') return json(unitBody(paired));
 			if (url.pathname.endsWith('/role')) return json({ ...people[0], role: 'quick_scan' });
 			return json(null);
 		});
@@ -317,6 +339,23 @@ describe('the Users page', () => {
 		await expect
 			.poll(() => sent.filter((s) => s.method === 'PATCH').map((s) => [s.path, s.body]))
 			.toEqual([['/auth/users/1/role', { role: 'quick_scan' }]]);
+	});
+
+	it('reads the unit as paired with Fisqua when its configuration has Fisqua', () => {
+		expect(pairedWithFisqua(null)).toBe(false);
+		expect(pairedWithFisqua(unitState(true))).toBe(true);
+		expect(pairedWithFisqua(unitState(false))).toBe(false);
+	});
+
+	it('says nothing about Fisqua on a unit not paired with it', async () => {
+		serveUsers(false);
+		const screen = render(UsersPage);
+		await editRow(screen, 'ana');
+		await screen.getByRole('button', { name: new RegExp(en.role_quick_scan) }).click();
+		await expect
+			.element(screen.getByRole('button', { name: en.common_save_changes }))
+			.toBeVisible();
+		expect(screen.getByText(en.users_quick_scan_only_not_operator).query()).toBeNull();
 	});
 
 	it('says nothing about Fisqua for a reviewer made one', async () => {
