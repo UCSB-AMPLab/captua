@@ -1711,47 +1711,16 @@ def migrate_volume_layout(db: Session, dry_run: bool = False) -> dict:
     root, root_forms = _root_forms()
     report = _new_report(root, dry_run)
 
-    pending = read_layout_journal()
-    if pending is not None:
-        report["pending_journal"] = True
-        if pending.get("root") != str(root):
-            raise VolumeLayoutError(
-                f"A volume layout journal for {pending.get('root')} is pending, but the active projects root is {root}. "
-                "Activate that storage again and restart, so the interrupted batch can be completed."
-            )
-        if dry_run:
-            report["pending_journal_entries"] = [
-                {"image_id": e["image_id"], "from": e["from"], "to": e["to"]} for e in pending.get("entries", [])
-            ]
-        else:
-            logger.warning(f"Volume layout: completing the interrupted batch of volume {pending.get('collection_id')}")
-            _commit_batch(db, root, pending, report)
-            report["completed_journal"] = True
-
+    _complete_pending_journal(db, root, report, dry_run)
     _remove_stale_parts(db, root, report, dry_run)
     _retry_sidecars(db, root, report, dry_run)
 
     out_of_place = _out_of_place(db, root_forms)
     report["out_of_place"] = len(out_of_place)
     if out_of_place:
-        batches, skipped, left, temps, orphan_thumbnails = _plan(db, root, out_of_place)
-        report["temp_files_left"] = temps
-        report["orphan_thumbnails_left"] = orphan_thumbnails
-        for t in temps:
-            logger.warning(f"Volume layout: temporary file of an interrupted write, left where it is: {t}")
-        for t in orphan_thumbnails:
-            logger.warning(f"Volume layout: generated thumbnail no row references, left where it is: {t}")
-        report["skipped"].extend(skipped)
-        report["left_unreferenced"] += [p for p in left if p not in report["left_unreferenced"]]
+        batches = _plan_into_report(db, root, out_of_place, report)
         if dry_run:
-            for b in batches:
-                report["manifest_records_copied"] += len(_volume_records_to_copy(db, root, b["collection_id"])[1])
-                for e in b["entries"]:
-                    if e.get("freed", False):
-                        report["freed_paths_moved"].append({**_summary(e), "kind": "capture"})
-                        continue
-                    (report["adopted"] if e["adopt"] else report["moved"]).append(
-                        {"image_id": e["image_id"], "from": e["from"], "to": e["to"]} if e["adopt"] else _summary(e))
+            _report_planned(db, root, batches, report)
             return report
         for b in batches:
             write_layout_journal({
@@ -1764,6 +1733,56 @@ def migrate_volume_layout(db: Session, dry_run: bool = False) -> dict:
 
     _repair_volume_manifests(db, root, root_forms, report, dry_run)
     return report
+
+
+def _complete_pending_journal(db: Session, root: Path, report: dict, dry_run: bool) -> None:
+    """Complete the batch a pending journal records; with dry_run, list its entries instead.
+
+    Raises VolumeLayoutError when the journal names another root.
+    """
+    pending = read_layout_journal()
+    if pending is None:
+        return
+    report["pending_journal"] = True
+    if pending.get("root") != str(root):
+        raise VolumeLayoutError(
+            f"A volume layout journal for {pending.get('root')} is pending, but the active projects root is {root}. "
+            "Activate that storage again and restart, so the interrupted batch can be completed."
+        )
+    if dry_run:
+        report["pending_journal_entries"] = [
+            {"image_id": e["image_id"], "from": e["from"], "to": e["to"]} for e in pending.get("entries", [])
+        ]
+        return
+    logger.warning(f"Volume layout: completing the interrupted batch of volume {pending.get('collection_id')}")
+    _commit_batch(db, root, pending, report)
+    report["completed_journal"] = True
+
+
+def _plan_into_report(db: Session, root: Path, out_of_place: List[Tuple[int, int]], report: dict) -> List[dict]:
+    """Plan the out-of-place rows (_plan), put what is left alone into the report and the log, and return the batches."""
+    batches, skipped, left, temps, orphan_thumbnails = _plan(db, root, out_of_place)
+    report["temp_files_left"] = temps
+    report["orphan_thumbnails_left"] = orphan_thumbnails
+    for t in temps:
+        logger.warning(f"Volume layout: temporary file of an interrupted write, left where it is: {t}")
+    for t in orphan_thumbnails:
+        logger.warning(f"Volume layout: generated thumbnail no row references, left where it is: {t}")
+    report["skipped"].extend(skipped)
+    report["left_unreferenced"] += [p for p in left if p not in report["left_unreferenced"]]
+    return batches
+
+
+def _report_planned(db: Session, root: Path, batches: List[dict], report: dict) -> None:
+    """Report the planned batches as a dry run: the records each volume's manifest would get and each entry's move."""
+    for b in batches:
+        report["manifest_records_copied"] += len(_volume_records_to_copy(db, root, b["collection_id"])[1])
+        for e in b["entries"]:
+            if e.get("freed", False):
+                report["freed_paths_moved"].append({**_summary(e), "kind": "capture"})
+                continue
+            (report["adopted"] if e["adopt"] else report["moved"]).append(
+                {"image_id": e["image_id"], "from": e["from"], "to": e["to"]} if e["adopt"] else _summary(e))
 
 
 def _remove_stale_parts(db: Session, root: Path, report: dict, dry_run: bool) -> None:
