@@ -43,6 +43,12 @@
 #      REPLACING the current database contents. The irreversible step, and the
 #      last one that can fail — by which point the code is already right, so a
 #      failure here is retryable from the same backup.
+#   4a. Empties the directory of full-size files fetched from the offsite
+#      copy (<projects root>/.captua-full-size/), whose files belong to images
+#      of the database just replaced: the restored database gives their ids
+#      to the next images. The backend shows a file there only for the image
+#      whose offsite object matches it, so a file left behind is not shown;
+#      a failure to remove one is reported and the rollback goes on.
 #   4b. Puts back the frontend image recorded for the restored version, when
 #      update.sh's record names it unambiguously and it is still on the unit.
 #      When it cannot, and the code was rolled back, the frontend image is
@@ -2234,6 +2240,35 @@ echo ""
 
 echo "→ Stopping the database container..."
 $COMPOSE down --remove-orphans
+echo ""
+
+# ---------------------------------------------------------------------------
+# 4a. The full-size files fetched for images of the database just replaced
+#     (backend app/core/full_size_fetch.py, FULL_SIZE_TEMP_DIR). They are
+#     copies of files kept in the offsite copy, fetched again on request, so
+#     removing them loses nothing. Only regular files directly in the
+#     directory are removed, under every projects root 1d looks under; a
+#     directory that is a symbolic link is left alone.
+# ---------------------------------------------------------------------------
+FULL_SIZE_DIR_NAME=".captua-full-size"
+clear_full_size_files() {
+    local root dir
+    while IFS= read -r root; do
+        [ -n "$root" ] || continue
+        dir="$root/$FULL_SIZE_DIR_NAME"
+        if [ -L "$dir" ] || [ ! -d "$dir" ]; then
+            continue
+        fi
+        if find "$dir" -mindepth 1 -maxdepth 1 -type f -exec rm -f {} + 2>/dev/null \
+                && [ -z "$(find "$dir" -mindepth 1 -maxdepth 1 -type f -print -quit 2>/dev/null)" ]; then
+            echo "  ✓ Removed the full-size files fetched before the restore from $dir."
+        else
+            echo "  ⚠ Could not remove every full-size file in $dir. The backend does not"
+            echo "    show them for the restored images; they are removed within 24 hours."
+        fi
+    done <<< "$(stem_roots)"
+}
+clear_full_size_files
 echo ""
 
 # ---------------------------------------------------------------------------

@@ -1882,6 +1882,41 @@ eq "$RC" 0 "exit status"
 hasnt "may cut volumes off"
 db_is restored
 
+# The full-size files fetched before the restore are removed after it (4a);
+# a refused rollback leaves them, and nothing else under the root is touched.
+# Called after stem_case, which gives the case its own state directory.
+full_size_files() {
+    FULL_SIZE="$CAPTUA_TEST_STATE/projects/.captua-full-size"
+    mkdir -p "$FULL_SIZE/sub"
+    : > "$FULL_SIZE/img7-capture-0123abcd.jpg"
+    : > "$FULL_SIZE/.img8-capture-0123abcd.jpg.0a1b2c3d.part"
+    : > "$FULL_SIZE/sub/kept.jpg"
+}
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "full-size files fetched before the restore"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+full_size_files
+CASE="full-size files fetched before the restore: the rollback"
+FAKE_STEMMED="$STEMMED_7" run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+has "✓ Removed the full-size files fetched before the restore from $FULL_SIZE."
+if [ -z "$(find "$FULL_SIZE" -mindepth 1 -maxdepth 1 -type f)" ]; then ok "no full-size file is left"; else fail "full-size files are left: $(ls -A "$FULL_SIZE")"; fi
+if [ -e "$FULL_SIZE/sub/kept.jpg" ]; then ok "a subdirectory is left alone"; else fail "a subdirectory was emptied"; fi
+if [ -e "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg" ]; then ok "the volume's master is left"; else fail "the volume's master was removed"; fi
+
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$OLD_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "full-size files, rollback refused"
+full_size_files
+CASE="full-size files, rollback refused: the rollback"
+FAKE_STEMMED="$STEMMED_7" run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 1 "exit status"
+stems_untouched
+hasnt "Removed the full-size files"
+if [ -e "$FULL_SIZE/img7-capture-0123abcd.jpg" ]; then ok "the full-size files are left"; else fail "the full-size files were removed"; fi
+
 # Mixed: volume 7 intact, volume 8 not; a freed master missing on disk is
 # stored offsite and does not count; an image with no volume is reported.
 FAKE_DUMP_COLLECTIONS="$DUMP_7\n8\tLibro 8\t\\N\tlibro-8\t2026-10-01 00:00:00" \
