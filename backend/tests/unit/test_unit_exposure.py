@@ -495,14 +495,39 @@ def test_a_value_the_camera_never_held_is_not_reported_as_changed_on_it(
     rows = []
     backend._system_log = lambda **row: rows.append(row)
 
-    written_at_open = len(rig.written(PORT_A, "shutterspeed"))
-    for n in range(4):
+    backend.capture_image(tmp_path / "a0.jpg", types.SimpleNamespace(camera_index=0, **TAKEN))
+    written = len(rig.written(PORT_A, "shutterspeed"))
+    for n in range(1, 4):
         backend.capture_image(tmp_path / f"a{n}.jpg", types.SimpleNamespace(camera_index=0, **TAKEN))
         assert _row(backend, 0)["exposure"]["unconfirmed"] == ["shutter_speed"]
+        # Written again on every capture that finds it off its target, once:
+        # by the check, and not also by apply_dslr_config.
+        assert len(rig.written(PORT_A, "shutterspeed")) == written + n
 
     assert rows == []
-    # The value is written again on every capture that finds it off its target.
-    assert len(rig.written(PORT_A, "shutterspeed")) >= written_at_open + 4
+
+
+@pytest.mark.unit
+def test_a_value_the_camera_refuses_is_tried_once_per_capture(monkeypatch, rig, backend, registry, tmp_path):
+    """The check keeps exposure_set at the targets, so apply_dslr_config does not try the value a second time."""
+    rows = _chosen_rig(rig, backend, registry)
+    rig.refused[(PORT_A, "shutterspeed")] = {"1/125"}
+    _take(backend, tmp_path, "a")
+    tried = []
+    real = gb.gp.Camera.set_config
+
+    def set_config(self, cfg):
+        if "shutterspeed" in cfg.pending:
+            tried.append(cfg.pending["shutterspeed"])
+        return real(self, cfg)
+
+    monkeypatch.setattr(gb.gp.Camera, "set_config", set_config)
+    for n in range(3):
+        _take(backend, tmp_path, f"b{n}")
+        assert tried == ["1/125"] * (n + 1)
+
+    assert rows == []
+    assert _row(backend, 0)["exposure"]["unconfirmed"] == ["shutter_speed"]
 
 
 @pytest.mark.unit
@@ -719,6 +744,133 @@ def test_a_set_back_that_cannot_be_read_back_records_no_white_balance(
     again = _take(backend, tmp_path, "c", CameraConfig)
     assert again.white_balance == "Daylight"
     assert len(rows) == 1 and _row(backend, 0)["exposure"]["unconfirmed"] == []
+
+
+@pytest.mark.unit
+def test_a_settings_read_between_a_change_on_the_camera_and_a_capture_hides_nothing(
+        monkeypatch, rig, backend, registry, tmp_path):
+    # The capture controls, the refocus dialog and every colour card shot read the settings.
+    rows = _chosen_rig(rig, backend, registry)
+    _take(backend, tmp_path, "a")
+    rig.bodies[PORT_A]["iso"] = "800"
+    assert backend.get_dslr_settings(0)["iso"] == "800"
+    seen = _at_the_shutter(monkeypatch, rig, PORT_A)
+
+    _take(backend, tmp_path, "b")
+
+    assert seen == ["100"]
+    assert [r["action"] for r in rows] == ["capture_exposure_set_back"]
+
+
+@pytest.mark.unit
+def test_a_change_on_one_body_is_reported_for_that_body_only(monkeypatch, rig, backend, registry, tmp_path):
+    rig.add(PORT_A, SERIAL_A, auto=True)
+    rig.add(PORT_B, SERIAL_B, auto=True)
+    registry.set_exposure(CHOSEN, "admin")
+    rows = []
+    backend._system_log = lambda **row: rows.append(row)
+    for index in (0, 1):
+        backend.capture_image(tmp_path / f"a{index}.jpg", types.SimpleNamespace(camera_index=index, **TAKEN))
+    rig.bodies[PORT_B]["shutterspeed"] = "1/60"
+
+    for name in ("b", "c"):
+        for index in (0, 1):
+            backend.capture_image(tmp_path / f"{name}{index}.jpg",
+                                  types.SimpleNamespace(camera_index=index, **TAKEN))
+
+    assert [(r["action"], r["subject"]) for r in rows] == [("capture_exposure_set_back", "camera 1")]
+    assert rig.bodies[PORT_B]["shutterspeed"] == "1/125"
+
+
+@pytest.mark.unit
+def test_a_quick_scan_that_fails_after_setting_back_still_writes_the_row(
+        monkeypatch, rig, backend, registry, tmp_path):
+    rows = _chosen_rig(rig, backend, registry)
+    rig.bodies[PORT_A]["imageformat"] = "RAW"
+    registry.register_resolved(HW_A, {"model": ABILITIES}, 0)
+    registry.update_image_format(HW_A, "RAW+JPEG")
+    _take(backend, tmp_path, "a", CameraConfig)
+    rows.clear()
+    rig.bodies[PORT_A]["iso"] = "800"
+    seen = []
+
+    def failing(self, outpath, retry=None, retry_delay=None, focus_check=False):
+        seen.append(rig.bodies[PORT_A]["iso"])
+        raise gb.gp.GPhoto2Error("-110 busy")
+
+    monkeypatch.setattr(gb._PTPSession, "capture", failing)
+    config = CameraConfig(camera_index=0, image_format="JPEG", raw=False, encoding="jpg", **TAKEN)
+    config.image_format_required = True
+    with pytest.raises(RuntimeError):
+        backend.capture_image(tmp_path / "q.jpg", config)
+
+    assert seen == ["100"]
+    assert [r["action"] for r in rows] == ["capture_exposure_set_back"]
+    assert rig.bodies[PORT_A]["imageformat"] == "RAW"
+
+
+@pytest.mark.unit
+def test_a_capture_value_other_than_the_units_is_taken_and_watched(monkeypatch, rig, backend, registry, tmp_path):
+    rows = _chosen_rig(rig, backend, registry)
+    _take(backend, tmp_path, "a")
+    seen = _at_the_shutter(monkeypatch, rig, PORT_A)
+
+    other = types.SimpleNamespace(camera_index=0, **{**TAKEN, "iso": 400})
+    backend.capture_image(tmp_path / "b.jpg", other)
+    _take(backend, tmp_path, "c")
+    rig.bodies[PORT_A]["iso"] = "800"
+    _take(backend, tmp_path, "d")
+
+    assert seen == ["400", "100", "100"]
+    assert other.iso == 400
+    assert [r["action"] for r in rows] == ["capture_exposure_set_back"]
+
+
+@pytest.mark.unit
+def test_a_new_choice_of_the_unit_is_watched_from_then_on(monkeypatch, rig, backend, registry, tmp_path):
+    rows = _chosen_rig(rig, backend, registry)
+    _take(backend, tmp_path, "a")
+    registry.set_exposure({**CHOSEN, "iso": "200"}, "admin")
+    backend.settle_unit_exposure()
+    seen = _at_the_shutter(monkeypatch, rig, PORT_A)
+
+    for name in ("b", "c"):
+        if name == "c":
+            rig.bodies[PORT_A]["iso"] = "800"
+        backend.capture_image(tmp_path / f"{name}.jpg",
+                              types.SimpleNamespace(camera_index=0, **{**TAKEN, "iso": 200}))
+
+    assert seen == ["200", "200"]
+    assert [r["action"] for r in rows] == ["capture_exposure_set_back"]
+
+
+@pytest.mark.unit
+def test_a_format_named_with_none_stored_records_the_held_white_balance(rig, backend, registry, tmp_path):
+    """_capture_format_locked copies the configuration; the caller's records what the camera held."""
+    _chosen_rig(rig, backend, registry)
+    config = CameraConfig(camera_index=0, image_format="RAW+JPEG", **TAKEN)
+
+    backend.capture_image(tmp_path / "x.jpg", config)
+
+    assert config.image_format == "RAW+JPEG"
+    assert camera_settings_columns(config)["white_balance"] == "Daylight"
+
+
+@pytest.mark.unit
+def test_when_every_check_fails_a_change_is_not_set_back_and_nothing_is_recorded(
+        monkeypatch, rig, backend, registry, tmp_path):
+    """A known limit (module header): the device row keeps the last value read."""
+    rows = _chosen_rig(rig, backend, registry)
+    _take(backend, tmp_path, "a")
+    _fail_reads(monkeypatch, "exposure check", times=3)
+    rig.bodies[PORT_A]["iso"] = "800"
+    seen = _at_the_shutter(monkeypatch, rig, PORT_A)
+
+    configs = [_take(backend, tmp_path, f"b{n}", CameraConfig) for n in range(3)]
+
+    assert seen == ["800"] * 3 and rows == []
+    assert [camera_settings_columns(c)["iso"] for c in configs] == [None] * 3
+    assert _row(backend, 0)["exposure"]["read"]["iso"] == "100"
 
 
 @pytest.mark.unit

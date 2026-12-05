@@ -219,6 +219,8 @@ def test_settle_exposure_writes_reads_back_and_reports(monkeypatch, caplog):
         "white_balance": "Daylight", "iso": "200", "shutter_speed": "1/60", "aperture": "5.6"}
     assert session.exposure_choices == {"iso": ["400"], "aperture": ["4"]}
     assert session.exposure_set == {"white_balance": "Daylight", "iso": "200"}
+    # The open's read-back is what confirms a setting for the check.
+    assert session.exposure_confirmed == {"white_balance": "Daylight", "iso": "200"}
     assert session.exposure_unconfirmed == ["shutter_speed", "aperture"]
     assert _logs(caplog) == [
         ("WARNING", "[gphoto2] Camera 0 (left): shutter_speed was not set to '1/125': "
@@ -847,6 +849,7 @@ def _holding(monkeypatch, events, reads, **kw):
     session = _session(monkeypatch, events, read={"iso": "100", "aperture": "8"}, **kw)
     session.exposure_wanted = {"iso": "100", "aperture": "8"}
     session.exposure_set = {"iso": "100", "aperture": "8"}
+    session.exposure_confirmed = {"iso": "100", "aperture": "8"}
     session.exposure_unconfirmed = []
     reads = list(reads)
     monkeypatch.setattr(gb, "_exposure_of", lambda cfg: (reads.pop(0), {}))
@@ -934,10 +937,13 @@ def test_hold_unit_exposure_writes_an_unconfirmed_setting_off_its_target_with_no
 
 
 def test_hold_unit_exposure_counts_a_change_only_for_a_value_it_had_read_on_the_camera(monkeypatch):
-    """A value written but never read there (exposure_read showed another) is written again, with no row."""
+    """A value written but never confirmed by the check or the open is written again, with no row.
+
+    exposure_read showing the target, as a settings read leaves it, does not make it confirmed.
+    """
     events = []
     session = _holding(monkeypatch, events, [{"iso": "800", "aperture": "8"}, {"iso": "100", "aperture": "8"}])
-    session.exposure_read = {"iso": "400", "aperture": "8"}
+    session.exposure_confirmed = {"aperture": "8"}
 
     found = session.hold_unit_exposure(_cfg())
 

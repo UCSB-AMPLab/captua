@@ -6,6 +6,8 @@ capture, one user per role, the testing account), with a backend that
 also answers the settings reads of a CHDK or a gphoto2 driver.
 
     python -m pytest tests/unit/test_colour_card.py
+
+Version: 0.5.0
 """
 
 import json
@@ -318,6 +320,46 @@ def test_a_changed_zoom_asks_again_and_an_unreadable_camera_is_unknown(card):
     assert _state(card, v.id)["needed"] is False
     card.backend.unreadable.add(1)
     assert (_state(card, v.id)["needed"], _state(card, v.id)["reason"]) == (None, None)
+
+
+@pytest.mark.unit
+def test_a_dslr_shot_records_the_exposure_the_camera_held_at_the_shutter(card, monkeypatch):
+    """The settings read before the shot are replaced by what the capture read just before its shutter.
+
+    gphoto2 reads the exposure under the camera lock after the settings read
+    and may set a value back (GPhoto2Backend.capture_image); it puts what the
+    camera then held on the configuration as exposure_held, None for a value
+    it could not read.
+    """
+    card.backend.name = "gphoto2"
+    card.backend.exposure[0] = {"iso": "800", "shutter_speed": "1/60", "aperture": "8",
+                                "white_balance": "Tungsten"}
+    real = card.backend.capture_image
+
+    def capture(output_path, camera_config, *args, **kwargs):
+        camera_config.exposure_held = {"white_balance": None, "iso": "100", "shutter_speed": "1/60",
+                                       "aperture": "8"}
+        return real(output_path, camera_config, *args, **kwargs)
+
+    monkeypatch.setattr(card.backend, "capture_image", capture)
+    v = _volume(card)
+    s = _ok(_open(card, v.id))
+    shot = _ok(_shot(card, v.id, s["id"], 0))
+
+    assert shot["settings"]["camera"] == {
+        "iso": "100", "shutter_speed": "1/60", "aperture": "8", "white_balance": None,
+        "image_format": "JPEG"}
+    line = [x for x in _manifest_lines(card, v.filename_stem) if x.get("record_type") == "calibration"][-1]
+    assert line["settings"]["camera"]["iso"] == "100"
+
+
+@pytest.mark.unit
+def test_a_shot_whose_capture_read_nothing_keeps_the_settings_read_before_it(card):
+    card.backend.name = "gphoto2"
+    v = _volume(card)
+    s = _ok(_open(card, v.id))
+    shot = _ok(_shot(card, v.id, s["id"], 0))
+    assert shot["settings"]["camera"]["iso"] == "100"
 
 
 @pytest.mark.unit
