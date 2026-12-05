@@ -597,6 +597,8 @@ export const es = {
 		`Captua subió el contador de capturas de ${s}.`,
 	log_event_capture_format_mismatch: (a: string, s: string): string =>
 		`Una cámara capturó en un formato distinto del configurado (${s}).`,
+	log_event_capture_format_restore_failed: (a: string, s: string): string =>
+		`Captua no pudo volver a poner una cámara en el formato que tenía antes de una foto de captura rápida (${s}).`,
 	log_event_volume_rebuilt: (a: string, s: string): string =>
 		`Captua reconstruyó los registros de ${s} a partir de sus archivos.`,
 	log_event_preview_digests_backfilled: (a: string, s: string): string =>
@@ -781,6 +783,8 @@ export const es = {
 	qs_err_root_changed:
 		'Captua ahora guarda las capturas en otro disco. Recoge estas fotos y luego toma otras.',
 	qs_err_capture_failed: 'No se pudo tomar la foto. Revisa las cámaras y vuelve a intentarlo.',
+	qs_err_format_unavailable:
+		'Captua no pudo configurar una cámara en JPEG y no tomó ninguna foto. Revisa las cámaras y vuelve a intentarlo.',
 	qs_err_other: 'Algo salió mal. Vuelve a intentarlo.',
 
 	// ── Users ────────────────────────────────────────────────────────────────
