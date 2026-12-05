@@ -608,82 +608,15 @@ def _foreign_entries(db: Session, volume_dir: Path, collection_id: int,
     Anything else is foreign: another entry at the top, a directory inside
     one of the four, or any other file. A directory is listed, not walked.
     Nothing when `<stem>/` does not exist.
+
+    What the volume owns is decided by _VolumeNames; each file inside one
+    of the directories is sorted by _sort_volume_file.
     """
-    from app.core.offsite_free import RUN_MANIFEST_PATTERN
     from app.core.paths import CALIBRATION_DIR, CAPTURES_DIR, METADATA_DIR, PREVIEWS_DIR, THUMBNAILS_DIR
-    from app.core.rebuild_volume import LOCK_NAME as REBUILD_LOCK_NAME
-    from app.models.colour_card import ColourCardSet, ColourCardShot
-    from capture.manifestHandler import MANIFEST_PART_NAME
 
     if not volume_dir.is_dir():
         return []
-    # The volume's colour card shots, by name: each master, its preview and a JPEG master's `.raw` buffer.
-    card_names: Set[str] = set()
-    for filename, preview in (db.query(ColourCardShot.filename, ColourCardShot.preview_filename)
-                              .join(ColourCardSet, ColourCardShot.set_id == ColourCardSet.id)
-                              .filter(ColourCardSet.collection_id == collection_id).all()):
-        card_names.add(filename.casefold())
-        if not is_raw_suffix(Path(filename)):
-            card_names.add(Path(filename).with_suffix(RAW_SIDECAR_SUFFIX).name.casefold())
-        if preview:
-            card_names.add(preview.casefold())
-    rows = (db.query(RecordImage.id, RecordImage.file_path, RecordImage.thumbnail_path, RecordImage.capture_id)
-            .join(Record, RecordImage.record_id == Record.id)
-            .filter(Record.collection_id == collection_id).all())
-    stems: List[Tuple[str, str, str]] = []  # (exact stem, clash prefix, suffix), casefolded
-    thumbs: Set[str] = set()
-    for iid, fp, tp, _ in rows:
-        thumbs.add(f"img{iid}_1600.jpg")
-        if fp:
-            p = Path(fp)
-            stems.append((p.stem.casefold(), f"{p.stem}_img{iid}".casefold(), p.suffix.casefold()))
-        if tp:
-            thumbs.add(Path(tp).name.casefold())
-
-    def stem_owned(stem: str) -> bool:
-        stem = stem.casefold()
-        return any(stem == exact or stem.startswith(prefix) for exact, prefix, _ in stems)
-
-    masters: List[FileIdentities] = []
-
-    def another_rows_master(f: Path) -> bool:
-        if not masters:
-            masters.append(_masters(db))
-        return masters[0].holds(f)
-
-    def owned(sub: str, f: Path) -> bool:
-        name = f.name.casefold()
-        if sub == CAPTURES_DIR:
-            # A JPEG master's `.raw` buffer is its sidecar, under the master's
-            # stem (NEH-261), unless a row has it as its own master
-            # (raw_buffer_of): then only that row's own entry owns it.
-            if any((Path(name).stem == exact or Path(name).stem.startswith(prefix)) and Path(name).suffix == suffix
-                   for exact, prefix, suffix in stems):
-                return True
-            return (Path(name).suffix == RAW_SIDECAR_SUFFIX and not another_rows_master(f)
-                    and any((Path(name).stem == exact or Path(name).stem.startswith(prefix))
-                            and not is_raw_suffix(Path(f"x{suffix}"))
-                            for exact, prefix, suffix in stems))
-        if sub == PREVIEWS_DIR:
-            return name.endswith(PREVIEW_SIDECAR_SUFFIX) and stem_owned(f.name[: -len(PREVIEW_SIDECAR_SUFFIX)])
-        if sub == THUMBNAILS_DIR:
-            return name in thumbs or (name.endswith("_thumb.jpg") and stem_owned(f.name[: -len("_thumb.jpg")]))
-        if sub == CALIBRATION_DIR:
-            return name in card_names
-        if sub == METADATA_DIR and f.name == MANIFEST_PART_NAME:
-            return True  # left by an earlier version's copy; removed at the start of a run
-        if sub == METADATA_DIR and RUN_MANIFEST_PATTERN.match(f.name):
-            return True  # a free's or a restore's record (app.core.offsite_free)
-        if sub == METADATA_DIR and f.name == REBUILD_LOCK_NAME:
-            return True  # a rebuild's lock file; a killed run leaves it, and the next run removes it
-        if sub == METADATA_DIR and f.name == "manifest.jsonl":
-            # Never foreign: append-only, it keeps records of deleted captures,
-            # of records moved out and of copies naming other volumes'
-            # directories; and a stray one does no harm, since the index, the
-            # fixity gate and the bag select records by the volume's capture ids.
-            return True
-        return False
-
+    names = _VolumeNames(db, collection_id)
     foreign: List[str] = []
     for entry in _listdir(volume_dir):
         if entry.name not in (CAPTURES_DIR, PREVIEWS_DIR, THUMBNAILS_DIR, METADATA_DIR,
@@ -691,19 +624,129 @@ def _foreign_entries(db: Session, volume_dir: Path, collection_id: int,
             foreign.append(entry.name)
             continue
         for f in _listdir(entry):
-            if f.is_file() and not owned(entry.name, f) and _writer_temp(entry.name, f.name):
-                if temps is not None:
-                    temps.append(str(f.resolve()))
-                continue
-            if (f.is_file() and entry.name == THUMBNAILS_DIR
-                    and (_GENERATED_THUMBNAIL.match(f.name) or _REDUCED_PREVIEW.match(f.name))
-                    and not owned(entry.name, f)):
-                if orphan_thumbnails is not None:
-                    orphan_thumbnails.append(str(f.resolve()))
-                continue
-            if f.is_dir() or not owned(entry.name, f):
+            kind = _sort_volume_file(names, entry.name, f)
+            if kind == "foreign":
                 foreign.append(f"{entry.name}/{f.name}")
+            elif kind == "temp" and temps is not None:
+                temps.append(str(f.resolve()))
+            elif kind == "orphan_thumbnail" and orphan_thumbnails is not None:
+                orphan_thumbnails.append(str(f.resolve()))
     return foreign
+
+
+def _sort_volume_file(names: "_VolumeNames", sub: str, f: Path) -> Optional[str]:
+    """What an entry of `<stem>/<sub>/` is to _foreign_entries: None (the volume's), "temp", "orphan_thumbnail" or "foreign".
+
+    A directory is foreign. A file the volume does not own is a temp when
+    a writer into `sub` names its temporary files so (_writer_temp), an
+    orphan thumbnail when it is in `thumbnails/` and named as the thumbnail
+    generator or a reduced preview names its files, and foreign otherwise.
+    """
+    from app.core.paths import THUMBNAILS_DIR
+
+    if f.is_dir():
+        return "foreign"
+    if names.owns(sub, f):
+        return None
+    if f.is_file() and _writer_temp(sub, f.name):
+        return "temp"
+    if (f.is_file() and sub == THUMBNAILS_DIR
+            and (_GENERATED_THUMBNAIL.match(f.name) or _REDUCED_PREVIEW.match(f.name))):
+        return "orphan_thumbnail"
+    return "foreign"
+
+
+class _VolumeNames:
+    """The names a volume owns in its `<stem>/` directories, from its rows and its colour card shots (_foreign_entries).
+
+    Two queries when made; the rows' masters (_masters) are read once, and
+    only when a `.raw` in `captures/` has to be told apart from another row's
+    master.
+    """
+
+    def __init__(self, db: Session, collection_id: int):
+        from app.models.colour_card import ColourCardSet, ColourCardShot
+
+        self._db = db
+        self._masters: Optional[FileIdentities] = None
+        # The volume's colour card shots, by name: each master, its preview and a JPEG master's `.raw` buffer.
+        self.card_names: Set[str] = set()
+        for filename, preview in (db.query(ColourCardShot.filename, ColourCardShot.preview_filename)
+                                  .join(ColourCardSet, ColourCardShot.set_id == ColourCardSet.id)
+                                  .filter(ColourCardSet.collection_id == collection_id).all()):
+            self.card_names.add(filename.casefold())
+            if not is_raw_suffix(Path(filename)):
+                self.card_names.add(Path(filename).with_suffix(RAW_SIDECAR_SUFFIX).name.casefold())
+            if preview:
+                self.card_names.add(preview.casefold())
+        rows = (db.query(RecordImage.id, RecordImage.file_path, RecordImage.thumbnail_path, RecordImage.capture_id)
+                .join(Record, RecordImage.record_id == Record.id)
+                .filter(Record.collection_id == collection_id).all())
+        self.stems: List[Tuple[str, str, str]] = []  # (exact stem, clash prefix, suffix), casefolded
+        self.thumbs: Set[str] = set()
+        for iid, fp, tp, _ in rows:
+            self.thumbs.add(f"img{iid}_1600.jpg")
+            if fp:
+                p = Path(fp)
+                self.stems.append((p.stem.casefold(), f"{p.stem}_img{iid}".casefold(), p.suffix.casefold()))
+            if tp:
+                self.thumbs.add(Path(tp).name.casefold())
+
+    def stem_owned(self, stem: str) -> bool:
+        """Whether `stem` is one of the rows' masters' stems, or starts with a clash name the migration gives one."""
+        stem = stem.casefold()
+        return any(stem == exact or stem.startswith(prefix) for exact, prefix, _ in self.stems)
+
+    def another_rows_master(self, f: Path) -> bool:
+        if self._masters is None:
+            self._masters = _masters(self._db)
+        return self._masters.holds(f)
+
+    def owns(self, sub: str, f: Path) -> bool:
+        """Whether the file `f` in `<stem>/<sub>/` is the volume's (_foreign_entries lists what is)."""
+        from app.core.paths import CALIBRATION_DIR, CAPTURES_DIR, METADATA_DIR, PREVIEWS_DIR, THUMBNAILS_DIR
+
+        name = f.name.casefold()
+        if sub == CAPTURES_DIR:
+            return self._owns_capture(f, name)
+        if sub == PREVIEWS_DIR:
+            return name.endswith(PREVIEW_SIDECAR_SUFFIX) and self.stem_owned(f.name[: -len(PREVIEW_SIDECAR_SUFFIX)])
+        if sub == THUMBNAILS_DIR:
+            return name in self.thumbs or (name.endswith("_thumb.jpg") and self.stem_owned(f.name[: -len("_thumb.jpg")]))
+        if sub == CALIBRATION_DIR:
+            return name in self.card_names
+        return sub == METADATA_DIR and _metadata_file_owned(f.name)
+
+    def _owns_capture(self, f: Path, name: str) -> bool:
+        # A JPEG master's `.raw` buffer is its sidecar, under the master's
+        # stem (NEH-261), unless a row has it as its own master
+        # (raw_buffer_of): then only that row's own entry owns it.
+        stem, suffix = Path(name).stem, Path(name).suffix
+        if any((stem == exact or stem.startswith(prefix)) and suffix == own_suffix
+               for exact, prefix, own_suffix in self.stems):
+            return True
+        return (suffix == RAW_SIDECAR_SUFFIX and not self.another_rows_master(f)
+                and any((stem == exact or stem.startswith(prefix)) and not is_raw_suffix(Path(f"x{own_suffix}"))
+                        for exact, prefix, own_suffix in self.stems))
+
+
+def _metadata_file_owned(name: str) -> bool:
+    """Whether a file of this name in a volume's `metadata/` is the volume's (_VolumeNames.owns)."""
+    from app.core.offsite_free import RUN_MANIFEST_PATTERN
+    from app.core.rebuild_volume import LOCK_NAME as REBUILD_LOCK_NAME
+    from capture.manifestHandler import MANIFEST_PART_NAME
+
+    if name == MANIFEST_PART_NAME:
+        return True  # left by an earlier version's copy; removed at the start of a run
+    if RUN_MANIFEST_PATTERN.match(name):
+        return True  # a free's or a restore's record (app.core.offsite_free)
+    if name == REBUILD_LOCK_NAME:
+        return True  # a rebuild's lock file; a killed run leaves it, and the next run removes it
+    # Never foreign: append-only, the manifest keeps records of deleted
+    # captures, of records moved out and of copies naming other volumes'
+    # directories; and a stray one does no harm, since the index, the
+    # fixity gate and the bag select records by the volume's capture ids.
+    return name == "manifest.jsonl"
 
 
 def _project_dir_names(db: Session) -> Set[str]:
