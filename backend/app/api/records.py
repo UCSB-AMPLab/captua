@@ -596,87 +596,14 @@ def update_record(
 		raise HTTPException(status_code=404, detail="Record not found")
 
 	data = payload.model_dump(exclude_unset=True)
-
-	# A record has at most one parent: reject setting both, null the opposite when one is set
-	set_project = data.get("project_id") is not None
-	set_collection = data.get("collection_id") is not None
-	if set_project and set_collection:
-		raise HTTPException(status_code=400, detail="A record cannot belong to both a project and a collection")
-	if set_project:
-		data["collection_id"] = None
-	elif set_collection:
-		data["project_id"] = None
+	_one_parent(data)
 	# A testing record always belongs to a testing volume: the testing
 	# account moves it between its volumes, never out of them.
 	from app.core import testing_space as _testing_space
 	if current_user.role == _testing_space.TESTING_ROLE and ("project_id" in data or "collection_id" in data):
 		_testing_space.refuse_record_without_volume(data.get("collection_id", rec.collection_id))
-
-	# Moving a record between collections is a withdrawal once it has been
-	# handed over, and the handover is a per-collection act by ruling
-	# (NEH-260): take the collection back, move what you like, promote it
-	# again. Without this check the whole-collection rule would be reachable
-	# one record at a time — move it out, take the collection it landed in
-	# back, move it home — and the record would come back as the operator's
-	# while its siblings stay in the queue, in three ordinary calls with no
-	# race.
-	#
-	# Only a move is refused. Retitling or redating a record under review is
-	# ordinary cataloguing work and stays open to whoever may edit it.
-	if "project_id" in data or "collection_id" in data:
-		new_parent = (data.get("project_id", rec.project_id),
-		              data.get("collection_id", rec.collection_id))
-		if new_parent != (rec.project_id, rec.collection_id):
-			assert_movable(rec)
-			# Neither out of nor into a volume an unfinished adoption names:
-			# its recovery decides by where the records are (app.core.adopt_journal).
-			from app.core.adopt_journal import refuse_if_journaled
-			refuse_if_journaled([rec.collection_id, new_parent[1]])
-			# Not between testing and real work (app.core.testing_space); not
-			# between a volume Captua keeps on the unit and one it does
-			# not, nor out of or into a kept one from outside every volume (NEH-320).
-			from app.core import kept_volumes, testing_space
-			try:
-				testing_space.refuse_cross_space(db, (rec.project_id, rec.collection_id), new_parent)
-				kept_volumes.refuse_kept_move(db, rec.collection_id, new_parent[1])
-			except kept_volumes.KeepRefused as exc:
-				db.rollback()
-				raise HTTPException(status_code=exc.status, detail=exc.detail())
-			# A record whose images are in the bucket stays in its volume:
-			# their keys are under the volume's stem and never change. A
-			# record with such images that is outside every volume (one taken
-			# out before add_record checked this) may go back only into the
-			# volume all its keys are under, `<tenant>/<stem>/`.
-			if new_parent[1] != rec.collection_id:
-				from app.core.image_upload import (
-					STORED_OFFSITE_MESSAGE, offsite_keys_under_volume, records_stored_offsite,
-					stranded_offsite_message)
-				if records_stored_offsite(db, [rec.id]):
-					if rec.collection_id is not None or new_parent[1] is None:
-						raise HTTPException(status_code=409, detail=STORED_OFFSITE_MESSAGE)
-					# The volume's row is locked after the record's, as on every
-					# path that takes both, so its stem cannot change before the
-					# commit; next_sequences below takes the same row again.
-					target = locked_volume_query(db, new_parent[1]).first()
-					if target is None or not offsite_keys_under_volume(db, rec.id, target.filename_stem):
-						raise HTTPException(status_code=409, detail=stranded_offsite_message(db, rec.id))
-
-	# A record moved into another volume takes the sequence after the
-	# highest there, so no two records of that volume share one. The volume's
-	# row is locked after the record's (app/core/record_sequence.py). None is
-	# assigned for a volume id that matches no volume.
-	new_collection = data.get("collection_id")
-	if new_collection is not None and new_collection != rec.collection_id:
-		sequences = next_sequences(db, new_collection, 1)
-		if sequences is not None:
-			data["sequence"] = sequences[0]
-		# Not into a volume an adoption closed; read under the row lock next_sequences took.
-		from app.core.adopt_journal import refuse_if_adopted_away
-		try:
-			refuse_if_adopted_away(db, [new_collection])
-		except HTTPException:
-			db.rollback()
-			raise
+	_refuse_a_record_move(db, rec, data)
+	_take_a_sequence_in_the_new_volume(db, rec, data)
 
 	for field, value in data.items():
 		setattr(rec, field, value)
@@ -689,6 +616,105 @@ def update_record(
 		raise integrity_conflict(e)
 	db.refresh(rec)
 	return _serialize_record(rec)
+
+
+def _one_parent(data: dict) -> None:
+	"""A record has at most one parent: 400 for a body setting both; setting one clears the other in *data*."""
+	set_project = data.get("project_id") is not None
+	set_collection = data.get("collection_id") is not None
+	if set_project and set_collection:
+		raise HTTPException(status_code=400, detail="A record cannot belong to both a project and a collection")
+	if set_project:
+		data["collection_id"] = None
+	elif set_collection:
+		data["project_id"] = None
+
+
+def _refuse_a_record_move(db: Session, rec: Record, data: dict) -> None:
+	"""update_record's refusals of a change of parent; a body that names the record's own parent, or none, is no move.
+
+	Moving a record between collections is a withdrawal once it has been
+	handed over, and the handover is a per-collection act by ruling
+	(NEH-260): take the collection back, move what you like, promote it
+	again. Without this check the whole-collection rule would be reachable
+	one record at a time — move it out, take the collection it landed in
+	back, move it home — and the record would come back as the operator's
+	while its siblings stay in the queue, in three ordinary calls with no
+	race. Only a move is refused: retitling or redating a record under
+	review is ordinary cataloguing work and stays open to whoever may edit
+	it.
+
+	Then, in this order: neither out of nor into a volume an unfinished
+	adoption names, since its recovery decides by where the records are
+	(app.core.adopt_journal); not between testing and real work
+	(app.core.testing_space); not between a volume Captua keeps on the unit
+	and one it does not, nor out of or into a kept one from outside every
+	volume (NEH-320); and not out of the volume its offsite images are
+	under (_refuse_moving_offsite_images).
+	"""
+	if "project_id" not in data and "collection_id" not in data:
+		return
+	new_parent = (data.get("project_id", rec.project_id),
+	              data.get("collection_id", rec.collection_id))
+	if new_parent == (rec.project_id, rec.collection_id):
+		return
+	assert_movable(rec)
+	from app.core.adopt_journal import refuse_if_journaled
+	refuse_if_journaled([rec.collection_id, new_parent[1]])
+	from app.core import kept_volumes, testing_space
+	try:
+		testing_space.refuse_cross_space(db, (rec.project_id, rec.collection_id), new_parent)
+		kept_volumes.refuse_kept_move(db, rec.collection_id, new_parent[1])
+	except kept_volumes.KeepRefused as exc:
+		db.rollback()
+		raise HTTPException(status_code=exc.status, detail=exc.detail())
+	if new_parent[1] != rec.collection_id:
+		_refuse_moving_offsite_images(db, rec, new_parent[1])
+
+
+def _refuse_moving_offsite_images(db: Session, rec: Record, new_volume_id: Optional[int]) -> None:
+	"""409 for a move of a record whose images are in the bucket, unless it goes back into the volume its keys are under.
+
+	Their keys are under the volume's stem and never change, so such a
+	record stays in its volume. A record with such images that is outside
+	every volume (one taken out before add_record checked this) may go back
+	only into the volume all its keys are under, `<tenant>/<stem>/`. That
+	volume's row is locked after the record's, as on every path that takes
+	both, so its stem cannot change before the commit; next_sequences takes
+	the same row again.
+	"""
+	from app.core.image_upload import (
+		STORED_OFFSITE_MESSAGE, offsite_keys_under_volume, records_stored_offsite,
+		stranded_offsite_message)
+	if not records_stored_offsite(db, [rec.id]):
+		return
+	if rec.collection_id is not None or new_volume_id is None:
+		raise HTTPException(status_code=409, detail=STORED_OFFSITE_MESSAGE)
+	target = locked_volume_query(db, new_volume_id).first()
+	if target is None or not offsite_keys_under_volume(db, rec.id, target.filename_stem):
+		raise HTTPException(status_code=409, detail=stranded_offsite_message(db, rec.id))
+
+
+def _take_a_sequence_in_the_new_volume(db: Session, rec: Record, data: dict) -> None:
+	"""Give a record moved into another volume the sequence after the highest there, in *data*.
+
+	No two records of that volume then share one. The volume's row is
+	locked after the record's (app/core/record_sequence.py), and a volume
+	an adoption closed is refused, read under that lock. None is assigned
+	for a volume id that matches no volume.
+	"""
+	new_collection = data.get("collection_id")
+	if new_collection is None or new_collection == rec.collection_id:
+		return
+	sequences = next_sequences(db, new_collection, 1)
+	if sequences is not None:
+		data["sequence"] = sequences[0]
+	from app.core.adopt_journal import refuse_if_adopted_away
+	try:
+		refuse_if_adopted_away(db, [new_collection])
+	except HTTPException:
+		db.rollback()
+		raise
 
 
 # Statuses whose records, and their images, only an admin may delete.
@@ -769,6 +795,124 @@ def _upload_suffix(file: UploadFile) -> str:
 	return _UPLOAD_DEFAULT_SUFFIX.get(file.content_type, ".jpg")
 
 
+def _refuse_an_image_for_an_excluded_record(rec: Record) -> None:
+	"""409 for an image added to an excluded record, for every role, before anything is written.
+
+	An excluded record (a Fisqua decision, contract 1.6) takes no image, as
+	it takes no capture (app.api.cameras): the image would stay out of the
+	export, and every later decision on the record would be skipped as
+	images_changed.
+	"""
+	if rec.status == "excluded":
+		raise HTTPException(
+			status_code=409,
+			detail=("Cannot add an image to a record with status 'excluded': "
+			        "Fisqua excluded it from the volume."),
+		)
+
+
+def _refuse_an_upload_by_type(file: UploadFile) -> None:
+	"""400 for an upload whose declared content type is not one of the image types taken."""
+	allowed_types = {"image/jpeg", "image/png", "image/tiff", "image/webp"}
+	if file.content_type not in allowed_types:
+		raise HTTPException(
+			status_code=400,
+			detail=f"Invalid file type. Allowed: {', '.join(allowed_types)}"
+		)
+
+
+def _refuse_an_upload_by_declared_size(file: UploadFile, max_bytes: int) -> None:
+	"""413 before anything is written when the declared size already exceeds the cap."""
+	declared_size = getattr(file, "size", None)
+	if declared_size is not None and declared_size > max_bytes:
+		raise HTTPException(status_code=413, detail=f"File too large. Maximum size is {max_bytes} bytes")
+
+
+def _take_upload_index(db: Session, collection_id: int, stem: str, uploads_dir: Path) -> str:
+	"""The next number of the volume, for an upload, as a capture takes it; 409, rolled back, when it is refused."""
+	try:
+		return take_filename_index(db, collection_id, stem, uploads_dir)
+	except CaptureNameRefused as refused:
+		db.rollback()
+		raise HTTPException(status_code=409, detail=refused.detail)
+
+
+def _save_upload(file: UploadFile, file_path: Path, max_bytes: int) -> int:
+	"""Write the upload to *file_path* and return its size; the partial file is unlinked on any failure.
+
+	The cap is enforced while streaming, so a wrong or absent
+	Content-Length cannot fill the SD card: 413 over the cap, 500 (logged)
+	for any other failure.
+	"""
+	try:
+		return _save_upload_capped(file.file, file_path, max_bytes)
+	except _UploadTooLarge:
+		file_path.unlink(missing_ok=True)
+		raise HTTPException(status_code=413, detail=f"File too large. Maximum size is {max_bytes} bytes")
+	except Exception as e:
+		file_path.unlink(missing_ok=True)
+		logger.exception(f"Failed to save uploaded file: {e}")
+		raise HTTPException(status_code=500, detail="Failed to save file")
+
+
+def _upload_size(file_path: Path) -> tuple:
+	"""The upload's (width, height) as PIL reads them; (None, None) when PIL is missing or the image cannot be read."""
+	try:
+		from PIL import Image
+		with Image.open(file_path) as img:
+			return img.size
+	except Exception:
+		return None, None
+
+
+def _upload_thumbnail(file_path: Path, thumbnails_dir: Path, client_name: Optional[str]) -> Optional[str]:
+	"""The upload's thumbnail; None, logged under the name the client sent, when it cannot be made."""
+	try:
+		return generate_thumbnail(file_path, thumbnails_dir)
+	except Exception as e:
+		logger.warning(f"Failed to generate thumbnail for {client_name}: {e}")
+		return None
+
+
+def _commit_upload(db: Session, volume: Path, capture_id: str, relative_path: str, file_size: int,
+                   mimetype: Optional[str], file_path: Path, thumbnail_path: Optional[str]) -> None:
+	"""Name the upload in its volume's manifest, then commit its row; a 500 that leaves no file without a row.
+
+	The volume's manifest names the file before the row is committed, so
+	its number is reserved even if the commit fails or the image is deleted
+	later (append_upload_record). When either fails the session is rolled
+	back and the saved file and thumbnail are unlinked, since no record will
+	reference them; a manifest line already written stays, as the manifest
+	is append-only and keeps the number reserved. A file that cannot be
+	unlinked is logged at WARNING with its path and left on disk; the
+	answer is the 500 either way.
+	"""
+	try:
+		from capture.manifestHandler import append_upload_record
+		from capture.utils import compute_sha256
+		append_upload_record(
+			volume,
+			capture_id=capture_id,
+			relative_path=relative_path,
+			size=file_size,
+			mimetype=mimetype,
+			sha256=compute_sha256(str(file_path)),
+		)
+		db.commit()
+	except Exception as e:
+		db.rollback()
+		try:
+			file_path.unlink(missing_ok=True)
+		except OSError as unlink_error:
+			logger.warning(f"Upload not recorded and its file could not be unlinked, left on disk: {file_path}: {unlink_error}")
+		try:
+			delete_thumbnail(thumbnail_path)
+		except OSError as unlink_error:
+			logger.warning(f"Upload not recorded and its thumbnail could not be unlinked, left on disk: {thumbnail_path}: {unlink_error}")
+		logger.exception(f"Failed to persist image record: {e}")
+		raise HTTPException(status_code=500, detail="Failed to save image record")
+
+
 @router.post("/{rec_id}/images", response_model=RecordImageRead)
 async def add_image_to_record(
 	rec_id: int,
@@ -804,16 +948,7 @@ async def add_image_to_record(
 	from app.core.adopt_journal import refuse_if_adopted_away, refuse_if_journaled
 	refuse_if_journaled([rec.collection_id])
 	refuse_if_adopted_away(db, [rec.collection_id])
-	# An excluded record (a Fisqua decision, contract 1.6) takes no image, as
-	# it takes no capture (app.api.cameras): the image would stay out of the
-	# export, and every later decision on the record would be skipped as
-	# images_changed. Refused for every role, before anything is written.
-	if rec.status == "excluded":
-		raise HTTPException(
-			status_code=409,
-			detail=("Cannot add an image to a record with status 'excluded': "
-			        "Fisqua excluded it from the volume."),
-		)
+	_refuse_an_image_for_an_excluded_record(rec)
 	# An upload is a capture event for the record's volume, refused on the
 	# same terms as a capture, before anything is written.
 	if rec.collection_id is None:
@@ -822,14 +957,8 @@ async def add_image_to_record(
 		raise HTTPException(status_code=409, detail=STEM_REQUIRED_DETAIL)
 	# A testing volume a purge is removing takes no upload.
 	testing_space.refuse_volume_being_removed(rec.collection)
+	_refuse_an_upload_by_type(file)
 
-	allowed_types = {"image/jpeg", "image/png", "image/tiff", "image/webp"}
-	if file.content_type not in allowed_types:
-		raise HTTPException(
-			status_code=400,
-			detail=f"Invalid file type. Allowed: {', '.join(allowed_types)}"
-		)
-	
 	# The record's volume has a stem (refused above otherwise), so the upload
 	# goes to `<stem>/captures/` and its thumbnail to `<stem>/thumbnails/`, as
 	# a capture does.
@@ -837,10 +966,7 @@ async def add_image_to_record(
 	from app.core.paths import CAPTURES_DIR, THUMBNAILS_DIR
 
 	max_bytes = settings.MAX_UPLOAD_BYTES
-	# Fast reject before writing anything if the declared size already exceeds the cap
-	declared_size = getattr(file, "size", None)
-	if declared_size is not None and declared_size > max_bytes:
-		raise HTTPException(status_code=413, detail=f"File too large. Maximum size is {max_bytes} bytes")
+	_refuse_an_upload_by_declared_size(file, max_bytes)
 
 	stem = rec.collection.filename_stem
 	volume = ensure_volume_dirs(stem)
@@ -851,11 +977,7 @@ async def add_image_to_record(
 	# next number, in the transaction that writes its image, and is named
 	# as a single capture is, `<stem>-img_<nnnn>_c0.<ext>` (contract 1.1,
 	# section 3), with the same refusals. The name the client sent is logged, not kept.
-	try:
-		filename_index = take_filename_index(db, rec.collection_id, stem, uploads_dir)
-	except CaptureNameRefused as refused:
-		db.rollback()
-		raise HTTPException(status_code=409, detail=refused.detail)
+	filename_index = _take_upload_index(db, rec.collection_id, stem, uploads_dir)
 	stored_filename = f"{filename_index}_c0{_upload_suffix(file)}"
 	file_path = uploads_dir / stored_filename
 	logger.info(f"Upload into record {rec_id}: the client's file {file.filename!r} is stored as {stored_filename}")
@@ -877,34 +999,11 @@ async def add_image_to_record(
 			db.rollback()
 			raise
 
-	# Save file, enforcing the cap while streaming so a wrong or absent Content-Length cannot fill the SD. Unlink the partial file on any failure.
-	try:
-		file_size = _save_upload_capped(file.file, file_path, max_bytes)
-	except _UploadTooLarge:
-		file_path.unlink(missing_ok=True)
-		raise HTTPException(status_code=413, detail=f"File too large. Maximum size is {max_bytes} bytes")
-	except Exception as e:
-		file_path.unlink(missing_ok=True)
-		logger.exception(f"Failed to save uploaded file: {e}")
-		raise HTTPException(status_code=500, detail="Failed to save file")
-
+	file_size = _save_upload(file, file_path, max_bytes)
 	file_format = file_path.suffix.lstrip(".")
-	
-	resolution_width = None
-	resolution_height = None
-	try:
-		from PIL import Image
-		with Image.open(file_path) as img:
-			resolution_width, resolution_height = img.size
-	except Exception:
-		pass  # PIL not available or invalid image
-	
-	thumbnail_path = None
-	try:
-		thumbnail_path = generate_thumbnail(file_path, thumbnails_dir)
-	except Exception as e:
-		logger.warning(f"Failed to generate thumbnail for {file.filename}: {e}")
-	
+	resolution_width, resolution_height = _upload_size(file_path)
+	thumbnail_path = _upload_thumbnail(file_path, thumbnails_dir, file.filename)
+
 	img = RecordImage(
 		record_id=rec_id,
 		filename=stored_filename,
@@ -922,36 +1021,8 @@ async def add_image_to_record(
 	)
 	
 	db.add(img)
-	try:
-		# The volume's manifest names the file before the row is committed,
-		# so its number is reserved even if the commit fails or the image is
-		# deleted later (append_upload_record).
-		from capture.manifestHandler import append_upload_record
-		from capture.utils import compute_sha256
-		append_upload_record(
-			volume,
-			capture_id=capture_id,
-			relative_path=f"{CAPTURES_DIR}/{stored_filename}",
-			size=file_size,
-			mimetype=file.content_type,
-			sha256=compute_sha256(str(file_path)),
-		)
-		db.commit()
-	except Exception as e:
-		db.rollback()
-		# The DB row never persisted, so unlink the saved file and thumbnail to avoid orphaned files no record will reference.
-		# A manifest line already written stays: the manifest is append-only, and it keeps the number reserved.
-		# A file that cannot be unlinked is logged at WARNING with its path and left on disk; the response is the 500 below either way.
-		try:
-			file_path.unlink(missing_ok=True)
-		except OSError as unlink_error:
-			logger.warning(f"Upload not recorded and its file could not be unlinked, left on disk: {file_path}: {unlink_error}")
-		try:
-			delete_thumbnail(thumbnail_path)
-		except OSError as unlink_error:
-			logger.warning(f"Upload not recorded and its thumbnail could not be unlinked, left on disk: {thumbnail_path}: {unlink_error}")
-		logger.exception(f"Failed to persist image record: {e}")
-		raise HTTPException(status_code=500, detail="Failed to save image record")
+	_commit_upload(db, volume, capture_id, f"{CAPTURES_DIR}/{stored_filename}", file_size, file.content_type,
+	               file_path, thumbnail_path)
 	db.refresh(img)
 	# Made after the commit on a background worker, so the upload is not slowed (app.core.reduced_preview).
 	from app.core import reduced_preview
