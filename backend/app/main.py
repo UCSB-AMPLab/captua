@@ -137,7 +137,10 @@ async def lifespan(app: FastAPI):
         try:
             account_at_start(db)
         except Exception as exc:
-            db.rollback()
+            try:
+                db.rollback()
+            except Exception:
+                pass
             logging.getLogger(__name__).warning(f"Quick scan: kept time not credited at start: {exc!r}")
     finally:
         db.close()

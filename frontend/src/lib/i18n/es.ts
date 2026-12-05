@@ -861,7 +861,8 @@ export const es = {
 	qs_elsewhere_step_sign_in: 'Inicia sesión con esta cuenta.',
 	qs_elsewhere_step_download: 'Abre Captura rápida y presiona "Descargar (ZIP)".',
 	// Cuánto tiempo guarda Captua las fotos que nadie recoge; {date} va en la zona horaria del equipo.
-	qs_expires: (date: string): string => `Si no las recoges, Captua las guarda por lo menos hasta el ${date}.`,
+	qs_expires: (date: string): string =>
+		`Si no las recoges, Captua las guarda por lo menos hasta el ${date}.`,
 	qs_expires_note:
 		'Después de una descarga, se guardan 24 horas para que confirmes que las tienes.',
 	qs_expires_download: (date: string): string =>
