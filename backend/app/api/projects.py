@@ -1,7 +1,8 @@
-# Version: 0.3.0
+# Version: 0.5.0
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from typing import List, Optional
+from pathlib import Path
+from typing import List, NamedTuple, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -429,11 +430,7 @@ def _update_project_checked(db: Session, p: Project, payload: ProjectUpdate) -> 
 
 def _update_project_held(db: Session, p: Project, payload: ProjectUpdate, old_name: str, name_changed: bool) -> ProjectRead:
     """The body of update_project, run while the project's collections are held against exports."""
-    for field, value in payload.model_dump(exclude_unset=True).items():
-        # A project's capture format is never cleared through this route.
-        if field == "capture_format" and value is None:
-            continue
-        setattr(p, field, value)
+    _set_project_fields(p, payload)
 
     # The whole on-disk tree (images, manifest, packages, the name-based
     # directories of volumes) is keyed by name, so a rename moves the entire
@@ -443,68 +440,102 @@ def _update_project_held(db: Session, p: Project, payload: ProjectUpdate, old_na
     # row of it is under old_root, so none is rewritten. This keeps
     # every capture and its manifest together and leaves no stranded old-name
     # directory for delete_project to miss later.
-    moved = False
-    wrote_journal = False
-    old_root = new_root = None
-    if name_changed:
-        from capture.project_manager import secure_project_filename, project_capture_root
-        from app.core.storage_ops import write_rename_journal, clear_rename_journal
+    tree = _move_project_tree_for_rename(db, old_name, p) if name_changed else None
+    if tree is not None and tree.moved:
+        # Rewrite absolute paths for every image that lived under old_root
+        # (captures under the project or any of its collections).
+        for img in db.query(RecordImage).all():
+            new_fp = rebase_stored_path(img.file_path, tree.old_root, tree.new_root)
+            if new_fp:
+                img.file_path = new_fp
+            new_tp = rebase_stored_path(img.thumbnail_path, tree.old_root, tree.new_root)
+            if new_tp:
+                img.thumbnail_path = new_tp
 
-        # secure_project_filename collapses many display names onto one directory,
-        # so only touch the disk when the directory name actually changes.
-        if secure_project_filename(old_name) != secure_project_filename(p.name):
-            old_root = project_capture_root(old_name)
-            new_root = project_capture_root(p.name)
-            # A directory already there is never taken over, whether or not
-            # this project has a tree to move into it.
-            if new_root.exists():
-                from app.core.project_names import ProjectDirectoryTaken
-                db.rollback()
-                exc = ProjectDirectoryTaken()
-                raise HTTPException(status_code=exc.status, detail=exc.detail())
-            # Record intent durably before the move so a crash between the move
-            # and the commit is repairable at startup rather than left dangling.
-            write_rename_journal(p.id, old_name, p.name, old_root, new_root)
-            wrote_journal = True
-            try:
-                moved = move_project_tree(old_root, new_root)
-            except FileExistsError:
-                clear_rename_journal()
-                raise HTTPException(status_code=409, detail="A project directory with this name already exists on disk")
-            except OSError as e:
-                clear_rename_journal()
-                logger.error(f"Failed to move project directory {old_root} -> {new_root}: {e}")
-                raise HTTPException(status_code=500, detail="Failed to move project files on disk")
+    _commit_project(db, p, tree)
+    db.refresh(p)
+    return ProjectRead.model_validate(p)
 
-            if moved:
-                # Rewrite absolute paths for every image that lived under old_root
-                # (captures under the project or any of its collections).
-                for img in db.query(RecordImage).all():
-                    new_fp = rebase_stored_path(img.file_path, old_root, new_root)
-                    if new_fp:
-                        img.file_path = new_fp
-                    new_tp = rebase_stored_path(img.thumbnail_path, old_root, new_root)
-                    if new_tp:
-                        img.thumbnail_path = new_tp
 
+def _set_project_fields(p: Project, payload: ProjectUpdate) -> None:
+    """Write the fields the request sets; a project's capture format is never cleared through this route."""
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        if field == "capture_format" and value is None:
+            continue
+        setattr(p, field, value)
+
+
+class _TreeMove(NamedTuple):
+    """A rename's move of the project's directory, from old_root to new_root; moved is false when there was no tree."""
+    old_root: Path
+    new_root: Path
+    moved: bool
+
+
+def _move_project_tree_for_rename(db: Session, old_name: str, p: Project) -> Optional[_TreeMove]:
+    """Move the project's directory to its new name, with the rename journal written first; None when the directory name is unchanged.
+
+    secure_project_filename collapses many display names onto one
+    directory, so the disk is touched only when the directory name
+    changes. A directory already at the new name is never taken over,
+    whether or not this project has a tree to move into it: the session is
+    rolled back and the rename refused (ProjectDirectoryTaken). The intent
+    is recorded durably before the move, so a crash between the move and
+    the commit is repaired at startup rather than left dangling; the
+    journal is cleared when the move fails (409 when the directory exists,
+    500 logged at ERROR otherwise), and by _commit_project after the
+    commit.
+    """
+    from capture.project_manager import secure_project_filename, project_capture_root
+    from app.core.storage_ops import write_rename_journal, clear_rename_journal
+
+    if secure_project_filename(old_name) == secure_project_filename(p.name):
+        return None
+    old_root = project_capture_root(old_name)
+    new_root = project_capture_root(p.name)
+    if new_root.exists():
+        from app.core.project_names import ProjectDirectoryTaken
+        db.rollback()
+        exc = ProjectDirectoryTaken()
+        raise HTTPException(status_code=exc.status, detail=exc.detail())
+    write_rename_journal(p.id, old_name, p.name, old_root, new_root)
+    try:
+        moved = move_project_tree(old_root, new_root)
+    except FileExistsError:
+        clear_rename_journal()
+        raise HTTPException(status_code=409, detail="A project directory with this name already exists on disk")
+    except OSError as e:
+        clear_rename_journal()
+        logger.error(f"Failed to move project directory {old_root} -> {new_root}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to move project files on disk")
+    return _TreeMove(old_root, new_root, moved)
+
+
+def _commit_project(db: Session, p: Project, tree: Optional[_TreeMove]) -> None:
+    """Commit the project's update, then clear a rename's journal.
+
+    A commit that fails is rolled back, the tree moved back so the
+    filesystem matches the rolled-back database (a failure of that is
+    logged, and startup reconciliation repairs it), the journal cleared,
+    and the error raised.
+    """
     db.add(p)
     try:
         db.commit()
     except Exception:
         db.rollback()
-        # Undo the on-disk move so the filesystem matches the rolled-back DB.
-        if moved and old_root is not None:
+        if tree is not None and tree.moved:
             try:
-                move_project_tree(new_root, old_root)
+                move_project_tree(tree.new_root, tree.old_root)
             except OSError:
                 logger.exception("Failed to roll back project directory move; startup reconciliation will repair")
-        if wrote_journal:
+        if tree is not None:
+            from app.core.storage_ops import clear_rename_journal
             clear_rename_journal()
         raise
-    if wrote_journal:
+    if tree is not None:
+        from app.core.storage_ops import clear_rename_journal
         clear_rename_journal()
-    db.refresh(p)
-    return ProjectRead.model_validate(p)
 
 
 class MoveCollectionsRequest(BaseModel):
@@ -601,6 +632,37 @@ def move_collections(
         # Preview sidecars that stayed in the old directory (see relocate_image)
         body["not_moved"] = not_moved
     return body
+
+
+def _remove_project_files(db: Session, p: Project, project_name: str, project_dir: Path) -> None:
+    """Remove a deleted project's files: its tree, or for a testing project only the files it holds by name.
+
+    A testing project's files are removed on every projects root the unit
+    knows, then its directory when it is empty (app.core.testing_space); a
+    storage drive that holds testing files and cannot be read is a 503
+    (StorageUnavailableError). A disk that refuses is a 500
+    project_files_remove_failed, logged at ERROR.
+    """
+    try:
+        if p.testing:
+            # Only the files a testing project's directory holds by name (its
+            # manifests), on every projects root the unit knows, then the
+            # directory when it is empty (app.core.testing_space).
+            from app.core import testing_space
+            from app.core.storage_override import StorageUnavailableError
+            left = testing_space.remove_project_directory(db, project_name)
+            if left is None:
+                raise StorageUnavailableError(
+                    "A storage drive that holds testing files cannot be read now. Reconnect it, then delete "
+                    "the project again.")
+            testing_space.log_files_left(db, left)
+        else:
+            remove_tree(project_dir)
+    except OSError as e:
+        logger.error(f"Failed to remove project directory {project_dir}: {e}")
+        raise HTTPException(status_code=500, detail={
+            "code": PROJECT_FILES_REMOVE_FAILED,
+            "message": "Failed to remove project files from disk"})
 
 
 @router.delete("/{project_id}")
@@ -701,26 +763,7 @@ def delete_project(
             "message": "Failed to keep the project's capture manifest; nothing was deleted"})
 
     # Remove files first so a filesystem failure aborts before touching the DB
-    try:
-        if p.testing:
-            # Only the files a testing project's directory holds by name (its
-            # manifests), on every projects root the unit knows, then the
-            # directory when it is empty (app.core.testing_space).
-            from app.core import testing_space
-            from app.core.storage_override import StorageUnavailableError
-            left = testing_space.remove_project_directory(db, project_name)
-            if left is None:
-                raise StorageUnavailableError(
-                    "A storage drive that holds testing files cannot be read now. Reconnect it, then delete "
-                    "the project again.")
-            testing_space.log_files_left(db, left)
-        else:
-            remove_tree(project_dir)
-    except OSError as e:
-        logger.error(f"Failed to remove project directory {project_dir}: {e}")
-        raise HTTPException(status_code=500, detail={
-            "code": PROJECT_FILES_REMOVE_FAILED,
-            "message": "Failed to remove project files from disk"})
+    _remove_project_files(db, p, project_name, project_dir)
 
     db.delete(p)
     db.commit()
