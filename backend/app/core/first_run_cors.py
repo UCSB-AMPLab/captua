@@ -19,6 +19,8 @@ application's CORSMiddleware unchanged. A request this middleware answers
 reaches the application without its Origin header, so CORSMiddleware adds
 none of its headers (among them Access-Control-Allow-Credentials) to it.
 It is added after CORSMiddleware in app.main, so it runs first.
+
+Version: 0.5.0
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 FIRST_RUN_ORIGINS = ("http://localhost", "http://127.0.0.1")
 FIRST_RUN_ROUTES = {"/auth/setup/status": "GET", "/auth/register": "POST"}
-FIRST_RUN_HEADERS = ("content-type", "x-requested-with")
+FIRST_RUN_HEADERS = ("content-type", "x-requested-with", "x-captua-interface-version")
 MAX_AGE = "600"
 
 

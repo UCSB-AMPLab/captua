@@ -45,6 +45,11 @@ anyway. A multipart upload, a streamed body and any other content type are
 never read. A body that is not valid JSON is left to the route. A CORS
 preflight is answered by the middlewares before any route is matched.
 
+The refusal of a write from another interface build
+(app.core.interface_version) covers writes that carry no old name; this
+module still covers reads, where an ignored filter answers with the wrong
+records.
+
 This module and its use in app.main are removed in 0.6.0, together with
 the redirect of the old interface addresses (frontend/src/hooks.server.ts).
 
@@ -57,20 +62,12 @@ import email.message
 
 from fastapi import HTTPException, Request
 
+# The refusal's code, status and bilingual message are those of the refusal
+# of another interface build, which stays when this module goes.
+from app.core.interface_version import CODE, MESSAGE, STATUS
+
 OLD_QUERY_PARAMETERS = frozenset({"collection_id", "parent_collection_id", "target_collection_id"})
 OLD_BODY_FIELDS = frozenset({"collection_id", "parent_collection_id", "collection_type"})
-
-CODE = "page_from_earlier_version"
-STATUS = 400
-# The 0.4.0 page shows a refusal's `message` as it is and cannot translate a
-# code it does not know, so the message is in both of the interface's
-# languages.
-MESSAGE = (
-    "This page is from an earlier version of Captua, and nothing was changed. "
-    "Reload the page and try again. / "
-    "Esta página es de una versión anterior de Captua, así que no se cambió nada. "
-    "Recarga la página y vuelve a intentarlo."
-)
 
 BODY_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 MAX_UNDECLARED_BODY_BYTES = 64 * 1024

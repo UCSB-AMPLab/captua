@@ -223,6 +223,17 @@ from app.core.old_api_names import refuse_old_api_names
 
 app = FastAPI(lifespan=lifespan, dependencies=[Depends(refuse_old_api_names)])
 
+# A request that can change something (any method but GET, HEAD and OPTIONS)
+# is refused unless it says it comes from an interface build of this
+# backend's own version (app.core.interface_version). A middleware, not a
+# dependency, so it runs before routing, before FastAPI reads and parses a
+# body, and for every route of every router alike. Added first, so it runs
+# after the CORS middlewares below: they answer preflights, and a refusal of
+# a cross-origin request carries their headers.
+from app.core.interface_version import HEADER as INTERFACE_VERSION_HEADER, InterfaceVersionMiddleware
+
+app.add_middleware(InterfaceVersionMiddleware)
+
 # Allow Svelte frontend API access. Origins use a deployment allowlist. On an
 # appliance the kiosk opens the frontend container at http://localhost:3000
 # while the API is reached through nginx at http://<host>/api, so the kiosk is
@@ -232,14 +243,16 @@ app = FastAPI(lifespan=lifespan, dependencies=[Depends(refuse_old_api_names)])
 # The browser session is an httpOnly cookie (app/api/auth.py), so credentials
 # are allowed and the origins must be an explicit list, never "*"
 # (app/core/config.py refuses to start with one). X-Requested-With is the
-# CSRF header that a cookie-authenticated state change must carry.
+# CSRF header that a cookie-authenticated state change must carry, and
+# X-Captua-Interface-Version the version of the interface that sends it.
 # Methods and headers are restricted to those required by the app.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Authorization", "Content-Type", "X-Bootstrap-Token", "X-Requested-With"],
+    allow_headers=["Authorization", "Content-Type", "X-Bootstrap-Token", "X-Requested-With",
+                   INTERFACE_VERSION_HEADER],
     expose_headers=["X-Capture-Seconds", "X-Capture-Bytes", "X-Focal-Length", "X-Page-Layout", "Retry-After"],
 )
 # The kiosk's first-run page, at http://localhost, asks the backend's

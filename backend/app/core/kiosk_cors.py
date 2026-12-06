@@ -20,7 +20,8 @@ answers exactly:
   then answers them, with credentials, for every route);
 * GET /quick-scan/usb-drives and POST /quick-scan/sessions/<id>/usb-copy
   only, each for its own method, with the request headers KIOSK_HEADERS
-  (the CSRF header among them);
+  (the CSRF header and the interface's version among them,
+  app.core.interface_version);
 * with Access-Control-Allow-Credentials, so the page reads the answer to a
   request that carried its cookie.
 
@@ -50,7 +51,7 @@ KIOSK_ROUTES = (
     (re.compile(r"/quick-scan/usb-drives"), "GET"),
     (re.compile(r"/quick-scan/sessions/[0-9a-f]{32}/usb-copy"), "POST"),
 )
-KIOSK_HEADERS = ("content-type", "x-requested-with")
+KIOSK_HEADERS = ("content-type", "x-requested-with", "x-captua-interface-version")
 MAX_AGE = "600"
 
 
