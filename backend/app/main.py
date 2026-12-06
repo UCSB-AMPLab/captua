@@ -216,7 +216,12 @@ async def lifespan(app: FastAPI):
 
     shutdown_backend()
 
-app = FastAPI(lifespan=lifespan)
+# A request that names a volume by its 0.4.0 name (collection_id and the
+# others) is refused on every route before the route's own dependencies and
+# its handler run (app.core.old_api_names); removed in 0.6.0.
+from app.core.old_api_names import refuse_old_api_names
+
+app = FastAPI(lifespan=lifespan, dependencies=[Depends(refuse_old_api_names)])
 
 # Allow Svelte frontend API access. Origins use a deployment allowlist. On an
 # appliance the kiosk opens the frontend container at http://localhost:3000
