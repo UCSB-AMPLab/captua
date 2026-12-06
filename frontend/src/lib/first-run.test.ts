@@ -16,6 +16,7 @@ import {
 	REGISTER_TIMEOUT_MS,
 	isFieldRefusal
 } from './first-run';
+import { INTERFACE_VERSION, INTERFACE_VERSION_HEADER } from './interface-version';
 
 function json(body: unknown, status = 200) {
 	return new Response(JSON.stringify(body), {
@@ -91,7 +92,10 @@ describe('registerAtUnit', () => {
 		expect(init.method).toBe('POST');
 		expect(init.credentials).toBe('omit');
 		expect(JSON.parse(init.body as string)).toEqual(data);
-		expect(init.headers).toEqual({ 'Content-Type': 'application/json' });
+		expect(init.headers).toEqual({
+			'Content-Type': 'application/json',
+			[INTERFACE_VERSION_HEADER]: INTERFACE_VERSION
+		});
 	});
 
 	it('throws a FirstRunError with the status and the detail of a refusal', async () => {
@@ -168,5 +172,20 @@ describe('isFieldRefusal', () => {
 		expect(isFieldRefusal({ status: '400' })).toBe(false);
 		expect(isFieldRefusal(refused(399))).toBe(false);
 		expect(isFieldRefusal(refused(500))).toBe(false);
+	});
+});
+
+describe('registerAtUnit and the interface version', () => {
+	it('sends the version of the interface that asks, as every write does', async () => {
+		const fetchImpl = vi.fn(async () => json({ id: 1 }));
+
+		await registerAtUnit(
+			'http://localhost:8000',
+			{ username: 'a', password: 'p', email: null, default_language: 'es' },
+			fetchImpl
+		);
+
+		const init = (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1];
+		expect(new Headers(init.headers).get(INTERFACE_VERSION_HEADER)).toBe(INTERFACE_VERSION);
 	});
 });

@@ -17,6 +17,7 @@ import {
 } from './colour-card';
 import type { FocalLengthNotice, FocalLengthWarning } from './focal-length';
 import { m } from './i18n';
+import { INTERFACE_VERSION, INTERFACE_VERSION_HEADER } from './interface-version';
 import { authStore } from './stores/auth';
 import { writeSignedOutMark } from './stores/signed-out';
 import { sessionRenewals } from './session-keepalive';
@@ -37,7 +38,9 @@ export function getApiBase(): string {
 // the API is on another origin) and, by itself, to <img src> and download
 // links. The backend refuses a cookie-authenticated request whose method is
 // not GET, HEAD or OPTIONS unless it carries X-Requested-With (its CSRF
-// check); every request from here carries it.
+// check); every request from here carries it. Every request also carries the
+// version of this interface build (interface-version.ts): the backend refuses
+// a request that can change something from any other build.
 // How long Salir waits for POST /auth/logout before it clears the local
 // session anyway, so a backend that accepts the connection and never answers
 // cannot leave the operator looking signed in.
@@ -76,15 +79,18 @@ function mergeHeaders(...sets: (HeadersInit | undefined)[]): HeaderMap {
 	return out;
 }
 
-// RequestInit for a fetch to the API outside apiRequest() (camera preview
-// polling, the image ZIP download, the image probes, logout): it sends the
-// session cookie and the CSRF header and keeps the caller's other options and
-// headers.
+// RequestInit for every fetch to the API, apiRequest()'s and those outside it
+// (camera preview polling, the image ZIP download, the image probes, logout,
+// power): it sends the session cookie, the CSRF header and the interface's
+// version, and keeps the caller's other options and headers.
 export function sessionRequestInit(init: RequestInit = {}): RequestInit {
 	return {
 		...init,
 		credentials: 'include',
-		headers: mergeHeaders(init.headers, { [CSRF_HEADER]: CSRF_HEADER_VALUE })
+		headers: mergeHeaders(init.headers, {
+			[CSRF_HEADER]: CSRF_HEADER_VALUE,
+			[INTERFACE_VERSION_HEADER]: INTERFACE_VERSION
+		})
 	};
 }
 

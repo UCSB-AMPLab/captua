@@ -17,6 +17,31 @@ if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
 
+def _send_the_interface_version_by_default():
+    """Every test client sends X-Captua-Interface-Version with the backend's own version.
+
+    The backend refuses a write without it (app.core.interface_version), as
+    it refuses one from an interface build of another version. Every client
+    the tests build, here or in a test, sends it, as the interface does; a
+    test that needs a request without it removes it from its client's
+    headers.
+    """
+    import starlette.testclient
+
+    init = starlette.testclient.TestClient.__init__
+
+    def with_interface_version(self, *args, **kwargs):
+        init(self, *args, **kwargs)
+        from app.core.interface_version import HEADER, own_version
+
+        self.headers.setdefault(HEADER, own_version())
+
+    starlette.testclient.TestClient.__init__ = with_interface_version
+
+
+_send_the_interface_version_by_default()
+
+
 @pytest.fixture(scope="session")
 def backend_root():
     """Return the backend root directory."""

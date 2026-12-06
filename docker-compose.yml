@@ -57,6 +57,10 @@ services:
     volumes:
       - ./backend:/app
       - ./backend/requirements.txt:/app/requirements.txt
+      # The backend reads its version from the superproject's VERSION, at
+      # ../VERSION from its working directory, and refuses a write from an
+      # interface of another version (app.core.interface_version).
+      - ./VERSION:/VERSION:ro
       # Portable host folders, just for development
       - ./_data:/var/lib/captua
       - ./_logs:/var/log/captua

@@ -16,6 +16,7 @@
 // Version: 0.5.0
 
 import type { Locale } from './i18n';
+import { INTERFACE_VERSION, INTERFACE_VERSION_HEADER } from './interface-version';
 
 export const DIRECT_BACKEND_PORT = 8000;
 const LOOPBACK_NAMES = new Set(['localhost', '127.0.0.1']);
@@ -120,7 +121,11 @@ export async function registerAtUnit<T = unknown>(
 		response = await fetchImpl(`${base}/auth/register`, {
 			method: 'POST',
 			credentials: 'omit',
-			headers: { 'Content-Type': 'application/json' },
+			// The backend refuses a write without this interface's version.
+			headers: {
+				'Content-Type': 'application/json',
+				[INTERFACE_VERSION_HEADER]: INTERFACE_VERSION
+			},
 			body: JSON.stringify(account),
 			signal: controller.signal
 		});
