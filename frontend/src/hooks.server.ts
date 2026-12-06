@@ -1,9 +1,15 @@
-// Version: 0.1.0-beta
+// This module deals with every request the SvelteKit server answers. A
+// request for an address Captua 0.4.x gave a volume's pages is redirected to
+// the /volumes/ address (src/lib/old-volume-addresses.ts) before anything
+// else is done; every other request has its locale picked and is resolved.
+//
+// Version: 0.5.0
 
 import type { Handle } from '@sveltejs/kit';
 import { env } from '$env/dynamic/public';
 import { cookieLocale } from '$lib/i18n';
 import { resolveApiBase } from '$lib/api-base';
+import { newVolumeAddress } from '$lib/old-volume-addresses';
 import { createUnitLanguage, pickLocale } from '$lib/server/unit-language';
 
 // The unit's language, kept for a short time (src/lib/server/unit-language.ts).
@@ -17,6 +23,11 @@ const unitLanguage = createUnitLanguage({
 // which is shown in the unit's language whoever signed in last. The value
 // reaches the components through locals → +layout.server.ts → store.
 export const handle: Handle = async ({ event, resolve }) => {
+	// A 0.4.x volume address: 308 to its /volumes/ address. To be removed in 0.6.0.
+	const volumeAddress = newVolumeAddress(event.url);
+	if (volumeAddress !== null) {
+		return new Response(null, { status: 308, headers: { location: volumeAddress } });
+	}
 	event.locals.locale = await pickLocale(
 		event.url.pathname,
 		cookieLocale((name) => event.cookies.get(name)),

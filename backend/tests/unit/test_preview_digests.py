@@ -18,7 +18,7 @@ digest has to be in the capture manifest as the master's is.
 
     python -m pytest tests/unit/test_preview_digests.py
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import hashlib
@@ -312,7 +312,7 @@ def test_a_bag_export_of_a_volume_with_both_kinds_of_preview_record(client, db_s
             break
         time.sleep(0.05)
     assert body["state"] == "done", body
-    [zpath] = sorted(config.settings.exports_dir.glob(f"collection_{col.id}_*.zip"))
+    [zpath] = sorted(config.settings.exports_dir.glob(f"volume_{col.id}_*.zip"))
     with zipfile.ZipFile(zpath) as z:
         names = z.namelist()
         [manifest] = [n for n in names if n.endswith("manifest.jsonl")]

@@ -49,8 +49,9 @@
 #      directory of full-size files fetched from the offsite copy
 #      (<projects root>/.captua-full-size/), and removes every reduced
 #      preview (<stem>/thumbnails/img<N>_1600.jpg) whose N is above the
-#      restored last image id, and every export zip (collection_<N>_*.zip)
-#      whose N is above the restored last volume id. Ids at or below keep
+#      restored last image id, and every export zip (volume_<N>_*.zip, or
+#      collection_<N>_*.zip as 0.4.x named it) whose N is above the restored
+#      last volume id. Ids at or below keep
 #      their rows and their files. The last ids are read from the restored
 #      database before its container is stopped; one that cannot be read
 #      removes nothing of its kind, with a warning. A projects root that
@@ -2418,7 +2419,9 @@ remove_reduced_previews_above() {
 }
 # The export zips of volume ids the restored database has not given: regular
 # files directly in the exports directory (backend app/core/config.py,
-# exports_dir: EXPORTS_DIR, or <CAPTUA_DATA_DIR>/exports).
+# exports_dir: EXPORTS_DIR, or <CAPTUA_DATA_DIR>/exports), named
+# volume_<id>_*.zip, or collection_<id>_*.zip as 0.4.x named them (backend
+# app/core/export_service.py; the 0.4.x name is to be dropped in 0.6.0).
 remove_exports_above() {
     local dir f removed=0
     if [ "$VOLUMES_TABLES_BOTH" -eq 1 ]; then
@@ -2438,10 +2441,12 @@ remove_exports_above() {
         dir="$(backend_path "$(captua_env DATA_DIR /var/lib/captua)")/exports"
     fi
     if [ -d "$dir" ]; then
-        for f in "$dir"/collection_*.zip; do
-            [ -f "$f" ] && [ ! -L "$f" ] || continue
-            id_above "${f##*/}" '^collection_(0|[1-9][0-9]*)_[^/]*\.zip$' "$VOLUMES_LAST_ID" || continue
-            if rm -f -- "$f"; then removed=$((removed + 1)); else echo "  ⚠ Could not remove $f."; fi
+        for prefix in volume collection; do
+            for f in "$dir"/"$prefix"_*.zip; do
+                [ -f "$f" ] && [ ! -L "$f" ] || continue
+                id_above "${f##*/}" "^${prefix}_(0|[1-9][0-9]*)_[^/]*\\.zip\$" "$VOLUMES_LAST_ID" || continue
+                if rm -f -- "$f"; then removed=$((removed + 1)); else echo "  ⚠ Could not remove $f."; fi
+            done
         done
     fi
     echo "  ✓ Removed $removed export(s) of volumes whose ids the restored database has not given yet (above $VOLUMES_LAST_ID)."

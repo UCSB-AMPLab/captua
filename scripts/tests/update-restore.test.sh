@@ -1990,7 +1990,9 @@ if [ -e "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg" ]; t
 
 # After the restore (4a), the reduced previews and export zips named for ids
 # above the restored sequences are removed: those ids have no row, and the
-# next images and volumes take them. Ids at or below keep their files.
+# next images and volumes take them. Ids at or below keep their files. Export
+# zips are named volume_<id>_*.zip, and collection_<id>_*.zip when 0.4.x
+# wrote them; both are read (the 0.4.x name until 0.6.0).
 id_files() {
     THUMBS="$CAPTUA_TEST_STATE/projects/libro-7/thumbnails"
     EXPORTS="$CAPTUA_TEST_STATE/exports"
@@ -1998,8 +2000,15 @@ id_files() {
     for n in 6 7 8 12; do : > "$THUMBS/img${n}_1600.jpg"; done
     : > "$THUMBS/libro-7-img_0001_thumb.jpg"
     : > "$THUMBS/img9_1600.jpg.part"
-    for n in 6 7 8 12; do : > "$EXPORTS/collection_${n}_20261201T100000Z.zip"; done
+    for n in 6 7 8 12; do
+        : > "$EXPORTS/collection_${n}_20261201T100000Z.zip"
+        : > "$EXPORTS/volume_${n}_20261202T100000Z.zip"
+    done
     : > "$EXPORTS/collection_9_20261201T100000Z.zip.part"
+    : > "$EXPORTS/volume_9_20261202T100000Z.zip.part"
+    # Names that only resemble an export's are left alone.
+    : > "$EXPORTS/volumes_12_20261202T100000Z.zip"
+    : > "$EXPORTS/old-volume_12_20261202T100000Z.zip"
     # A stem directory that is a symbolic link is not followed.
     : > "$CASE_DIR/elsewhere/thumbnails/img99_1600.jpg"
     ln -s "$CASE_DIR/elsewhere" "$CAPTUA_TEST_STATE/projects/linked-1"
@@ -2007,7 +2016,10 @@ id_files() {
 present() { if [ -e "$1" ]; then ok "kept: ${1#"$CAPTUA_TEST_STATE/"}"; else fail "removed: ${1#"$CAPTUA_TEST_STATE/"}"; fi; }
 absent()  { if [ -e "$1" ]; then fail "left: ${1#"$CAPTUA_TEST_STATE/"}"; else ok "removed: ${1#"$CAPTUA_TEST_STATE/"}"; fi; }
 all_id_files_present() {
-    for n in 6 7 8 12; do present "$THUMBS/img${n}_1600.jpg"; present "$EXPORTS/collection_${n}_20261201T100000Z.zip"; done
+    for n in 6 7 8 12; do
+        present "$THUMBS/img${n}_1600.jpg"
+        present "$EXPORTS/collection_${n}_20261201T100000Z.zip"; present "$EXPORTS/volume_${n}_20261202T100000Z.zip"
+    done
 }
 
 FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
@@ -2025,13 +2037,16 @@ logged "volumes last id read from: restored"
 present "$THUMBS/img6_1600.jpg"; present "$THUMBS/img7_1600.jpg"
 absent "$THUMBS/img8_1600.jpg"; absent "$THUMBS/img12_1600.jpg"
 present "$THUMBS/libro-7-img_0001_thumb.jpg"; present "$THUMBS/img9_1600.jpg.part"
-present "$EXPORTS/collection_6_20261201T100000Z.zip"
+present "$EXPORTS/collection_6_20261201T100000Z.zip"; present "$EXPORTS/volume_6_20261202T100000Z.zip"
 absent "$EXPORTS/collection_7_20261201T100000Z.zip"; absent "$EXPORTS/collection_8_20261201T100000Z.zip"
 absent "$EXPORTS/collection_12_20261201T100000Z.zip"
-present "$EXPORTS/collection_9_20261201T100000Z.zip.part"
+absent "$EXPORTS/volume_7_20261202T100000Z.zip"; absent "$EXPORTS/volume_8_20261202T100000Z.zip"
+absent "$EXPORTS/volume_12_20261202T100000Z.zip"
+present "$EXPORTS/collection_9_20261201T100000Z.zip.part"; present "$EXPORTS/volume_9_20261202T100000Z.zip.part"
+present "$EXPORTS/volumes_12_20261202T100000Z.zip"; present "$EXPORTS/old-volume_12_20261202T100000Z.zip"
 present "$CASE_DIR/elsewhere/thumbnails/img99_1600.jpg"
 has "✓ Removed 2 reduced preview(s) of images whose ids the restored database has not given yet (above 7)."
-has "✓ Removed 3 export(s) of volumes whose ids the restored database has not given yet (above 6)."
+has "✓ Removed 6 export(s) of volumes whose ids the restored database has not given yet (above 6)."
 hasnt "⚠ Could not read"
 # The value is never below the largest id in the table: a sequence set
 # below it (setval) would otherwise take rows' files. Only a real database
@@ -2078,6 +2093,7 @@ eq "$RC" 0 "exit status"
 query_has "(SELECT COALESCE(max(id), 0) FROM public.volumes)"
 query_has "pg_get_serial_sequence('public.volumes', 'id')"
 absent "$EXPORTS/collection_7_20261201T100000Z.zip"; present "$EXPORTS/collection_6_20261201T100000Z.zip"
+absent "$EXPORTS/volume_7_20261202T100000Z.zip"; present "$EXPORTS/volume_6_20261202T100000Z.zip"
 
 # Both tables: which one holds the volumes cannot be told, so no export goes.
 FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
@@ -2090,7 +2106,7 @@ FAKE_STEMMED="$STEMMED_7" FAKE_VOLUMES_TABLES="volumes collections" FAKE_IMAGES_
     run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
 eq "$RC" 0 "exit status"
 unlogged "volumes last id read from"
-for n in 6 7 8 12; do present "$EXPORTS/collection_${n}_20261201T100000Z.zip"; done
+for n in 6 7 8 12; do present "$EXPORTS/collection_${n}_20261201T100000Z.zip"; present "$EXPORTS/volume_${n}_20261202T100000Z.zip"; done
 absent "$THUMBS/img8_1600.jpg"
 has "⚠ The restored database has both a volumes and a collections table; no export was removed."
 
@@ -2105,7 +2121,7 @@ FAKE_STEMMED="$STEMMED_7" FAKE_VOLUMES_TABLES="" FAKE_IMAGES_LAST_ID=7 FAKE_VOLU
     run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
 eq "$RC" 0 "exit status"
 unlogged "volumes last id read from"
-for n in 6 7 8 12; do present "$EXPORTS/collection_${n}_20261201T100000Z.zip"; done
+for n in 6 7 8 12; do present "$EXPORTS/collection_${n}_20261201T100000Z.zip"; present "$EXPORTS/volume_${n}_20261202T100000Z.zip"; done
 has "⚠ Could not read the last volume id of the restored database; no export was removed."
 
 FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \

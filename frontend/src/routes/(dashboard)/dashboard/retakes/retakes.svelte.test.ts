@@ -283,6 +283,30 @@ describe('Por recapturar', () => {
 			).toBe('6');
 		});
 
+		// ?collectionId= is the 0.4.x name of the parameter, accepted for one
+		// release (to be removed in 0.6.0); ?volumeId= wins over it.
+		it('filters the rows by the 0.4.x ?collectionId= when there is no ?volumeId=', async () => {
+			pageUrl.href = 'http://localhost/dashboard/retakes?collectionId=6';
+			vi.spyOn(recordsApi, 'toRetake').mockResolvedValue(toRetake);
+			const screen = render(Retakes);
+			await expect.element(screen.getByRole('listitem').first()).toBeVisible();
+			expect(screen.getByRole('listitem').elements()).toHaveLength(2);
+			expect(
+				(screen.getByRole('combobox', { name: 'Volumen' }).element() as HTMLSelectElement).value
+			).toBe('6');
+		});
+
+		it('takes ?volumeId= over ?collectionId=', async () => {
+			pageUrl.href = 'http://localhost/dashboard/retakes?collectionId=6&volumeId=5';
+			vi.spyOn(recordsApi, 'toRetake').mockResolvedValue(toRetake);
+			const screen = render(Retakes);
+			await expect.element(screen.getByRole('listitem').first()).toBeVisible();
+			expect(screen.getByRole('listitem').elements()).toHaveLength(1);
+			expect(
+				(screen.getByRole('combobox', { name: 'Volumen' }).element() as HTMLSelectElement).value
+			).toBe('5');
+		});
+
 		it('selecting a volume rewrites the query string in place and narrows the rows', async () => {
 			vi.spyOn(recordsApi, 'toRetake').mockResolvedValue(toRetake);
 			const screen = render(Retakes);
