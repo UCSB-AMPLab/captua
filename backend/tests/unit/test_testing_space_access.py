@@ -1598,7 +1598,9 @@ def test_the_body_is_not_read_where_no_body_names_material(world, client, monkey
 def test_the_body_is_parsed_once_and_only_with_a_session(world, client, body_reads):
     url = f"/records/{world.R[TESTING].id}"
     client.patch(url, json={"title": "t"})
-    assert body_reads == {"json": 1, "parse": 1}, "FastAPI's own read only, without a session"
+    # FastAPI's own read, and the old-name check's (app.core.old_api_names),
+    # which reuses the parsed copy; none by the space rule without a session.
+    assert body_reads == {"json": 2, "parse": 1}, "FastAPI's and the old-name check's reads only, without a session"
     body_reads.update(json=0, parse=0)
     resp = client.patch(url, headers=world.headers["testing"], json={"title": "nuevo"})
     assert resp.status_code == 200, resp.text

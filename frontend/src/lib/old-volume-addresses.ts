@@ -5,7 +5,8 @@
 // /dashboard/projects/<project>/volumes/<volume>[/…], and no route matches a
 // 0.4.x address. A bookmark, a link in an email or a tab opened before the
 // update can still hold one; the server hook (src/hooks.server.ts) answers
-// it with a permanent redirect to the /volumes/ address.
+// it with a redirect to the /volumes/ address that no browser keeps (307,
+// Cache-Control: no-store).
 //
 // The redirect is made by the server only. A request for a page reaches the
 // hook directly. A client-side navigation to a 0.4.x address matches no

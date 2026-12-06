@@ -1,7 +1,8 @@
 // This suite pins the server hook's answer to an address 0.4.x gave a
-// volume's pages: a permanent redirect to the /volumes/ address, before the
-// page's language is read and before any route is resolved, with the query
-// string carried over. The browser sends no fragment to the server, so
+// volume's pages: a temporary redirect (307) to the /volumes/ address, with
+// Cache-Control: no-store so that no browser keeps it past a rollback to
+// 0.4.x, before the page's language is read and before any route is
+// resolved, with the query string carried over. The browser sends no fragment to the server, so
 // Location carries none, and the browser keeps the fragment of the address it
 // asked for. Every other address is resolved as before.
 //
@@ -39,7 +40,8 @@ describe('handle, an old volume address', () => {
 			event: eventAt('/dashboard/projects/2/collections/17'),
 			resolve
 		});
-		expect(response.status).toBe(308);
+		expect(response.status).toBe(307);
+		expect(response.headers.get('cache-control')).toBe('no-store');
 		expect(response.headers.get('location')).toBe('/dashboard/projects/2/volumes/17');
 		expect(resolve).not.toHaveBeenCalled();
 		expect(pickLocale).not.toHaveBeenCalled();
@@ -50,7 +52,8 @@ describe('handle, an old volume address', () => {
 			event: eventAt('/dashboard/projects/2/collections/17/records/5?view=grid&record=9'),
 			resolve
 		});
-		expect(response.status).toBe(308);
+		expect(response.status).toBe(307);
+		expect(response.headers.get('cache-control')).toBe('no-store');
 		expect(response.headers.get('location')).toBe(
 			'/dashboard/projects/2/volumes/17/records/5?view=grid&record=9'
 		);
