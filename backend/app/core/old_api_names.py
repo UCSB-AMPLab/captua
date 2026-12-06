@@ -68,8 +68,8 @@ STATUS = 400
 MESSAGE = (
     "This page is from an earlier version of Captua, and nothing was changed. "
     "Reload the page and try again. / "
-    "Esta página es de una versión anterior de Captua y no se cambió nada. "
-    "Vuelve a cargar la página e inténtalo de nuevo."
+    "Esta página es de una versión anterior de Captua, así que no se cambió nada. "
+    "Recarga la página y vuelve a intentarlo."
 )
 
 BODY_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
