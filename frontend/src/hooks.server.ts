@@ -23,10 +23,17 @@ const unitLanguage = createUnitLanguage({
 // which is shown in the unit's language whoever signed in last. The value
 // reaches the components through locals → +layout.server.ts → store.
 export const handle: Handle = async ({ event, resolve }) => {
-	// A 0.4.x volume address: 308 to its /volumes/ address. To be removed in 0.6.0.
+	// A 0.4.x volume address: 307 to its /volumes/ address. To be removed in
+	// 0.6.0. A browser may keep a 308 and follow it without asking again,
+	// also after the unit is rolled back to 0.4.x, which serves no /volumes/
+	// page; a 307 with no-store is asked for every time. These are GET
+	// navigations, so the method a 308 would keep is the same either way.
 	const volumeAddress = newVolumeAddress(event.url);
 	if (volumeAddress !== null) {
-		return new Response(null, { status: 308, headers: { location: volumeAddress } });
+		return new Response(null, {
+			status: 307,
+			headers: { location: volumeAddress, 'cache-control': 'no-store' }
+		});
 	}
 	event.locals.locale = await pickLocale(
 		event.url.pathname,
