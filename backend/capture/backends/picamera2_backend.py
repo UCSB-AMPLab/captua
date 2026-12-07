@@ -51,7 +51,7 @@ if sys.platform == "linux":
 
 
 
-from .base import CameraBackend, normalise_camera_model
+from .base import CameraBackend, CaptureResult, normalise_camera_model
 from ..camera import CameraConfig, IMG_SIZES
 from ..utils import atomic_write
 from ..rpicam_cameras import libcamera_hardware_id
@@ -376,7 +376,7 @@ class Picamera2Backend(CameraBackend):
         output_path: Path,
         camera_config,
         capture_output: bool = False
-    ) -> str:
+    ) -> CaptureResult:
         """
         Capture a single image using Picamera2.
         
@@ -633,7 +633,7 @@ class Picamera2Backend(CameraBackend):
         output_path: Path,
         camera_config,
         capture_output: bool = False
-    ) -> str:
+    ) -> CaptureResult:
         """Internal capture implementation - must be called with the camera lock held.
 
         The steps before the frame are _settle_before_frame_locked's; the

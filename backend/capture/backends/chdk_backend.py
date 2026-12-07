@@ -108,7 +108,8 @@ except ImportError:
     _PYCHDK_AVAILABLE = False
 
 from .base import (
-    IMAGE_FORMATS, CameraBackend, normalise_camera_model, normalise_image_format,
+    IMAGE_FORMATS, CameraBackend, CaptureResult, normalise_camera_model,
+    normalise_image_format,
 )
 from .errors import CaptureTimeoutError
 from ..utils import atomic_write
@@ -2181,7 +2182,7 @@ class ChdkBackend(CameraBackend):
         camera_config,
         capture_output: bool = False,
         body_identified=None,
-    ) -> str:
+    ) -> CaptureResult:
         """Capture one still over USB; see _capture_image_once.
 
         A body that has left the bus is replaced and the capture retried
@@ -2204,7 +2205,7 @@ class ChdkBackend(CameraBackend):
         capture_output: bool = False,
         expect_identity=None,
         body_identified=None,
-    ) -> str:
+    ) -> CaptureResult:
         """Capture one still over USB and write it to output_path.
 
         The picture never touches the card: CHDK's remote capture hands the

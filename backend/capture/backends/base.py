@@ -10,8 +10,15 @@ import contextvars
 from contextlib import contextmanager
 
 from abc import ABC, abstractmethod
-from typing import Optional
+from typing import Optional, Tuple, Union
 from pathlib import Path
+
+
+# What every backend's capture_image returns: (path, metadata). The path is
+# the master's, as a string, or a (JPEG, raw) pair of strings for a
+# multi-format capture (picamera2 with a raw buffer); the metadata is the
+# backend's capture metadata, or None for a backend that reports none.
+CaptureResult = Tuple[Union[str, Tuple[str, str]], Optional[dict]]
 
 
 _PREVIEW_REQUEST = contextvars.ContextVar("camera_preview_request", default=False)
@@ -121,7 +128,7 @@ class CameraBackend(ABC):
         output_path: Path,
         camera_config,
         capture_output: bool = False
-    ) -> str:
+    ) -> CaptureResult:
         """
         Capture a single image to the specified path.
         
@@ -131,7 +138,8 @@ class CameraBackend(ABC):
             capture_output (bool): Whether to capture stderr/stdout for debugging.
             
         Returns:
-            str: Path to the captured image file.
+            CaptureResult: (path, metadata), the metadata None when the
+            backend reports none.
             
         Raises:
             RuntimeError: If capture fails.
