@@ -43,6 +43,27 @@
 #      REPLACING the current database contents. The irreversible step, and the
 #      last one that can fail — by which point the code is already right, so a
 #      failure here is retryable from the same backup.
+#      Once the dump is loaded, every sign-in session is ended. A token
+#      carries its account's token_version as it was at sign-in, and the
+#      backend refuses a token whose value is not the account's current one
+#      (users.token_version, from 0.3.1 on). The restored database holds the
+#      backup's values, so a token issued before the rollback, by either
+#      version, could be accepted again, and a page left open could send a
+#      write that the restored version applies. Before the DROP, with the
+#      backend stopped, the script reads the largest token_version in the
+#      database (B) and keeps it in backups/rollback-token-version, for a
+#      retry that finds the database dropped or partly loaded; after the
+#      load it sets every account's token_version to GREATEST(its restored
+#      value, B) + 1, in one statement. No token issued before the rollback
+#      carries that value: the backend only ever raises an account's value,
+#      so a token carries at most the account's value in the backup or its
+#      value before the rollback, and B is at least the latter. When B
+#      cannot be read it is taken as 0, which ends a session only when the
+#      account's value has not risen since the backup (no sign-out, password
+#      change or deactivation since); the script says so. A restored
+#      database without the column (a version before 0.3.1) is left as it
+#      is, with a warning. A failed update is reported with the statement to
+#      run by hand, and the rollback goes on.
 #   4a. Removes the files named by an id that the restored database gives
 #      again: the restored id sequences go back to the dump's values, so the
 #      next images and volumes take the ids given since. It empties the
@@ -229,6 +250,9 @@ rb_paths() {
     # names the copy.
     ROLLBACK_SCRIPT_COPY="$STATE_DIR/rollback-update.sh"
     STEMS_AT_RISK_FILE="$BACKUP_DIR/rollback-stems-at-risk"
+    # The largest token_version read before the DROP (step 4), kept until
+    # the sessions are ended.
+    TOKEN_VERSION_FILE="$BACKUP_DIR/rollback-token-version"
     STORAGE_OVERRIDE_FILE="$STATE_DIR/storage-override.json"
     # A dump under the state directory follows it.
     if [ -n "$was_lib" ] && [ "$was_lib" != "$lib" ] && [ -n "${DUMP_FILE:-}" ]; then
@@ -2192,6 +2216,54 @@ if ! backend_fully_stopped; then
     $COMPOSE down --remove-orphans >/dev/null 2>&1 || true
     exit 1
 fi
+# The largest token_version of the database as it is (see the header, step
+# 4), read now: the backend is stopped, so no token can be issued after the
+# read. Combined with the value an earlier run kept, since a retry finds the
+# database dropped or partly loaded. None of it can stop the rollback: a
+# value that cannot be read leaves TOKEN_VERSION_BEFORE empty, and the
+# sessions are ended from the restored values alone.
+# token_version_number <text>: 0 when it is a plain decimal number the
+# column can hold (no sign, no leading zero, at most 10 digits).
+token_version_number() {
+    case "$1" in ''|*[!0-9]*|0?*) return 1 ;; esac
+    [ "${#1}" -le 10 ]
+}
+# token_version_column: 0 when the database has users.token_version; 2 when
+# the query fails.
+token_version_column() {
+    local has
+    has="$($COMPOSE exec -T db psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -At -v ON_ERROR_STOP=1 \
+        -c "SELECT 1 AS users_token_version FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'token_version'" \
+        2>/dev/null)" || return 2
+    [ "$has" = 1 ]
+}
+# token_version_read: the largest token_version on stdout. A database
+# without the column is one this run cannot read the value from (a database
+# dropped or partly loaded by an interrupted restore).
+token_version_read() {
+    local value
+    token_version_column || return 1
+    value="$($COMPOSE exec -T db psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -At -v ON_ERROR_STOP=1 \
+        -c "SELECT COALESCE(max(token_version), 0) AS token_version_max FROM public.users" \
+        2>/dev/null)" || return 1
+    token_version_number "$value" || return 1
+    printf '%s' "$value"
+}
+TOKEN_VERSION_BEFORE=""
+TV_LIVE="$(token_version_read)" || TV_LIVE=""
+TV_KEPT="$(head -n 1 "$TOKEN_VERSION_FILE" 2>/dev/null | tr -d '[:space:]')" || TV_KEPT=""
+token_version_number "$TV_KEPT" || TV_KEPT=""
+for tv in "$TV_LIVE" "$TV_KEPT"; do
+    [ -n "$tv" ] || continue
+    if [ -z "$TOKEN_VERSION_BEFORE" ] || [ "$tv" -gt "$TOKEN_VERSION_BEFORE" ]; then
+        TOKEN_VERSION_BEFORE="$tv"
+    fi
+done
+if [ -n "$TOKEN_VERSION_BEFORE" ] && [ "$TOKEN_VERSION_BEFORE" != "$TV_KEPT" ] \
+        && ! state_write 600 "$TOKEN_VERSION_FILE" "$TOKEN_VERSION_BEFORE"$'\n' >/dev/null 2>&1; then
+    echo "  ⚠ Could not keep the largest token_version ($TOKEN_VERSION_BEFORE) in $TOKEN_VERSION_FILE;"
+    echo "    if this restore fails, its retry may not end every sign-in session."
+fi
 # From here to the verified load the database may be empty or partial, so
 # nothing may cut the run short (a closed SSH session, a closed pipe), and a
 # record goes down first, as update.sh does before its own DROP: a run killed
@@ -2324,6 +2396,46 @@ case "$VOLUMES_TABLES" in
     "volumes collections")
         VOLUMES_TABLES_BOTH=1 ;;
 esac
+# Every sign-in session ended (see the header, step 4): every account's
+# token_version raised above its restored value and above the largest value
+# read before the DROP, in one statement. A failure warns, names the
+# statement, and the rollback goes on. SIGN_OUT says what the summary
+# reports: done, unread (done, from the restored values alone), nocolumn or
+# failed.
+SIGN_OUT=""
+TOKEN_VERSION_SQL="UPDATE public.users SET token_version = GREATEST(token_version, ${TOKEN_VERSION_BEFORE:-0}) + 1"
+end_sign_in_sessions() {
+    local column=0
+    token_version_column || column=$?
+    if [ "$column" -eq 1 ]; then
+        SIGN_OUT=nocolumn
+        echo "  ⚠ The restored database has no users.token_version (a version before 0.3.1), so the sign-in sessions were not ended."
+        return 0
+    fi
+    if ! $COMPOSE exec -T db psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -At -v ON_ERROR_STOP=1 \
+            -c "$TOKEN_VERSION_SQL" >/dev/null 2>&1; then
+        SIGN_OUT=failed
+        echo "  ⚠ Could not end the sign-in sessions: sign-in sessions from before the rollback may still be valid."
+        echo "    A page left open in a browser can then send a change that the restored version applies."
+        echo "    Restarting the backend does not end them. Have each person sign out, or run this SQL"
+        echo "    in the database $DATABASE_NAME once the rollback has finished:"
+        echo "      $TOKEN_VERSION_SQL;"
+        return 0
+    fi
+    echo "  ✓ Every sign-in session from before the rollback is ended: everyone signs in again."
+    if [ -n "$TOKEN_VERSION_BEFORE" ]; then
+        SIGN_OUT=done
+    else
+        SIGN_OUT=unread
+        echo "  ⚠ Could not read the sign-in generations (users.token_version) of the database before the restore."
+        echo "    Each account's was raised by one above its value in the backup, which ends its sessions from"
+        echo "    before the rollback only if the value has not risen since the backup. For an account that had"
+        echo "    a sign-out, a password change or a deactivation since the backup, sign-in sessions from before"
+        echo "    the rollback may still be valid."
+    fi
+}
+end_sign_in_sessions || true
+rm -f "$TOKEN_VERSION_FILE" 2>/dev/null || true
 # The role and the stored paths brought to the names on disk before the old
 # version starts.
 if [ "$RB" -eq 1 ]; then
@@ -2834,6 +2946,11 @@ report_component "Frontend:" "$IMG_STATUS" "$IMG_DETAIL" "$IMG_FIX"
 if [ -n "$RECORD_NOTE" ]; then
     echo "  Record:    $RECORD_NOTE"
 fi
+case "$SIGN_OUT" in
+    done)   echo "  Sign-in:   everyone has been signed out; every session from before the rollback is ended" ;;
+    unread) echo "  Sign-in:   everyone has been signed out, but sessions from before the rollback may still be valid (see above)" ;;
+    *)      echo "  Sign-in:   sessions NOT ended; sessions from before the rollback may still be valid (see above)" ;;
+esac
 if [ "$SERVICE_OK" -eq 1 ]; then
     echo "  Service:   running ✓"
     echo ""
