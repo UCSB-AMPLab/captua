@@ -46,6 +46,10 @@ function rec(id: number, masterFreedAt: string | null = null): ApiRecord {
 }
 const records = [1, 2, 3, 4, 5, 6].map((id) => rec(id));
 
+// A row of the list view, found by its title column, which shows the names
+// of the record's files (NEH-224).
+const listRow = (id: number) => page.getByText(`f${id}.jpg`);
+
 beforeEach(() => {
 	locale.set('es');
 	authStore.setSession(admin);
@@ -64,8 +68,8 @@ describe('volume page: reload after a change in what is freed', () => {
 		const slot: VolumeTopbarSlot = { actions: null, reloadRecords: null };
 		const screen = render(VolumePage, { context: volumeTopbarContext(slot) });
 
-		await expect.element(page.getByText('Folio 5')).toBeInTheDocument();
-		await page.getByText('Folio 5').click();
+		await expect.element(listRow(5)).toBeInTheDocument();
+		await listRow(5).click();
 		await expect.poll(() => selectedThumb(screen.container)).toContain('Folio 5');
 
 		expect(slot.reloadRecords).toBeTypeOf('function');
@@ -95,7 +99,7 @@ describe('volume page: reload after a change in what is freed', () => {
 			.mockResolvedValueOnce(records.map((r) => (r.id === 5 ? rec(5, freedAt) : r)));
 		const slot: VolumeTopbarSlot = { actions: null, reloadRecords: null };
 		const screen = render(VolumePage, { context: volumeTopbarContext(slot) });
-		await expect.element(page.getByText('Folio 5')).toBeInTheDocument();
+		await expect.element(listRow(5)).toBeInTheDocument();
 		await inspect(screen, 'Folio 5');
 
 		expect(await slot.reloadRecords!()).toBe(true);
@@ -116,7 +120,7 @@ describe('volume page: reload after a change in what is freed', () => {
 			.mockResolvedValueOnce(records.filter((r) => r.id !== 5));
 		const slot: VolumeTopbarSlot = { actions: null, reloadRecords: null };
 		const screen = render(VolumePage, { context: volumeTopbarContext(slot) });
-		await expect.element(page.getByText('Folio 5')).toBeInTheDocument();
+		await expect.element(listRow(5)).toBeInTheDocument();
 		await inspect(screen, 'Folio 5');
 
 		expect(await slot.reloadRecords!()).toBe(true);
