@@ -14,7 +14,9 @@
 	// remove them, says that an administrator turned quick scan off for their
 	// account, and offers no camera, no Take picture, no Finish and no capture
 	// key, and reads nothing from the cameras. With no pictures they are sent
-	// to the overview too.
+	// to the overview too. A read of their session that fails sends them
+	// nowhere: the screen says it went wrong and offers Retry, which reads
+	// the session again.
 	//
 	// A quick-scan-only account (NEH-354) has this screen only: its header
 	// has no link back to the overview, but its language and its account
@@ -107,6 +109,8 @@
 	let allowed = $state(false);
 	// Quick scan is switched off for this person: they collect, they take nothing (NEH-491).
 	let collectOnly = $state(false);
+	// The session of a collect-only person could not be read (NEH-491).
+	let readFailed = $state(false);
 	let loading = $state(true);
 	let session = $state<QuickScanSession | null>(null);
 	let needsSetup = $state(false);
@@ -152,13 +156,12 @@
 		if (!(await requireSession({ revalidate: true, signal: sessionCheck.signal }))) return;
 		const user = authStore.getUser();
 		if (!canQuickScan(user)) {
-			const held = collectsQuickScanOnly(user) ? await ownSession() : null;
-			if (!hasQuickScanPictures(held)) {
+			if (!collectsQuickScanOnly(user)) {
 				goto('/dashboard');
 				return;
 			}
 			collectOnly = true;
-			applySession(held);
+			if (!(await readCollectSession()) && !readFailed) return;
 		}
 		allowed = true;
 		ensureUnit();
@@ -189,13 +192,35 @@
 		}
 	});
 
-	// The person's own session, or null when it cannot be read.
-	async function ownSession(): Promise<QuickScanSession | null> {
+	// The session of a person whose quick scan is switched off: true when it
+	// holds pictures, which the screen then shows. With no pictures the person
+	// is sent to the overview; a read that fails sets readFailed, and the
+	// screen says so and offers a new try.
+	async function readCollectSession(): Promise<boolean> {
+		let held: QuickScanSession | null;
 		try {
-			return await quickScanApi.session();
+			held = await quickScanApi.session();
 		} catch (e) {
 			console.error('[QuickScan] Error reading the session:', e);
-			return null;
+			readFailed = true;
+			return false;
+		}
+		readFailed = false;
+		if (!hasQuickScanPictures(held)) {
+			goto('/dashboard');
+			return false;
+		}
+		applySession(held);
+		return true;
+	}
+
+	async function retryCollectRead() {
+		if (busy) return;
+		busy = true;
+		try {
+			await readCollectSession();
+		} finally {
+			busy = false;
 		}
 	}
 
@@ -384,7 +409,12 @@
 			{/if}
 		</header>
 
-		{#if collectOnly}
+		{#if readFailed}
+			<p class="qs-message" role="alert">{$m.qs_err_other}</p>
+			<button class="btn btn-ghost qs-retry" onclick={retryCollectRead} disabled={busy}>
+				{$m.common_retry}
+			</button>
+		{:else if collectOnly}
 			<p class="qs-notice" role="status">{$m.qs_switched_off}</p>
 		{:else if needsSetup}
 			<p class="qs-message" role="alert">{$m.qs_err_setup_needed}</p>

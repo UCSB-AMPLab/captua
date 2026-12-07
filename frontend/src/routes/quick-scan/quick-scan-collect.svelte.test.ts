@@ -4,7 +4,9 @@
 // with the pictures removed only when the backend says it removed them; a
 // copy that removed nothing or failed; and the steps and addresses for
 // collecting on another device. A quick-scan-only account on the unit's
-// screen sends no request it is not admitted to.
+// screen sends no request it is not admitted to. A person whose quick scan
+// is switched off, whose session cannot be read, is told so and offered a
+// new try, and is not sent away (NEH-491).
 //
 // Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +15,7 @@ import { render } from 'vitest-browser-svelte';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
+import { goto } from '$app/navigation';
 import { authStore } from '$lib/stores/auth';
 import { locale } from '$lib/i18n';
 import { en } from '$lib/i18n/en';
@@ -90,6 +93,8 @@ interface Backend {
 	local: boolean;
 	status?: Record<string, unknown>;
 	refuseStart?: boolean;
+	// How many reads of GET /quick-scan/session fail (the network drops) before one is answered.
+	sessionFailures?: number;
 	calls: { method: string; path: string; raw: string; body: Record<string, unknown> | null }[];
 }
 
@@ -110,6 +115,10 @@ function serve(backend: Backend) {
 		if (path === '/cameras/devices') return json([]);
 		if (path === '/cameras/capabilities') return json({ continuous_preview: false });
 		if (path === '/network/status') return json(NETWORK);
+		if (path === '/quick-scan/session' && (backend.sessionFailures ?? 0) > 0) {
+			backend.sessionFailures = (backend.sessionFailures ?? 0) - 1;
+			throw new TypeError('Failed to fetch');
+		}
 		if (path === '/quick-scan/session') return json({ session: backend.session });
 		if (path === '/quick-scan/usb-drives')
 			return json({ drives: [STICK], active: null, busy: false });
@@ -139,6 +148,7 @@ beforeEach(() => {
 	locale.set('en');
 });
 afterEach(() => {
+	vi.mocked(goto).mockClear();
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 	authStore.clearSession();
@@ -274,6 +284,48 @@ describe('the copy to a USB drive', () => {
 		await expect.element(screen.getByText(text)).toBeVisible();
 		await screen.getByRole('button', { name: en.common_close }).click();
 		await expect.element(screen.getByRole('button', { name: en.qs_enlarge(2) })).toBeVisible();
+	});
+});
+
+describe('a failed read of the session of a person whose quick scan is switched off (NEH-491)', () => {
+	const SWITCHED_OFF = { ...OPERATOR, quick_scan: false };
+
+	it('says the session could not be read, stays, and shows the pictures after a new try', async () => {
+		const backend: Backend = {
+			user: SWITCHED_OFF,
+			session: session(2),
+			local: true,
+			sessionFailures: 1,
+			calls: []
+		};
+		serve(backend);
+		const screen = render(QuickScanPage);
+		await expect.element(screen.getByRole('alert')).toHaveTextContent(en.qs_err_other);
+		expect(goto).not.toHaveBeenCalled();
+		expect(screen.container.querySelector('.qs-capture')).toBeNull();
+		expect(backend.calls.some((c) => c.path.startsWith('/cameras'))).toBe(false);
+
+		await screen.getByRole('button', { name: en.common_retry }).click();
+		await expect.element(screen.getByRole('button', { name: en.qs_copy_usb })).toBeVisible();
+		await expect.element(screen.getByText(en.qs_switched_off)).toBeVisible();
+		expect(screen.container.textContent).not.toContain(en.qs_err_other);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('sends the person to the overview when the new try finds no pictures', async () => {
+		serve({ user: SWITCHED_OFF, session: null, local: true, sessionFailures: 1, calls: [] });
+		const screen = render(QuickScanPage);
+		await screen.getByRole('button', { name: en.common_retry }).click();
+		await expect.poll(() => vi.mocked(goto).mock.calls).toEqual([['/dashboard']]);
+	});
+
+	it('keeps the error and the new try while the read keeps failing', async () => {
+		serve({ user: SWITCHED_OFF, session: session(2), local: true, sessionFailures: 2, calls: [] });
+		const screen = render(QuickScanPage);
+		await screen.getByRole('button', { name: en.common_retry }).click();
+		await expect.element(screen.getByRole('alert')).toHaveTextContent(en.qs_err_other);
+		await expect.element(screen.getByRole('button', { name: en.common_retry })).toBeVisible();
+		expect(goto).not.toHaveBeenCalled();
 	});
 });
 
