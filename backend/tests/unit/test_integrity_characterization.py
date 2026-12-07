@@ -108,7 +108,7 @@ def _manifest_tree(root: Path) -> None:
         {"capture_id": "c6", "files": [{"sha256": "s-j", "relative_path": "images/j0.jpg"},
                                        {"sha256": "s-jr", "relative_path": "images/j0.raw"}]},
         {"record_type": "relocation", "capture_id": "c6", "from": "images/j0.jpg", "to": "images/j1.jpg"},
-        # A relocation with no paths: nothing to follow.
+        # A relocation whose `from` is not text: skipped and logged (NEH-464).
         {"record_type": "relocation", "capture_id": "c6", "from": 7, "to": None},
     ])
     _lines(root / "xx-test-001" / "metadata" / "manifest.jsonl", [
@@ -183,6 +183,8 @@ def test_the_fixity_index_of_a_tree_of_manifests(override_projects_root, caplog)
     assert sorted(_norm(r.getMessage(), root) for r in caplog.records) == [
         "Capture manifest <root>/proj/metadata/manifest.jsonl: skipped 1 line(s) that are not JSON or not "
         "UTF-8 (torn writes)",
+        "Capture manifest <root>/proj/metadata/manifest.jsonl: skipped a malformed line: "
+        '{"record_type": "relocation", "capture_id": "c6", "from": 7, "to": null}',
         "Capture manifest <root>/xx-test-001/metadata/manifest.jsonl: skipped 1 line(s) that are not JSON or not "
         "UTF-8 (torn writes)",
         "Relocation records of image 2 (capture c2) disagree on its sha256",
