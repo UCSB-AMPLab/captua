@@ -285,6 +285,11 @@ export const en: Messages = {
 		'The camera is connected, but Captua cannot capture with it. To see why, press "Check cameras".',
 	dash_camera_unusable_body_both:
 		'Both cameras are connected, but Captua cannot capture with them. To see why, press "Check cameras".',
+	// A listed camera whose start has not returned (the device list's
+	// `not_answering`, NEH-467); the notice's body is lv_camera_not_answering.
+	dash_camera_not_answering_badge: 'Not answering',
+	dash_camera_not_answering_title: 'Captua gets no answer from one of the cameras.',
+	dash_camera_not_answering_title_both: 'Captua gets no answer from either camera.',
 	dash_camera_reconnect: 'Reconnect cameras',
 	dash_camera_reconnect_error: 'Could not reconnect',
 
@@ -785,6 +790,9 @@ export const en: Messages = {
 	qs_err_root_changed:
 		'Captua now stores captures on another drive. Collect these pictures, then take new ones.',
 	qs_err_capture_failed: 'The picture could not be taken. Check the cameras, then try again.',
+	// One camera failed (NEH-484), named by lv_camera_in_sentence.
+	qs_err_camera_failed: (camera: string) =>
+		`Captua could not take the picture with ${camera}. Check it, then try again.`,
 	qs_err_format_unavailable:
 		'Captua could not set a camera to JPEG, so it took no picture. Check the cameras, then try again.',
 	qs_err_format_not_chosen:

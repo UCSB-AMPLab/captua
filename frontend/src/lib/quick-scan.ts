@@ -11,7 +11,8 @@
 // scan holds the cameras (the payload's `until`, UTC, is read but not shown:
 // it moves with each of that person's pictures); and `cameras_in_use`, while another person did
 // camera work for a volume in the last few minutes. The capture screen shows
-// the first one too (cameraHoldOf).
+// the first one too (cameraHoldOf). A capture that failed on one camera names
+// it (`cameras` of the 500 `quick_scan_capture_failed`, NEH-484).
 //
 // A camera's confirmed role names the page it photographs: role `right`, the
 // odd/recto page, is the left camera's, and role `left`, the even/verso
@@ -87,6 +88,20 @@ export function cameraHoldText(error: unknown, msgs: Messages): string | null {
 	return hold ? msgs.qs_err_holds_cameras(hold.username) : null;
 }
 
+/**
+ * The message for a 500 `quick_scan_capture_failed` whose `cameras` names
+ * one camera ("left" or "right"), named as lv_camera_in_sentence names it
+ * (by the page its role gives it); null otherwise.
+ */
+function failedCameraText(detail: Record<string, unknown> | null, msgs: Messages): string | null {
+	if (detail?.code !== 'quick_scan_capture_failed' || !Array.isArray(detail.cameras)) return null;
+	if (detail.cameras.length !== 1) return null;
+	const camera = detail.cameras[0];
+	if (camera !== 'left' && camera !== 'right') return null;
+	const role = camera === 'left' ? 'right' : 'left';
+	return msgs.qs_err_camera_failed(msgs.lv_camera_in_sentence({ role }));
+}
+
 /** The message for a quick scan refusal; `qs_err_other` for any other error. */
 export function quickScanErrorText(error: unknown, msgs: Messages): string {
 	const held = cameraHoldText(error, msgs);
@@ -94,6 +109,8 @@ export function quickScanErrorText(error: unknown, msgs: Messages): string {
 	const detail = detailOf(error);
 	if (detail?.code === 'cameras_in_use' && typeof detail.username === 'string')
 		return msgs.qs_err_cameras_in_use(detail.username);
+	const failed = failedCameraText(detail, msgs);
+	if (failed !== null) return failed;
 	const code = detail?.code;
 	if (typeof code === 'string' && code in REFUSALS) return msgs[REFUSALS[code]] as string;
 	return msgs.qs_err_other;

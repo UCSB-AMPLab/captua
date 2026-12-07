@@ -38,7 +38,7 @@ if str(backend_dir) not in sys.path:
 from .utils import setup_rotating_logger, atomic_write
 from .camera import CameraConfig, IMG_SIZES
 from .backends.base import CaptureResult, preview_request
-from .backends.errors import CameraNotConnectedError, CaptureFormatUnavailableError
+from .backends.errors import CameraNotAnsweringError, CameraNotConnectedError, CaptureFormatUnavailableError
 from .manifestHandler import generate_manifest_record, append_manifest_record
 from .backends import (
     CameraBackend,
@@ -633,6 +633,14 @@ def colour_card_capture(camera_config: CameraConfig, output_path: Path) -> tuple
     return paths, metadata
 
 
+class QuickScanCaptureFailed(RuntimeError):
+    """A quick scan capture in which a camera failed; `failed` holds the positions in `configs` of each camera that did."""
+
+    def __init__(self, message, failed):
+        super().__init__(message)
+        self.failed = failed
+
+
 def quick_scan_capture(configs: list, output_paths: list, stagger_ms: int = 20) -> list:
     """Take one quick-scan picture with each camera of `configs`, the n-th into `output_paths[n]`.
 
@@ -648,7 +656,8 @@ def quick_scan_capture(configs: list, output_paths: list, stagger_ms: int = 20) 
     A name some file already carries, under any suffix, is never written
     over (FileExistsError for that camera). When any camera fails, every
     file carrying the stem of a camera that did not fail for that reason is
-    removed, and RuntimeError is raised naming each failure:
+    removed, and an error is raised naming each failure:
+    QuickScanCaptureFailed, which says which cameras failed, or
     CaptureFormatUnavailableError when every failure is one (a camera that
     could not be set to the required format before its shutter), with the
     reason NOT_CHOSEN when any camera's was that, so the route can say so.
@@ -704,7 +713,7 @@ def quick_scan_capture(configs: list, output_paths: list, stagger_ms: int = 20) 
                 reason=(CaptureFormatUnavailableError.NOT_CHOSEN if not_chosen
                         else CaptureFormatUnavailableError.UNAVAILABLE),
             )
-        raise RuntimeError(message)
+        raise QuickScanCaptureFailed(message, sorted(errors))
 
     subprocess_logger.info(
         f"Quick scan capture: cameras {[c.camera_index for c in configs]}, {time.time() - started:.3f}s"
@@ -902,11 +911,22 @@ def _remove_failed_pair_files(output_dir: Path, filename_index: str,
 
 
 def _dual_capture_error(errors: dict) -> RuntimeError:
-    """The one error a failed pair raises, naming each camera's failure in camera order."""
-    return RuntimeError(
+    """The one error a failed pair raises, naming each camera's failure in camera order.
+
+    A camera that is not answering (CameraNotAnsweringError) keeps its
+    class, so the route can say which camera to switch off and on: the
+    first such camera's error is raised, and the line naming every
+    failure is logged.
+    """
+    error = RuntimeError(
         "Dual capture failed on camera(s) "
         + "; ".join(f"cam{i}: {e}" for i, e in sorted(errors.items()))
     )
+    not_answering = [e for _, e in sorted(errors.items()) if isinstance(e, CameraNotAnsweringError)]
+    if not_answering:
+        subprocess_logger.warning(str(error))
+        return not_answering[0]
+    return error
 
 
 def dual_capture_image(

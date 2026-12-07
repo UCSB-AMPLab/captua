@@ -104,6 +104,24 @@ describe('Overview: camera names', () => {
 	});
 });
 
+// NEH-467: a camera whose start has not returned is named in the notice as
+// the capture screen names it in a sentence, by its number without a
+// confirmed set-up.
+describe('Overview: a camera that is not answering', () => {
+	it('without a confirmed set-up, the notice names the camera by its number', async () => {
+		locale.set('es');
+		vi.spyOn(camerasApi, 'listDevices').mockResolvedValue([
+			device(0),
+			device(1, { not_answering: true })
+		]);
+		render(Overview);
+		await expect
+			.poll(() => hint())
+			.toBe(es.lv_camera_not_answering(es.lv_camera_in_sentence({ number: 2 })));
+		expect(names()).toEqual(['Cámara 1', 'Cámara 2']);
+	});
+});
+
 // NEH-351: the camera block links to the capture screen's set-up view with
 // the camera check open, for admin and operator; a reviewer has no camera
 // block, and the testing account has an Overview of its own.

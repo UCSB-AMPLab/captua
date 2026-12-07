@@ -11,7 +11,7 @@ the same event to the operator. The preview route
 (app/api/cameras.py:get_camera_preview) answers 503 for PreviewFrameFailedError
 and 404 for CameraNotConnectedError and every other RuntimeError.
 CameraNotAnsweringError is answered 503 with the code camera_not_answering
-by the preview and test-capture routes.
+by the preview, test-capture and page capture routes.
 
 Backends may re-export from here for the sake of existing imports, but must
 not define their own copy.

@@ -2533,6 +2533,10 @@ def trigger_capture(
 
 	A request with a client_capture_id is answered first from the capture
 	saved under it, if there is one (capture_requests.answered_first).
+
+	A camera whose init has not returned (CameraNotAnsweringError, NEH-418)
+	is answered 503 with code camera_not_answering and the camera's index;
+	any other failure of the capture, 200 with success false.
 	"""
 	# A missing retake record and a capture outside a stemmed volume are
 	# refused before any camera is touched. The retaken record is loaded
@@ -2566,6 +2570,7 @@ def trigger_capture(
 	# is asked.
 	try:
 		from capture.service import single_capture_image, is_camera_connected, camera_model  # noqa: F401
+		from capture.backends.errors import CameraNotAnsweringError
 		from capture.project_manager import projects_root
 		from capture.camera import CameraConfig, IMG_SIZES, recorded_rotation  # noqa: F401
 		from capture.project_manager import default_camera_config_from_registry  # noqa: F401
@@ -2691,6 +2696,10 @@ def trigger_capture(
 		)
 	except HTTPException:
 		raise
+	except CameraNotAnsweringError as e:
+		logger.warning(f"Capture failed: {e}")
+		db.rollback()
+		raise _not_answering(e)
 	except Exception as e:
 		logger.exception(f"Capture failed: {e}")
 		# DB-only rollback: a file that already has a manifest entry is kept (recoverable via ?orphaned=true), never auto-unlinked
@@ -2711,7 +2720,8 @@ def trigger_dual_capture(
 	Used for book scanning where left and right pages are captured together.
 	Creates or links to existing Record, then creates two linked RecordImages.
 
-	A client_capture_id is answered first as in trigger_capture.
+	A client_capture_id is answered first as in trigger_capture, and a
+	camera that is not answering is a 503 as there.
 	"""
 	# A missing retake record and a capture outside a stemmed volume are
 	# refused before any camera is touched. The retaken record is loaded
@@ -2746,6 +2756,7 @@ def trigger_dual_capture(
 	# Imported here as in trigger_capture.
 	try:
 		from capture.service import dual_capture_image, is_camera_connected, camera_model  # noqa: F401
+		from capture.backends.errors import CameraNotAnsweringError
 		from capture.project_manager import projects_root
 		from capture.camera import CameraConfig, recorded_rotation  # noqa: F401
 		from capture.project_manager import default_camera_config_from_registry  # noqa: F401
@@ -2853,6 +2864,10 @@ def trigger_dual_capture(
 		)
 	except HTTPException:
 		raise
+	except CameraNotAnsweringError as e:
+		logger.warning(f"Dual capture failed: {e}")
+		db.rollback()
+		raise _not_answering(e)
 	except Exception as e:
 		logger.exception(f"Dual capture failed: {e}")
 		# DB-only rollback: a file that already has a manifest entry is kept (recoverable via ?orphaned=true), never auto-unlinked
