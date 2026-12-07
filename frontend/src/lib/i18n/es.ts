@@ -1482,9 +1482,9 @@ export const es = {
 		return `${ids.length === 1 ? 'Registro' : 'Registros'} ${shown}${rest > 0 ? ` y ${formatCount(rest, 'es')} más` : ''}`;
 	},
 	vol_manifest_rule_tenant_missing:
-		'Este equipo no tiene configurada la carpeta de su institución en la copia externa, así que el manifiesto no puede indicar dónde está el volumen. Avisa al administrador: tiene que definir CAPTUA_OFFSITE_TENANT y reiniciar Captua.',
+		'Este equipo no tiene configurada la carpeta de su institución en la copia externa, así que el manifiesto no puede indicar dónde está el volumen. Un administrador tiene que definir CAPTUA_OFFSITE_TENANT y reiniciar Captua.',
 	vol_manifest_rule_tenant_invalid:
-		'La carpeta de la institución configurada en este equipo para la copia externa no es válida. Avisa al administrador: tiene que corregir CAPTUA_OFFSITE_TENANT y reiniciar Captua.',
+		'La carpeta de la institución configurada en este equipo para la copia externa no es válida. Un administrador tiene que corregir CAPTUA_OFFSITE_TENANT y reiniciar Captua.',
 	vol_manifest_rule_no_stem:
 		'El volumen no tiene raíz, así que sus imágenes no tienen nombres que Fisqua pueda leer. Asígnale una raíz al volumen: su código de referencia en Fisqua.',
 	vol_manifest_rule_no_project:
@@ -1514,13 +1514,13 @@ export const es = {
 	vol_manifest_rule_page_key_repeated:
 		'Hay más de una imagen guardada con el mismo nombre, y Fisqua usa ese nombre para identificar cada página. Hay que volver a capturar los registros de esas imágenes.',
 	vol_manifest_rule_sha256_missing:
-		'El manifiesto de captura no tiene un checksum SHA-256 válido para algunas imágenes. Avisa al administrador: tiene que ejecutar en el equipo la verificación de integridad del volumen y resolver lo que encuentre.',
+		'El manifiesto de captura no tiene un checksum SHA-256 válido para algunas imágenes. Un administrador tiene que ejecutar en el equipo la verificación de integridad del volumen y resolver lo que encuentre.',
 	vol_manifest_rule_preview_sha256_missing:
-		'Las vistas previas de algunas imágenes RAW no tienen checksum SHA-256 registrado, porque esas imágenes se capturaron antes de que Captua empezara a registrarlo. Avisa al administrador: tiene que ejecutar backfill-preview-digests para este volumen en el equipo. Después, vuelve a exportar.',
+		'Las vistas previas de algunas imágenes RAW no tienen checksum SHA-256 registrado, porque esas imágenes se capturaron antes de que Captua empezara a registrarlo. Un administrador tiene que ejecutar backfill-preview-digests para este volumen en el equipo. Después, vuelve a exportar.',
 	vol_manifest_rule_no_pages:
 		'Ningún registro en revisión o aprobado tiene imágenes, así que Fisqua no tiene páginas que registrar. Envía a revisión registros con imágenes.',
 	vol_manifest_rule_reference_code_differs:
-		'El código de referencia del volumen en Fisqua no coincide con la raíz del volumen, así que Captua no lo envía a Fisqua. Desde aquí no se puede cambiar el código de referencia. Avisa al administrador: tiene que hacer coincidir el código de referencia con la raíz. Después, retira el volumen con "Retirar de revisión" y vuelve a enviarlo a revisión.',
+		'El código de referencia del volumen en Fisqua no coincide con la raíz del volumen, así que Captua no lo envía a Fisqua. Desde aquí no se puede cambiar el código de referencia. Un administrador tiene que hacerlo coincidir con la raíz. Después, retira el volumen con "Retirar de revisión" y vuelve a enviarlo a revisión.',
 	vol_manifest_rule_other: 'Fisqua rechazaría el archivo por otro motivo.',
 	vol_manifest_err_title: 'No se pudo descargar el manifiesto de captura',
 	vol_manifest_err_not_found:
@@ -1780,7 +1780,7 @@ export const es = {
 			: 'Este registro se capturó con una cámara; para volver a capturarlo, elige "Una cámara"',
 	lv_err_camera_not_connected: (n: number) => `La cámara ${n} no está conectada`,
 	lv_err_numbers_taken:
-		'Captua no hizo la captura: ya hay archivos en el disco con los próximos números de captura de este volumen; avisa al administrador',
+		'Captua no hizo la captura: ya hay archivos en el disco con los próximos números de captura de este volumen; un administrador tiene que revisarlos',
 	lv_err_retake_status:
 		'Solo se puede volver a capturar un registro en estado Capturado o Rechazado',
 	lv_err_resolution_in_name:
@@ -2147,7 +2147,7 @@ export const es = {
 	camwhich_err_not_connected:
 		'Captua no pudo guardar la respuesta porque una cámara ya no estaba conectada. Revisa que las dos cámaras estén conectadas y vuelve a presionar la imagen de la página impar/recto.',
 	camwhich_err_identity:
-		'Captua no pudo guardar la respuesta porque no puede identificar una de las cámaras. Avisa al administrador.',
+		'Captua no pudo guardar la respuesta porque no puede identificar una de las cámaras. Un administrador tiene que configurar esa cámara para que Captua la pueda identificar.',
 	camwhich_err_unavailable:
 		'Captua no pudo guardar qué página fotografía cada cámara. Vuelve a intentarlo en un momento.',
 	camwhich_err_failed: 'Captua no pudo guardar qué página fotografía cada cámara.',
@@ -2226,7 +2226,7 @@ export const es = {
 	offsite_vol_attention: (refused: number, verified: number, total: number, pending: number) =>
 		`${refused === 1 ? '1 archivo requiere' : `${formatCount(refused, 'es')} archivos requieren`} atención · ${formatCount(verified, 'es')} de ${formatCount(total, 'es')} verificados, ${formatCount(pending, 'es')} ${pending === 1 ? 'pendiente' : 'pendientes'}`,
 	offsite_attention_help:
-		'En la copia externa ya hay otro archivo con el mismo nombre. Avisa al administrador.',
+		'En la copia externa ya hay otro archivo con el mismo nombre. Un administrador tiene que resolverlo.',
 	offsite_vol_empty: 'Copia externa: todavía no hay archivos para copiar',
 	offsite_vol_no_stem: 'Sin copia externa: este volumen no tiene raíz',
 	offsite_vol_off: 'Copia externa de imágenes sin configurar',
@@ -2320,7 +2320,7 @@ export const es = {
 	offsite_unit_mode_off:
 		'En el modo actual, Captua guarda los archivos de imagen solo en este equipo.',
 	offsite_unit_misconfigured:
-		'La copia externa de los archivos de imagen no está bien configurada en este equipo. Avisa al administrador.',
+		'La copia externa de los archivos de imagen no está bien configurada en este equipo. Un administrador tiene que corregir la configuración.',
 	offsite_unit_empty: 'Todavía no hay archivos de imagen para copiar.',
 	offsite_unit_volumes: (received: number, volumes: number) =>
 		`${formatCount(received, 'es')} de ${formatCount(volumes, 'es')} ${volumes === 1 ? 'volumen' : 'volúmenes'} con copia externa completa.`,
@@ -2409,21 +2409,21 @@ export const es = {
 	// Fisqua's own text, as it sent it.
 	fisqua_problem_from_fisqua: (message: string): string => `Mensaje de Fisqua: ${message}`,
 	fisqua_incident_object_missing:
-		'Fisqua no encontró en la copia externa algunos archivos que Captua ya había verificado allí. Avisa al administrador: tiene que revisar la copia externa y averiguar qué pasó con ellos. Abajo aparece la lista de los archivos que faltan.',
+		'Fisqua no encontró en la copia externa algunos archivos que Captua ya había verificado allí. Un administrador tiene que revisar la copia externa y averiguar qué pasó con ellos. Los archivos que faltan están en la lista de abajo.',
 	fisqua_role_single: 'Imagen única',
 	fisqua_kind_capture: 'Archivo original',
 	fisqua_kind_preview: 'Vista previa',
 	fisqua_history: (n: number): string => `Envíos anteriores (${formatCount(n, 'es')})`,
 	fisqua_cfg_token:
-		'Fisqua no acepta el token configurado en este equipo, así que Captua dejó de enviarle volúmenes y de consultar en qué estado están. Avisa al administrador: tiene que corregir CAPTUA_FISQUA_TOKEN y reiniciar Captua.',
+		'Fisqua no acepta el token configurado en este equipo, así que Captua dejó de enviarle volúmenes y de consultar en qué estado están. Un administrador tiene que corregir CAPTUA_FISQUA_TOKEN y reiniciar Captua.',
 	fisqua_cfg_not_found:
-		'Fisqua no reconoce la dirección configurada en este equipo, así que Captua dejó de enviarle volúmenes y de consultar en qué estado están. Avisa al administrador: tiene que corregir CAPTUA_FISQUA_ENV, CAPTUA_FISQUA_BASE_URL o CAPTUA_OFFSITE_TENANT y reiniciar Captua.',
+		'Fisqua no reconoce la dirección configurada en este equipo, así que Captua dejó de enviarle volúmenes y de consultar en qué estado están. Un administrador tiene que corregir CAPTUA_FISQUA_ENV, CAPTUA_FISQUA_BASE_URL o CAPTUA_OFFSITE_TENANT y reiniciar Captua.',
 	fisqua_cfg_redirect:
-		'La dirección de Fisqua configurada en este equipo redirige a otra. Captua no sigue esa redirección, para que el token no llegue a otro sitio, y dejó de enviarle volúmenes a Fisqua y de consultar en qué estado están. Avisa al administrador: tiene que corregir CAPTUA_FISQUA_ENV o CAPTUA_FISQUA_BASE_URL y reiniciar Captua.',
+		'La dirección de Fisqua configurada en este equipo redirige a otra. Captua no sigue esa redirección, para que el token no llegue a otro sitio, y dejó de enviarle volúmenes a Fisqua y de consultar en qué estado están. Un administrador tiene que corregir CAPTUA_FISQUA_ENV o CAPTUA_FISQUA_BASE_URL y reiniciar Captua.',
 	fisqua_cfg_version:
-		'Fisqua no puede leer los manifiestos de captura de esta versión de Captua, así que Captua dejó de enviarle volúmenes y de consultar en qué estado están. Avisa al administrador: tiene que actualizar Captua, o pedir que actualicen Fisqua.',
+		'Fisqua no puede leer los manifiestos de captura de esta versión de Captua, así que Captua dejó de enviarle volúmenes y de consultar en qué estado están. Un administrador tiene que actualizar Captua o pedir que actualicen Fisqua.',
 	fisqua_cfg_other:
-		'Fisqua no acepta la configuración de este equipo, así que Captua dejó de enviarle volúmenes y de consultar en qué estado están. Avisa al administrador: tiene que revisar la configuración de Fisqua y reiniciar Captua.',
+		'Fisqua no acepta la configuración de este equipo, así que Captua dejó de enviarle volúmenes y de consultar en qué estado están. Un administrador tiene que revisar la configuración de Fisqua y reiniciar Captua.',
 	fisqua_unit_title: 'Fisqua',
 	fisqua_unit_off: 'El envío a Fisqua no está configurado en este equipo.',
 	fisqua_unit_env_production:
@@ -2529,7 +2529,7 @@ export const es = {
 	offsite_err_no_read_remote:
 		'Este equipo no está configurado para restaurar: necesita acceso de lectura a la copia externa. Pide a quien instaló el equipo que lo configure.',
 	offsite_err_not_in_own_folder:
-		'Algunos archivos de este volumen todavía no están en la carpeta propia del volumen, así que Captua no puede liberarlos ni restaurarlos. Captua los mueve allí al arrancar el equipo: reinicia el equipo y vuelve a intentarlo. Si después del reinicio Captua sigue sin poder liberarlos ni restaurarlos, avisa al administrador.',
+		'Algunos archivos de este volumen todavía no están en la carpeta propia del volumen, así que Captua no puede liberarlos ni restaurarlos. Captua los mueve allí al arrancar el equipo: reinicia el equipo y vuelve a intentarlo. Si después del reinicio Captua sigue sin poder liberarlos ni restaurarlos, un administrador tiene que revisar esos archivos.',
 	offsite_err_job_running:
 		'Captua ya está liberando o restaurando archivos de este volumen. Espera a que termine.',
 	offsite_err_records_not_sent:
@@ -3187,23 +3187,23 @@ export const es = {
 	testing_usb_err_write:
 		'Captua no pudo escribir en la memoria USB. Revísala y vuelve a intentarlo.',
 	testing_usb_err_name:
-		'Uno de los archivos de imagen tiene un nombre que este tipo de memoria no acepta. Avisa al administrador: tiene que revisarlo.',
+		'Uno de los archivos de imagen tiene un nombre que este tipo de memoria no acepta. Un administrador tiene que revisarlo.',
 	testing_usb_err_unmount:
-		'Captua copió las imágenes, pero no pudo desmontar la memoria USB. No la saques: avisa al administrador, que tiene que desmontarla.',
+		'Captua copió las imágenes, pero no pudo desmontar la memoria USB. No la saques: un administrador tiene que desmontarla.',
 	testing_usb_err_volume_empty: 'Este volumen no tiene imágenes para copiar.',
 	testing_usb_err_real_volume: 'Captua solo copia a una memoria USB los volúmenes de pruebas.',
 	testing_usb_err_volume_busy:
 		'Captua está haciendo otra operación con este volumen. Espera un momento e intenta de nuevo.',
 	testing_usb_err_read:
-		'Captua no pudo leer una de las imágenes guardadas en el equipo. Avisa al administrador: tiene que revisarla.',
+		'Captua no pudo leer una de las imágenes guardadas en el equipo. Un administrador tiene que revisarla.',
 	testing_usb_err_exists:
 		'La memoria USB ya tiene una carpeta con el nombre que Captua iba a usar. Espera un minuto e intenta de nuevo.',
 	testing_usb_skipped: (n: number): string =>
-		`${n === 1 ? 'No se pudo copiar 1 imagen' : `No se pudieron copiar ${formatCount(n, 'es')} imágenes`}. Avisa al administrador.`,
+		`${n === 1 ? 'No se pudo copiar 1 imagen' : `No se pudieron copiar ${formatCount(n, 'es')} imágenes`}. Un administrador tiene que averiguar por qué.`,
 	testing_usb_status_unreachable:
 		'Captua no puede consultar el avance de la copia en este momento, pero es posible que siga copiando. No saques la memoria USB.',
 	testing_usb_err_lost:
-		'Captua ya no sabe qué pasó con esta copia. No saques la memoria USB. Avisa al administrador: tiene que desmontarla.',
+		'Captua ya no sabe qué pasó con esta copia. No saques la memoria USB: un administrador tiene que desmontarla.',
 
 	// ── Connect to Fisqua: linking the unit to a workspace by a code (NEH-345) ──
 	fisqua_link_title: 'Vincular con Fisqua',
