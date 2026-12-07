@@ -1469,13 +1469,20 @@ def _record_delivered(db: Session, row, answer: TransportResult, now: datetime, 
 
 
 def _record_refused(db: Session, row, answer: TransportResult, now: datetime, result: _Run) -> bool:
-    """A row Fisqua refused: refused for good. False when the refusal was for version, which stops the unit."""
-    _move(db, row.id, "sending", state="refused", refusal="fisqua", response=answer.response,
-          problems=answer.problems, last_error=scrub(answer.error) if answer.error else None,
-          cancel_requested=None)
-    result.refused += 1
-    logger.warning("Fisqua refused manifest %s of volume %s", row.manifest_id, row.volume_id)
-    _log_object_missing(db, row, answer.problems)
+    """A row Fisqua refused: refused for good. False when the refusal was for version, which stops the unit.
+
+    The refusal is counted and logged, with its object-missing incident,
+    only when the row was moved from sending to refused. A refusal for
+    version stops the unit even when the row was no longer sending: it says
+    that Fisqua cannot read the manifests this unit writes, which is true of
+    the unit whatever became of the row.
+    """
+    if _move(db, row.id, "sending", state="refused", refusal="fisqua", response=answer.response,
+             problems=answer.problems, last_error=scrub(answer.error) if answer.error else None,
+             cancel_requested=None):
+        result.refused += 1
+        logger.warning("Fisqua refused manifest %s of volume %s", row.manifest_id, row.volume_id)
+        _log_object_missing(db, row, answer.problems)
     if answer.status_code == 400 and _version_refusal(answer.problems):
         # Fisqua cannot read what this software writes: final for this
         # manifest, as the contract has it, and a stop for the unit, so

@@ -1268,6 +1268,57 @@ def test_a_delivery_is_not_counted_when_the_row_was_no_longer_sending(client, db
     assert not any("delivered=1" in r.getMessage() for r in caplog.records)
 
 
+def _move_away(db, row_id):
+    """During the send, the row is taken out of `sending` (set to withdrawn) behind the pass's back."""
+    import sqlalchemy as sa
+
+    def move():
+        db.execute(sa.text("UPDATE fisqua_outbox SET state = 'withdrawn' WHERE id = :id"), {"id": row_id})
+        db.commit()
+    return move
+
+
+@pytest.mark.unit
+def test_a_refusal_is_not_counted_or_logged_when_the_row_was_no_longer_sending(
+        client, db_session, vol, fisqua, caplog):
+    from app.core.fisqua_outbox import TransportResult
+    from app.models.system_log import SystemLog
+    vol.record(status="captured")
+    _handover(client, vol.col)
+    [row] = _rows(db_session, vol.col)
+    problems = [{"rule": "object-missing", "message": "not in the masters bucket",
+                 "objectKey": f"{vol.stem}/captures/a.jpg", "kind": "capture"}]
+    with caplog.at_level(logging.INFO, logger="app.core.fisqua_outbox"):
+        result = _run(db_session, _DuringSend(_move_away(db_session, row.id),
+                                              sends=[TransportResult(outcome="refused", status_code=422,
+                                                                     problems=problems)]))
+    assert _rows(db_session, vol.col)[0].state == "withdrawn"
+    assert result["refused"] == 0
+    assert not any("Fisqua refused" in r.getMessage() or "missing from the masters bucket" in r.getMessage()
+                   for r in caplog.records)
+    assert db_session.query(SystemLog).filter(SystemLog.action == "fisqua_object_missing").count() == 0
+
+
+@pytest.mark.unit
+def test_a_version_refusal_stops_the_unit_even_when_the_row_was_no_longer_sending(
+        client, db_session, vol, fisqua, caplog):
+    from app.core import fisqua_contract as fc
+    from app.core.fisqua_outbox import TransportResult, _current_stop
+    vol.record(status="captured")
+    _handover(client, vol.col)
+    [row] = _rows(db_session, vol.col)
+    version = [{"rule": "version", "message": "unsupported"}]
+    with caplog.at_level(logging.INFO, logger="app.core.fisqua_outbox"):
+        result = _run(db_session, _DuringSend(_move_away(db_session, row.id),
+                                              sends=[TransportResult(outcome="refused", status_code=400,
+                                                                     problems=version, error="version")]))
+    assert _rows(db_session, vol.col)[0].state == "withdrawn"
+    assert result["status"] == "config_error"
+    assert (_current_stop() or {}).get("reason") == fc.VERSION_REASON
+    assert result["refused"] == 0
+    assert not any("Fisqua refused" in r.getMessage() for r in caplog.records)
+
+
 @pytest.mark.unit
 def test_a_row_refused_while_a_take_back_came_stays_refused(client, db_session, vol, fisqua):
     from app.core.fisqua_outbox import TransportResult
