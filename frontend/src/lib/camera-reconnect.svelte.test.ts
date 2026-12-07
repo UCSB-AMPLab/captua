@@ -65,7 +65,9 @@ describe('reconnect screen wiring', () => {
 		const block = screen.getByRole('region', { name: 'Cameras' });
 		const reconnect = block.getByRole('button', { name: 'Reconnect cameras' });
 		await reconnect.click();
-		await expect.element(block.getByRole('status')).toHaveTextContent('USB unavailable');
+		// Only the translated text is shown: the backend's message goes to the console (NEH-468).
+		await expect.element(block.getByRole('status')).toHaveTextContent('Could not reconnect');
+		await expect.element(block.getByRole('status')).not.toHaveTextContent('USB unavailable');
 		await expect.element(reconnect).toBeEnabled();
 		await reconnect.click();
 		await expect.element(screen.getByText('Recovered left', { exact: true })).toBeVisible();

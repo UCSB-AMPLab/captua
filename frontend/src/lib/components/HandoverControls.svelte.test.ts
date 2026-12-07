@@ -415,10 +415,17 @@ describe('HandoverControls', () => {
 			const r1 = outsideButton('r1', true);
 			const r2 = outsideButton('r2', true);
 			card.focus();
-			expect(press('Tab', true).defaultPrevented).toBe(true);
+			expect(press('Tab').defaultPrevented).toBe(true);
 			expect(document.activeElement).toBe(r1);
 			expect(press('Tab').defaultPrevented).toBe(true);
 			expect(document.activeElement).toBe(r2);
+			expect(press('Tab').defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(card);
+			// Shift+Tab goes through them last to first, then to the dialog (NEH-477).
+			expect(press('Tab', true).defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(r2);
+			expect(press('Tab', true).defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(r1);
 			expect(press('Tab', true).defaultPrevented).toBe(true);
 			expect(document.activeElement).toBe(card);
 		});
