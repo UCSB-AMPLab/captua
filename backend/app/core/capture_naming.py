@@ -76,7 +76,9 @@ def capture_name_taken(output_dir: Path, name_stem: str) -> bool:
     `name_stem` is a file name without its suffix (`<index>_c0`), or the
     filename index alone (`<index>`), which covers every camera of the event.
     A file carries it when its name, casefolded, is `name_stem` followed by
-    a suffix, by `_c<n>` for an index, or by `_preview.jpg`. The suffix is
+    a suffix, by `_c<n>` for an index, or by `_preview.jpg`; a resolution
+    part (`_<width>x<height>`, which image_filename can put after `_c<n>`)
+    may come before the suffix or the `_preview.jpg`. The suffix is
     not known before the shot (the gphoto2 backend writes `.cr2` for a
     request for `.jpg`), so every suffix counts. Names are casefolded
     because exFAT, vfat and APFS by default treat names differing only in
@@ -88,6 +90,10 @@ def capture_name_taken(output_dir: Path, name_stem: str) -> bool:
     return bool(files_carrying(output_dir, name_stem, first_only=True))
 
 
+# The resolution part capture.service.image_filename puts after `_c<n>` when asked to.
+_RESOLUTION_PART = re.compile(r"^_\d+x\d+(?=\.|" + re.escape(PREVIEW_SIDECAR_SUFFIX) + ")")
+
+
 def files_carrying(output_dir: Path, name_stem: str, first_only: bool = False) -> list:
     """The files in `output_dir` and its sidecar directory that carry `name_stem` (see capture_name_taken)."""
     target = name_stem.casefold()
@@ -97,6 +103,9 @@ def files_carrying(output_dir: Path, name_stem: str, first_only: bool = False) -
         if not name.startswith(target):
             return False
         rest = name[len(target):]
+        # A name with its resolution after the camera (image_filename's
+        # `_<width>x<height>`) carries the name before it.
+        rest = _RESOLUTION_PART.sub("", rest, count=1)
         return rest.startswith(".") or rest.startswith("_c") or rest.startswith(PREVIEW_SIDECAR_SUFFIX)
 
     dirs = [output_dir]

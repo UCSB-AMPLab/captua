@@ -322,6 +322,18 @@ def test_a_camera_that_wrote_before_failing_has_its_files_and_sidecar_removed(un
 
 
 @pytest.mark.unit
+def test_a_camera_that_wrote_a_name_with_its_resolution_before_failing_has_it_removed(unit):
+    unit.backend.modes = {1: "write_then_fail"}
+    cam0 = CameraConfig(camera_index=0, img_size=(1920, 1080))
+    cam1 = CameraConfig(camera_index=1, img_size=(4624, 3472))
+
+    err = _fail(unit, cam0=cam0, cam1=cam1, include_resolution=True)
+
+    assert str(err) == "Dual capture failed on camera(s) cam1: late1"
+    assert _files(unit) == []
+
+
+@pytest.mark.unit
 def test_a_camera_refused_because_its_name_is_taken_keeps_that_file(unit):
     out = _out(unit)
     out.mkdir(parents=True)

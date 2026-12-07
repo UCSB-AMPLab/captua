@@ -183,6 +183,21 @@ def test_a_name_is_taken_under_any_suffix_case_or_as_a_sidecar(tmp_path):
     assert not taken(captures, f"{STEM}-img_00021")
 
 
+def test_a_name_carrying_its_resolution_is_carried_with_its_sidecar(tmp_path):
+    captures = tmp_path / STEM / "captures"
+    previews = tmp_path / STEM / "previews"
+    captures.mkdir(parents=True)
+    previews.mkdir()
+    (captures / f"{STEM}-img_0003_c1_4624x3472.cr2").write_bytes(b"x")
+    (previews / f"{STEM}-img_0003_c1_4624x3472_preview.jpg").write_bytes(b"x")
+
+    names = sorted(p.name for p in capture_service.files_carrying(captures, f"{STEM}-img_0003_c1"))
+
+    assert names == [f"{STEM}-img_0003_c1_4624x3472.cr2", f"{STEM}-img_0003_c1_4624x3472_preview.jpg"]
+    assert capture_service.files_carrying(captures, f"{STEM}-img_0003_c0") == []
+    assert capture_service.files_carrying(captures, f"{STEM}-img_0003_c1_4624") == []
+
+
 # ---------------------------------------------------------------------------
 # Single and dual captures
 # ---------------------------------------------------------------------------
