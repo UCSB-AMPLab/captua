@@ -1143,7 +1143,7 @@ def _free_one(db: Session, obj: _Object, size: int, listed: Optional[_Listed]) -
 
 
 def _stop_reason(exc: BaseException) -> str:
-    """A refusal's code, or the error's type: what cut a free short, without paths."""
+    """A refusal's code, or the error's type: what cut a free or a restore short, without paths."""
     detail = getattr(exc, "detail", None)
     if isinstance(detail, dict) and detail.get("code"):
         return str(detail["code"])
@@ -1385,7 +1385,7 @@ def _log_restore_summary(db: Session, actor: Optional[str], stem: str, restored:
              stem=stem,
              detail=f"files={len(restored)} bytes={total} refused={len(refused)}"
                     + (f" manifest={manifest.path.name}" if manifest.path else "")
-                    + (f" stopped: {stopped}" if stopped is not None else ""))
+                    + (f" stopped: {_stop_reason(stopped)}" if stopped is not None else ""))
 
 
 def _prepare_restore(db: Session, volume_id: int):
