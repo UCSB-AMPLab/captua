@@ -4,8 +4,14 @@
 // without a session. The answer is kept for a short time so that not every
 // request asks for it; concurrent requests share one read. A failed read
 // gives the last language read, or Spanish before any read, and is asked
-// again after the same time.
+// again after the same time. So does an answer of another release than this
+// build's (backend-version.ts): it is not used, and nothing else is stopped,
+// since the server renders the pages of every browser and the frontend and
+// the backend of a unit are updated together.
+//
+// Version: 0.5.0
 
+import { checkBackendAnswer } from '$lib/backend-version';
 import { DEFAULT_LOCALE, isLocale, type Locale } from '$lib/i18n';
 
 export const UNIT_LANGUAGE_TTL_MS = 30_000;
@@ -37,6 +43,7 @@ export function createUnitLanguage(options: {
 		const timer = setTimeout(() => controller.abort(), timeoutMs);
 		try {
 			const response = await fetchImpl(urlOf(), { signal: controller.signal });
+			checkBackendAnswer(response, { latch: false });
 			if (response.ok) {
 				const body = (await response.json()) as { default_language?: unknown };
 				if (isLocale(body?.default_language)) known = body.default_language;

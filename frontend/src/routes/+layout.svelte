@@ -22,6 +22,7 @@
 	import { startSessionKeepalive } from '$lib/session-keepalive';
 	import { startUnitWatch } from '$lib/unit-watch';
 	import UnitNotAnswering from '$lib/components/UnitNotAnswering.svelte';
+	import BackendChangedNotice from '$lib/components/BackendChangedNotice.svelte';
 	import { homeFor, opensPage } from '$lib/unit-mode';
 
 	let { children, data } = $props();
@@ -78,6 +79,11 @@
 {#if !refused}
 	{@render children?.()}
 {/if}
+
+<!-- Over every page once an answer of another release of Captua has been
+     refused (lib/backend-version.ts): the page sends nothing more, and its one
+     button reloads it. -->
+<BackendChangedNotice />
 
 <!-- The guided tour is mounted here, once, so that it survives route
      changes: its steps live on three different screens (NEH-95). -->

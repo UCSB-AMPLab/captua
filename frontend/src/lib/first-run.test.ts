@@ -16,7 +16,12 @@ import {
 	REGISTER_TIMEOUT_MS,
 	isFieldRefusal
 } from './first-run';
-import { INTERFACE_VERSION, INTERFACE_VERSION_HEADER } from './interface-version';
+import { BackendChangedError, hasBackendChanged } from './backend-version';
+import {
+	BACKEND_VERSION_HEADER,
+	INTERFACE_VERSION,
+	INTERFACE_VERSION_HEADER
+} from './interface-version';
 
 function json(body: unknown, status = 200) {
 	return new Response(JSON.stringify(body), {
@@ -131,6 +136,7 @@ describe('registerAtUnit', () => {
 			({
 				ok: true,
 				status: 200,
+				headers: new Headers({ [BACKEND_VERSION_HEADER]: INTERFACE_VERSION }),
 				json: () =>
 					new Promise((_resolve, reject) =>
 						init?.signal?.addEventListener('abort', () =>
@@ -187,5 +193,39 @@ describe('registerAtUnit and the interface version', () => {
 
 		const init = (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1];
 		expect(new Headers(init.headers).get(INTERFACE_VERSION_HEADER)).toBe(INTERFACE_VERSION);
+	});
+});
+
+describe('the first-run page and the release that answers', () => {
+	function fromEarlierBackend(body: unknown) {
+		const response = json(body);
+		response.headers.delete(BACKEND_VERSION_HEADER);
+		return response;
+	}
+	const account = {
+		username: 'a',
+		password: 'p',
+		email: null,
+		default_language: 'es' as const
+	};
+
+	it('uses no status answer of another release, and sends nothing more', async () => {
+		const fetchImpl = vi.fn(async () => fromEarlierBackend({ needs_setup: true, local: true }));
+
+		expect(await isLocalUnit('http://localhost:8000', fetchImpl)).toBe(false);
+		expect(hasBackendChanged()).toBe(true);
+
+		const error = await registerAtUnit('http://localhost:8000', account, fetchImpl).catch((e) => e);
+		expect(error).toBeInstanceOf(BackendChangedError);
+		expect(fetchImpl).toHaveBeenCalledTimes(1);
+	});
+
+	it('uses no registration answer of another release', async () => {
+		const error = await registerAtUnit('http://localhost:8000', account, async () =>
+			fromEarlierBackend({ id: 1 })
+		).catch((e) => e);
+
+		expect(error).toBeInstanceOf(BackendChangedError);
+		expect(hasBackendChanged()).toBe(true);
 	});
 });

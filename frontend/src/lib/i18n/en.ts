@@ -415,6 +415,12 @@ export const en: Messages = {
 	// NEH-186: the banner while the unit is not answering (UnitNotAnswering).
 	unit_not_answering: 'This unit is not answering. What is on screen may be out of date.',
 	unit_not_answering_reload: 'Reload',
+	// The notice over every page once an answer of another release of Captua
+	// has been refused (BackendChangedNotice); its button is
+	// unit_not_answering_reload.
+	backend_changed_title: 'This unit now runs another version of Captua',
+	backend_changed_body:
+		'The version of Captua on this unit was changed after you opened this page. Reload the page to continue. Until you reload it, Captua sends nothing from this page.',
 	// NEH-252/348: the kind of camera the unit drives (Settings > Cameras,
 	// Diagnostics, the capture screen's camera panel). Driver names
 	// (picamera2, gphoto2, chdk) appear only in Diagnostics, beside these.

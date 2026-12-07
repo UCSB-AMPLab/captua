@@ -49,6 +49,7 @@
 	import {
 		ApiError,
 		recordsApi,
+		backendFetch,
 		sessionRequestInit,
 		type FullSizeStatus,
 		type RecordImage
@@ -141,7 +142,7 @@
 	// The probes below fetch the image URLs, which carry no token, so they
 	// have to send the session cookie. The browser leaves the cookie off a
 	// cross-origin fetch made without credentials: 'include' (NEH-61).
-	const sessionFetch: typeof fetch = (u, init) => fetch(u, sessionRequestInit(init));
+	const sessionFetch: typeof fetch = (u, init) => backendFetch(String(u), sessionRequestInit(init));
 
 	$effect.pre(() => {
 		void base;

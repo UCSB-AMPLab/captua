@@ -5,7 +5,10 @@
 	// with "Reload". It reloads nothing by itself, since the page may hold
 	// work the person has not finished. It goes when a health check succeeds,
 	// and stays away while a restart is being awaited (`restartAwaited`),
-	// whose overlay already says the unit is restarting.
+	// whose overlay already says the unit is restarting, and while the notice
+	// that the unit runs another release covers the page
+	// (BackendChangedNotice): the page then sends nothing, so every check of
+	// the unit fails, and that notice's Reload is the one to use.
 	//
 	// It covers nothing. The root layout puts it first in the page flow, so
 	// the page moves down by its height. While it shows, its height is set on
@@ -15,14 +18,17 @@
 	// ("Which camera is this?", the camera check) start below it. It is drawn
 	// above dialog backdrops, and its Reload is `data-always-reachable`, so a
 	// dialog's focus trap keeps it in the Tab order (lib/dialog.ts).
+	//
+	// Version: 0.5.0
 
 	import { m } from '$lib/i18n';
 	import { unitNotAnswering } from '$lib/unit-watch';
 	import { restartAwaited } from '$lib/stores/power';
+	import { backendChanged } from '$lib/backend-version';
 
 	let { onReload = () => window.location.reload() }: { onReload?: () => void } = $props();
 
-	let shown = $derived($unitNotAnswering && !$restartAwaited);
+	let shown = $derived($unitNotAnswering && !$restartAwaited && !$backendChanged);
 	let band = $state<HTMLElement | null>(null);
 
 	$effect(() => {

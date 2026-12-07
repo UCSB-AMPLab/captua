@@ -86,6 +86,7 @@
 		camerasApi,
 		recordsApi,
 		hasContinuousPreview,
+		backendFetch,
 		sessionRequestInit,
 		getApiBase,
 		isPreviewFrameFailedResponse,
@@ -773,7 +774,7 @@
 		const timeout = new AbortController();
 		const timer = setTimeout(() => timeout.abort(), PREVIEW_ANSWER_TIMEOUT_MS);
 		try {
-			const response = await fetch(`${getApiBase()}/cameras/preview/${cameraIndex}`, {
+			const response = await backendFetch(`${getApiBase()}/cameras/preview/${cameraIndex}`, {
 				...sessionRequestInit(),
 				signal: timeout.signal
 			});
@@ -909,7 +910,10 @@
 	// null when it cannot be had (a RAW master without a preview has none).
 	async function fetchThumbnail(imageId: number): Promise<string | null> {
 		try {
-			const response = await fetch(recordsApi.getImageThumbnailUrl(imageId), sessionRequestInit());
+			const response = await backendFetch(
+				recordsApi.getImageThumbnailUrl(imageId),
+				sessionRequestInit()
+			);
 			if (!response.ok) return null;
 			return URL.createObjectURL(await response.blob());
 		} catch {

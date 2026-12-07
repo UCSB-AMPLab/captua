@@ -40,6 +40,7 @@
 		recordsApi,
 		volumesApi,
 		ApiError,
+		backendFetch,
 		sessionRequestInit,
 		type Record,
 		type RetakeSummaryVolume
@@ -502,7 +503,7 @@
 	// One image's file for the ZIP. A master freed from the card, a file gone
 	// from the testing space, and any other failed answer are thrown.
 	async function imageForZip(imageId: number): Promise<Blob> {
-		const res = await fetch(recordsApi.getImageFileUrl(imageId), sessionRequestInit());
+		const res = await backendFetch(recordsApi.getImageFileUrl(imageId), sessionRequestInit());
 		if (res.status === 410) {
 			const freed = freedFromBody(410, await res.json().catch(() => null));
 			if (freed) throw new FreedFromCard(freed.restorable);

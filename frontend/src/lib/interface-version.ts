@@ -10,6 +10,11 @@
 // VERSION, which the backend reads, are set to the same release in the
 // release commit, and interface-version.test.ts checks that they agree.
 //
+// The backend states its own version on every answer in
+// BACKEND_VERSION_HEADER, and the interface uses nothing from a successful
+// answer that does not name INTERFACE_VERSION there (backend-version.ts).
+// The backend's app/core/interface_version.py owns both names on its side.
+//
 // No Svelte or SvelteKit imports, so the module runs in the Node test project.
 //
 // Version: 0.5.0
@@ -17,4 +22,5 @@
 import { version } from '../../package.json';
 
 export const INTERFACE_VERSION_HEADER = 'X-Captua-Interface-Version';
+export const BACKEND_VERSION_HEADER = 'X-Captua-Backend-Version';
 export const INTERFACE_VERSION: string = version;
