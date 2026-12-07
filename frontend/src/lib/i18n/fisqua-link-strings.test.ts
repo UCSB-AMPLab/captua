@@ -98,10 +98,10 @@ describe('Fisqua link strings', () => {
 			'Vincula este equipo con un espacio de trabajo de Fisqua. Un administrador de ese espacio de trabajo aprueba el código en la página "Escáner" de Fisqua.'
 		);
 		expect(es.fisqua_link_restart_warning).toBe(
-			'Cuando vincules el equipo, habrá un reinicio de Captua, que tardará alrededor de un minuto. No lo vincules durante una captura.'
+			'Cuando vincules el equipo, habrá un reinicio de Captua, y el reinicio tarda alrededor de un minuto. No lo vincules durante una captura.'
 		);
 		expect(es.fisqua_link_restarting).toBe(
-			'Equipo vinculado. Hay un reinicio de Captua en curso, que tarda alrededor de un minuto.'
+			'Equipo vinculado. Hay un reinicio de Captua en curso; el reinicio tarda alrededor de un minuto.'
 		);
 		expect(es.fisqua_link_mode_hint).toBe(
 			'El equipo no está en el modo "Fisqua". Captua solo envía volúmenes a Fisqua en ese modo.'
@@ -212,7 +212,7 @@ describe('Fisqua link strings', () => {
 		expect(t).toMatch(/about a minute/);
 		const e = es.offsite_set_saved_restarting;
 		expect(e).toBe(
-			'Configuración guardada. Hay un reinicio de Captua en curso, que tarda alrededor de un minuto. Después del reinicio, Captua usará la configuración nueva.'
+			'Configuración guardada. Hay un reinicio de Captua en curso; el reinicio tarda alrededor de un minuto. Después del reinicio, Captua usará la configuración nueva.'
 		);
 	});
 });
