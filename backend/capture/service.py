@@ -633,6 +633,14 @@ def colour_card_capture(camera_config: CameraConfig, output_path: Path) -> tuple
     return paths, metadata
 
 
+class QuickScanCaptureFailed(RuntimeError):
+    """A quick scan capture in which a camera failed; `failed` holds the positions in `configs` of each camera that did."""
+
+    def __init__(self, message, failed):
+        super().__init__(message)
+        self.failed = failed
+
+
 def quick_scan_capture(configs: list, output_paths: list, stagger_ms: int = 20) -> list:
     """Take one quick-scan picture with each camera of `configs`, the n-th into `output_paths[n]`.
 
@@ -648,7 +656,8 @@ def quick_scan_capture(configs: list, output_paths: list, stagger_ms: int = 20) 
     A name some file already carries, under any suffix, is never written
     over (FileExistsError for that camera). When any camera fails, every
     file carrying the stem of a camera that did not fail for that reason is
-    removed, and RuntimeError is raised naming each failure:
+    removed, and an error is raised naming each failure:
+    QuickScanCaptureFailed, which says which cameras failed, or
     CaptureFormatUnavailableError when every failure is one (a camera that
     could not be set to the required format before its shutter), with the
     reason NOT_CHOSEN when any camera's was that, so the route can say so.
@@ -704,7 +713,7 @@ def quick_scan_capture(configs: list, output_paths: list, stagger_ms: int = 20) 
                 reason=(CaptureFormatUnavailableError.NOT_CHOSEN if not_chosen
                         else CaptureFormatUnavailableError.UNAVAILABLE),
             )
-        raise RuntimeError(message)
+        raise QuickScanCaptureFailed(message, sorted(errors))
 
     subprocess_logger.info(
         f"Quick scan capture: cameras {[c.camera_index for c in configs]}, {time.time() - started:.3f}s"

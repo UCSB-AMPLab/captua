@@ -182,3 +182,30 @@ describe('the quick scan catalogue keys', () => {
 		expect(en.qs_err_full).toContain('9,999');
 	});
 });
+
+describe('a quick scan capture that failed on one camera (NEH-484)', () => {
+	const failed = (cameras?: unknown) => ({
+		status: 500,
+		detail: { code: 'quick_scan_capture_failed', message: 'x', cameras }
+	});
+
+	it('names the camera that failed, as the capture screen names it', () => {
+		for (const msgs of [en, es]) {
+			expect(quickScanErrorText(failed(['left']), msgs)).toBe(
+				msgs.qs_err_camera_failed(msgs.lv_camera_in_sentence({ role: 'right' }))
+			);
+			expect(quickScanErrorText(failed(['right']), msgs)).toBe(
+				msgs.qs_err_camera_failed(msgs.lv_camera_in_sentence({ role: 'left' }))
+			);
+		}
+		expect(quickScanErrorText(failed(['left']), en)).toBe(
+			'Captua could not take the picture with the left camera. Check it, then try again.'
+		);
+	});
+
+	it('keeps the message about the cameras when both failed or none is named', () => {
+		expect(quickScanErrorText(failed(['right', 'left']), en)).toBe(en.qs_err_capture_failed);
+		expect(quickScanErrorText(failed(), en)).toBe(en.qs_err_capture_failed);
+		expect(quickScanErrorText(failed(['top']), es)).toBe(es.qs_err_capture_failed);
+	});
+});

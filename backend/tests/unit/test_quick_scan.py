@@ -325,6 +325,33 @@ def test_a_failed_camera_leaves_no_file_and_no_row(client, db_session, people, c
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("failing,named", [
+    ({0}, ["right"]),
+    ({1}, ["left"]),
+    ({0, 1}, ["right", "left"]),
+], ids=["right_camera", "left_camera", "both"])
+def test_a_failed_capture_names_the_cameras_that_failed(client, db_session, people, cams, failing, named):
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    cams.fail = failing
+    resp = _capture(client, h, sid)
+    assert resp.status_code == 500
+    detail = resp.json()["detail"]
+    assert detail["code"] == "quick_scan_capture_failed"
+    assert detail["cameras"] == named
+
+
+@pytest.mark.unit
+def test_a_failed_one_camera_capture_names_that_camera(client, db_session, people, cams):
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    cams.fail = {1}
+    resp = _capture(client, h, sid, cameras="left")
+    assert resp.status_code == 500
+    assert resp.json()["detail"]["cameras"] == ["left"]
+
+
+@pytest.mark.unit
 def test_the_storage_reserve_refuses_before_the_shutter(client, db_session, people, cams, monkeypatch):
     import shutil
     from app.core.config import settings

@@ -827,6 +827,9 @@ export const es = {
 	qs_err_root_changed:
 		'Captua ahora guarda las capturas en otro disco. Recoge estas fotos y luego toma otras.',
 	qs_err_capture_failed: 'No se pudo tomar la foto. Revisa las cámaras y vuelve a intentarlo.',
+	// One camera failed (NEH-484), named by lv_camera_in_sentence.
+	qs_err_camera_failed: (camera: string): string =>
+		`Captua no pudo tomar la foto con ${camera}. Revísala y vuelve a intentarlo.`,
 	qs_err_format_unavailable:
 		'Captua no pudo configurar una cámara en JPEG, así que no tomó ninguna foto. Revisa las cámaras y vuelve a intentarlo.',
 	qs_err_format_not_chosen:

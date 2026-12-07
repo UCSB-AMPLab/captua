@@ -247,7 +247,8 @@ def capture(
     set to JPEG before its shutter refuses the capture (409
     `quick_scan_format_unavailable`, or `quick_scan_format_not_chosen` for a
     camera with no capture format to return to); a camera that fails leaves no file
-    (500 `quick_scan_capture_failed`); a file that is not the one JPEG
+    (500 `quick_scan_capture_failed`, whose `cameras` names each camera that
+    failed, "left" or "right"); a file that is not the one JPEG
     asked for refuses the capture and is removed (409 `quick_scan_not_jpeg`);
     a picture whose file is gone before its row is stored fails the capture
     (500 `quick_scan_capture_failed`). Every refusal from the reservation on
@@ -289,7 +290,7 @@ def _take(db: Session, current_user: User, session_id: str, session, sides: list
     """The capture from the reservation on, with its numbers reserved and the session's folder opened."""
     from app.core.storage_override import refuse_below_storage_reserve
     from capture.backends.errors import CaptureFormatUnavailableError
-    from capture.service import quick_scan_capture
+    from capture.service import QuickScanCaptureFailed, quick_scan_capture
 
     directory = qs.session_dir(session)
     refuse_below_storage_reserve(directory)
@@ -303,7 +304,11 @@ def _take(db: Session, current_user: User, session_id: str, session, sides: list
     except Exception as exc:
         db.rollback()
         logger.exception(f"Quick scan capture failed in {session_id}: {exc}")
-        raise HTTPException(status_code=500, detail={"code": qs.CAPTURE_FAILED, "message": qs.CAPTURE_FAILED_MESSAGE})
+        detail = {"code": qs.CAPTURE_FAILED, "message": qs.CAPTURE_FAILED_MESSAGE}
+        if isinstance(exc, QuickScanCaptureFailed):
+            # The cameras that failed, by name ("left", "right"), in reading order.
+            detail["cameras"] = [sides[n][0] for n in exc.failed]
+        raise HTTPException(status_code=500, detail=detail)
     with _refusals():
         qs.refuse_what_is_not_jpeg(folder, masters, outputs)
     try:
