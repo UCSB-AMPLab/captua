@@ -29,7 +29,7 @@
    [
     "WARNING",
     "app.core.volume_layout",
-    "Volume layout: pending sidecar <root>/proj/ese/images/main/Z_preview.jpg of image 999: the image's row is gone; the file is left where it is and no longer retried"
+    "Volume layout: pending sidecar <root>/proj/ese/images/main/Z_preview.jpg of image 999: the image's row is gone; the file is left where it is and would no longer be retried (dry run: the list is unchanged)"
    ],
    [
     "WARNING",
@@ -39,7 +39,7 @@
    [
     "WARNING",
     "app.core.volume_layout",
-    "Volume layout: pending raw buffer <root>/proj/ese/images/main/C.raw of image 3 is now another row's master; it is left where it is and no longer retried"
+    "Volume layout: pending raw buffer <root>/proj/ese/images/main/C.raw of image 3 is now another row's master; it is left where it is and would no longer be retried (dry run: the list is unchanged)"
    ],
    [
     "WARNING",
@@ -54,7 +54,7 @@
    [
     "WARNING",
     "app.core.volume_layout",
-    "Volume layout: the sidecar of <root>/xx-test-s1/captures/G.CR2 is gone from <root>/proj/ese/images/main/G_preview.jpg and is not at <root>/xx-test-s1/previews/G_preview.jpg; no longer retried"
+    "Volume layout: the sidecar of <root>/xx-test-s1/captures/G.CR2 is gone from <root>/proj/ese/images/main/G_preview.jpg and is not at <root>/xx-test-s1/previews/G_preview.jpg; would no longer be retried (dry run: the list is unchanged)"
    ],
    [
     "WARNING",

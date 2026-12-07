@@ -160,6 +160,43 @@ def test_a_pending_sidecar_whose_master_row_is_gone_is_reported_once_as_unrefere
     assert all(s["image_id"] != legacy["i1"].id for s in again["sidecars_pending"])
 
 
+@pytest.mark.unit
+def test_a_dry_run_does_not_say_it_drops_a_pending_sidecar_it_leaves_in_the_list(
+        db_session, capture_settings, data_dir, override_projects_root, caplog):
+    """A dry run writes nothing, so every entry stays for the next run; its log says what a run would do."""
+    import app.core.volume_layout as vl
+
+    root = override_projects_root.resolve()
+    gone = root / "proj" / "low" / "images" / "main" / "Z_preview.jpg"
+    gone.parent.mkdir(parents=True)
+    gone.write_bytes(b"pz")
+    nowhere = root / "proj" / "low" / "images" / "main" / "Y_preview.jpg"
+    entries = [{"image_id": 999, "master": str(root / "xx-test-low" / "captures" / "Z.CR2"),
+                "from": str(gone), "to": str(root / "xx-test-low" / "previews" / "Z_preview.jpg")}]
+    _p, c = _project_and_volume(db_session)
+    y = _image(db_session, c.id, root / "xx-test-low" / "captures" / "Y.CR2", b"y")
+    entries.append({"image_id": y.id, "master": y.file_path, "from": str(nowhere),
+                    "to": str(root / "xx-test-low" / "previews" / "Y_preview.jpg")})
+    vl._write_pending_sidecars(entries)
+
+    with caplog.at_level("WARNING", logger="app.core.volume_layout"):
+        vl.migrate_volume_layout(db_session, dry_run=True)
+
+    dropped = [r.getMessage() for r in caplog.records if "retried" in r.getMessage()]
+    assert len(dropped) == 2
+    assert all("would no longer be retried" in m for m in dropped), dropped
+    assert vl._read_pending_sidecars() == entries
+
+    caplog.clear()
+    with caplog.at_level("WARNING", logger="app.core.volume_layout"):
+        vl.migrate_volume_layout(db_session)
+
+    dropped = [r.getMessage() for r in caplog.records if "retried" in r.getMessage()]
+    assert len(dropped) == 2
+    assert not any("would" in m for m in dropped), dropped
+    assert vl._read_pending_sidecars() == []
+
+
 # ---------------------------------------------------------------------------
 # Adoption only by a checksum the system holds
 # ---------------------------------------------------------------------------

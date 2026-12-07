@@ -1708,7 +1708,9 @@ def _retry_sidecars(db: Session, root: Path, report: dict, dry_run: bool) -> Non
     is left where it is and reported under "left_unreferenced" in that run.
     An entry whose master file is missing or is not RAW, whose destination is taken or outside the root, or
     whose move fails is kept, logged with both paths, and reported under
-    "sidecars_pending"; nothing is dropped without a log line.
+    "sidecars_pending"; nothing is dropped without a log line. A dry run
+    moves nothing and leaves the list as it is; its log lines say which
+    entries a run would drop (_dropped).
 
     Each entry is handled by _retry_sidecar; the list is written back, and
     the directories the moves emptied removed, once every entry is done.
@@ -1741,7 +1743,7 @@ def _retry_sidecar(db: Session, root: Path, s: dict, report: dict, dry_run: bool
         # No row will name the sidecar again, so there is nothing to move
         # it beside. The file stays; the entry goes.
         logger.warning(f"Volume layout: pending sidecar {frm} of image {s['image_id']}: the image's row is gone; "
-                       "the file is left where it is and no longer retried")
+                       f"the file is left where it is and {_dropped(dry_run)}")
         if frm.exists():
             report["left_unreferenced"].append(str(frm.resolve()))
         return None
@@ -1753,13 +1755,18 @@ def _retry_sidecar(db: Session, root: Path, s: dict, report: dict, dry_run: bool
         # A row has this `.raw` as its own master now: it is that row's
         # file, not a buffer to carry (raw_buffer_of). It stays.
         logger.warning(f"Volume layout: pending raw buffer {frm} of image {s['image_id']} is now another "
-                       "row's master; it is left where it is and no longer retried")
+                       f"row's master; it is left where it is and {_dropped(dry_run)}")
         return None
     if img.file_path != s["master"]:
         s = _follow_renamed_master(s, img.file_path, master, keep, report)
         if s is None:
             return None
     return _move_pending_sidecar(root, s, master, report, dry_run, keep)
+
+
+def _dropped(dry_run: bool) -> str:
+    """How a log line ends for a pending entry taken off the list; a dry run leaves the list as it is, so it says what a run would do."""
+    return "would no longer be retried (dry run: the list is unchanged)" if dry_run else "no longer retried"
 
 
 def _keep_pending(s: dict, why: str, keep: List[dict], report: dict) -> None:
@@ -1805,7 +1812,7 @@ def _move_pending_sidecar(root: Path, s: dict, master: Path, report: dict, dry_r
     if not frm.exists():
         if not to.exists():
             logger.warning(f"Volume layout: the sidecar of {master} is gone from {frm} and is not at {to}; "
-                           "no longer retried")
+                           f"{_dropped(dry_run)}")
         return None
     if not to.is_relative_to(root):
         _keep_pending(s, f"{to} is outside the projects root {root}", keep, report)
