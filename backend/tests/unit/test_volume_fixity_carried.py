@@ -189,6 +189,26 @@ def test_the_bag_takes_one_record_per_capture(db_session, legacy):
     assert all(l in originals for l in lines)
 
 
+@pytest.mark.unit
+def test_two_capture_time_records_of_one_capture_are_both_returned(tmp_path):
+    """No rule picks one of two records of a capture that are not copies, so the bag gets both.
+
+    The bag's only reader of these lines needs the record naming the file it
+    exports, and either may be it; the fixity index reads both as well.
+    """
+    from app.core.integrity import capture_record_lines
+
+    first = json.dumps({"capture_id": "cap-x", "files": [{"relative_path": "a/f.jpg", "sha256": "1" * 64}]})
+    second = json.dumps({"capture_id": "cap-x", "files": [{"relative_path": "b/f.jpg", "sha256": "2" * 64}]})
+    copy = json.dumps({"capture_id": "cap-x", "copied_from": "p1", "files": [
+        {"relative_path": "c/f.jpg", "sha256": "1" * 64}]})
+    for name, line in (("p1", first), ("p2", second), ("p3", copy)):
+        (tmp_path / name / "metadata").mkdir(parents=True)
+        (tmp_path / name / "metadata" / "manifest.jsonl").write_text(line + "\n")
+
+    assert capture_record_lines(tmp_path, {"cap-x"}) == [first, second]
+
+
 # ---------------------------------------------------------------------------
 # (b) Deleting a project retires its manifest
 # ---------------------------------------------------------------------------

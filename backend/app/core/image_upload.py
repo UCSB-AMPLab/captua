@@ -446,16 +446,20 @@ def pending_work(db: Session) -> list:
     return work
 
 
-def local_file(kind: str, master_path: str) -> Optional[Path]:
-    """The file on disk an object is read from, confined to storage, or None."""
-    master = resolve_within_storage(master_path)
+def local_file(kind: str, master_path: str, roots: Optional[list] = None) -> Optional[Path]:
+    """The file on disk an object is read from, confined to storage, or None.
+
+    `roots` is storage_roots() read once by a caller that asks for many
+    files; None reads them for this call (paths.resolve_within_storage).
+    """
+    master = resolve_within_storage(master_path, roots)
     if master is None:
         return None
     if kind == "capture":
         return master
     if not is_raw_suffix(master):
         return None
-    return resolve_within_storage(str(preview_sidecar_of(master)))
+    return resolve_within_storage(str(preview_sidecar_of(master)), roots)
 
 
 # ---------------------------------------------------------------------------

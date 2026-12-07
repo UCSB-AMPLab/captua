@@ -909,7 +909,9 @@ def _measure_on_card(db: Session, volumes: list) -> None:
     a preview, or a master with no stored `file_size`: the ones the
     aggregate counted in `unmeasured_files`. One query reads them for every
     listed volume; each file is found by image_upload.local_file, the path
-    rule the free reads it by, and stat'ed. A file that is not there, is not
+    rule the free reads it by, against the storage roots read once for the
+    call (so the storage override file is read once, not once per file), and
+    stat'ed. A file that is not there, is not
     a regular file, or cannot be stat'ed stays unmeasured.
 
     The objects are read in a statement of their own, after the aggregate's
@@ -929,6 +931,7 @@ def _measure_on_card(db: Session, volumes: list) -> None:
     from sqlalchemy import and_, or_
 
     from app.core.image_upload import local_file
+    from app.core.paths import storage_roots
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
 
@@ -944,11 +947,12 @@ def _measure_on_card(db: Session, volumes: list) -> None:
                         and_(~master, RecordImage.preview_freed_at.is_(None))))
             .all())
     db.commit()
+    roots = storage_roots()
     for volume_id, kind, file_path in rows:
         volume = by_id[volume_id]
         if volume["unmeasured_files"] <= 0:
             continue  # more candidates than the aggregate counted: a row changed between the two reads
-        path = local_file(kind, file_path)
+        path = local_file(kind, file_path, roots)
         if path is None:
             continue
         try:
