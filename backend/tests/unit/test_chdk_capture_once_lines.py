@@ -6,7 +6,9 @@ JPEG capture, a RAW capture, an empty shot, a timeout at each stage, a PTP
 failure, a body gone from the bus and a DNG the library cannot assemble.
 
 The clock it times the capture with is replaced by one that moves half a
-second per reading, so the durations in the lines are fixed.
+second per reading, so the durations in the lines are fixed. Two tests
+replace it with one that moves only while a file is written, so the time
+in the line is shown to run from the shutter until the files are written.
 
 Version: 0.5.0
 """
@@ -83,6 +85,36 @@ def test_a_raw_capture(monkeypatch, tmp_path, caplog):
         f"{len(body.image)} bytes in 0.50s from shutter to disk, saved as page.dng with "
         "page_preview.jpg",
     )]
+
+
+def _clock_moved_by_writes(monkeypatch, backend, seconds_per_write):
+    """A clock that stands still except while atomic_write runs."""
+    now = [100.0]
+    monkeypatch.setattr(cb.time, "perf_counter", lambda: now[0])
+    real_write = cb.atomic_write
+
+    def slow_write(path, write):
+        real_write(path, write)
+        now[0] += seconds_per_write
+
+    monkeypatch.setattr(cb, "atomic_write", slow_write)
+
+
+@pytest.mark.parametrize("config, seconds", [
+    (_config(), "1.50s"),
+    (_config(image_format="RAW+JPEG"), "3.00s"),
+])
+def test_the_time_from_shutter_to_disk_includes_the_write(monkeypatch, tmp_path, caplog, config, seconds):
+    body = _raw_body() if config.image_format == "RAW+JPEG" else Body(
+        serial="AAA111", card=EVEN_CARD, image=JPEG)
+    backend = _backend(monkeypatch, body)
+    _clock_moved_by_writes(monkeypatch, backend, 1.5)
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+
+    backend._capture_image_once(tmp_path / "page.jpg", config)
+
+    [(_level, line)] = _lines(caplog)
+    assert f" in {seconds} from shutter to disk" in line
 
 
 def test_a_body_with_no_identity_of_its_own_is_named_by_position(monkeypatch, tmp_path):
