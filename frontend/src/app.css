@@ -747,6 +747,11 @@ select.input {
 	color: var(--color-error);
 }
 
+/* Retry under the message that the session could not be read (NEH-491). */
+.qs-retry {
+	align-self: flex-start;
+}
+
 .qs-notice {
 	margin: 0;
 	padding: 8px 12px;

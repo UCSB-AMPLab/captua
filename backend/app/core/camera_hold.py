@@ -26,10 +26,15 @@ session holds the cameras for its owner while all of these are true:
   quick-scan-only account, or an administrator or operator whose quick
   scan switch is on. A person deactivated, made a reviewer, or whose
   switch an administrator turned off mid-scan holds nothing. The database
-  confirms these; it holds no time of the hold. The first reading that
-  finds such a session on behalf of another person takes its entry out of
-  the table (holder), so the session holds nothing again until its owner
-  takes another picture.
+  confirms these; it holds no time of the hold. Each route that takes
+  the right away (quick scan switched off, a role change to a role that
+  cannot take pictures, deactivation, deletion of the account) takes the
+  owner's entries out of the table after its commit (forget_owner), so a
+  person switched off and on again before anyone asks for the cameras
+  holds nothing until their next picture. A change made any other way is
+  caught by the first reading that finds such a session on behalf of
+  another person: it takes the entry out of the table (holder), with the
+  same result.
 
 Finishing, an administrator's release, and a removal of the session take
 its entry out; a removal does so as it marks the session `removing`, so a
@@ -488,6 +493,18 @@ def forget(session_id: str) -> None:
     """The session no longer holds the cameras: it was finished, released or removed."""
     with _lock:
         _holds.pop(session_id, None)
+
+
+def forget_owner(user_id: int) -> None:
+    """No session of this account holds the cameras any longer: the account lost the right to take a picture.
+
+    Called after their commit by the routes that take that right away
+    (app.api.auth): quick scan switched off, a role that cannot take
+    pictures, deactivation, deletion of the account.
+    """
+    with _lock:
+        for sid in [sid for sid, (owner, _, _) in _holds.items() if owner == user_id]:
+            del _holds[sid]
 
 
 def finish(db: Session, session: QuickScanSession) -> None:

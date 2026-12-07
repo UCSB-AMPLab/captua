@@ -41,6 +41,11 @@ I. Only a picture takes the hold, not a start; an owner who can no longer
    switch; a session marked for removal holds nothing, even when the
    removal stops.
 J. The table and the running-work list stay whole under threads.
+K. Switching quick scan off, a role change to a role that cannot take
+   pictures, deactivation and deletion of the account end the person's
+   hold in the same request, so the right given back before anyone asks
+   for the cameras gives back no hold; a role that can still take pictures
+   keeps it; only that person's holds end.
 
     python -m pytest tests/unit/test_camera_hold.py
 
@@ -821,4 +826,81 @@ def test_the_table_and_the_running_work_stay_whole_under_concurrent_writers_and_
 
     assert errors == []
     assert camera_hold._running == {}
+    camera_hold._reset_for_tests()
+
+
+# ---------------------------------------------------------------------------
+# K. A route that takes away the right to take a picture ends the hold (NEH-493)
+# ---------------------------------------------------------------------------
+
+def _patch_user(client, unit, path, **kw):
+    resp = client.patch(f"/auth/users/{unit['other'][0].id}/{path}", headers=unit["admin"][1], **kw)
+    assert resp.status_code == 200, resp.text
+
+
+@pytest.mark.unit
+def test_quick_scan_switched_off_and_on_before_anyone_asks_leaves_no_hold(client, unit):
+    """The holder's quick scan is switched off and on again before anyone asks for the cameras: the other
+    person's capture within ten minutes of the holder's picture is not refused."""
+    sid = _hold(client, unit, who="other")["id"]
+    _patch_user(client, unit, "quick-scan", json={"enabled": False})
+    assert sid not in camera_hold._holds
+    _patch_user(client, unit, "quick-scan", json={"enabled": True})
+    unit["clock"].later(minutes=2)
+
+    assert _test_capture(client, unit["plain"][1]).status_code == 500
+
+
+@pytest.mark.unit
+def test_a_role_change_to_a_reviewer_ends_the_hold(client, unit):
+    sid = _hold(client, unit, who="other")["id"]
+    _patch_user(client, unit, "role", json={"role": "reviewer"})
+    assert sid not in camera_hold._holds
+    _patch_user(client, unit, "role", json={"role": "operator"})
+    _patch_user(client, unit, "quick-scan", json={"enabled": True})
+
+    assert _test_capture(client, unit["plain"][1]).status_code == 500
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("role", ["admin", "quick_scan"])
+def test_a_role_change_to_a_role_that_takes_pictures_keeps_the_hold(client, unit, role):
+    sid = _hold(client, unit, who="other")["id"]
+    _patch_user(client, unit, "role", json={"role": role})
+    assert sid in camera_hold._holds
+
+    _held_by(_test_capture(client, unit["plain"][1]), "otto")
+
+
+@pytest.mark.unit
+def test_deactivation_ends_the_hold(client, unit):
+    sid = _hold(client, unit, who="other")["id"]
+    _patch_user(client, unit, "active", params={"is_active": False})
+    assert sid not in camera_hold._holds
+    _patch_user(client, unit, "active", params={"is_active": True})
+
+    assert _test_capture(client, unit["plain"][1]).status_code == 500
+
+
+@pytest.mark.unit
+def test_deleting_the_account_ends_the_hold(client, unit):
+    sid = _hold(client, unit, who="other")["id"]
+    resp = client.delete(f"/auth/users/{unit['other'][0].id}", headers=unit["admin"][1])
+    assert resp.status_code == 200, resp.text
+
+    assert sid not in camera_hold._holds
+    assert _test_capture(client, unit["plain"][1]).status_code == 500
+
+
+@pytest.mark.unit
+def test_taking_away_one_persons_right_leaves_another_persons_hold():
+    import types
+
+    camera_hold._reset_for_tests()
+    for sid, owner in (("a", 1), ("b", 2), ("c", 1)):
+        camera_hold.take(None, types.SimpleNamespace(id=sid, owner_id=owner, owner_username=f"u{owner}",
+                                                     finished_at=None))
+    camera_hold.forget_owner(1)
+
+    assert set(camera_hold._holds) == {"b"}
     camera_hold._reset_for_tests()

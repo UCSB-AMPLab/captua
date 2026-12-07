@@ -30,7 +30,9 @@
 	// while their own session holds pictures, so they can collect them
 	// (NEH-491): for them alone, GET /quick-scan/session is read once each
 	// time this layout is mounted (sign-in, a reload, a return from a
-	// full-screen route such as /quick-scan), not on every navigation.
+	// full-screen route such as /quick-scan), not on every navigation; a read
+	// that fails is made again at the next navigation inside the dashboard,
+	// until one succeeds.
 	// A quick-scan-only account (NEH-354) has no page here: whatever it
 	// opens, this layout shows the splash only and sends it to /quick-scan
 	// (homeFor), as the root layout does too.
@@ -256,28 +258,39 @@
 	});
 
 	// Whether a person whose quick scan is switched off still has pictures on
-	// the unit (NEH-491). Keyed on the account, so a navigation, which leaves
-	// the user as it was, reads nothing again.
+	// the unit (NEH-491). The session is read once for the account: a
+	// navigation reads nothing again, unless the last read failed, in which
+	// case the next navigation reads it again, until one read succeeds.
 	let quickScanPictures = $state(false);
 	let collectorId = $derived(
 		!isValidatingSession && currentUser && collectsQuickScanOnly(currentUser)
 			? currentUser.id
 			: null
 	);
+	// The account whose session was read, or is being read; null before the
+	// first read and after a read that failed. Not reactive: a change of it
+	// must not start a read by itself.
+	let sessionReadFor: number | null = null;
 
 	$effect(() => {
+		void currentPath;
+		const id = collectorId;
+		if (id === null) {
+			sessionReadFor = null;
+			quickScanPictures = false;
+			return;
+		}
+		if (sessionReadFor === id) return;
+		sessionReadFor = id;
 		quickScanPictures = false;
-		if (collectorId === null) return;
-		let cancelled = false;
 		quickScanApi
 			.session()
 			.then((held) => {
-				if (!cancelled) quickScanPictures = hasQuickScanPictures(held);
+				if (sessionReadFor === id) quickScanPictures = hasQuickScanPictures(held);
 			})
-			.catch(() => {});
-		return () => {
-			cancelled = true;
-		};
+			.catch(() => {
+				if (sessionReadFor === id) sessionReadFor = null;
+			});
 	});
 
 	// The unit's mode and projects setting, read once the session is valid.
