@@ -2960,7 +2960,8 @@ eq "$RC" 0 "exit status"
 db_is restored
 tv_update_is "UPDATE public.users SET token_version = GREATEST(token_version, 0) + 1000000"
 has "⚠ Could not read the sign-in generations (users.token_version) of the database before the restore."
-has "a sign-out, a password change or a deactivation since the backup"
+has "Each account's was raised by 1000000 above its value in the backup"
+has "If this unit was rolled back to this backup before"
 has "  Sign-in:   everyone has been signed out, but sessions from before the rollback may still be valid"
 active
 
