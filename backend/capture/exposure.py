@@ -161,9 +161,13 @@ def aperture_number(value) -> Optional[float]:
 
 
 def common_choices(choice_lists: Iterable[Optional[List[str]]]) -> Optional[List[str]]:
-    """The choices every camera offers, in the first camera's order; None when none offers any."""
-    lists = [list(c) for c in choice_lists if c]
-    if not lists:
+    """The choices every camera offers, in the first camera's order.
+
+    None when no camera is given, or when one of them has no list for the
+    setting: a value it cannot take is not offered.
+    """
+    lists = [list(c) if c else None for c in choice_lists]
+    if not lists or any(c is None for c in lists):
         return None
     first, rest = lists[0], [set(c) for c in lists[1:]]
     return [value for value in first if all(value in other for other in rest)]

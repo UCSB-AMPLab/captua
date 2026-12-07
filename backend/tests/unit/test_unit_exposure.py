@@ -1294,6 +1294,23 @@ def test_a_value_the_cameras_do_not_offer_is_refused(client, monkeypatch):
 
 
 @pytest.mark.unit
+def test_a_setting_one_open_camera_does_not_have_is_not_offered(client, monkeypatch):
+    held = _held()
+    held[1] = {**held[1], "choices": {k: v for k, v in held[1]["choices"].items() if k != "aperture"}}
+    _install(monkeypatch, _ExposureBackend(held))
+    api = _as(client, "admin")
+
+    body = api.get("/cameras/exposure").json()
+    resp = api.put("/cameras/exposure", json=CHOSEN)
+
+    assert "aperture" not in body["choices"]
+    assert body["choices"]["iso"] == ISO_CHOICES
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["settings"] == ["aperture"]
+    assert CameraRegistry().get_exposure() is None
+
+
+@pytest.mark.unit
 def test_with_no_open_camera_a_value_cannot_be_chosen(client, monkeypatch):
     _install(monkeypatch, _ExposureBackend({}))
 
