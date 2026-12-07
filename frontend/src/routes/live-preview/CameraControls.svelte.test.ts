@@ -6,6 +6,9 @@
 // NEH-354: a camera write refused because another person's quick scan holds
 // the cameras names that person.
 //
+// NEH-468: a failed "Reconnect cameras" shows only translated text; the
+// backend's detail goes to the console.
+//
 // Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
@@ -431,6 +434,22 @@ describe("CameraControls — another person's quick scan holds the cameras (NEH-
 		await screen.getByRole('button', { name: en.cam_wb_calibrate_aria }).click();
 		await expect.poll(() => get(cameraStatus).errorMessage).toBe(en.qs_err_holds_cameras('vera'));
 		expect(get(cameraStatus).hold?.username).toBe('vera');
+	});
+
+	it('a failed reconnect shows only translated text and logs the detail (NEH-468)', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.spyOn(camerasApi, 'getCapabilities').mockResolvedValue(dslrCapabilities);
+		vi.spyOn(camerasApi, 'getDSLRSettings').mockResolvedValue({});
+		const failure = new ApiError('Camera rescan failed: gphoto2 busy', undefined, 503);
+		vi.spyOn(camerasApi, 'rescan').mockRejectedValue(failure);
+		const screen = render(CameraControls, baseProps());
+		await screen.getByRole('button', { name: 'Camera controls', exact: true }).click();
+		await screen.getByRole('button', { name: en.cam_reconnect }).click();
+		const message = () =>
+			screen.container.querySelector('.reconnect-row .text-error')?.textContent?.trim() ?? '';
+		await expect.poll(message).toBe(en.cam_reconnect_error);
+		expect(screen.container.textContent).not.toContain('Camera rescan failed');
+		expect(logged).toHaveBeenCalledWith(expect.any(String), failure);
 	});
 
 	it('a refused reconnect names the holder', async () => {

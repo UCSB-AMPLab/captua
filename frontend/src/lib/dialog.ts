@@ -175,12 +175,19 @@ function canTakeFocus(el: HTMLElement | null | undefined): el is HTMLElement {
 }
 
 /**
- * Where Tab goes in a trap with no control of its own: through the controls
- * always reachable outside it (`extra`), whatever the Shift key, then to the
- * dialog itself.
+ * Where Tab or Shift+Tab goes in a trap with no control of its own: Tab
+ * through the controls always reachable outside it (`extra`), first to
+ * last, then to the dialog itself; Shift+Tab through them last to first,
+ * then to the dialog.
  */
-function tabWithoutControls(node: HTMLElement, extra: HTMLElement[], active: Element | null) {
+function tabWithoutControls(
+	node: HTMLElement,
+	extra: HTMLElement[],
+	active: Element | null,
+	shift: boolean
+) {
 	const at = extra.indexOf(active as HTMLElement);
+	if (shift) return (at === -1 ? extra[extra.length - 1] : extra[at - 1]) ?? node;
 	return (at === -1 ? extra[0] : extra[at + 1]) ?? node;
 }
 
@@ -215,7 +222,7 @@ function tabTarget(
 	active: Element | null,
 	shift: boolean
 ): HTMLElement | null {
-	if (list.length === 0) return tabWithoutControls(node, extra, active);
+	if (list.length === 0) return tabWithoutControls(node, extra, active, shift);
 	const first = list[0];
 	const last = list[list.length - 1];
 	const at = extra.indexOf(active as HTMLElement);

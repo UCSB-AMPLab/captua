@@ -444,22 +444,28 @@
 	// true while a "reconnect cameras" request is in flight; it prevents two
 	// overlapping reconnects and disables both buttons meanwhile.
 	let rescanInFlight = $state(false);
-	// Error message of the last failed reconnect, or null if none is pending.
-	let rescanError = $state<string | null>(null);
+	// Whether the last reconnect failed, and, when another person's quick scan
+	// held the cameras, the message naming that person. The backend's own
+	// detail goes to the console, never on screen: it is not translated.
+	let rescanFailed = $state(false);
+	let rescanHeld = $state<string | null>(null);
 
 	async function rescanCameras() {
 		if (rescanInFlight) return;
 		rescanInFlight = true;
 		try {
 			await refreshCameras(() => camerasApi.rescan(), true);
-			rescanError = null;
+			rescanFailed = false;
+			rescanHeld = null;
 		} catch (err) {
 			// A 401 means a dead session, not a failed reconnect — `apiRequest`
 			// has already cleared the session and redirects to /login (as in
 			// `checkCamerasStatus`, NEH-64).
 			if (err instanceof AuthError && err.status === 401) return;
+			console.error('[Overview] Could not reconnect the cameras:', err);
 			// Another person's quick scan holds the cameras (NEH-354): named.
-			rescanError = cameraHoldText(err, $m) ?? (err instanceof Error ? err.message : String(err));
+			rescanHeld = cameraHoldText(err, $m);
+			rescanFailed = true;
 		} finally {
 			rescanInFlight = false;
 		}
@@ -689,9 +695,9 @@
 									{@render reconnectButton(false)}
 								{/if}
 							</div>
-							{#if rescanError}
+							{#if rescanFailed}
 								<p class="cam-error" role="status">
-									{$m.dash_camera_reconnect_error}: {rescanError}
+									{$m.dash_camera_reconnect_error}{#if rescanHeld}: {rescanHeld}{/if}
 								</p>
 							{/if}
 						</div>

@@ -375,12 +375,12 @@ export function endDeadSession(): void {
 
 // The text of an error answer, and its detail when the detail is structured
 // (undefined for a string detail): the detail's message, or the detail as
-// JSON when it has none, or the string detail, or "HTTP <status>" for an
-// answer with no detail, or the request-failed text for a body that is not
-// JSON.
+// JSON when it has none, or the detail as text (an empty string, 0 and false
+// included), or "HTTP <status>" for an answer with no detail or a null one,
+// or the request-failed text for a body that is not JSON.
 async function errorDetailOf(response: Response): Promise<{ message: string; detail: unknown }> {
 	const errorData = await response.json().catch(() => ({ detail: get(m).api_request_failed }));
-	const detail = errorData.detail || `HTTP ${response.status}`;
+	const detail = errorData.detail ?? `HTTP ${response.status}`;
 	// Some endpoints (e.g. the export blockers check) return a structured
 	// `detail` object instead of a string. Stringifying that object
 	// directly would throw "[object Object]" at callers, so pull out a

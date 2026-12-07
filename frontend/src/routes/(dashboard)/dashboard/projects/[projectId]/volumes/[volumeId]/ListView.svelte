@@ -6,11 +6,12 @@
 	// the date and time above the user, so the title keeps the width it had at
 	// 800 px. Rows can be dragged into a new order in reorder mode.
 	//
-	// Under the title, the names of the files of the current images, in the
-	// thumbnails' order and joined by " | ", as they are stored. Who captured
-	// them is the images' uploaded_by, and when, the newest image's created_at,
-	// as a date and a time; a record with no image (a placeholder) gives its
-	// own created_by and created_at.
+	// The title is the names of the files of the current images, in the
+	// thumbnails' order and joined by " | ", as they are stored, so that it
+	// never differs from the files; a record with no image (a placeholder)
+	// gives its own title. Who captured them is the images' uploaded_by, and
+	// when, the newest image's created_at, as a date and a time; a placeholder
+	// gives its own created_by and created_at.
 	//
 	// A row click opens the record in book view (onRecordClick, handled by
 	// the page), not in a modal.
@@ -266,10 +267,11 @@
 					</div>
 
 					<span class="col-title row-title-cell">
-						<span class="row-title">{record.title || $m.record_fallback_title(record.id)}</span>
-						{#if imgs.length > 0}
-							<span class="row-files">{imgs.map((img) => img.filename).join(' | ')}</span>
-						{/if}
+						<span class="row-title"
+							>{imgs.length > 0
+								? imgs.map((img) => img.filename).join(' | ')
+								: record.title || $m.record_fallback_title(record.id)}</span
+						>
 					</span>
 
 					<span class="col-status">
@@ -481,14 +483,6 @@
 	.row-title {
 		font-size: var(--text-sm);
 		color: var(--color-light);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-
-	.row-files {
-		font-size: var(--text-xs);
-		color: var(--color-light-grey);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;

@@ -1,6 +1,7 @@
 // This suite pins what apiRequest() and apiRequestBlob() make of an answer:
-// the error thrown for each kind of error body (no JSON, no detail, a string
-// detail, a structured detail with or without a message), the AuthError for
+// the error thrown for each kind of error body (no JSON, no detail, a null
+// detail, a string, number or false detail, a structured detail with or
+// without a message), the AuthError for
 // a 401 or 403, the Retry-After header, the empty answers that resolve to
 // undefined, and the query that recordsApi.list() sends. Both helpers are
 // reached through the API objects that use them.
@@ -68,10 +69,21 @@ describe.each(requests)('%s, on an error answer', (_name, request) => {
 		expect(err.detail).toBeUndefined();
 	});
 
-	it('throws "HTTP <status>" for an empty string detail', async () => {
-		answer(json({ detail: '' }, 409));
+	it('throws "HTTP <status>" for a null detail', async () => {
+		answer(json({ detail: null }, 409));
 		const err = await request().catch((e) => e);
 		expect(err.message).toBe('HTTP 409');
+		expect(err.detail).toBeUndefined();
+	});
+
+	it.each([
+		['an empty string', '', ''],
+		['0', 0, '0'],
+		['false', false, 'false']
+	])('takes %s detail as its text, not "HTTP <status>"', async (_label, detail, text) => {
+		answer(json({ detail }, 409));
+		const err = await request().catch((e) => e);
+		expect(err.message).toBe(text);
 		expect(err.detail).toBeUndefined();
 	});
 

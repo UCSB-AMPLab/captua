@@ -98,6 +98,10 @@
 	// The refusal's message when another person's quick scan holds the cameras.
 	let held = $state<string | null>(null);
 
+	// A save stops being current only when the card is destroyed: the card
+	// starts one only while none is running (`saving`) and stops none. The two
+	// returns for a save that is no longer current leave `saving` set on a
+	// card that is no longer on screen.
 	async function save() {
 		if (saving || !report) return;
 		const op = life.begin('exposure-save');
