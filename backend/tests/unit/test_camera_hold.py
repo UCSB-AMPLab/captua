@@ -33,8 +33,13 @@ G. What counts as camera work: only a request its route admitted (a 403 or
 H. A replay of a stored capture is not camera work, whatever the case of
    its id; a handler that carries the hold must be a plain function.
 I. Only a picture takes the hold, not a start; an owner who can no longer
-   quick scan (deactivated, made a reviewer) holds nothing; a session
-   marked for removal holds nothing, even when the removal stops.
+   quick scan (deactivated, made a reviewer, their quick scan switched
+   off) holds nothing, and holds again until ten minutes after their last
+   picture when switched on or reactivated before then; a quick-scan-only
+   account holds with its switch off; the hold's SQL form of who may take
+   a picture agrees with the capture route's check for every role and
+   switch; a session marked for removal holds nothing, even when the
+   removal stops.
 J. The table and the running-work list stay whole under threads.
 
     python -m pytest tests/unit/test_camera_hold.py
@@ -669,9 +674,85 @@ def test_an_owner_who_can_no_longer_quick_scan_holds_nothing(client, unit, db_se
 
 
 @pytest.mark.unit
+def test_an_owner_whose_quick_scan_is_switched_off_holds_nothing(client, unit, db_session):
+    """NEH-493: an administrator switches quick scan off for the holder mid-scan."""
+    sid = _hold(client, unit, who="other")["id"]
+    _held_by(_test_capture(client, unit["plain"][1]), "otto")
+    resp = client.patch(f"/auth/users/{unit['other'][0].id}/quick-scan", headers=unit["admin"][1],
+                        json={"enabled": False})
+    assert resp.status_code == 200, resp.text
+
+    assert _capture(client, unit["other"][1], sid).status_code == 403
+    assert camera_hold.holder(db_session, unit["plain"][0]) is None
+    assert camera_hold.holder(db_session) is None
+    _start(client, unit["operator"][1])
+    assert _test_capture(client, unit["plain"][1]).status_code == 500
+    # Nobody held the cameras, so a release releases nobody and leaves the session unfinished.
+    assert client.post("/quick-scan/hold/release", headers=unit["admin"][1]).json()["released"] == []
+    db_session.expire_all()
+    assert db_session.get(qs.QuickScanSession, sid).finished_at is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("off, on", [({"quick_scan": False}, {"quick_scan": True}),
+                                     ({"is_active": False}, {"is_active": True})])
+def test_a_switch_turned_on_again_within_ten_minutes_counts_as_a_reactivated_account_does(
+        client, unit, db_session, off, on):
+    """The entry stays in the table while the owner cannot quick scan. Switched on again (or reactivated) before
+    ten minutes have passed since their last picture, the session holds again until then; after them it holds
+    nothing. No picture is taken in between, so the time is never extended."""
+    _hold(client, unit, who="other")
+    user = unit["other"][0]
+
+    def change(values):
+        for field, value in values.items():
+            setattr(user, field, value)
+        db_session.commit()
+
+    change(off)
+    unit["clock"].later(minutes=4)
+    assert _test_capture(client, unit["plain"][1]).status_code == 500
+    change(on)
+    _held_by(_test_capture(client, unit["plain"][1]), "otto")
+    unit["clock"].later(minutes=6, seconds=1)
+    assert _test_capture(client, unit["plain"][1]).status_code == 500
+
+
+@pytest.mark.unit
 def test_a_quick_scan_only_account_still_holds(client, unit):
+    # Its switch is off: its role is the capability, and the switch is not read for it.
+    assert unit["visitor"][0].quick_scan is False
     _hold(client, unit, who="visitor")
     _held_by(_test_capture(client, unit["plain"][1]), "vera")
+
+
+CAPTURE_ROUTE = ("POST", "/quick-scan/sessions/{session_id}/capture")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("role", ["admin", "operator", "reviewer", "testing", "quick_scan"])
+@pytest.mark.parametrize("switch", [True, False])
+def test_the_holds_sql_form_of_who_may_take_a_picture_agrees_with_the_capture_routes_check(db_session, role,
+                                                                                           switch):
+    """camera_hold.may_take_pictures() is the SQL form of the capture route's role check (allow_quick_scan)."""
+    from app.api.quick_scan import allow_quick_scan
+    from app.models.user import User
+
+    user = User(username=f"u-{role}-{switch}", hashed_password="x", role=role, is_active=True, quick_scan=switch)
+    db_session.add(user)
+    db_session.commit()
+
+    in_sql = (db_session.query(User.id).filter(User.id == user.id, camera_hold.may_take_pictures())
+                .first() is not None)
+    assert in_sql == allow_quick_scan.admits(user, CAPTURE_ROUTE)
+
+
+@pytest.mark.unit
+def test_the_agreement_test_covers_every_role():
+    import re
+    from app.models.user import USER_ROLE_CHECK
+
+    assert set(re.findall(r"'(\w+)'", USER_ROLE_CHECK)) == {"admin", "operator", "reviewer", "testing", "quick_scan"}
 
 
 @pytest.mark.unit

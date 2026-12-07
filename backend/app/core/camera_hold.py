@@ -21,10 +21,15 @@ session holds the cameras for its owner while all of these are true:
 * its row is open (`state = 'open'`), not finished (`finished_at IS
   NULL`), and still its owner's: a session whose account was deleted, or
   that a removal has taken, holds nothing;
-* its owner can still quick scan: the account is active and an
-  administrator's, an operator's or a quick-scan-only account's
-  (HOLDING_ROLES). A person deactivated or made a reviewer mid-scan holds
-  nothing. The database confirms these; it holds no time of the hold.
+* its owner can still take a quick scan picture: the account is active,
+  and the capture route's role check admits it (may_take_pictures): a
+  quick-scan-only account, or an administrator or operator whose quick
+  scan switch is on. A person deactivated, made a reviewer, or whose
+  switch an administrator turned off mid-scan holds nothing. The database
+  confirms these; it holds no time of the hold. The table keeps such a
+  session's entry: if the person is switched on or made active again
+  within HOLD_IDLE_MINUTES of their last picture, the session holds again
+  until that time, and never longer without another picture.
 
 Finishing, an administrator's release, and a removal of the session take
 its entry out; a removal does so as it marks the session `removing`, so a
@@ -203,22 +208,41 @@ def _remaining(session_id: str) -> Optional[float]:
     return left if left > 0 else None
 
 
-# The roles whose account can quick scan, and so hold the cameras.
-HOLDING_ROLES = ("admin", "operator", "quick_scan")
+def may_take_pictures():
+    """The SQL form of the capture route's role check: whether an account may take a quick scan picture.
+
+    The rule is app.api.quick_scan.allow_quick_scan, a RoleChecker
+    (app.api.auth.RoleChecker.admits) on POST
+    /quick-scan/sessions/{session_id}/capture: a quick-scan-only account
+    (its role is the capability, its switch is never read), or an account
+    whose role is in the check's roles (administrator, operator) with its
+    quick scan switch on. An administrator needs the switch as an operator
+    does. The roles and the switch are read from that check, not copied;
+    tests/unit/test_camera_hold.py compares this expression with the check
+    for every role and both values of the switch, and fails if they differ.
+    """
+    from sqlalchemy import and_, or_, true
+
+    from app.api.quick_scan import allow_quick_scan
+    from app.core.space_routes import QUICK_SCAN_ROLE
+
+    switch = User.quick_scan.is_(True) if allow_quick_scan.needs_quick_scan else true()
+    return or_(User.role == QUICK_SCAN_ROLE, and_(User.role.in_(allow_quick_scan.allowed_roles), switch))
 
 
 def _confirmed(db: Session, session_id: str, owner_id: int) -> Optional[QuickScanSession]:
     """The session's row while it is open, not finished, still its owner's, and its owner can still quick scan.
 
-    The owner's account is active and an administrator's, an operator's or a
-    quick-scan-only account's: a person deactivated or made a reviewer
-    mid-scan holds nothing. None otherwise.
+    The owner's account is active and may take a quick scan picture now
+    (may_take_pictures): a person deactivated, made a reviewer, or whose
+    quick scan an administrator switched off mid-scan holds nothing. None
+    otherwise.
     """
     return (db.query(QuickScanSession)
               .join(User, User.id == QuickScanSession.owner_id)
               .filter(QuickScanSession.id == session_id, QuickScanSession.state == "open",
                       QuickScanSession.finished_at.is_(None), QuickScanSession.owner_id == owner_id,
-                      User.is_active.is_(True), User.role.in_(HOLDING_ROLES))
+                      User.is_active.is_(True), may_take_pictures())
               .populate_existing().first())
 
 
@@ -226,7 +250,8 @@ def holder(db: Session, user: Optional[User] = None) -> Optional[QuickScanSessio
     """The session that holds the cameras for someone other than `user`, the latest to take a picture; None if none does.
 
     The table decides the timing; the database only confirms that the
-    session is still open, unfinished and its owner's.
+    session is still open, unfinished and its owner's, and that the owner
+    can still take a quick scan picture (_confirmed).
     """
     now = _monotonic()
     with _lock:
