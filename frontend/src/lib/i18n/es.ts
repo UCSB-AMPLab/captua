@@ -793,7 +793,7 @@ export const es = {
 	qs_empty: 'Todavía no hay fotos.',
 	// NEH-491: la captura rápida desactivada para alguien que todavía tiene fotos en el equipo.
 	qs_switched_off:
-		'Un administrador desactivó la captura rápida en tu cuenta: puedes recoger las fotos que ya tomaste, pero no puedes tomar fotos nuevas.',
+		'Un administrador te desactivó la captura rápida. Puedes recoger las fotos que ya tomaste, pero no puedes tomar más.',
 	qs_picture_alt: (n: number) => `Foto ${formatCount(n, 'es')}`,
 	qs_enlarge: (n: number) => `Ampliar la foto ${formatCount(n, 'es')}`,
 	qs_delete_picture: (n: number) => `Borrar la foto ${formatCount(n, 'es')}`,
