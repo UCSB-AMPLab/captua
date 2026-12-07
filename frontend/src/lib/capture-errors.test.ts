@@ -478,3 +478,43 @@ describe('a capture refused while another person quick scans (NEH-354)', () => {
 		expect(captureErrorText(error, es, 'testing')).toBe(es.qs_err_holds_cameras('ana'));
 	});
 });
+
+describe('captureErrorText: a camera that is not answering (NEH-466)', () => {
+	const notAnswering = (index: number | null) =>
+		new ApiError(
+			'Camera 1 is not answering.',
+			{ code: 'camera_not_answering', camera_index: index, message: 'x' },
+			503
+		);
+
+	it('names the camera by the page it takes, as the capture screen names it', () => {
+		for (const msgs of [es, en]) {
+			expect(captureErrorText(notAnswering(0), msgs, 'operator', false, 0)).toBe(
+				msgs.lv_camera_not_answering(msgs.lv_camera_in_sentence({ role: 'left' }))
+			);
+			expect(captureErrorText(notAnswering(1), msgs, 'operator', false, 0)).toBe(
+				msgs.lv_camera_not_answering(msgs.lv_camera_in_sentence({ role: 'right' }))
+			);
+			expect(captureErrorText(notAnswering(0), msgs, 'operator', false, 1)).toBe(
+				msgs.lv_camera_not_answering(msgs.lv_camera_in_sentence({ role: 'right' }))
+			);
+		}
+	});
+
+	it('names the one camera plainly in single-camera mode', () => {
+		expect(captureErrorText(notAnswering(0), en, 'operator', true, 0)).toBe(
+			en.lv_camera_not_answering(en.lv_camera_in_sentence({ single: true }))
+		);
+	});
+
+	it('names a camera the backend does not know plainly', () => {
+		expect(captureErrorText(notAnswering(null), es, 'operator', false, 0)).toBe(
+			es.lv_camera_not_answering(es.lv_camera_in_sentence({ single: true }))
+		);
+	});
+
+	it('is matched on the 503 and the code', () => {
+		const other = new ApiError('x', { code: 'camera_not_answering', camera_index: 0 }, 500);
+		expect(captureErrorText(other, en, 'operator')).toBe(en.lv_capture_error);
+	});
+});

@@ -3012,9 +3012,9 @@ export async function isPreviewFrameFailedResponse(response: Response): Promise<
 	}
 }
 
-// NEH-418: the preview and test-capture routes answer 503 with detail
-// {code: "camera_not_answering", camera_index, message} for a camera whose
-// start has not returned for the backend's limit.
+// NEH-418: the preview, test-capture and page capture routes answer 503
+// with detail {code: "camera_not_answering", camera_index, message} for a
+// camera whose start has not returned for the backend's limit.
 export const CAMERA_NOT_ANSWERING_CODE = 'camera_not_answering';
 
 function isCameraNotAnsweringDetail(status: number | undefined, detail: unknown): boolean {

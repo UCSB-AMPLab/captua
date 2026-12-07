@@ -31,7 +31,9 @@
 //   `alignment_override_admin_only` for an override from anyone but an
 //   administrator (NEH-462, alignment.ts), and the 409
 //   `quick_scan_holds_cameras` while another person's quick scan holds the
-//   cameras, which names that person (NEH-354, quick-scan.ts);
+//   cameras, which names that person (NEH-354, quick-scan.ts), and the
+//   503 `camera_not_answering` for a camera whose start has not returned,
+//   named by the page it takes (NEH-466);
 // - a request answered 200 with `success: false`, which the capture screen
 //   turns into a CaptureFailed carrying the backend's `error`: a camera that
 //   is not connected, or the text of whatever failed during the capture.
@@ -297,10 +299,35 @@ function unitNotReadyText(error: unknown, msgs: Messages, single: boolean): stri
 }
 
 /**
- * A camera that stops the capture, named by its page: a lens on AF
- * (NEH-335) or a camera to adjust (NEH-462), matched on the code; and an
- * alignment override from anyone but an administrator. Null for any other
- * error.
+ * The 503 `camera_not_answering` (NEH-466): a camera whose start has not
+ * returned, named as lv_camera_in_sentence names it, by the page it takes
+ * ('left' is the camera on the left camera index), or plainly in
+ * single-camera mode and when the backend does not know which camera it
+ * is. Null for any other error.
+ */
+function notAnsweringText(
+	error: unknown,
+	msgs: Messages,
+	single: boolean,
+	leftCameraIndex: number
+): string | null {
+	if (statusOf(error) !== 503) return null;
+	const detail = (error as { detail?: unknown }).detail;
+	if (typeof detail !== 'object' || detail === null) return null;
+	const { code, camera_index: index } = detail as { code?: unknown; camera_index?: unknown };
+	if (code !== 'camera_not_answering') return null;
+	const camera =
+		single || typeof index !== 'number'
+			? msgs.lv_camera_in_sentence({ single: true })
+			: msgs.lv_camera_in_sentence({ role: index === leftCameraIndex ? 'left' : 'right' });
+	return msgs.lv_camera_not_answering(camera);
+}
+
+/**
+ * A camera that stops the capture, named by its page: a camera that is not
+ * answering (NEH-466), a lens on AF (NEH-335) or a camera to adjust
+ * (NEH-462), matched on the code; and an alignment override from anyone
+ * but an administrator. Null for any other error.
  */
 function cameraRefusalText(
 	error: unknown,
@@ -308,6 +335,8 @@ function cameraRefusalText(
 	single: boolean,
 	leftCameraIndex: number
 ): string | null {
+	const notAnswering = notAnsweringText(error, msgs, single, leftCameraIndex);
+	if (notAnswering) return notAnswering;
 	const onAf = lensAfCameras(error);
 	if (onAf) return msgs.lv_err_lens_af(lensAfSide(onAf, leftCameraIndex, single));
 	const toAdjust = alignmentRefusal(error);
