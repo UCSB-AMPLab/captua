@@ -789,7 +789,7 @@ export const en: Messages = {
 		'Captua took no picture: the storage is nearly full and Captua needs what is left to keep working. Collect or remove pictures. If that is not enough, an operator or an administrator has to free space.',
 	qs_err_root_changed:
 		'Captua now stores captures on another drive. Collect these pictures, then take new ones.',
-	qs_err_capture_failed: 'The picture could not be taken. Check the cameras, then try again.',
+	qs_err_capture_failed: 'Captua could not take the picture. Check the cameras, then try again.',
 	// One camera failed (NEH-484), named by lv_camera_in_sentence.
 	qs_err_camera_failed: (camera: string) =>
 		`Captua could not take the picture with ${camera}. Check it, then try again.`,
@@ -828,7 +828,7 @@ export const en: Messages = {
 	qs_usb_err_unmount:
 		'Captua copied the pictures but could not unmount the USB drive, so it removed nothing from the unit. Do not pull the drive out until an administrator unmounts it in Settings › Storage.',
 	qs_usb_err_empty: 'There are no pictures to copy.',
-	qs_usb_err_restarting: 'Captua is restarting. Try again in a minute.',
+	qs_usb_err_restarting: 'A restart of Captua is under way. Try again in a minute.',
 	qs_usb_err_removing: 'These pictures were already removed from the unit.',
 	qs_usb_err_being_removed: 'Captua is removing these pictures from the unit.',
 	qs_usb_err_exists:
@@ -1430,7 +1430,7 @@ export const en: Messages = {
 		return `${ids.length === 1 ? 'Record' : 'Records'} ${shown}${rest > 0 ? ` and ${formatCount(rest, 'en')} more` : ''}`;
 	},
 	vol_manifest_rule_tenant_missing:
-		'No tenant is configured on this unit, so the manifest has no place in the offsite copy. An administrator has to set CAPTUA_OFFSITE_TENANT and restart Captua.',
+		'No tenant is configured on this unit, so the manifest cannot say where the volume is in the offsite copy. An administrator has to set CAPTUA_OFFSITE_TENANT and restart Captua.',
 	vol_manifest_rule_tenant_invalid:
 		'The tenant configured on this unit is not valid. An administrator has to correct CAPTUA_OFFSITE_TENANT and restart Captua.',
 	vol_manifest_rule_no_stem:
@@ -2298,7 +2298,7 @@ export const en: Messages = {
 	fisqua_cfg_not_found:
 		'Fisqua does not recognize the address configured on this unit, so Captua has stopped sending volumes to Fisqua and checking their status. An administrator has to correct CAPTUA_FISQUA_ENV, CAPTUA_FISQUA_BASE_URL or CAPTUA_OFFSITE_TENANT and restart Captua.',
 	fisqua_cfg_redirect:
-		'The Fisqua address configured on this unit redirects to another address. Captua does not follow it, so that the token is not sent elsewhere, and has stopped sending volumes to Fisqua and checking their status. An administrator has to correct CAPTUA_FISQUA_ENV or CAPTUA_FISQUA_BASE_URL and restart Captua.',
+		'Requests to the Fisqua address configured on this unit are redirected to another address. Captua does not follow it, so as not to send the token to another site, and has stopped sending volumes to Fisqua and checking their status. An administrator has to correct CAPTUA_FISQUA_ENV or CAPTUA_FISQUA_BASE_URL and restart Captua.',
 	fisqua_cfg_version:
 		'Fisqua does not read the capture manifests this version of Captua writes, so Captua has stopped sending volumes to Fisqua and checking their status. An administrator has to update Captua, or ask for Fisqua to be updated.',
 	fisqua_cfg_other:
@@ -3015,7 +3015,7 @@ export const en: Messages = {
 		'The USB drive does not have enough free space for these pictures. Use a drive with more space.',
 	testing_usb_err_write: 'Captua could not write to the USB drive. Check the drive and try again.',
 	testing_usb_err_name:
-		'One of the picture files has a name that this kind of drive does not accept. An administrator has to look into it.',
+		'One of the picture files has a name that cannot be used on this kind of drive. An administrator has to look into it.',
 	testing_usb_err_unmount:
 		'Captua copied the pictures, but could not release the USB drive. Do not pull it out: an administrator has to release it first.',
 	testing_usb_err_volume_empty: 'This volume has no pictures to copy.',
