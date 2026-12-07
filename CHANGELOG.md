@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project uses pre-1.0 semantic versioning.
 
+## [0.4.1] - 2026-12-07
+
+Five fixes for units in production, on freeing space and on the Overview.
+
+### Added
+- The Overview's "Needs attention" block lists the volumes sent to review before that hold new records not yet sent, with the count and a "Send" button for each (`GET /collections/to-send`). One send runs at a time, and its result stays on a line below the rows (NEH-457).
+
+### Changed
+- A volume that holds a captured record that sending to review would send can no longer be freed: the dry run, the job and the list in Settings › Storage refuse it, and the list says how many volumes it leaves out. The job checks each record again under its row lock before it marks a file as freed, leaves on the card the files of a record not sent at that moment, and counts them in its result (NEH-459).
+- In Spanish, the Overview's block "Para atender" is titled "Por resolver" (NEH-458).
+
+### Fixed
+- The list of volumes with space to free counts previews, and masters with no recorded size, by a stat of the file. A volume whose masters were already freed read "0 B to free" (NEH-460).
+- The list of volumes with space to free ran two correlated EXISTS subqueries for each volume and took 31 seconds on a unit with 218 volumes and 110,000 images. The volumes in the old layout and the volumes with records to send are now read once each (NEH-461).
+
 ## [0.4.0] - 2026-12-02
 
 This release brings onto main the work done since 0.3.0 on the frontend's and the backend's dev lines, with their history. An administrator can enter the offsite settings and set the time zone from Settings, and Captua refuses a capture in three cases where it used to capture.
