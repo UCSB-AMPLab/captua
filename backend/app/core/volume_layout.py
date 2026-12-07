@@ -27,6 +27,10 @@ What is moved, and how:
   is out of place; nothing else is looked at. Files are attributed by the
   rows, never by the directory they are in, so each image of two same-named
   volumes sharing a directory goes to its own volume.
+- A row whose stored path names its volume's `captures/` through another
+  spelling (`<stem>/captures/../captures/x.jpg`, a symbolic link into it)
+  has its file in place already. No file moves; its stored path is
+  rewritten to the file's own path and reported under "paths_respelled".
 - A row whose old path is gone but whose file is already in its volume's
   `captures/`, under its own name or under the name the migration gives a
   clashing file (`<stem>_img<image id>`), and that no other row names, is
@@ -794,6 +798,7 @@ class _PlanState:
     batches: Dict[int, List[dict]] = field(default_factory=dict)
     skipped: List[dict] = field(default_factory=list)
     sources: Set[Path] = field(default_factory=set)
+    respelled: List[dict] = field(default_factory=list)
 
     def dir_state(self, path: Path) -> _Dir:
         if path not in self.dirs:
@@ -801,13 +806,17 @@ class _PlanState:
         return self.dirs[path]
 
 
-def _plan(db: Session, root: Path, out_of_place: List[Tuple[int, int]]) -> Tuple[List[dict], List[dict], List[str], List[str], List[str]]:
+def _plan(db: Session, root: Path, out_of_place: List[Tuple[int, int]]) -> Tuple[List[dict], List[dict], List[str], List[str], List[str], List[dict]]:
     """Plan the work for the out-of-place rows under `root` (resolved). Reads only.
 
-    Returns (batches, skipped, left_unreferenced, temp_files_left, orphan_thumbnails_left). Each batch is
+    Returns (batches, skipped, left_unreferenced, temp_files_left, orphan_thumbnails_left, respelled). Each batch is
     {JOURNAL_VOLUME_ID, "entries"}; each entry names one image's master move to
     `<stem>/captures/` (or, with "adopt", the file its row is pointed at) and
     the moves to `<stem>/previews/` and `<stem>/thumbnails/` that go with it.
+    Each of `respelled` is {"image_id", "from", "to"}: a row whose file is
+    already in its `captures/` and whose stored path names that directory
+    through another spelling, to be pointed at the file's own path
+    (_respell_rows); no file moves for it.
 
     The rows are planned one by one (_plan_row), by volume and then by
     image id, against what _PlanState holds: what the rows own, the names
@@ -819,7 +828,7 @@ def _plan(db: Session, root: Path, out_of_place: List[Tuple[int, int]]) -> Tuple
         _plan_row(db, p, iid, cid)
     left = _left_unreferenced(db, p)
     return ([{JOURNAL_VOLUME_ID: cid, "entries": e} for cid, e in p.batches.items()], p.skipped, left, p.temps,
-            p.orphan_thumbnails)
+            p.orphan_thumbnails, p.respelled)
 
 
 def _plan_row(db: Session, p: _PlanState, iid: int, cid: int) -> None:
@@ -840,7 +849,11 @@ def _plan_row(db: Session, p: _PlanState, iid: int, cid: int) -> None:
         p.skipped.append(skip)
         return
     if src.parent == target:
-        return  # stored through another spelling of the same directory
+        # Stored through another spelling of its `captures/`: the file is in
+        # place, and only the stored path is rewritten, to the file's own.
+        if img.file_path != str(src):
+            p.respelled.append({"image_id": iid, "from": img.file_path, "to": str(src)})
+        return
     # Stored offsite and freed from the card: not missing (NEH-248), and
     # nothing to move. Planned as a move, by the same naming and
     # collision rules, so the name it gets is reserved; _execute points
@@ -1828,6 +1841,7 @@ def _new_report(root: Path, dry_run: bool) -> dict:
         "sidecars_moved": [],
         "sidecars_not_moved": [],
         "sidecars_pending": [],
+        "paths_respelled": [],
         "thumbnails_moved": [],
         "thumbnails_cleared": [],
         "thumbnails_not_moved": [],
@@ -1885,9 +1899,29 @@ def migrate_volume_layout(db: Session, dry_run: bool = False) -> dict:
                 "entries": b["entries"],
             })
             _commit_batch(db, root, b, report)
+        _respell_rows(db, report)
 
     _repair_volume_manifests(db, root, root_forms, report, dry_run)
     return report
+
+
+def _respell_rows(db: Session, report: dict) -> None:
+    """Point each row of "paths_respelled" at its file's own path, and commit; no file moves.
+
+    A row whose stored path has changed since planning is left as it is,
+    taken out of "paths_respelled" and reported as skipped ("row_changed").
+    """
+    done = []
+    for r in report["paths_respelled"]:
+        img = db.get(RecordImage, r["image_id"])
+        if img is None or img.file_path != r["from"]:
+            report["skipped"].append({"image_id": r["image_id"], "path": r["from"], "reason": "row_changed"})
+            continue
+        img.file_path = r["to"]
+        done.append(r)
+    report["paths_respelled"] = done
+    if done:
+        _commit(db, "the rows stored through another spelling of their captures/ directory")
 
 
 def _complete_pending_journal(db: Session, root: Path, report: dict, dry_run: bool) -> None:
@@ -1916,7 +1950,8 @@ def _complete_pending_journal(db: Session, root: Path, report: dict, dry_run: bo
 
 def _plan_into_report(db: Session, root: Path, out_of_place: List[Tuple[int, int]], report: dict) -> List[dict]:
     """Plan the out-of-place rows (_plan), put what is left alone into the report and the log, and return the batches."""
-    batches, skipped, left, temps, orphan_thumbnails = _plan(db, root, out_of_place)
+    batches, skipped, left, temps, orphan_thumbnails, respelled = _plan(db, root, out_of_place)
+    report["paths_respelled"] = respelled
     report["temp_files_left"] = temps
     report["orphan_thumbnails_left"] = orphan_thumbnails
     for t in temps:
@@ -2163,6 +2198,9 @@ def _log_report(report: dict) -> None:
         )
     for f in report["failed"]:
         logger.error(f"Volume layout: image {f['image_id']} not moved, left at {f['path']}: {f['error']}")
+    if report["paths_respelled"]:
+        logger.info(f"Volume layout: rewrote the stored path of {len(report['paths_respelled'])} image(s) already in "
+                    "their volumes' captures/ under another spelling; nothing was moved for them")
     if report["freed_paths_moved"]:
         logger.info(f"Volume layout: pointed {len(report['freed_paths_moved'])} freed file(s) (stored offsite, "
                     "not on the card) at their names in their volumes' folders; nothing was moved for them")

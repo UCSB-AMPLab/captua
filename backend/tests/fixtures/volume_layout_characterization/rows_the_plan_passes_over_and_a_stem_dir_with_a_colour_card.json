@@ -68,6 +68,13 @@
     "<root>/xx-test-c1/thumbnails/img999_1600.jpg"
    ],
    "out_of_place": 6,
+   "paths_respelled": [
+    {
+     "from": "<root>/xx-test-c1/captures/../captures/same.jpg",
+     "image_id": 3,
+     "to": "<root>/xx-test-c1/captures/same.jpg"
+    }
+   ],
    "pending_journal": false,
    "root": "<root>",
    "sidecars_moved": [],
@@ -225,6 +232,13 @@
     "<root>/xx-test-c1/thumbnails/img999_1600.jpg"
    ],
    "out_of_place": 6,
+   "paths_respelled": [
+    {
+     "from": "<root>/xx-test-c1/captures/../captures/same.jpg",
+     "image_id": 3,
+     "to": "<root>/xx-test-c1/captures/same.jpg"
+    }
+   ],
    "pending_journal": false,
    "root": "<root>",
    "sidecars_moved": [],
@@ -277,7 +291,7 @@
    ],
    [
     3,
-    "<root>/xx-test-c1/captures/../captures/same.jpg",
+    "<root>/xx-test-c1/captures/same.jpg",
     "same.jpg",
     null,
     null
