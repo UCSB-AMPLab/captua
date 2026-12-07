@@ -2,7 +2,8 @@
 
 This suite pins the reading of FocalLength from a master's EXIF (a JPEG, a
 CR2 read as the TIFF it is, a DNG through its preview), its storage on the
-image's camera_settings row, and the two warnings drawn from it: the two
+image's camera_settings row and on its exif_data row, which a CR2 master
+has as a JPEG master does, and the two warnings drawn from it: the two
 images of a pair taken at focal lengths 2 mm or more apart, and a camera
 2 mm or more from its value at the start of the volume, counted from the
 operator's last confirmation of the cameras' pages. A 1 mm difference is
@@ -12,7 +13,7 @@ focal_length_notice_open until an operator dismisses it; one dismissal
 covers a camera until its focal length changes again.
 
 No camera is attached: the capture routes are given fakes that write small
-JPEGs with the focal length each test names.
+JPEGs, or CR2s, with the focal length each test names.
 
 Run with: python -m pytest tests/unit/test_focal_length_warnings.py
 
@@ -161,14 +162,20 @@ class _Rig:
     def __init__(self, monkeypatch, tmp_path):
         self.tmp = tmp_path
         self.focal = {0: None, 1: None}
+        self.cr2 = False
         self.n = 0
         self.confirmed_at = None
         rig = self
 
         def write(index):
             rig.n += 1
-            path = tmp_path / f"cap_{rig.n}_c{index}.jpg"
-            path.write_bytes(_jpeg_bytes(rig.focal[index]))
+            if rig.cr2:
+                path = tmp_path / f"cap_{rig.n}_c{index}.cr2"
+                focal = rig.focal[index]
+                path.write_bytes(_cr2_bytes((focal, 1) if focal is not None else None))
+            else:
+                path = tmp_path / f"cap_{rig.n}_c{index}.jpg"
+                path.write_bytes(_jpeg_bytes(rig.focal[index]))
             return str(path)
 
         def fake_config(camera_index, resolution="high", registry=None):
@@ -259,6 +266,32 @@ def test_a_dual_capture_stores_each_images_focal_length(api, db_session, test_pr
             .join(ExifData, ExifData.record_image_id == RecordImage.id)
             .filter(RecordImage.record_id == rid).all())
     assert sorted(rows) == [("left", 21.0, "21"), ("right", 22.0, "22")]
+
+
+@pytest.mark.unit
+def test_a_cr2s_exif_is_read_from_its_ifd0_and_exif_sub_ifd(tmp_path):
+    from app.api.cameras import _image_size_and_exif
+    path = tmp_path / "IMG_0001.CR2"
+    path.write_bytes(_cr2_bytes((23, 1)))
+    width, height, exif = _image_size_and_exif(path)
+    assert (width, height) == (4, 2)
+    assert exif["Make"] == "Canon"
+    assert exif["FocalLength"] == "23.0"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("focal, stored", [(24, "24"), (None, None)])
+def test_a_cr2_capture_stores_an_exif_row(api, db_session, test_project, volume, rig, focal, stored):
+    from app.models.camera import CameraSettings
+    from app.models.record import ExifData, RecordImage
+    rig.cr2 = True
+    rid = _ok(_single(api, test_project, volume, rig, focal))
+    rows = (db_session.query(CameraSettings.focal_length, ExifData.focal_length, ExifData.raw_exif)
+            .join(RecordImage, RecordImage.id == CameraSettings.record_image_id)
+            .join(ExifData, ExifData.record_image_id == RecordImage.id)
+            .filter(RecordImage.record_id == rid).all())
+    assert [(cs, ex) for cs, ex, _raw in rows] == [(float(focal) if focal else None, stored)]
+    assert "'Make': 'Canon'" in rows[0][2]
 
 
 @pytest.mark.unit
