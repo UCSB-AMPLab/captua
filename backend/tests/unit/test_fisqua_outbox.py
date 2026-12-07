@@ -1251,6 +1251,24 @@ def test_a_row_delivered_while_a_take_back_came_stays_delivered(client, db_sessi
 
 
 @pytest.mark.unit
+def test_a_delivery_is_not_counted_when_the_row_was_no_longer_sending(client, db_session, vol, fisqua, caplog):
+    import sqlalchemy as sa
+    vol.record(status="captured")
+    _handover(client, vol.col)
+    [row] = _rows(db_session, vol.col)
+
+    def move_away():
+        db_session.execute(sa.text("UPDATE fisqua_outbox SET state = 'withdrawn' WHERE id = :id"), {"id": row.id})
+        db_session.commit()
+
+    with caplog.at_level(logging.INFO, logger="app.core.fisqua_outbox"):
+        result = _run(db_session, _DuringSend(move_away, sends=[_delivered()]))
+    assert _rows(db_session, vol.col)[0].state == "withdrawn"
+    assert result["delivered"] == 0
+    assert not any("delivered=1" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.unit
 def test_a_row_refused_while_a_take_back_came_stays_refused(client, db_session, vol, fisqua):
     from app.core.fisqua_outbox import TransportResult
     vol.record(status="captured")

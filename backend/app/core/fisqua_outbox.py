@@ -1456,13 +1456,16 @@ def _ask(call: Callable[[], TransportResult]) -> TransportResult:
 
 
 def _record_delivered(db: Session, row, answer: TransportResult, now: datetime, result: _Run) -> None:
-    """A row Fisqua accepted: delivered, with Fisqua's word on the volume kept, unless it is no longer sending."""
+    """A row Fisqua accepted: delivered, with Fisqua's word on the volume kept, unless it is no longer sending.
+
+    The pass counts the delivery only when the row was moved to delivered.
+    """
     if _move(db, row.id, "sending", state="delivered", delivered_at=now, response=answer.response,
              external_id=answer.external_id, last_error=None, cancel_requested=None):
         _keep_status(db, row.volume_id, row.manifest_id, answer.status, None, None, now)
         logger.info("Fisqua accepted manifest %s of volume %s: %s",
                     row.manifest_id, row.volume_id, answer.status or "no state given")
-    result.delivered += 1
+        result.delivered += 1
 
 
 def _record_refused(db: Session, row, answer: TransportResult, now: datetime, result: _Run) -> bool:
