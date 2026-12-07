@@ -23,7 +23,8 @@ function rec(status: S, title?: string): ApiRecord {
 		title: title ?? `Registro ${id}`,
 		status,
 		capture_mode: 'single',
-		images: []
+		// One current image: a captured record with none is not one to send (NEH-463).
+		images: [{ id: id * 10, record_id: id, is_current: true }]
 	} as ApiRecord;
 }
 function recs(spec: Partial<{ [K in S]: number }>): ApiRecord[] {
@@ -131,6 +132,13 @@ describe('HandoverControls', () => {
 		expect(es.vol_handover_left_without_image(12345)).toBe(
 			'Captua no envió 12.345 registros porque no tienen imagen. Captura sus imágenes o elimínalos.'
 		);
+	});
+
+	it('a captured record with no image is not offered for sending (NEH-463)', async () => {
+		const empty = { ...rec('captured'), images: [] } as ApiRecord;
+		const screen = mount([empty, ...recs({ in_review: 2 })]);
+		await expect.element(screen.getByRole('button', { name: 'Retirar de revisión' })).toBeVisible();
+		await expect.element(screen.getByText(/Enviar/)).not.toBeInTheDocument();
 	});
 
 	it('send: Cancelar closes the dialog without calling promote', async () => {

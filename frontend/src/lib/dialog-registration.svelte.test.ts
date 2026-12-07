@@ -84,7 +84,13 @@ describe('pop-ups register as dialogs while open', () => {
 
 	it('the handover dialog: registered while open, gone once closed', async () => {
 		const records = [
-			{ id: 1, title: 'Folio 1', status: 'captured', capture_mode: 'single', images: [] }
+			{
+				id: 1,
+				title: 'Folio 1',
+				status: 'captured',
+				capture_mode: 'single',
+				images: [{ id: 1, record_id: 1, is_current: true }]
+			}
 		] as unknown as ApiRecord[];
 		const promote = vi.spyOn(volumesApi, 'promote');
 		const screen = render(HandoverControls, {

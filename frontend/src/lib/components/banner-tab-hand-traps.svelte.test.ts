@@ -50,7 +50,13 @@ describe('the banner and the hand-built focus traps', () => {
 	it('HandoverControls: with the send in flight and both buttons disabled, Tab reaches Reload', async () => {
 		vi.spyOn(volumesApi, 'promote').mockImplementation(() => new Promise(() => {}));
 		const records = [
-			{ id: 1, title: 'R1', status: 'captured', capture_mode: 'single', images: [] }
+			{
+				id: 1,
+				title: 'R1',
+				status: 'captured',
+				capture_mode: 'single',
+				images: [{ id: 1, record_id: 1, is_current: true }]
+			}
 		];
 		const screen = render(HandoverControls, {
 			records: records as unknown as ApiRecord[],

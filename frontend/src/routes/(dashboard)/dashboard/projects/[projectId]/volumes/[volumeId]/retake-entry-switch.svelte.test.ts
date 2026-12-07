@@ -46,7 +46,14 @@ const operator: AuthUser = {
 };
 
 function rec(id: number, sequence: number, status: ApiRecord['status']): ApiRecord {
-	return { id, title: `Par ${id}`, status, sequence, images: [] } as unknown as ApiRecord;
+	// One current image: a captured record with none is not one to send (NEH-463).
+	return {
+		id,
+		title: `Par ${id}`,
+		status,
+		sequence,
+		images: [{ id: id * 10, record_id: id, is_current: true }]
+	} as unknown as ApiRecord;
 }
 
 // Volume 7 has three pending, its first record 1; volume 8 has none.
