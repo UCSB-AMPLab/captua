@@ -21,6 +21,11 @@
 	// of the pending records miss a side (`missingSide`); without it, the
 	// captured records that miss a side are counted.
 	//
+	// Promote also leaves captured a record with no image and no missing side
+	// (NEH-463) and answers how many (`left_without_image`). The notice of a
+	// send then says how many records Captua did not send and why; when it
+	// sent none, that sentence alone.
+	//
 	// The Overview's "Needs attention" sends one volume's new records from a
 	// row (NEH-457) through this same confirmation, refusal and notice. It
 	// passes no records, the number promote would send (`toSend`, from GET
@@ -76,8 +81,14 @@
 		toSend?: number | null;
 		// A button of the caller's in place of the top bar's: open() asks for the confirmation.
 		trigger?: Snippet<[open: () => void, busy: boolean]>;
-		// Takes the notice instead of drawing it here; `promoted` is set when it reports an accepted send.
-		onNotice?: (notice: { kind: 'success' | 'error'; text: string; promoted?: number }) => void;
+		// Takes the notice instead of drawing it here; `promoted` is set when it reports an accepted send,
+		// and `leftWithoutImage` when that send left records with no image captured.
+		onNotice?: (notice: {
+			kind: 'success' | 'error';
+			text: string;
+			promoted?: number;
+			leftWithoutImage?: number;
+		}) => void;
 		// True when a send starts, false once it is over, re-read and notice included.
 		onSending?: (sending: boolean) => void;
 		// Reloads the records; resolves false if the list could not be refreshed.
@@ -106,9 +117,14 @@
 		blockers.map((id) => records.find((r) => r.id === id)?.title || $m.record_fallback_title(id))
 	);
 
-	function showNotice(kind: 'success' | 'error', text: string, promoted?: number) {
+	function showNotice(
+		kind: 'success' | 'error',
+		text: string,
+		promoted?: number,
+		leftWithoutImage?: number
+	) {
 		if (onNotice) {
-			onNotice({ kind, text, promoted });
+			onNotice({ kind, text, promoted, leftWithoutImage });
 			return;
 		}
 		clearTimeout(noticeTimer);
@@ -152,21 +168,32 @@
 
 	// After a change the server accepted: report it, unless the records could
 	// not be reloaded, in which case the counts on screen may be out of date.
-	async function reportChange(text: string, promoted?: number) {
+	async function reportChange(text: string, promoted?: number, leftWithoutImage?: number) {
 		const fresh = await onChanged();
-		showNotice(fresh ? 'success' : 'error', fresh ? text : $m.vol_records_reload_error, promoted);
+		showNotice(
+			fresh ? 'success' : 'error',
+			fresh ? text : $m.vol_records_reload_error,
+			promoted,
+			leftWithoutImage
+		);
+	}
+
+	// The notice of an accepted send: how many were sent, and how many records
+	// with no image Captua did not send; that sentence alone when none was sent.
+	function sentText(promoted: number, leftWithoutImage: number): string {
+		const left = leftWithoutImage > 0 ? $m.vol_handover_left_without_image(leftWithoutImage) : '';
+		if (promoted > 0)
+			return left ? `${$m.vol_handover_sent(promoted)} ${left}` : $m.vol_handover_sent(promoted);
+		return left || $m.vol_handover_nothing_to_send;
 	}
 
 	async function confirmSend() {
 		busy = true;
 		onSending?.(true);
 		try {
-			const { promoted } = await volumesApi.promote(volumeId);
+			const { promoted, left_without_image: left = 0 } = await volumesApi.promote(volumeId);
 			dialog = null;
-			await reportChange(
-				promoted > 0 ? $m.vol_handover_sent(promoted) : $m.vol_handover_nothing_to_send,
-				promoted
-			);
+			await reportChange(sentText(promoted, left), promoted, left);
 		} catch (err) {
 			const ids = promoteBlockers(err);
 			if (ids) {

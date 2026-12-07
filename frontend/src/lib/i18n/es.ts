@@ -1228,6 +1228,12 @@ export const es = {
 			? 'Se envió 1 registro a revisión.'
 			: `Se enviaron ${formatCount(n, 'es')} registros a revisión.`,
 	vol_handover_nothing_to_send: 'No había registros capturados para enviar.',
+	// After a send (NEH-463): the captured records with no image and no missing
+	// side, which promote leaves captured while it sends the others.
+	vol_handover_left_without_image: (n: number) =>
+		n === 1
+			? 'Captua no envió 1 registro porque no tiene imagen. Captura su imagen o elimínalo.'
+			: `Captua no envió ${formatCount(n, 'es')} registros porque no tienen imagen. Captura sus imágenes o elimínalos.`,
 	vol_handover_send_error: 'No se pudo enviar el volumen a revisión. Intenta de nuevo.',
 	vol_takeback_confirm_title: '¿Retirar el volumen de revisión?',
 	vol_takeback_confirm_body: (n: number) =>

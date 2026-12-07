@@ -231,6 +231,30 @@ describe('Volumes with records to send', () => {
 		);
 	});
 
+	it('says how many records Captua left out for having no image after the volume sent (NEH-463)', async () => {
+		signIn('operator');
+		const served = serveOverview('ok', { toSend: TO_SEND });
+		const promote = vi
+			.spyOn(volumesApi, 'promote')
+			.mockImplementation(async (id) => ({ volume_id: id, promoted: 348, left_without_image: 2 }));
+		served.toSend.mockImplementation(servedAfterSends(promote));
+		render(Overview);
+		await expect.poll(() => entry().getByRole('listitem').all().length).toBe(2);
+
+		await entry()
+			.getByRole('button', { name: es.dash_unsent_send_label('Notaría segunda, tomo 41') })
+			.click();
+		await page
+			.getByRole('dialog', { name: es.vol_handover_confirm_title })
+			.getByRole('button', { name: es.vol_handover_confirm_submit })
+			.click();
+		await expect
+			.poll(() => resultLine('status')?.textContent)
+			.toBe(
+				`${es.dash_unsent_sent('Notaría segunda, tomo 41', 348)} ${es.vol_handover_left_without_image(2)}`
+			);
+	});
+
 	it('reads the list and the In progress counts again after a send', async () => {
 		signIn('operator');
 		const served = serveOverview('ok', { toSend: TO_SEND });
