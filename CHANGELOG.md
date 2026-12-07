@@ -18,6 +18,7 @@ Five fixes for units in production, on freeing space and on the Overview.
 ### Fixed
 - The list of volumes with space to free counts previews, and masters with no recorded size, by a stat of the file. A volume whose masters were already freed read "0 B to free" (NEH-460).
 - The list of volumes with space to free ran two correlated EXISTS subqueries for each volume and took 31 seconds on a unit with 218 volumes and 110,000 images. The volumes in the old layout and the volumes with records to send are now read once each (NEH-461).
+- In the Overview's activity calendar, the label of the newest month ran up to 6 px past the right edge of the map in the first week of most months, which gave the calendar a horizontal scroll. The label is now aligned to the map's edge (NEH-494).
 
 ## [0.4.0] - 2026-12-02
 
