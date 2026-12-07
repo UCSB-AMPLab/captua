@@ -747,6 +747,39 @@ def test_a_set_back_that_cannot_be_read_back_records_no_white_balance(
 
 
 @pytest.mark.unit
+def test_a_session_opened_while_the_drive_was_absent_takes_the_units_exposure_once_it_is_back(
+        rig, backend, registry, tmp_path):
+    # An ISO of "Auto" is not in a capture's configuration, so only the
+    # session's own choice sets and checks it.
+    rig.add(PORT_A, SERIAL_A, auto=False)
+    registry.set_exposure({"iso": "Auto"}, "admin")
+    drive = {"absent": True}
+
+    def open_registry():
+        opened = CameraRegistry(registry_path=registry.registry_path)
+        if drive["absent"]:
+            # As CameraRegistry reads under a projects root that cannot take writes.
+            opened._write_refusal = "the projects drive is not connected"
+            opened.cameras = {"cameras": {}, "version": "1.0"}
+        return opened
+
+    backend._registry_factory = open_registry
+    backend._get_or_open_session(0)
+    assert backend._sessions[0].exposure_wanted == {}
+    assert rig.bodies[PORT_A]["iso"] == "100"
+    # A capture while the drive is still absent goes on with the camera's own setting.
+    backend.capture_image(tmp_path / "absent.jpg", types.SimpleNamespace(camera_index=0))
+    assert rig.bodies[PORT_A]["iso"] == "100"
+
+    drive["absent"] = False
+    backend.capture_image(tmp_path / "a.jpg", types.SimpleNamespace(camera_index=0))
+
+    assert backend._sessions[0].exposure_wanted == {"iso": "Auto"}
+    assert rig.bodies[PORT_A]["iso"] == "Auto"
+    assert _row(backend, 0)["exposure"]["unconfirmed"] == []
+
+
+@pytest.mark.unit
 def test_a_session_opened_with_nothing_chosen_watches_the_values_its_captures_carry(
         monkeypatch, rig, backend, registry, tmp_path):
     # The session opened while the projects drive was absent: the registry read
