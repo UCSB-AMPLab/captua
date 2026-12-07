@@ -1369,6 +1369,33 @@ def test_a_free_stopped_part_way_logs_what_it_freed_and_why_it_stopped(remote, d
 
 
 @pytest.mark.unit
+def test_a_restore_stopped_by_an_os_error_logs_its_type_and_no_path(read_remote, db_session,
+                                                                     override_projects_root, monkeypatch):
+    import app.core.offsite_free as of
+
+    vol, raw, jpg = _received(db_session, override_projects_root)
+    _free(db_session, vol)
+    real = of._RunManifest.write
+    calls = []
+    path = str(override_projects_root / STEM / "f2.jpg")
+
+    def write_then_fail(self, line):
+        real(self, line)
+        calls.append(line)
+        if len(calls) == 2:
+            raise OSError(28, "No space left on device", path)
+
+    monkeypatch.setattr(of._RunManifest, "write", write_then_fail)
+    with pytest.raises(OSError):
+        _restore(db_session, vol)
+    [event] = _logs(db_session, "volume_restored")
+    assert event.level == "WARN"
+    assert event.detail.startswith("files=2 ")
+    assert event.detail.endswith(" stopped: OSError")
+    assert str(override_projects_root) not in event.detail
+
+
+@pytest.mark.unit
 def test_mark_freed_marks_a_hand_removed_preview_and_skips_what_is_already_freed(
         remote, db_session, override_projects_root):
     from app.core.offsite_free import mark_freed

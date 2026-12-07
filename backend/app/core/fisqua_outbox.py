@@ -1456,23 +1456,33 @@ def _ask(call: Callable[[], TransportResult]) -> TransportResult:
 
 
 def _record_delivered(db: Session, row, answer: TransportResult, now: datetime, result: _Run) -> None:
-    """A row Fisqua accepted: delivered, with Fisqua's word on the volume kept, unless it is no longer sending."""
+    """A row Fisqua accepted: delivered, with Fisqua's word on the volume kept, unless it is no longer sending.
+
+    The pass counts the delivery only when the row was moved to delivered.
+    """
     if _move(db, row.id, "sending", state="delivered", delivered_at=now, response=answer.response,
              external_id=answer.external_id, last_error=None, cancel_requested=None):
         _keep_status(db, row.volume_id, row.manifest_id, answer.status, None, None, now)
         logger.info("Fisqua accepted manifest %s of volume %s: %s",
                     row.manifest_id, row.volume_id, answer.status or "no state given")
-    result.delivered += 1
+        result.delivered += 1
 
 
 def _record_refused(db: Session, row, answer: TransportResult, now: datetime, result: _Run) -> bool:
-    """A row Fisqua refused: refused for good. False when the refusal was for version, which stops the unit."""
-    _move(db, row.id, "sending", state="refused", refusal="fisqua", response=answer.response,
-          problems=answer.problems, last_error=scrub(answer.error) if answer.error else None,
-          cancel_requested=None)
-    result.refused += 1
-    logger.warning("Fisqua refused manifest %s of volume %s", row.manifest_id, row.volume_id)
-    _log_object_missing(db, row, answer.problems)
+    """A row Fisqua refused: refused for good. False when the refusal was for version, which stops the unit.
+
+    The refusal is counted and logged, with its object-missing incident,
+    only when the row was moved from sending to refused. A refusal for
+    version stops the unit even when the row was no longer sending: it says
+    that Fisqua cannot read the manifests this unit writes, which is true of
+    the unit whatever became of the row.
+    """
+    if _move(db, row.id, "sending", state="refused", refusal="fisqua", response=answer.response,
+             problems=answer.problems, last_error=scrub(answer.error) if answer.error else None,
+             cancel_requested=None):
+        result.refused += 1
+        logger.warning("Fisqua refused manifest %s of volume %s", row.manifest_id, row.volume_id)
+        _log_object_missing(db, row, answer.problems)
     if answer.status_code == 400 and _version_refusal(answer.problems):
         # Fisqua cannot read what this software writes: final for this
         # manifest, as the contract has it, and a stop for the unit, so
