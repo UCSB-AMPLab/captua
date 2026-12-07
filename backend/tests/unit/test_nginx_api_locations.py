@@ -43,7 +43,7 @@ def _exact_locations() -> list:
 
 
 def _regex_locations() -> list:
-    return re.findall(r"^\s*location ~ (\^/api/\S+) \{", _conf(), re.M)
+    return re.findall(r'^\s*location ~ "?(\^/api/[^\s"]+)"? \{', _conf(), re.M)
 
 
 def _crit_location() -> str:
@@ -92,3 +92,16 @@ def test_no_crit_coverage_of_other_paths():
     pattern = _crit_location()
     for path in ("/api/volumes/7", "/api/volumes/7/export", "/api/records/images/7"):
         assert not re.search(pattern, path)
+
+
+def test_a_regex_location_with_braces_is_quoted():
+    """nginx reads an unquoted `{` in a location's regex as the start of its
+    block, and then refuses the whole file ("unknown directive"), so nginx
+    never starts. A regex that has a brace is written between double quotes."""
+    unquoted = [
+        line.strip()
+        for line in _conf().splitlines()
+        if re.match(r"\s*location\s+~\*?\s+[^\"\s]", line)
+        and re.search(r"[{}]", line.strip().rsplit("{", 1)[0])
+    ]
+    assert unquoted == []
