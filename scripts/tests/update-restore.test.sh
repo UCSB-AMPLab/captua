@@ -2961,7 +2961,8 @@ db_is restored
 tv_update_is "UPDATE public.users SET token_version = GREATEST(token_version, 0) + 1000000"
 has "⚠ Could not read the sign-in generations (users.token_version) of the database before the restore."
 has "Each account's was raised by 1000000 above its value in the backup"
-has "If this unit was rolled back to this backup before"
+has "If this unit has been rolled back before, end every session once"
+has "      UPDATE public.users SET token_version = token_version + 1;"
 has "  Sign-in:   everyone has been signed out, but sessions from before the rollback may still be valid"
 active
 

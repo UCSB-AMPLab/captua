@@ -64,10 +64,11 @@
 #      of a million is what keeps its tokens out: the restored account's
 #      new value is a million above the largest surviving one. When B
 #      cannot be read it is taken as 0: each account's value is then a
-#      million above its value in the backup, which ends a session unless
-#      the account's value had risen by exactly a million since the backup,
-#      as an earlier rollback to a backup with the same value leaves it;
-#      the script says so. A restored
+#      million above its value in the backup, and a session from before the
+#      rollback stays valid only if it carries exactly that value, which an
+#      earlier rollback can have given it (from this backup or another);
+#      the script says so and gives the statement that ends every session.
+#      A restored
 #      database without the column (a version before 0.3.1) is left as it
 #      is, with a warning. A failed update is reported with the statement to
 #      run by hand, and the rollback goes on.
@@ -2435,10 +2436,11 @@ end_sign_in_sessions() {
     else
         SIGN_OUT=unread
         echo "  ⚠ Could not read the sign-in generations (users.token_version) of the database before the restore."
-        echo "    Each account's was raised by 1000000 above its value in the backup, which ends its sessions from"
-        echo "    before the rollback unless an earlier rollback had already raised it by that much from the same"
-        echo "    value. If this unit was rolled back to this backup before, sign-in sessions from before this"
-        echo "    rollback may still be valid: have each person sign out."
+        echo "    Each account's was raised by 1000000 above its value in the backup. A session from before the"
+        echo "    rollback stays valid only if it carries exactly that new value, which an earlier rollback on"
+        echo "    this unit can have given it. If this unit has been rolled back before, end every session once"
+        echo "    the rollback has finished, with this SQL in the database $DATABASE_NAME:"
+        echo "      UPDATE public.users SET token_version = token_version + 1;"
     fi
 }
 end_sign_in_sessions || true
