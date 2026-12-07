@@ -243,13 +243,17 @@ def storage_roots() -> list[Path]:
     return [root.resolve() for root in roots]
 
 
-def resolve_within_storage(raw_path: Optional[str]) -> Optional[Path]:
+def resolve_within_storage(raw_path: Optional[str], roots: Optional[list[Path]] = None) -> Optional[Path]:
     """
     Resolve a stored file path and return it only if it is contained in one
     of the allowed storage roots.
 
     Returns None when the path is empty, cannot be resolved, or escapes the
     storage roots (via absolute path, ../ traversal, or symlink).
+
+    `roots` is storage_roots() as a caller read it once for many paths, so
+    that the storage override file is not read again for each one; None
+    reads them here.
     """
     if not raw_path:
         return None
@@ -261,7 +265,7 @@ def resolve_within_storage(raw_path: Optional[str]) -> Optional[Path]:
     except (OSError, ValueError):
         return None
 
-    for root in storage_roots():
+    for root in (storage_roots() if roots is None else roots):
         if resolved.is_relative_to(root):
             return resolved
     return None

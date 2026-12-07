@@ -390,6 +390,79 @@ def test_a_preview_or_master_not_on_the_card_stays_unmeasured(db_session, overri
     assert (row["files"], row["bytes"], row["unmeasured_files"]) == (4, 150, 2)
 
 
+@pytest.fixture
+def drive(tmp_path, monkeypatch):
+    """An external drive named by a storage override file, as on a unit with one; returns the drive's projects root."""
+    import json
+
+    from app.core import storage_override
+
+    root = tmp_path / "drive" / "projects"
+    root.mkdir(parents=True)
+    override = tmp_path / "storage-override.json"
+    override.write_text(json.dumps({"projects_root": str(root)}))
+    monkeypatch.setattr(storage_override, "_OVERRIDE_FILE", override)
+    return root
+
+
+@pytest.mark.unit
+def test_the_list_reads_the_storage_override_once_however_many_files_it_measures(db_session, drive, monkeypatch):
+    """The storage roots are resolved once for the measurement, not once per file (NEH-495)."""
+    import app.core.offsite_free as of
+    from app.core import storage_override
+
+    vol = _vol(db_session, "Muchas previas", "xx-many")
+    for n in range(6):
+        _raw_on_card(db_session, drive, vol, f"m{n}.CR2", preview=b"p" * 10, freed=True)
+    reads = []
+    real_read = storage_override.get_storage_override
+
+    def counting_read():
+        reads.append(1)
+        return real_read()
+
+    monkeypatch.setattr(storage_override, "get_storage_override", counting_read)
+    during = []
+    real_measure = of._measure_on_card
+
+    def measure(db, volumes):
+        before = len(reads)
+        real_measure(db, volumes)
+        during.append(len(reads) - before)
+
+    monkeypatch.setattr(of, "_measure_on_card", measure)
+
+    row, = of.freeable_volumes(db_session)["volumes"]
+
+    assert (row["files"], row["bytes"], row["unmeasured_files"]) == (6, 60, 0)
+    assert during == [1]
+
+
+@pytest.mark.unit
+def test_the_list_measures_no_file_outside_storage_through_dots_or_a_symlink(db_session, drive, tmp_path):
+    """A stored path that leaves the storage roots is not measured, with the roots resolved once (NEH-495)."""
+    from app.core.offsite_free import freeable_volumes
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "d.jpg").write_bytes(b"o" * 111)
+    (outside / "s.jpg").write_bytes(b"o" * 222)
+    vol = _vol(db_session, "Fuera", "xx-out")
+    (drive / "xx-out" / "captures").mkdir(parents=True)
+    inside = drive / "xx-out" / "captures" / "i.jpg"
+    inside.write_bytes(b"i" * 5)
+    _img_at(db_session, vol, inside, None)
+    # Through `..`: the stored path starts in the volume's own folder and resolves outside every root.
+    _img_at(db_session, vol, drive / "xx-out" / "captures" / ".." / ".." / ".." / ".." / "outside" / "d.jpg", None)
+    # Through a symlink: a link inside the volume's folder to a directory outside every root.
+    (drive / "xx-out" / "linked").symlink_to(outside, target_is_directory=True)
+    _img_at(db_session, vol, drive / "xx-out" / "linked" / "s.jpg", None)
+
+    row, = freeable_volumes(db_session)["volumes"]
+
+    assert (row["files"], row["bytes"], row["unmeasured_files"]) == (3, 5, 2)
+
+
 @pytest.mark.unit
 def test_a_previews_only_volume_sorts_by_its_measured_size_and_the_total_adds_up(
         db_session, override_projects_root):
@@ -829,9 +902,9 @@ def test_the_list_probes_no_file_of_a_testing_or_kept_volume(db_session, monkeyp
     probed = []
     real_local_file = image_upload.local_file
 
-    def recording(kind, file_path):
+    def recording(kind, file_path, *rest):
         probed.append(file_path)
-        return real_local_file(kind, file_path)
+        return real_local_file(kind, file_path, *rest)
 
     monkeypatch.setattr(image_upload, "local_file", recording)
     listed = freeable_volumes(db_session)
