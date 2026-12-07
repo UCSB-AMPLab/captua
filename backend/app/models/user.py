@@ -20,8 +20,8 @@ class User(Base):
     email = Column(String(255), unique=True, index=True, nullable=True)
     hashed_password = Column(String(255), nullable=False)
     # admin, operator, reviewer, or testing: the unit's one testing account
-    # (app.core.testing_space), which no role allowlist admits. The check also
-    # allows quick_scan, a quick-scan-only account, which no route gives yet.
+    # (app.core.testing_space), which no role allowlist admits; or quick_scan,
+    # a quick-scan-only account, which an administrator gives on the Users page.
     role = Column(String(50), default="reviewer", nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
     # The account's session generation: every token carries it as `ver` (0 when
