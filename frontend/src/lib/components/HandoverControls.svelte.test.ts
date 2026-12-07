@@ -10,6 +10,8 @@ vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 import { volumesApi, ApiError, type Record as ApiRecord } from '$lib/api';
 import HandoverControls from './HandoverControls.svelte';
+import { en } from '$lib/i18n/en';
+import { es } from '$lib/i18n/es';
 import { buttonDialogTabCases, outsideButton, press } from '$lib/test-support/button-dialog-tab';
 
 type S = ApiRecord['status'];
@@ -21,7 +23,8 @@ function rec(status: S, title?: string): ApiRecord {
 		title: title ?? `Registro ${id}`,
 		status,
 		capture_mode: 'single',
-		images: []
+		// One current image: a captured record with none is not one to send (NEH-463).
+		images: [{ id: id * 10, record_id: id, is_current: true }]
 	} as ApiRecord;
 }
 function recs(spec: Partial<{ [K in S]: number }>): ApiRecord[] {
@@ -92,6 +95,50 @@ describe('HandoverControls', () => {
 			.toHaveTextContent(/^Se enviaron 37 registros a revisión\.$/);
 		await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
 		expect(onChanged).toHaveBeenCalled();
+	});
+
+	it('send: says how many records Captua left out for having no image (NEH-463)', async () => {
+		promoteSpy.mockResolvedValue({ volume_id: 7, promoted: 3, left_without_image: 1 });
+		const screen = mount(recs({ captured: 3 }));
+		await screen.getByRole('button', { name: 'Enviar a revisión' }).click();
+		await screen.getByRole('dialog').getByRole('button', { name: 'Enviar', exact: true }).click();
+		await expect
+			.element(screen.getByRole('status'))
+			.toHaveTextContent(
+				`Se enviaron 3 registros a revisión. ${es.vol_handover_left_without_image(1)}`
+			);
+	});
+
+	it('a send that left out only records with no image says that, not that nothing was captured', async () => {
+		promoteSpy.mockResolvedValue({ volume_id: 7, promoted: 0, left_without_image: 2 });
+		const screen = mount(recs({ captured: 2 }));
+		await screen.getByRole('button', { name: 'Enviar a revisión' }).click();
+		await screen.getByRole('dialog').getByRole('button', { name: 'Enviar', exact: true }).click();
+		await expect
+			.element(screen.getByRole('status'))
+			.toHaveTextContent(es.vol_handover_left_without_image(2));
+	});
+
+	it('names the records left out for having no image, singular and plural, in both languages', () => {
+		expect(en.vol_handover_left_without_image(1)).toBe(
+			'Captua did not send 1 record because it has no image. Capture its image or delete it.'
+		);
+		expect(en.vol_handover_left_without_image(1200)).toBe(
+			'Captua did not send 1,200 records because they have no image. Capture their images or delete them.'
+		);
+		expect(es.vol_handover_left_without_image(1)).toBe(
+			'Captua no envió 1 registro porque no tiene imagen. Captura su imagen o elimínalo.'
+		);
+		expect(es.vol_handover_left_without_image(12345)).toBe(
+			'Captua no envió 12.345 registros porque no tienen imagen. Captura sus imágenes o elimínalos.'
+		);
+	});
+
+	it('a captured record with no image is not offered for sending (NEH-463)', async () => {
+		const empty = { ...rec('captured'), images: [] } as ApiRecord;
+		const screen = mount([empty, ...recs({ in_review: 2 })]);
+		await expect.element(screen.getByRole('button', { name: 'Retirar de revisión' })).toBeVisible();
+		await expect.element(screen.getByText(/Enviar/)).not.toBeInTheDocument();
 	});
 
 	it('send: Cancelar closes the dialog without calling promote', async () => {

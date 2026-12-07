@@ -1187,6 +1187,12 @@ export const en: Messages = {
 			? '1 record was sent for review.'
 			: `${formatCount(n, 'en')} records were sent for review.`,
 	vol_handover_nothing_to_send: 'There were no captured records to send.',
+	// After a send (NEH-463): the captured records with no image and no missing
+	// side, which promote leaves captured while it sends the others.
+	vol_handover_left_without_image: (n: number) =>
+		n === 1
+			? 'Captua did not send 1 record because it has no image. Capture its image or delete it.'
+			: `Captua did not send ${formatCount(n, 'en')} records because they have no image. Capture their images or delete them.`,
 	vol_handover_send_error: 'Could not send the volume for review. Please try again.',
 	vol_takeback_confirm_title: 'Withdraw the volume from review?',
 	vol_takeback_confirm_body: (n: number) =>

@@ -1296,6 +1296,41 @@ def test_an_ordinary_captured_record_beside_an_open_missing_one_still_refuses(cl
     assert hole.id not in problems["records_captured"]["record_ids"]
 
 
+def _no_image(vol, sequence=None):
+    """A captured record with no image and no missing side, which promote leaves captured (NEH-463)."""
+    from app.models.record import Record
+    rec = Record(title="empty", volume_id=vol.col.id, status="captured", capture_mode="single",
+                 sequence=sequence or len(vol.col.records) + 1)
+    vol.db.add(rec)
+    vol.db.commit()
+    vol.db.refresh(rec)
+    vol.db.refresh(vol.col)
+    return rec
+
+
+@pytest.mark.unit
+def test_a_captured_record_with_no_image_left_by_promote_is_not_listed_and_does_not_refuse(client, vol):
+    a = vol.record(status="captured")
+    empty = _no_image(vol)
+    b = vol.record(status="captured")
+    resp = _as(client, "operator").post(f"/volumes/{vol.col.id}/promote")
+    assert resp.status_code == 200 and resp.json()["left_without_image"] == 1, resp.text
+
+    resp = _export(client, vol.col)
+    assert resp.status_code == 200, resp.text
+    assert _listed(resp.json()) == [a.id, b.id]
+    assert empty.id not in _listed(resp.json())
+
+
+@pytest.mark.unit
+def test_a_record_with_no_image_does_not_hold_its_sequence_against_the_volume(client, vol):
+    """Its sequence is not checked: it is not in the manifest, so a missing or shared one refuses nothing."""
+    a = vol.record(status="in_review", sequence=1)
+    _no_image(vol, sequence=1)
+    assert _export(client, vol.col).status_code == 200
+    assert _listed(_export(client, vol.col).json()) == [a.id]
+
+
 @pytest.mark.unit
 def test_an_excluded_missing_record_keeps_excluded_and_carries_its_missing_fields(client, vol):
     vol.record(status="in_review")

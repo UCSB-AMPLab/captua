@@ -152,7 +152,13 @@ describe('the page under the notice', () => {
 			.spyOn(volumesApi, 'promote')
 			.mockResolvedValue({ volume_id: 7, promoted: 1 });
 		const records = [
-			{ id: 1, title: 'Registro 1', status: 'captured', capture_mode: 'single', images: [] }
+			{
+				id: 1,
+				title: 'Registro 1',
+				status: 'captured',
+				capture_mode: 'single',
+				images: [{ id: 1, record_id: 1, is_current: true }]
+			}
 		] as unknown as ApiRecord[];
 		const screen = render(HandoverControls, { records, volumeId: 7, onChanged: vi.fn() });
 		await screen.getByRole('button', { name: 'Enviar a revisión' }).click();

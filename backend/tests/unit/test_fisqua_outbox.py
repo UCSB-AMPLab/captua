@@ -225,12 +225,23 @@ def test_a_handover_that_promotes_nothing_enqueues_nothing(client, db_session, v
 
 @pytest.mark.unit
 def test_a_refused_handover_enqueues_nothing(client, db_session, vol, fisqua):
+    # A record waiting for a retake makes promote refuse the volume (409).
+    vol.record(status="captured")
+    vol.record(status="rejected")
+    resp = _as(client, "operator").post(f"/volumes/{vol.col.id}/promote")
+    assert resp.status_code == 409
+    assert _rows(db_session, vol.col) == []
+
+
+@pytest.mark.unit
+def test_a_handover_that_leaves_only_records_with_no_image_enqueues_nothing(client, db_session, vol, fisqua):
     from app.models.record import RecordImage
+    vol.record(status="in_review")
     rec = vol.record(status="captured")
     db_session.query(RecordImage).filter(RecordImage.record_id == rec.id).delete()
     db_session.commit()
     resp = _as(client, "operator").post(f"/volumes/{vol.col.id}/promote")
-    assert resp.status_code == 422
+    assert resp.status_code == 200 and resp.json()["promoted"] == 0
     assert _rows(db_session, vol.col) == []
 
 

@@ -430,7 +430,7 @@ def test_records_in_any_other_status_do_not_stop_a_free(remote, db_session, over
 
 
 def _captured_record_of_kind(db, vol, jpg, kind):
-    """A `captured` record of `vol` of one kind: an open or closed missing record, or `jpg`'s record prepared for a retake."""
+    """A `captured` record of `vol` of one kind: an open or closed missing record, `jpg`'s record prepared for a retake, or a record with no image."""
     from app.models.record import Record, RecordImage, RecordRejection
 
     if kind == "prepared":
@@ -440,6 +440,9 @@ def _captured_record_of_kind(db, vol, jpg, kind):
         db.commit()
         db.get(RecordImage, jpg.id).rejection_id = rejection.id
         rec.status = "captured"
+    elif kind == "no_image":
+        rec = Record(title=kind, volume_id=vol.id, capture_mode="single", status="captured")
+        db.add(rec)
     else:
         rec = Record(title=kind, volume_id=vol.id, capture_mode="dual", status="captured", missing_side="both",
                      closed_reason="foliation_skip" if kind == "closed_missing" else None)
@@ -449,10 +452,11 @@ def _captured_record_of_kind(db, vol, jpg, kind):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("kind", ["open_missing", "prepared"])
+@pytest.mark.parametrize("kind", ["open_missing", "prepared", "no_image"])
 def test_a_captured_record_that_sending_would_not_send_does_not_stop_a_free(
         remote, db_session, override_projects_root, kind):
-    """An open missing record and a record prepared for a retake are pending: sending leaves them captured."""
+    """Sending leaves these captured: an open missing record and a record prepared for a retake, which are
+    pending, and a record with no image and no missing side (NEH-463), which is not."""
     from app.core.offsite_free import plan_free
 
     vol, raw, jpg = _received(db_session, override_projects_root)

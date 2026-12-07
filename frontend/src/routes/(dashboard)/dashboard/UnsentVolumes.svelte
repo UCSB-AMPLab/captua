@@ -21,7 +21,8 @@
 	//
 	// The result is reported on a line of this entry's own, below the rows
 	// and outside the block, so it stays when the row or the whole block is
-	// removed: which volume's records were sent, or the volume page's message
+	// removed: which volume's records were sent, with how many records with
+	// no image Captua did not send (NEH-463), or the volume page's message
 	// for a refusal. Its two live regions (status, and alert for an error)
 	// are in the page whenever the list was read. When the row that was sent is gone, focus goes
 	// to the button of the row now in its place, or of the row before it,
@@ -59,15 +60,20 @@
 
 	function report(
 		v: VolumeToSend,
-		notice: { kind: 'success' | 'error'; text: string; promoted?: number }
+		notice: {
+			kind: 'success' | 'error';
+			text: string;
+			promoted?: number;
+			leftWithoutImage?: number;
+		}
 	) {
-		result = {
-			kind: notice.kind,
-			text:
-				notice.kind === 'success' && notice.promoted
-					? $m.dash_unsent_sent(v.name, notice.promoted)
-					: notice.text
-		};
+		let text = notice.text;
+		if (notice.kind === 'success' && notice.promoted) {
+			text = $m.dash_unsent_sent(v.name, notice.promoted);
+			if (notice.leftWithoutImage)
+				text += ` ${$m.vol_handover_left_without_image(notice.leftWithoutImage)}`;
+		}
+		result = { kind: notice.kind, text };
 		reported = { volumeId: v.volumeId, kind: notice.kind };
 	}
 

@@ -67,7 +67,7 @@ def test_promote_moves_every_captured_record(client, db_session):
 
     resp = api.post(f"/volumes/{col.id}/promote")
     assert resp.status_code == 200, resp.text
-    assert resp.json()["promoted"] == 3
+    assert resp.json() == {"volume_id": col.id, "promoted": 3, "left_without_image": 0}
     for rec in recs:
         db_session.refresh(rec)
         assert rec.status == "in_review"
@@ -102,11 +102,11 @@ def test_promoting_an_already_handed_over_volume_is_a_no_op(client, db_session):
 
 
 @pytest.mark.unit
-def test_promote_is_all_or_nothing(client, db_session):
-    """One record that cannot go stops the handover and names itself.
+def test_promote_sends_the_others_and_leaves_a_record_with_no_image(client, db_session):
+    """NEH-463: a captured record with no current image and no missing side stays captured.
 
-    A partial promotion would leave the volume unsubmitted — submitted
-    means no captured records — while reporting success.
+    Promote sends the volume's other records and answers how many it left
+    out for having no image.
     """
     col = _volume(db_session)
     ok = _record_with_image(db_session, col, name="ok.jpg")
@@ -119,11 +119,30 @@ def test_promote_is_all_or_nothing(client, db_session):
     api = _client_as(client, "op", "operator")
 
     resp = api.post(f"/volumes/{col.id}/promote")
-    assert resp.status_code == 422, resp.text
-    detail = resp.json()["detail"]
-    assert detail["blocking_record_ids"] == [empty.id]
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"volume_id": col.id, "promoted": 1, "left_without_image": 1}
     db_session.refresh(ok)
-    assert ok.status == "captured", "nothing may move when the handover is refused"
+    db_session.refresh(empty)
+    assert (ok.status, empty.status) == ("in_review", "captured")
+
+
+@pytest.mark.unit
+def test_a_volume_whose_only_captured_records_have_no_image_sends_nothing(client, db_session):
+    """Nothing to send is answered as an empty send is, with the count left out."""
+    from app.models.record import Record
+    col = _volume(db_session)
+    sent = _record_with_image(db_session, col, status="in_review", name="sent.jpg")
+    empty = Record(title="empty", volume_id=col.id, status="captured", capture_mode="single")
+    db_session.add(empty)
+    db_session.commit()
+    api = _client_as(client, "op", "operator")
+
+    resp = api.post(f"/volumes/{col.id}/promote")
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"volume_id": col.id, "promoted": 0, "left_without_image": 1}
+    db_session.refresh(empty)
+    db_session.refresh(sent)
+    assert (empty.status, sent.status) == ("captured", "in_review")
 
 
 @pytest.mark.unit

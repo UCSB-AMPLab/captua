@@ -1558,16 +1558,24 @@ export const volumesApi = {
 	},
 
 	/**
-	 * Hand the volume over for review: every captured record becomes
-	 * in_review (NEH-260). Refuses with 422 if any of them still carries a
-	 * rejected image or has no image at all, naming all of them at once rather
-	 * than stopping at the first — nothing is changed when it refuses.
+	 * Hand the volume over for review: every record to send becomes
+	 * in_review (NEH-260). A captured record with no image and no missing
+	 * side stays captured, and `left_without_image` says how many there
+	 * were (NEH-463; absent from a backend before 0.5.0). Refuses with 422
+	 * if a record to send still carries a rejected image, naming all of them
+	 * at once rather than stopping at the first — nothing is changed when it
+	 * refuses.
 	 */
-	async promote(volumeId: number): Promise<{ volume_id: number; promoted: number }> {
-		return apiRequest<{ volume_id: number; promoted: number }>(`/volumes/${volumeId}/promote`, {
-			method: 'POST',
-			timeoutMs: SLOW_REQUEST_TIMEOUT_MS
-		});
+	async promote(
+		volumeId: number
+	): Promise<{ volume_id: number; promoted: number; left_without_image?: number }> {
+		return apiRequest<{ volume_id: number; promoted: number; left_without_image?: number }>(
+			`/volumes/${volumeId}/promote`,
+			{
+				method: 'POST',
+				timeoutMs: SLOW_REQUEST_TIMEOUT_MS
+			}
+		);
 	},
 
 	/**

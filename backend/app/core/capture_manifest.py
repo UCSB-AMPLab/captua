@@ -43,6 +43,11 @@ whose files are still on disk.
   refuses otherwise; the record holds its volume in Fisqua anyway (§10.3).
   A captured-into
   placeholder is an ordinary record again and carries no `missingSide`.
+* A record with no image (`captured`, no current image, no missing side;
+  app.core.to_send) is not listed. Sending to review leaves it captured and
+  sends the volume's other records (NEH-463); it holds no file and is
+  nothing Fisqua can register, so it neither refuses the export as a
+  captured record does nor has its sequence checked.
 * `requestId` is carried by a record made from a Fisqua request (§10.4,
   records.missing_request_id), whatever its status, after it is captured
   into as well (_request_id).
@@ -331,7 +336,10 @@ def build_capture_manifest(db: Session, volume, *, now: Optional[datetime] = Non
             "no_project",
             "The volume is not in a project, and the manifest names its project. Move the volume into a project."))
 
-    records = _records_at_one_instant(db, volume)
+    # A record with no image, which sending leaves captured (app.core.to_send),
+    # is not in the manifest (module header).
+    from app.core.to_send import has_no_image
+    records = [rec for rec in _records_at_one_instant(db, volume) if not has_no_image(rec)]
     found = _Collector()
     _check_records(records, found)
     current = _current_images(records)
