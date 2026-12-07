@@ -1,7 +1,8 @@
 // The dashboard's activity calendar: the client call, the two views, the
-// day line, keyboard navigation and the error state.
+// day line, keyboard navigation, the error state, and the newest month's
+// label inside the map.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
@@ -9,6 +10,8 @@ import { userEvent } from 'vitest/browser';
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 import { activityApi, type DailyActivity } from '$lib/api';
+import { locale, type Locale } from '$lib/i18n';
+import '../../../app.css';
 import ActivityCalendar from './ActivityCalendar.svelte';
 
 // 182 days ending Thursday 2026-10-22; the 26 weeks shown start on 2026-04-27.
@@ -243,4 +246,56 @@ describe('ActivityCalendar', () => {
 		await expect.element(screen.getByRole('grid')).toBeVisible();
 		errSpy.mockRestore();
 	});
+});
+
+// A week column is 18 px wide, narrower than most short month names in the
+// app's font. When the newest column starts a month, that month's label sits
+// in the last column, against the right edge of the map (604 px): from the
+// first Monday of the month to the Sunday after it.
+describe('ActivityCalendar, the newest month label', () => {
+	// The first Monday of each month of 2027.
+	const FIRST_MONDAYS = [4, 1, 1, 5, 3, 7, 5, 2, 6, 4, 1, 6];
+
+	function endingOn(year: number, month: number, day: number): DailyActivity[] {
+		return Array.from({ length: 182 }, (_, i) => {
+			const d = new Date(year, month, day - (181 - i));
+			const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+			return { date, captured_images: 1, reviewed_records: 1 };
+		});
+	}
+
+	let host: HTMLElement | null = null;
+	afterEach(() => {
+		host?.remove();
+		host = null;
+		vi.restoreAllMocks();
+		locale.set('es');
+	});
+
+	for (const lang of ['es', 'en'] as Locale[]) {
+		for (const [month, day] of FIRST_MONDAYS.entries()) {
+			it(`${lang}, ending 2027-${String(month + 1).padStart(2, '0')}-0${day}: ends inside the map, which does not scroll`, async () => {
+				locale.set(lang);
+				vi.spyOn(activityApi, 'daily').mockResolvedValue(endingOn(2027, month, day));
+				// The Overview's right column at 1920x1080: 646 px, leaving the map
+				// exactly its 604 px inside the card's padding and border.
+				host = document.createElement('div');
+				host.style.width = '646px';
+				document.body.appendChild(host);
+				render(ActivityCalendar, { target: host });
+				await expect.poll(() => host!.querySelector('.act-scroll')).not.toBeNull();
+
+				const map = host.querySelector('.act-map')!.getBoundingClientRect();
+				const labels = host.querySelectorAll<HTMLElement>('.act-months span');
+				const newest = labels[labels.length - 1];
+				expect(newest.style.gridColumn).toBe('26');
+				const range = document.createRange();
+				range.selectNodeContents(newest);
+				const text = range.getBoundingClientRect();
+				expect(text.right).toBeLessThanOrEqual(map.right + 0.5);
+				const wrap = host.querySelector<HTMLElement>('.act-scroll')!;
+				expect(wrap.scrollWidth - wrap.clientWidth).toBe(0);
+			});
+		}
+	}
 });
