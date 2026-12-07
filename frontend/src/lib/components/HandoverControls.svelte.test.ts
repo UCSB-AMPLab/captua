@@ -121,16 +121,16 @@ describe('HandoverControls', () => {
 
 	it('names the records left out for having no image, singular and plural, in both languages', () => {
 		expect(en.vol_handover_left_without_image(1)).toBe(
-			'Captua did not send 1 record because it has no image. Capture its image or delete it.'
+			'Captua did not send 1 record because it has no image. Capture what is missing or delete the record.'
 		);
 		expect(en.vol_handover_left_without_image(1200)).toBe(
-			'Captua did not send 1,200 records because they have no image. Capture their images or delete them.'
+			'Captua did not send 1,200 records because they have no image. Capture what is missing or delete those records.'
 		);
 		expect(es.vol_handover_left_without_image(1)).toBe(
-			'Captua no envió 1 registro porque no tiene imagen. Captura su imagen o elimínalo.'
+			'Captua no envió 1 registro porque no tiene imagen. Captura lo que falta o elimina el registro.'
 		);
 		expect(es.vol_handover_left_without_image(12345)).toBe(
-			'Captua no envió 12.345 registros porque no tienen imagen. Captura sus imágenes o elimínalos.'
+			'Captua no envió 12.345 registros porque no tienen imagen. Captura lo que falta o elimina esos registros.'
 		);
 	});
 
