@@ -2923,7 +2923,7 @@ if [ -e "$KDIR/state/last-deployed-SHA.tmp" ]; then fail "the temporary file is 
 # backend is stopped, before the DROP; after the load every account's
 # token_version is set above both that value and its own restored value, in
 # one statement.
-TV_SQL_7="UPDATE public.users SET token_version = GREATEST(token_version, 7) + 1"
+TV_SQL_7="UPDATE public.users SET token_version = GREATEST(token_version, 7) + 1000000"
 TV_FILE_REL="backups/rollback-token-version"
 tv_update_is() {
     eq "$(grep -c '' "$CASE_DIR/tv-updates" 2>/dev/null || echo 0)" 1 "one update of token_version"
@@ -2958,7 +2958,7 @@ CASE="sign-out, the read before fails: the rollback"
 FAKE_TV_READ_FAIL=1 run_again "$CAPTUA_TEST_STATE/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
 eq "$RC" 0 "exit status"
 db_is restored
-tv_update_is "UPDATE public.users SET token_version = GREATEST(token_version, 0) + 1"
+tv_update_is "UPDATE public.users SET token_version = GREATEST(token_version, 0) + 1000000"
 has "⚠ Could not read the sign-in generations (users.token_version) of the database before the restore."
 has "a sign-out, a password change or a deactivation since the backup"
 has "  Sign-in:   everyone has been signed out, but sessions from before the rollback may still be valid"

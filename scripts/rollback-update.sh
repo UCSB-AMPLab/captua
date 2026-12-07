@@ -54,10 +54,15 @@
 #      database (B) and keeps it in backups/rollback-token-version, for a
 #      retry that finds the database dropped or partly loaded; after the
 #      load it sets every account's token_version to GREATEST(its restored
-#      value, B) + 1, in one statement. No token issued before the rollback
-#      carries that value: the backend only ever raises an account's value,
-#      so a token carries at most the account's value in the backup or its
-#      value before the rollback, and B is at least the latter. When B
+#      value, B) + 1000000, in one statement. No token issued before the
+#      rollback carries that value: the backend raises an account's value
+#      by one at a time (a sign-out everywhere, a password change or reset,
+#      a deactivation), so a token carries at most the account's value in
+#      the backup or its value before the rollback. B is at least the
+#      latter for every account that still exists. An account deleted since
+#      the backup is not in B, and its last value cannot be read; the step
+#      of a million is what keeps its tokens out: the restored account's
+#      new value is a million above the largest surviving one. When B
 #      cannot be read it is taken as 0, which ends a session only when the
 #      account's value has not risen since the backup (no sign-out, password
 #      change or deactivation since); the script says so. A restored
@@ -2403,7 +2408,7 @@ esac
 # reports: done, unread (done, from the restored values alone), nocolumn or
 # failed.
 SIGN_OUT=""
-TOKEN_VERSION_SQL="UPDATE public.users SET token_version = GREATEST(token_version, ${TOKEN_VERSION_BEFORE:-0}) + 1"
+TOKEN_VERSION_SQL="UPDATE public.users SET token_version = GREATEST(token_version, ${TOKEN_VERSION_BEFORE:-0}) + 1000000"
 end_sign_in_sessions() {
     local column=0
     token_version_column || column=$?
