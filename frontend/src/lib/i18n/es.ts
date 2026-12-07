@@ -441,7 +441,7 @@ export const es = {
 	// otra versión (BackendChangedNotice); su botón es unit_not_answering_reload.
 	backend_changed_title: 'El equipo ahora usa otra versión de Captua',
 	backend_changed_body:
-		'La versión de Captua de este equipo se cambió después de que abriste esta página. Recarga la página para continuar. Hasta que la recargues, Captua no envía nada desde esta página.',
+		'Después de que abriste esta página, se instaló otra versión de Captua en este equipo. Recarga la página para continuar. Mientras no la recargues, Captua no le envía al equipo nada de lo que hagas en esta página.',
 	// NEH-252/348: el tipo de cámara que usa el equipo (Configuración >
 	// Cámaras, Diagnóstico y el panel de cámaras de la pantalla de captura).
 	// Los nombres de los controladores (picamera2, gphoto2, chdk) solo

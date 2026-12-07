@@ -420,7 +420,7 @@ export const en: Messages = {
 	// unit_not_answering_reload.
 	backend_changed_title: 'This unit now runs another version of Captua',
 	backend_changed_body:
-		'The version of Captua on this unit was changed after you opened this page. Reload the page to continue. Until you reload it, Captua sends nothing from this page.',
+		'After you opened this page, another version of Captua was installed on this unit. Reload the page to continue. Until you reload it, Captua sends the unit nothing of what you do on this page.',
 	// NEH-252/348: the kind of camera the unit drives (Settings > Cameras,
 	// Diagnostics, the capture screen's camera panel). Driver names
 	// (picamera2, gphoto2, chdk) appear only in Diagnostics, beside these.
