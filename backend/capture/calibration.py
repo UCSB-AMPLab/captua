@@ -86,49 +86,51 @@ class CameraCalibration:
             print(f"Resolution: {img_size[0]}x{img_size[1]}")
 
         picam2 = Picamera2(self.camera_index)
-        config = picam2.create_still_configuration(main={"size": img_size})
-        picam2.configure(config)
-        picam2.start()
+        started = False
+        try:
+            config = picam2.create_still_configuration(main={"size": img_size})
+            picam2.configure(config)
+            picam2.start()
+            started = True
         
-        # Set autofocus to Auto mode
-        picam2.set_controls({"AfMode": 1})
+            # Set autofocus to Auto mode
+            picam2.set_controls({"AfMode": 1})
         
-        if verbose:
-            print("\n[INFO] Running autofocus...")
-        
-        af_start = time.time()
-        success = picam2.autofocus_cycle()
-        af_time = time.time() - af_start
-        
-        result = {
-            "success": success,
-            "af_time": af_time,
-            "lens_position": None,
-            "distance_meters": None
-        }
-        
-        if success:
-            metadata = picam2.capture_metadata()
-            lens_position = metadata.get("LensPosition")
-            
-            if lens_position:
-                distance_meters = 1 / lens_position if lens_position > 0 else float('inf')
-                
-                result["lens_position"] = lens_position
-                result["distance_meters"] = distance_meters
-                
-                if verbose:
-                    print(f"[OK] Autofocus succeeded in {af_time:.2f}s")
-                    print(f"[INFO] Optimal LensPosition: {lens_position:.2f} dioptres")
-                    print(f"[INFO] Approximate distance: {distance_meters:.2f} meters ({distance_meters*100:.0f} cm)")
-                    print(f"[INFO] Using manual focus will be ~100x faster than AF")
-        else:
             if verbose:
-                print(f"[ERROR] Autofocus failed after {af_time:.2f}s")
+                print("\n[INFO] Running autofocus...")
         
-        picam2.stop()
-        picam2.close()
+            af_start = time.time()
+            success = picam2.autofocus_cycle()
+            af_time = time.time() - af_start
         
+            result = {
+                "success": success,
+                "af_time": af_time,
+                "lens_position": None,
+                "distance_meters": None
+            }
+        
+            if success:
+                metadata = picam2.capture_metadata()
+                lens_position = metadata.get("LensPosition")
+            
+                if lens_position:
+                    distance_meters = 1 / lens_position if lens_position > 0 else float('inf')
+                
+                    result["lens_position"] = lens_position
+                    result["distance_meters"] = distance_meters
+                
+                    if verbose:
+                        print(f"[OK] Autofocus succeeded in {af_time:.2f}s")
+                        print(f"[INFO] Optimal LensPosition: {lens_position:.2f} dioptres")
+                        print(f"[INFO] Approximate distance: {distance_meters:.2f} meters ({distance_meters*100:.0f} cm)")
+                        print(f"[INFO] Using manual focus will be ~100x faster than AF")
+            else:
+                if verbose:
+                    print(f"[ERROR] Autofocus failed after {af_time:.2f}s")
+        finally:
+            _release(picam2, started)
+
         self.calibration_data["focus"] = result
         self.calibration_data["calibrated_at"] = datetime.now(timezone.utc).isoformat()
         
@@ -210,40 +212,41 @@ class CameraCalibration:
 
         Returns (the gains of every frame that reported them, the final
         frame's gains, the final frame's colour temperature). A call to the
-        camera that raises is the last one made: the camera is not stopped
-        or closed after it.
+        camera that raises is raised once the camera is released
+        (_release), so the next Picamera2(index) can open it.
         """
         picam2 = Picamera2(self.camera_index)
+        started = False
+        try:
+            # Use preview config for faster frame capture during calibration
+            config = picam2.create_preview_configuration(
+                main={"size": img_size}
+            )
+            picam2.configure(config)
+            picam2.start()
+            started = True
 
-        # Use preview config for faster frame capture during calibration
-        config = picam2.create_preview_configuration(
-            main={"size": img_size}
-        )
-        picam2.configure(config)
-        picam2.start()
+            if verbose:
+                print("\n[INFO] Running AWB convergence...")
 
-        if verbose:
-            print("\n[INFO] Running AWB convergence...")
+            # Enable auto white balance and let it converge
+            picam2.set_controls({"AwbEnable": True, "AwbMode": 0})  # 0 = Auto
 
-        # Enable auto white balance and let it converge
-        picam2.set_controls({"AwbEnable": True, "AwbMode": 0})  # 0 = Auto
+            # Capture frames to allow AWB to stabilize
+            awb_gains_history = []
+            for i in range(stabilization_frames):
+                metadata = picam2.capture_metadata()
+                gains = metadata.get("ColourGains")
+                if gains:
+                    awb_gains_history.append(gains)
+                if verbose and gains and (i + 1) % 10 == 0:
+                    print(f"  Frame {i+1}/{stabilization_frames}: R={gains[0]:.3f}, B={gains[1]:.3f}")
 
-        # Capture frames to allow AWB to stabilize
-        awb_gains_history = []
-        for i in range(stabilization_frames):
-            metadata = picam2.capture_metadata()
-            gains = metadata.get("ColourGains")
-            if gains:
-                awb_gains_history.append(gains)
-            if verbose and gains and (i + 1) % 10 == 0:
-                print(f"  Frame {i+1}/{stabilization_frames}: R={gains[0]:.3f}, B={gains[1]:.3f}")
-
-        final_metadata = picam2.capture_metadata()
-        final_gains = final_metadata.get("ColourGains")
-        colour_temp = final_metadata.get("ColourTemperature")
-
-        picam2.stop()
-        picam2.close()
+            final_metadata = picam2.capture_metadata()
+            final_gains = final_metadata.get("ColourGains")
+            colour_temp = final_metadata.get("ColourTemperature")
+        finally:
+            _release(picam2, started)
         return awb_gains_history, final_gains, colour_temp
 
     def save_profile(self, filepath: str):
@@ -306,6 +309,19 @@ class CameraCalibration:
                 recommendations["_wb_note"] = f"Custom WB gains (R={awb_gains[0]:.3f}, B={awb_gains[1]:.3f})"
         
         return recommendations
+
+
+def _release(picam2, started: bool) -> None:
+    """Stop a calibration's camera if it was started, then close it.
+
+    Called in a finally, so a calibration that raises part-way still
+    releases the camera; close is called even when stop raises.
+    """
+    try:
+        if started:
+            picam2.stop()
+    finally:
+        picam2.close()
 
 
 def _record_awb_result(result: Dict[str, Any], history: list, final_gains, colour_temp) -> None:
