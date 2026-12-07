@@ -66,6 +66,10 @@ const records = [1, 2].map((id) => ({
 	images: [image(id * 10)]
 }));
 
+// A row of the list view, found by its title column, which shows the names
+// of the record's files (NEH-224).
+const listRow = (id: number) => page.getByText(`p${id}.jpg`);
+
 function handlers() {
 	return {
 		'GET /system/unit': TESTING_UNIT,
@@ -145,7 +149,7 @@ describe('volume page, testing account', () => {
 	it('offers Download pictures and no export chooser, and no hand-over', async () => {
 		rec = recordRequests(handlers());
 		const { slot } = renderPage();
-		await expect.element(page.getByText('Folio 2')).toBeInTheDocument();
+		await expect.element(listRow(20)).toBeInTheDocument();
 		await expect
 			.element(page.getByRole('button', { name: en.testing_download_pictures }))
 			.toBeVisible();
@@ -157,7 +161,7 @@ describe('volume page, testing account', () => {
 	it('downloads the pictures from the file route only', async () => {
 		rec = recordRequests(handlers());
 		renderPage();
-		await expect.element(page.getByText('Folio 2')).toBeInTheDocument();
+		await expect.element(listRow(20)).toBeInTheDocument();
 		await page.getByRole('button', { name: en.testing_download_pictures }).click();
 		await expect
 			.poll(() => rec.to('GET /records/images/{img_id}/file').map((r) => r.path))
@@ -169,8 +173,8 @@ describe('volume page, testing account', () => {
 	it('has no Comments tab in the spread view, and requests nothing refused there', async () => {
 		rec = recordRequests(handlers());
 		renderPage();
-		await expect.element(page.getByText('Folio 2')).toBeInTheDocument();
-		await page.getByText('Folio 1').click();
+		await expect.element(listRow(20)).toBeInTheDocument();
+		await listRow(10).click();
 		await expect.element(page.getByRole('button', { name: en.vol_tab_info })).toBeVisible();
 		expect(page.getByRole('button', { name: en.vol_tab_comments }).elements()).toHaveLength(0);
 		await new Promise((r) => setTimeout(r, 100));
@@ -196,14 +200,14 @@ describe('volume page, operator, unchanged', () => {
 		rec = recordRequests(handlers());
 		const slot: VolumeTopbarSlot = { actions: null, reloadRecords: null };
 		render(VolumePage, { context: volumeTopbarContext(slot) });
-		await expect.element(page.getByText('Folio 2')).toBeInTheDocument();
+		await expect.element(listRow(20)).toBeInTheDocument();
 		await expect.poll(() => rec.to('GET /records/to-retake/summary').length).toBeGreaterThan(0);
 		await expect.element(page.getByRole('button', { name: en.vol_export })).toBeVisible();
 		expect(
 			page.getByRole('button', { name: en.testing_download_pictures }).elements()
 		).toHaveLength(0);
 		await expect.poll(() => slot.actions).not.toBeNull();
-		await page.getByText('Folio 1').click();
+		await listRow(10).click();
 		await expect.element(page.getByRole('button', { name: en.vol_tab_comments })).toBeVisible();
 	});
 });

@@ -46,6 +46,10 @@ function records(status: string): ApiRecord[] {
 	);
 }
 
+// A row of the list view, found by its title column, which shows the names
+// of the record's files (NEH-224).
+const listRow = (id: number) => page.getByText(`f${id}.jpg`);
+
 beforeEach(() => {
 	locale.set('en');
 	authStore.setSession(admin);
@@ -65,7 +69,7 @@ async function mount(status: string) {
 	vi.spyOn(recordsApi, 'listAll').mockResolvedValue(records(status));
 	const slot: VolumeTopbarSlot = { actions: null, reloadRecords: null };
 	render(VolumePage, { context: volumeTopbarContext(slot) });
-	await expect.element(page.getByText('Folio 2').first()).toBeInTheDocument();
+	await expect.element(listRow(2).first()).toBeInTheDocument();
 	return page.getByRole('button', { name: en.vol_export });
 }
 

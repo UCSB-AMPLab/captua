@@ -54,6 +54,10 @@ const records = [1, 2].map(
 		}) as unknown as ApiRecord
 );
 
+// A row of the list view, found by its title column, which shows the names
+// of the record's files (NEH-224).
+const listRow = (id: number) => page.getByText(`f${id}.jpg`);
+
 let saved: { download: string; href: string }[] = [];
 
 beforeEach(async () => {
@@ -81,7 +85,7 @@ async function openChooser(role: UserRole) {
 	authStore.setSession(user(role));
 	const slot: VolumeTopbarSlot = { actions: null, reloadRecords: null };
 	render(VolumePage, { context: volumeTopbarContext(slot) });
-	await expect.element(page.getByText('Folio 2')).toBeInTheDocument();
+	await expect.element(listRow(2)).toBeInTheDocument();
 	await page.getByRole('button', { name: 'Exportar BagIt' }).click();
 	await expect.element(page.getByText(es.vol_bagit_option_title)).toBeInTheDocument();
 }

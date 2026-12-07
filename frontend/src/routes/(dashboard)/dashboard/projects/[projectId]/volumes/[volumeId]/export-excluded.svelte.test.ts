@@ -52,6 +52,10 @@ function rec(id: number, status: ApiRecord['status']): ApiRecord {
 	} as unknown as ApiRecord;
 }
 
+// A row of the list view, found by its title column, which shows the names
+// of the record's files (NEH-224).
+const listRow = (id: number) => page.getByText(`f${id}.jpg`);
+
 let exportSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
@@ -75,7 +79,7 @@ async function startExport(records: ApiRecord[]) {
 	vi.spyOn(recordsApi, 'listAll').mockResolvedValue(records);
 	const slot: VolumeTopbarSlot = { actions: null, reloadRecords: null };
 	render(VolumePage, { context: volumeTopbarContext(slot) });
-	await expect.element(page.getByText('Folio 2').first()).toBeInTheDocument();
+	await expect.element(listRow(2).first()).toBeInTheDocument();
 	await page.getByRole('button', { name: es.vol_export }).click();
 	await page.getByText(es.vol_bagit_option_title).click();
 }

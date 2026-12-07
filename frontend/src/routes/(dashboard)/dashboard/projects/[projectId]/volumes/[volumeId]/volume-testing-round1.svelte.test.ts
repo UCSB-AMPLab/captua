@@ -56,6 +56,10 @@ const records = [1, 2].map((id) => ({
 	images: [image(id * 10)]
 }));
 
+// A row of the list view, found by its title column, which shows the names
+// of the record's files (NEH-224).
+const listRow = (id: number) => page.getByText(`p${id}.jpg`);
+
 let rec: Recorder;
 let fileAnswer: () => Response | Promise<Response>;
 
@@ -95,7 +99,7 @@ function renderPage() {
 }
 
 async function startZip(role: 'testing' | 'operator') {
-	await expect.element(page.getByText('Folio 2')).toBeInTheDocument();
+	await expect.element(listRow(20)).toBeInTheDocument();
 	if (role === 'testing') {
 		await page.getByRole('button', { name: en.testing_download_pictures }).click();
 	} else {
@@ -151,7 +155,7 @@ describe('the grid', () => {
 		authStore.setSession(TESTING_USER);
 		serve();
 		renderPage();
-		await expect.element(page.getByText('Folio 2')).toBeInTheDocument();
+		await expect.element(listRow(20)).toBeInTheDocument();
 		await page.getByRole('button', { name: en.vol_view_grid }).click();
 		await expect.element(page.getByRole('list', { name: en.legend_title })).toBeVisible();
 		expect(page.getByRole('button', { name: en.common_filters }).elements()).toHaveLength(0);
@@ -163,7 +167,7 @@ describe('the grid', () => {
 		authStore.setSession(OPERATOR);
 		serve();
 		renderPage();
-		await expect.element(page.getByText('Folio 2')).toBeInTheDocument();
+		await expect.element(listRow(20)).toBeInTheDocument();
 		await page.getByRole('button', { name: en.vol_view_grid }).click();
 		await expect.element(page.getByText(en.legend_rejected)).toBeVisible();
 		await page.getByRole('button', { name: en.common_filters }).click();
@@ -205,7 +209,7 @@ describe('an operator with the stored user, unchanged', () => {
 		authStore.setSession(OPERATOR);
 		serve();
 		render(VolumePageHost);
-		await expect.element(page.getByText('Folio 2')).toBeInTheDocument();
+		await expect.element(listRow(20)).toBeInTheDocument();
 		await new Promise((r) => setTimeout(r, 150));
 		expect(rec.requests.map((r) => `${r.method} ${r.template}`)).toEqual(BASELINE);
 	});

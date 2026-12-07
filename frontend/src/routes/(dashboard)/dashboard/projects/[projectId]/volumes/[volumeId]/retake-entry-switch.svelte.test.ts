@@ -47,14 +47,19 @@ const operator: AuthUser = {
 
 function rec(id: number, sequence: number, status: ApiRecord['status']): ApiRecord {
 	// One current image: a captured record with none is not one to send (NEH-463).
+	// Its file name is what the list view shows for the record (NEH-224).
 	return {
 		id,
 		title: `Par ${id}`,
 		status,
 		sequence,
-		images: [{ id: id * 10, record_id: id, is_current: true }]
+		images: [{ id: id * 10, record_id: id, is_current: true, filename: `par${id}.jpg` }]
 	} as unknown as ApiRecord;
 }
+
+// A row of the list view, found by its title column, which shows the names
+// of the record's files (NEH-224).
+const listRow = (screen: ReturnType<typeof render>, id: number) => screen.getByText(`par${id}.jpg`);
 
 // Volume 7 has three pending, its first record 1; volume 8 has none.
 const summaryA: RetakeSummary = {
@@ -103,7 +108,7 @@ async function openAThenB(secondSummary: () => Promise<RetakeSummary>) {
 		.toBeVisible();
 
 	pageStore.value?.set(pageAt('8'));
-	await expect.element(screen.getByText('Par 20')).toBeInTheDocument();
+	await expect.element(listRow(screen, 20)).toBeInTheDocument();
 	await expect.poll(() => summary.mock.calls.length).toBe(2);
 	await expect.poll(() => slot.actions).not.toBeNull();
 	const actions = render(SnippetHost, { snippet: slot.actions! });
@@ -145,10 +150,10 @@ describe('volume page: the recapture count follows the volume', () => {
 			.mockImplementation(() => new Promise<RetakeSummary>(() => {}));
 		const slot: VolumeTopbarSlot = { actions: null, reloadRecords: null };
 		const screen = render(VolumePage, { context: volumeTopbarContext(slot) });
-		await expect.element(screen.getByText('Par 1')).toBeInTheDocument();
+		await expect.element(listRow(screen, 1)).toBeInTheDocument();
 
 		pageStore.value?.set(pageAt('8'));
-		await expect.element(screen.getByText('Par 20')).toBeInTheDocument();
+		await expect.element(listRow(screen, 20)).toBeInTheDocument();
 		releaseA();
 		await new Promise((r) => setTimeout(r, 100));
 		await expect.poll(() => slot.actions).not.toBeNull();
