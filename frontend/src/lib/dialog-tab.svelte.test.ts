@@ -162,16 +162,29 @@ describe('trapFocus, Tab with controls always reachable outside it', () => {
 });
 
 describe('trapFocus, a dialog with no control of its own', () => {
-	it('moves Tab through the controls outside, then to the dialog, whatever the Shift key', () => {
+	it('moves Tab through the controls outside, then to the dialog', () => {
 		const node = dialog([]);
 		button('r1', document.body, true);
 		button('r2', document.body, true);
 		expect(focused()).toBe(node);
 		expect(press('Tab').defaultPrevented).toBe(true);
 		expect(label()).toBe('r1');
-		expect(press('Tab', true).defaultPrevented).toBe(true);
+		expect(press('Tab').defaultPrevented).toBe(true);
 		expect(label()).toBe('r2');
 		expect(press('Tab').defaultPrevented).toBe(true);
+		expect(focused()).toBe(node);
+	});
+
+	it('moves Shift+Tab through the controls outside the other way, then to the dialog', () => {
+		const node = dialog([]);
+		button('r1', document.body, true);
+		button('r2', document.body, true);
+		expect(focused()).toBe(node);
+		expect(press('Tab', true).defaultPrevented).toBe(true);
+		expect(label()).toBe('r2');
+		expect(press('Tab', true).defaultPrevented).toBe(true);
+		expect(label()).toBe('r1');
+		expect(press('Tab', true).defaultPrevented).toBe(true);
 		expect(focused()).toBe(node);
 	});
 
