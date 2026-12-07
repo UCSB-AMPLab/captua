@@ -539,6 +539,74 @@ describe('Overview: a camera that cannot capture', () => {
 	}
 });
 
+describe('Overview: a camera that is not answering (NEH-467)', () => {
+	it('says the strings exactly as written', () => {
+		expect(en.dash_camera_not_answering_badge).toBe('Not answering');
+		expect(es.dash_camera_not_answering_badge).toBe('No responde');
+		expect(en.dash_camera_not_answering_title).toBe(
+			'Captua gets no answer from one of the cameras.'
+		);
+		expect(es.dash_camera_not_answering_title).toBe(
+			'Captua no recibe respuesta de una de las cámaras.'
+		);
+		expect(en.dash_camera_not_answering_title_both).toBe(
+			'Captua gets no answer from either camera.'
+		);
+		expect(es.dash_camera_not_answering_title_both).toBe(
+			'Captua no recibe respuesta de ninguna de las dos cámaras.'
+		);
+	});
+
+	for (const [lang, msgs] of [
+		['es', es],
+		['en', en]
+	] as const) {
+		it(`${lang}, one camera not answering: that row is not usable, the notice names it and offers no Reconnect`, async () => {
+			locale.set(lang);
+			signIn('operator');
+			serveOverview('ok', { devices: [BOTH[0], { ...BOTH[1], not_answering: true }] });
+			render(Overview);
+			await expect
+				.poll(() => rows().map((r) => r.badge))
+				.toEqual(['OK', msgs.dash_camera_not_answering_badge]);
+			await expect.poll(() => notices().length).toBe(1);
+			const notice = notices()[0];
+			expect(text(notice.querySelector('.notice-title'))).toBe(
+				msgs.dash_camera_not_answering_title
+			);
+			expect(text(notice.querySelector('.notice-body'))).toBe(
+				msgs.lv_camera_not_answering(msgs.lv_camera_in_sentence({ role: 'left' }))
+			);
+			expect(notice.querySelector('button, a')).toBeNull();
+			expect(buttonsNamed(msgs.dash_camera_reconnect)).toHaveLength(0);
+		});
+	}
+
+	it('both cameras not answering, one with an error as well: the notice for both names each camera', async () => {
+		locale.set('en');
+		signIn('admin');
+		serveOverview('ok', {
+			devices: [
+				{ ...BOTH[0], not_answering: true },
+				{ ...BOTH[1], not_answering: true, error: 'x' }
+			]
+		});
+		render(Overview);
+		await expect
+			.poll(() => rows().map((r) => r.badge))
+			.toEqual([en.dash_camera_not_answering_badge, en.dash_camera_not_answering_badge]);
+		await expect.poll(() => notices().length).toBe(1);
+		const notice = notices()[0];
+		expect(text(notice.querySelector('.notice-title'))).toBe(
+			en.dash_camera_not_answering_title_both
+		);
+		expect([...notice.querySelectorAll('.notice-body')].map((b) => text(b))).toEqual([
+			en.lv_camera_not_answering('the left camera'),
+			en.lv_camera_not_answering('the right camera')
+		]);
+	});
+});
+
 describe('Overview: the preview test panel is gone', () => {
 	it('no Test, Focus, test capture, preview box or fixed "2 cameras" badge, and no preview request', async () => {
 		signIn('admin');

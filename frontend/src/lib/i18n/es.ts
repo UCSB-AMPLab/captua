@@ -302,6 +302,11 @@ export const es = {
 		'La cámara está conectada, pero Captua no puede capturar con ella. Para ver el motivo, presiona "Revisar cámaras".',
 	dash_camera_unusable_body_both:
 		'Las dos cámaras están conectadas, pero Captua no puede capturar con ellas. Para ver el motivo, presiona "Revisar cámaras".',
+	// A listed camera whose start has not returned (the device list's
+	// `not_answering`, NEH-467); the notice's body is lv_camera_not_answering.
+	dash_camera_not_answering_badge: 'No responde',
+	dash_camera_not_answering_title: 'Captua no recibe respuesta de una de las cámaras.',
+	dash_camera_not_answering_title_both: 'Captua no recibe respuesta de ninguna de las dos cámaras.',
 	dash_camera_reconnect: 'Reconectar cámaras',
 	dash_camera_reconnect_error: 'No se pudo reconectar',
 

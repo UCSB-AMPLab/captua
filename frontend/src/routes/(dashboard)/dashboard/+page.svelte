@@ -41,7 +41,12 @@
 	// A camera counts as OK only when the unit can capture with it: a listed
 	// device that carries an `error` (two bodies on one parity, a body with no
 	// identity) is shown as unavailable, with a notice that sends to the
-	// camera check. Cameras of another kind than the unit is set for put
+	// camera check. A listed device whose start has not returned
+	// (`not_answering`, NEH-467) is shown as not answering, with a notice that
+	// names it as lv_camera_in_sentence does and offers no action: the
+	// remedy is to switch it off and on, or to restart the unit. That notice
+	// comes after the ones for a missing camera and before the one for an
+	// unavailable camera. Cameras of another kind than the unit is set for put
 	// their notice in place of the other camera notices, and then the camera
 	// block offers no Reconnect: the cameras are there, of the wrong kind.
 	//
@@ -159,7 +164,7 @@
 	let allVolumes = $state<Volume[]>([]);
 	let allProjects = $state<Project[]>([]);
 
-	type CameraStatus = 'ok' | 'not-found' | 'unusable' | 'unknown';
+	type CameraStatus = 'ok' | 'not-found' | 'not-answering' | 'unusable' | 'unknown';
 	type CameraState = { status: CameraStatus; model: string | null; role: 'left' | 'right' | null };
 	type Sides = { left: CameraState; right: CameraState };
 	// The one refresh every camera statement on the page reads. `kind` is the
@@ -181,9 +186,16 @@
 		const sides = sidesFromDevices(devices);
 		const state = (side: 'left' | 'right', index: number): CameraState => {
 			const info = sides[side];
-			const unusable = devices.find((d) => d.index === index)?.error;
+			const listed = devices.find((d) => d.index === index);
 			return {
-				status: info.status === 'ok' && unusable ? 'unusable' : info.status,
+				status:
+					info.status !== 'ok'
+						? info.status
+						: listed?.not_answering === true
+							? 'not-answering'
+							: listed?.error
+								? 'unusable'
+								: 'ok',
 				model: info.model,
 				role: info.role ?? null
 			};
@@ -312,6 +324,17 @@
 	let missingSides = $derived(
 		(['left', 'right'] as const).filter((side) => cameras[side].status === 'not-found')
 	);
+	let notAnsweringSides = $derived(
+		(['left', 'right'] as const).filter((side) => cameras[side].status === 'not-answering')
+	);
+	// A camera named inside a sentence, as lv_camera_in_sentence names it:
+	// by the page its confirmed role gives it, or by its number.
+	function cameraInSentence(side: 'left' | 'right'): string {
+		const role = cameras[side].role;
+		return role
+			? $m.lv_camera_in_sentence({ role })
+			: $m.lv_camera_in_sentence({ number: side === 'left' ? 1 : 2 });
+	}
 	let unusableSides = $derived(
 		(['left', 'right'] as const).filter((side) => cameras[side].status === 'unusable')
 	);
@@ -325,7 +348,7 @@
 	);
 	// Which camera notice "Needs attention" holds, if any, once the refresh
 	// on screen has its kind answer.
-	let cameraNotice = $derived<'kind' | 'one' | 'none' | 'unusable' | null>(
+	let cameraNotice = $derived<'kind' | 'one' | 'none' | 'not-answering' | 'unusable' | null>(
 		!canSeeCameras || !view.settled
 			? null
 			: kind
@@ -334,9 +357,11 @@
 					? 'none'
 					: missingSides.length === 1
 						? 'one'
-						: unusableSides.length > 0
-							? 'unusable'
-							: null
+						: notAnsweringSides.length > 0
+							? 'not-answering'
+							: unusableSides.length > 0
+								? 'unusable'
+								: null
 	);
 
 	// Null until it arrives, and when it cannot be loaded: then no notice.
@@ -557,6 +582,20 @@
 							</AttentionNotice>
 						{:else if cameraNotice === 'kind' && kind && kindReport}
 							{@render kindAttention(kind, kindReport)}
+						{:else if cameraNotice === 'not-answering'}
+							<!-- No action: the remedy is to switch the camera off and on, or restart the unit. -->
+							<AttentionNotice icon="camera-off">
+								<p class="notice-title">
+									{notAnsweringSides.length === 2
+										? $m.dash_camera_not_answering_title_both
+										: $m.dash_camera_not_answering_title}
+								</p>
+								{#each notAnsweringSides as side (side)}
+									<p class="notice-body">
+										{$m.lv_camera_not_answering(cameraInSentence(side))}
+									</p>
+								{/each}
+							</AttentionNotice>
 						{:else if cameraNotice === 'unusable'}
 							<AttentionNotice icon="camera-off">
 								<p class="notice-title">
@@ -631,7 +670,9 @@
 									<div
 										class="cam-badge"
 										class:ok={status === 'ok'}
-										class:notfound={status === 'not-found' || status === 'unusable'}
+										class:notfound={status === 'not-found' ||
+											status === 'not-answering' ||
+											status === 'unusable'}
 									>
 										{#if status === 'ok'}
 											<svg
@@ -661,6 +702,23 @@
 												/></svg
 											>
 											{$m.camera_not_detected}
+										{:else if status === 'not-answering'}
+											<svg
+												width="9"
+												height="9"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="3"
+												aria-hidden="true"
+												><line x1="18" y1="6" x2="6" y2="18" /><line
+													x1="6"
+													y1="6"
+													x2="18"
+													y2="18"
+												/></svg
+											>
+											{$m.dash_camera_not_answering_badge}
 										{:else if status === 'unusable'}
 											<svg
 												width="9"
