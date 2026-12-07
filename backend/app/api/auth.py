@@ -855,6 +855,22 @@ def get_user(
     return UserRead.model_validate(user)
 
 
+def _end_hold_without_right(db: Session, user_id: int) -> None:
+    """Ends the account's camera hold when, as committed, it may no longer take a quick scan picture.
+
+    The rule is the capture route's role check in its SQL form
+    (app.core.camera_hold.may_take_pictures), together with an active
+    account. A hold left in place would come back if the right came back
+    within ten minutes of the person's last picture, and refuse another
+    person's camera work although nobody had asked for the cameras since.
+    """
+    from app.core import camera_hold
+
+    if db.query(User.id).filter(User.id == user_id, User.is_active.is_(True),
+                                camera_hold.may_take_pictures()).first() is None:
+        camera_hold.forget_owner(user_id)
+
+
 @router.patch("/users/{user_id}/role", response_model=UserRead)
 def update_user_role(
     user_id: int,
@@ -875,7 +891,9 @@ def update_user_role(
     change to or from `quick_scan` takes the person out of the list or
     puts them back (fisqua_queue.operators_body lists administrators and
     operators only). The person's sessions are not ended: the role is read
-    on every request, so the new role applies from their next one.
+    on every request, so the new role applies from their next one. A role
+    that cannot take a quick scan picture ends the person's camera hold
+    after the commit (_end_hold_without_right).
     A change logs `user_role_changed` with the administrator as actor, the
     user as subject and "old -> new" as detail; the role the user already
     has logs nothing.
@@ -895,6 +913,7 @@ def update_user_role(
     db.add(user)
     db.commit()
     db.refresh(user)
+    _end_hold_without_right(db, user.id)
     if old_role != payload.role:
         log_event(db, level="INFO", category="access", action="user_role_changed",
                   actor=current_user.username, subject=user.username, detail=f"{old_role} -> {payload.role}")
@@ -914,7 +933,8 @@ def set_user_active(
 
     Deactivating an active user raises their token_version in the same
     UPDATE, so every token issued to them before stays refused once they
-    are active again; making a user active leaves it. A change logs
+    are active again; making a user active leaves it. Deactivating ends
+    the user's camera hold after the commit (_end_hold_without_right). A change logs
     `user_deactivated` or `user_activated` with the administrator as actor
     and the user as subject; a status set to what it is logs nothing.
     """
@@ -935,6 +955,8 @@ def set_user_active(
                              synchronize_session=False))
     db.commit()
     db.refresh(user)
+    if not is_active:
+        _end_hold_without_right(db, user.id)
     if changed:
         log_event(db, level="INFO", category="access",
                   action="user_activated" if is_active else "user_deactivated",
@@ -964,7 +986,8 @@ def set_user_quick_scan(
     change logs `user_quick_scan_changed` with the administrator as actor,
     the user as subject and "on" or "off" as detail; a value set to what it
     is logs nothing. Fisqua's operator list carries no such field, so
-    nothing is sent to Fisqua.
+    nothing is sent to Fisqua. Switching it off ends the user's camera hold
+    after the commit (_end_hold_without_right).
     """
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
@@ -978,6 +1001,8 @@ def set_user_quick_scan(
                  .update({User.quick_scan: payload.enabled}, synchronize_session=False))
     db.commit()
     db.refresh(user)
+    if not payload.enabled:
+        _end_hold_without_right(db, user.id)
     if changed:
         log_event(db, level="INFO", category="access", action="user_quick_scan_changed",
                   actor=current_user.username, subject=user.username, detail="on" if payload.enabled else "off")
@@ -1072,6 +1097,8 @@ def delete_user(
        .update({QuickScanSession.owner_id: None}, synchronize_session=False))
     db.delete(user)
     db.commit()
+    from app.core import camera_hold
+    camera_hold.forget_owner(user_id)
     log_event(db, level="INFO", category="access", action="user_deleted",
               actor=current_user.username, subject=deleted_username)
     _operators_changed(background_tasks)
