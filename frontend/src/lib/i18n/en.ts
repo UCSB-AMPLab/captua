@@ -781,7 +781,7 @@ export const en: Messages = {
 		'The picture the camera took is not a JPEG, so Captua removed it. Set the camera to JPEG and take the picture again.',
 	qs_err_full: `This quick scan holds ${formatCount(9999, 'en')} pictures, the most it can. Collect them, then take more.`,
 	qs_err_reserve:
-		'Captua took no picture: the storage is nearly full and Captua needs what is left to keep working. Collect or remove pictures. If that is not enough, an administrator or an operator has to free space.',
+		'Captua took no picture: the storage is nearly full and Captua needs what is left to keep working. Collect or remove pictures. If that is not enough, an operator or an administrator has to free space.',
 	qs_err_root_changed:
 		'Captua now stores captures on another drive. Collect these pictures, then take new ones.',
 	qs_err_capture_failed: 'The picture could not be taken. Check the cameras, then try again.',
@@ -793,7 +793,7 @@ export const en: Messages = {
 	qs_err_capture_running: 'Captua is still taking a picture. Wait for it, then try again.',
 	// The camera hold: one person at a time uses the cameras while someone quick scans.
 	qs_err_holds_cameras: (name: string) =>
-		`${name} is using the cameras for a quick scan. You can capture when they finish, or once they have gone ten minutes without taking a picture.`,
+		`${name} is using the cameras for a quick scan. You can capture when they finish, or once they have gone 10 minutes without taking a picture.`,
 	qs_err_cameras_in_use: (name: string) =>
 		`${name} is using the cameras. Try again in a few minutes.`,
 	qs_finish: 'Finish',

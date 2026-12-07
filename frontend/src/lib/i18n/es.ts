@@ -823,7 +823,7 @@ export const es = {
 		'La foto que tomó la cámara no está en JPEG, así que Captua la borró. Configura la cámara en JPEG y vuelve a tomar la foto.',
 	qs_err_full: `Esta captura rápida tiene ${formatCount(9999, 'es')} fotos, el máximo posible. Recógelas y luego toma más.`,
 	qs_err_reserve:
-		'Captua no tomó la foto: el almacenamiento está casi lleno y Captua necesita lo que queda para seguir funcionando. Recoge o borra fotos. Si con eso no basta, un administrador o un operario tiene que liberar espacio.',
+		'Captua no tomó la foto: el almacenamiento está casi lleno y Captua necesita lo que queda para seguir funcionando. Recoge o borra fotos. Si con eso no basta, un operario o un administrador tiene que liberar espacio.',
 	qs_err_root_changed:
 		'Captua ahora guarda las capturas en otro disco. Recoge estas fotos y luego toma otras.',
 	qs_err_capture_failed: 'No se pudo tomar la foto. Revisa las cámaras y vuelve a intentarlo.',
@@ -836,7 +836,7 @@ export const es = {
 		'Captua todavía está tomando una foto. Espera a que termine y vuelve a intentarlo.',
 	// El bloqueo de las cámaras: una sola persona las usa mientras alguien hace una captura rápida.
 	qs_err_holds_cameras: (name: string): string =>
-		`${name} está usando las cámaras para una captura rápida. Podrás capturar cuando termine o cuando lleve diez minutos sin tomar fotos.`,
+		`${name} está usando las cámaras para una captura rápida. Podrás capturar cuando termine o cuando lleve 10 minutos sin tomar fotos.`,
 	qs_err_cameras_in_use: (name: string): string =>
 		`${name} está usando las cámaras. Vuelve a intentarlo en unos minutos.`,
 	qs_finish: 'Terminar',
@@ -3166,7 +3166,7 @@ export const es = {
 	testing_usb_drive: (name: string, size: string, fileSystem: string): string =>
 		`${name}, ${size}, ${fileSystem}`,
 	testing_usb_err_list:
-		'Captua no pudo buscar las memorias USB. Presiona "Actualizar" para intentar de nuevo.',
+		'Captua no pudo buscar las memorias USB. Presiona "Actualizar" para volver a intentarlo.',
 	testing_usb_starting: 'Iniciando la copia…',
 	testing_usb_files: (done: number, total: number): string =>
 		`${formatCount(done, 'es')} de ${formatCount(total, 'es')} archivos copiados`,
@@ -3184,7 +3184,8 @@ export const es = {
 		'Captua no pudo abrir la memoria USB. Sácala, vuelve a conectarla y presiona "Actualizar".',
 	testing_usb_err_full:
 		'La memoria USB no tiene espacio libre suficiente para estas imágenes. Usa una con más espacio.',
-	testing_usb_err_write: 'Captua no pudo escribir en la memoria USB. Revísala e intenta de nuevo.',
+	testing_usb_err_write:
+		'Captua no pudo escribir en la memoria USB. Revísala y vuelve a intentarlo.',
 	testing_usb_err_name:
 		'Uno de los archivos de imagen tiene un nombre que este tipo de memoria no acepta. Avisa al administrador: tiene que revisarlo.',
 	testing_usb_err_unmount:
