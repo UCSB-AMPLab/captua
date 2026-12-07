@@ -230,7 +230,9 @@ def _index_manifest(index: FixityIndex, moves: _Moves, manifest: Path, project_r
 
     Blank lines, lines that are not JSON objects and records with no
     capture id are skipped. The lines that do not parse (a write a power cut
-    tore) are counted with the undecodable ones and logged once.
+    tore) are counted with the undecodable ones and logged once. A record
+    whose path is set but is not text (_has_non_text_path), written by hand
+    or corrupted, is skipped whole and logged with its line.
     """
     try:
         lines, unparsed = read_manifest_lines(manifest)
@@ -247,13 +249,24 @@ def _index_manifest(index: FixityIndex, moves: _Moves, manifest: Path, project_r
             # A line a power cut tore: the appends start a new line after it.
             unparsed += 1
             continue
-        if isinstance(rec, dict) and rec.get("capture_id"):
-            _index_record(index, moves, chain, rec, project_root)
+        if not (isinstance(rec, dict) and rec.get("capture_id")):
+            continue
+        if _has_non_text_path(rec):
+            logger.warning(f"Capture manifest {manifest}: skipped a line whose path is not text: {line[:300]}")
+            continue
+        _index_record(index, moves, chain, rec, project_root)
     if unparsed:
         logger.warning(f"Capture manifest {manifest}: skipped {unparsed} line(s) that are not JSON or not "
                        "UTF-8 (torn writes)")
     if chain:
         moves.chains.append(chain)
+
+
+def _has_non_text_path(rec: dict) -> bool:
+    """Whether a record's `from`, `to` or any `files[].relative_path` is set to something that is not a string."""
+    paths = [rec.get("from"), rec.get("to")]
+    paths += [f.get("relative_path") for f in rec.get("files") or [] if isinstance(f, dict)]
+    return any(p and not isinstance(p, str) for p in paths)
 
 
 def _index_record(index: FixityIndex, moves: _Moves, chain: List[Tuple[str, str, str]], rec: dict,
