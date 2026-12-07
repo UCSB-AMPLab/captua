@@ -7,7 +7,14 @@
 	// it checks the session itself, asking the backend again so that a quick
 	// scan switched off since sign-in is seen: anyone but an administrator or
 	// an operator with quick scan switched on, or a quick-scan-only account
-	// (canQuickScan), is sent to the overview.
+	// (canQuickScan), is sent to the overview, except an administrator or an
+	// operator whose quick scan is switched off and whose session still holds
+	// pictures (NEH-491, collectsQuickScanOnly). For them the screen reads
+	// their session only: it shows the pictures and every way to collect or
+	// remove them, says that an administrator turned quick scan off for their
+	// account, and offers no camera, no Take picture, no Finish and no capture
+	// key, and reads nothing from the cameras. With no pictures they are sent
+	// to the overview too.
 	//
 	// A quick-scan-only account (NEH-354) has this screen only: its header
 	// has no link back to the overview, but its language and its account
@@ -73,9 +80,10 @@
 	import { m } from '$lib/i18n';
 	import { authStore } from '$lib/stores/auth';
 	import { requireSession } from '$lib/stores/session';
-	import { canQuickScan, ensureUnit, quickScanOnly } from '$lib/unit-mode';
+	import { canQuickScan, collectsQuickScanOnly, ensureUnit, quickScanOnly } from '$lib/unit-mode';
 	import {
 		cameraIndices,
+		hasQuickScanPictures,
 		nextCollectStep,
 		quickScanErrorText,
 		usbCopyDoneLines,
@@ -97,6 +105,8 @@
 	const POLL_DOWNLOAD_MS = 2000;
 
 	let allowed = $state(false);
+	// Quick scan is switched off for this person: they collect, they take nothing (NEH-491).
+	let collectOnly = $state(false);
 	let loading = $state(true);
 	let session = $state<QuickScanSession | null>(null);
 	let needsSetup = $state(false);
@@ -129,7 +139,7 @@
 	let enlargeOpener: HTMLElement | null = null;
 	const sessionCheck = new AbortController();
 
-	let ready = $derived(allowed && !loading && !needsSetup);
+	let ready = $derived(allowed && !collectOnly && !loading && !needsSetup);
 	let onlyQuickScan = $derived(quickScanOnly($authStore.user?.role));
 	let images = $derived(session?.images ?? []);
 
@@ -140,9 +150,15 @@
 
 	onMount(async () => {
 		if (!(await requireSession({ revalidate: true, signal: sessionCheck.signal }))) return;
-		if (!canQuickScan(authStore.getUser())) {
-			goto('/dashboard');
-			return;
+		const user = authStore.getUser();
+		if (!canQuickScan(user)) {
+			const held = collectsQuickScanOnly(user) ? await ownSession() : null;
+			if (!hasQuickScanPictures(held)) {
+				goto('/dashboard');
+				return;
+			}
+			collectOnly = true;
+			applySession(held);
 		}
 		allowed = true;
 		ensureUnit();
@@ -150,6 +166,10 @@
 		void isLocalUnit(directBase).then((local) => {
 			onUnit = local;
 		});
+		if (collectOnly) {
+			loading = false;
+			return;
+		}
 		try {
 			const [current, setup, devices, caps] = await Promise.all([
 				quickScanApi.session(),
@@ -168,6 +188,16 @@
 			loading = false;
 		}
 	});
+
+	// The person's own session, or null when it cannot be read.
+	async function ownSession(): Promise<QuickScanSession | null> {
+		try {
+			return await quickScanApi.session();
+		} catch (e) {
+			console.error('[QuickScan] Error reading the session:', e);
+			return null;
+		}
+	}
 
 	onDestroy(() => {
 		sessionCheck.abort();
@@ -354,7 +384,9 @@
 			{/if}
 		</header>
 
-		{#if needsSetup}
+		{#if collectOnly}
+			<p class="qs-notice" role="status">{$m.qs_switched_off}</p>
+		{:else if needsSetup}
 			<p class="qs-message" role="alert">{$m.qs_err_setup_needed}</p>
 		{:else if !loading}
 			<div class="qs-panes">
@@ -407,7 +439,7 @@
 			</div>
 		{/if}
 
-		{#if session?.finished_at}
+		{#if session?.finished_at && !collectOnly}
 			<p class="qs-notice" role="status">{$m.qs_finished}</p>
 		{/if}
 		{#if session && session.count > 0 && session.expires_at && step !== 'removed'}
@@ -486,7 +518,7 @@
 					{$m.qs_discard}
 				</button>
 			</div>
-		{:else if !loading && !needsSetup && step !== 'removed'}
+		{:else if !loading && !needsSetup && !collectOnly && step !== 'removed'}
 			<p class="qs-empty">{$m.qs_empty}</p>
 		{/if}
 	</div>

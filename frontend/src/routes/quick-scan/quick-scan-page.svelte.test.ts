@@ -2,7 +2,9 @@
 // needs, a capture sent again with its own id after no answer, and the
 // volume by download, which removes the pictures only once the person
 // confirms that the ZIP opened with all of them; Finish, which gives the
-// cameras up, and a start refused while another person holds them.
+// cameras up, and a start refused while another person holds them. With
+// quick scan switched off, a person who still has pictures collects them
+// and is offered no way to take one (NEH-491).
 //
 // Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -132,12 +134,24 @@ afterEach(() => {
 });
 
 describe('the quick scan screen', () => {
-	it('sends an operator without quick scan to the overview', async () => {
-		const backend: Backend = { user: { ...OPERATOR, quick_scan: false }, session: null, calls: [] };
-		serve(backend);
-		render(QuickScanPage);
-		await expect.poll(() => vi.mocked(goto).mock.calls).toEqual([['/dashboard']]);
-		expect(backend.calls.some((c) => c.path.startsWith('/quick-scan'))).toBe(false);
+	it('sends an operator without quick scan and with no pictures on the unit to the overview', async () => {
+		for (const held of [null, session(0)]) {
+			vi.mocked(goto).mockClear();
+			const backend: Backend = {
+				user: { ...OPERATOR, quick_scan: false },
+				session: held,
+				calls: []
+			};
+			const spy = serve(backend);
+			const screen = render(QuickScanPage);
+			await expect.poll(() => vi.mocked(goto).mock.calls).toEqual([['/dashboard']]);
+			// Only their own session is read: no camera, no start, no capture.
+			expect(backend.calls.filter((c) => c.path !== '/users/me')).toEqual([
+				{ method: 'GET', path: '/quick-scan/session', body: null }
+			]);
+			screen.unmount();
+			spy.mockRestore();
+		}
 	});
 
 	it('sends a reviewer to the overview whatever the switch says', async () => {
@@ -266,5 +280,76 @@ describe('the quick scan screen', () => {
 		await screen.getByRole('button', { name: en.qs_capture }).click();
 		await expect.element(screen.getByText(en.qs_err_holds_cameras('otto'))).toBeVisible();
 		expect(backend.calls.some((c) => c.path.endsWith('/capture'))).toBe(false);
+	});
+});
+
+// NEH-491: quick scan switched off for a person who still has pictures on the unit.
+describe('the quick scan screen with the switch off', () => {
+	const SWITCHED_OFF = { ...OPERATOR, quick_scan: false };
+
+	for (const role of ['operator', 'admin']) {
+		it(`lets an ${role} collect their pictures and offers no way to take one`, async () => {
+			const backend: Backend = {
+				user: { ...SWITCHED_OFF, role },
+				session: session(2),
+				calls: []
+			};
+			serve(backend);
+			const screen = render(QuickScanPage);
+			await expect.element(screen.getByText(en.qs_switched_off)).toBeVisible();
+			await expect.element(screen.getByRole('button', { name: en.qs_enlarge(2) })).toBeVisible();
+			await expect
+				.element(screen.getByRole('button', { name: en.qs_delete_picture(1) }))
+				.toBeEnabled();
+			await expect.element(screen.getByRole('link', { name: en.qs_download })).toBeVisible();
+			await expect.element(screen.getByRole('button', { name: en.qs_discard })).toBeEnabled();
+			expect(vi.mocked(goto)).not.toHaveBeenCalled();
+			expect(screen.container.querySelector('.qs-capture')).toBeNull();
+			expect(screen.container.querySelector('.qs-cameras')).toBeNull();
+			expect(screen.container.querySelector('.qs-panes')).toBeNull();
+			expect(screen.container.querySelector('.qs-finish')).toBeNull();
+			// No request on load that the backend refuses, or that holds or reads a camera.
+			expect(backend.calls.some((c) => c.path.startsWith('/cameras'))).toBe(false);
+			expect(backend.calls.some((c) => c.method !== 'GET')).toBe(false);
+		});
+	}
+
+	it('removes the pictures after a confirmed download', async () => {
+		const backend: Backend = {
+			user: SWITCHED_OFF,
+			session: session(2, '2026-12-04T15:05:00'),
+			calls: []
+		};
+		serve(backend);
+		const screen = render(QuickScanPage);
+		await screen.getByRole('button', { name: en.qs_confirm_yes(2) }).click();
+		await expect.element(screen.getByText(en.qs_removed(2))).toBeVisible();
+		expect(
+			backend.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/collected'))
+		).toHaveLength(1);
+		// With nothing left there is still nothing to take pictures with.
+		expect(screen.container.querySelector('.qs-capture')).toBeNull();
+		expect(screen.container.textContent).not.toContain(en.qs_empty);
+	});
+
+	it('does not take a picture with the capture key', async () => {
+		const backend: Backend = { user: SWITCHED_OFF, session: session(2), calls: [] };
+		serve(backend);
+		const screen = render(QuickScanPage);
+		await expect.element(screen.getByRole('button', { name: en.qs_enlarge(2) })).toBeVisible();
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space' }));
+		window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', code: 'Space' }));
+		await new Promise((r) => setTimeout(r, 100));
+		expect(backend.calls.some((c) => c.method === 'POST')).toBe(false);
+	});
+
+	it('leaves the screen of a person with the switch on as it was', async () => {
+		const backend: Backend = { user: OPERATOR, session: session(2), calls: [] };
+		serve(backend);
+		const screen = render(QuickScanPage);
+		await expect.element(screen.getByRole('button', { name: en.qs_capture })).toBeVisible();
+		await expect.element(screen.getByRole('button', { name: en.qs_finish })).toBeVisible();
+		expect(screen.container.textContent).not.toContain(en.qs_switched_off);
+		expect(backend.calls.some((c) => c.path === '/cameras/setup')).toBe(true);
 	});
 });

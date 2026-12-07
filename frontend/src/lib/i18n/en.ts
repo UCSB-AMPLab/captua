@@ -747,6 +747,9 @@ export const en: Messages = {
 	qs_count: (n: number) => (n === 1 ? '1 picture' : `${formatCount(n, 'en')} pictures`),
 	qs_size: (bytes: number) => formatBytes(bytes, 'en'),
 	qs_empty: 'No pictures yet.',
+	// NEH-491: quick scan switched off for a person who still has pictures on the unit.
+	qs_switched_off:
+		'An administrator turned off quick scan for your account: you can collect the pictures you already took, but you cannot take new ones.',
 	qs_picture_alt: (n: number) => `Picture ${formatCount(n, 'en')}`,
 	qs_enlarge: (n: number) => `Enlarge picture ${formatCount(n, 'en')}`,
 	qs_delete_picture: (n: number) => `Delete picture ${formatCount(n, 'en')}`,

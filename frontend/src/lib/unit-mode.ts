@@ -436,6 +436,19 @@ export function canQuickScan(
 	return (user?.role === 'admin' || user?.role === 'operator') && user?.quick_scan === true;
 }
 
+/**
+ * An administrator or an operator whose quick scan is switched off (NEH-491):
+ * they take no pictures, but the backend still lets them read, collect and
+ * remove the ones they took while it was on. The quick scan screen and its
+ * sidebar item are theirs while their session holds pictures
+ * (hasQuickScanPictures, quick-scan.ts).
+ */
+export function collectsQuickScanOnly(
+	user: { role?: string | null; quick_scan?: boolean } | null | undefined
+): boolean {
+	return (user?.role === 'admin' || user?.role === 'operator') && user?.quick_scan !== true;
+}
+
 // ---------------------------------------------------------------------------
 // The quick-scan-only account (NEH-354)
 //

@@ -30,6 +30,9 @@
 // quick-scan pictures, which are removed from the unit after the copy, have
 // messages of their own.
 //
+// A person whose quick scan is switched off (NEH-491) keeps the screen
+// while their session holds pictures (hasQuickScanPictures).
+//
 // No import of api.ts, so the tests run in plain node: errors are matched by
 // shape (`status`, `detail`).
 //
@@ -235,4 +238,9 @@ export function collectAddresses(status: UnitAddresses | null | undefined): stri
 		}
 	}
 	return out;
+}
+
+/** Whether a session, as GET /quick-scan/session gives it, holds pictures on the unit (NEH-491). */
+export function hasQuickScanPictures(session: { count: number } | null | undefined): boolean {
+	return (session?.count ?? 0) > 0;
 }

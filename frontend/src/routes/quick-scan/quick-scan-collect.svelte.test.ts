@@ -166,6 +166,26 @@ describe('where the person is', () => {
 		expect(status?.method).toBe('GET');
 	});
 
+	it('offers a person whose quick scan is switched off the USB copy and collecting elsewhere on the unit (NEH-491)', async () => {
+		const backend: Backend = {
+			user: { ...OPERATOR, quick_scan: false },
+			session: session(2),
+			local: true,
+			calls: []
+		};
+		serve(backend);
+		const screen = render(QuickScanPage);
+		await expect.element(screen.getByRole('button', { name: en.qs_copy_usb })).toBeVisible();
+		await expect
+			.element(screen.getByRole('button', { name: en.qs_collect_elsewhere }))
+			.toBeVisible();
+		expect(screen.container.querySelector('.qs-capture')).toBeNull();
+		await screen.getByRole('button', { name: en.qs_copy_usb }).click();
+		await screen.getByRole('button', { name: en.testing_usb_start, exact: true }).click();
+		await expect.element(screen.getByText(en.qs_usb_removed(2))).toBeVisible();
+		expect(backend.calls.some((c) => c.path.startsWith('/cameras'))).toBe(false);
+	});
+
 	it('still asks for the confirmation of a download made elsewhere, without Download again', async () => {
 		serve({
 			user: OPERATOR,

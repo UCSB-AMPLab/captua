@@ -863,6 +863,20 @@ def test_with_the_switch_off_the_owner_still_collects_but_takes_no_picture(clien
 
 
 @pytest.mark.unit
+def test_with_the_switch_off_the_owner_discards_their_pictures_and_finishes(client, db_session, people, cams):
+    """NEH-491: the screen of a person whose switch is off offers Remove without collecting."""
+    h = people["operator"][1]
+    ana = people["operator"][0]
+    sid = _start(client, h)["id"]
+    assert _capture(client, h, sid).status_code == 200
+    resp = client.patch(f"/auth/users/{ana.id}/quick-scan", headers=people["admin"][1], json={"enabled": False})
+    assert resp.status_code == 200
+    assert client.post("/quick-scan/session/finish", headers=h).status_code == 200
+    assert client.post(f"/quick-scan/sessions/{sid}/discard", headers=h).json() == {"removed": 2}
+    assert client.get("/quick-scan/session", headers=h).json() == {"session": None}
+
+
+@pytest.mark.unit
 def test_two_captures_reserved_at_the_same_moment_get_different_capture_numbers(client, db_session, people, cams):
     """Each reservation takes its capture number with its picture numbers, under the row lock, and commits it."""
     from app.core import quick_scan as qs
