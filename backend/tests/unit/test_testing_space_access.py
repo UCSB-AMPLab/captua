@@ -2580,6 +2580,9 @@ IMAGE_PATH_WRITERS = {
     ("app/core/volume_layout.py", "_settle_adoption"),
     ("app/core/volume_layout.py", "_point_row"),
     ("app/core/volume_layout.py", "_settle_thumbnail"),
+    # The same move, for a row whose file is already in its volume's `captures/` under another spelling of
+    # that directory: the row is pointed at the file's own path, which the plan resolved; no file moves.
+    ("app/core/volume_layout.py", "_respell_rows"),
     ("app/api/projects.py", "_update_project_held"),    # a project rename's rebase
     # An adoption's renames, built by its plan from the target's own directory; both volumes real work.
     ("app/core/adopt_apply.py", "_write_rows"),
