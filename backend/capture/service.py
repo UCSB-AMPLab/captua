@@ -938,7 +938,8 @@ def dual_capture_image(
             and it is the pair id.
         root (Path): The projects root, read once by the caller; read here when not given.
         roles (list): The manifest roles of cam1's and cam2's images, in that order,
-            as the caller records them in the database. ["left", "right"] when not given.
+            as the caller records them in the database. ["left", "right"] when not given;
+            a list of any other length than two is refused before either capture.
     Returns:
         tuple: (path1, path2, capture_id, pair_id) - paths to images and manifest IDs.
             Each path is one path: for a multi-format capture, the JPEG, whose
@@ -953,6 +954,10 @@ def dual_capture_image(
     """
     if not filename_index:
         raise ValueError("dual_capture_image needs a filename_index; there is no timestamp fallback")
+    # Refused before either camera is started: the record of the pair
+    # (generate_manifest_record) needs one role for each of the two images.
+    if roles is not None and len(roles) != 2:
+        raise ValueError(f"dual_capture_image needs two roles, one for each camera: got {len(roles)} roles")
 
     if check_camera:
         _check_pair_connected(cam1_config, cam2_config)
