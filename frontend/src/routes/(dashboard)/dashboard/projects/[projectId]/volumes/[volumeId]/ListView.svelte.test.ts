@@ -1,7 +1,8 @@
 // The list keeps a local copy of its records for drag and drop and must
-// follow the records prop when the page loads new ones. Each row names the
-// files of the record's current images under its title, who captured them,
-// and when, as a date and a time (NEH-224).
+// follow the records prop when the page loads new ones. Each row's title
+// column is the names of the files of the record's current images (the
+// record's title for a record with no image); the row also says who
+// captured them, and when, as a date and a time (NEH-224).
 //
 // Version: 0.5.0
 import { describe, it, expect, vi } from 'vitest';
@@ -25,8 +26,8 @@ function makeRecord(id: number, title: string): ApiRecord {
 			{
 				id: id * 10,
 				record_id: id,
-				filename: 'img.jpg',
-				file_path: '/img.jpg',
+				filename: `img-${id}.jpg`,
+				file_path: `/img-${id}.jpg`,
 				format: 'jpg',
 				is_current: true
 			}
@@ -41,12 +42,12 @@ describe('ListView follows its records prop', () => {
 			volumeId: 1,
 			onRecordClick: vi.fn()
 		});
-		await expect.element(screen.getByText('First record')).toBeVisible();
+		await expect.element(screen.getByText('img-1.jpg')).toBeVisible();
 
 		await screen.rerender({ records: [makeRecord(2, 'Second record')] });
 
-		await expect.element(screen.getByText('Second record')).toBeVisible();
-		await expect.element(screen.getByText('First record')).not.toBeInTheDocument();
+		await expect.element(screen.getByText('img-2.jpg')).toBeVisible();
+		await expect.element(screen.getByText('img-1.jpg')).not.toBeInTheDocument();
 	});
 });
 
@@ -77,21 +78,23 @@ function pairRecord(): ApiRecord {
 }
 
 describe('ListView: the files, who captured them and when (NEH-224)', () => {
-	it('names the files of the current images, the user who captured them, and the date and time', async () => {
+	it('gives the files of the current images as the title, the user who captured them, and the date and time', async () => {
 		locale.set('es');
 		const screen = render(ListView, {
 			records: [pairRecord()],
 			volumeId: 1,
 			onRecordClick: vi.fn()
 		});
-		await expect.element(screen.getByText('Folio 3')).toBeVisible();
+		await vi.waitFor(() => expect(document.querySelector('.list-row')).not.toBeNull());
 		const header = document.querySelector('.list-header')!.textContent ?? '';
 		expect(header).toContain(es.vol_col_captured_at);
 		const row = document.querySelector('.list-row')!;
-		// The even/verso page (role left) first, as the thumbnails show them.
-		expect(row.querySelector('.row-files')!.textContent?.trim()).toBe(
+		// The even/verso page (role left) first, as the thumbnails show them,
+		// and nothing else in the title column: not the record's title.
+		expect(row.querySelector('.row-title-cell')!.textContent?.trim()).toBe(
 			'co-ahrb-aht-003-img_0007_c1.CR2 | co-ahrb-aht-003-img_0007_c0.CR2'
 		);
+		expect(screen.getByText('Folio 3').elements()).toHaveLength(0);
 		expect(row.querySelector('.row-user')!.textContent?.trim()).toBe('marta.g');
 		expect(row.querySelector('.row-date')!.textContent?.trim()).toBe(
 			formatApiDate('2026-11-30T14:05:00', 'es', {
@@ -110,7 +113,7 @@ describe('ListView: the files, who captured them and when (NEH-224)', () => {
 		render(ListView, { records: [record], volumeId: 1, onRecordClick: vi.fn() });
 		await vi.waitFor(() => expect(document.querySelector('.list-row')).not.toBeNull());
 		const row = document.querySelector('.list-row')!;
-		expect(row.querySelector('.row-files')).toBeNull();
+		expect(row.querySelector('.row-title-cell')!.textContent?.trim()).toBe('Folio 3');
 		expect(row.querySelector('.row-user')!.textContent?.trim()).toBe('admin');
 		expect(row.querySelector('.row-date')!.textContent?.trim()).toBe(
 			formatApiDate('2026-11-01T09:00:00', 'es', {
