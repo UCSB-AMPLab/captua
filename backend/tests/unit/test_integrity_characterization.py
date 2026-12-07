@@ -183,7 +183,7 @@ def test_the_fixity_index_of_a_tree_of_manifests(override_projects_root, caplog)
     assert sorted(_norm(r.getMessage(), root) for r in caplog.records) == [
         "Capture manifest <root>/proj/metadata/manifest.jsonl: skipped 1 line(s) that are not JSON or not "
         "UTF-8 (torn writes)",
-        "Capture manifest <root>/proj/metadata/manifest.jsonl: skipped a line whose path is not text: "
+        "Capture manifest <root>/proj/metadata/manifest.jsonl: skipped a malformed line: "
         '{"record_type": "relocation", "capture_id": "c6", "from": 7, "to": null}',
         "Capture manifest <root>/xx-test-001/metadata/manifest.jsonl: skipped 1 line(s) that are not JSON or not "
         "UTF-8 (torn writes)",

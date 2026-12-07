@@ -1,11 +1,13 @@
-"""A manifest line whose path field is not text is skipped and logged, and the rest of the manifest is read.
+"""A malformed manifest line is skipped and logged, and the rest of the manifest is read.
 
 A capture manifest can hold lines written by hand or corrupted on the card.
 A line whose `from`, `to` or `files[].relative_path` holds a value that is
-not text (a number, a list) cannot name a file: the fixity index skips it
-with a warning naming the manifest and the line, as it skips a line that
-does not parse. The integrity report and the start-up layout migration both
-read that index, so one such line stops neither.
+not text (a number, a list) or text with a NUL character cannot name a
+file; a line whose `files` is not a list, or whose capture id is
+a list or an object, cannot be indexed. The fixity index skips such a line
+whole, with one warning naming the manifest and quoting the line, as it
+skips a line that does not parse. The integrity report and the start-up
+layout migration both read that index, so one such line stops neither.
 """
 
 import json
@@ -25,6 +27,12 @@ BAD_LINES = {
     "calibration": {"capture_id": "cap-9", "record_type": "colour_card",
                     "files": [{"relative_path": 12, "sha256": "cc" * 32}]},
     "files": {"capture_id": "cap-3", "files": [{"relative_path": 12, "sha256": "dd" * 32}]},
+    "files_not_a_list": {"capture_id": "cap-3", "files": 5},
+    "capture_id_list": {"capture_id": ["cap-3"], "files": []},
+    "capture_id_object": {"capture_id": {"id": "cap-3"}, "files": []},
+    "nul_in_relocation": {"capture_id": "cap-1", "record_type": "relocation", "from": "captures/a\x00.jpg",
+                          "to": "captures/c.jpg"},
+    "nul_in_files": {"capture_id": "cap-3", "files": [{"relative_path": "captures/d\x00.jpg", "sha256": "dd" * 32}]},
 }
 
 
@@ -37,7 +45,7 @@ def _write_manifest(root, bad: dict):
 
 @pytest.mark.unit
 @pytest.mark.parametrize("kind", sorted(BAD_LINES))
-def test_the_index_skips_and_logs_a_line_whose_path_is_not_text(override_projects_root, capture_settings, caplog, kind):
+def test_the_index_skips_and_logs_a_malformed_line(override_projects_root, capture_settings, caplog, kind):
     from app.core.integrity import build_fixity_index
     from capture.manifestHandler import CALIBRATION_RECORD_TYPE
 
@@ -52,7 +60,8 @@ def test_the_index_skips_and_logs_a_line_whose_path_is_not_text(override_project
     assert {"cap-1", "cap-2"} <= index.captured
     assert "cap-3" not in index.captured
     assert index.by_name["cap-2"]["b.jpg"] == "bb" * 32
-    assert str(m) in caplog.text and bad["capture_id"] in caplog.text
+    assert str(m) in caplog.text and json.dumps(bad) in caplog.text
+    assert sum(str(m) in r.getMessage() for r in caplog.records) == 1
 
 
 @pytest.mark.unit

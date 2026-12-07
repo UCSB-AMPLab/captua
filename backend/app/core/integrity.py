@@ -231,8 +231,8 @@ def _index_manifest(index: FixityIndex, moves: _Moves, manifest: Path, project_r
     Blank lines, lines that are not JSON objects and records with no
     capture id are skipped. The lines that do not parse (a write a power cut
     tore) are counted with the undecodable ones and logged once. A record
-    whose path is set but is not text (_has_non_text_path), written by hand
-    or corrupted, is skipped whole and logged with its line.
+    whose fields the index cannot use (_is_malformed), written by hand or
+    corrupted, is skipped whole and logged with its line.
     """
     try:
         lines, unparsed = read_manifest_lines(manifest)
@@ -251,8 +251,8 @@ def _index_manifest(index: FixityIndex, moves: _Moves, manifest: Path, project_r
             continue
         if not (isinstance(rec, dict) and rec.get("capture_id")):
             continue
-        if _has_non_text_path(rec):
-            logger.warning(f"Capture manifest {manifest}: skipped a line whose path is not text: {line[:300]}")
+        if _is_malformed(rec):
+            logger.warning(f"Capture manifest {manifest}: skipped a malformed line: {line[:300]}")
             continue
         _index_record(index, moves, chain, rec, project_root)
     if unparsed:
@@ -262,11 +262,23 @@ def _index_manifest(index: FixityIndex, moves: _Moves, manifest: Path, project_r
         moves.chains.append(chain)
 
 
-def _has_non_text_path(rec: dict) -> bool:
-    """Whether a record's `from`, `to` or any `files[].relative_path` is set to something that is not a string."""
-    paths = [rec.get("from"), rec.get("to")]
-    paths += [f.get("relative_path") for f in rec.get("files") or [] if isinstance(f, dict)]
-    return any(p and not isinstance(p, str) for p in paths)
+def _is_malformed(rec: dict) -> bool:
+    """Whether a record holds a field the index cannot use.
+
+    That is a capture id that cannot be a dictionary key (a list or an
+    object); `files` set to something other than a list; or a `from`, `to`
+    or `files[].relative_path` set to something other than a string, or to
+    a string with a NUL character, which Path.resolve refuses. An entry of
+    `files` that is not an object is passed over by _index_files and
+    _index_calibration, and does not make the record malformed.
+    """
+    if isinstance(rec.get("capture_id"), (list, dict)):
+        return True
+    files = rec.get("files") or []
+    if not isinstance(files, list):
+        return True
+    paths = [rec.get("from"), rec.get("to")] + [f.get("relative_path") for f in files if isinstance(f, dict)]
+    return any(p and (not isinstance(p, str) or "\0" in p) for p in paths)
 
 
 def _index_record(index: FixityIndex, moves: _Moves, chain: List[Tuple[str, str, str]], rec: dict,
