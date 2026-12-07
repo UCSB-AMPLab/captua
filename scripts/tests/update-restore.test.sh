@@ -308,6 +308,34 @@ if [ "$1" = compose ]; then
                             [ -z "${FAKE_DB_UNREACHABLE:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
                             [ -n "${FAKE_DB_ABSENT:-}" ] || echo 1
                             exit 0 ;;
+                        # The sign-in sessions the rollback ends: whether the
+                        # database has users.token_version, its largest value,
+                        # and the update. FAKE_TV_NO_COLUMN_RESTORED: the
+                        # restored database lacks the column; FAKE_TV_READ_FAIL:
+                        # the reads of the database as it was before the
+                        # restore fail; FAKE_TV_UPDATE_FAIL: the update fails;
+                        # FAKE_TV_MAX: the largest value read before the restore.
+                        *users_token_version*)
+                            state="$(cat "$CASE_DIR/db_state" 2>/dev/null)"
+                            echo "token_version column asked of: $state" >> "$CASE_DIR/log"
+                            if [ "$state" = restored ]; then
+                                [ -n "${FAKE_TV_NO_COLUMN_RESTORED:-}" ] || echo 1
+                            else
+                                [ -z "${FAKE_TV_READ_FAIL:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                                echo 1
+                            fi
+                            exit 0 ;;
+                        *token_version_max*)
+                            echo "token_version max read from: $(cat "$CASE_DIR/db_state" 2>/dev/null)" >> "$CASE_DIR/log"
+                            [ -z "${FAKE_TV_READ_FAIL:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                            printf '%s\n' "${FAKE_TV_MAX:-0}"
+                            exit 0 ;;
+                        *"UPDATE public.users SET token_version"*)
+                            printf '%s\n' "$*" >> "$CASE_DIR/tv-updates"
+                            echo "token_version updated on: $(cat "$CASE_DIR/db_state" 2>/dev/null)" >> "$CASE_DIR/log"
+                            [ -z "${FAKE_TV_UPDATE_FAIL:-}" ] || { echo "ERROR: could not update" >&2; exit 1; }
+                            echo "UPDATE 3"
+                            exit 0 ;;
                         *"information_schema.columns"*)
                             [ -z "${FAKE_DB_UNREACHABLE:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
                             # The guard asks about the table it found: FAKE_LIVE_TABLE, or collections.
@@ -2889,6 +2917,95 @@ bash -c '. "$1/captua-names.sh"; . "$1/captua-rename.sh"; state_write 644 "$2" "
     _ "$SCRIPTS" "$KDIR/state/last-deployed-SHA" "$SHA_B"$'\n'
 eq "$(cat "$KDIR/state/last-deployed-SHA")" "$SHA_B" "replaces the file"
 if [ -e "$KDIR/state/last-deployed-SHA.tmp" ]; then fail "the temporary file is left"; else ok "no temporary file is left"; fi
+
+# ── A rollback ends every sign-in session ───────────────────────────────────
+# The largest token_version of the database as it was is read once the
+# backend is stopped, before the DROP; after the load every account's
+# token_version is set above both that value and its own restored value, in
+# one statement.
+TV_SQL_7="UPDATE public.users SET token_version = GREATEST(token_version, 7) + 1"
+TV_FILE_REL="backups/rollback-token-version"
+tv_update_is() {
+    eq "$(grep -c '' "$CASE_DIR/tv-updates" 2>/dev/null || echo 0)" 1 "one update of token_version"
+    case "$(cat "$CASE_DIR/tv-updates" 2>/dev/null)" in
+        *"-c $1") ok "the update is: $1" ;;
+        *) fail "the update is not '$1': $(cat "$CASE_DIR/tv-updates" 2>/dev/null)" ;;
+    esac
+}
+
+FAKE_HEALTHY_VERSIONS="A" run_case "sign-out" --yes
+CASE="sign-out: the rollback"
+FAKE_TV_MAX=7 run_again "$CAPTUA_TEST_STATE/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+logged "token_version max read from: migrated"
+before "systemctl stop captua" "token_version max read from: migrated"
+before "token_version max read from: migrated" "psql DROP"
+logged "token_version column asked of: restored"
+before "token_version column asked of: restored" "token_version updated on: restored"
+tv_update_is "$TV_SQL_7"
+before "token_version updated on: restored" "systemctl start captua"
+has "✓ Every sign-in session from before the rollback is ended: everyone signs in again."
+has "  Sign-in:   everyone has been signed out"
+hasnt "sessions from before the rollback may still be valid"
+if [ -e "$CAPTUA_TEST_STATE/$TV_FILE_REL" ]; then fail "the kept value is left"; else ok "the kept value is removed"; fi
+active
+
+# The database as it was cannot be read: the restored values + 1, with a
+# warning that sessions may still be valid.
+FAKE_HEALTHY_VERSIONS="A" run_case "sign-out, the read before fails" --yes
+CASE="sign-out, the read before fails: the rollback"
+FAKE_TV_READ_FAIL=1 run_again "$CAPTUA_TEST_STATE/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+tv_update_is "UPDATE public.users SET token_version = GREATEST(token_version, 0) + 1"
+has "⚠ Could not read the sign-in generations (users.token_version) of the database before the restore."
+has "a sign-out, a password change or a deactivation since the backup"
+has "  Sign-in:   everyone has been signed out, but sessions from before the rollback may still be valid"
+active
+
+# The update fails: a warning with the statement to run, and the rollback
+# goes on.
+FAKE_HEALTHY_VERSIONS="A" run_case "sign-out, the update fails" --yes
+CASE="sign-out, the update fails: the rollback"
+FAKE_TV_MAX=7 FAKE_TV_UPDATE_FAIL=1 run_again "$CAPTUA_TEST_STATE/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+tv_update_is "$TV_SQL_7"
+has "⚠ Could not end the sign-in sessions: sign-in sessions from before the rollback may still be valid."
+has "Restarting the backend does not end them."
+has "$TV_SQL_7"
+has "  Sign-in:   sessions NOT ended"
+has "Rollback summary"
+active
+started "A B A "
+
+# A dump from before users.token_version (0.3.1): nothing to change.
+FAKE_HEALTHY_VERSIONS="A" run_case "sign-out, a dump without the column" --yes
+CASE="sign-out, a dump without the column: the rollback"
+FAKE_TV_MAX=7 FAKE_TV_NO_COLUMN_RESTORED=1 run_again "$CAPTUA_TEST_STATE/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+logged "token_version column asked of: restored"
+unlogged "token_version updated on"
+has "⚠ The restored database has no users.token_version (a version before 0.3.1), so the sign-in sessions were not ended."
+has "  Sign-in:   sessions NOT ended"
+active
+
+# A restore that failed after the DROP: the retry reads a database that is
+# not the one from before the rollback, and uses the value the first run
+# kept, when it is the larger.
+FAKE_HEALTHY_VERSIONS="A" run_case "sign-out, a retry after a failed restore" --yes
+CASE="sign-out, a retry after a failed restore: the failed run"
+FAKE_TV_MAX=7 FAKE_RESTORE_FAIL=1 run_again "$CAPTUA_TEST_STATE/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 1 "exit status"
+eq "$(cat "$CAPTUA_TEST_STATE/$TV_FILE_REL" 2>/dev/null)" 7 "the value read is kept"
+CASE="sign-out, a retry after a failed restore: the retry"
+FAKE_TV_MAX=2 run_again "$CAPTUA_TEST_STATE/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+tv_update_is "$TV_SQL_7"
+if [ -e "$CAPTUA_TEST_STATE/$TV_FILE_REL" ]; then fail "the kept value is left"; else ok "the kept value is removed"; fi
 
 # ── The test-only switch refuses an unknown point ───────────────────────────
 CAPTUA_UPDATE_FAIL_AT=nowhere run_case "unknown failure point" --yes
