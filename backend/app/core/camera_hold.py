@@ -26,10 +26,10 @@ session holds the cameras for its owner while all of these are true:
   quick-scan-only account, or an administrator or operator whose quick
   scan switch is on. A person deactivated, made a reviewer, or whose
   switch an administrator turned off mid-scan holds nothing. The database
-  confirms these; it holds no time of the hold. The table keeps such a
-  session's entry: if the person is switched on or made active again
-  within HOLD_IDLE_MINUTES of their last picture, the session holds again
-  until that time, and never longer without another picture.
+  confirms these; it holds no time of the hold. The first reading that
+  finds such a session on behalf of another person takes its entry out of
+  the table (holder), so the session holds nothing again until its owner
+  takes another picture.
 
 Finishing, an administrator's release, and a removal of the session take
 its entry out; a removal does so as it marks the session `removing`, so a
@@ -258,10 +258,18 @@ def holder(db: Session, user: Optional[User] = None) -> Optional[QuickScanSessio
         live = sorted(((at, sid, owner) for sid, (owner, _, at) in _holds.items()
                        if now - at < HOLD_IDLE_MINUTES * 60 and (user is None or owner != user.id)),
                       reverse=True)
-    for _, sid, owner in live:
+    for at, sid, owner in live:
         session = _confirmed(db, sid, owner)
         if session is not None:
             return session
+        # Found without its right to hold: the entry goes, unless a picture
+        # was taken since it was read. A hold that came back when the owner
+        # was switched on again could meet the hold of a person who started
+        # a quick scan in between, and each would be refused by the other's.
+        with _lock:
+            entry = _holds.get(sid)
+            if entry is not None and entry[0] == owner and entry[2] == at:
+                del _holds[sid]
     return None
 
 

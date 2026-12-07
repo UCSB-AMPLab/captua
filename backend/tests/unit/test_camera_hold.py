@@ -696,11 +696,11 @@ def test_an_owner_whose_quick_scan_is_switched_off_holds_nothing(client, unit, d
 @pytest.mark.unit
 @pytest.mark.parametrize("off, on", [({"quick_scan": False}, {"quick_scan": True}),
                                      ({"is_active": False}, {"is_active": True})])
-def test_a_switch_turned_on_again_within_ten_minutes_counts_as_a_reactivated_account_does(
-        client, unit, db_session, off, on):
-    """The entry stays in the table while the owner cannot quick scan. Switched on again (or reactivated) before
-    ten minutes have passed since their last picture, the session holds again until then; after them it holds
-    nothing. No picture is taken in between, so the time is never extended."""
+def test_a_hold_found_without_its_right_does_not_come_back(client, unit, db_session, off, on):
+    """Another person's capture that finds the owner unable to quick scan takes the entry out of the table.
+    Switched on again (or reactivated) before ten minutes have passed since their last picture, the owner holds
+    nothing until their next picture. Otherwise that other person, who may have started a quick scan of their
+    own in between, and the owner would each be refused by the other's hold."""
     _hold(client, unit, who="other")
     user = unit["other"][0]
 
@@ -713,8 +713,6 @@ def test_a_switch_turned_on_again_within_ten_minutes_counts_as_a_reactivated_acc
     unit["clock"].later(minutes=4)
     assert _test_capture(client, unit["plain"][1]).status_code == 500
     change(on)
-    _held_by(_test_capture(client, unit["plain"][1]), "otto")
-    unit["clock"].later(minutes=6, seconds=1)
     assert _test_capture(client, unit["plain"][1]).status_code == 500
 
 
