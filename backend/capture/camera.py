@@ -100,22 +100,43 @@ class CameraConfig:
     # afterwards (app.core.quick_scan.refuse_what_is_not_jpeg).
     image_format_required = False
 
+    # Not a dataclass field either. The exposure settings (capture.exposure.
+    # KEYS) whose value on the camera Captua could not read for this capture,
+    # so their null in the record means "not known", not "left to the
+    # camera". Only gphoto2 sets it (_record_held_exposure); CHDK and the Pi
+    # cameras read nothing back and never name a setting here.
+    exposure_unread = ()
+
     def to_dict(self):
         """Convert to dictionary for logging/serialization.
 
         white_balance is left out while it is None (no white balance chosen
         for the unit), so a capture's manifest record is as it was before the
-        field existed until an administrator chooses one.
+        field existed until an administrator chooses one. exposure_unread is
+        added, as a list, only when it names a setting, so a record with
+        every setting read or left to the camera is as it was before the key
+        existed; a record without it has nothing unread.
         """
         out = asdict(self)
         if out.get("white_balance") is None:
             out.pop("white_balance", None)
+        if self.exposure_unread:
+            out["exposure_unread"] = list(self.exposure_unread)
         return out
     
     @classmethod
     def from_dict(cls, data: dict):
-        """Create from dictionary (e.g., from JSON config file)."""
-        return cls(**data)
+        """Create from dictionary (e.g., from JSON config file, or a capture record's `config`).
+
+        A record's exposure_unread is put back on the instance, not passed
+        to the constructor.
+        """
+        data = dict(data)
+        unread = data.pop("exposure_unread", None)
+        config = cls(**data)
+        if unread:
+            config.exposure_unread = list(unread)
+        return config
     
     def __repr__(self):
         return f"CameraConfig(cam{self.camera_index}, {self.img_size[0]}x{self.img_size[1]}, awb={self.awb})"

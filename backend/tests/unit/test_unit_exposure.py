@@ -641,6 +641,59 @@ def test_a_check_that_cannot_read_the_camera_records_nothing_and_the_next_one_se
 
 
 @pytest.mark.unit
+def test_the_capture_record_names_the_settings_that_could_not_be_read(
+        monkeypatch, rig, backend, registry, tmp_path):
+    from capture.manifestHandler import generate_manifest_record
+
+    _chosen_rig(rig, backend, registry)
+    read = _take(backend, tmp_path, "a", CameraConfig)
+    _fail_reads(monkeypatch, "exposure check")
+    unread = _take(backend, tmp_path, "b", CameraConfig)
+
+    # Read at the check: the record is as it was before the field existed.
+    assert "exposure_unread" not in read.to_dict()
+    assert list(read.to_dict()) == list(CameraConfig(camera_index=0, white_balance="x").to_dict())
+    # Not read: the values stay null and the field names the four settings.
+    assert unread.to_dict()["exposure_unread"] == list(exposure.KEYS)
+    assert unread.to_dict()["iso"] is None
+    record = generate_manifest_record("p", [tmp_path / "b.jpg"], [unread], roles=["single"])
+    assert record.cameras[0].config["exposure_unread"] == list(exposure.KEYS)
+
+
+@pytest.mark.unit
+def test_a_setting_unread_at_its_read_back_is_named_alone(monkeypatch, rig, backend, registry, tmp_path):
+    _chosen_rig(rig, backend, registry)
+    _take(backend, tmp_path, "a", CameraConfig)
+    rig.bodies[PORT_A]["whitebalance"] = "Tungsten"
+    _fail_reads(monkeypatch, "exposure read-back")
+
+    config = _take(backend, tmp_path, "b", CameraConfig)
+
+    assert config.to_dict()["exposure_unread"] == ["white_balance"]
+    assert config.to_dict()["iso"] == 100
+
+
+@pytest.mark.unit
+def test_a_setting_left_to_the_camera_is_not_named_unread(rig, backend, tmp_path):
+    rig.add(PORT_A, SERIAL_A, auto=True)
+
+    config = CameraConfig(camera_index=0)
+    backend.capture_image(tmp_path / "a.jpg", config)
+
+    assert "exposure_unread" not in config.to_dict()
+    assert "white_balance" not in config.to_dict()
+
+
+@pytest.mark.unit
+def test_a_configuration_read_from_a_record_with_the_field_is_accepted():
+    data = {**CameraConfig(camera_index=1, iso=None).to_dict(), "exposure_unread": ["iso"]}
+
+    config = CameraConfig.from_dict(data)
+
+    assert config.camera_index == 1 and config.iso is None
+
+
+@pytest.mark.unit
 def test_a_change_while_a_setting_is_unconfirmed_writes_no_row(monkeypatch, rig, backend, registry, tmp_path):
     rows = _chosen_rig(rig, backend, registry)
     rig.ignored.add((PORT_A, "shutterspeed", "1/125"))

@@ -31,6 +31,10 @@ A capture's CameraConfig carries the values chosen at the time
 (config_fields), so the manifest record and the image's camera_settings row
 hold them. On a gphoto2 body the values the camera held at the shutter
 replace them there, as read before the shutter, when they could be read.
+A setting whose value could not be read is null there, as one left to the
+camera is, and is also named in the record's `exposure_unread` list
+(CameraConfig.exposure_unread), which is written only when it names one.
+CHDK and the Pi cameras read nothing back, so their records never carry it.
 
 Version: 0.5.0
 """

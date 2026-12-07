@@ -345,10 +345,13 @@ def _record_held_exposure(camera_config, held) -> None:
     asked for. None, for a setting whose value on the camera is not known
     (its read-back failed after a write), goes in as None. The ISO goes in
     as the number CameraConfig.iso carries, None for a value that names none
-    ("Auto").
+    ("Auto"). The settings whose value is not known are named in
+    camera_config.exposure_unread, in the order of capture.exposure.KEYS, so
+    the capture record tells them from a setting left to the camera.
     """
     for key, value in held.items():
         setattr(camera_config, key, iso_number(value) if key == "iso" else value)
+    camera_config.exposure_unread = [k for k in EXPOSURE_KEYS if k in held and held[k] is None]
 
 
 def _exposure_set_back_row(camera_index: int, found) -> dict:
@@ -3564,7 +3567,8 @@ class GPhoto2Backend(CameraBackend):
         makes none. The values the camera
         held then are put on the caller's camera_config, for the image's
         camera_settings row and the manifest, None for a setting whose value
-        on the camera is not known. The caller's camera_config is also
+        on the camera is not known, which is also named in the caller's
+        camera_config.exposure_unread. The caller's camera_config is also
         marked awb_ignored, on every capture. When something was found
         changed, one system log row (capture_exposure_set_back, or
         capture_exposure_not_set_back when a value could not be set back
@@ -3609,6 +3613,8 @@ class GPhoto2Backend(CameraBackend):
         # (app.core.unit_exposure.camera_settings_columns). Not a dataclass
         # field, so never in the manifest.
         requested.awb_ignored = True
+        # Set by this capture's exposure check, when it makes one.
+        requested.exposure_unread = []
 
         try:
             with lock:
