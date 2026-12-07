@@ -507,8 +507,10 @@ def list_volumes_to_send(
 
     A volume is listed exactly when its own page offers the enabled "Send N
     new records" button (frontend lib/handover.ts):
-      - it holds a record POST /{id}/promote would send: captured, and not
-        missing an open side (missing_side set and closed_reason not);
+      - it holds a record POST /{id}/promote would send (app.core.to_send):
+        captured, not missing an open side (missing_side set and
+        closed_reason not), not prepared for a retake, and not a record with
+        no current image and no missing side;
       - it was sent to review before: a record of it is in review, approved,
         rejected or excluded;
       - no record of it waits for the retake of a rejection
@@ -531,11 +533,9 @@ def list_volumes_to_send(
     """
     from sqlalchemy import case
     from app.core.recapture_turn import retake_clause
+    from app.core.to_send import to_send_clause
 
-    sendable = and_(
-        Record.status == "captured",
-        or_(Record.missing_side.is_(None), Record.closed_reason.isnot(None)),
-    )
+    sendable = to_send_clause(Record)
     sent_before = Record.status.in_(("in_review", "approved", "rejected", "excluded"))
     to_send = func.sum(case((sendable, 1), else_=0))
     query = (
@@ -1915,10 +1915,15 @@ def promote_volume(
 ):
     """
     Hand a finished volume over for review: apply captured -> in_review to
-    every captured record in it but the open missing ones (records.missing_side
-    set and records.closed_reason not: a page or an opening never captured,
-    contract 1.9 §10), which stay captured until they are captured into or
-    closed. A missing record the operator closed is promoted like any other.
+    every record to send in it (app.core.to_send). Two kinds of captured
+    record stay captured: the open missing ones (records.missing_side set
+    and records.closed_reason not: a page or an opening never captured,
+    contract 1.9 §10), until they are captured into or closed, and the ones
+    with no current image and no missing side (NEH-463), until something is
+    captured into them or they are deleted. A missing record the operator
+    closed is promoted like any other. The answer carries `promoted` and
+    `left_without_image`, how many records were left captured for having no
+    image; a volume with nothing to send answers 200 with `promoted` 0.
 
     The act is per volume — an operator promotes a tomo when she has
     finished it — while the transition itself stays per record, which is what
@@ -1928,10 +1933,11 @@ def promote_volume(
     All or nothing. A volume reads as handed over when none of its records
     is captured, so promoting some of them would leave it unsubmitted while
     reporting success; the records that cannot go are named instead and
-    nothing changes. The one exception is an open missing record: it is
-    pending, not unfinished work to refuse over, so the others go and it
-    stays, and the volume's manifest lists it as missing
-    (app.core.capture_manifest).
+    nothing changes. The exceptions are an open missing record, which is
+    pending, not unfinished work to refuse over, and a record with no image,
+    which holds nothing to hand over: the others go and they stay. The
+    volume's manifest lists an open missing record as missing and leaves a
+    record with no image out (app.core.capture_manifest).
 
     Submitted state is derived, never stored. Capture another folio into a
     promoted volume and it is no longer submitted, which is the right
@@ -1983,10 +1989,9 @@ def promote_volume(
     # (records.read_after_lock).
     from app.api.records import read_after_lock
     read_after_lock(db, locked)
-    records = [
-        rec for rec in locked
-        if rec.status == "captured" and (rec.missing_side is None or rec.closed_reason is not None)
-    ]
+    from app.core.to_send import has_no_image, is_to_send
+    records = [rec for rec in locked if is_to_send(rec)]
+    left_without_image = sum(1 for rec in locked if has_no_image(rec))
     # A volume with a record waiting for a retake (rejected, or prepared for
     # retake with its rejected image still current; app.core.recapture_turn)
     # stays on the unit until its retakes are done, for every role: Fisqua
@@ -2010,7 +2015,7 @@ def promote_volume(
     if not records:
         # Already handed over, or empty. Idempotent rather than an error: she
         # asked for a state that holds.
-        return {"volume_id": volume_id, "promoted": 0}
+        return {"volume_id": volume_id, "promoted": 0, "left_without_image": left_without_image}
 
     # Check every record before changing any, so the refusal names the whole
     # problem and the volume is left exactly as it was.
@@ -2059,7 +2064,7 @@ def promote_volume(
     log_event(db, level="INFO", category="activity", action=ACTION_VOLUME_PROMOTED,
               actor=current_user.username, subject=volume.name,
               detail=f"{len(records)} records")
-    return {"volume_id": volume_id, "promoted": len(records)}
+    return {"volume_id": volume_id, "promoted": len(records), "left_without_image": left_without_image}
 
 
 @router.post("/{volume_id}/take-back", status_code=200)

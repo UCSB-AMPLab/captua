@@ -4,7 +4,8 @@
 A volume is listed exactly when its own page offers the enabled "Send N new
 records": a real volume, sent to review before (a record in review,
 approved, rejected or excluded), holding at least one record promote would
-send (captured, and not missing an open side), and with no record waiting
+send (captured, not missing an open side, and with a current image or a
+missing side), and with no record waiting
 for the retake of a rejection, which makes promote refuse it. The count is
 what POST /volumes/{id}/promote would send. Admin and operator only,
 as promote is.
@@ -56,7 +57,8 @@ def _volume(db_session, name, stem=None, parent=None, testing=False):
     return col
 
 
-def _record(db_session, col, status="captured", name="f.jpg", missing_side=None, rejected_image=False):
+def _record(db_session, col, status="captured", name="f.jpg", missing_side=None, rejected_image=False,
+            image=True):
     from app.models.record import Record, RecordImage, RecordRejection
     rec = Record(title=name, volume_id=col.id, status=status, capture_mode="single",
                  missing_side=missing_side)
@@ -69,6 +71,8 @@ def _record(db_session, col, status="captured", name="f.jpg", missing_side=None,
         db_session.add(rej)
         db_session.commit()
         rejection_id = rej.id
+    if not image:
+        return rec
     db_session.add(RecordImage(record_id=rec.id, filename=name, file_path=f"/{name}",
                                format="jpg", role="single", is_current=True, rejection_id=rejection_id))
     db_session.commit()
@@ -147,6 +151,24 @@ def test_a_volume_whose_only_captured_records_miss_a_side_is_not_listed(client, 
     col = _volume(db_session, "Tomo 7")
     _record(db_session, col, status="approved", name="ok.jpg")
     _record(db_session, col, name="missing.jpg", missing_side="left")
+    assert _to_send(client) == []
+
+
+@pytest.mark.unit
+def test_a_captured_record_with_no_image_is_not_counted(client, db_session):
+    """NEH-463: promote leaves a captured record with no image and no missing side where it is."""
+    col = _volume(db_session, "Tomo 7b")
+    _record(db_session, col, status="approved", name="ok.jpg")
+    _record(db_session, col, name="empty", image=False)
+    _record(db_session, col, name="new.jpg")
+    assert [(v["volumeId"], v["toSend"]) for v in _to_send(client)] == [(col.id, 1)]
+
+
+@pytest.mark.unit
+def test_a_volume_whose_only_captured_records_have_no_image_is_not_listed(client, db_session):
+    col = _volume(db_session, "Tomo 7c")
+    _record(db_session, col, status="in_review", name="old.jpg")
+    _record(db_session, col, name="empty", image=False)
     assert _to_send(client) == []
 
 

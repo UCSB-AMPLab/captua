@@ -21,8 +21,9 @@ The rules:
   (app.core.kept_volumes) is refused (`kept_on_unit`), by the free, its dry
   run and mark-freed.
 * **Only a volume with no records that sending to review would send.**
-  Such a record is `captured` and not pending (recapture_turn.pending_clause;
-  _to_send_clause): captured or recaptured, and not yet sent. A volume with
+  Such a record is `captured`, not pending and not a record with no image
+  (app.core.to_send; _to_send_clause): captured or recaptured, and not yet
+  sent. A volume with
   any is refused (`records_not_sent`, with `records_to_send`), by the free,
   its dry run and the job, which reads the records again before it starts.
   That check is volume-wide. The job checks again per record, under each
@@ -38,11 +39,12 @@ The rules:
   which is allowed (take-back does not read the freed state, and a freed
   file is verified offsite and can be restored). Removing the file before
   the commit would be worse: a commit that failed would leave a removed
-  file whose row says it is on the card. Once those records are sent, the volume can be freed. Two kinds of
-  `captured` record are pending, stay `captured` when the volume is sent,
-  and do not hold it back: an open missing record (a missing side, no
-  closed_reason) and a record prepared for a retake (a current image with
-  a rejection). A closed missing record still `captured` is sent, so it
+  file whose row says it is on the card. Once those records are sent, the volume can be freed. Three kinds of
+  `captured` record stay `captured` when the volume is sent and do not
+  hold it back: an open missing record (a missing side, no closed_reason)
+  and a record prepared for a retake (a current image with a rejection),
+  which are pending, and a record with no current image and no missing
+  side, which holds no file (NEH-463). A closed missing record still `captured` is sent, so it
   does. Records in any other status do not hold a volume back. Restore and
   mark-freed do not read this rule.
 * **A RAW preview needs its sha256 first.** One whose capture manifests
@@ -494,20 +496,19 @@ def _require_received(db: Session, volume) -> None:
 
 
 def _to_send_clause(record):
-    """SQL for "sending to review would send this record": `captured` and not pending.
+    """SQL for "sending to review would send this record" (app.core.to_send.to_send_clause).
 
-    The records promote_volume moves to `in_review`. Not pending
-    (app.core.recapture_turn.pending_clause) leaves out the two kinds of
-    `captured` record sending leaves `captured`: an open missing record and
-    a record prepared for a retake. A closed missing record is not pending,
-    so it is in. `record` may be an alias of Record. The one definition
-    _require_sent and freeable_volumes read, so the two cannot differ.
+    The records promote_volume moves to `in_review`: `captured`, not
+    pending and not a record with no image. Sending leaves three kinds of
+    `captured` record `captured`: an open missing record, a record prepared
+    for a retake, and a record with no current image and no missing side. A
+    closed missing record is sent, so it is in. `record` may be an alias of
+    Record. _require_sent and freeable_volumes read it here, and sending and
+    the Overview's list read the same definition, so none of them can differ.
     """
-    from sqlalchemy import and_, not_
+    from app.core.to_send import to_send_clause
 
-    from app.core.recapture_turn import pending_clause
-
-    return and_(record.status == "captured", not_(pending_clause(record)))
+    return to_send_clause(record)
 
 
 def _require_sent(db: Session, volume) -> None:
@@ -515,9 +516,9 @@ def _require_sent(db: Session, volume) -> None:
 
     Freeing removes the masters of records nobody has reviewed yet, so a
     volume is freed only once it holds none. An open missing record and a
-    record prepared for a retake are `captured` but pending, and do not hold
-    it back; nor do records in any other status. freeable_volumes applies
-    the same rule.
+    record prepared for a retake are `captured` but pending, and a record
+    with no image holds no file; none of the three holds it back, nor do
+    records in any other status. freeable_volumes applies the same rule.
     """
     from sqlalchemy import func
 
@@ -777,7 +778,8 @@ def freeable_volumes(db: Session) -> dict:
       _require_sent). They are left out of `volumes` and of `total`;
       `volumes_with_unsent_records` counts the volumes the list would
       otherwise hold that were left out for this reason. An open missing
-      record and a record prepared for a retake do not hold a volume back;
+      record, a record prepared for a retake and a record with no image do
+      not hold a volume back;
     * one aggregate over the verified objects still on the card, per volume.
 
     Testing volumes and volumes kept on the unit are never listed.

@@ -13,6 +13,9 @@ It is checked in `_apply_status_change`, which all three promotion paths go
 through, so every test here runs against all three. The paths do not report a
 refusal the same way: the bulk endpoint skips a record it cannot move and
 returns 200 without it, by design, while the other two refuse with a 422.
+The volume path leaves a record with no current image and no missing side
+captured and sends the volume's other records (NEH-463), so for such a
+record it answers 200 with nothing promoted.
 A volume whose record still has its rejected image current is a volume with
 a recapture pending, which the volume path refuses first, with a 409
 (app.core.recapture_turn; tests/unit/test_recapture_turn.py).
@@ -111,6 +114,8 @@ def _assert_promoted(resp, path, db_session, rec):
 
 
 def _assert_refused(resp, path, db_session, rec, pending=False):
+    db_session.refresh(rec)
+    current = [i for i in rec.images if i.is_current]
     if path == "bulk":
         # Documented behaviour: a record it cannot move is skipped, not an error.
         assert resp.status_code == 200, resp.text
@@ -118,6 +123,11 @@ def _assert_refused(resp, path, db_session, rec, pending=False):
     elif path == "volume" and pending:
         assert resp.status_code == 409, resp.text
         assert resp.json()["detail"]["code"] == "recaptures_pending"
+    elif path == "volume" and not current and rec.missing_side is None:
+        # NEH-463: the volume path leaves a record with no image captured and
+        # sends the others, here none.
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["promoted"] == 0 and resp.json()["left_without_image"] == 1
     else:
         assert resp.status_code == 422, resp.text
     db_session.refresh(rec)
