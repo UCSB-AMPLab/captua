@@ -136,8 +136,8 @@ except ImportError:
     _GP_AVAILABLE = False
 
 from .base import (
-    IMAGE_FORMATS, CameraBackend, normalise_camera_model, normalise_image_format,
-    preview_request, in_preview_request,
+    IMAGE_FORMATS, CameraBackend, CaptureResult, normalise_camera_model,
+    normalise_image_format, preview_request, in_preview_request,
 )
 from ..exposure import GPHOTO2_WIDGETS, KEYS as EXPOSURE_KEYS, iso_number
 # Re-exported below for the callers that import it from here (app/api/cameras.py,
@@ -3492,7 +3492,7 @@ class GPhoto2Backend(CameraBackend):
         capture_output: bool = False,
         focus_check: bool = False,
         body_identified=None,
-    ) -> str:
+    ) -> CaptureResult:
         """Capture one image to output_path. Returns (path as str, None).
 
         Most CameraConfig fields (awb, vflip, lens_position, etc.) are

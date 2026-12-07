@@ -269,9 +269,19 @@ def generate_manifest_record(
     
     Returns:
         CaptureRecord object
+
+    Raises:
+        ValueError: img_paths, cam_configs and roles differ in length. It
+            is raised before any file is read, so no record, and no
+            manifest line, is made from lists that disagree.
     """
     if roles is None:
         roles = _default_roles(len(img_paths))
+    if not len(img_paths) == len(cam_configs) == len(roles):
+        raise ValueError(
+            f"A capture record needs one camera and one role for each file: got "
+            f"{len(img_paths)} files, {len(cam_configs)} cameras, {len(roles)} roles"
+        )
 
     files = []
     for path, config, role in zip(img_paths, cam_configs, roles):

@@ -108,7 +108,8 @@ except ImportError:
     _PYCHDK_AVAILABLE = False
 
 from .base import (
-    IMAGE_FORMATS, CameraBackend, normalise_camera_model, normalise_image_format,
+    IMAGE_FORMATS, CameraBackend, CaptureResult, normalise_camera_model,
+    normalise_image_format,
 )
 from .errors import CaptureTimeoutError
 from ..utils import atomic_write
@@ -2181,7 +2182,7 @@ class ChdkBackend(CameraBackend):
         camera_config,
         capture_output: bool = False,
         body_identified=None,
-    ) -> str:
+    ) -> CaptureResult:
         """Capture one still over USB; see _capture_image_once.
 
         A body that has left the bus is replaced and the capture retried
@@ -2204,7 +2205,7 @@ class ChdkBackend(CameraBackend):
         capture_output: bool = False,
         expect_identity=None,
         body_identified=None,
-    ) -> str:
+    ) -> CaptureResult:
         """Capture one still over USB and write it to output_path.
 
         The picture never touches the card: CHDK's remote capture hands the
@@ -2273,8 +2274,8 @@ class ChdkBackend(CameraBackend):
                 )
             started = time.perf_counter()
             dng, image = self._shoot_locked(body, ask, started)
-            elapsed = time.perf_counter() - started
             if not image or (ask.raw and not dng):
+                elapsed = time.perf_counter() - started
                 self.logger.error(
                     f"[chdk] body {camera_index} ({body.port}): remote capture "
                     f"returned no bytes after {elapsed:.2f}s"
@@ -2290,7 +2291,7 @@ class ChdkBackend(CameraBackend):
                 raise RuntimeError(
                     f"CHDK capture on {body.port} returned no image data"
                 )
-            master = self._save_shot_locked(body, ask, dng, image, elapsed)
+            master = self._save_shot_locked(body, ask, dng, image, started)
             return str(master), None
 
     def _shoot_locked(self, body, ask, started):
@@ -2388,13 +2389,15 @@ class ChdkBackend(CameraBackend):
             error.identity = identity
         return error
 
-    def _save_shot_locked(self, body, ask, dng, image, elapsed):
+    def _save_shot_locked(self, body, ask, dng, image, started):
         """Check the picture is whole, write it, and return the master's path. Called with the body's lock held.
 
         A DNG or a JPEG that is not whole is refused (_refuse_picture) and
         nothing is written. A RAW capture writes the JPEG as the DNG's
         preview, then the DNG (_write_raw_capture); a JPEG capture writes
-        the JPEG under the name given.
+        the JPEG under the name given. The time logged runs from `started`,
+        the perf_counter reading taken before the shutter, until the last
+        file is written.
         """
         camera_index = ask.camera_index
         problem = _dng_problem(dng) if ask.raw else None
@@ -2408,6 +2411,7 @@ class ChdkBackend(CameraBackend):
         if ask.raw:
             master = destination.with_suffix(_DNG_SUFFIX)
             picture_path = self._write_raw_capture(master, dng, image)
+            elapsed = time.perf_counter() - started
             self.logger.info(
                 f"[chdk] body {camera_index} ({body.port}): remote capture "
                 f"ok, DNG of {len(dng)} bytes and JPEG of {len(image)} "
@@ -2419,6 +2423,7 @@ class ChdkBackend(CameraBackend):
             atomic_write(
                 destination, lambda tmp: Path(tmp).write_bytes(bytes(image))
             )
+            elapsed = time.perf_counter() - started
             self.logger.info(
                 f"[chdk] body {camera_index} ({body.port}): remote capture "
                 f"ok, {len(image)} bytes in {elapsed:.2f}s from shutter to "

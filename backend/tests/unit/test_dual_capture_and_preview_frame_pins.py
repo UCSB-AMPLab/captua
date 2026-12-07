@@ -9,6 +9,7 @@ not this capture's); a file that cannot be removed is logged. One
 RuntimeError names every failure, sorted by camera index. When both answer,
 one manifest record is written for the pair, one line is logged, and the
 JPEG of each camera is returned with the record's capture and pair ids.
+Roles that are not two are refused before either camera is started.
 
 capture_preview_frame refuses an unknown resolution and a camera that is
 not connected, uses a backend's native preview when it has one, and
@@ -549,3 +550,13 @@ def test_preview_holds_the_cameras_lock_while_it_takes_the_frame(preview):
 
     assert held == [True]
     assert not capture_service._get_preview_lock(0).locked()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("roles", [["left"], ["left", "right", "left"]])
+def test_dual_capture_refuses_roles_that_are_not_two_before_any_capture(unit, roles):
+    with pytest.raises(ValueError, match=f"{len(roles)} roles"):
+        _dual(unit, roles=roles)
+    assert unit.events == []
+    assert unit.records == []
+    assert not _out(unit).exists() or list(_out(unit).iterdir()) == []

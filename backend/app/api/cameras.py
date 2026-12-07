@@ -732,16 +732,17 @@ def _image_size_and_exif(master):
 	from its `_preview.jpg` (preview_sidecar_of). PIL opens a DNG as a TIFF
 	and reports its first directory, which in a CHDK DNG is the 128x96
 	thumbnail; the preview is the camera's JPEG of the same exposure, with
-	its full size and EXIF. A `.cr2` is read from the master, as before: PIL
-	reports a CR2's real size, while its preview is extracted from the CR2
-	and may carry no EXIF. PIL opens a CR2 as a TIFF, which has no
-	_getexif, so the dict is empty for a CR2; its focal length is read by
-	app.core.focal_length.read_focal_length. When the file cannot be read, a DNG's
-	preview included, nothing is recorded: (None, None, {}).
+	its full size and EXIF. A `.cr2` is read from the master: PIL reports a
+	CR2's real size, while its preview is extracted from the CR2 and may
+	carry no EXIF. PIL opens a CR2 as a TIFF, which has no _getexif, so its
+	EXIF is read with getexif(): the tags of its first directory and of its
+	Exif sub-IFD, merged as _getexif merges them for a JPEG. When the file
+	cannot be read, a DNG's preview included, nothing is recorded:
+	(None, None, {}).
 	"""
 	from pathlib import Path
 	from PIL import Image
-	from PIL.ExifTags import TAGS
+	from PIL.ExifTags import IFD, TAGS
 
 	master = Path(master)
 	source = preview_sidecar_of(master) if master.suffix.lower() == ".dng" else master
@@ -750,7 +751,11 @@ def _image_size_and_exif(master):
 		with Image.open(source) as img:
 			width, height = img.size
 			try:
-				exif_data = img._getexif()
+				if hasattr(img, "_getexif"):
+					exif_data = img._getexif()
+				else:
+					exif = img.getexif()
+					exif_data = {**exif, **exif.get_ifd(IFD.Exif)}
 				if exif_data:
 					for tag_id, value in exif_data.items():
 						exif_dict[TAGS.get(tag_id, tag_id)] = str(value)

@@ -2,7 +2,8 @@
 camera's answers: the calls it makes to picamera2 and their order, the result
 dictionary for a run that converges, one that does not, one with too few
 frames to judge, one with no gains at the end and one where the camera
-raises, and the lines it prints in each case.
+raises, and the lines it prints in each case. A camera that raises is
+still stopped, once started, and closed.
 
 picamera2 is replaced by a fake that records every call and answers
 capture_metadata from a list, so no camera is needed.
@@ -199,9 +200,13 @@ def test_camera_raises(monkeypatch, capsys, raise_on):
 
     result = cal.calibrate_white_balance(img_size=(10, 20), stabilization_frames=2)
 
-    # The call that raised is the last one made: nothing is stopped or closed
-    # after it.
-    assert calls[-1] == (raise_on,)
+    # The camera is stopped once started, and closed, whichever call raised:
+    # the next Picamera2(index) can open it.
+    after = {"start": [("start",), ("close",)],
+             "capture_metadata": [("capture_metadata",), ("stop",), ("close",)],
+             "close": [("stop",), ("close",)]}[raise_on]
+    assert calls[-len(after):] == after
+    assert calls.count(("close",)) == 1
     assert result == {
         "success": False,
         "awb_gains": None,

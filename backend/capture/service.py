@@ -37,7 +37,7 @@ if str(backend_dir) not in sys.path:
 
 from .utils import setup_rotating_logger, atomic_write
 from .camera import CameraConfig, IMG_SIZES
-from .backends.base import preview_request
+from .backends.base import CaptureResult, preview_request
 from .backends.errors import CameraNotConnectedError, CaptureFormatUnavailableError
 from .manifestHandler import generate_manifest_record, append_manifest_record
 from .backends import (
@@ -465,7 +465,7 @@ def capture_image(
         capture_output: bool = False,
         volume_name: Optional[str] = None,
         stem: Optional[str] = None,
-        root: Optional[Path] = None) -> str:
+        root: Optional[Path] = None) -> CaptureResult:
     """
     Capture an image with the configured camera backend.
     
@@ -481,9 +481,9 @@ def capture_image(
         root (Path): The projects root, read once by the caller for the whole
             capture; read here when not given.
     Returns:
-        tuple: (path, metadata). path is the captured file's path, or a tuple
-        of paths for a multi-format capture; metadata is None when the
-        backend returns a bare path.
+        CaptureResult: (path, metadata). path is the captured file's path, or a
+        tuple of paths for a multi-format capture; metadata is None when the
+        backend reports none.
     """
     
     if check_camera and not is_camera_connected(camera_config.camera_index):
@@ -515,8 +515,8 @@ def capture_image(
     else:
         result = backend.capture_image(output_path, camera_config, capture_output)
     
-    # Result is (path_or_paths, metadata), or a bare path from the subprocess
-    # backend. path_or_paths can be:
+    # Every backend returns (path_or_paths, metadata) (CaptureResult); a bare
+    # path is still taken as a path with no metadata. path_or_paths can be:
     #   - single path string for JPEG/PNG only
     #   - tuple (jpeg_path, raw_path) for multi-format (picamera2 with raw)
     if isinstance(result, tuple) and len(result) == 2:
@@ -802,10 +802,8 @@ def test_capture_bytes(
         result = _capture_with_body_rotation(backend, output_path, camera_config, **capture_kwargs)
         elapsed_time = time.perf_counter() - start_time
 
-        # Result is a (path_or_paths, metadata) pair from the picamera2,
-        # gphoto2 and CHDK backends, or a bare path from the subprocess
-        # backend; same
-        # two shapes capture_image (above) accepts.
+        # Result is a (path_or_paths, metadata) pair (CaptureResult); the
+        # same shapes capture_image (above) accepts.
         if isinstance(result, tuple) and len(result) == 2:
             actual_path, _metadata = result
         else:
@@ -938,7 +936,8 @@ def dual_capture_image(
             and it is the pair id.
         root (Path): The projects root, read once by the caller; read here when not given.
         roles (list): The manifest roles of cam1's and cam2's images, in that order,
-            as the caller records them in the database. ["left", "right"] when not given.
+            as the caller records them in the database. ["left", "right"] when not given;
+            a list of any other length than two is refused before either capture.
     Returns:
         tuple: (path1, path2, capture_id, pair_id) - paths to images and manifest IDs.
             Each path is one path: for a multi-format capture, the JPEG, whose
@@ -953,6 +952,10 @@ def dual_capture_image(
     """
     if not filename_index:
         raise ValueError("dual_capture_image needs a filename_index; there is no timestamp fallback")
+    # Refused before either camera is started: the record of the pair
+    # (generate_manifest_record) needs one role for each of the two images.
+    if roles is not None and len(roles) != 2:
+        raise ValueError(f"dual_capture_image needs two roles, one for each camera: got {len(roles)} roles")
 
     if check_camera:
         _check_pair_connected(cam1_config, cam2_config)

@@ -1,7 +1,7 @@
 """This suite pins RpicamBackend.capture_image: the rpicam-still command it
 builds from a CameraConfig, flag by flag and in order, the keyword arguments
-it passes to subprocess.run, and what it logs and raises when rpicam-still
-exits with an error or times out.
+it passes to subprocess.run, the (path, None) pair it returns, and what it
+logs and raises when rpicam-still exits with an error or times out.
 
 subprocess.run is replaced; no camera is needed.
 
@@ -50,7 +50,7 @@ def test_default_config(monkeypatch, caplog):
 
     out = driver.capture_image(Path("/x/a.jpg"), CameraConfig(camera_index=1))
 
-    assert out == "/x/a.jpg"
+    assert out == ("/x/a.jpg", None)
     assert run.calls == [(
         BASE + ["-t", "50", "-n", "--autofocus-on-capture"],
         {"check": True, "capture_output": False, "text": False, "timeout": 10},
@@ -147,5 +147,5 @@ def test_other_errors_pass_through_and_the_locks_are_released(monkeypatch):
         driver.capture_image("/x/a.jpg", CameraConfig(camera_index=1))
     # The per-camera lock and the gate were released: a second capture runs.
     run.exc = None
-    assert driver.capture_image("/x/b.jpg", CameraConfig(camera_index=1)) == "/x/b.jpg"
+    assert driver.capture_image("/x/b.jpg", CameraConfig(camera_index=1)) == ("/x/b.jpg", None)
     assert not driver._camera_lock(1).locked()

@@ -2,7 +2,8 @@
 roles it assigns when none are given, the files entries for a plain master,
 a RAW master with and without its preview sidecar, and a JPEG plus raw buffer
 pair, their order, the cameras entries with metadata looked up by camera
-index, and the timing dictionary.
+index, and the timing dictionary. Paths, camera configurations and roles of
+different lengths are refused before any file is read.
 
 Version: 0.5.0
 """
@@ -100,16 +101,21 @@ def test_every_kind_of_file_entry(tmp_path):
 
 
 @pytest.mark.unit
-def test_short_roles_and_configs_truncate_files_not_cameras(tmp_path):
+@pytest.mark.parametrize(
+    "n_configs, roles, named",
+    [(2, ["only"], "3 files, 2 cameras, 1 roles"),
+     (3, ["a", "b"], "3 files, 3 cameras, 2 roles"),
+     (2, None, "3 files, 2 cameras, 3 roles")],
+)
+def test_lists_of_different_lengths_are_refused(tmp_path, monkeypatch, n_configs, roles, named):
+    import capture.manifestHandler as manifest_handler
+    digests = []
+    monkeypatch.setattr(manifest_handler, "compute_sha256", lambda p: digests.append(p) or "x")
     paths = [_file(tmp_path / f"a{i}.jpg", b"x") for i in range(3)]
-    configs = [CameraConfig(camera_index=i) for i in range(2)]
-    record = generate_manifest_record(
-        "p", paths, configs, roles=["only"], times=[], metadata_by_index={}, project_root=tmp_path
-    )
-    assert [f.role for f in record.files] == ["only"]
-    assert [c.camera_index for c in record.cameras] == [0, 1]
-    assert [c.camera_controls_metadata for c in record.cameras] == [None, None]
-    assert record.timing == {}
+    configs = [CameraConfig(camera_index=i) for i in range(n_configs)]
+    with pytest.raises(ValueError, match=named):
+        generate_manifest_record("p", paths, configs, roles=roles, project_root=tmp_path)
+    assert digests == []
 
 
 @pytest.mark.unit

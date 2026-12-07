@@ -24,7 +24,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
-from .base import CameraBackend, normalise_camera_model
+from .base import CameraBackend, CaptureResult, normalise_camera_model
 from ..rpicam_cameras import CameraListUnreadable, libcamera_hardware_id, read_camera_list
 
 
@@ -210,7 +210,7 @@ class RpicamBackend(CameraBackend):
         output_path: Path,
         camera_config,
         capture_output: bool = False
-    ) -> str:
+    ) -> CaptureResult:
         """
         Capture an image using the rpicam-still command.
         
@@ -220,7 +220,8 @@ class RpicamBackend(CameraBackend):
             capture_output (bool): Capture stderr/stdout for debugging (default is False for performance).
             
         Returns:
-            str: The path to the captured image file.
+            (path, None): the captured image file's path as a string, and no
+            metadata.
             
         Raises:
             RuntimeError: If capture fails.
@@ -229,7 +230,7 @@ class RpicamBackend(CameraBackend):
         self.logger.info("Executing command: %s", ' '.join(command))
         try:
             with self._gate.capture(), self._camera_lock(camera_config.camera_index):
-                result = subprocess.run(
+                subprocess.run(
                     command,
                     check=True,
                     capture_output=capture_output,
@@ -237,7 +238,7 @@ class RpicamBackend(CameraBackend):
                     timeout=10
                 )
             self.logger.info(f"Image captured successfully: {output_path}")
-            return str(output_path)
+            return str(output_path), None
         except subprocess.CalledProcessError as e:
             if capture_output:
                 self.logger.error(f"Error capturing image: {e.stderr}")
