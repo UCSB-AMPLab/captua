@@ -689,15 +689,20 @@
 	// Reconnect cameras: rescans the USB ports and closes stale sessions
 	// (NEH-229). It applies to every backend, not only DSLRs — a camera can
 	// disconnect or go to sleep under gphoto2 and picamera2 alike.
+	// A failed reconnect shows translated text only: the message naming the
+	// person whose quick scan holds the cameras, or none. The backend's own
+	// detail goes to the console.
 	let rescanInFlight = $state(false);
-	let rescanError = $state<string | null>(null);
+	let rescanFailed = $state(false);
+	let rescanHeld = $state<string | null>(null);
 
 	async function rescanCameras() {
 		if (rescanInFlight) return;
 		rescanInFlight = true;
 		try {
 			await cameraRefresh.reconnect(() => stamped(() => camerasApi.rescan()));
-			rescanError = null;
+			rescanFailed = false;
+			rescanHeld = null;
 			onRescan?.();
 			// The cameras connected may now be of another kind (NEH-252).
 			loadCameraKind({ fresh: true });
@@ -706,7 +711,9 @@
 			await loadCapabilities();
 		} catch (err) {
 			if (err instanceof AuthError && err.status === 401) return;
-			rescanError = cameraHoldText(err, $m) ?? (err instanceof Error ? err.message : String(err));
+			console.error('[CameraControls] Could not reconnect the cameras:', err);
+			rescanHeld = cameraHoldText(err, $m);
+			rescanFailed = true;
 		} finally {
 			rescanInFlight = false;
 		}
@@ -954,8 +961,10 @@
 						<button class="btn-reconnect" disabled={rescanInFlight} onclick={rescanCameras}>
 							{$m.cam_reconnect}
 						</button>
-						{#if rescanError}
-							<p class="text-error focus-result-msg">{$m.cam_reconnect_error}: {rescanError}</p>
+						{#if rescanFailed}
+							<p class="text-error focus-result-msg">
+								{$m.cam_reconnect_error}{#if rescanHeld}: {rescanHeld}{/if}
+							</p>
 						{/if}
 					</div>
 

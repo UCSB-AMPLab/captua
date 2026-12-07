@@ -4,6 +4,9 @@
 // the right camera. Without a confirmed set-up the rows say "Camera 1"
 // and "Camera 2", by index.
 //
+// NEH-468: a failed "Reconnect cameras" shows only translated text; the
+// backend's detail goes to the console.
+//
 // Version: 0.3.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
@@ -11,7 +14,7 @@ import { render } from 'vitest-browser-svelte';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
-import { camerasApi, type CameraDevice } from '$lib/api';
+import { ApiError, camerasApi, type CameraDevice } from '$lib/api';
 import { authStore } from '$lib/stores/auth';
 import { locale } from '$lib/i18n';
 import { en } from '$lib/i18n/en';
@@ -272,6 +275,25 @@ describe('Overview: a device list that is not complete yet', () => {
 		expect(served.rescan).toHaveBeenCalledTimes(1);
 		expect(served.listDevices).toHaveBeenCalledTimes(6);
 		expect(timers.armed()).toEqual([]);
+	});
+
+	it('a failed reconnect shows only translated text and logs the detail (NEH-468)', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { timers, served } = setUp(async () => []);
+		served.listDevices.mockResolvedValue([]);
+		render(Overview);
+		for (const ms of [1000, 2000, 4000, 8000]) {
+			await waiting(timers, ms);
+			timers.fire();
+		}
+		await expect.poll(title).toBe(es.dash_cameras_none_title);
+		const failure = new ApiError('Camera rescan failed: gphoto2 busy', undefined, 503);
+		served.rescan.mockRejectedValueOnce(failure);
+		reconnects()[0].click();
+		const message = () => document.querySelector('.cam-error')?.textContent?.trim() ?? '';
+		await expect.poll(message).toBe(es.dash_camera_reconnect_error);
+		expect(document.body.textContent).not.toContain('Camera rescan failed');
+		expect(logged).toHaveBeenCalledWith(expect.any(String), failure);
 	});
 
 	it('after a reconnect, no wait of the sequence before it reads again', async () => {
