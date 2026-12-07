@@ -230,7 +230,12 @@ app = FastAPI(lifespan=lifespan, dependencies=[Depends(refuse_old_api_names)])
 # body, and for every route of every router alike. Added first, so it runs
 # after the CORS middlewares below: they answer preflights, and a refusal of
 # a cross-origin request carries their headers.
-from app.core.interface_version import HEADER as INTERFACE_VERSION_HEADER, InterfaceVersionMiddleware
+from app.core.interface_version import (
+    BACKEND_HEADER as BACKEND_VERSION_HEADER,
+    HEADER as INTERFACE_VERSION_HEADER,
+    BackendVersionMiddleware,
+    InterfaceVersionMiddleware,
+)
 
 app.add_middleware(InterfaceVersionMiddleware)
 
@@ -239,7 +244,8 @@ app.add_middleware(InterfaceVersionMiddleware)
 # while the API is reached through nginx at http://<host>/api, so the kiosk is
 # cross-origin too, not only the dev server. A response header the frontend
 # reads must be listed in expose_headers: Retry-After is, so the login page
-# can say how long a lockout lasts.
+# can say how long a lockout lasts, and X-Captua-Backend-Version is, so the
+# page can check which release answered (app.core.interface_version).
 # The browser session is an httpOnly cookie (app/api/auth.py), so credentials
 # are allowed and the origins must be an explicit list, never "*"
 # (app/core/config.py refuses to start with one). X-Requested-With is the
@@ -253,7 +259,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "X-Bootstrap-Token", "X-Requested-With",
                    INTERFACE_VERSION_HEADER],
-    expose_headers=["X-Capture-Seconds", "X-Capture-Bytes", "X-Focal-Length", "X-Page-Layout", "Retry-After"],
+    expose_headers=["X-Capture-Seconds", "X-Capture-Bytes", "X-Focal-Length", "X-Page-Layout", "Retry-After",
+                    BACKEND_VERSION_HEADER],
 )
 # The kiosk's first-run page, at http://localhost, asks the backend's
 # loopback address for GET /auth/setup/status and POST /auth/register, and
@@ -268,6 +275,11 @@ app.add_middleware(FirstRunCORSMiddleware, configured_origins=settings.CORS_ORIG
 from app.core.kiosk_cors import KioskCORSMiddleware
 
 app.add_middleware(KioskCORSMiddleware, configured_origins=settings.CORS_ORIGINS)
+# Every answer states the release this backend runs, so that a page of
+# another build uses nothing from it (app.core.interface_version). Added
+# last, so it runs first and its header is on the CORS middlewares' own
+# answers too.
+app.add_middleware(BackendVersionMiddleware)
 
 # Every router runs the testing space's access rule (app.api.space), so a
 # route added to any of them later runs it too.
