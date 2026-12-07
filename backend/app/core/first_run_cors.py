@@ -12,7 +12,9 @@ cross-origin request. This middleware answers exactly those requests:
   method, with the request headers FIRST_RUN_HEADERS;
 * never with credentials: no Access-Control-Allow-Credentials, so a
   browser sends no cookie and the page reads no answer to a credentialed
-  request. Neither route reads a session to create the first account.
+  request. Neither route reads a session to create the first account;
+* with X-Captua-Backend-Version exposed, so the page can check which
+  release answered (app.core.interface_version).
 
 Every other request, and these two from any other origin, goes to the
 application's CORSMiddleware unchanged. A request this middleware answers
@@ -30,6 +32,8 @@ from typing import Iterable
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from app.core.interface_version import BACKEND_HEADER
 
 FIRST_RUN_ORIGINS = ("http://localhost", "http://127.0.0.1")
 FIRST_RUN_ROUTES = {"/auth/setup/status": "GET", "/auth/register": "POST"}
@@ -64,6 +68,7 @@ class FirstRunCORSMiddleware:
             if message["type"] == "http.response.start":
                 out = MutableHeaders(scope=message)
                 out["Access-Control-Allow-Origin"] = origin
+                out["Access-Control-Expose-Headers"] = BACKEND_HEADER
                 out.add_vary_header("Origin")
             await send(message)
 

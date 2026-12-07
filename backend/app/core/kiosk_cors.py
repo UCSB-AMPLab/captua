@@ -23,7 +23,9 @@ answers exactly:
   (the CSRF header and the interface's version among them,
   app.core.interface_version);
 * with Access-Control-Allow-Credentials, so the page reads the answer to a
-  request that carried its cookie.
+  request that carried its cookie, and with X-Captua-Backend-Version among
+  the exposed headers, so the page can check which release answered
+  (app.core.interface_version).
 
 An origin is the scheme, the host and the port: http://localhost is the
 page nginx serves on port 80 of the unit and nothing else, and a page on any
@@ -45,6 +47,8 @@ from typing import Iterable
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from app.core.interface_version import BACKEND_HEADER
 
 KIOSK_ORIGINS = ("http://localhost", "http://127.0.0.1")
 KIOSK_ROUTES = (
@@ -87,6 +91,7 @@ class KioskCORSMiddleware:
                 out = MutableHeaders(scope=message)
                 out["Access-Control-Allow-Origin"] = origin
                 out["Access-Control-Allow-Credentials"] = "true"
+                out["Access-Control-Expose-Headers"] = BACKEND_HEADER
                 out.add_vary_header("Origin")
             await send(message)
 

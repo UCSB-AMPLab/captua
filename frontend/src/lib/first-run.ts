@@ -11,10 +11,16 @@
 // failure of the direct status call counts as "not local". The registration
 // sets no session: the wizard signs in through the normal API afterwards.
 //
+// Both requests go through the check of which release answers
+// (backend-version.ts): a successful answer of another release is not used,
+// and the page sends nothing more and asks to be reloaded. The status call
+// then counts as "not local"; the registration throws BackendChangedError.
+//
 // No Svelte or SvelteKit imports, so the module runs in the Node test project.
 //
 // Version: 0.5.0
 
+import { fetchFromBackend } from './backend-version';
 import type { Locale } from './i18n';
 import { INTERFACE_VERSION, INTERFACE_VERSION_HEADER } from './interface-version';
 
@@ -43,10 +49,12 @@ export async function isLocalUnit(
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), timeoutMs);
 	try {
-		const response = await fetchImpl(`${base}/auth/setup/status`, {
-			credentials: 'omit',
-			signal: controller.signal
-		});
+		const response = await fetchFromBackend(
+			fetchImpl,
+			`${base}/auth/setup/status`,
+			{ credentials: 'omit', signal: controller.signal },
+			{ latch: true }
+		);
 		if (!response.ok) return false;
 		const body = (await response.json()) as { local?: unknown };
 		return body?.local === true;
@@ -118,17 +126,22 @@ export async function registerAtUnit<T = unknown>(
 	let response: Response;
 	let body: unknown;
 	try {
-		response = await fetchImpl(`${base}/auth/register`, {
-			method: 'POST',
-			credentials: 'omit',
-			// The backend refuses a write without this interface's version.
-			headers: {
-				'Content-Type': 'application/json',
-				[INTERFACE_VERSION_HEADER]: INTERFACE_VERSION
+		response = await fetchFromBackend(
+			fetchImpl,
+			`${base}/auth/register`,
+			{
+				method: 'POST',
+				credentials: 'omit',
+				// The backend refuses a write without this interface's version.
+				headers: {
+					'Content-Type': 'application/json',
+					[INTERFACE_VERSION_HEADER]: INTERFACE_VERSION
+				},
+				body: JSON.stringify(account),
+				signal: controller.signal
 			},
-			body: JSON.stringify(account),
-			signal: controller.signal
-		});
+			{ latch: true }
+		);
 		body = await response.json().catch((error) => {
 			if (controller.signal.aborted) throw error;
 			return null;

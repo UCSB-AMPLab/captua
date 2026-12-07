@@ -437,6 +437,11 @@ export const es = {
 	// NEH-186: el aviso mientras el equipo no responde (UnitNotAnswering).
 	unit_not_answering: 'El equipo no responde. Puede que lo que ves en pantalla no esté al día.',
 	unit_not_answering_reload: 'Recargar',
+	// El aviso sobre cualquier página cuando Captua rechazó una respuesta de
+	// otra versión (BackendChangedNotice); su botón es unit_not_answering_reload.
+	backend_changed_title: 'El equipo ahora usa otra versión de Captua',
+	backend_changed_body:
+		'Después de que abriste esta página, se instaló otra versión de Captua en este equipo. Recarga la página para continuar. Mientras no la recargues, Captua no le envía al equipo nada de lo que hagas en esta página.',
 	// NEH-252/348: el tipo de cámara que usa el equipo (Configuración >
 	// Cámaras, Diagnóstico y el panel de cámaras de la pantalla de captura).
 	// Los nombres de los controladores (picamera2, gphoto2, chdk) solo

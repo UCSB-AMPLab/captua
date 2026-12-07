@@ -16,6 +16,7 @@ import {
 	type ColourCardSummary
 } from './colour-card';
 import type { FocalLengthNotice, FocalLengthWarning } from './focal-length';
+import { fetchFromBackend } from './backend-version';
 import { m } from './i18n';
 import { INTERFACE_VERSION, INTERFACE_VERSION_HEADER } from './interface-version';
 import { authStore } from './stores/auth';
@@ -92,6 +93,19 @@ export function sessionRequestInit(init: RequestInit = {}): RequestInit {
 			[INTERFACE_VERSION_HEADER]: INTERFACE_VERSION
 		})
 	};
+}
+
+// Every request to the backend, apiRequest()'s and those sent with fetch
+// directly, here and in the components: no request once an answer of another
+// release has been refused in this page, and a successful answer is handed on
+// only when it states this build's own release (backend-version.ts). In the
+// browser a refused answer raises the notice that asks for a reload; on the
+// frontend's own server it is refused and nothing more.
+export function backendFetch(input: string, init: RequestInit = {}): Promise<Response> {
+	return fetchFromBackend((url, options) => fetch(url, options), input, init, {
+		latch: browser,
+		message: get(m).backend_changed_title
+	});
 }
 
 // Thrown for 401/403 responses so callers that care can distinguish an
@@ -334,7 +348,7 @@ function signOut(work: Promise<void>): Promise<void> {
 async function sendLogoutRequest(): Promise<void> {
 	try {
 		await withTimeLimit({ timeoutMs: LOGOUT_TIMEOUT_MS }, (init) =>
-			fetch(`${getApiBase()}/auth/logout`, sessionRequestInit({ ...init, method: 'POST' }))
+			backendFetch(`${getApiBase()}/auth/logout`, sessionRequestInit({ ...init, method: 'POST' }))
 		);
 	} catch {
 		// The cookie then stays until it expires.
@@ -445,7 +459,7 @@ async function sendApiRequest<T>(endpoint: string, options: RequestInit): Promis
 	// browser writes the multipart one with its boundary.
 	const isMultipart = typeof FormData !== 'undefined' && options.body instanceof FormData;
 
-	const response = await fetch(
+	const response = await backendFetch(
 		`${base}${endpoint}`,
 		sessionRequestInit({
 			...options,
@@ -485,7 +499,7 @@ async function sendApiRequestBlob(
 ): Promise<{ blob: Blob; headers: Headers }> {
 	const base = getApiBase();
 
-	const response = await fetch(`${base}${endpoint}`, sessionRequestInit(options));
+	const response = await backendFetch(`${base}${endpoint}`, sessionRequestInit(options));
 
 	if (!response.ok) await throwResponseError(response, endpoint, options.signal);
 
@@ -3367,7 +3381,7 @@ export const healthApi = {
 	async probe(signal: AbortSignal): Promise<'ok' | 'update' | 'unreachable'> {
 		try {
 			return await withTimeLimit({ timeoutMs: HEALTH_REQUEST_TIMEOUT_MS, signal }, async (init) => {
-				const response = await fetch(`${getApiBase()}/health`, sessionRequestInit(init));
+				const response = await backendFetch(`${getApiBase()}/health`, sessionRequestInit(init));
 				if (response.ok) return 'ok';
 				if (response.status !== 503) return 'unreachable';
 				const body: unknown = await response.json().catch(() => null);
@@ -4326,7 +4340,7 @@ export const systemApi = {
 		const { response, data } = await withTimeLimit(
 			{ timeoutMs: POWER_REQUEST_TIMEOUT_MS },
 			async (init) => {
-				const response = await fetch(
+				const response = await backendFetch(
 					`${getApiBase()}/system/power`,
 					sessionRequestInit({
 						...init,

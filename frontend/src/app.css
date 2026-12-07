@@ -2027,6 +2027,13 @@ tr:hover .drag-handle {
 	margin-top: 8px;
 }
 
+/* The notice that the unit runs another release (BackendChangedNotice):
+   above every dialog and above the banner for a unit that is not answering
+   (z-index 1100), since nothing on the page can be used until a reload. */
+.backend-changed-backdrop {
+	z-index: 1200;
+}
+
 /* ============================================================================
    NOTICES AND STATUS LINES
    ============================================================================ */
