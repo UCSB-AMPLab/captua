@@ -485,7 +485,7 @@ def manifest_base(manifest: Path, projects_dir: Path) -> Path:
 
 def capture_record_lines(projects_dir: Path, capture_ids: Set[str],
                          volume_root: Optional[Path] = None, include=None) -> List[str]:
-    """The capture records of `capture_ids`, as their manifest lines, one per capture.
+    """The capture records of `capture_ids`, as their manifest lines: one per capture, unless two records of one capture are not copies.
 
     With `volume_root` (a stemmed volume's `<stem>/`), a capture whose
     record in that volume's own manifest names only files under that
@@ -503,7 +503,10 @@ def capture_record_lines(projects_dir: Path, capture_ids: Set[str],
     read. The startup migration copies a volume's records into its own
     manifest, marked `copied_from`; where the capture-time record is still
     there, it is the one returned, and a copy only for a capture whose
-    original no manifest holds. An upload record with one of the capture ids
+    original no manifest holds. Two records of one capture that are not
+    copies and differ (each line is returned once) are both returned: no
+    rule picks one, and the export bag, the one reader of these lines,
+    needs the one naming the file it exports. An upload record with one of the capture ids
     is returned as a capture record is. Relocation and preview_digest records
     are left out: they are the appliance's own bookkeeping, of files renamed
     after capture and of preview digests computed after it. Manifests are
