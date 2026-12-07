@@ -1033,11 +1033,16 @@
 	// record, an image or a capture target of the old volume is cleared before
 	// any control is usable again, and the new volume's records are read;
 	// until that read succeeds the gate starts no capture. What the screen
-	// knew of the old volume itself (name, missing stem, testing, notes) is
-	// cleared too, and the new volume is read.
+	// knew of the old volume itself (name, missing stem, testing, notes, its
+	// project's name and its Fisqua list item) is cleared too, and the new
+	// volume, its project and the digitisation lists are read; no instruction
+	// band shows until the lists have answered again.
 	function leaveVolume() {
 		volumeKnown = false;
 		volumeName = '';
+		projectName = '';
+		listInstruction = undefined;
+		listsSettled = false;
 		volumeNeedsStem = false;
 		volumeTesting = false;
 		attributesInstruction = null;
@@ -1064,10 +1069,47 @@
 		colourCard.reset();
 		focalNotice = null;
 		if (volumeChosen) {
+			void readProject();
 			void loadRecords();
 			void readVolume();
+			readLists();
 		}
 		void readFocalNotice();
+	}
+
+	// The project's name, for this visit (NEH-440).
+	function readProject(): Promise<void> {
+		const at = visit;
+		return projectsApi
+			.get(projectId)
+			.then((p) => {
+				if (visit !== at) return;
+				projectName = p.name;
+			})
+			.catch((e) => console.error('[LivePreview] Error loading project:', e));
+	}
+
+	// The digitisation lists, for this visit's instruction band and the
+	// recapture block: not for the testing account, whose band reads the
+	// volume's own notes. An answer after another volume applies nothing
+	// (NEH-440).
+	function readLists() {
+		if (!takesPartInWorkflow($userRole)) {
+			listsSettled = true;
+			return;
+		}
+		const at = visit;
+		importsApi
+			.lists()
+			.then((lists) => {
+				if (visit !== at) return;
+				listInstruction = instructionForVolume(lists, volumeId);
+				queueItems = lists.flatMap((l) => l.items);
+			})
+			.catch((e) => console.error('[LivePreview] Error loading digitisation lists:', e))
+			.finally(() => {
+				if (visit === at) listsSettled = true;
+			});
 	}
 
 	// The volume's name, missing stem, testing flag and notes, for this
@@ -1640,7 +1682,7 @@
 
 		// The reads below are this visit's: an answer after another volume applies nothing (NEH-440).
 		const at = visit;
-		const tasks = volumeChosen ? startVolumeReads(at) : [];
+		const tasks = volumeChosen ? startVolumeReads() : [];
 
 		// Not one of `tasks` either: the retake modal must not wait for it.
 		const summaryLoad = volumeChosen ? loadRetakeSummary() : Promise.resolve(false);
@@ -1685,34 +1727,12 @@
 	 * lists. Returns the ones the arrival waits for; the notice opens over the
 	 * screen when it comes, and the lists' band can arrive late.
 	 */
-	function startVolumeReads(at: number): Promise<void>[] {
-		const tasks: Promise<void>[] = [
-			projectsApi
-				.get(projectId)
-				.then((p) => {
-					if (visit !== at) return;
-					projectName = p.name;
-				})
-				.catch((e) => console.error('[LivePreview] Error loading project:', e)),
-			loadRecords().then(() => {})
-		];
+	function startVolumeReads(): Promise<void>[] {
+		const tasks: Promise<void>[] = [readProject(), loadRecords().then(() => {})];
 		void readFocalNotice();
 		tasks.push(readVolume());
 		// The retake modal below (NEH-209) must never wait for the lists.
-		// The digitisation lists: not for the testing account, whose band
-		// reads the volume's own notes.
-		if (!takesPartInWorkflow($userRole)) listsSettled = true;
-		else
-			importsApi
-				.lists()
-				.then((lists) => {
-					listInstruction = instructionForVolume(lists, volumeId);
-					queueItems = lists.flatMap((l) => l.items);
-				})
-				.catch((e) => console.error('[LivePreview] Error loading digitisation lists:', e))
-				.finally(() => {
-					listsSettled = true;
-				});
+		readLists();
 		return tasks;
 	}
 
