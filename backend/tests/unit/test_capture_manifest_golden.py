@@ -353,3 +353,30 @@ def test_every_rule_is_pinned_by_a_scenario():
         doc = json.loads(path.read_text(encoding="utf-8"))
         seen |= {p["rule"] for p in doc.get("problems", [])}
     assert set(RULES) - seen == set()
+
+
+@pytest.mark.unit
+def test_a_capture_record_naming_unread_exposure_settings_sends_the_same_manifest(db_session, vol, fixed):
+    """`exposure_unread` in a capture record's camera configuration (NEH-486) is not sent to Fisqua."""
+    from capture.camera import CameraConfig
+
+    _ask_for_shots(db_session)
+    card_set(vol)
+    vol.record()
+    vol.record(layout=("single",), ext="cr2")
+    path = vol.root / "metadata" / "manifest.jsonl"
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+    def with_configs(extra):
+        config = {**CameraConfig(camera_index=0).to_dict(), **extra}
+        path.write_text("".join(
+            json.dumps({**line, "cameras": [{"camera_index": 0, "config": config}]} if "files" in line else line)
+            + "\n" for line in lines), encoding="utf-8")
+        db_session.expire_all()
+        return _outcome(db_session, vol.col)
+
+    without = with_configs({})
+    with_field = with_configs({"exposure_unread": ["iso", "aperture"]})
+
+    assert '"refused"' not in without
+    assert with_field == without

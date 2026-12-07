@@ -34,7 +34,10 @@ The unit's exposure (capture.exposure) is set on every session when it
 opens, and read back (_PTPSession.settle_exposure): white balance, ISO,
 shutter speed and aperture, as an administrator chose them, the same for
 both bodies. The session also reads each of those four widgets' own list of
-choices then, which the device rows carry and the set-up offers. A value the
+choices then, which the device rows carry and the set-up offers. When the
+choice cannot be read at open (the camera registry refuses writes while the
+projects drive is absent), each capture reads it again, and sets it on the
+camera once it is read. A value the
 camera refuses, or reads back with another value, is logged and named in the
 device row's `exposure.unconfirmed`; the capture goes on with what the
 camera holds. A capture writes one of those values again when it differs
@@ -342,10 +345,13 @@ def _record_held_exposure(camera_config, held) -> None:
     asked for. None, for a setting whose value on the camera is not known
     (its read-back failed after a write), goes in as None. The ISO goes in
     as the number CameraConfig.iso carries, None for a value that names none
-    ("Auto").
+    ("Auto"). The settings whose value is not known are named in
+    camera_config.exposure_unread, in the order of capture.exposure.KEYS, so
+    the capture record tells them from a setting left to the camera.
     """
     for key, value in held.items():
         setattr(camera_config, key, iso_number(value) if key == "iso" else value)
+    camera_config.exposure_unread = [k for k in EXPOSURE_KEYS if k in held and held[k] is None]
 
 
 def _exposure_set_back_row(camera_index: int, found) -> dict:
@@ -1366,6 +1372,11 @@ class _PTPSession:
         # (registry,) as the open's stored-format read opened it, until the
         # unit's exposure is read from it; None otherwise.
         self._open_registry = None
+        # True while the unit's exposure could not be read for this session
+        # (the registry refused writes, as it does while the projects drive is
+        # absent, or could not be opened): each capture reads it again
+        # (GPhoto2Backend._settle_exposure_at_open).
+        self._exposure_unread = False
         # Only files announced before this session sends any trigger live here.
         # The startup event cap bounds this set for the entire session.
         self._unsolicited = set()
@@ -3556,7 +3567,8 @@ class GPhoto2Backend(CameraBackend):
         makes none. The values the camera
         held then are put on the caller's camera_config, for the image's
         camera_settings row and the manifest, None for a setting whose value
-        on the camera is not known. The caller's camera_config is also
+        on the camera is not known, which is also named in the caller's
+        camera_config.exposure_unread. The caller's camera_config is also
         marked awb_ignored, on every capture. When something was found
         changed, one system log row (capture_exposure_set_back, or
         capture_exposure_not_set_back when a value could not be set back
@@ -3601,6 +3613,8 @@ class GPhoto2Backend(CameraBackend):
         # (app.core.unit_exposure.camera_settings_columns). Not a dataclass
         # field, so never in the manifest.
         requested.awb_ignored = True
+        # Set by this capture's exposure check, when it makes one.
+        requested.exposure_unread = []
 
         try:
             with lock:
@@ -3612,6 +3626,8 @@ class GPhoto2Backend(CameraBackend):
                     self._write_camera_log_lines(camera_index, None, exc)
                     raise
                 self._identify_body_locked(camera_index, session, body_identified)
+                if getattr(session, "_exposure_unread", False) is True:
+                    self._settle_exposure_at_open(camera_index, session, fresh=True)
                 camera_config, intended, stored = self._capture_format_locked(
                     camera_index, session, camera_config
                 )
@@ -5159,19 +5175,28 @@ class GPhoto2Backend(CameraBackend):
         the stored format, when it did (a registry that could not be opened
         then gives no choice); otherwise, and with `fresh`, the registry is
         opened now. A change an administrator made is taken by the next
-        session that opens. No failure here fails the open.
+        session that opens. A registry that refuses writes reads as empty,
+        which says nothing about what is chosen: the session is then marked
+        as not having read the choice (_exposure_unread), as it is when the
+        registry cannot be opened, and capture_image calls this again before
+        each capture until the choice is read. No failure here fails the open.
         """
         tried = None if fresh else getattr(session, "_open_registry", None)
         session._open_registry = None
         try:
             registry = tried[0] if tried is not None else self._registry_factory()
+            refusal = getattr(registry, "write_refusal", None) if registry is not None else None
+            if refusal:
+                raise RuntimeError(f"the camera registry cannot be used ({refusal})")
             chosen = registry.get_exposure() if registry is not None else None
+            session._exposure_unread = False
         except Exception as exc:
             self.logger.warning(
                 f"[gphoto2] Camera {camera_index}: the unit's exposure could not be "
-                f"read ({exc!r}); the camera keeps its own settings"
+                f"read ({exc!r}); the camera keeps its own settings until it can be read"
             )
             chosen = None
+            session._exposure_unread = True
         try:
             session.settle_exposure(chosen)
         except Exception as exc:

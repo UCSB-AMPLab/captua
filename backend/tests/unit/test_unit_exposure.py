@@ -641,6 +641,59 @@ def test_a_check_that_cannot_read_the_camera_records_nothing_and_the_next_one_se
 
 
 @pytest.mark.unit
+def test_the_capture_record_names_the_settings_that_could_not_be_read(
+        monkeypatch, rig, backend, registry, tmp_path):
+    from capture.manifestHandler import generate_manifest_record
+
+    _chosen_rig(rig, backend, registry)
+    read = _take(backend, tmp_path, "a", CameraConfig)
+    _fail_reads(monkeypatch, "exposure check")
+    unread = _take(backend, tmp_path, "b", CameraConfig)
+
+    # Read at the check: the record is as it was before the field existed.
+    assert "exposure_unread" not in read.to_dict()
+    assert list(read.to_dict()) == list(CameraConfig(camera_index=0, white_balance="x").to_dict())
+    # Not read: the values stay null and the field names the four settings.
+    assert unread.to_dict()["exposure_unread"] == list(exposure.KEYS)
+    assert unread.to_dict()["iso"] is None
+    record = generate_manifest_record("p", [tmp_path / "b.jpg"], [unread], roles=["single"])
+    assert record.cameras[0].config["exposure_unread"] == list(exposure.KEYS)
+
+
+@pytest.mark.unit
+def test_a_setting_unread_at_its_read_back_is_named_alone(monkeypatch, rig, backend, registry, tmp_path):
+    _chosen_rig(rig, backend, registry)
+    _take(backend, tmp_path, "a", CameraConfig)
+    rig.bodies[PORT_A]["whitebalance"] = "Tungsten"
+    _fail_reads(monkeypatch, "exposure read-back")
+
+    config = _take(backend, tmp_path, "b", CameraConfig)
+
+    assert config.to_dict()["exposure_unread"] == ["white_balance"]
+    assert config.to_dict()["iso"] == 100
+
+
+@pytest.mark.unit
+def test_a_setting_left_to_the_camera_is_not_named_unread(rig, backend, tmp_path):
+    rig.add(PORT_A, SERIAL_A, auto=True)
+
+    config = CameraConfig(camera_index=0)
+    backend.capture_image(tmp_path / "a.jpg", config)
+
+    assert "exposure_unread" not in config.to_dict()
+    assert "white_balance" not in config.to_dict()
+
+
+@pytest.mark.unit
+def test_a_configuration_read_from_a_record_with_the_field_is_accepted():
+    data = {**CameraConfig(camera_index=1, iso=None).to_dict(), "exposure_unread": ["iso"]}
+
+    config = CameraConfig.from_dict(data)
+
+    assert config.camera_index == 1 and config.iso is None
+
+
+@pytest.mark.unit
 def test_a_change_while_a_setting_is_unconfirmed_writes_no_row(monkeypatch, rig, backend, registry, tmp_path):
     rows = _chosen_rig(rig, backend, registry)
     rig.ignored.add((PORT_A, "shutterspeed", "1/125"))
@@ -744,6 +797,39 @@ def test_a_set_back_that_cannot_be_read_back_records_no_white_balance(
     again = _take(backend, tmp_path, "c", CameraConfig)
     assert again.white_balance == "Daylight"
     assert len(rows) == 1 and _row(backend, 0)["exposure"]["unconfirmed"] == []
+
+
+@pytest.mark.unit
+def test_a_session_opened_while_the_drive_was_absent_takes_the_units_exposure_once_it_is_back(
+        rig, backend, registry, tmp_path):
+    # An ISO of "Auto" is not in a capture's configuration, so only the
+    # session's own choice sets and checks it.
+    rig.add(PORT_A, SERIAL_A, auto=False)
+    registry.set_exposure({"iso": "Auto"}, "admin")
+    drive = {"absent": True}
+
+    def open_registry():
+        opened = CameraRegistry(registry_path=registry.registry_path)
+        if drive["absent"]:
+            # As CameraRegistry reads under a projects root that cannot take writes.
+            opened._write_refusal = "the projects drive is not connected"
+            opened.cameras = {"cameras": {}, "version": "1.0"}
+        return opened
+
+    backend._registry_factory = open_registry
+    backend._get_or_open_session(0)
+    assert backend._sessions[0].exposure_wanted == {}
+    assert rig.bodies[PORT_A]["iso"] == "100"
+    # A capture while the drive is still absent goes on with the camera's own setting.
+    backend.capture_image(tmp_path / "absent.jpg", types.SimpleNamespace(camera_index=0))
+    assert rig.bodies[PORT_A]["iso"] == "100"
+
+    drive["absent"] = False
+    backend.capture_image(tmp_path / "a.jpg", types.SimpleNamespace(camera_index=0))
+
+    assert backend._sessions[0].exposure_wanted == {"iso": "Auto"}
+    assert rig.bodies[PORT_A]["iso"] == "Auto"
+    assert _row(backend, 0)["exposure"]["unconfirmed"] == []
 
 
 @pytest.mark.unit
@@ -1291,6 +1377,23 @@ def test_a_value_the_cameras_do_not_offer_is_refused(client, monkeypatch):
     assert resp.status_code == 422
     assert resp.json()["detail"]["code"] == "exposure_choice_refused"
     assert resp.json()["detail"]["settings"] == ["iso"]
+
+
+@pytest.mark.unit
+def test_a_setting_one_open_camera_does_not_have_is_not_offered(client, monkeypatch):
+    held = _held()
+    held[1] = {**held[1], "choices": {k: v for k, v in held[1]["choices"].items() if k != "aperture"}}
+    _install(monkeypatch, _ExposureBackend(held))
+    api = _as(client, "admin")
+
+    body = api.get("/cameras/exposure").json()
+    resp = api.put("/cameras/exposure", json=CHOSEN)
+
+    assert "aperture" not in body["choices"]
+    assert body["choices"]["iso"] == ISO_CHOICES
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["settings"] == ["aperture"]
+    assert CameraRegistry().get_exposure() is None
 
 
 @pytest.mark.unit

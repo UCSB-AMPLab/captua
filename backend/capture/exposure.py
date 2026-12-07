@@ -31,6 +31,10 @@ A capture's CameraConfig carries the values chosen at the time
 (config_fields), so the manifest record and the image's camera_settings row
 hold them. On a gphoto2 body the values the camera held at the shutter
 replace them there, as read before the shutter, when they could be read.
+A setting whose value could not be read is null there, as one left to the
+camera is, and is also named in the record's `exposure_unread` list
+(CameraConfig.exposure_unread), which is written only when it names one.
+CHDK and the Pi cameras read nothing back, so their records never carry it.
 
 Version: 0.5.0
 """
@@ -161,9 +165,13 @@ def aperture_number(value) -> Optional[float]:
 
 
 def common_choices(choice_lists: Iterable[Optional[List[str]]]) -> Optional[List[str]]:
-    """The choices every camera offers, in the first camera's order; None when none offers any."""
-    lists = [list(c) for c in choice_lists if c]
-    if not lists:
+    """The choices every camera offers, in the first camera's order.
+
+    None when no camera is given, or when one of them has no list for the
+    setting: a value it cannot take is not offered.
+    """
+    lists = [list(c) if c else None for c in choice_lists]
+    if not lists or any(c is None for c in lists):
         return None
     first, rest = lists[0], [set(c) for c in lists[1:]]
     return [value for value in first if all(value in other for other in rest)]
