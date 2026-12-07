@@ -98,7 +98,7 @@ describe('Fisqua link strings', () => {
 			'Vincula este equipo con un espacio de trabajo de Fisqua. Un administrador de ese espacio de trabajo aprueba el código en la página "Escáner" de Fisqua.'
 		);
 		expect(es.fisqua_link_restart_warning).toBe(
-			'Al vincular el equipo, se reinicia Captua, y el reinicio tarda alrededor de un minuto. No lo vincules durante una captura.'
+			'Cuando vincules el equipo, habrá un reinicio de Captua, que tardará alrededor de un minuto. No lo vincules durante una captura.'
 		);
 		expect(es.fisqua_link_restarting).toBe(
 			'Equipo vinculado. Hay un reinicio de Captua en curso, que tarda alrededor de un minuto.'
@@ -198,9 +198,9 @@ describe('Fisqua link strings', () => {
 		expect(en.fisqua_link_restart_warning).toMatch(/restarting Captua/);
 		expect(en.fisqua_link_restarting).toMatch(/A restart of Captua is in progress/);
 		for (const t of [es.fisqua_link_restart_warning, es.fisqua_link_restarting]) {
-			expect(t).not.toMatch(/Captua se (está )?reinici|Reiniciando Captua/);
+			expect(t).not.toMatch(/Captua se (está )?reinici|se reinicia Captua|Reiniciando Captua/);
 		}
-		expect(es.fisqua_link_restart_warning).toMatch(/se reinicia Captua/);
+		expect(es.fisqua_link_restart_warning).toMatch(/habrá un reinicio de Captua/);
 		expect(es.fisqua_link_restarting).toMatch(/Hay un reinicio de Captua en curso/);
 	});
 

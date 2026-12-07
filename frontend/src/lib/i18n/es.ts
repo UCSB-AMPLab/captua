@@ -3209,7 +3209,7 @@ export const es = {
 	fisqua_link_desc:
 		'Vincula este equipo con un espacio de trabajo de Fisqua. Un administrador de ese espacio de trabajo aprueba el código en la página "Escáner" de Fisqua.',
 	fisqua_link_restart_warning:
-		'Al vincular el equipo, se reinicia Captua, y el reinicio tarda alrededor de un minuto. No lo vincules durante una captura.',
+		'Cuando vincules el equipo, habrá un reinicio de Captua, que tardará alrededor de un minuto. No lo vincules durante una captura.',
 	fisqua_link_name_label: 'Nombre del equipo',
 	fisqua_link_name_hint: 'Por ejemplo, el del archivo o el de la sala. Hasta 64 caracteres.',
 	fisqua_link_name_invalid: 'Escribe un nombre de 1 a 64 caracteres.',
