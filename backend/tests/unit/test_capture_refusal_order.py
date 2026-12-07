@@ -223,6 +223,8 @@ def _another_persons_hold(unit):
     from app.models.quick_scan import QuickScanSession
 
     now = utcnow()
+    # A holder can take quick scan pictures: an administrator needs the switch on (NEH-493).
+    unit.users["admin"].quick_scan = True
     session = QuickScanSession(id="a" * 32, owner_id=unit.users["admin"].id, owner_username="u-admin",
                                root=str(unit.root), started_at=now, last_activity_at=now, state="open")
     unit.db.add(session)

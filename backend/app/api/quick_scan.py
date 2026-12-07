@@ -91,6 +91,8 @@ logger = logging.getLogger(__name__)
 # Reading, deleting, downloading, collecting and discarding the pictures one
 # already took need the role only (and the session to be one's own), so a
 # switch turned off never strands them.
+# The camera hold reads this check's roles and switch in SQL (app.core.camera_hold.may_take_pictures);
+# tests/unit/test_camera_hold.py fails if the two disagree.
 allow_quick_scan = RoleChecker(["admin", "operator"], needs_quick_scan=True)
 allow_own_quick_scan = RoleChecker(["admin", "operator"])
 allow_admin = RoleChecker(["admin"])
