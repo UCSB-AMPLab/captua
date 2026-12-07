@@ -1,7 +1,8 @@
 // Quick scan (NEH-354): who may use it, which body is the left camera and
 // which the right, the message for each refusal, the steps of the volume,
 // and the catalogue keys of the screen in both languages; the camera hold's
-// two refusals, which name a person (NEH-354).
+// two refusals, which name a person (NEH-354); who collects only, with the
+// switch off (NEH-491).
 //
 // Version: 0.5.0
 import { describe, expect, it } from 'vitest';
@@ -9,10 +10,11 @@ import {
 	cameraHoldOf,
 	cameraHoldText,
 	cameraIndices,
+	hasQuickScanPictures,
 	nextCollectStep,
 	quickScanErrorText
 } from './quick-scan';
-import { canQuickScan } from './unit-mode';
+import { canQuickScan, collectsQuickScanOnly } from './unit-mode';
 import { en } from './i18n/en';
 import { es } from './i18n/es';
 
@@ -25,6 +27,24 @@ describe('canQuickScan', () => {
 		expect(canQuickScan({ role: 'reviewer', quick_scan: true })).toBe(false);
 		expect(canQuickScan({ role: 'testing', quick_scan: true })).toBe(false);
 		expect(canQuickScan(null)).toBe(false);
+	});
+});
+
+describe('collectsQuickScanOnly (NEH-491)', () => {
+	it('names an administrator or an operator whose quick scan is switched off, and no one else', () => {
+		expect(collectsQuickScanOnly({ role: 'operator', quick_scan: false })).toBe(true);
+		expect(collectsQuickScanOnly({ role: 'admin' })).toBe(true);
+		expect(collectsQuickScanOnly({ role: 'operator', quick_scan: true })).toBe(false);
+		expect(collectsQuickScanOnly({ role: 'quick_scan' })).toBe(false);
+		expect(collectsQuickScanOnly({ role: 'reviewer', quick_scan: false })).toBe(false);
+		expect(collectsQuickScanOnly({ role: 'testing' })).toBe(false);
+		expect(collectsQuickScanOnly(null)).toBe(false);
+	});
+
+	it('counts a session as holding pictures only when it has one', () => {
+		expect(hasQuickScanPictures(null)).toBe(false);
+		expect(hasQuickScanPictures({ count: 0 })).toBe(false);
+		expect(hasQuickScanPictures({ count: 1 })).toBe(true);
 	});
 });
 

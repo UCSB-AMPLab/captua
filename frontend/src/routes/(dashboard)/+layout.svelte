@@ -26,6 +26,11 @@
 	// Quick scan (NEH-354) is shown to an administrator or an operator whose
 	// account has it switched on (canQuickScan); it opens /quick-scan, a
 	// full-screen route outside this group that checks the session itself.
+	// An administrator or an operator whose quick scan is switched off sees it
+	// while their own session holds pictures, so they can collect them
+	// (NEH-491): for them alone, GET /quick-scan/session is read once each
+	// time this layout is mounted (sign-in, a reload, a return from a
+	// full-screen route such as /quick-scan), not on every navigation.
 	// A quick-scan-only account (NEH-354) has no page here: whatever it
 	// opens, this layout shows the splash only and sends it to /quick-scan
 	// (homeFor), as the root layout does too.
@@ -37,7 +42,8 @@
 	import { page } from '$app/stores';
 	import { authStore, type AuthUser } from '$lib/stores/auth';
 	import { tour } from '$lib/tour';
-	import { recordsApi } from '$lib/api';
+	import { quickScanApi, recordsApi } from '$lib/api';
+	import { hasQuickScanPictures } from '$lib/quick-scan';
 	import { sessionRetryDelay } from '$lib/session-check';
 	import { checkSession } from '$lib/stores/session';
 	import { m, roleLabel, type StringMessageKey } from '$lib/i18n';
@@ -49,6 +55,7 @@
 	import {
 		canManageOffsite,
 		canQuickScan,
+		collectsQuickScanOnly,
 		ensureUnit,
 		homeFor,
 		inTestingSpace,
@@ -248,6 +255,31 @@
 		};
 	});
 
+	// Whether a person whose quick scan is switched off still has pictures on
+	// the unit (NEH-491). Keyed on the account, so a navigation, which leaves
+	// the user as it was, reads nothing again.
+	let quickScanPictures = $state(false);
+	let collectorId = $derived(
+		!isValidatingSession && currentUser && collectsQuickScanOnly(currentUser)
+			? currentUser.id
+			: null
+	);
+
+	$effect(() => {
+		quickScanPictures = false;
+		if (collectorId === null) return;
+		let cancelled = false;
+		quickScanApi
+			.session()
+			.then((held) => {
+				if (!cancelled) quickScanPictures = hasQuickScanPictures(held);
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	});
+
 	// The unit's mode and projects setting, read once the session is valid.
 	$effect(() => {
 		if (!isValidatingSession && currentUser) ensureUnit();
@@ -265,7 +297,9 @@
 				.filter((item) =>
 					item.id === 'projects' ? showProjects : item.id === 'volumes' ? !showProjects : true
 				)
-				.filter((item) => item.id !== 'quick-scan' || canQuickScan(currentUser))
+				.filter(
+					(item) => item.id !== 'quick-scan' || canQuickScan(currentUser) || quickScanPictures
+				)
 				.map((item) => (item.id === 'retakes' ? { ...item, badge: retakeCount } : item))
 		})).filter((section) => section.items.length > 0)
 	);
