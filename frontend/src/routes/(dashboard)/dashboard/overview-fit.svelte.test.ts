@@ -4,6 +4,11 @@
 // Wide, 1920x1080 (a content area 1694 px wide), in two columns, the right
 // one 646 px. In each, for the states that change the layout, nothing runs
 // past the content area sideways, and every button is at least 44 px high.
+//
+// The activity calendar ends today, so the clock is fixed: on Monday
+// 1 March 2027 the newest week column starts a month, and that month's
+// label ("Mar", "mar"), wider than the column, sits against the right edge
+// of the map.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
@@ -49,10 +54,13 @@ const controls = (root: HTMLElement) =>
 	);
 
 beforeEach(async () => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	vi.setSystemTime(new Date(2027, 2, 1, 12));
 	localStorage.clear();
 	await hideProjects();
 });
 afterEach(() => {
+	vi.useRealTimers();
 	host?.remove();
 	host = null;
 	vi.restoreAllMocks();

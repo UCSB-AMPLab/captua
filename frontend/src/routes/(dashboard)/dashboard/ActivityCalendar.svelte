@@ -9,6 +9,7 @@
 	import { formatCount } from '$lib/format-count';
 	import { STORAGE_KEYS, readStored, writeStored } from '$lib/storage-keys';
 	import {
+		WEEKS,
 		buildGrid,
 		moveFocus,
 		parseLocalDate,
@@ -136,7 +137,9 @@
 				<div class="act-map">
 					<div class="act-months" aria-hidden="true">
 						{#each grid.months as mo (mo.column)}
-							<span style="grid-column: {mo.column + 1}">{monthName(mo.year, mo.month)}</span>
+							<span style="grid-column: {mo.column + 1}" class:at-end={mo.column === WEEKS - 1}
+								>{monthName(mo.year, mo.month)}</span
+							>
 						{/each}
 					</div>
 					<div class="act-body">
@@ -316,6 +319,11 @@
 	}
 	.act-months span {
 		white-space: nowrap;
+	}
+	/* Most month names are wider than a column. In the last column such a
+	   label would run past the map's right edge, so it ends at that edge. */
+	.act-months span.at-end {
+		justify-self: end;
 	}
 	.act-body {
 		display: flex;
