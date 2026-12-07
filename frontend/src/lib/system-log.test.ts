@@ -241,6 +241,35 @@ describe('System activity', () => {
 		);
 	});
 
+	it('names the camera of a capture event as the interface does, counted from one (NEH-479)', () => {
+		for (const action of [
+			'capture_format_mismatch',
+			'capture_format_restore_failed',
+			'capture_exposure_set_back',
+			'capture_exposure_not_set_back'
+		]) {
+			for (const msgs of [en, es]) {
+				const line = describeLogEntry(entry(action, { actor: null, subject: 'camera 0' }), msgs);
+				const wording = (msgs as unknown as Record<string, (a: string, s: string) => string>)[
+					`log_event_${action}`
+				];
+				expect(line.text).toBe(
+					wording(msgs.log_actor_system, msgs.lv_camera_in_sentence({ number: 1 }))
+				);
+			}
+		}
+		expect(
+			describeLogEntry(entry('capture_format_mismatch', { subject: 'camera 1' }), es).text
+		).toContain('(la cámara 2)');
+	});
+
+	it('keeps a capture event subject it cannot read as it is', () => {
+		const odd = entry('capture_format_mismatch', { subject: 'body x' });
+		expect(describeLogEntry(odd, en).text).toBe(
+			en.log_event_capture_format_mismatch('jefa', 'body x')
+		);
+	});
+
 	it('keeps the detail of an event whose wording does not hold it', () => {
 		const tz = entry('unit_timezone_changed', { detail: 'UTC -> America/Bogota' });
 		expect(describeLogEntry(tz, en)).toEqual({
