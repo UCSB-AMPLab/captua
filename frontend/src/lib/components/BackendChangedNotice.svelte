@@ -13,6 +13,14 @@
 	// so that no stacking context of the page can cover it. It uses the
 	// blocking-dialog classes of app.css (the export progress dialog's).
 	//
+	// While it shows, every other child of <body> is inert: the page's root,
+	// the dialogs moved to <body>, and whatever is added there meanwhile. A
+	// dialog left open underneath keeps its own Tab handler on the window
+	// (keepTabInButtons, trapFocus), and the browser ignores that handler's
+	// focus() on an inert control, so the focus stays on Reload, and Enter
+	// and clicks reach nothing else. Children that were inert before stay so
+	// when the notice goes; the others are made interactive again.
+	//
 	// Version: 0.5.0
 
 	import { m } from '$lib/i18n';
@@ -20,10 +28,38 @@
 	import { toBody, trapFocus } from '$lib/dialog';
 
 	let { onReload = () => window.location.reload() }: { onReload?: () => void } = $props();
+
+	// Makes every other child of <body> inert while `node`, a child of <body>
+	// itself, is on the page.
+	function inertRest(node: HTMLElement) {
+		const made: HTMLElement[] = [];
+		const cover = (el: Element) => {
+			if (el === node || !(el instanceof HTMLElement) || el.inert) return;
+			el.inert = true;
+			made.push(el);
+		};
+		for (const el of document.body.children) cover(el);
+		const watch = new MutationObserver((changes) => {
+			for (const change of changes)
+				change.addedNodes.forEach((n) => n instanceof Element && cover(n));
+		});
+		watch.observe(document.body, { childList: true });
+		return {
+			destroy() {
+				watch.disconnect();
+				for (const el of made) el.inert = false;
+			}
+		};
+	}
 </script>
 
 {#if $backendChanged}
-	<div class="export-modal-backdrop backend-changed-backdrop" data-backend-changed use:toBody>
+	<div
+		class="export-modal-backdrop backend-changed-backdrop"
+		data-backend-changed
+		use:toBody
+		use:inertRest
+	>
 		<div
 			class="export-modal-card dialog-fit"
 			role="alertdialog"
