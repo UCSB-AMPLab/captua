@@ -180,7 +180,9 @@ make_copy() {   # make_copy <dest> <python3 path> <marker owner uid>
         -e "s#^readonly UPDATE_PAGE_LOCK_WAIT=.*#readonly UPDATE_PAGE_LOCK_WAIT=1#" \
         -e "s#^readonly ZONEINFO_ROOT=.*#readonly ZONEINFO_ROOT=\"$T_ZONEINFO\"#" \
         -e "s#^readonly MOUNTS_ROOT=.*#readonly MOUNTS_ROOT=\"$T_MOUNTS\"#" \
-        -e "/^[[:space:]]*mkdir \(-p -- \"\$canon\"\|-- \"\$PROJECTS_DIR_NEW\"\)/a\\
+        -e "/^[[:space:]]*mkdir -p -- \"\$canon\"/a\\
+[ -z \"\${PREP_HOOK:-}\" ] || \"\$PREP_HOOK\"" \
+        -e "/^[[:space:]]*mkdir -- \"\$PROJECTS_DIR_NEW\"/a\\
 [ -z \"\${PREP_HOOK:-}\" ] || \"\$PREP_HOOK\"" \
         "$HELPER" > "$1"
     chmod +x "$1"
