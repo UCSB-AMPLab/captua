@@ -64,7 +64,7 @@ describe('the failure messages', () => {
 			'Only a testing volume can be copied to a USB drive.'
 		);
 		expect(en.testing_usb_err_read).toBe(
-			'Captua could not read one of the pictures on the unit. Tell an administrator, who has to look into it.'
+			'Captua could not read one of the pictures on the unit. An administrator has to look into it.'
 		);
 		expect(en.testing_usb_err_exists).toBe(
 			'The USB drive already has a folder with the name Captua needs. Wait a minute and try again.'
@@ -73,12 +73,12 @@ describe('the failure messages', () => {
 			'Captua cannot read the progress of the copy right now. The copy may still be running. Do not pull the drive out.'
 		);
 		expect(en.testing_usb_err_lost).toBe(
-			'Captua lost track of this copy. Do not pull the drive out. Tell an administrator, who has to unmount it.'
+			'Captua lost track of this copy. Do not pull the drive out: an administrator has to unmount it.'
 		);
 		expect('testing_usb_left_mounted' in en).toBe(false);
 		expect('testing_usb_left_mounted' in es).toBe(false);
 		expect(en.testing_usb_skipped(3)).toBe(
-			'3 pictures could not be copied. Tell an administrator.'
+			'3 pictures could not be copied. An administrator has to find out why.'
 		);
 	});
 	it('returns null for a code it does not know', () => {

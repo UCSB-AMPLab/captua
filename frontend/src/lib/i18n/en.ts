@@ -68,7 +68,7 @@ export const en: Messages = {
 	login_error_bad_credentials: 'Incorrect username or password',
 	login_error_account_inactive: 'This account is deactivated. An administrator can reactivate it.',
 	login_error_unknown_role:
-		'Your account has a role this app does not recognize. Let whoever administers the device know.',
+		'Your account has a role this app does not recognize. Tell an administrator.',
 	login_error_backend_unavailable:
 		'Could not reach the server. It may not be ready yet: wait a few seconds and try again.',
 	login_error_locked_out: (minutes: number) =>
@@ -451,7 +451,7 @@ export const en: Messages = {
 	camera_kind_ignored_environment: (value: string) =>
 		`The unit's installation settings name a kind of camera Captua does not recognize ("${value}"). Captua did not use that value and chose the kind of camera the same way as when none is set.`,
 	camera_kind_notice_link: 'Choose the kind of camera in Settings',
-	camera_kind_notice_tell_admin: 'Tell the administrator.',
+	camera_kind_notice_tell_admin: 'Tell an administrator.',
 	camera_kind_desc:
 		'Which kind of camera Captua uses on this unit, and which cameras are connected now.',
 	camera_kind_in_use: 'In use',
@@ -786,7 +786,7 @@ export const en: Messages = {
 		'The picture the camera took is not a JPEG, so Captua removed it. Set the camera to JPEG and take the picture again.',
 	qs_err_full: `This quick scan holds ${formatCount(9999, 'en')} pictures, the most it can. Collect them, then take more.`,
 	qs_err_reserve:
-		'Captua took no picture: the storage is nearly full and Captua needs what is left to keep working. Collect or remove pictures. If that is not enough, an administrator or an operator has to free space.',
+		'Captua took no picture: the storage is nearly full and Captua needs what is left to keep working. Collect or remove pictures. If that is not enough, an operator or an administrator has to free space.',
 	qs_err_root_changed:
 		'Captua now stores captures on another drive. Collect these pictures, then take new ones.',
 	qs_err_capture_failed: 'The picture could not be taken. Check the cameras, then try again.',
@@ -801,7 +801,7 @@ export const en: Messages = {
 	qs_err_capture_running: 'Captua is still taking a picture. Wait for it, then try again.',
 	// The camera hold: one person at a time uses the cameras while someone quick scans.
 	qs_err_holds_cameras: (name: string) =>
-		`${name} is using the cameras for a quick scan. You can capture when they finish, or once they have gone ten minutes without taking a picture.`,
+		`${name} is using the cameras for a quick scan. You can capture when they finish, or once they have gone 10 minutes without taking a picture.`,
 	qs_err_cameras_in_use: (name: string) =>
 		`${name} is using the cameras. Try again in a few minutes.`,
 	qs_finish: 'Finish',
@@ -1430,9 +1430,9 @@ export const en: Messages = {
 		return `${ids.length === 1 ? 'Record' : 'Records'} ${shown}${rest > 0 ? ` and ${formatCount(rest, 'en')} more` : ''}`;
 	},
 	vol_manifest_rule_tenant_missing:
-		'No tenant is configured on this unit, so the manifest has no place in the offsite copy. Ask whoever manages the unit to set CAPTUA_OFFSITE_TENANT and restart Captua.',
+		'No tenant is configured on this unit, so the manifest has no place in the offsite copy. An administrator has to set CAPTUA_OFFSITE_TENANT and restart Captua.',
 	vol_manifest_rule_tenant_invalid:
-		'The tenant configured on this unit is not valid. Ask whoever manages the unit to correct CAPTUA_OFFSITE_TENANT and restart Captua.',
+		'The tenant configured on this unit is not valid. An administrator has to correct CAPTUA_OFFSITE_TENANT and restart Captua.',
 	vol_manifest_rule_no_stem:
 		'The volume has no file name stem, so its images have no names Fisqua can read. Give the volume its stem (its Fisqua reference code).',
 	vol_manifest_rule_no_project:
@@ -1460,13 +1460,13 @@ export const en: Messages = {
 	vol_manifest_rule_page_key_repeated:
 		'More than one image is stored under the same name, and Fisqua names each page by it. Those records have to be captured again.',
 	vol_manifest_rule_sha256_missing:
-		'The capture manifest holds no valid SHA-256 checksum for some images. Ask whoever manages the unit to run the integrity check on the volume and resolve what it reports.',
+		'The capture manifest holds no valid SHA-256 checksum for some images. An administrator has to run the integrity check on the volume and resolve what it reports.',
 	vol_manifest_rule_preview_sha256_missing:
-		'No SHA-256 checksum is recorded for the previews of some RAW images, which were captured before Captua recorded it. Ask whoever manages the unit to run backfill-preview-digests for this volume on the unit, then export again.',
+		'No SHA-256 checksum is recorded for the previews of some RAW images, which were captured before Captua recorded it. An administrator has to run backfill-preview-digests for this volume on the unit. Then export again.',
 	vol_manifest_rule_no_pages:
 		'No record sent for review or approved has an image, so Fisqua has no page to register. Send records with images for review.',
 	vol_manifest_rule_reference_code_differs:
-		"The volume's Fisqua reference code differs from its stem, so Captua does not send it to Fisqua. The reference code cannot be changed here: ask whoever manages the unit to make the reference code and the stem agree, then withdraw the volume from review and send it for review again.",
+		"The volume's Fisqua reference code differs from its stem, so Captua does not send it to Fisqua. The reference code cannot be changed here. An administrator has to make the reference code and the stem agree. Then withdraw the volume from review and send it for review again.",
 	vol_manifest_rule_other: 'Fisqua would refuse the file for another reason.',
 	vol_manifest_err_title: 'Could not download the capture manifest',
 	vol_manifest_err_not_found:
@@ -1706,7 +1706,7 @@ export const en: Messages = {
 			: 'This record was captured with one camera; to retake it, choose "Single Camera"',
 	lv_err_camera_not_connected: (n: number) => `Camera ${n} is not connected`,
 	lv_err_numbers_taken:
-		"Captua captured nothing: files on disk already carry this volume's next capture numbers; let whoever administers the device know",
+		"Captua captured nothing: files on disk already carry this volume's next capture numbers; an administrator has to check them",
 	lv_err_retake_status: 'Only a captured or rejected record can be retaken',
 	lv_err_resolution_in_name: "Captua cannot put the resolution in a capture's file name",
 	lv_err_name_too_long:
@@ -2003,7 +2003,7 @@ export const en: Messages = {
 	camwhich_ask_title: 'Which image is the odd/recto page?',
 	camwhich_identity_title: 'Captua cannot identify one of the cameras',
 	camwhich_identity_body:
-		'Tell the administrator: this camera has to be set up so that Captua can identify it. Until then, no one can capture on this unit.',
+		'Tell an administrator: this camera has to be set up so that Captua can identify it. Until then, no one can capture on this unit.',
 	// NEH-363: giving a CHDK camera its ID from "Which camera is this?"; how a gphoto2 camera is identified.
 	camwhich_identity_body_admin:
 		'Captua tells the cameras apart by an ID it writes on each camera\'s memory card, and one of them has none. Press "Assign an ID to the camera" so that Captua writes it. Captua will then ask which page each camera photographs.',
@@ -2046,7 +2046,7 @@ export const en: Messages = {
 	camwhich_err_not_connected:
 		'Captua could not save the answer because a camera was no longer connected. Check that both cameras are connected and press the image of the odd/recto page again.',
 	camwhich_err_identity:
-		'Captua could not save the answer because it cannot identify one of the cameras. Tell the administrator.',
+		'Captua could not save the answer because it cannot identify one of the cameras. An administrator has to set up that camera so that Captua can identify it.',
 	camwhich_err_unavailable:
 		'Captua could not save which page each camera photographs. Try again in a moment.',
 	camwhich_err_failed: 'Captua could not save which page each camera photographs.',
@@ -2116,7 +2116,7 @@ export const en: Messages = {
 	offsite_vol_attention: (refused: number, verified: number, total: number, pending: number) =>
 		`${refused === 1 ? '1 file needs' : `${formatCount(refused, 'en')} files need`} attention · ${formatCount(verified, 'en')} of ${formatCount(total, 'en')} verified, ${formatCount(pending, 'en')} pending`,
 	offsite_attention_help:
-		'The offsite copy already holds a different file with the same name. Let whoever administers the unit know.',
+		'The offsite copy already holds a different file with the same name. An administrator has to resolve this.',
 	offsite_vol_empty: 'Offsite copy: no files to copy yet',
 	offsite_vol_no_stem: 'Not stored offsite: this volume has no stem',
 	offsite_vol_off: 'Offsite copy of images not configured',
@@ -2201,7 +2201,7 @@ export const en: Messages = {
 	offsite_unit_off: 'The offsite copy of the image files is not configured on this unit.',
 	offsite_unit_mode_off: 'In the current mode, Captua keeps the image files only on this unit.',
 	offsite_unit_misconfigured:
-		'The offsite copy of the image files is not configured correctly on this unit. Let whoever administers it know.',
+		'The offsite copy of the image files is not configured correctly on this unit. An administrator has to correct the configuration.',
 	offsite_unit_empty: 'There are no image files to copy yet.',
 	offsite_unit_volumes: (received: number, volumes: number) =>
 		`${formatCount(received, 'en')} of ${formatCount(volumes, 'en')} ${volumes === 1 ? 'volume' : 'volumes'} stored offsite in full.`,
@@ -2288,21 +2288,21 @@ export const en: Messages = {
 		'Fisqua refused the capture manifest as too large, without naming a problem.',
 	fisqua_problem_from_fisqua: (message: string): string => `From Fisqua: ${message}`,
 	fisqua_incident_object_missing:
-		'Fisqua could not find some files in the offsite copy that Captua had already verified there. This needs investigating: ask whoever manages the unit to check the offsite copy. The missing files are listed below.',
+		'Fisqua could not find some files in the offsite copy that Captua had already verified there. An administrator has to check the offsite copy and find out what happened to them. The missing files are listed below.',
 	fisqua_role_single: 'Single image',
 	fisqua_kind_capture: 'Master file',
 	fisqua_kind_preview: 'Preview',
 	fisqua_history: (n: number): string => `Earlier sends (${formatCount(n, 'en')})`,
 	fisqua_cfg_token:
-		'Fisqua does not accept the token configured on this unit, so Captua has stopped sending volumes to Fisqua and checking their status. Ask whoever manages the unit to correct CAPTUA_FISQUA_TOKEN and restart Captua.',
+		'Fisqua does not accept the token configured on this unit, so Captua has stopped sending volumes to Fisqua and checking their status. An administrator has to correct CAPTUA_FISQUA_TOKEN and restart Captua.',
 	fisqua_cfg_not_found:
-		'Fisqua does not recognize the address configured on this unit, so Captua has stopped sending volumes to Fisqua and checking their status. Ask whoever manages the unit to correct CAPTUA_FISQUA_ENV, CAPTUA_FISQUA_BASE_URL or CAPTUA_OFFSITE_TENANT and restart Captua.',
+		'Fisqua does not recognize the address configured on this unit, so Captua has stopped sending volumes to Fisqua and checking their status. An administrator has to correct CAPTUA_FISQUA_ENV, CAPTUA_FISQUA_BASE_URL or CAPTUA_OFFSITE_TENANT and restart Captua.',
 	fisqua_cfg_redirect:
-		'The Fisqua address configured on this unit redirects to another address. Captua does not follow it, so that the token is not sent elsewhere, and has stopped sending volumes to Fisqua and checking their status. Ask whoever manages the unit to correct CAPTUA_FISQUA_ENV or CAPTUA_FISQUA_BASE_URL and restart Captua.',
+		'The Fisqua address configured on this unit redirects to another address. Captua does not follow it, so that the token is not sent elsewhere, and has stopped sending volumes to Fisqua and checking their status. An administrator has to correct CAPTUA_FISQUA_ENV or CAPTUA_FISQUA_BASE_URL and restart Captua.',
 	fisqua_cfg_version:
-		'Fisqua does not read the capture manifests this version of Captua writes, so Captua has stopped sending volumes to Fisqua and checking their status. Ask whoever manages the unit to update Captua or Fisqua.',
+		'Fisqua does not read the capture manifests this version of Captua writes, so Captua has stopped sending volumes to Fisqua and checking their status. An administrator has to update Captua, or ask for Fisqua to be updated.',
 	fisqua_cfg_other:
-		"Fisqua does not accept this unit's configuration, so Captua has stopped sending volumes to Fisqua and checking their status. Ask whoever manages the unit to check its Fisqua settings and restart Captua.",
+		"Fisqua does not accept this unit's configuration, so Captua has stopped sending volumes to Fisqua and checking their status. An administrator has to check the unit's Fisqua settings and restart Captua.",
 	fisqua_unit_title: 'Fisqua',
 	fisqua_unit_off: 'Sending to Fisqua is not configured on this unit.',
 	fisqua_unit_env_production:
@@ -2402,7 +2402,7 @@ export const en: Messages = {
 	offsite_err_no_read_remote:
 		'This unit is not set up to restore: it needs read access to the offsite copy. Ask whoever installed the unit to set it up.',
 	offsite_err_not_in_own_folder:
-		"Some of this volume's files are not yet in the volume's own folder, so Captua cannot free or restore them. Captua moves them there at startup: restart the unit and try again. If Captua still cannot free or restore them after the restart, tell an administrator.",
+		"Some of this volume's files are not yet in the volume's own folder, so Captua cannot free or restore them. Captua moves them there at startup: restart the unit and try again. If Captua still cannot free or restore them after the restart, an administrator has to check those files.",
 	offsite_err_job_running:
 		'Captua is already freeing or restoring files of this volume. Wait for it to finish.',
 	offsite_err_records_not_sent:
@@ -3015,23 +3015,23 @@ export const en: Messages = {
 		'The USB drive does not have enough free space for these pictures. Use a drive with more space.',
 	testing_usb_err_write: 'Captua could not write to the USB drive. Check the drive and try again.',
 	testing_usb_err_name:
-		'One of the picture files has a name that this kind of drive does not accept. Tell an administrator, who has to look into it.',
+		'One of the picture files has a name that this kind of drive does not accept. An administrator has to look into it.',
 	testing_usb_err_unmount:
-		'Captua copied the pictures, but could not release the USB drive. Ask an administrator before pulling it out.',
+		'Captua copied the pictures, but could not release the USB drive. Do not pull it out: an administrator has to release it first.',
 	testing_usb_err_volume_empty: 'This volume has no pictures to copy.',
 	testing_usb_err_real_volume: 'Only a testing volume can be copied to a USB drive.',
 	testing_usb_err_volume_busy:
 		'Captua is working on this volume right now. Wait a moment and try again.',
 	testing_usb_err_read:
-		'Captua could not read one of the pictures on the unit. Tell an administrator, who has to look into it.',
+		'Captua could not read one of the pictures on the unit. An administrator has to look into it.',
 	testing_usb_err_exists:
 		'The USB drive already has a folder with the name Captua needs. Wait a minute and try again.',
 	testing_usb_skipped: (n: number): string =>
-		`${formatCount(n, 'en')} ${n === 1 ? 'picture' : 'pictures'} could not be copied. Tell an administrator.`,
+		`${formatCount(n, 'en')} ${n === 1 ? 'picture' : 'pictures'} could not be copied. An administrator has to find out why.`,
 	testing_usb_status_unreachable:
 		'Captua cannot read the progress of the copy right now. The copy may still be running. Do not pull the drive out.',
 	testing_usb_err_lost:
-		'Captua lost track of this copy. Do not pull the drive out. Tell an administrator, who has to unmount it.',
+		'Captua lost track of this copy. Do not pull the drive out: an administrator has to unmount it.',
 
 	// ── Connect to Fisqua: linking the unit to a workspace by a code (NEH-345) ──
 	fisqua_link_title: 'Connect to Fisqua',

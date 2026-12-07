@@ -10,6 +10,9 @@
 // them. A path matches only with the slash the backend declares: `/projects`
 // does not reach `/projects/`.
 //
+// testing-routes.test.ts reads the backend's table and fails when the two
+// differ in a route or in whom a route admits.
+//
 // recordRequests() replaces fetch: a request to an admitted route is answered
 // by the test's handler for that route (or an empty 200 when the test gives
 // none); any other request is answered 403, as the backend answers it, and is
@@ -52,6 +55,10 @@ export const ROUTES: [Method, string, boolean][] = [
 	['GET', '/records/images/{img_id}/file', true],
 	['GET', '/records/images/{img_id}/preview', true],
 	['GET', '/records/images/{img_id}/thumbnail', true],
+	['GET', '/records/images/{img_id}/reduced', true],
+	['GET', '/records/images/{img_id}/full-size', true],
+	['POST', '/records/images/{img_id}/full-size', false],
+	['GET', '/records/images/{img_id}/full-size/file', true],
 	['GET', '/records/{rec_id}/annotations', true],
 	['POST', '/records/{rec_id}/annotations', false],
 	['DELETE', '/records/annotations/{annotation_id}', false],
@@ -77,13 +84,19 @@ export const ROUTES: [Method, string, boolean][] = [
 	['DELETE', '/cameras/focus-lock/{camera_index}', false],
 	['POST', '/cameras/settings/{camera_index}', false],
 	['POST', '/cameras/test-capture/{camera_index}', true],
+	['GET', '/cameras/alignment', true],
+	['POST', '/cameras/alignment-check/{camera_index}', true],
+	['POST', '/cameras/alignment/{camera_index}', false],
 	['POST', '/cameras/capture', true],
 	['POST', '/cameras/capture/dual', true],
+	['GET', '/cameras/capture-requests/{client_capture_id}', true],
 	['GET', '/cameras/focal-length-notice', true],
 	['POST', '/cameras/focal-length-notice/dismiss', true],
 	['POST', '/cameras/calibrate', false],
 	['POST', '/cameras/calibrate/white-balance', false],
 	['POST', '/cameras/calibrate/white-balance/manual', false],
+	['GET', '/cameras/exposure', false],
+	['PUT', '/cameras/exposure', false],
 	['GET', '/cameras/dslr/{camera_index}/settings', true],
 	['PUT', '/cameras/dslr/{camera_index}/settings', false],
 	['PUT', '/cameras/{camera_index}/orientation', false],
@@ -97,7 +110,7 @@ export const ROUTES: [Method, string, boolean][] = [
 	['POST', '/projects/', true],
 	['GET', '/projects/', true],
 	['GET', '/projects/{project_id}', true],
-	['POST', '/projects/{project_id}/add_record/{rec_id}', true],
+	['POST', '/projects/{project_id}/add_record/{rec_id}', false],
 	['POST', '/projects/{project_id}/remove_record/{rec_id}', false],
 	['PUT', '/projects/{project_id}', true],
 	['POST', '/projects/{project_id}/move-volumes', true],
@@ -112,6 +125,7 @@ export const ROUTES: [Method, string, boolean][] = [
 	['POST', '/volumes/', true],
 	['GET', '/volumes/', true],
 	['GET', '/volumes/count', true],
+	['GET', '/volumes/to-send', false],
 	['GET', '/volumes/{volume_id}', true],
 	['GET', '/volumes/{volume_id}/offsite', false],
 	['POST', '/volumes/{volume_id}/release-from-unit', false],
@@ -123,6 +137,12 @@ export const ROUTES: [Method, string, boolean][] = [
 	['POST', '/volumes/{volume_id}/offsite/restore', false],
 	['GET', '/volumes/{volume_id}/offsite/jobs/{job_id}', false],
 	['GET', '/volumes/{volume_id}/capture-manifest', false],
+	['GET', '/volumes/{volume_id}/colour-card', true],
+	['POST', '/volumes/{volume_id}/colour-card/sets', true],
+	['POST', '/volumes/{volume_id}/colour-card/sets/{set_id}/shots', true],
+	['POST', '/volumes/{volume_id}/colour-card/sets/{set_id}/complete', true],
+	['POST', '/volumes/{volume_id}/colour-card/skip', true],
+	['GET', '/volumes/{volume_id}/colour-card/shots/{shot_id}/preview', true],
 	['GET', '/volumes/{volume_id}/hierarchy', true],
 	['PATCH', '/volumes/{volume_id}', true],
 	['POST', '/volumes/{volume_id}/move-records', true],
@@ -132,6 +152,8 @@ export const ROUTES: [Method, string, boolean][] = [
 	['POST', '/volumes/{volume_id}/images/renumber', true],
 	['POST', '/volumes/{volume_id}/promote', false],
 	['POST', '/volumes/{volume_id}/take-back', false],
+	['GET', '/volumes/{volume_id}/exchange-pages', false],
+	['POST', '/volumes/{volume_id}/exchange-pages', false],
 	['GET', '/volumes/{volume_id}/status-changes', true],
 	['POST', '/volumes/{volume_id}/usb-copy', true],
 	['GET', '/volumes/{volume_id}/usb-copy/status/{job_id}', true],
@@ -154,6 +176,7 @@ export const ROUTES: [Method, string, boolean][] = [
 	['PUT', '/auth/users/{user_id}/password', false],
 	['DELETE', '/auth/users/{user_id}', false],
 	['GET', '/users/me', true],
+	['PUT', '/users/me/language', true],
 
 	// The unit.
 	['GET', '/system/logs', false],
@@ -162,6 +185,9 @@ export const ROUTES: [Method, string, boolean][] = [
 	['GET', '/system/catalogue-backup', false],
 	['GET', '/system/unit', true],
 	['PUT', '/system/unit', false],
+	['PUT', '/system/unit/capture-key', false],
+	['GET', '/system/timezone', true],
+	['PUT', '/system/timezone', false],
 	['GET', '/system/camera-kind', true],
 	['PUT', '/system/camera-kind', false],
 	['DELETE', '/system/camera-kind', false],
@@ -170,6 +196,12 @@ export const ROUTES: [Method, string, boolean][] = [
 	['PATCH', '/system/testing/account', false],
 	['POST', '/system/testing/clear', false],
 	['GET', '/system/testing/usb', true],
+	['GET', '/system/offsite/retired-keys', false],
+	['GET', '/system/offsite', false],
+	['POST', '/system/offsite', false],
+	['GET', '/system/offsite/template', false],
+	['POST', '/system/offsite/import', false],
+	['POST', '/system/offsite/upload-run', false],
 	['GET', '/system/pairing', false],
 	['POST', '/system/pairing', false],
 	['POST', '/system/pairing/renew', false],
@@ -204,6 +236,7 @@ export const ROUTES: [Method, string, boolean][] = [
 	['GET', '/network/wifi/join', true],
 	['POST', '/network/wifi/join', false],
 	['DELETE', '/network/wifi/saved/{uuid}', false],
+	['GET', '/network/tailscale', true],
 
 	// Quick scan (NEH-354): no route admits the testing account.
 	['GET', '/quick-scan/session', false],
@@ -225,11 +258,7 @@ export const ROUTES: [Method, string, boolean][] = [
 	['GET', '/quick-scan/sessions/{session_id}/admin/images/{seq}/thumbnail', false],
 	['GET', '/quick-scan/sessions/{session_id}/admin/images/{seq}/file', false],
 	['GET', '/quick-scan/sessions/{session_id}/admin/download', false],
-	['DELETE', '/quick-scan/sessions/{session_id}/admin', false],
-
-	// Admitted to the testing account.
-	['PUT', '/users/me/language', true],
-	['GET', '/system/timezone', true]
+	['DELETE', '/quick-scan/sessions/{session_id}/admin', false]
 ];
 
 // The PUBLIC entries of the backend's table: they need no session.
