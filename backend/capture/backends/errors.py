@@ -14,6 +14,9 @@ CameraNotAnsweringError is answered 503 with the code camera_not_answering
 by the preview, test-capture and page capture routes. LensNotSetError and
 FocusCalibrationError carry the codes the page capture routes and the focus
 calibration route answer beside their error (NEH-500).
+CaptureFormatNotSetError carries the code the page capture routes and the
+colour card shot answer for a capture whose stored format could not be set
+(NEH-475).
 
 Backends may re-export from here for the sake of existing imports, but must
 not define their own copy.
@@ -49,6 +52,34 @@ class CaptureFormatUnavailableError(RuntimeError):
     def __init__(self, message, reason=UNAVAILABLE):
         super().__init__(message)
         self.reason = reason
+
+
+class CaptureFormatNotSetError(RuntimeError):
+    """Captua could not put a camera in the capture format stored for its body; nothing was captured.
+
+    Raised before the shutter for a capture with stored_format_required set
+    (a page, a retake, a colour card shot). `code` is NOT_SET when the
+    camera refused the stored format, BODY_UNKNOWN when the body answered a
+    serial but its identity is ambiguous, so the format stored for it could
+    not be read. The text names the camera only; `reason`, the technical cause, is
+    for the log. The page capture routes answer it with its code and the
+    camera's index beside the error, the colour card shot with a 409
+    carrying the same.
+    """
+
+    NOT_SET = "capture_format_not_set"
+    BODY_UNKNOWN = "capture_format_body_unknown"
+
+    _TEXT = {
+        NOT_SET: "Captua could not set camera {i} to its stored capture format",
+        BODY_UNKNOWN: "Captua could not identify camera {i}, so its stored capture format could not be read",
+    }
+
+    def __init__(self, code, camera_index, reason):
+        self.code = code
+        self.camera_index = camera_index
+        self.reason = reason
+        super().__init__(self._TEXT[code].format(i=camera_index))
 
 
 class PreviewFrameFailedError(RuntimeError):

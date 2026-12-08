@@ -90,6 +90,12 @@ a body with no identity; on picamera2 and rpicam-subprocess, whose bodies are
 fixed at their positions, the one the set recorded when it was opened, else
 the one read when the shot was asked for.
 
+**The format.** A shot is taken only in the format stored for the body
+(CameraConfig.stored_format_required). A gphoto2 body that refuses that
+format, or whose identity is ambiguous so that it cannot be read, is
+refused 409 with the code of CaptureFormatNotSetError and the camera's
+index, before the shutter; nothing is kept.
+
 Version: 0.5.0
 """
 
@@ -897,6 +903,29 @@ def _open_set_entry(db: Session, card_set, camera_index: int) -> dict:
     return entry
 
 
+def _photograph_card(db: Session, camera_config, temp: Path, camera_index: int):
+    """The camera's photograph of the card into `temp`: (paths, metadata), as capture.service.colour_card_capture returns them.
+
+    A failure is rolled back and refused: 409 with the code of
+    CaptureFormatNotSetError and the camera's index for a camera Captua
+    could not set to its stored format, 502 CAPTURE_FAILED for anything
+    else. The caller removes what the camera may have written.
+    """
+    from capture.backends.errors import CaptureFormatNotSetError
+    from capture.service import colour_card_capture
+
+    try:
+        return colour_card_capture(camera_config, temp)
+    except CaptureFormatNotSetError as exc:
+        logger.warning(f"Colour card shot refused on camera {camera_index}: {exc} ({exc.reason})")
+        db.rollback()
+        raise refusal(409, exc.code, str(exc), camera_index=exc.camera_index)
+    except Exception as exc:
+        logger.exception(f"Colour card shot failed on camera {camera_index}: {exc}")
+        db.rollback()
+        raise refusal(502, CAPTURE_FAILED, CAPTURE_FAILED_MESSAGE)
+
+
 def take_shot(db: Session, volume_id: int, set_id: int, camera_index: int, user,
               resolution: str = "high"):
     """Photograph the colour card with one camera of an open set; returns the shot row (module header).
@@ -913,7 +942,7 @@ def take_shot(db: Session, volume_id: int, set_id: int, camera_index: int, user,
     from capture.camera import CameraConfig, recorded_rotation
     from capture.manifestHandler import append_calibration_record
     from capture.project_manager import default_camera_config_from_registry, projects_root, volume_root
-    from capture.service import colour_card_capture, is_camera_connected
+    from capture.service import is_camera_connected
     from capture.utils import compute_sha256
 
     volume = _locked_volume(db, volume_id)
@@ -932,6 +961,7 @@ def take_shot(db: Session, volume_id: int, set_id: int, camera_index: int, user,
         config_dict, hw_id = default_camera_config_from_registry(camera_index, resolution)
         _put_capture_format(db, config_dict, camera_index, volume_id)
         camera_config = CameraConfig(**config_dict)
+        camera_config.stored_format_required = True
         root = projects_root()
         folder = volume_root(volume.filename_stem, root) / CALIBRATION_DIR
         try:
@@ -943,12 +973,10 @@ def take_shot(db: Session, volume_id: int, set_id: int, camera_index: int, user,
         final_stem = shot_stem(volume.filename_stem, card_set.number, camera_index)
         temp = folder / f"{final_stem}.part-{secrets.token_hex(4)}.{camera_config.encoding.lstrip('.')}"
         try:
-            paths, metadata = colour_card_capture(camera_config, temp)
-        except Exception as exc:
-            logger.exception(f"Colour card shot failed on camera {camera_index}: {exc}")
+            paths, metadata = _photograph_card(db, camera_config, temp, camera_index)
+        except HTTPException:
             written = [temp, preview_sidecar_of(temp), raw_sidecar_of(temp)]
-            db.rollback()
-            raise refusal(502, CAPTURE_FAILED, CAPTURE_FAILED_MESSAGE)
+            raise
         camera_settings = _held_at_the_shutter(camera_settings, camera_config)
         master_tmp = paths[0]
         preview_tmp = preview_sidecar_of(master_tmp)

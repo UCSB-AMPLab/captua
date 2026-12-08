@@ -39,8 +39,11 @@
 //   turns into a CaptureFailed carrying the backend's `error`, and its `code`
 //   and `camera_index` when it sends them: a camera that is not connected,
 //   a camera whose lens Captua could not set (code `focus_lens_not_set`,
-//   NEH-500), named by the page it takes, or the text of whatever failed
-//   during the capture.
+//   NEH-500), named by the page it takes, a camera Captua could not set to
+//   the capture format stored for it (code `capture_format_not_set`, or
+//   `capture_format_body_unknown` for a body whose identity is ambiguous;
+//   NEH-475), named as a camera that is not answering is, or the text of
+//   whatever failed during the capture.
 // A request that ended in a timeout is not a failure the backend reported:
 // the capture screen asks the backend for the capture's id (capture-check.ts),
 // and only what that check ends in reaches this file: a CaptureNotSaved when
@@ -287,17 +290,68 @@ function cameraInSentence(
 }
 
 /**
+ * A camera named inside a sentence as the capture screen's panes name it:
+ * as cameraInSentence does, except by its number while the roles do not
+ * name the cameras (`rolesName` false).
+ */
+function paneCameraInSentence(
+	index: unknown,
+	msgs: Messages,
+	single: boolean,
+	leftCameraIndex: number,
+	rolesName: boolean
+): string {
+	if (single || typeof index !== 'number' || rolesName)
+		return cameraInSentence(index, msgs, single, leftCameraIndex);
+	return msgs.lv_camera_in_sentence({ number: index + 1 });
+}
+
+// The messages of a capture refused because Captua could not set a camera to
+// its stored format (NEH-475), by the code the backend answers.
+const FORMAT_NOT_SET_KEYS: Record<string, 'lv_err_format_not_set' | 'lv_err_format_body_unknown'> =
+	{
+		capture_format_not_set: 'lv_err_format_not_set',
+		capture_format_body_unknown: 'lv_err_format_body_unknown'
+	};
+
+/**
+ * The message for a capture answered `success: false` with a code: a lens
+ * Captua could not set (NEH-500), or a stored format it could not set
+ * (NEH-475), which names the camera as paneCameraInSentence does. Null for
+ * any other code.
+ */
+function codedFailureText(
+	error: CaptureFailed,
+	msgs: Messages,
+	single: boolean,
+	leftCameraIndex: number,
+	rolesName: boolean
+): string | null {
+	if (error.code === 'focus_lens_not_set')
+		return msgs.lv_err_focus_lens_not_set(
+			cameraInSentence(error.cameraIndex, msgs, single, leftCameraIndex)
+		);
+	const key = error.code === null ? undefined : FORMAT_NOT_SET_KEYS[error.code];
+	if (key === undefined) return null;
+	return msgs[key](
+		paneCameraInSentence(error.cameraIndex, msgs, single, leftCameraIndex, rolesName)
+	);
+}
+
+/**
  * The message for what became of the attempt itself: not saved (the check
  * after a timeout found nothing, or a lookup had closed the id), unknown,
- * or failed with `success: false`, where a camera that is not connected and
- * a camera whose lens Captua could not set (NEH-500) have messages of their
- * own. Null for every other error.
+ * or failed with `success: false`, where a camera that is not connected, a
+ * camera whose lens Captua could not set (NEH-500) and a camera it could not
+ * set to its stored format (NEH-475) have messages of their own. Null for
+ * every other error.
  */
 function attemptText(
 	error: unknown,
 	msgs: Messages,
 	single: boolean,
-	leftCameraIndex: number
+	leftCameraIndex: number,
+	rolesName: boolean
 ): string | null {
 	if (error instanceof CaptureNotSaved) return msgs.lv_capture_not_saved;
 	if (error instanceof CaptureOutcomeUnknown)
@@ -305,10 +359,8 @@ function attemptText(
 	// A request whose id a lookup had already closed (NEH-401): nothing was saved.
 	if (isCaptureAbandoned(error)) return msgs.lv_capture_not_saved;
 	if (!(error instanceof CaptureFailed)) return null;
-	if (error.code === 'focus_lens_not_set')
-		return msgs.lv_err_focus_lens_not_set(
-			cameraInSentence(error.cameraIndex, msgs, single, leftCameraIndex)
-		);
+	const coded = codedFailureText(error, msgs, single, leftCameraIndex, rolesName);
+	if (coded !== null) return coded;
 	const camera = error.backendError?.match(CAMERA_NOT_CONNECTED);
 	return camera ? msgs.lv_err_camera_not_connected(Number(camera[1])) : msgs.lv_capture_error;
 }
@@ -361,13 +413,9 @@ function notAnsweringText(
 	if (typeof detail !== 'object' || detail === null) return null;
 	const { code, camera_index: index } = detail as { code?: unknown; camera_index?: unknown };
 	if (code !== 'camera_not_answering') return null;
-	const camera =
-		single || typeof index !== 'number'
-			? msgs.lv_camera_in_sentence({ single: true })
-			: rolesName
-				? msgs.lv_camera_in_sentence({ role: index === leftCameraIndex ? 'left' : 'right' })
-				: msgs.lv_camera_in_sentence({ number: index + 1 });
-	return msgs.lv_camera_not_answering(camera);
+	return msgs.lv_camera_not_answering(
+		paneCameraInSentence(index, msgs, single, leftCameraIndex, rolesName)
+	);
 }
 
 /**
@@ -477,8 +525,9 @@ function refusalText(
  * `role`; `single` says whether the capture was in single-camera mode, and
  * `leftCameraIndex` which camera takes the left page (for `lens_on_af`).
  * `rolesName` false says the confirmed roles do not name the cameras yet:
- * a camera that is not answering is then named by its number, as the
- * capture screen's panes name it. Anything without a message of its own
+ * a camera that is not answering, or that Captua could not set to its
+ * stored format, is then named by its number, as the capture screen's
+ * panes name it. Anything without a message of its own
  * gets lv_capture_error.
  */
 export function captureErrorText(
@@ -489,7 +538,7 @@ export function captureErrorText(
 	leftCameraIndex = 0,
 	rolesName = true
 ): string {
-	const attempt = attemptText(error, msgs, single, leftCameraIndex);
+	const attempt = attemptText(error, msgs, single, leftCameraIndex, rolesName);
 	if (attempt !== null) return attempt;
 	if (!(error instanceof Error)) return msgs.lv_capture_error;
 	return (

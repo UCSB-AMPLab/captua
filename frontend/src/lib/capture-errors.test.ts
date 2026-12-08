@@ -574,3 +574,54 @@ describe('captureErrorText: a lens Captua could not set (NEH-500)', () => {
 		);
 	});
 });
+
+describe('captureErrorText: a stored format Captua could not set (NEH-475)', () => {
+	const notSet = (code: string, index: number | null) =>
+		new CaptureFailed('Captua could not set camera 1 to its stored capture format', {
+			code,
+			camera_index: index
+		});
+	const cases = [
+		['capture_format_not_set', 'lv_err_format_not_set'],
+		['capture_format_body_unknown', 'lv_err_format_body_unknown']
+	] as const;
+
+	it('names the camera by the page it takes, as the capture screen names it', () => {
+		for (const msgs of [es, en]) {
+			for (const [code, key] of cases) {
+				expect(captureErrorText(notSet(code, 0), msgs, 'operator', false, 0)).toBe(
+					msgs[key](msgs.lv_camera_in_sentence({ role: 'left' }))
+				);
+				expect(captureErrorText(notSet(code, 1), msgs, 'operator', false, 0)).toBe(
+					msgs[key](msgs.lv_camera_in_sentence({ role: 'right' }))
+				);
+			}
+		}
+	});
+
+	it('names the camera by its number while the roles do not name the cameras', () => {
+		for (const [code, key] of cases) {
+			expect(captureErrorText(notSet(code, 1), en, 'operator', false, 0, false)).toBe(
+				en[key](en.lv_camera_in_sentence({ number: 2 }))
+			);
+		}
+	});
+
+	it('names the camera plainly in single-camera mode and when the index is unknown', () => {
+		for (const [code, key] of cases) {
+			expect(captureErrorText(notSet(code, 1), en, 'operator', true, 0)).toBe(
+				en[key](en.lv_camera_in_sentence({ single: true }))
+			);
+			expect(captureErrorText(notSet(code, null), es, 'operator', false, 0)).toBe(
+				es[key](es.lv_camera_in_sentence({ single: true }))
+			);
+		}
+	});
+
+	it('never shows the backend text', () => {
+		for (const [code] of cases)
+			expect(captureErrorText(notSet(code, 0), en, 'operator', false, 0)).not.toContain(
+				'stored capture format'
+			);
+	});
+});
