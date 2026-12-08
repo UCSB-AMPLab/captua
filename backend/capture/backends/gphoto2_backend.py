@@ -4635,12 +4635,13 @@ class GPhoto2Backend(CameraBackend):
         format stored for the body (see capture_image_format), None when
         nothing is stored or the body's identity is unknown or ambiguous.
         The stored format is the one the session read at open, so no
-        registry file is read here.
+        registry file is read here. A gphoto2 error, in opening the session
+        or in reading it, is raised as RuntimeError.
         """
         lock = self._get_camera_lock(camera_index)
         with lock:
-            session = self._get_or_open_session(camera_index)
             try:
+                session = self._get_or_open_session(camera_index)
                 raw = session.get_info()
                 _forget_imageformat_if_changed(session, raw.get("imageformat"))
                 return self._settings_dict(camera_index, session, raw)
@@ -4702,7 +4703,8 @@ class GPhoto2Backend(CameraBackend):
         shutter speed and aperture are set as they always were.
 
         Returns the full settings dict (same shape as get_dslr_settings) after
-        applying the requested changes.
+        applying the requested changes. A gphoto2 error in opening the
+        session is raised as RuntimeError, before anything is written.
         """
         asked = settings.get("image_format")
         wanted = normalise_image_format(asked) if asked is not None else None
@@ -4712,7 +4714,13 @@ class GPhoto2Backend(CameraBackend):
             )
         lock = self._get_camera_lock(camera_index)
         with lock:
-            session = self._get_or_open_session(camera_index)
+            try:
+                session = self._get_or_open_session(camera_index)
+            except gp.GPhoto2Error as exc:
+                self.logger.error(
+                    f"[gphoto2] Camera {camera_index}: apply_dslr_settings failed: {exc}"
+                )
+                raise RuntimeError(f"Failed to apply DSLR settings: {exc}") from exc
             hardware_id = None
             if wanted is not None:
                 hardware_id = self._body_hardware_id(camera_index, session)
