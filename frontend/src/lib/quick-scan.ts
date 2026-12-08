@@ -12,7 +12,11 @@
 // it moves with each of that person's pictures); and `cameras_in_use`, while another person did
 // camera work for a volume in the last few minutes. The capture screen shows
 // the first one too (cameraHoldOf). A capture that failed on one camera names
-// it (`cameras` of the 500 `quick_scan_capture_failed`, NEH-484).
+// it (`cameras` of the 500 `quick_scan_capture_failed`, NEH-484). The 503
+// `camera_not_answering`, the page capture's refusal while a camera that
+// is not answering stands in the way of the camera set-up (NEH-499), names
+// that camera by its number, as lv_camera_in_sentence does before the roles
+// name the cameras.
 //
 // A camera's confirmed role names the page it photographs: role `right`, the
 // odd/recto page, is the left camera's, and role `left`, the even/verso
@@ -102,10 +106,28 @@ function failedCameraText(detail: Record<string, unknown> | null, msgs: Messages
 	return msgs.qs_err_camera_failed(msgs.lv_camera_in_sentence({ role }));
 }
 
+/**
+ * The message for a 503 `camera_not_answering`: the camera by its number, or
+ * plainly when the backend does not know it; null otherwise.
+ */
+function notAnsweringText(error: unknown, msgs: Messages): string | null {
+	if ((error as { status?: unknown } | null)?.status !== 503) return null;
+	const detail = detailOf(error);
+	if (detail?.code !== 'camera_not_answering') return null;
+	const index = detail.camera_index;
+	return msgs.lv_camera_not_answering(
+		typeof index === 'number'
+			? msgs.lv_camera_in_sentence({ number: index + 1 })
+			: msgs.lv_camera_in_sentence({ single: true })
+	);
+}
+
 /** The message for a quick scan refusal; `qs_err_other` for any other error. */
 export function quickScanErrorText(error: unknown, msgs: Messages): string {
 	const held = cameraHoldText(error, msgs);
 	if (held !== null) return held;
+	const silent = notAnsweringText(error, msgs);
+	if (silent !== null) return silent;
 	const detail = detailOf(error);
 	if (detail?.code === 'cameras_in_use' && typeof detail.username === 'string')
 		return msgs.qs_err_cameras_in_use(detail.username);
