@@ -15,16 +15,34 @@ use, and kept for the life of the driver; rescan() reads it again.
 Everything else (is_camera_connected, camera_model, held_body_count)
 answers from the list kept and runs nothing.
 
+The lens. rpicam-still cannot focus a camera whose tuning file has no
+autofocus algorithm (the IMX519 on Trixie, NEH-500), so the driver sets the
+lens itself where a camera has a lens control (capture.rpicam_lens). Each
+listing looks up every listed camera's control. Before a capture on a camera
+with one, the driver writes the configuration's focus_absolute to it when
+the control holds another value, and passes rpicam-still neither
+--autofocus-on-capture nor --lens-position; with no focus_absolute the
+picture is taken at the position the lens holds. A position that cannot be
+written, or one stored for a camera without a control, stops the capture
+with a RuntimeError, logged as an error, as a failed rpicam-still does. A
+camera without a control is captured with the configuration's focus flags.
+run_autofocus_calibration sweeps the lens and returns the sharpest position;
+the capabilities offer it when a listed camera has a control.
+
 Version: 0.5.0
 """
 
 import subprocess
+import tempfile
 import threading
+import time
 from contextlib import contextmanager
+from statistics import median
 from pathlib import Path
 from typing import Optional
 
 from .base import CameraBackend, CaptureResult, normalise_camera_model
+from .. import rpicam_lens
 from ..rpicam_cameras import CameraListUnreadable, libcamera_hardware_id, read_camera_list
 
 
@@ -80,8 +98,18 @@ _STILL_SWITCHES = (
 )
 
 
-def _still_command(output_path, camera_config) -> list:
-    """The rpicam-still command line that captures one still to output_path with camera_config."""
+# A calibration frame: the centre half of the sensor, at this size.
+_CALIBRATION_SIZE = (1280, 960)
+_CALIBRATION_ROI = "0.25,0.25,0.5,0.5"
+_CALIBRATION_TIMEOUT_MS = 300
+
+
+def _still_command(output_path, camera_config, sets_lens: bool = False) -> list:
+    """The rpicam-still command line that captures one still to output_path with camera_config.
+
+    With sets_lens (the driver sets the camera's lens itself) the command
+    carries neither --autofocus-on-capture nor --lens-position.
+    """
     command = [
         "rpicam-still",
         "-o", str(output_path),
@@ -97,10 +125,12 @@ def _still_command(output_path, camera_config) -> list:
     else:
         command.extend(["-t", str(camera_config.timeout)])
     for name, args in _STILL_SWITCHES:
+        if sets_lens and name == "autofocus_on_capture":
+            continue
         if getattr(camera_config, name):
             command.extend(args)
     # Manual focus via lens position (optional float, in dioptres)
-    lens_pos = getattr(camera_config, "lens_position", None)
+    lens_pos = None if sets_lens else getattr(camera_config, "lens_position", None)
     if lens_pos is not None:
         command.extend(["--lens-position", str(lens_pos)])
     if camera_config.encoding != "jpg":
@@ -108,6 +138,16 @@ def _still_command(output_path, camera_config) -> list:
     if camera_config.raw:
         command.append("--raw")
     return command
+
+
+def _controls_a_lens(backend) -> bool:
+    """Whether a listed camera of the driver has a lens control; the cameras are listed on first use.
+
+    False for anything that is not an RpicamBackend.
+    """
+    if not isinstance(backend, RpicamBackend):
+        return False
+    return any(lens is not None for lens in backend._listed_lenses().values())
 
 
 class RpicamBackend(CameraBackend):
@@ -132,6 +172,9 @@ class RpicamBackend(CameraBackend):
         # The cameras as last listed (capture.rpicam_cameras.parse_camera_list),
         # or None until a listing has succeeded.
         self._cameras: Optional[list] = None
+        # Each kept camera's lens control (capture.rpicam_lens.find_lens_control)
+        # by index, None for a camera without one; looked up with each listing.
+        self._lenses: dict = {}
         self._gate = _Gate()
 
     def _list(self, refresh: bool = False) -> list:
@@ -146,10 +189,17 @@ class RpicamBackend(CameraBackend):
                 except CameraListUnreadable as exc:
                     self.logger.error(f"The cameras could not be listed: {exc}")
                     raise RuntimeError(f"The cameras could not be listed: {exc}") from None
+                self._lenses = {c["index"]: rpicam_lens.find_lens_control(c["id"]) for c in cameras}
                 self._cameras = cameras
                 self.logger.info(
                     "Listed %d camera(s) through rpicam-still: %s", len(cameras),
                     ", ".join(f"{c['index']} {c['model']}" for c in cameras) or "none")
+                for index, lens in sorted(self._lenses.items()):
+                    if lens is None:
+                        self.logger.info("Camera %d: no lens control found", index)
+                    else:
+                        self.logger.info("Camera %d: lens control %s (focus_absolute %d to %d)",
+                                         index, lens["device"], lens["min"], lens["max"])
             return self._cameras
 
     def _devices(self, cameras: list) -> list:
@@ -187,6 +237,19 @@ class RpicamBackend(CameraBackend):
         """How many cameras the list kept holds, or None before they are listed. Runs nothing."""
         cameras = self._cameras
         return None if cameras is None else len(cameras)
+
+    def _listed_lenses(self) -> dict:
+        """Each kept camera's lens control by index, the cameras listed on first use; empty when they cannot be listed."""
+        if self._cameras is None:
+            try:
+                self._list()
+            except RuntimeError:
+                return {}
+        return self._lenses
+
+    def lens_control(self, camera_index: int) -> Optional[dict]:
+        """The camera's lens control, {"device", "min", "max"}, or None; the cameras are listed on first use."""
+        return self._listed_lenses().get(camera_index)
 
     def _camera_lock(self, camera_index: int) -> threading.Lock:
         with self._camera_locks_mutex:
@@ -226,10 +289,21 @@ class RpicamBackend(CameraBackend):
         Raises:
             RuntimeError: If capture fails.
         """
-        command = _still_command(output_path, camera_config)
+        index = camera_config.camera_index
+        position = getattr(camera_config, "focus_absolute", None)
+        # Without a stored position the lens is not touched, so the listing
+        # that finds the controls is not forced before the first capture.
+        lens = self.lens_control(index) if position is not None else self._lenses.get(index)
+        if position is not None and lens is None:
+            message = f"Camera {index} has a stored lens position but no lens control was found"
+            self.logger.error(message)
+            raise RuntimeError(message)
+        command = _still_command(output_path, camera_config, sets_lens=lens is not None)
         self.logger.info("Executing command: %s", ' '.join(command))
         try:
-            with self._gate.capture(), self._camera_lock(camera_config.camera_index):
+            with self._gate.capture(), self._camera_lock(index):
+                if position is not None:
+                    self._set_lens_locked(index, lens, position)
                 subprocess.run(
                     command,
                     check=True,
@@ -249,6 +323,118 @@ class RpicamBackend(CameraBackend):
             self.logger.error(f"Image capture timed out after 10s")
             raise RuntimeError("Image capture timed out")
     
+    def _set_lens_locked(self, camera_index: int, lens: dict, position: int) -> None:
+        """Write `position` to the camera's lens control when it holds another. Called with the camera lock held.
+
+        Raises RuntimeError, logged as an error, when the control cannot be
+        read or written.
+        """
+        try:
+            held = rpicam_lens.read_focus(lens["device"])
+            if held != position:
+                rpicam_lens.write_focus(lens["device"], position)
+                self.logger.info("Camera %d: lens position set to %d (was %d)", camera_index, position, held)
+        except rpicam_lens.LensControlError as exc:
+            message = f"The lens position could not be set on camera {camera_index}: {exc}"
+            self.logger.error(message)
+            raise RuntimeError(message) from None
+
+    def _calibration_frame_locked(self, camera_index: int, path: str) -> None:
+        """Take one reduced calibration frame to `path`. Called with the camera lock held. Raises RuntimeError."""
+        command = [
+            "rpicam-still", "-o", path,
+            "--width", str(_CALIBRATION_SIZE[0]), "--height", str(_CALIBRATION_SIZE[1]),
+            "--roi", _CALIBRATION_ROI,
+            "--camera", str(camera_index),
+            "-t", str(_CALIBRATION_TIMEOUT_MS), "-n",
+        ]
+        try:
+            subprocess.run(command, check=True, capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL, timeout=10)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+            message = f"A calibration picture could not be taken on camera {camera_index}: {type(exc).__name__}"
+            self.logger.error(message)
+            raise RuntimeError(message) from None
+
+    def _sweep_locked(self, camera_index: int, lens: dict, positions: list, folder: str) -> dict:
+        """The sharpness of a frame at each position, by position. Called with the camera lock held."""
+        scores = {}
+        for position in positions:
+            self._set_lens_locked(camera_index, lens, position)
+            path = f"{folder}/frame-{position}.jpg"
+            self._calibration_frame_locked(camera_index, path)
+            scores[position] = rpicam_lens.sharpness(path)
+        return scores
+
+    def run_autofocus_calibration(self, camera_index: int, img_size: tuple) -> dict:
+        """Find the sharpest lens position for the camera, leave the lens there, and return it.
+
+        Frames of the centre of the picture, reduced in size whatever
+        img_size asks, are taken at every coarse position across the
+        control's range (rpicam_lens.coarse_positions), then at the fine
+        positions around the sharpest (rpicam_lens.fine_positions); the
+        position of the sharpest frame of both is the result. The camera's
+        lock and the driver's gate are held throughout, so no capture runs
+        on the camera meanwhile.
+
+        Returns {"success": True, "focus_absolute", "lens_position": None,
+        "distance_meters": None, "af_time", "sharpness"}: the position is
+        the control's raw value, never dioptres. Raises RuntimeError, with
+        the lens put back where it was, when the camera has no lens control,
+        a frame cannot be taken, the lens cannot be set, or the sharpest
+        coarse frame does not score at least rpicam_lens.DISTINCT_RATIO
+        times the median coarse score (a dark, blank or unchanging scene).
+        """
+        lens = self.lens_control(camera_index)
+        if lens is None:
+            message = f"Camera {camera_index} has no lens control to calibrate"
+            self.logger.error(message)
+            raise RuntimeError(message)
+        started = time.monotonic()
+        with self._gate.capture(), self._camera_lock(camera_index):
+            try:
+                before = rpicam_lens.read_focus(lens["device"])
+            except rpicam_lens.LensControlError as exc:
+                message = f"The lens position could not be read on camera {camera_index}: {exc}"
+                self.logger.error(message)
+                raise RuntimeError(message) from None
+            try:
+                with tempfile.TemporaryDirectory(prefix="captua-focus-") as folder:
+                    coarse = self._sweep_locked(
+                        camera_index, lens, rpicam_lens.coarse_positions(lens["min"], lens["max"]), folder)
+                    if not rpicam_lens.peak_is_distinct(list(coarse.values())):
+                        message = (f"No lens position gave a distinctly sharper picture on camera {camera_index}; "
+                                   "check that a page is in view and lit")
+                        self.logger.error(message)
+                        raise RuntimeError(message)
+                    peak = max(coarse, key=coarse.get)
+                    scores = {**coarse, **self._sweep_locked(
+                        camera_index, lens, rpicam_lens.fine_positions(peak, lens["min"], lens["max"]), folder)}
+                best = max(scores, key=scores.get)
+                self._set_lens_locked(camera_index, lens, best)
+            except BaseException:
+                self._restore_lens_locked(camera_index, lens, before)
+                raise
+        elapsed = time.monotonic() - started
+        self.logger.info("Focus calibration camera %d: focus_absolute=%d (sharpness %.4g, median coarse %.4g, %.1fs)",
+                         camera_index, best, scores[best], median(coarse.values()), elapsed)
+        return {
+            "success": True,
+            "focus_absolute": best,
+            "lens_position": None,
+            "distance_meters": None,
+            "af_time": elapsed,
+            "sharpness": {"best": scores[best], "median_coarse": median(coarse.values())},
+        }
+
+    def _restore_lens_locked(self, camera_index: int, lens: dict, position: int) -> None:
+        """Put the lens back at `position` after a calibration that failed; a failure here is logged, not raised."""
+        try:
+            rpicam_lens.write_focus(lens["device"], position)
+        except rpicam_lens.LensControlError as exc:
+            self.logger.warning("Camera %d: the lens could not be put back at %d after the calibration: %s",
+                                camera_index, position, exc)
+
     def supports_streaming(self) -> bool:
         """
         Check if this backend supports video streaming/preview.
@@ -276,7 +462,7 @@ class RpicamBackend(CameraBackend):
             "zoom": False,
             "zoom_steps": False,
             "focus_lock": False,
-            "autofocus_calibration": False,
+            "autofocus_calibration": _controls_a_lens(self),
             "dslr_settings": False,
         }
 
