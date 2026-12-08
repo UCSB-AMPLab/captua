@@ -46,10 +46,11 @@ def _jpeg_bytes(focal=None):
     return buf.getvalue()
 
 
-def _cr2_bytes(focal=(23, 1), width=4, height=2):
+def _cr2_bytes(focal=(23, 1), width=4, height=2, rationals=None):
     """A minimal CR2: the TIFF header with Canon's "CR" marker at byte 8 and
     IFD0 at byte 16, an uncompressed RGB strip, and an Exif sub-IFD holding
-    FocalLength (a RATIONAL) when `focal` is given."""
+    FocalLength (a RATIONAL) when `focal` is given, and each further
+    RATIONAL in `rationals` ({tag: (numerator, denominator)})."""
     pixels = bytes(width * height * 3)
     make = b"Canon\x00"
 
@@ -59,15 +60,19 @@ def _cr2_bytes(focal=(23, 1), width=4, height=2):
     def long(v):
         return struct.pack("<I", v)
 
+    sub = dict(rationals or {})
+    if focal:
+        sub[0x920A] = focal
+    sub = sorted(sub.items())
     n0 = 11
     ifd0_at = 16
     exif_at = ifd0_at + 2 + n0 * 12 + 4
-    nx = 1 if focal else 0
+    nx = len(sub)
     bps_at = exif_at + 2 + nx * 12 + 4
     bps = struct.pack("<HHH", 8, 8, 8)
     make_at = bps_at + len(bps)
     rat_at = make_at + len(make)
-    rat = struct.pack("<II", *focal) if focal else b""
+    rat = b"".join(struct.pack("<II", *value) for _tag, value in sub)
     strip_at = rat_at + len(rat)
     entries = [
         (256, 3, 1, short(width)), (257, 3, 1, short(height)), (258, 3, 3, long(bps_at)),
@@ -78,8 +83,8 @@ def _cr2_bytes(focal=(23, 1), width=4, height=2):
     out = b"II*\x00" + long(ifd0_at) + b"CR\x02\x00" + long(0)
     out += struct.pack("<H", n0) + b"".join(struct.pack("<HHI", t, ty, c) + v for t, ty, c, v in entries) + long(0)
     out += struct.pack("<H", nx)
-    if focal:
-        out += struct.pack("<HHI", 0x920A, 5, 1) + long(rat_at)
+    for i, (tag, _value) in enumerate(sub):
+        out += struct.pack("<HHI", tag, 5, 1) + long(rat_at + 8 * i)
     out += long(0)
     return out + bps + make + rat + pixels
 

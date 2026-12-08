@@ -21,9 +21,16 @@ the backend holds:
 No camera is asked for any of it: the backend answers from what it read
 when it opened each camera.
 
+A captured image's camera_settings row takes its exposure columns from the
+capture's configuration (camera_settings_columns); a shutter speed or
+aperture it has none of is taken from the file's EXIF
+(exif_exposure_columns), as a body that chooses them itself (P on a Canon)
+holds none before the shutter.
+
 Version: 0.5.0
 """
 
+import math
 from typing import Iterable, List, Optional
 
 from capture.exposure import KEYS, automatic_keys, common_choices, differing_keys
@@ -124,4 +131,42 @@ def camera_settings_columns(camera_config) -> dict:
             None if getattr(camera_config, "awb_ignored", False) is True
             else getattr(camera_config, "awb", None)
         ),
+    }
+
+
+# Below this exposure, in seconds, a Canon body names its shutter speeds as
+# fractions ("1/4", "1/60"); from it, as decimals ("0.3", "0.8", "1.3", "30").
+_FRACTION_BELOW_S = 0.3
+
+
+def _positive_number(text) -> Optional[float]:
+    try:
+        value = float(text)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) and value > 0 else None
+
+
+def exif_exposure_columns(exif_dict: Optional[dict]) -> dict:
+    """The shutter speed and aperture a captured file's EXIF records, as camera_settings columns.
+
+    `exif_dict` is what the capture stored as raw_exif
+    (app.api.cameras._image_size_and_exif): tag names to text. ExposureTime
+    (seconds) is named as the camera names its shutter speed choices:
+    "1/N" below _FRACTION_BELOW_S, a decimal from it. FNumber is the
+    aperture as a number. A tag that is absent, not a number, zero or
+    negative is None.
+    """
+    exif_dict = exif_dict or {}
+    seconds = _positive_number(exif_dict.get("ExposureTime"))
+    shutter = None
+    if seconds is not None:
+        if seconds < _FRACTION_BELOW_S:
+            shutter = f"1/{round(1 / seconds)}"
+        else:
+            shutter = f"{round(seconds, 1):g}"
+    f_number = _positive_number(exif_dict.get("FNumber"))
+    return {
+        "shutter_speed": shutter,
+        "aperture": round(f_number, 1) if f_number is not None else None,
     }

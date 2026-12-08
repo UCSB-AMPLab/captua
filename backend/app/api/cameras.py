@@ -34,7 +34,7 @@ from app.core import camera_hold
 from app.core import unit_activity
 from app.core import capture_requests
 from app.core import unit_exposure
-from app.core.unit_exposure import camera_settings_columns
+from app.core.unit_exposure import camera_settings_columns, exif_exposure_columns
 
 # Routes that carry the camera hold count their handler as camera work (app.core.camera_hold).
 router = APIRouter(route_class=camera_hold.CameraWorkRoute)
@@ -2427,16 +2427,24 @@ def _add_capture_settings(db: Session, img: RecordImage, camera_config, exif_dic
 	The camera model is read from the backend's cached state for the camera
 	that took the image; None when it holds none (NEH-329), and it never
 	fails the capture. The exposure is the unit's the capture was taken
-	with (NEH-346).
+	with (NEH-346), or the one the camera held at the shutter; a shutter
+	speed or aperture that leaves null is taken from the master's EXIF
+	(exif_dict), where a camera that chose it itself records it (NEH-503).
+	A setting Captua could not read stays named in the capture's
+	exposure_unread, which this row does not hold.
 	"""
 	from capture.service import camera_model
 	from app.models.record import ExifData
 
+	columns = camera_settings_columns(camera_config)
+	for key, value in exif_exposure_columns(exif_dict).items():
+		if columns[key] is None:
+			columns[key] = value
 	cs = CameraSettings(
 		record_image_id=img.id,
 		camera_model=camera_model(camera_config.camera_index),
 		focal_length=None,
-		**camera_settings_columns(camera_config),
+		**columns,
 	)
 	db.add(cs)
 	ex = None
