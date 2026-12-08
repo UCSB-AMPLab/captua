@@ -751,35 +751,53 @@ def _recover(db: Session, journal: dict) -> dict:
     new, problem = decide(db, journal)
     if problem is not None:
         return _unfinished(db, journal, problem[1], problem[0])
-    old = not new
 
     moves = [(Path(m["old"]), Path(m["new"])) for m in journal.get("moves") or []]
-    todo = []
-    for before, after in moves:
-        at_old, at_new = os.path.lexists(before), os.path.lexists(after)
-        if at_old == at_new:
-            where = "both" if at_old else "neither"
-            return _unfinished(db, journal, f"{before.name} is at {where} of its old and new paths",
-                               AT_BOTH if at_old else AT_NEITHER)
-        if new and at_old:
-            todo.append((before, after))
-        elif old and at_new:
-            todo.append((after, before))
+    todo, stuck = _renames_to_make(moves, new)
+    if stuck is not None:
+        return _unfinished(db, journal, *stuck)
 
     # Whatever this invocation renamed, every directory the journal names is made durable before the next
     # step: an earlier recovery may have renamed and been killed before it synced.
     target_root = Path(journal["target_root"])
     if new:
-        for src, dst in todo:
-            _rename(src, dst)
-        sync_journal_directories(journal)
-        missing = _lines_missing(target_root, journal.get("target_lines") or [])
-        if missing:
-            _append_lines(target_root, missing)
-        sync_journal_directories(journal)
-        remove_journal()
-        return _done(db, journal, RECOVERY_COMPLETED_ACTION, "INFO", "completed",
-                     f"renamed={len(todo)} lines_appended={len(missing)}")
+        return _complete(db, journal, todo, target_root)
+    return _revert(db, journal, todo)
+
+
+def _renames_to_make(moves: list, new: bool) -> tuple:
+    """([(src, dst)] still to rename toward the side decided, None), or ([], (reason, code)) for a file at both or
+    neither of its paths."""
+    old = not new
+    todo = []
+    for before, after in moves:
+        at_old, at_new = os.path.lexists(before), os.path.lexists(after)
+        if at_old == at_new:
+            where = "both" if at_old else "neither"
+            return [], (f"{before.name} is at {where} of its old and new paths", AT_BOTH if at_old else AT_NEITHER)
+        if new and at_old:
+            todo.append((before, after))
+        elif old and at_new:
+            todo.append((after, before))
+    return todo, None
+
+
+def _complete(db: Session, journal: dict, todo: list, target_root: Path) -> dict:
+    """Rename forward, append the target's missing lines, and remove the journal: the adoption landed."""
+    for src, dst in todo:
+        _rename(src, dst)
+    sync_journal_directories(journal)
+    missing = _lines_missing(target_root, journal.get("target_lines") or [])
+    if missing:
+        _append_lines(target_root, missing)
+    sync_journal_directories(journal)
+    remove_journal()
+    return _done(db, journal, RECOVERY_COMPLETED_ACTION, "INFO", "completed",
+                 f"renamed={len(todo)} lines_appended={len(missing)}")
+
+
+def _revert(db: Session, journal: dict, todo: list) -> dict:
+    """Rename back in reverse order, remove the directories the adoption made, and remove the journal."""
     for src, dst in reversed(todo):
         _rename(src, dst)
     for directory in journal.get("created_dirs") or []:
