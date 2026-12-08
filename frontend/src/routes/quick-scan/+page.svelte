@@ -234,22 +234,25 @@
 		return typeof detail === 'object' && detail !== null && 'code' in detail;
 	}
 
+	// Starts a session for the first picture. A session opened elsewhere (409
+	// quick_scan_session_open) is read; any other refusal, such as another
+	// person's hold, is thrown, to be shown.
+	async function openSession() {
+		try {
+			applySession(await quickScanApi.start());
+		} catch (e) {
+			const current = await quickScanApi.session();
+			if (!current) throw e;
+			applySession(current);
+		}
+	}
+
 	async function takePicture() {
 		if (capturing || !ready) return;
 		capturing = true;
 		error = '';
 		try {
-			if (!session) {
-				try {
-					applySession(await quickScanApi.start());
-				} catch (e) {
-					// A session opened elsewhere (409 quick_scan_session_open) is read;
-					// any other refusal, such as another person's hold, is shown.
-					const current = await quickScanApi.session();
-					if (!current) throw e;
-					applySession(current);
-				}
-			}
+			if (!session) await openSession();
 			if (!session) throw new Error('No quick scan session');
 			pendingCaptureId ??= newClientCaptureId();
 			const answer = await quickScanApi.capture(session.id, cameras, pendingCaptureId);

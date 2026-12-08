@@ -169,25 +169,36 @@
 			if (!alive) return;
 			status = st;
 			pollFailures = 0;
-			if (st.state === 'done') {
-				phase = 'done';
-				onEnded?.(st);
-			} else if (st.state === 'failed') {
-				failWith(st.error);
-				onEnded?.(st);
-			} else {
-				schedule(jobId);
-			}
+			showStatus(st, jobId);
 		} catch (err) {
 			if (!alive) return;
-			if (err instanceof ApiError && err.status === 404) {
-				failure = $m.testing_usb_err_lost;
-				phase = 'failed';
-				return;
-			}
-			pollFailures += 1;
+			pollFailed(err, jobId);
+		}
+	}
+
+	// A status read: the end of the copy, or the next poll.
+	function showStatus(st: S, jobId: string) {
+		if (st.state === 'done') {
+			phase = 'done';
+			onEnded?.(st);
+		} else if (st.state === 'failed') {
+			failWith(st.error);
+			onEnded?.(st);
+		} else {
 			schedule(jobId);
 		}
+	}
+
+	// A failed status read: a 404 means the unit no longer knows the job;
+	// anything else counts as one more failure and polls again.
+	function pollFailed(err: unknown, jobId: string) {
+		if (err instanceof ApiError && err.status === 404) {
+			failure = $m.testing_usb_err_lost;
+			phase = 'failed';
+			return;
+		}
+		pollFailures += 1;
+		schedule(jobId);
 	}
 
 	let driveName = (d: UsbDrive) => d.label || d.name;

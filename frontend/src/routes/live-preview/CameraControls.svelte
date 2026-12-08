@@ -417,6 +417,25 @@
 		}, 5000);
 	}
 
+	// Writes two calibrated gains to the camera, with automatic white balance
+	// off; fewer are not written. A refused write is otherwise ignored; a
+	// refusal by another person's quick scan is said, and then it returns false.
+	async function applyWbGains(idx: number, gains: number[] | undefined): Promise<boolean> {
+		if (!gains || gains.length < 2) return true;
+		try {
+			await camerasApi.setCameraControls(idx, {
+				awb_enable: false,
+				colour_gains: [gains[0], gains[1]]
+			});
+		} catch (e) {
+			if (reportHold(e)) {
+				showWbResult(false, cameraHoldText(e, $m) ?? $m.cam_wb_error);
+				return false;
+			}
+		}
+		return true;
+	}
+
 	async function handleWbCalibration() {
 		const idx = selectedCameraIndex;
 		try {
@@ -429,20 +448,7 @@
 				temperature = 0;
 				tint = 0;
 				// Apply the calibrated gains immediately
-				if (result.awb_gains && result.awb_gains.length >= 2) {
-					try {
-						await camerasApi.setCameraControls(idx, {
-							awb_enable: false,
-							colour_gains: [result.awb_gains[0], result.awb_gains[1]]
-						});
-					} catch (e) {
-						// Otherwise ignored; a refusal by another person's quick scan is said.
-						if (reportHold(e)) {
-							showWbResult(false, cameraHoldText(e, $m) ?? $m.cam_wb_error);
-							return;
-						}
-					}
-				}
+				if (!(await applyWbGains(idx, result.awb_gains))) return;
 				cameraStatus.reportSuccess();
 				showWbResult(true, $m.cam_wb_calibrated(result.colour_temperature ?? null));
 			} else {
