@@ -1153,22 +1153,7 @@ def _init_with_reset(model, port, expected, may_reset):
         _check_init_backoff(port, attachment)
     fd = None
     if may_reset and expected is not None and expected[3] == 0x04a9:
-        match = _USB_PORT_RE.fullmatch(port)
-        if match and _usb_attachment(port) == expected:
-            try:
-                fd = _usb_open(f"/dev/bus/usb/{match[1]}/{match[2]}", os.O_RDWR)
-                descriptor = _usb_read(fd, 18)
-                valid = (len(descriptor) == 18
-                         and int.from_bytes(descriptor[8:10], "little") == expected[3]
-                         and int.from_bytes(descriptor[10:12], "little") == expected[4]
-                         and _usb_attachment(port) == expected)
-                if not valid:
-                    _usb_close(fd)
-                    fd = None
-            except OSError:
-                if fd is not None:
-                    _usb_close(fd)
-                fd = None
+        fd = _open_reset_descriptor(port, expected)
     try:
         try:
             cam = _init_once(model, port, attachment, may_reset=may_reset)
@@ -1190,21 +1175,7 @@ def _init_with_reset(model, port, expected, may_reset):
                 )
                 raise
             socket = expected[0]
-            now = _monotonic()
-            in_call = _RESET_CALL.get()
-            # Only recent socket attempts remain in the rate table.
-            with _RESET_LOCK:
-                for key, at in list(_recent_resets.items()):
-                    if now - at >= _RESET_INTERVAL_S:
-                        del _recent_resets[key]
-                exhausted = _reset_attempts.get(socket, 0) >= _RESET_LIMIT
-                refused = (exhausted or socket in _recent_resets
-                           or (in_call is not None and socket in in_call))
-                if not refused:
-                    _recent_resets[socket] = now
-                    _reset_attempts[socket] = _reset_attempts.get(socket, 0) + 1
-                    if in_call is not None:
-                        in_call.add(socket)
+            refused, exhausted = _claim_reset(socket)
             if refused:
                 _WAIT_LOG.info(
                     "[gphoto2] %s: USB reset suppressed reason=%s; switch the camera off and on, then try again",
@@ -1212,40 +1183,8 @@ def _init_with_reset(model, port, expected, may_reset):
                 )
                 raise
             _WAIT_LOG.info("[gphoto2] %s: USB reset reason=init error %s socket=%s", port, code, socket)
-            try:
-                with _wait_log(port, "USB reset ioctl"):
-                    _usb_ioctl(fd, 0x5514, 0)
-            except OSError as reset_error:
-                _WAIT_LOG.warning("[gphoto2] %s: USB reset refused: %s", port, reset_error)
-                raise exc from reset_error
-            with _wait_log(port, "USB reset settle"):
-                _usb_sleep(2.0)
-            retry_error = exc
-            retried = False
-            new_port = None
-            with _wait_log(port, "USB socket reappearance"):
-                for step in range(17):
-                    current = _port_at_socket(socket)
-                    if current and current != port:
-                        _WAIT_LOG.info("[gphoto2] %s: USB reset new address=%s socket=%s", port, current, socket)
-                        new_port = current
-                        break
-                    if current == port and not retried:
-                        retried = True
-                        try:
-                            cam = _init_once(model, port, attachment, may_reset=True)
-                        except gp.GPhoto2Error as err:
-                            retry_error = err
-                        else:
-                            with _RESET_LOCK:
-                                _reset_attempts.pop(socket, None)
-                            _WAIT_LOG.info("[gphoto2] %s: USB reset recovered body", port)
-                            return cam
-                    if step < 16:
-                        _usb_sleep(0.5)
-            if new_port is not None:
-                raise _PortMoved(new_port, port)
-            raise retry_error
+            _reset_usb(port, fd, exc)
+            return _init_after_reset(model, port, attachment, socket, exc)
     finally:
         if fd is not None:
             try:
@@ -1254,31 +1193,152 @@ def _init_with_reset(model, port, expected, may_reset):
                 _WAIT_LOG.warning("[gphoto2] %s: USB descriptor close failed: %s", port, exc)
 
 
-def _init_once(model, port, attachment, may_reset=False):
-    if not may_reset:
-        _check_init_backoff(port, attachment)
-    pending = []
+def _open_reset_descriptor(port, expected):
+    """A descriptor on the device node of the Canon body `expected` at `port`, or None.
+
+    None when the port is not a USB address, the body there is not
+    `expected`, its device descriptor does not name expected's vendor and
+    product, or the open or read fails; a descriptor opened is closed again
+    in each of those cases.
+    """
+    match = _USB_PORT_RE.fullmatch(port)
+    if not (match and _usb_attachment(port) == expected):
+        return None
+    fd = None
+    try:
+        fd = _usb_open(f"/dev/bus/usb/{match[1]}/{match[2]}", os.O_RDWR)
+        descriptor = _usb_read(fd, 18)
+        valid = (len(descriptor) == 18
+                 and int.from_bytes(descriptor[8:10], "little") == expected[3]
+                 and int.from_bytes(descriptor[10:12], "little") == expected[4]
+                 and _usb_attachment(port) == expected)
+        if not valid:
+            _usb_close(fd)
+            fd = None
+    except OSError:
+        if fd is not None:
+            _usb_close(fd)
+        fd = None
+    return fd
+
+
+def _claim_reset(socket):
+    """Count a reset of `socket` unless it is refused; (refused, exhausted).
+
+    Refused when the socket's resets are used up (exhausted), it was reset
+    within _RESET_INTERVAL_S, or this call (_RESET_CALL) has reset it.
+    Only recent socket attempts remain in the rate table.
+    """
+    now = _monotonic()
+    in_call = _RESET_CALL.get()
+    with _RESET_LOCK:
+        for key, at in list(_recent_resets.items()):
+            if now - at >= _RESET_INTERVAL_S:
+                del _recent_resets[key]
+        exhausted = _reset_attempts.get(socket, 0) >= _RESET_LIMIT
+        refused = (exhausted or socket in _recent_resets
+                   or (in_call is not None and socket in in_call))
+        if not refused:
+            _recent_resets[socket] = now
+            _reset_attempts[socket] = _reset_attempts.get(socket, 0) + 1
+            if in_call is not None:
+                in_call.add(socket)
+    return refused, exhausted
+
+
+def _reset_usb(port, fd, exc):
+    """Reset the device on `fd` and wait for it to settle; raise `exc` from an OSError the reset raises."""
+    try:
+        with _wait_log(port, "USB reset ioctl"):
+            _usb_ioctl(fd, 0x5514, 0)
+    except OSError as reset_error:
+        _WAIT_LOG.warning("[gphoto2] %s: USB reset refused: %s", port, reset_error)
+        raise exc from reset_error
+    with _wait_log(port, "USB reset settle"):
+        _usb_sleep(2.0)
+
+
+def _init_after_reset(model, port, attachment, socket, exc):
+    """The body at `socket` once reset: opened again at `port`, or _PortMoved naming its new address.
+
+    The socket is looked at 17 times, half a second apart. The first time
+    the body is at `port` it is opened once more; when that succeeds the
+    socket's count is cleared and the camera returned. Raises the retry's
+    init error, else `exc`, when the body neither opened nor moved.
+    """
+    retry_error = exc
+    retried = False
+    new_port = None
+    with _wait_log(port, "USB socket reappearance"):
+        for step in range(17):
+            current = _port_at_socket(socket)
+            if current and current != port:
+                _WAIT_LOG.info("[gphoto2] %s: USB reset new address=%s socket=%s", port, current, socket)
+                new_port = current
+                break
+            if current == port and not retried:
+                retried = True
+                try:
+                    cam = _init_once(model, port, attachment, may_reset=True)
+                except gp.GPhoto2Error as err:
+                    retry_error = err
+                else:
+                    with _RESET_LOCK:
+                        _reset_attempts.pop(socket, None)
+                    _WAIT_LOG.info("[gphoto2] %s: USB reset recovered body", port)
+                    return cam
+            if step < 16:
+                _usb_sleep(0.5)
+    if new_port is not None:
+        raise _PortMoved(new_port, port)
+    raise retry_error
+
+
+def _refuse_init_lock(port, holder, detail):
+    """Raise the refusal of an init whose wait for the init lock timed out; `detail` is the wait's log detail.
+
+    CameraNotAnsweringError for a holder whose init is hung; otherwise a
+    RuntimeError naming the holder, or a generic one when it is unknown.
+    """
+    hung = _INIT_LOCK.hung()
+    if hung is not None:
+        detail["holder"] = "not answering"
+        raise CameraNotAnsweringError(hung.index)
+    if holder is None or holder[0] is None:
+        raise RuntimeError("The cameras are busy starting. Wait and try again.")
+    label, address = holder
+    detail["holder"] = f"{label} ({address})"
+    waiting = _OPEN_LABELS.get().get(port, "This camera")
+    if waiting == "the other camera":
+        waiting = "This camera"
+    raise RuntimeError(
+        f"{waiting} is waiting for {label} to finish starting. "
+        f"Switch {label} off and on, then wait and try again; "
+        "if it repeats, ask the administrator."
+    )
+
+
+def _take_init_lock(port, pending):
+    """Take the init lock for `port`, or raise _refuse_init_lock's refusal; the wait's journal lines go to `pending`."""
     with _wait_log(port, "init lock") as detail:
         acquired, holder = _INIT_LOCK.acquire_for_port(port, _INIT_LOCK_WAIT_S)
         detail["acquired"] = acquired
         if not acquired:
-            hung = _INIT_LOCK.hung()
-            if hung is not None:
-                detail["holder"] = "not answering"
-                raise CameraNotAnsweringError(hung.index)
-            if holder is None or holder[0] is None:
-                raise RuntimeError("The cameras are busy starting. Wait and try again.")
-            label, address = holder
-            detail["holder"] = f"{label} ({address})"
-            waiting = _OPEN_LABELS.get().get(port, "This camera")
-            if waiting == "the other camera":
-                waiting = "This camera"
-            raise RuntimeError(
-                f"{waiting} is waiting for {label} to finish starting. "
-                f"Switch {label} off and on, then wait and try again; "
-                "if it repeats, ask the administrator."
-            )
+            _refuse_init_lock(port, holder, detail)
         detail["_defer"] = pending
+
+
+def _emit_deferred(pending):
+    """Write the journal lines an init deferred until the init lock was released, in order."""
+    for emit in pending:
+        emit()
+
+
+def _init_once(model, port, attachment, may_reset=False):
+    if not may_reset:
+        _check_init_backoff(port, attachment)
+    pending = []
+    _take_init_lock(port, pending)
     started = _monotonic()
     paused = False
     # The failure's text: holding the exception itself in this frame would
@@ -1322,8 +1382,7 @@ def _init_once(model, port, attachment, may_reset=False):
         _INIT_LOCK.release()
         # Diagnostic role reads and journal writes never hold the init gate.
         try:
-            for emit in pending:
-                emit()
+            _emit_deferred(pending)
             if paused:
                 _WAIT_LOG.info(
                     "[gphoto2] %s: preview init back-off held=%.3fs interval=%gs error=%r (%s)",
@@ -3665,13 +3724,7 @@ class GPhoto2Backend(CameraBackend):
 
         try:
             with lock:
-                try:
-                    session = self._get_or_open_session(camera_index)
-                except CameraNotConnectedError:
-                    raise
-                except Exception as exc:
-                    self._write_camera_log_lines(camera_index, None, exc)
-                    raise
+                session = self._open_session_for_capture_locked(camera_index)
                 self._identify_body_locked(camera_index, session, body_identified)
                 if getattr(session, "_exposure_unread", False) is True:
                     self._settle_exposure_at_open(camera_index, session, fresh=True)
@@ -3684,46 +3737,12 @@ class GPhoto2Backend(CameraBackend):
                         camera_index, session, intended, not_set_back
                     )
                 try:
-                    if stored is None:
-                        session.apply_dslr_config(camera_config)
-                    else:
-                        session.apply_dslr_config(camera_config, image_format=stored)
-                    if _exposure_targets(camera_config, getattr(session, "exposure_wanted", None)):
-                        self._hold_unit_exposure_locked(
-                            camera_index, session, camera_config, requested, exposure_rows
-                        )
-                    if focus_check:
-                        elapsed, actual_path = session.capture(output_path, focus_check=True)
-                    else:
-                        elapsed, actual_path = session.capture(output_path)
-                    self.logger.info(
-                        f"[gphoto2] Camera {camera_index}: captured {actual_path.name} "
-                        f"in {elapsed:.2f}s"
+                    result, mismatch = self._shoot_locked(
+                        camera_index, session, camera_config, stored, intended,
+                        requested, exposure_rows, output_path, focus_check,
                     )
-                    # The session works, so any run of failed preview polls at
-                    # this index is over.
-                    self._end_preview_failure_run_at(
-                        camera_index, self._preview_attempt()[0]
-                    )
-                    mismatch = self._check_produced_format(
-                        camera_index, session, intended, actual_path
-                    )
-                    result = (str(actual_path), None)
                 except BaseException as exc:
-                    # Written before the close, while the session's identity is at hand.
-                    if isinstance(exc, Exception):
-                        self._write_camera_log_lines(camera_index, session, exc)
-                    if set_back is not None:
-                        # Never raises: the capture's own error is the one raised.
-                        self._set_format_back_locked(
-                            camera_index, session, set_back, not_set_back, close=False
-                        )
-                    try:
-                        self._close_session(camera_index)
-                    except BaseException:
-                        pass
-                    if isinstance(exc, (gp.GPhoto2Error, CaptureTimeoutError, CaptureAttributionError)):
-                        self._raise_capture_failure(camera_index, exc)
+                    self._abandon_capture_locked(camera_index, session, exc, set_back, not_set_back)
                     raise
                 if set_back is not None:
                     interrupted = self._set_format_back_locked(
@@ -3739,6 +3758,76 @@ class GPhoto2Backend(CameraBackend):
         if mismatch is not None:
             self._record_format_mismatch(camera_index, lock, session, mismatch)
         return result
+
+    def _open_session_for_capture_locked(self, camera_index: int):
+        """The session capture_image takes its picture with. Called with the camera lock held.
+
+        CameraNotConnectedError is raised as it is; any other Exception
+        has its camera log lines written first.
+        """
+        try:
+            return self._get_or_open_session(camera_index)
+        except CameraNotConnectedError:
+            raise
+        except Exception as exc:
+            self._write_camera_log_lines(camera_index, None, exc)
+            raise
+
+    def _shoot_locked(self, camera_index: int, session, camera_config, stored, intended,
+                      requested, exposure_rows, output_path, focus_check):
+        """Apply the configuration and fire the shutter for capture_image; return (result, mismatch).
+
+        Called with the camera lock held. result is capture_image's return
+        value; mismatch is _check_produced_format's finding.
+        """
+        if stored is None:
+            session.apply_dslr_config(camera_config)
+        else:
+            session.apply_dslr_config(camera_config, image_format=stored)
+        if _exposure_targets(camera_config, getattr(session, "exposure_wanted", None)):
+            self._hold_unit_exposure_locked(
+                camera_index, session, camera_config, requested, exposure_rows
+            )
+        if focus_check:
+            elapsed, actual_path = session.capture(output_path, focus_check=True)
+        else:
+            elapsed, actual_path = session.capture(output_path)
+        self.logger.info(
+            f"[gphoto2] Camera {camera_index}: captured {actual_path.name} "
+            f"in {elapsed:.2f}s"
+        )
+        # The session works, so any run of failed preview polls at
+        # this index is over.
+        self._end_preview_failure_run_at(
+            camera_index, self._preview_attempt()[0]
+        )
+        mismatch = self._check_produced_format(
+            camera_index, session, intended, actual_path
+        )
+        return (str(actual_path), None), mismatch
+
+    def _abandon_capture_locked(self, camera_index: int, session, exc, set_back, not_set_back) -> None:
+        """Close the session after capture_image's shot raised exc. Called with the camera lock held.
+
+        The camera log lines of an Exception are written before the close,
+        while the session's identity is at hand, and a required format is
+        set back. A libgphoto2 error, a timeout or an attribution error is
+        raised as _raise_capture_failure's error; otherwise this returns and
+        the caller raises exc.
+        """
+        if isinstance(exc, Exception):
+            self._write_camera_log_lines(camera_index, session, exc)
+        if set_back is not None:
+            # Never raises: the capture's own error is the one raised.
+            self._set_format_back_locked(
+                camera_index, session, set_back, not_set_back, close=False
+            )
+        try:
+            self._close_session(camera_index)
+        except BaseException:
+            pass
+        if isinstance(exc, (gp.GPhoto2Error, CaptureTimeoutError, CaptureAttributionError)):
+            self._raise_capture_failure(camera_index, exc)
 
     def _hold_unit_exposure_locked(self, camera_index: int, session, applied, requested, rows) -> None:
         """Set back an exposure changed on the camera and record what the camera holds. Called with the camera lock held.
