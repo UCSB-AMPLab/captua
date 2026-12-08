@@ -279,6 +279,47 @@ export interface Served {
 	fetch: ReturnType<typeof vi.fn>;
 }
 
+// The cameras the unit lists in `state`.
+function devicesOf(state: OverviewState): CameraDevice[] {
+	switch (state) {
+		case 'camera':
+			return [device(0)];
+		case 'nocams':
+		case 'kind':
+			return [];
+		case 'unusable1':
+			return [BOTH[0], { ...BOTH[1], error: UNUSABLE }];
+		case 'unusable2':
+			return BOTH.map((d) => ({ ...d, error: UNUSABLE }));
+		default:
+			return BOTH;
+	}
+}
+
+// The counts of volumes and records, or both requests failing.
+function serveFigures(fail: boolean) {
+	if (fail) {
+		vi.spyOn(volumesApi, 'count').mockRejectedValue(new Error('down'));
+		vi.spyOn(recordsApi, 'count').mockRejectedValue(new Error('down'));
+	} else {
+		vi.spyOn(volumesApi, 'count').mockResolvedValue(38);
+		vi.spyOn(recordsApi, 'count').mockResolvedValue(12480);
+	}
+}
+
+// The disk, nearly full with notices, and the space the volumes free;
+// returns the spy on the freeable volumes.
+function serveStorage(state: OverviewState, notices: boolean, freeableOver: unknown) {
+	vi.spyOn(systemApi, 'getStorage').mockResolvedValue(
+		(notices ? storage(466, 507) : storage(200, 507)) as never
+	);
+	return vi
+		.spyOn(systemApi, 'getFreeableVolumes')
+		.mockResolvedValue(
+			(freeableOver ?? freeable(state === 'storage0' ? 0 : 38 * 10 ** 9)) as never
+		);
+}
+
 /** Answer the page's calls for `state`; `over` replaces single answers. */
 export function serveOverview(
 	state: OverviewState,
@@ -293,30 +334,14 @@ export function serveOverview(
 ): Served {
 	setDeviceRetryScheduler(over.scheduler ?? immediateScheduler);
 	const notices = state === 'notices' || state === 'storage0';
-	const devices =
-		over.devices ??
-		(state === 'camera'
-			? [device(0)]
-			: state === 'nocams' || state === 'kind'
-				? []
-				: state === 'unusable1'
-					? [BOTH[0], { ...BOTH[1], error: UNUSABLE }]
-					: state === 'unusable2'
-						? BOTH.map((d) => ({ ...d, error: UNUSABLE }))
-						: BOTH);
+	const devices = over.devices ?? devicesOf(state);
 	const fetchSpy = vi
 		.spyOn(globalThis, 'fetch')
 		.mockImplementation(async () => new Response('{}', { status: 500 }));
 	vi.spyOn(projectsApi, 'list').mockResolvedValue([
 		{ id: 1, name: 'Proyecto', created_at: '2026-11-01T00:00:00' } as never
 	]);
-	if (state === 'figures') {
-		vi.spyOn(volumesApi, 'count').mockRejectedValue(new Error('down'));
-		vi.spyOn(recordsApi, 'count').mockRejectedValue(new Error('down'));
-	} else {
-		vi.spyOn(volumesApi, 'count').mockResolvedValue(38);
-		vi.spyOn(recordsApi, 'count').mockResolvedValue(12480);
-	}
+	serveFigures(state === 'figures');
 	vi.spyOn(volumesApi, 'listAll').mockResolvedValue(VOLUMES);
 	vi.spyOn(activityApi, 'volumes').mockResolvedValue(
 		VOLUMES.map((v) => ({
@@ -329,14 +354,7 @@ export function serveOverview(
 	vi.spyOn(activityApi, 'daily').mockResolvedValue(daily());
 	vi.spyOn(recordsApi, 'toRetakeSummary').mockResolvedValue(notices ? RETAKES : NO_RETAKES);
 	const toSend = vi.spyOn(volumesApi, 'toSend').mockResolvedValue(over.toSend ?? []);
-	vi.spyOn(systemApi, 'getStorage').mockResolvedValue(
-		(notices ? storage(466, 507) : storage(200, 507)) as never
-	);
-	const getFreeable = vi
-		.spyOn(systemApi, 'getFreeableVolumes')
-		.mockResolvedValue(
-			(over.freeable ?? freeable(state === 'storage0' ? 0 : 38 * 10 ** 9)) as never
-		);
+	const getFreeable = serveStorage(state, notices, over.freeable);
 	const listDevices = vi.spyOn(camerasApi, 'listDevices').mockResolvedValue(devices);
 	const rescan = vi.spyOn(camerasApi, 'rescan').mockResolvedValue(over.rescan ?? devices);
 	vi.spyOn(cameraKindApi, 'get').mockResolvedValue(
