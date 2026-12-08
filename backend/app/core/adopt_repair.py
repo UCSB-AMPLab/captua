@@ -462,10 +462,24 @@ def precheck(db: Session, journal, *, repair_running: bool, adoption_running: bo
     (Lock.locked(), which takes neither).
     """
     from app.core.export_jobs import export_jobs
-    from app.core.offsite_free import restore_available
-    from app.core.storage_override import StorageUnavailableError, refuse_writes_under_unusable_root
 
     checked = _Checked(staging=staging_dir())
+    refused = _precheck_journal(db, checked, journal, repair_running=repair_running,
+                                adoption_running=adoption_running)
+    if refused is not None:
+        return refused
+    refused = _precheck_files(checked)
+    if refused is not None:
+        return refused
+    held = export_jobs.file_changes_refusal(checked.volume_ids, HELD_MESSAGE)
+    if held is not None:
+        return checked.refuse(VOLUME_HELD, detail=held)
+    return checked
+
+
+def _precheck_journal(db: Session, checked: _Checked, journal, *, repair_running: bool,
+                      adoption_running: bool) -> Optional[_Checked]:
+    """precheck's checks up to the journal's root: the locks, the journal read and analysed; the refusal or None."""
     if repair_running:
         return checked.refuse("repair_running")
     if adoption_running:
@@ -486,6 +500,15 @@ def precheck(db: Session, journal, *, repair_running: bool, adoption_running: bo
     if not adopt_journal.journal_root_is_active(journal):
         return checked.refuse(STORAGE_NOT_ACTIVE, missing=[],
                               journal_root=str(adopt_journal.journal_projects_root(journal)))
+    return None
+
+
+def _precheck_files(checked: _Checked) -> Optional[_Checked]:
+    """precheck's checks of the missing files: the storage, the files at both paths, what can be repaired, the
+    bucket and the staging's filesystem; the refusal or None."""
+    from app.core.offsite_free import restore_available
+    from app.core.storage_override import StorageUnavailableError, refuse_writes_under_unusable_root
+
     destinations = [m.new if checked.landed else m.old for m in checked.missing] if checked.landed is not None \
         else []
     try:
@@ -502,10 +525,7 @@ def precheck(db: Session, journal, *, repair_running: bool, adoption_running: bo
     checked.same_filesystem = _same_filesystem(checked.staging, checked.missing, checked.landed)
     if not checked.same_filesystem:
         return checked.refuse(OTHER_FILESYSTEM, staging=str(checked.staging))
-    held = export_jobs.file_changes_refusal(checked.volume_ids, HELD_MESSAGE)
-    if held is not None:
-        return checked.refuse(VOLUME_HELD, detail=held)
-    return checked
+    return None
 
 
 def _available(missing: List[_Missing], can_read_bucket: bool) -> bool:
@@ -575,19 +595,37 @@ def _missing(db: Session, journal: dict, landed: Optional[bool], where: Optional
     Every lookup goes through indexes built once: the moves by (kind,
     owner), the files' places, and the rows read in chunks of 500 ids.
     """
-    from app.core.paths import is_raw_suffix
-    from app.models.colour_card import ColourCardObject, ColourCardShot
-    from app.models.offsite_object import OffsiteObject
-    from app.models.record import RecordImage
-
     moves = journal.get("moves") or []
     where = where if where is not None else _where(moves)
     by_move = {(m["kind"], _owner(m)[1]): m for m in moves}
     absent = [m for m in moves if where[_key(m)] == "neither"]
+    rows = _missing_rows(db, absent)
 
-    def source_kind(owner) -> str:
-        master = by_move.get(("master", owner))
-        return "preview" if master is not None and is_raw_suffix(Path(master["old"])) else "master"
+    out: List[_Missing] = []
+    by_missing = {}
+    for move in absent:
+        id_key, owner = _owner(move)
+        kind = move["kind"]
+        m = _Missing(kind, Path(move["old"]), Path(move["new"]), id_key, owner)
+        out.append(m)
+        by_missing[(kind, owner)] = m
+        _name_source(m, landed, rows, by_move, by_missing, where)
+    return out
+
+
+def _missing_source_kind(by_move: dict, owner) -> str:
+    """The kind of the move a page's thumbnail is made from: a RAW master's preview, else the master."""
+    from app.core.paths import is_raw_suffix
+
+    master = by_move.get(("master", owner))
+    return "preview" if master is not None and is_raw_suffix(Path(master["old"])) else "master"
+
+
+def _missing_rows(db: Session, absent: list) -> tuple:
+    """(page rows, card rows, capture ids, card digests) of the absent moves' owners, read in chunks; rolled back."""
+    from app.models.colour_card import ColourCardObject, ColourCardShot
+    from app.models.offsite_object import OffsiteObject
+    from app.models.record import RecordImage
 
     pages, cards = set(), set()
     for move in absent:
@@ -608,40 +646,44 @@ def _missing(db: Session, journal: dict, landed: Optional[bool], where: Optional
             ColourCardShot.id, ColourCardShot.sha256, ColourCardShot.preview_sha256).filter(
             ColourCardShot.id.in_(chunk)))
     db.rollback()
+    return page_rows, card_rows, capture_ids, card_digests
 
-    out: List[_Missing] = []
-    by_missing = {}
-    for move in absent:
-        id_key, owner = _owner(move)
-        kind = move["kind"]
-        m = _Missing(kind, Path(move["old"]), Path(move["new"]), id_key, owner)
-        out.append(m)
-        by_missing[(kind, owner)] = m
-        if kind in _BUFFER_KINDS:
-            m.why_not = "never_uploaded"
-        elif landed is None:
-            m.why_not = "undecided"
-        elif kind in _PAGE_KINDS:
-            row = page_rows.get((owner, _PAGE_KINDS[kind]))
-            if row is None:
-                m.why_not = "no_verified_object"
-            else:
-                m.key, m.sha1 = row
-                m.capture_id = capture_ids.get(owner)
-        elif kind in _CARD_KINDS:
-            row = card_rows.get((owner, _CARD_KINDS[kind]))
-            if row is None:
-                m.why_not = "no_verified_object"
-            else:
-                m.key, m.sha1 = row
-                digests = card_digests.get(owner)
-                if digests:
-                    m.sha256 = digests[0] if kind == "colour_card_shot" else digests[1]
-        elif kind == "thumbnail":
-            _thumbnail_source(m, source_kind(owner), by_move, by_missing, where, page_rows, capture_ids)
+
+def _name_source(m: _Missing, landed: Optional[bool], rows: tuple, by_move: dict, by_missing: dict,
+                 where: dict) -> None:
+    """Name the verified object a missing file is fetched or made from, or why it cannot be repaired."""
+    page_rows, card_rows, capture_ids, card_digests = rows
+    kind = m.kind
+    if kind in _BUFFER_KINDS:
+        m.why_not = "never_uploaded"
+    elif landed is None:
+        m.why_not = "undecided"
+    elif kind in _PAGE_KINDS:
+        row = page_rows.get((m.owner, _PAGE_KINDS[kind]))
+        if row is None:
+            m.why_not = "no_verified_object"
         else:
-            m.why_not = "unknown_kind"
-    return out
+            m.key, m.sha1 = row
+            m.capture_id = capture_ids.get(m.owner)
+    elif kind in _CARD_KINDS:
+        _card_source(m, card_rows, card_digests)
+    elif kind == "thumbnail":
+        _thumbnail_source(m, _missing_source_kind(by_move, m.owner), by_move, by_missing, where, page_rows,
+                          capture_ids)
+    else:
+        m.why_not = "unknown_kind"
+
+
+def _card_source(m: _Missing, card_rows: dict, card_digests: dict) -> None:
+    """A missing shot's or shot preview's verified object and sha256, or why it has none."""
+    row = card_rows.get((m.owner, _CARD_KINDS[m.kind]))
+    if row is None:
+        m.why_not = "no_verified_object"
+        return
+    m.key, m.sha1 = row
+    digests = card_digests.get(m.owner)
+    if digests:
+        m.sha256 = digests[0] if m.kind == "colour_card_shot" else digests[1]
 
 
 def _thumbnail_source(m: _Missing, kind: str, by_move: dict, by_missing: dict, where: dict, page_rows: dict,
@@ -891,45 +933,17 @@ def _fetch_and_place(landed: bool, missing: List[_Missing], staging: Path) -> Li
     the only writes there, made once every file is ready. A refusal or an
     error before them removes the staging directory and changes nothing.
     """
-    from app.core import offsite_free
     from app.core.storage_override import refuse_writes_under_unusable_root
 
-    ready: List[tuple] = []
-    fetched = {}
-    index = None
     try:
         for m in missing:
             m.dest = m.new if landed else m.old
             _check_destination(m.dest)
         refuse_writes_under_unusable_root([m.dest for m in missing] + [staging])
         staging.mkdir(mode=0o700)
-        for m in (x for x in missing if x.kind != "thumbnail"):
-            path = staging / _staged_name(m)
-            rc, error = offsite_free._copy_result(m.key, path)
-            if error is not None:
-                logger.warning(f"Adoption repair: {error}")
-                if rc in offsite_free.ABSENT_RETURN_CODES:
-                    raise RepairRefused(409, "repair_object_missing", OBJECT_MISSING_MESSAGE, file=_entry(m))
-                raise RepairRefused(503, "repair_copy_failed", COPY_FAILED_MESSAGE, file=_entry(m))
-            index = _verify(path, m, m.sha1, m.sha256, index, "repair_digest_mismatch")
-            offsite_free._fsync_file(path)
-            fetched[(m.kind, m.owner)] = path
-            ready.append((path, m))
-        for m in (x for x in missing if x.kind == "thumbnail"):
-            source = fetched.get(m.source)
-            if source is None:
-                # A copy on disk: hashed now against what the records hold for it.
-                index = _verify(m.source_path, m, m.source_sha1, None, index, "repair_not_possible",
-                                source_kind=m.source[0])
-                source = m.source_path
-            ready.append((_derive_thumbnail(m, source, staging), m))
-        for _, m in ready:
-            if os.path.lexists(m.old) or os.path.lexists(m.new):
-                raise RepairRefused(409, "repair_destination_taken", TAKEN_MESSAGE, file=_entry(m))
-        for path, m in ready:
-            _place(path, m.dest)
-        for directory in sorted({m.dest.parent for _, m in ready}):
-            offsite_free._fsync_dir(directory)
+        ready, fetched, index = _fetch_all(missing, staging)
+        _derive_all(missing, staging, ready, fetched, index)
+        _place_all(ready)
     except OSError as exc:
         logger.error(f"Adoption repair: a fetched file could not be written: {exc}")
         _sweep_staging(staging)
@@ -941,6 +955,54 @@ def _fetch_and_place(landed: bool, missing: List[_Missing], staging: Path) -> Li
     # removes it.
     _sweep_staging(staging)
     return [m for _, m in ready]
+
+
+def _fetch_all(missing: List[_Missing], staging: Path) -> tuple:
+    """([(staged path, missing)], {(kind, owner): staged path}, the fixity index) of every file but the thumbnails,
+    each fetched into `staging`, verified and synced."""
+    from app.core import offsite_free
+
+    ready: List[tuple] = []
+    fetched = {}
+    index = None
+    for m in (x for x in missing if x.kind != "thumbnail"):
+        path = staging / _staged_name(m)
+        rc, error = offsite_free._copy_result(m.key, path)
+        if error is not None:
+            logger.warning(f"Adoption repair: {error}")
+            if rc in offsite_free.ABSENT_RETURN_CODES:
+                raise RepairRefused(409, "repair_object_missing", OBJECT_MISSING_MESSAGE, file=_entry(m))
+            raise RepairRefused(503, "repair_copy_failed", COPY_FAILED_MESSAGE, file=_entry(m))
+        index = _verify(path, m, m.sha1, m.sha256, index, "repair_digest_mismatch")
+        offsite_free._fsync_file(path)
+        fetched[(m.kind, m.owner)] = path
+        ready.append((path, m))
+    return ready, fetched, index
+
+
+def _derive_all(missing: List[_Missing], staging: Path, ready: List[tuple], fetched: dict, index) -> None:
+    """Derive every thumbnail into `staging`, from its fetched source or a verified copy on disk; add it to `ready`."""
+    for m in (x for x in missing if x.kind == "thumbnail"):
+        source = fetched.get(m.source)
+        if source is None:
+            # A copy on disk: hashed now against what the records hold for it.
+            index = _verify(m.source_path, m, m.source_sha1, None, index, "repair_not_possible",
+                            source_kind=m.source[0])
+            source = m.source_path
+        ready.append((_derive_thumbnail(m, source, staging), m))
+
+
+def _place_all(ready: List[tuple]) -> None:
+    """Refuse a destination taken meanwhile, then rename every staged file into place and sync the directories."""
+    from app.core import offsite_free
+
+    for _, m in ready:
+        if os.path.lexists(m.old) or os.path.lexists(m.new):
+            raise RepairRefused(409, "repair_destination_taken", TAKEN_MESSAGE, file=_entry(m))
+    for path, m in ready:
+        _place(path, m.dest)
+    for directory in sorted({m.dest.parent for _, m in ready}):
+        offsite_free._fsync_dir(directory)
 
 
 def _verify(path: Path, m: "_Missing", sha1: Optional[str], sha256: Optional[str], index, code: str,
