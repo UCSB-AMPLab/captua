@@ -208,6 +208,11 @@ def get_backend() -> CameraBackend:
         return _backend
 
 
+def backend_if_built() -> Optional[CameraBackend]:
+    """The process-wide backend when one has been built; never builds one."""
+    return _backend
+
+
 def shutdown_backend() -> None:
     """Close the camera backend, if one was ever built.
 

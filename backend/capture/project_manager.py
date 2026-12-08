@@ -176,6 +176,23 @@ def load_calibration_profile(camera_index: int, calibration_dir: Path = None) ->
     return {}
 
 
+def _backend_calibrates_focus() -> bool:
+    """Whether the built backend can run focus calibration; False before one is built.
+
+    Only such a backend has a calibration to suggest, so only it gets the
+    notice. Building a backend here would open cameras to write a log line.
+    """
+    from .service import backend_if_built
+
+    backend = backend_if_built()
+    if backend is None:
+        return False
+    try:
+        return bool(backend.get_capabilities().get("autofocus_calibration", False))
+    except Exception:
+        return False
+
+
 def default_camera_config_from_registry(
     camera_index: int,
     resolution: str = "high",
@@ -223,7 +240,7 @@ def default_camera_config_from_registry(
             f"Applied calibration for camera {camera_index} ({hw_id}): "
             f"lens_position={lens_position:.2f} dioptres"
         )
-    elif hw_id:
+    elif hw_id and _backend_calibrates_focus():
         subprocess_logger.warning(
             f"Camera {camera_index} ({hw_id}) has no calibration data. "
             f"Using autofocus (slow). Run calibration for better performance."
