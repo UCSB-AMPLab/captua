@@ -13,7 +13,7 @@ Every rpicam-still call here is a fake: subprocess.run is replaced.
 
     python -m pytest tests/unit/test_rpicam_cameras.py
 
-Version: 0.4.0
+Version: 0.5.0
 """
 
 import io
@@ -210,12 +210,16 @@ def test_the_registrys_picamera2_lookup_gives_the_same_ids(monkeypatch, client):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.unit
-def test_the_driver_lists_its_cameras(driver, rpicam):
+def test_the_driver_lists_its_cameras(driver, rpicam, monkeypatch, tmp_path):
+    from capture import rpicam_lens
+
+    # No sysfs: neither camera has a lens control (test_rpicam_lens_capture has them).
+    monkeypatch.setattr(rpicam_lens, "SYSFS_ROOT", tmp_path / "no-sysfs")
     assert driver.list_devices() == [
         {"index": 0, "model": "imx519", "hardware_id": HW0, "serial": None, "location": None,
-         "has_aperture_control": False, "supports_zoom": False},
+         "has_aperture_control": False, "supports_zoom": False, "has_lens_control": False},
         {"index": 1, "model": "imx519", "hardware_id": HW1, "serial": None, "location": None,
-         "has_aperture_control": False, "supports_zoom": False},
+         "has_aperture_control": False, "supports_zoom": False, "has_lens_control": False},
     ]
     assert rpicam.calls == [["rpicam-still", "--list-cameras"]]
 

@@ -21,6 +21,7 @@ import subprocess
 import pytest
 
 from capture import rpicam_lens
+from capture.backends.errors import FocusCalibrationError, LensNotSetError
 from capture.camera import CameraConfig
 from tests.unit.test_rpicam_lens import BENCH, LIST_CTRLS, _sysfs
 from tests.unit.test_rpicam_cameras import TWO
@@ -127,6 +128,18 @@ def test_no_calibration_without_a_lens_control(tmp_path, monkeypatch, unit):
     assert not unit.v4l2()
 
 
+def test_the_device_rows_say_which_camera_has_a_lens_control(tmp_path, monkeypatch, unit):
+    from capture.backends.subprocess_backend import RpicamBackend
+
+    only_camera_1 = {k: v for k, v in BENCH.items() if k in ("v4l-subdev2", "v4l-subdev3", "v4l-subdev6")}
+    monkeypatch.setattr(rpicam_lens, "SYSFS_ROOT", _sysfs(tmp_path / "sys1", only_camera_1))
+    driver = RpicamBackend(logging.getLogger("test-rpicam-lens"))
+
+    rows = driver.list_devices()
+
+    assert [(r["index"], r["has_lens_control"]) for r in rows] == [(0, False), (1, True)]
+
+
 def test_the_lens_controls_are_found_again_on_a_rescan(driver, unit):
     driver.list_devices()
     looked = len(unit.v4l2())
@@ -196,12 +209,18 @@ def test_a_position_that_cannot_be_written_stops_the_capture(driver, unit, caplo
     unit.calls.clear()
     caplog.set_level(logging.INFO, logger="test-rpicam-lens")
 
-    with pytest.raises(RuntimeError, match="The lens position could not be set on camera 0: .*" + phrase):
+    with pytest.raises(LensNotSetError) as info:
         driver.capture_image("/x/a.jpg", CameraConfig(camera_index=0, focus_absolute=1800))
 
+    assert info.value.code == "focus_lens_not_set"
+    assert info.value.camera_index == 0
+    # The technical reason goes to the log, not into the error's text.
+    assert str(info.value) == "Captua could not set the focus of camera 0"
     assert unit.captures() == []
+    import re
     assert [r for r in caplog.records if r.levelname == "ERROR"
-            and r.getMessage().startswith("The lens position could not be set on camera 0")]
+            and r.getMessage().startswith("The lens position could not be set on camera 0")
+            and re.search(phrase, r.getMessage())]
     assert not driver._camera_lock(0).locked()
 
 
@@ -212,8 +231,9 @@ def test_a_stored_position_on_a_camera_without_a_lens_control_stops_the_capture(
     driver = RpicamBackend(logging.getLogger("test-rpicam-lens"))
     driver.list_devices()
 
-    with pytest.raises(RuntimeError, match="Camera 0 has a stored lens position but no lens control was found"):
+    with pytest.raises(LensNotSetError) as info:
         driver.capture_image("/x/a.jpg", CameraConfig(camera_index=0, focus_absolute=1800))
+    assert info.value.camera_index == 0
     assert unit.captures() == []
 
 
@@ -262,8 +282,10 @@ def test_calibration_of_a_blank_scene_fails_and_puts_the_lens_back(driver, unit)
     driver.list_devices()
     unit.blank = True
 
-    with pytest.raises(RuntimeError, match="No lens position gave a distinctly sharper picture on camera 0"):
+    with pytest.raises(FocusCalibrationError) as info:
         driver.run_autofocus_calibration(0, (4624, 3472))
+    assert info.value.code == "focus_no_sharp_position"
+    assert info.value.camera_index == 0
 
     assert unit.position[LENS0] == 1200
     assert len(unit.captures()) == 9
@@ -276,8 +298,19 @@ def test_calibration_of_a_camera_without_a_lens_control_fails(tmp_path, monkeypa
     driver = RpicamBackend(logging.getLogger("test-rpicam-lens"))
     driver.list_devices()
 
-    with pytest.raises(RuntimeError, match="Camera 0 has no lens control to calibrate"):
+    with pytest.raises(FocusCalibrationError) as info:
         driver.run_autofocus_calibration(0, (4624, 3472))
+    assert info.value.code == "focus_no_lens_control"
+    assert unit.captures() == []
+
+
+def test_a_lens_that_cannot_be_set_during_calibration_is_focus_lens_not_set(driver, unit):
+    driver.list_devices()
+    unit.write_fails = 1
+
+    with pytest.raises(LensNotSetError) as info:
+        driver.run_autofocus_calibration(0, (4624, 3472))
+    assert info.value.code == "focus_lens_not_set"
     assert unit.captures() == []
 
 

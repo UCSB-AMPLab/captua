@@ -24,8 +24,9 @@ the control holds another value, and passes rpicam-still neither
 --autofocus-on-capture nor --lens-position; with no focus_absolute the
 picture is taken at the position the lens holds. A position that cannot be
 written, or one stored for a camera without a control, stops the capture
-with a RuntimeError, logged as an error, as a failed rpicam-still does. A
-camera without a control is captured with the configuration's focus flags.
+with a LensNotSetError (capture.backends.errors), its reason logged as an
+error, as a failed rpicam-still is logged. A camera without a control is
+captured with the configuration's focus flags.
 run_autofocus_calibration sweeps the lens and returns the sharpest position;
 the capabilities offer it when a listed camera has a control.
 
@@ -42,6 +43,7 @@ from pathlib import Path
 from typing import Optional
 
 from .base import CameraBackend, CaptureResult, normalise_camera_model
+from .errors import FocusCalibrationError, LensNotSetError
 from .. import rpicam_lens
 from ..rpicam_cameras import CameraListUnreadable, libcamera_hardware_id, read_camera_list
 
@@ -216,6 +218,7 @@ class RpicamBackend(CameraBackend):
                 "location": None,
                 "has_aperture_control": False,
                 "supports_zoom": False,
+                "has_lens_control": self._lenses.get(c["index"]) is not None,
             }
             for c in cameras
         ]
@@ -299,9 +302,9 @@ class RpicamBackend(CameraBackend):
         # that finds the controls is not forced before the first capture.
         lens = self.lens_control(index) if position is not None else self._lenses.get(index)
         if position is not None and lens is None:
-            message = f"Camera {index} has a stored lens position but no lens control was found"
-            self.logger.error(message)
-            raise RuntimeError(message)
+            reason = "it has a stored lens position but no lens control was found"
+            self.logger.error(f"The lens position could not be set on camera {index}: {reason}")
+            raise LensNotSetError(index, reason)
         command = _still_command(output_path, camera_config, sets_lens=lens is not None)
         self.logger.info("Executing command: %s", ' '.join(command))
         try:
@@ -330,8 +333,8 @@ class RpicamBackend(CameraBackend):
     def _set_lens_locked(self, camera_index: int, lens: dict, position: int) -> None:
         """Write `position` to the camera's lens control when it holds another. Called with the camera lock held.
 
-        Raises RuntimeError, logged as an error, when the control cannot be
-        read or written.
+        Raises LensNotSetError, its reason logged as an error, when the
+        control cannot be read or written.
         """
         try:
             held = rpicam_lens.read_focus(lens["device"])
@@ -339,9 +342,8 @@ class RpicamBackend(CameraBackend):
                 rpicam_lens.write_focus(lens["device"], position)
                 self.logger.info("Camera %d: lens position set to %d (was %d)", camera_index, position, held)
         except rpicam_lens.LensControlError as exc:
-            message = f"The lens position could not be set on camera {camera_index}: {exc}"
-            self.logger.error(message)
-            raise RuntimeError(message) from None
+            self.logger.error(f"The lens position could not be set on camera {camera_index}: {exc}")
+            raise LensNotSetError(camera_index, str(exc)) from None
 
     def _calibration_frame_locked(self, camera_index: int, path: str) -> None:
         """Take one reduced calibration frame to `path`. Called with the camera lock held. Raises RuntimeError."""
@@ -383,34 +385,34 @@ class RpicamBackend(CameraBackend):
 
         Returns {"success": True, "focus_absolute", "lens_position": None,
         "distance_meters": None, "af_time", "sharpness"}: the position is
-        the control's raw value, never dioptres. Raises RuntimeError, with
-        the lens put back where it was, when the camera has no lens control,
-        a frame cannot be taken, the lens cannot be set, or the sharpest
-        coarse frame does not score at least rpicam_lens.DISTINCT_RATIO
-        times the median coarse score (a dark, blank or unchanging scene).
+        the control's raw value, never dioptres. With the lens put back where
+        it was, raises FocusCalibrationError NO_LENS_CONTROL for a camera
+        without a lens control and NO_SHARP_POSITION when the sharpest coarse
+        frame does not score at least rpicam_lens.DISTINCT_RATIO times the
+        median coarse score (a dark, blank or unchanging scene);
+        LensNotSetError when the lens cannot be read or set; RuntimeError
+        when a frame cannot be taken.
         """
         lens = self.lens_control(camera_index)
         if lens is None:
-            message = f"Camera {camera_index} has no lens control to calibrate"
-            self.logger.error(message)
-            raise RuntimeError(message)
+            error = FocusCalibrationError(FocusCalibrationError.NO_LENS_CONTROL, camera_index)
+            self.logger.error(str(error))
+            raise error
         started = time.monotonic()
         with self._gate.capture(), self._camera_lock(camera_index):
             try:
                 before = rpicam_lens.read_focus(lens["device"])
             except rpicam_lens.LensControlError as exc:
-                message = f"The lens position could not be read on camera {camera_index}: {exc}"
-                self.logger.error(message)
-                raise RuntimeError(message) from None
+                self.logger.error(f"The lens position could not be read on camera {camera_index}: {exc}")
+                raise LensNotSetError(camera_index, str(exc)) from None
             try:
                 with tempfile.TemporaryDirectory(prefix="captua-focus-") as folder:
                     coarse = self._sweep_locked(
                         camera_index, lens, rpicam_lens.coarse_positions(lens["min"], lens["max"]), folder)
                     if not rpicam_lens.peak_is_distinct(list(coarse.values())):
-                        message = (f"No lens position gave a distinctly sharper picture on camera {camera_index}; "
-                                   "check that a page is in view and lit")
-                        self.logger.error(message)
-                        raise RuntimeError(message)
+                        error = FocusCalibrationError(FocusCalibrationError.NO_SHARP_POSITION, camera_index)
+                        self.logger.error(f"{error} (coarse scores: {coarse})")
+                        raise error
                     peak = max(coarse, key=coarse.get)
                     scores = {**coarse, **self._sweep_locked(
                         camera_index, lens, rpicam_lens.fine_positions(peak, lens["min"], lens["max"]), folder)}

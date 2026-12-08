@@ -7,8 +7,10 @@ hardware id, so the capture configuration carries each to its own field
 (CameraConfig.lens_position, CameraConfig.focus_absolute) and neither is
 read as the other. A camera counts as calibrated, for the notice and for its
 device row, only when the record holds the value of the built backend's
-unit (CameraBackend.focus_calibration_key). The calibration route stores
-what the backend returns and nothing on a failure; the white balance route
+unit (CameraBackend.focus_calibration_key), and its device row says
+whether it has a lens control. The calibration route stores what the
+backend returns, raw positions in focus_absolute, and nothing on a
+failure, whose code it answers beside the error; the white balance route
 answers 501 for a backend that calibrates focus but not white balance.
 
 Version: 0.5.0
@@ -138,12 +140,14 @@ def test_a_device_row_is_calibrated_for_the_built_backends_unit(monkeypatch, key
         get_camera_by_id=lambda hw: {"calibration": {"focus": focus}},
     )
     dev = {"index": 0, "model": "imx519", "hardware_id": "imx519_88000", "serial": None,
-           "location": None, "has_aperture_control": False, "supports_zoom": False}
+           "location": None, "has_aperture_control": False, "supports_zoom": False,
+           "has_lens_control": key == "focus_absolute"}
 
     row, = _device_infos([dev], registry)
 
     assert row.calibrated is calibrated
     assert row.lens_position == lens_position
+    assert row.has_lens_control is (key == "focus_absolute")
 
 
 # ---------------------------------------------------------------------------
@@ -208,20 +212,44 @@ def test_the_route_stores_a_raw_calibration(api, monkeypatch):
     assert resp.status_code == 200, resp.text
     assert resp.json()["success"] is True
     assert resp.json()["lens_position"] is None
+    assert resp.json()["focus_absolute"] == 1728
+    assert resp.json()["code"] is None
     (hw_id, data), = _Registry.saved
     assert hw_id == "imx519_88000"
     assert data["focus"]["focus_absolute"] == 1728
 
 
-def test_the_route_stores_nothing_when_the_calibration_fails(api, monkeypatch):
-    monkeypatch.setattr(capture_service, "get_backend", lambda: _RpicamLike(
-        exc=RuntimeError("No lens position gave a distinctly sharper picture on camera 0")))
+def _coded(code):
+    from capture.backends.errors import FocusCalibrationError, LensNotSetError
+
+    if code == "focus_lens_not_set":
+        return LensNotSetError(0, "v4l2-ctl exited with status 1 on /dev/v4l-subdev7")
+    return FocusCalibrationError(code, 0)
+
+
+@pytest.mark.parametrize("code", ["focus_no_sharp_position", "focus_no_lens_control", "focus_lens_not_set"])
+def test_the_route_answers_a_coded_failure_and_stores_nothing(api, monkeypatch, code):
+    monkeypatch.setattr(capture_service, "get_backend", lambda: _RpicamLike(exc=_coded(code)))
 
     resp = api.post("/cameras/calibrate", json={"camera_index": 0})
 
     assert resp.status_code == 200, resp.text
-    assert resp.json() == {"success": False, "lens_position": None, "distance_meters": None, "af_time": None,
-                           "error": "No lens position gave a distinctly sharper picture on camera 0"}
+    body = resp.json()
+    assert body["success"] is False
+    assert body["code"] == code
+    assert body["focus_absolute"] is None and body["lens_position"] is None
+    assert "v4l2-ctl" not in body["error"]
+    assert _Registry.saved == []
+
+
+def test_any_other_calibration_failure_has_no_code(api, monkeypatch):
+    monkeypatch.setattr(capture_service, "get_backend", lambda: _RpicamLike(exc=RuntimeError("boom")))
+
+    resp = api.post("/cameras/calibrate", json={"camera_index": 0})
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["success"] is False
+    assert resp.json()["code"] is None
     assert _Registry.saved == []
 
 

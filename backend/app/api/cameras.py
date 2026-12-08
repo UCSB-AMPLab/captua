@@ -370,6 +370,9 @@ class DeviceInfo(BaseModel):
 	# Capabilities
 	has_aperture_control: bool = False
 	supports_zoom: bool = False  # True when ScalerCrop is available (picamera2 backend)
+	# True for a Pi camera whose lens the rpicam-still driver sets through
+	# its lens control, so its focus can be calibrated (NEH-500).
+	has_lens_control: bool = False
 	# Stepped optical zoom (CHDK backend only): how many steps the lens has,
 	# and the step the backend last confirmed on the camera. Null until the
 	# camera has reported them, and always null on other backends.
@@ -551,6 +554,11 @@ class CaptureResponse(BaseModel):
 	image_ids: Optional[List[int]] = None
 	timing: Optional[dict] = None
 	error: Optional[str] = None
+	# The code of a failure the interface names in its own words, beside
+	# `error`: focus_lens_not_set when Captua could not set a camera's lens
+	# (LensNotSetError, NEH-500), with that camera's index. Null otherwise.
+	code: Optional[str] = None
+	camera_index: Optional[int] = None
 	# True when the answer is a capture saved earlier under the request's
 	# client_capture_id, not a new picture (app.core.capture_requests).
 	replayed: Optional[bool] = None
@@ -565,10 +573,17 @@ class CalibrationRequest(BaseModel):
 class CalibrationResponse(BaseModel):
 	"""Response from calibration endpoint."""
 	success: bool
+	# In dioptres (picamera2); null from the rpicam-still driver.
 	lens_position: Optional[float] = None
+	# The lens control's raw position (the rpicam-still driver, NEH-500);
+	# null from picamera2. Never dioptres.
+	focus_absolute: Optional[int] = None
 	distance_meters: Optional[float] = None
 	af_time: Optional[float] = None
 	error: Optional[str] = None
+	# Beside `error`, for a failure the interface names in its own words:
+	# focus_no_sharp_position, focus_no_lens_control or focus_lens_not_set.
+	code: Optional[str] = None
 
 
 class WhiteBalanceCalibrationRequest(BaseModel):
@@ -926,6 +941,7 @@ def _device_infos(raw_devices, registry) -> List[DeviceInfo]:
 			default_orientation=CameraRegistry.default_orientation(role_record["role"]),
 			has_aperture_control=dev.get("has_aperture_control", False),
 			supports_zoom=dev.get("supports_zoom", False),
+			has_lens_control=dev.get("has_lens_control", False),
 			zoom_steps=dev.get("zoom_steps"),
 			zoom_step=dev.get("zoom_step"),
 			clock_offset_s=dev.get("clock_offset_s"),
@@ -2589,7 +2605,7 @@ def trigger_capture(
 	# is asked.
 	try:
 		from capture.service import single_capture_image, is_camera_connected, camera_model  # noqa: F401
-		from capture.backends.errors import CameraNotAnsweringError
+		from capture.backends.errors import CameraNotAnsweringError, LensNotSetError
 		from capture.project_manager import projects_root
 		from capture.camera import CameraConfig, IMG_SIZES, recorded_rotation  # noqa: F401
 		from capture.project_manager import default_camera_config_from_registry  # noqa: F401
@@ -2719,6 +2735,10 @@ def trigger_capture(
 		logger.warning(f"Capture failed: {e}")
 		db.rollback()
 		raise _not_answering(e)
+	except LensNotSetError as e:
+		logger.warning(f"Capture failed: {e} ({e.reason})")
+		db.rollback()
+		return CaptureResponse(success=False, error=str(e), code=e.code, camera_index=e.camera_index)
 	except Exception as e:
 		logger.exception(f"Capture failed: {e}")
 		# DB-only rollback: a file that already has a manifest entry is kept (recoverable via ?orphaned=true), never auto-unlinked
@@ -2775,7 +2795,7 @@ def trigger_dual_capture(
 	# Imported here as in trigger_capture.
 	try:
 		from capture.service import dual_capture_image, is_camera_connected, camera_model  # noqa: F401
-		from capture.backends.errors import CameraNotAnsweringError
+		from capture.backends.errors import CameraNotAnsweringError, LensNotSetError
 		from capture.project_manager import projects_root
 		from capture.camera import CameraConfig, recorded_rotation  # noqa: F401
 		from capture.project_manager import default_camera_config_from_registry  # noqa: F401
@@ -2887,6 +2907,10 @@ def trigger_dual_capture(
 		logger.warning(f"Dual capture failed: {e}")
 		db.rollback()
 		raise _not_answering(e)
+	except LensNotSetError as e:
+		logger.warning(f"Dual capture failed: {e} ({e.reason})")
+		db.rollback()
+		return CaptureResponse(success=False, error=str(e), code=e.code, camera_index=e.camera_index)
 	except Exception as e:
 		logger.exception(f"Dual capture failed: {e}")
 		# DB-only rollback: a file that already has a manifest entry is kept (recoverable via ?orphaned=true), never auto-unlinked
@@ -3005,6 +3029,7 @@ def calibrate_camera(
 		from capture.camera_registry import CameraRegistry
 		from capture.camera import IMG_SIZES
 		from capture.service import get_backend
+		from capture.backends.errors import FocusCalibrationError, LensNotSetError
 	except ImportError as e:
 		return CalibrationResponse(success=False, error=f"Calibration system not available: {e}")
 
@@ -3052,11 +3077,15 @@ def calibrate_camera(
 		return CalibrationResponse(
 			success=result["success"],
 			lens_position=result.get("lens_position"),
+			focus_absolute=result.get("focus_absolute"),
 			distance_meters=result.get("distance_meters"),
 			af_time=result.get("af_time"),
 		)
 	except HTTPException:
 		raise
+	except (FocusCalibrationError, LensNotSetError) as e:
+		logger.warning(f"Autofocus calibration failed: {e} ({getattr(e, 'reason', e.code)})")
+		return CalibrationResponse(success=False, error=str(e), code=e.code)
 	except Exception as e:
 		logger.exception(f"Autofocus calibration failed: {e}")
 		return CalibrationResponse(success=False, error=str(e))
