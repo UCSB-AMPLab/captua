@@ -109,6 +109,26 @@ def test_reset_recovers_only_the_failed_body(rig, caplog):
                if r.name == gb.__name__)
 
 
+def test_unspecified_init_error_gets_the_same_reset(rig):
+    # A Canon body whose bulk endpoint failed answers init with [-1].
+    rig.wedged[PORT] = -1
+    backend = gb.GPhoto2Backend(logging.getLogger("test"))
+    rows = backend.list_devices()
+    assert {r["serial"] for r in rows} == {"A"}
+    assert rig.resets == ["/dev/bus/usb/001/005"]
+    assert rig.inits[PORT] == 2
+
+
+def test_unspecified_init_error_keeps_the_two_attempt_limit(rig):
+    rig.wedged[PORT] = -1
+    rig.reset_error = OSError("refused")
+    backend = gb.GPhoto2Backend(logging.getLogger("test"))
+    for _ in range(4):
+        backend.list_devices()
+        rig.clock.advance(21)
+    assert len(rig.resets) == 2
+
+
 @pytest.mark.parametrize("code", [-110, -53, -52, -105])
 def test_non_transport_failures_never_reset(rig, code):
     rig.wedged[PORT] = code

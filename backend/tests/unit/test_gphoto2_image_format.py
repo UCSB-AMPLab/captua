@@ -10,7 +10,7 @@ No camera is involved: the session is a stand-in that records what is set.
 
 Run with: python -m pytest tests/unit/test_gphoto2_image_format.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import logging
@@ -50,6 +50,10 @@ class _Session:
 
     def get_info(self):
         return dict(self.widgets)
+
+    def _read_back_exposure(self, reason=None):
+        # No config tree: the exposure choices stay as they were.
+        return None
 
 
 def _backend(monkeypatch, session):

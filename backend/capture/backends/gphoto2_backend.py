@@ -1135,7 +1135,10 @@ def _init_camera(model, port, expected, may_reset):
             if code is None:
                 match = re.match(r"\s*\[(-\d+)\]", str(exc))
                 code = int(match[1]) if match else None
-            if code not in (-7, -10):
+            # -7 I/O and -10 timeout are transport failures. A Canon body whose
+            # bulk endpoint failed answers -1 (PTP General Error at open session)
+            # until it is reset; -1 gets the same bounded reset as the others.
+            if code not in (-1, -7, -10):
                 raise
             if fd is None:
                 _WAIT_LOG.info(
@@ -1351,7 +1354,8 @@ class _PTPSession:
         self.stored_format = None
         # The unit's exposure on this body (capture.exposure, settle_exposure):
         # exposure_read, the four settings as last read from the camera;
-        # exposure_choices, each widget's own list of choices, read at open;
+        # exposure_choices, each widget's own list of choices, read at open
+        # and again at every settings read and exposure read-back;
         # exposure_unconfirmed, the settings the unit chose that the camera
         # refused or read back with another value; exposure_set, the value of
         # each setting this session last set successfully, so a capture
@@ -4822,7 +4826,11 @@ class GPhoto2Backend(CameraBackend):
 
     def _settings_dict(self, camera_index: int, session, raw: dict) -> dict:
         # A read of the settings is also the camera's exposure now, for the
-        # device rows (held_exposure).
+        # device rows (held_exposure), with the choices the camera offers
+        # now: a body's lists follow its mode dial (one shutter speed and one
+        # aperture in P, the full lists in M). The choices take one more
+        # config fetch; a fetch that fails leaves the choices as they were.
+        session._read_back_exposure("exposure choices read")
         session.exposure_read = {
             **getattr(session, "exposure_read", {}),
             **{key: (None if raw.get(GPHOTO2_WIDGETS[key]) is None else str(raw[GPHOTO2_WIDGETS[key]]))
@@ -5244,6 +5252,39 @@ class GPhoto2Backend(CameraBackend):
                 self.logger.warning(
                     f"[gphoto2] Camera {idx}: the unit's exposure was not set ({exc!r})"
                 )
+
+    def refresh_exposure_choices(self, wait: bool = False) -> None:
+        """Read again the exposure choices of every open session, each under its camera lock.
+
+        For the unit's exposure report (GET and PUT /cameras/exposure), not
+        the device rows, which are polled. A body's lists follow its mode
+        dial, so the report reads them when it is built. Only sessions
+        already open are read; none is opened. With `wait` False a camera
+        whose lock is held (a capture, a settings read, a preview frame) is
+        skipped; with True it is waited for, as settle_unit_exposure waits.
+        One config fetch per session read. A camera skipped, or a fetch that
+        fails, keeps the choices it had.
+        """
+        for idx in sorted(list(self._sessions)):
+            lock = self._get_camera_lock(idx)
+            try:
+                if not lock.acquire(blocking=wait):
+                    continue
+            except Exception as exc:
+                self.logger.warning(
+                    f"[gphoto2] Camera {idx}: the exposure choices were not read ({exc!r})"
+                )
+                continue
+            try:
+                session = self._sessions.get(idx)
+                if session is not None:
+                    session._read_back_exposure("exposure choices read")
+            except Exception as exc:
+                self.logger.warning(
+                    f"[gphoto2] Camera {idx}: the exposure choices were not read ({exc!r})"
+                )
+            finally:
+                lock.release()
 
     def held_body_count(self) -> "int | None":
         """How many bodies the port map holds; no bus scan, no session, no wait.

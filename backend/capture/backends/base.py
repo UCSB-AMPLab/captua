@@ -356,3 +356,10 @@ class CameraBackend(ABC):
         Nothing, the default.
         """
         return None
+
+    def refresh_exposure_choices(self, wait: bool = False) -> None:
+        """Read again the choices each open camera offers, for held_exposure.
+
+        Opens no camera. Nothing, the default.
+        """
+        return None
