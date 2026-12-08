@@ -1,5 +1,5 @@
 // The connected network is read from the status, not from the cached list:
-// markConnected, connectedKey and listLacksConnected.
+// connectedWifi, markConnected, connectedKey and listLacksConnected.
 //
 // Version: 0.5.0
 import { describe, expect, it } from 'vitest';
@@ -10,7 +10,12 @@ import type {
 	WifiNetwork,
 	WifiScan
 } from '$lib/api';
-import { connectedKey, listLacksConnected, markConnected } from './connected-network';
+import {
+	connectedKey,
+	connectedWifi,
+	listLacksConnected,
+	markConnected
+} from './connected-network';
 
 function wifi(
 	ssid: string | null,
@@ -237,5 +242,43 @@ describe('connectedKey and listLacksConnected', () => {
 		expect(listLacksConnected(SCAN, status([wifi('B')]), false)).toBe(false);
 		expect(listLacksConnected(SCAN, status([wifi('C')]), true)).toBe(false);
 		expect(listLacksConnected(SCAN, null, false)).toBe(false);
+	});
+});
+
+describe('connectedWifi', () => {
+	const cable: NetworkInterface = { ...wifi(null), device: 'eth0', type: 'ethernet' };
+
+	it('is null when the status is unknown or its last read failed', () => {
+		expect(connectedWifi(null, false)).toBeNull();
+		expect(connectedWifi(null, true, true)).toBeNull();
+		expect(connectedWifi(status([wifi('A')]), true)).toBeNull();
+	});
+
+	it('lists the connected Wi-Fi interfaces with a network name, in order', () => {
+		const s = status([
+			cable,
+			wifi('A', 'A-profile', 'connected', 'wlan0', 'uuid-a'),
+			wifi('B', null, 'connected', 'wlan1'),
+			wifi('C', 'C', 'connecting', 'wlan2'),
+			wifi('', '', 'connected', 'wlan3'),
+			wifi(null, null, 'connected', 'wlan4')
+		]);
+		expect(connectedWifi(s, false)).toEqual([
+			{ ssid: 'A', connection: 'A-profile', uuid: 'uuid-a' },
+			{ ssid: 'B', connection: null, uuid: null }
+		]);
+	});
+
+	it('a connected cable with an SSID is not Wi-Fi', () => {
+		expect(connectedWifi(status([{ ...cable, ssid: 'A', state: 'connected' }]), false)).toEqual([]);
+	});
+
+	it('controlledOnly keeps the interface named by wifiDevice and no other', () => {
+		const both = [wifi('A', 'A', 'connected', 'wlan0'), wifi('B', 'B', 'connected', 'wlan1')];
+		expect(connectedWifi(status(both, 'wlan1'), false, true)).toEqual([
+			{ ssid: 'B', connection: 'B', uuid: null }
+		]);
+		expect(connectedWifi(status(both, null), false, true)).toEqual([]);
+		expect(connectedWifi(status(both, null), false)).toHaveLength(2);
 	});
 });

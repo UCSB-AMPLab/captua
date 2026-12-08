@@ -121,12 +121,8 @@ export class ColourCardCheck {
 			if (item.state) this.request();
 			return false;
 		}
-		let verdict: boolean;
-		if (item.state) {
-			const s = item.state;
-			if (s.enabled && s.needed === null && this.#verdict) return false;
-			verdict = stepOpens(s);
-		} else verdict = item.need === true;
+		const verdict = this.#verdictOf(item);
+		if (verdict === null) return false;
 		this.#applied = item.at;
 		this.#verdict = true;
 		this.need = verdict;
@@ -135,6 +131,15 @@ export class ColourCardCheck {
 		// followed by one fresh read: the unit's state after it gets asked for.
 		if (item.outcome && !verdict) this.request();
 		return true;
+	}
+
+	// What an item says (module header); null for a state answer with needed
+	// null once the visit has a verdict, which is dropped.
+	#verdictOf(item: { state?: ColourCardState; need?: boolean }): boolean | null {
+		if (!item.state) return item.need === true;
+		const s = item.state;
+		if (s.enabled && s.needed === null && this.#verdict) return null;
+		return stepOpens(s);
 	}
 
 	/** Another volume: forget this one and ask again for the new one. */
@@ -165,6 +170,15 @@ export class ColourCardCheck {
 		this.#bound = null;
 	}
 
+	// Bounds the first check's hold of capture, once per visit (FIRST_CHECK_HOLD_MS).
+	#holdFirstCheck(): void {
+		if (!this.firstPending || this.#bound !== null) return;
+		this.#bound = setTimeout(() => {
+			this.#bound = null;
+			this.firstPending = false;
+		}, FIRST_CHECK_HOLD_MS);
+	}
+
 	#next(): void {
 		if (this.#destroyed || !this.#may || this.#reading || !this.#requested) return;
 		this.#requested = false;
@@ -175,11 +189,7 @@ export class ColourCardCheck {
 		const op = this.#life.begin('read');
 		const id = this.#volumeId();
 		this.#reading = true;
-		if (this.firstPending && this.#bound === null)
-			this.#bound = setTimeout(() => {
-				this.#bound = null;
-				this.firstPending = false;
-			}, FIRST_CHECK_HOLD_MS);
+		this.#holdFirstCheck();
 		try {
 			await reloadUnit();
 			if (!op.current() || id !== this.#volumeId()) return;

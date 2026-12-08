@@ -16,18 +16,33 @@ export interface ReportContext {
 	timestamp: string;
 }
 
+// What the browser window says; every field empty when there is none (the server).
+function windowContext() {
+	if (typeof window === 'undefined') {
+		return { url: '', route: '', userAgent: '', viewport: '', language: '' };
+	}
+	const w = window;
+	return {
+		url: w.location.href ?? '',
+		route: w.location.pathname ?? '',
+		userAgent: w.navigator.userAgent ?? '',
+		viewport: `${w.innerWidth}×${w.innerHeight}`,
+		language: w.navigator.language ?? ''
+	};
+}
+
 /** Collects the environment context at the time of the report. */
 export function captureContext(): ReportContext {
-	const w = typeof window !== 'undefined' ? window : undefined;
+	const w = windowContext();
 	return {
-		url: w?.location.href ?? '',
-		route: w?.location.pathname ?? '',
+		url: w.url,
+		route: w.route,
 		buildSha: env.PUBLIC_BUILD_SHA || 'dev',
 		environment: import.meta.env.MODE ?? 'unknown',
-		userAgent: w?.navigator.userAgent ?? '',
-		viewport: w ? `${w.innerWidth}×${w.innerHeight}` : '',
+		userAgent: w.userAgent,
+		viewport: w.viewport,
 		locale: get(locale),
-		language: w?.navigator.language ?? '',
+		language: w.language,
 		timestamp: new Date().toISOString()
 	};
 }

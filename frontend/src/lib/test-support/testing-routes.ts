@@ -379,6 +379,23 @@ function readBody(init: RequestInit | undefined): unknown {
 	}
 }
 
+function urlOf(input: RequestInfo | URL): string {
+	if (typeof input === 'string') return input;
+	return input instanceof URL ? input.href : input.url;
+}
+
+function methodOf(input: RequestInfo | URL, init: RequestInit | undefined): string {
+	return (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+}
+
+// The answer of an admitted route given no handler function: an empty 200
+// with nothing, a copy of a Response, or the value as JSON.
+function answer(handler: Response | object | undefined): Response {
+	if (handler === undefined) return json(null);
+	if (handler instanceof Response) return handler.clone();
+	return json(handler);
+}
+
 /**
  * Replace fetch for one test. `handlers` is keyed `"METHOD /template"` with
  * the template exactly as in ROUTES (e.g. `"GET /projects/{project_id}"`); a
@@ -393,11 +410,8 @@ export function recordRequests(
 	const requests: RecordedRequest[] = [];
 	const refused: RecordedRequest[] = [];
 	const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-		const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-		const method = (
-			init?.method ?? (input instanceof Request ? input.method : 'GET')
-		).toUpperCase();
-		const url = new URL(raw, API_BASE);
+		const method = methodOf(input, init);
+		const url = new URL(urlOf(input), API_BASE);
 		const path = url.pathname;
 		const route = routeOf(method, path);
 		const req: RecordedRequest = {
@@ -413,13 +427,9 @@ export function recordRequests(
 			return json({ detail: 'Operation not permitted' }, 403);
 		}
 		const handler = handlers[`${method} ${route.template}`];
-		if (handler === undefined) return json(null);
-		if (handler instanceof Response) return handler.clone();
-		if (typeof handler === 'function') {
-			const out = await (handler as Handler)(req);
-			return out instanceof Response ? out : json(out);
-		}
-		return json(handler);
+		if (typeof handler !== 'function') return answer(handler);
+		const out = await (handler as Handler)(req);
+		return out instanceof Response ? out : json(out);
 	});
 	return {
 		spy,

@@ -41,7 +41,13 @@
 //
 // Version: 0.5.0
 
-import type { NetworkStatus, SavedWifiNetwork, WifiNetwork, WifiScan } from '$lib/api';
+import type {
+	NetworkInterface,
+	NetworkStatus,
+	SavedWifiNetwork,
+	WifiNetwork,
+	WifiScan
+} from '$lib/api';
 
 export interface ConnectedWifi {
 	ssid: string;
@@ -64,10 +70,16 @@ export function connectedWifi(
 	const out: ConnectedWifi[] = [];
 	for (const i of status.interfaces) {
 		if (controlledOnly && (status.wifiDevice === null || i.device !== status.wifiDevice)) continue;
-		if (i.type === 'wifi' && i.state === 'connected' && i.ssid)
-			out.push({ ssid: i.ssid, connection: i.connection, uuid: i.connectionUuid ?? null });
+		const connected = connectedOn(i);
+		if (connected) out.push(connected);
 	}
 	return out;
+}
+
+// The network a connected Wi-Fi interface is on; null for any other interface.
+function connectedOn(i: NetworkInterface): ConnectedWifi | null {
+	if (i.type !== 'wifi' || i.state !== 'connected' || !i.ssid) return null;
+	return { ssid: i.ssid, connection: i.connection, uuid: i.connectionUuid ?? null };
 }
 
 /** The scan with its connected markers taken from the status; unchanged when the status is unknown. */
