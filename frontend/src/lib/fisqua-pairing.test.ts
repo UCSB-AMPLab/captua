@@ -17,7 +17,8 @@ import {
 	pollPairing,
 	readPairingStatus,
 	PAIRING_HIDDEN_STOP_MS,
-	PAIRING_POLL_MS
+	PAIRING_POLL_MS,
+	type PairingStatus
 } from './fisqua-pairing';
 import { es as m } from './i18n/es';
 import { en } from './i18n/en';
@@ -320,8 +321,7 @@ describe('pairingRefusalText for an offsite settings save in progress (NEH-341)'
 });
 
 describe('pairingRefusalText, pairingFinalText and pairingOutcomeText, line by line', () => {
-	const status = (over: Partial<typeof ANSWER> & Record<string, unknown>) =>
-		({ ...ANSWER, ...over }) as Parameters<typeof pairingFinalText>[0];
+	const status = (over: Partial<PairingStatus>): PairingStatus => ({ ...ANSWER, ...over });
 
 	it('gives each refusal code its own line, and the generic line to any other', () => {
 		const lines: [string | null, string][] = [
