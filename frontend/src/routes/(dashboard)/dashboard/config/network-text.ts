@@ -134,61 +134,45 @@ export type JoinField =
 	| 'serverName'
 	| 'dialog';
 
+// Each refusal code shown beside a field; every other code is shown in the dialog.
+const REFUSAL_FIELDS = new Map<string, JoinField>([
+	['password_required', 'password'],
+	['password_invalid', 'password'],
+	['password_length', 'password'],
+	['identity_required', 'identity'],
+	['identity_invalid', 'identity'],
+	['anonymous_identity_invalid', 'anonymousIdentity'],
+	['method_required', 'method'],
+	['inner_method_invalid', 'method'],
+	['server_name_required', 'serverName'],
+	['server_name_invalid', 'serverName']
+]);
+
 export function refusalField(code: string): JoinField {
-	switch (code) {
-		case 'password_required':
-		case 'password_invalid':
-		case 'password_length':
-			return 'password';
-		case 'identity_required':
-		case 'identity_invalid':
-			return 'identity';
-		case 'anonymous_identity_invalid':
-			return 'anonymousIdentity';
-		case 'method_required':
-		case 'inner_method_invalid':
-			return 'method';
-		case 'server_name_required':
-		case 'server_name_invalid':
-			return 'serverName';
-		default:
-			return 'dialog';
-	}
+	return REFUSAL_FIELDS.get(code) ?? 'dialog';
 }
 
+// The sentence for each refusal code; every other code reads network_refusal_other.
+const REFUSAL_TEXTS = new Map<string, (msgs: Messages) => string>([
+	['ssid_invalid', (msgs) => msgs.network_refusal_ssid_invalid],
+	['password_required', (msgs) => msgs.network_refusal_password_required],
+	['password_invalid', (msgs) => msgs.network_refusal_password_invalid],
+	['password_length', (msgs) => msgs.network_refusal_password_length],
+	['identity_required', (msgs) => msgs.network_refusal_identity_required],
+	['identity_invalid', (msgs) => msgs.network_refusal_identity_invalid],
+	['anonymous_identity_invalid', (msgs) => msgs.network_refusal_anonymous_identity_invalid],
+	['method_required', (msgs) => msgs.network_refusal_method_required],
+	['server_name_required', (msgs) => msgs.network_refusal_server_name_required],
+	['server_name_invalid', (msgs) => msgs.network_refusal_server_name_invalid],
+	['inner_method_invalid', (msgs) => msgs.network_refusal_inner_method_invalid],
+	['no_wifi_device', (msgs) => msgs.network_no_wifi_device],
+	['not_permitted', (msgs) => msgs.network_refusal_not_permitted],
+	['join_in_progress', (msgs) => msgs.network_refusal_join_in_progress]
+]);
+
 export function refusalText(code: string, msgs: Messages): string {
-	switch (code) {
-		case 'ssid_invalid':
-			return msgs.network_refusal_ssid_invalid;
-		case 'password_required':
-			return msgs.network_refusal_password_required;
-		case 'password_invalid':
-			return msgs.network_refusal_password_invalid;
-		case 'password_length':
-			return msgs.network_refusal_password_length;
-		case 'identity_required':
-			return msgs.network_refusal_identity_required;
-		case 'identity_invalid':
-			return msgs.network_refusal_identity_invalid;
-		case 'anonymous_identity_invalid':
-			return msgs.network_refusal_anonymous_identity_invalid;
-		case 'method_required':
-			return msgs.network_refusal_method_required;
-		case 'server_name_required':
-			return msgs.network_refusal_server_name_required;
-		case 'server_name_invalid':
-			return msgs.network_refusal_server_name_invalid;
-		case 'inner_method_invalid':
-			return msgs.network_refusal_inner_method_invalid;
-		case 'no_wifi_device':
-			return msgs.network_no_wifi_device;
-		case 'not_permitted':
-			return msgs.network_refusal_not_permitted;
-		case 'join_in_progress':
-			return msgs.network_refusal_join_in_progress;
-		default:
-			return msgs.network_refusal_other;
-	}
+	const text = REFUSAL_TEXTS.get(code);
+	return text ? text(msgs) : msgs.network_refusal_other;
 }
 
 /** The problem codes of a 409 {message, problems}, or null for any other error. */
@@ -280,20 +264,31 @@ export function joinFormProblems(form: JoinForm): string[] {
 	const codes: string[] = [];
 	if (!form.ssid || utf8Length(form.ssid) > 32 || LINE_BREAK.test(form.ssid))
 		codes.push('ssid_invalid');
-	if (form.security === 'password') {
-		if (!form.password) codes.push('password_required');
-		else if (CONTROL_CHARACTER.test(form.password)) codes.push('password_invalid');
-		else if (utf8Length(form.password) < 8 || utf8Length(form.password) > 63)
-			codes.push('password_length');
-	} else if (form.security === 'enterprise') {
-		if (!form.password) codes.push('password_required');
-		else if (LINE_BREAK.test(form.password)) codes.push('password_invalid');
-		if (!form.identity) codes.push('identity_required');
-		else if (LINE_BREAK.test(form.identity)) codes.push('identity_invalid');
-		if (form.anonymousIdentity && LINE_BREAK.test(form.anonymousIdentity))
-			codes.push('anonymous_identity_invalid');
-		if (!form.serverName) codes.push('server_name_required');
-		else if (!validServerName(form.serverName)) codes.push('server_name_invalid');
-	}
+	if (form.security === 'password') codes.push(...passphraseProblems(form.password));
+	else if (form.security === 'enterprise') codes.push(...enterpriseProblems(form));
+	return codes;
+}
+
+// A WPA2/WPA3 passphrase: given, with no control character, 8 to 63 bytes.
+function passphraseProblems(password: string): string[] {
+	if (!password) return ['password_required'];
+	if (CONTROL_CHARACTER.test(password)) return ['password_invalid'];
+	const length = utf8Length(password);
+	return length < 8 || length > 63 ? ['password_length'] : [];
+}
+
+// An institutional network: the password, the username and the outer
+// identity without line breaks, and a valid sign-in server name, in the
+// backend's order.
+function enterpriseProblems(form: JoinForm): string[] {
+	const codes: string[] = [];
+	if (!form.password) codes.push('password_required');
+	else if (LINE_BREAK.test(form.password)) codes.push('password_invalid');
+	if (!form.identity) codes.push('identity_required');
+	else if (LINE_BREAK.test(form.identity)) codes.push('identity_invalid');
+	if (form.anonymousIdentity && LINE_BREAK.test(form.anonymousIdentity))
+		codes.push('anonymous_identity_invalid');
+	if (!form.serverName) codes.push('server_name_required');
+	else if (!validServerName(form.serverName)) codes.push('server_name_invalid');
 	return codes;
 }
