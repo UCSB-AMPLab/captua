@@ -328,6 +328,17 @@ def _record_problem(stem: str, ordinal: int, e: dict, offset: int = 0) -> Option
 
     base = {"ordinal": ordinal}
     index = capture_filename_index(stem, ordinal + offset)
+    problem = _record_fields_problem(base, index, e)
+    if problem is not None:
+        return problem
+    problem = _record_roles_problem(base, e)
+    if problem is not None:
+        return problem
+    return _record_files_problem(base, index, e["images"])
+
+
+def _record_fields_problem(base: dict, index: str, e: dict) -> Optional[dict]:
+    """The record's mode, capture id, pair id, time, and its images' shape and volume orders."""
     mode, capture_id, pair_id = e.get("mode"), e.get("captureId"), e.get("pairId")
     if mode not in MODES:
         return {**base, "reason": "mode_invalid", "value": mode}
@@ -345,6 +356,12 @@ def _record_problem(stem: str, ordinal: int, e: dict, offset: int = 0) -> Option
     for img in images:
         if not _is_int(img.get("volumeOrder")) or img["volumeOrder"] < 1:
             return {**base, "reason": "volume_order_invalid", "value": img.get("volumeOrder")}
+    return None
+
+
+def _record_roles_problem(base: dict, e: dict) -> Optional[dict]:
+    """The record's missing side and its images' roles, for its mode."""
+    mode, images = e["mode"], e["images"]
     missing = e.get("missingSide")
     if missing is not None and (mode != "dual" or not isinstance(missing, str) or missing not in OTHER_SIDE):
         return {**base, "reason": "missing_side_invalid", "value": missing}
@@ -354,6 +371,11 @@ def _record_problem(stem: str, ordinal: int, e: dict, offset: int = 0) -> Option
             return {**base, "reason": "missing_side_images_invalid", "missingSide": missing, "roles": roles}
     elif roles != sorted(ROLES[mode]):
         return {**base, "reason": f"{mode}_{'roles' if mode == 'dual' else 'images'}_invalid", "roles": roles}
+    return None
+
+
+def _record_files_problem(base: dict, index: str, images: list) -> Optional[dict]:
+    """The record's images' file names, from its index and their roles, and their rotations."""
     for img in images:
         wanted = f"{index}_c{CAMERA_FOR_ROLE[img['role']]}.jpg"
         if img.get("filename") != wanted:
@@ -372,9 +394,31 @@ def load_bundle(bundle_dir: str, stem: str) -> tuple:
     Each Planned's `number` is its file name index, its ordinal plus the
     plan's indexOffset (0 when the plan has none).
     """
+    bundle = Path(bundle_dir)
+    bundle_root, counter_after, offset, entries = _read_plan(bundle, stem)
+    records, images = _plan_records(entries, stem, offset)
+    facts = _image_facts(bundle, bundle_root)
+    _check_facts(facts, images)
+
+    by_record: Dict[int, List[PlannedImage]] = {}
+    for i in images:
+        f = facts[i["volumeOrder"]]
+        by_record.setdefault(i["ordinal"], []).append(PlannedImage(
+            i["volumeOrder"], i["filename"], i["role"], i["rotate"], f["sourceKey"], f["sourceBucket"],
+            f["bytes"], f["sha256"], f["sha1"], f["width"], f["height"], f["thumbnail"], f["orientation"]))
+    out = []
+    for r in sorted(records, key=lambda r: r["ordinal"]):
+        order = ROLES[r["mode"]]
+        out.append(Planned(r["ordinal"], r["captureId"], r["pairId"], r["mode"], r["at"], r["source"],
+                           sorted(by_record[r["ordinal"]], key=lambda i: order.index(i.role)),
+                           r["missingSide"], r["ordinal"] + offset))
+    return counter_after, out
+
+
+def _read_plan(bundle: Path, stem: str) -> tuple:
+    """(the bundle's resolved root, counterAfter, indexOffset, the plan's records); plan.json's envelope checked."""
     from app.core.capture_naming import MAX_CAPTURE_NUMBER
 
-    bundle = Path(bundle_dir)
     if not bundle.is_dir():
         raise RebuildRefused(f"{bundle} is not a directory")
     try:
@@ -400,6 +444,34 @@ def load_bundle(bundle_dir: str, stem: str) -> tuple:
     if not isinstance(entries, list) or not entries:
         raise RebuildRefused("plan.json has no records (the plan shape of 0.1, one entry per image, "
                              "is not read)")
+    return bundle_root, counter_after, offset, entries
+
+
+def _plan_records(entries: list, stem: str, offset: int) -> tuple:
+    """(records, images) of plan.json's records, each checked, none repeating a unique field, ordinals 1 to n."""
+    records, images, problems = _parse_plan_records(entries, stem, offset)
+    if problems:
+        reasons = ", ".join(sorted({p["reason"] for p in problems}))
+        raise RebuildRefused(f"plan.json has {len(problems)} invalid record(s) ({reasons})", problems)
+    for name in ("ordinal", "captureId", "pairId"):
+        problems.extend(_repeats(records, name, key="ordinal"))
+    for name in ("volumeOrder", "filename"):
+        problems.extend(_repeats(images, name))
+    if problems:
+        fields = sorted({p["field"] for p in problems})
+        raise RebuildRefused(f"plan.json repeats a {', '.join(fields)} across records; each must be unique",
+                             problems)
+    ordinals = sorted(r["ordinal"] for r in records)
+    if ordinals != list(range(1, len(records) + 1)):
+        missing = sorted(set(range(1, len(records) + 1)) - set(ordinals))
+        raise RebuildRefused(f"plan.json's ordinals are not 1 to {len(records)}",
+                             [{"ordinal": n, "reason": "ordinal_missing"} for n in missing])
+    return records, images
+
+
+def _parse_plan_records(entries: list, stem: str, offset: int) -> tuple:
+    """(records, images, problems) of plan.json's records, each record refused with its first problem."""
+    from app.core.capture_naming import MAX_CAPTURE_NUMBER
 
     problems = []
     records, images = [], []
@@ -422,23 +494,12 @@ def load_bundle(bundle_dir: str, stem: str) -> tuple:
                         "missingSide": e.get("missingSide")})
         images.extend({"ordinal": ordinal, "volumeOrder": i["volumeOrder"], "filename": i["filename"],
                        "role": i["role"], "rotate": i["rotateDeg"]} for i in e["images"])
-    if problems:
-        reasons = ", ".join(sorted({p["reason"] for p in problems}))
-        raise RebuildRefused(f"plan.json has {len(problems)} invalid record(s) ({reasons})", problems)
-    for name in ("ordinal", "captureId", "pairId"):
-        problems.extend(_repeats(records, name, key="ordinal"))
-    for name in ("volumeOrder", "filename"):
-        problems.extend(_repeats(images, name))
-    if problems:
-        fields = sorted({p["field"] for p in problems})
-        raise RebuildRefused(f"plan.json repeats a {', '.join(fields)} across records; each must be unique",
-                             problems)
-    ordinals = sorted(r["ordinal"] for r in records)
-    if ordinals != list(range(1, len(records) + 1)):
-        missing = sorted(set(range(1, len(records) + 1)) - set(ordinals))
-        raise RebuildRefused(f"plan.json's ordinals are not 1 to {len(records)}",
-                             [{"ordinal": n, "reason": "ordinal_missing"} for n in missing])
+    return records, images, problems
 
+
+def _image_facts(bundle: Path, bundle_root: Path) -> dict:
+    """{volumeOrder: facts} of images.jsonl's lines, each line checked and no volumeOrder repeated."""
+    problems = []
     facts = {}
     for index, line in enumerate(_read_jsonl(bundle / "images.jsonl")):
         order = line.get("volumeOrder") if isinstance(line, dict) else None
@@ -448,44 +509,63 @@ def load_bundle(bundle_dir: str, stem: str) -> tuple:
         if order in facts:
             problems.append({"volumeOrder": order, "field": "volumeOrder", "reason": "repeated"})
             continue
-        sha1 = line.get("sha1").lower() if isinstance(line.get("sha1"), str) else None
-        sha256 = line.get("sha256").lower() if isinstance(line.get("sha256"), str) else None
-        size, width, height = line.get("bytes"), line.get("width"), line.get("height")
-        thumb_rel, source_key = line.get("thumbnail"), line.get("sourceKey")
-        source_bucket = line.get("sourceBucket", SOURCE_BUCKET)
-        reason = None
-        if not sha1 or not _SHA1.match(sha1):
-            reason = "sha1_invalid"
-        elif not sha256 or not _SHA256.match(sha256):
-            reason = "sha256_invalid"
-        elif not _is_int(size) or size < 0:
-            reason = "bytes_invalid"
-        elif not _is_int(width) or not _is_int(height) or width < 1 or height < 1:
-            reason = "dimensions_invalid"
-        elif line.get("format") != "JPEG":
-            reason = "not_a_jpeg"
-        elif not isinstance(source_key, str) or not source_key:
-            reason = "source_key_missing"
-        elif not isinstance(source_bucket, str) or source_bucket not in SOURCE_BUCKETS:
-            reason = "source_bucket_invalid"
-        elif not isinstance(thumb_rel, str) or not thumb_rel or Path(thumb_rel).is_absolute():
-            reason = "thumbnail_invalid"
-        thumb = None
-        if reason is None:
-            try:
-                thumb = (bundle_root / thumb_rel).resolve()
-            except OSError:
-                thumb = None
-            if thumb is None or not thumb.is_relative_to(bundle_root) or not thumb.is_file():
-                reason = "thumbnail_missing"
+        reason, fact = _image_line_facts(line, bundle_root)
         if reason is not None:
             problems.append({"volumeOrder": order, "reason": reason})
             continue
-        facts[order] = {"sha1": sha1, "sha256": sha256, "bytes": size, "width": width, "height": height,
-                        "thumbnail": thumb, "sourceKey": source_key, "sourceBucket": source_bucket,
-                        "orientation": line.get("exifOrientation")}
+        facts[order] = fact
     if problems:
         raise RebuildRefused(f"images.jsonl has {len(problems)} invalid or repeated line(s)", problems)
+    return facts
+
+
+def _image_line_facts(line: dict, bundle_root: Path) -> tuple:
+    """(None, the facts) of one images.jsonl line, or (the first reason it is refused, None)."""
+    sha1 = line.get("sha1").lower() if isinstance(line.get("sha1"), str) else None
+    sha256 = line.get("sha256").lower() if isinstance(line.get("sha256"), str) else None
+    thumb_rel = line.get("thumbnail")
+    source_bucket = line.get("sourceBucket", SOURCE_BUCKET)
+    reason = _image_line_reason(line, sha1, sha256, source_bucket)
+    thumb = None
+    if reason is None:
+        try:
+            thumb = (bundle_root / thumb_rel).resolve()
+        except OSError:
+            thumb = None
+        if thumb is None or not thumb.is_relative_to(bundle_root) or not thumb.is_file():
+            reason = "thumbnail_missing"
+    if reason is not None:
+        return reason, None
+    return None, {"sha1": sha1, "sha256": sha256, "bytes": line.get("bytes"), "width": line.get("width"),
+                  "height": line.get("height"), "thumbnail": thumb, "sourceKey": line.get("sourceKey"),
+                  "sourceBucket": source_bucket, "orientation": line.get("exifOrientation")}
+
+
+def _image_line_reason(line: dict, sha1: Optional[str], sha256: Optional[str], source_bucket) -> Optional[str]:
+    """The first fact of an images.jsonl line that is invalid, as its reason, or None; the thumbnail's file aside."""
+    size, width, height = line.get("bytes"), line.get("width"), line.get("height")
+    thumb_rel, source_key = line.get("thumbnail"), line.get("sourceKey")
+    if not sha1 or not _SHA1.match(sha1):
+        return "sha1_invalid"
+    if not sha256 or not _SHA256.match(sha256):
+        return "sha256_invalid"
+    if not _is_int(size) or size < 0:
+        return "bytes_invalid"
+    if not _is_int(width) or not _is_int(height) or width < 1 or height < 1:
+        return "dimensions_invalid"
+    if line.get("format") != "JPEG":
+        return "not_a_jpeg"
+    if not isinstance(source_key, str) or not source_key:
+        return "source_key_missing"
+    if not isinstance(source_bucket, str) or source_bucket not in SOURCE_BUCKETS:
+        return "source_bucket_invalid"
+    if not isinstance(thumb_rel, str) or not thumb_rel or Path(thumb_rel).is_absolute():
+        return "thumbnail_invalid"
+    return None
+
+
+def _check_facts(facts: dict, images: list) -> None:
+    """Refuse a sourceKey repeated across images.jsonl, and images plan.json and images.jsonl do not share."""
     problems = _repeats([{"volumeOrder": o, "sourceKey": f["sourceKey"]} for o, f in sorted(facts.items())],
                         "sourceKey")
     if problems:
@@ -496,20 +576,6 @@ def load_bundle(bundle_dir: str, stem: str) -> tuple:
         diff = ([{"volumeOrder": o, "reason": "only_in_plan"} for o in sorted(planned_orders - set(facts))]
                 + [{"volumeOrder": o, "reason": "only_in_images"} for o in sorted(set(facts) - planned_orders)])
         raise RebuildRefused("plan.json and images.jsonl do not name the same images", diff)
-
-    by_record: Dict[int, List[PlannedImage]] = {}
-    for i in images:
-        f = facts[i["volumeOrder"]]
-        by_record.setdefault(i["ordinal"], []).append(PlannedImage(
-            i["volumeOrder"], i["filename"], i["role"], i["rotate"], f["sourceKey"], f["sourceBucket"],
-            f["bytes"], f["sha256"], f["sha1"], f["width"], f["height"], f["thumbnail"], f["orientation"]))
-    out = []
-    for r in sorted(records, key=lambda r: r["ordinal"]):
-        order = ROLES[r["mode"]]
-        out.append(Planned(r["ordinal"], r["captureId"], r["pairId"], r["mode"], r["at"], r["source"],
-                           sorted(by_record[r["ordinal"]], key=lambda i: order.index(i.role)),
-                           r["missingSide"], r["ordinal"] + offset))
-    return counter_after, out
 
 
 def _index_offset(planned: List[Planned]) -> int:
@@ -1037,8 +1103,6 @@ def _run(db: Session, *, apply: bool, stem: str, bundle_dir: str, counter_after:
     """The checks on the unit, then (with `apply`) the writes; under _volume_lock when applied."""
     from app.core.image_upload import capture_key
     from app.models.volume import Volume
-    from app.models.offsite_object import OffsiteObject
-    from app.models.record import RecordImage
 
     # Read again here: an applied run reads it under the volume's lock file.
     counter_before = db.query(Volume.capture_counter).filter(Volume.id == volume_id).scalar()
@@ -1056,6 +1120,52 @@ def _run(db: Session, *, apply: bool, stem: str, bundle_dir: str, counter_after:
     if differ:
         raise RebuildRefused(f"{len(differ)} record(s) an earlier run wrote differ from the plan and the bundle; "
                              "a record is never skipped as done unless it agrees with them", differ)
+    _check_counter(stem, counter_before, counter_after, offset, done, others)
+
+    todo = [p for p in planned if p.capture_id not in done]
+    todo_images = _all_images(todo)
+    _check_not_on_card(todo_images, paths)
+    _check_not_recorded(db, todo, todo_images, keys)
+    _check_manifest_lines(db, stem, planned, in_manifest, done, counter_before, counter_after, offset)
+
+    sizes, problems = _listing_problems(planned, keys)
+    if problems:
+        raise RebuildRefused(f"the bucket does not hold {len(problems)} planned object(s) as planned", problems)
+
+    report = {"filename_stem": stem, "volume_id": volume_id, "bundle": str(bundle_dir),
+              "applied": apply, "records": len(planned), "images": len(_all_images(planned)),
+              "index_offset": offset,
+              "created": [], "skipped": [],
+              "counter_before": counter_before, "counter_after": max(counter_before, counter_after),
+              "freed_bytes": sum(sizes[keys[img.filename]] for _, img in todo_images), "manifest": None,
+              "resequenced": [], "thumbnails_recopied": [
+                  d["thumbnail_path"] for p in planned if p.capture_id in done
+                  for d in done[p.capture_id]["images"].values() if d["thumbnail_missing"]]}
+    for p in planned:
+        if p.capture_id in done:
+            report["skipped"].append({"ordinal": p.ordinal, "mode": p.mode, "capture_id": p.capture_id,
+                                      "record_id": done[p.capture_id]["record_id"]})
+    if not apply:
+        report["created"] = [{"ordinal": p.ordinal, "mode": p.mode, "capture_id": p.capture_id,
+                              "pair_id": p.pair_id, "missing_side": p.missing_side, "files": _files(p, keys)}
+                             for p in todo]
+        return report
+
+    _apply(db, report, stem=stem, counter_before=counter_before, counter_after=counter_after, planned=planned,
+           todo=todo, done=done, volume_id=volume_id, project_name=project_name, root=root, volume_dir=volume_dir,
+           keys=keys, paths=paths, sizes=sizes, in_manifest=in_manifest)
+    return report
+
+
+def _files(p: Planned, keys: Dict[str, str]) -> List[dict]:
+    """The files of a planned record, as the report lists them."""
+    return [{"volume_order": img.volume_order, "filename": img.filename, "role": img.role,
+             "key": keys[img.filename], "bytes": img.size} for img in p.images]
+
+
+def _check_counter(stem: str, counter_before: int, counter_after: int, offset: int, done: dict,
+                   others: list) -> None:
+    """Refuse a counter no run of this bundle can have left, and records this bundle did not make."""
     if counter_before <= offset:
         if others or done:
             reason = "records_with_counter_0" if counter_before == 0 else "records_with_counter_within_offset"
@@ -1075,12 +1185,18 @@ def _run(db: Session, *, apply: bool, stem: str, bundle_dir: str, counter_after:
         raise RebuildRefused(f"the capture counter of volume {stem!r} is {counter_before}; a rebuild needs "
                              f"{first}, or one an earlier run raised to {counter_after}", others)
 
-    todo = [p for p in planned if p.capture_id not in done]
-    todo_images = _all_images(todo)
+
+def _check_not_on_card(todo_images: List[tuple], paths: Dict[str, str]) -> None:
     on_card = [{"ordinal": p.ordinal, "volumeOrder": img.volume_order, "path": paths[img.filename],
                 "reason": "master_on_card"} for p, img in todo_images if Path(paths[img.filename]).exists()]
     if on_card:
         raise RebuildRefused("a planned master is already on the card", on_card)
+
+
+def _check_not_recorded(db: Session, todo: List[Planned], todo_images: List[tuple], keys: Dict[str, str]) -> None:
+    """Refuse a planned key an offsite row holds, or a planned capture id an image on the unit carries."""
+    from app.models.offsite_object import OffsiteObject
+    from app.models.record import RecordImage
 
     held = {}
     todo_keys = [keys[img.filename] for _, img in todo_images]
@@ -1102,26 +1218,17 @@ def _run(db: Session, *, apply: bool, stem: str, bundle_dir: str, counter_after:
     if taken:
         raise RebuildRefused("a planned key or capture id is already recorded on this unit", taken)
 
+
+def _check_manifest_lines(db: Session, stem: str, planned: List[Planned], in_manifest: Dict[str, dict], done: dict,
+                          counter_before: int, counter_after: int, offset: int) -> None:
+    """Refuse a manifest line this bundle does not plan, and a planned line a failed commit left otherwise."""
     by_id = {p.capture_id: p for p in planned}
     held_ids = _capture_ids_held(db, [cid for cid in in_manifest if cid not in by_id]) if offset else set()
     stray = []
     for cid, entry in in_manifest.items():
         p = by_id.get(cid)
-        files = entry.get("files") or []
         if p is None:
-            # A capture taken after an earlier run raised the counter (or one
-            # whose commit failed) carries a number above counterAfter. With
-            # an indexOffset, a line numbered at most the offset belongs to a
-            # record the rebuild replaces, deleted before it; the manifest is
-            # append-only and keeps it as history, once no image on the unit
-            # carries its capture id.
-            numbers = [_capture_number(stem, Path(str(f.get("relative_path", ""))).name)
-                       for f in files if isinstance(f, dict)]
-            numbered = bool(numbers) and all(n is not None for n in numbers)
-            since_raise = counter_before >= counter_after and numbered and all(n > counter_after for n in numbers)
-            replaced = (offset > 0 and numbered and all(1 <= n <= offset for n in numbers)
-                        and cid not in held_ids)
-            if not (since_raise or replaced):
+            if not _unplanned_line_kept(stem, cid, entry, counter_before, counter_after, offset, held_ids):
                 stray.append({"capture_id": cid, "reason": "manifest_capture_not_planned"})
         elif cid not in done and _line_differences(p, entry):
             # A line a failed commit left: the append-only manifest keeps it, so it must be the plan's.
@@ -1130,36 +1237,35 @@ def _run(db: Session, *, apply: bool, stem: str, bundle_dir: str, counter_after:
     if stray:
         raise RebuildRefused(f"the manifest of volume {stem!r} holds captures this bundle does not plan", stray)
 
-    sizes, problems = _listing_problems(planned, keys)
-    if problems:
-        raise RebuildRefused(f"the bucket does not hold {len(problems)} planned object(s) as planned", problems)
 
-    def files(p: Planned) -> List[dict]:
-        return [{"volume_order": img.volume_order, "filename": img.filename, "role": img.role,
-                 "key": keys[img.filename], "bytes": img.size} for img in p.images]
+def _unplanned_line_kept(stem: str, cid: str, entry: dict, counter_before: int, counter_after: int, offset: int,
+                         held_ids: set) -> bool:
+    """Whether a manifest line of a capture the bundle does not plan may stay.
 
-    report = {"filename_stem": stem, "volume_id": volume_id, "bundle": str(bundle_dir),
-              "applied": apply, "records": len(planned), "images": len(_all_images(planned)),
-              "index_offset": offset,
-              "created": [], "skipped": [],
-              "counter_before": counter_before, "counter_after": max(counter_before, counter_after),
-              "freed_bytes": sum(sizes[keys[img.filename]] for _, img in todo_images), "manifest": None,
-              "resequenced": [], "thumbnails_recopied": [
-                  d["thumbnail_path"] for p in planned if p.capture_id in done
-                  for d in done[p.capture_id]["images"].values() if d["thumbnail_missing"]]}
-    for p in planned:
-        if p.capture_id in done:
-            report["skipped"].append({"ordinal": p.ordinal, "mode": p.mode, "capture_id": p.capture_id,
-                                      "record_id": done[p.capture_id]["record_id"]})
-    if not apply:
-        report["created"] = [{"ordinal": p.ordinal, "mode": p.mode, "capture_id": p.capture_id,
-                              "pair_id": p.pair_id, "missing_side": p.missing_side, "files": files(p)}
-                             for p in todo]
-        return report
+    A capture taken after an earlier run raised the counter (or one whose
+    commit failed) carries a number above counterAfter. With an indexOffset,
+    a line numbered at most the offset belongs to a record the rebuild
+    replaces, deleted before it; the manifest is append-only and keeps it as
+    history, once no image on the unit carries its capture id.
+    """
+    files = entry.get("files") or []
+    numbers = [_capture_number(stem, Path(str(f.get("relative_path", ""))).name)
+               for f in files if isinstance(f, dict)]
+    numbered = bool(numbers) and all(n is not None for n in numbers)
+    since_raise = counter_before >= counter_after and numbered and all(n > counter_after for n in numbers)
+    replaced = (offset > 0 and numbered and all(1 <= n <= offset for n in numbers)
+                and cid not in held_ids)
+    return since_raise or replaced
 
-    from app.core import audit, capture_counter
+
+def _apply(db: Session, report: dict, *, stem: str, counter_before: int, counter_after: int, planned: List[Planned],
+           todo: List[Planned], done: dict, volume_id: int, project_name: str, root: Path, volume_dir: Path,
+           keys: Dict[str, str], paths: Dict[str, str], sizes: Dict[str, int], in_manifest: Dict[str, dict]) -> None:
+    """The writes of an applied run, into `report`: the counter's raise, then each record whole."""
+    from app.core import audit
     from app.core.adopt_journal import journal_names_volume
     from app.core.offsite_free import _RunManifest
+    from app.models.volume import Volume
     from capture.project_manager import ensure_volume_dirs
 
     # Again, just before the first change (the counter's raise): the check in rebuild_volume is as old as the
@@ -1169,25 +1275,8 @@ def _run(db: Session, *, apply: bool, stem: str, bundle_dir: str, counter_after:
         raise RebuildRefused(f"an unfinished adoption names the volume {stem!r}; restart the backend to finish "
                              "or undo it first")
 
-    # Before the first record, so that a capture into the volume during the
-    # run takes counterAfter + 1 and never a planned number. A capture that
-    # landed between the checks and this raise took a planned number: the
-    # counter it left is not the one read above, and the run stops before
-    # any record is written. Only the raise itself is then committed, and
-    # the counter never decreases.
-    if counter_after > counter_before:
-        raised = capture_counter.raise_capture_counter(db, stem, counter_after, apply=True)
-        if raised["counter_before"] != counter_before:
-            raise RebuildRefused(
-                f"the capture counter of volume {stem!r} changed from {counter_before} to "
-                f"{raised['counter_before']} while the run was being checked: a capture was taken into the "
-                f"volume, under a number the bundle plans. No record was written; the counter is now "
-                f"{counter_after}. Resolve that capture before running the command again.",
-                [{"reason": "counter_changed", "read": counter_before, "found": raised["counter_before"]}])
-    on_card = [{"ordinal": p.ordinal, "volumeOrder": img.volume_order, "path": paths[img.filename],
-                "reason": "master_on_card"} for p, img in todo_images if Path(paths[img.filename]).exists()]
-    if on_card:
-        raise RebuildRefused("a planned master is already on the card", on_card)
+    _raise_counter(db, stem, counter_before, counter_after)
+    _check_not_on_card(_all_images(todo), paths)
     ensure_volume_dirs(stem, root)
     report["thumbnails_recopied"] = []
     for p, img in _all_images(planned):
@@ -1196,12 +1285,7 @@ def _run(db: Session, *, apply: bool, stem: str, bundle_dir: str, counter_after:
             _recopy_thumbnail(img.thumbnail, Path(d["thumbnail_path"]))
             report["thumbnails_recopied"].append(d["thumbnail_path"])
     freed_manifest = _RunManifest(stem, "freed", directory=volume_dir / METADATA_DIR)
-    already_freed = _freed_keys(volume_dir)
-    for p, img in _all_images(planned):
-        if p.capture_id in done and keys[img.filename] not in already_freed:
-            d = done[p.capture_id]["images"][img.filename]
-            freed_manifest.write(_freed_entry(d["image_id"], done[p.capture_id]["record_id"], d["file_path"],
-                                              keys[img.filename], img.sha1, d["freed_bytes"], d["freed_at"]))
+    _write_lost_freed_lines(freed_manifest, planned, done, keys, volume_dir)
 
     for p in todo:
         created = _write_record(db, p, volume_id=volume_id, stem=stem, project_name=project_name,
@@ -1212,7 +1296,7 @@ def _run(db: Session, *, apply: bool, stem: str, bundle_dir: str, counter_after:
                                               keys[img.filename], img.sha1, sizes[keys[img.filename]],
                                               created["freed_at"]))
         report["created"].append({"ordinal": p.ordinal, "mode": p.mode, "capture_id": p.capture_id,
-                                  "pair_id": p.pair_id, "missing_side": p.missing_side, "files": files(p),
+                                  "pair_id": p.pair_id, "missing_side": p.missing_side, "files": _files(p, keys),
                                   "record_id": created["record_id"], "image_ids": created["image_ids"]})
     report["manifest"] = str(freed_manifest.path) if freed_manifest.path else None
     report["resequenced"] = _resequence_others(db, volume_id, planned)
@@ -1224,7 +1308,40 @@ def _run(db: Session, *, apply: bool, stem: str, bundle_dir: str, counter_after:
                             f"created={len(report['created'])} skipped={len(report['skipped'])} "
                             f"freed_bytes={report['freed_bytes']} resequenced={len(report['resequenced'])} "
                             f"counter={counter_before}->{report['counter_after']}"))
-    return report
+
+
+def _raise_counter(db: Session, stem: str, counter_before: int, counter_after: int) -> None:
+    """Raise the counter to counterAfter before the first record; refuse when a capture moved it meanwhile.
+
+    Before the first record, so that a capture into the volume during the
+    run takes counterAfter + 1 and never a planned number. A capture that
+    landed between the checks and this raise took a planned number: the
+    counter it left is not the one read above, and the run stops before
+    any record is written. Only the raise itself is then committed, and
+    the counter never decreases.
+    """
+    from app.core import capture_counter
+
+    if counter_after > counter_before:
+        raised = capture_counter.raise_capture_counter(db, stem, counter_after, apply=True)
+        if raised["counter_before"] != counter_before:
+            raise RebuildRefused(
+                f"the capture counter of volume {stem!r} changed from {counter_before} to "
+                f"{raised['counter_before']} while the run was being checked: a capture was taken into the "
+                f"volume, under a number the bundle plans. No record was written; the counter is now "
+                f"{counter_after}. Resolve that capture before running the command again.",
+                [{"reason": "counter_changed", "read": counter_before, "found": raised["counter_before"]}])
+
+
+def _write_lost_freed_lines(freed_manifest, planned: List[Planned], done: dict, keys: Dict[str, str],
+                            volume_dir: Path) -> None:
+    """Write the freed line of every done record's image whose line an earlier run lost."""
+    already_freed = _freed_keys(volume_dir)
+    for p, img in _all_images(planned):
+        if p.capture_id in done and keys[img.filename] not in already_freed:
+            d = done[p.capture_id]["images"][img.filename]
+            freed_manifest.write(_freed_entry(d["image_id"], done[p.capture_id]["record_id"], d["file_path"],
+                                              keys[img.filename], img.sha1, d["freed_bytes"], d["freed_at"]))
 
 
 def _write_record(db: Session, p: Planned, *, volume_id: int, stem: str, project_name: str,

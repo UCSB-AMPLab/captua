@@ -363,23 +363,11 @@ def _lock(db: Session, source_id: int, target_id: int) -> list:
 
 def _adopt_held(db: Session, source_id: int, target_id: int, *, actor, now: datetime, lister,
                 request_id: Optional[str] = None) -> dict:
-    from app.core.adopt_captures import plan_adopt_captures
     from app.core.storage_ops import volume_root_dir
     from app.models.volume import Volume
 
-    # 2. The plan without locks, then the bucket, with no row locked.
-    plan = plan_adopt_captures(db, source_id, target_id)
-    db.rollback()
-    _refuse_plan(db, plan)
-    _list_target(plan, lister)
-
-    # 3 and 4. Records, then volumes, then the plan under the locks.
-    records = _lock(db, source_id, target_id)
-    plan = plan_adopt_captures(db, source_id, target_id)
-    _refuse_plan(db, plan)
-    if plan.records != len(records):
-        db.rollback()
-        raise AdoptRefused(409, ["source_records_changed"], message=CHANGED_MESSAGE)
+    # 2, 3 and 4. The plan without locks, the bucket, then the plan under the locks.
+    plan, records = _plan_and_lock(db, source_id, target_id, lister)
     source, target = db.get(Volume, source_id), db.get(Volume, target_id)
     src_root, tgt_root = volume_root_dir(db, source), volume_root_dir(db, target)
 
@@ -387,29 +375,10 @@ def _adopt_held(db: Session, source_id: int, target_id: int, *, actor, now: date
     target_lines, source_lines = _manifest_lines(db, plan, src_root, now)
 
     # 6. The source's relocation records, which stay whatever follows (module header).
-    try:
-        _append_source_lines(src_root, source_lines)
-    except OSError as exc:
-        db.rollback()
-        logger.error(f"{OPERATION}: the relocation records could not be appended to the manifest of {src_root}: "
-                     f"{exc}; nothing was changed")
-        raise AdoptFailed("The source's manifest could not be written. Nothing was changed.", restored=True) from exc
+    _append_source_lines_or_stop(db, src_root, source_lines)
 
     # 7. The offsite rows of every source image, retired in this transaction.
-    try:
-        retired = offsite_retired.retire_rows(db, [r.image_id for r in plan.renames], now=now)
-    except offsite_retired.RetireRefused as exc:
-        db.rollback()
-        raise AdoptRefused(409, ["offsite_rows_not_verified"], {"offsite_rows_not_verified": exc.unverified},
-                           message=NOT_VERIFIED_MESSAGE) from exc
-    retired_cards = []
-    if plan.shot_renames:
-        try:
-            retired_cards = offsite_retired.retire_card_rows(db, [r.shot_id for r in plan.shot_renames], now=now)
-        except offsite_retired.CardRetireRefused as exc:
-            db.rollback()
-            raise AdoptRefused(409, ["offsite_rows_not_verified"], {"offsite_rows_not_verified": exc.unverified},
-                               message=NOT_VERIFIED_MESSAGE) from exc
+    retired, retired_cards = _retire_offsite_rows(db, plan, now)
 
     # 8 and 9. The journal, the directories, the files, the rows, then the commit.
     #
@@ -431,6 +400,68 @@ def _adopt_held(db: Session, source_id: int, target_id: int, *, actor, now: date
                        retired_cards=retired_cards)
     if request_id is not None:
         journal["request_id"] = request_id
+    _create_journal(db, journal)
+    moved: List[Tuple[Path, Path]] = []
+    _move_and_write(db, plan, records, journal, moves, moved, to_create, tgt_root, source_id, target_id, now=now,
+                    request_id=request_id, retired=retired, retired_cards=retired_cards, source_lines=source_lines)
+    _commit(db, plan, source_id, target_id, moved, to_create, journal)
+    # From here the adoption has landed: a journal that cannot be rewritten or removed is finished at the next start.
+    appended, pending = _finish_landed(db, journal, tgt_root, target_lines)
+    return {**_summary(plan, records, moved, retired, retired_cards, source_lines, appended=appended,
+                       pending=pending),
+            "_source_stem": plan.source_stem, "_target_stem": plan.target_stem}
+
+
+def _plan_and_lock(db: Session, source_id: int, target_id: int, lister) -> tuple:
+    """(the plan made under the locks, the source's records, locked); refuses as the plan or the bucket does."""
+    from app.core.adopt_captures import plan_adopt_captures
+
+    # 2. The plan without locks, then the bucket, with no row locked.
+    plan = plan_adopt_captures(db, source_id, target_id)
+    db.rollback()
+    _refuse_plan(db, plan)
+    _list_target(plan, lister)
+
+    # 3 and 4. Records, then volumes, then the plan under the locks.
+    records = _lock(db, source_id, target_id)
+    plan = plan_adopt_captures(db, source_id, target_id)
+    _refuse_plan(db, plan)
+    if plan.records != len(records):
+        db.rollback()
+        raise AdoptRefused(409, ["source_records_changed"], message=CHANGED_MESSAGE)
+    return plan, records
+
+
+def _append_source_lines_or_stop(db: Session, src_root: Path, source_lines: list) -> None:
+    try:
+        _append_source_lines(src_root, source_lines)
+    except OSError as exc:
+        db.rollback()
+        logger.error(f"{OPERATION}: the relocation records could not be appended to the manifest of {src_root}: "
+                     f"{exc}; nothing was changed")
+        raise AdoptFailed("The source's manifest could not be written. Nothing was changed.", restored=True) from exc
+
+
+def _retire_offsite_rows(db: Session, plan, now: datetime) -> tuple:
+    """(the images' retired rows, the shots' retired rows), retired in the adoption's transaction."""
+    try:
+        retired = offsite_retired.retire_rows(db, [r.image_id for r in plan.renames], now=now)
+    except offsite_retired.RetireRefused as exc:
+        db.rollback()
+        raise AdoptRefused(409, ["offsite_rows_not_verified"], {"offsite_rows_not_verified": exc.unverified},
+                           message=NOT_VERIFIED_MESSAGE) from exc
+    retired_cards = []
+    if plan.shot_renames:
+        try:
+            retired_cards = offsite_retired.retire_card_rows(db, [r.shot_id for r in plan.shot_renames], now=now)
+        except offsite_retired.CardRetireRefused as exc:
+            db.rollback()
+            raise AdoptRefused(409, ["offsite_rows_not_verified"], {"offsite_rows_not_verified": exc.unverified},
+                               message=NOT_VERIFIED_MESSAGE) from exc
+    return retired, retired_cards
+
+
+def _create_journal(db: Session, journal: dict) -> None:
     try:
         adopt_journal.create_journal(journal)
     except adopt_journal.JournalTaken as exc:
@@ -443,7 +474,12 @@ def _adopt_held(db: Session, source_id: int, target_id: int, *, actor, now: date
     except BaseException:
         _rollback_logged(db, OPERATION)
         raise
-    moved: List[Tuple[Path, Path]] = []
+
+
+def _move_and_write(db: Session, plan, records: list, journal: dict, moves: list, moved: list, to_create: list,
+                    tgt_root: Path, source_id: int, target_id: int, *, now: datetime, request_id: Optional[str],
+                    retired: list, retired_cards: list, source_lines: list) -> None:
+    """Make the directories, rename the files into `moved`, and write the rows; put everything back on a failure."""
     try:
         _make_target_dirs(plan.target_stem, tgt_root if plan.shot_renames else None)
         # Again just before the first rename: a directory made a link elsewhere since the plan.
@@ -468,8 +504,10 @@ def _adopt_held(db: Session, source_id: int, target_id: int, *, actor, now: date
     except BaseException:
         _rollback_logged(db, OPERATION)
         raise
-    _commit(db, plan, source_id, target_id, moved, to_create, journal)
-    # From here the adoption has landed: a journal that cannot be rewritten or removed is finished at the next start.
+
+
+def _finish_landed(db: Session, journal: dict, tgt_root: Path, target_lines: list) -> tuple:
+    """(appended, pending): mark the journal committed, append the target's lines, then remove the journal."""
     pending = False
     journal["phase"] = "committed"
     try:
@@ -503,9 +541,7 @@ def _adopt_held(db: Session, source_id: int, target_id: int, *, actor, now: date
         _audit(db, PENDING_ACTION, "WARN", journal,
                f"adopted; {'the target lines are pending; ' if not appended else ''}startup recovery finishes "
                f"it at the next start from {adopt_journal.journal_file()}")
-    return {**_summary(plan, records, moved, retired, retired_cards, source_lines, appended=appended,
-                       pending=pending),
-            "_source_stem": plan.source_stem, "_target_stem": plan.target_stem}
+    return appended, pending
 
 
 def _summary(plan, records, moved, retired, retired_cards, source_lines, *, appended: bool, pending: bool) -> dict:
