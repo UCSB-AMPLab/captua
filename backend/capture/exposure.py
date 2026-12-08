@@ -20,23 +20,27 @@ How each driver takes the values:
   session last set (_PTPSession.apply_dslr_config), and, before the shutter,
   reads the camera's exposure once and sets back a value someone changed on
   the camera while the session was open (_PTPSession.hold_unit_exposure).
-- chdk: ISO and shutter speed go with each capture, as pychdk's shoot()
-  takes them (CameraConfig.iso, shutter_speed). Nothing is set when the body
-  opens until the backend's table of opening settings holds entries for
-  these keys (chdk_backend._EXPOSURE_OPEN_SETTINGS), and nothing is read back.
+- chdk: white balance and ISO are set when the body opens, and again on
+  every open body when an administrator changes them, through the A2500's
+  WB_MODE property and ISO mode index (chdk_backend._EXPOSURE_OPEN_SETTINGS),
+  and read back. The shutter speed goes with each capture, as pychdk's
+  shoot() takes it (CameraConfig.shutter_speed). The aperture is not set.
 - picamera2 and rpicam-subprocess: nothing; the unit sets their white balance
   mode from CameraConfig.awb and their exposure is automatic.
 
 A capture's CameraConfig carries the values chosen at the time
 (config_fields) for the settings its backend's captures take
-(CameraBackend.capture_exposure_keys: all four on gphoto2, ISO and shutter
-speed on CHDK, none on the Pi cameras), so the manifest record and the
+(CameraBackend.capture_exposure_keys: all four on gphoto2, white balance,
+ISO and shutter speed on CHDK, none on the Pi cameras), so the manifest record and the
 image's camera_settings row hold them and nothing the camera never took. On a gphoto2 body the values the camera held at the shutter
 replace them there, as read before the shutter, when they could be read.
 A setting whose value could not be read is null there, as one left to the
 camera is, and is also named in the record's `exposure_unread` list
 (CameraConfig.exposure_unread), which is written only when it names one.
-CHDK and the Pi cameras read nothing back, so their records never carry it.
+On a CHDK body the white balance and ISO the body confirmed when they
+were set replace them, and one it did not confirm is null there and named
+in `exposure_unread`. The Pi cameras read nothing back, so their records
+never carry it.
 
 Version: 0.5.0
 """

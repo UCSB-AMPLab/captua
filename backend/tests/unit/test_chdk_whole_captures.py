@@ -23,7 +23,7 @@ sends waits first until no script is running, so the next one waits for it.
 The fake body in chdk_fakes raises ScriptSentWhileRunning whenever a script
 arrives while one is running, so every CHDK test enforces that rule.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import io
@@ -150,13 +150,13 @@ def test_the_capture_script_waits_for_a_script_still_running(
 ):
     """The capture script is a script too.
 
-    On a first capture the last Lua before the shot is the clock read. This
-    fake posts its answer at once and goes on running, so the capture script
-    is what waits.
+    On a first capture the last Lua before the shot is the read of the last
+    opening setting, the picture size. This fake posts its answer at once
+    and goes on running, so the capture script is what waits.
     """
     body = Body(
         serial="AAA111", card=EVEN_CARD, image=JPEG,
-        script_reads_after_return={"os.date": 3},
+        script_reads_after_return={"get_prop(props.RESOLUTION)": 3},
     )
     backend, _ = _backend(monkeypatch, body)
 

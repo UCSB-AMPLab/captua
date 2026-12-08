@@ -1311,7 +1311,9 @@ def test_each_backend_names_the_settings_a_capture_takes_from_the_unit():
     from capture.backends.picamera2_backend import Picamera2Backend
 
     assert gb.GPhoto2Backend.capture_exposure_keys(object.__new__(gb.GPhoto2Backend)) == exposure.KEYS
-    assert cb.ChdkBackend.capture_exposure_keys(object.__new__(cb.ChdkBackend)) == ("iso", "shutter_speed")
+    assert cb.ChdkBackend.capture_exposure_keys(object.__new__(cb.ChdkBackend)) == (
+        "white_balance", "iso", "shutter_speed"
+    )
     assert RpicamBackend.capture_exposure_keys(object.__new__(RpicamBackend)) == ()
     assert Picamera2Backend.capture_exposure_keys(object.__new__(Picamera2Backend)) == ()
 
@@ -1341,13 +1343,14 @@ def test_a_pi_capture_records_none_of_an_exposure_chosen_for_other_cameras(monke
 
 
 @pytest.mark.unit
-def test_a_chdk_capture_records_only_the_iso_and_shutter_speed_it_takes(monkeypatch, tmp_path, registry):
+def test_a_chdk_capture_records_the_white_balance_and_iso_its_body_confirmed(monkeypatch, tmp_path, registry):
+    """ISO and white balance are set on the body when it opens, not sent with the shot."""
     import capture.service as service
     from capture.project_manager import default_camera_config_from_registry
 
     registry.set_exposure(CHOSEN, "admin")
     body = Body(serial="AAA111", card=EVEN_CARD, image=JPEG)
-    backend = make_chdk_backend(monkeypatch, make_pychdk(body))
+    backend = make_chdk_backend(monkeypatch, make_pychdk(body), registry=registry)
     backend.list_devices()
     monkeypatch.setattr(service, "_backend", backend)
 
@@ -1355,25 +1358,22 @@ def test_a_chdk_capture_records_only_the_iso_and_shutter_speed_it_takes(monkeypa
     camera_config = CameraConfig(**config)
     backend.capture_image(tmp_path / "one.jpg", camera_config)
 
-    assert body.shots[-1]["market_iso"] == 100
+    assert "market_iso" not in body.shots[-1]
     assert body.shots[-1]["shutter_speed"] == pytest.approx(1 / 125)
     columns = camera_settings_columns(camera_config)
     assert (columns["iso"], columns["shutter_speed"], columns["aperture"]) == (100, "1/125", None)
-    assert columns["white_balance"] is None
-    assert "white_balance" not in camera_config.to_dict()
+    assert columns["white_balance"] == "Daylight"
+    assert "awb_ignored" not in camera_config.to_dict()
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("chosen", [None, CHOSEN], ids=["nothing stored", "daylight stored"])
-def test_a_chdk_capture_records_no_white_balance(monkeypatch, tmp_path, registry, chosen):
-    """A CHDK body takes no `awb`, and no white balance from the unit."""
+def test_a_chdk_capture_records_no_white_balance_when_none_is_stored(monkeypatch, tmp_path, registry):
+    """A CHDK body takes no `awb`, and with nothing stored no white balance is set on it."""
     import capture.service as service
     from capture.project_manager import default_camera_config_from_registry
 
-    if chosen is not None:
-        registry.set_exposure(chosen, "admin")
     body = Body(serial="AAA111", card=EVEN_CARD, image=JPEG)
-    backend = make_chdk_backend(monkeypatch, make_pychdk(body))
+    backend = make_chdk_backend(monkeypatch, make_pychdk(body), registry=registry)
     backend.list_devices()
     monkeypatch.setattr(service, "_backend", backend)
 
@@ -1393,23 +1393,24 @@ JPEG = b"\xff\xd8\xff\xe0 page \xff\xd9"
 
 
 @pytest.mark.unit
-def test_a_chdk_capture_passes_the_chosen_iso_and_shutter_speed(monkeypatch, tmp_path, registry):
+def test_a_chdk_capture_passes_the_chosen_shutter_speed_and_sets_the_iso_on_opening(monkeypatch, tmp_path, registry):
     from capture.project_manager import default_camera_config_from_registry
 
     registry.set_exposure(CHOSEN, "admin")
     body = Body(serial="AAA111", card=EVEN_CARD, image=JPEG)
-    backend = make_chdk_backend(monkeypatch, make_pychdk(body))
+    backend = make_chdk_backend(monkeypatch, make_pychdk(body), registry=registry)
     backend.list_devices()
 
     config, _hw = default_camera_config_from_registry(0, "medium", registry=registry)
     backend.capture_image(tmp_path / "one.jpg", CameraConfig(**config))
 
-    assert body.shots[-1]["market_iso"] == 100
+    assert "market_iso" not in body.shots[-1]
     assert body.shots[-1]["shutter_speed"] == pytest.approx(1 / 125)
+    assert body.settings["iso_mode"] == 1
 
 
 @pytest.mark.unit
-def test_chdk_sets_nothing_on_opening_until_its_table_has_entries(monkeypatch, tmp_path, registry):
+def test_chdk_sets_white_balance_and_iso_on_opening_and_reads_them_back(monkeypatch, tmp_path, registry):
     registry.set_exposure(CHOSEN, "admin")
     body = Body(serial="AAA111", card=EVEN_CARD, image=JPEG)
     backend = make_chdk_backend(monkeypatch, make_pychdk(body), registry=registry)
@@ -1417,41 +1418,10 @@ def test_chdk_sets_nothing_on_opening_until_its_table_has_entries(monkeypatch, t
 
     backend.capture_image(tmp_path / "one.jpg", CameraConfig(camera_index=0))
 
-    assert backend.exposure_keys() == ()
+    assert backend.exposure_keys() == ("white_balance", "iso")
+    assert (body.settings["WB_MODE"], body.settings["iso_mode"]) == (1, 1)
     row = next(r for r in backend.list_devices() if r["index"] == 0)
-    assert row["exposure"] == {"read": {}, "choices": {}, "unconfirmed": []}
-
-
-@pytest.mark.unit
-def test_chdk_takes_the_chosen_value_through_its_table_of_opening_settings(monkeypatch, tmp_path, registry):
-    registry.set_exposure(CHOSEN, "admin")
-    body = Body(serial="AAA111", card=EVEN_CARD, image=JPEG)
-    real = body._answer
-    held = {}
-
-    def answer(code):
-        if code.startswith("test_set_wb("):
-            held["wb"] = code[len("test_set_wb("):-1]
-            return None
-        if code == "return (test_get_wb())":
-            return held.get("wb")
-        return real(code)
-
-    body._answer = answer
-    table = {
-        "white_balance": lambda value: cb._OpenSetting(
-            "white_balance", f"test_set_wb({value})", "return (test_get_wb())", value
-        )
-    }
-    monkeypatch.setattr(cb, "_EXPOSURE_OPEN_SETTINGS", table)
-    backend = make_chdk_backend(monkeypatch, make_pychdk(body), registry=registry)
-    backend.list_devices()
-
-    backend.capture_image(tmp_path / "one.jpg", CameraConfig(camera_index=0))
-
-    assert "test_set_wb(Daylight)" in body.lua_calls
-    assert backend.exposure_keys() == ("white_balance",)
-    row = next(r for r in backend.list_devices() if r["index"] == 0)
+    assert row["exposure"]["read"] == {"white_balance": "Daylight", "iso": "100"}
     assert row["exposure"]["unconfirmed"] == []
     assert row["settings_unconfirmed"] == []
 

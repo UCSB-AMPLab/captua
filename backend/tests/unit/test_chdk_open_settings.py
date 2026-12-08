@@ -1,6 +1,6 @@
 """The settings the unit sets on each CHDK body when it opens it (NEH-365).
 
-ND filter, flash, JPEG quality and picture size are set from one table,
+The shooting mode, ND filter, flash, JPEG quality and picture size are set from one table,
 _OPEN_SETTINGS, once per opened body, after the clock, and each is read back.
 The table names the Lua that sets and reads a setting and the value the read
 must answer. A setting the camera refuses (a script error) or reads back
@@ -8,8 +8,9 @@ otherwise is logged and named in the device row's settings_unconfirmed, and
 the capture goes on. A timeout fails the operation, as it does for the zoom
 and the clock, so nothing more is sent to a body that has just timed out.
 
-The table's entries here are the test's own: what the A2500 answers is not
-known in this repository and is filled in from the bench.
+The table's entries in most tests here are the test's own, to exercise the
+machinery; the shipped entries, read off two A2500s, are tested in
+test_chdk_a2500_settings.py.
 
 Version: 0.5.0
 """
@@ -141,22 +142,25 @@ def test_a_timeout_fails_the_operation_and_sends_nothing_more(monkeypatch, tmp_p
 
 
 @pytest.mark.unit
-def test_the_shipped_table_holds_no_unsourced_values():
-    # Every entry is one whose Lua and value were read off a camera; none is
-    # in the repository yet, so the table ships empty and nothing is sent.
-    assert cb._OPEN_SETTINGS == ()
-    assert set(cb._OPEN_SETTING_KEYS) == {"nd_filter", "flash", "jpeg_quality", "picture_size"}
+def test_the_shipped_table_puts_the_mode_first_and_holds_one_entry_per_key():
+    # Every entry's Lua and value were read off two A2500s; the values sent
+    # are pinned in test_chdk_a2500_settings.py.
+    assert [s.key for s in cb._OPEN_SETTINGS] == list(cb._OPEN_SETTING_KEYS)
+    assert cb._OPEN_SETTING_KEYS == (
+        "shooting_mode", "nd_filter", "flash", "jpeg_quality", "picture_size"
+    )
+    assert all(s.set_lua and s.read_lua and s.wanted is not None for s in cb._OPEN_SETTINGS)
 
 
 @pytest.mark.unit
-def test_with_the_shipped_table_nothing_is_sent_and_nothing_is_reported(monkeypatch, tmp_path):
+def test_with_the_shipped_table_every_setting_is_confirmed_on_an_a2500(monkeypatch, tmp_path):
     body = Body(serial="AAA111", card=EVEN_CARD, image=JPEG)
     backend = make_backend(monkeypatch, make_pychdk(body))
     backend.list_devices()
 
     backend.capture_image(tmp_path / "one.jpg", _config())
 
-    assert not any(c.startswith(("test_set", "set_prop", "set_nd")) for c in body.lua_calls)
+    assert sum(c.startswith(("props=", "cnf=", "capmode=")) for c in body.lua_calls) == 10
     assert _row(backend)["settings_unconfirmed"] == []
 
 

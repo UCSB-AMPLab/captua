@@ -359,7 +359,7 @@ class CameraBackend(ABC):
         (capture.project_manager.default_camera_config_from_registry). The
         default is exposure_keys(): a backend carries what it sets on its
         cameras. A backend that also takes a setting from each capture's
-        configuration names it here (CHDK: ISO and shutter speed).
+        configuration names it here (CHDK: shutter speed).
         """
         return tuple(self.exposure_keys())
 
