@@ -2943,7 +2943,17 @@ def test_the_quick_scan_account_reads_each_cameras_side_and_state_only(qs_world,
 
 
 @pytest.mark.unit
-def test_the_quick_scan_account_reads_whether_set_up_is_needed_only(qs_world, client, identified_cameras):
+def test_the_quick_scan_account_reads_whether_set_up_is_needed_only(qs_world, client, identified_cameras,
+                                                                     monkeypatch):
+    """With every camera answering, set-up is needed; with one not answering, the route reports none needed (NEH-499)."""
+    silent = client.get("/cameras/setup", headers=qs_world.headers["operator"]).json()
+    assert silent["needs_setup"] is False and silent["confirmed_pair"]
+    resp = client.get("/cameras/setup", headers=qs_world.headers["quick_scan"])
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"needs_setup": False}
+
+    rows = [dict(row, not_answering=False) for row in identified_cameras.list_devices()]
+    monkeypatch.setattr(identified_cameras, "list_devices", lambda: rows, raising=False)
     full = client.get("/cameras/setup", headers=qs_world.headers["operator"]).json()
     assert full["needs_setup"] is True and full["reasons"] and full["confirmed_pair"]
     resp = client.get("/cameras/setup", headers=qs_world.headers["quick_scan"])
