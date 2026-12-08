@@ -1138,6 +1138,13 @@ def remove_session(db: Session, session: QuickScanSession, how: str, actor: Opti
     from app.core import camera_hold
     camera_hold.forget(removed_id)
     action = REMOVAL_ACTIONS[how]
+    detail = _removal_detail(counts, size, how, why, orphans, left)
+    log_event(db, level="INFO", category="capture", action=action, actor=actor, subject=owner, detail=detail)
+    return counts["removed"]
+
+
+def _removal_detail(counts: dict, size: int, how: str, why: Optional[str], orphans: int, left: list) -> str:
+    """remove_session's log detail: pictures, bytes and `how`, then `why`, and the missing, orphan and left counts."""
     detail = f"{counts['removed']} pictures, {size} bytes, {how}"
     if why:
         detail += f" ({why})"
@@ -1147,8 +1154,7 @@ def remove_session(db: Session, session: QuickScanSession, how: str, actor: Opti
         detail += f"; {orphans} orphan file(s) removed"
     if left:
         detail += f"; {len(left)} file(s) left on the unit"
-    log_event(db, level="INFO", category="capture", action=action, actor=actor, subject=owner, detail=detail)
-    return counts["removed"]
+    return detail
 
 
 def reopen_interrupted_removals(db: Session) -> int:

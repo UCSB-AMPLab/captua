@@ -606,6 +606,96 @@ def test_anything_but_a_picture_is_left_and_keeps_its_folder(client, db_session,
 
 
 @pytest.mark.unit
+def test_the_unnamed_log_detail_is_exact(client, db_session, clocks, override_projects_root):
+    from app.core.quick_scan_expiry import WHY_UNNAMED
+    _boot()
+    _unnamed(override_projects_root, extra=("notes.txt",))
+    _run()
+    clocks.advance(7 * DAY)
+    assert _run()["unnamed"] == 1
+    [(_, _, detail)] = _logs(db_session, "quick_scan_unnamed_removed")
+    assert detail == f"2 pictures, 1 thumbnails, folder {SID_UNNAMED} ({WHY_UNNAMED}); 1 file(s) left on the unit"
+
+
+@pytest.mark.unit
+def test_a_thumbnails_entry_that_is_not_a_folder_is_left_and_the_pictures_go(client, db_session, clocks,
+                                                                            override_projects_root):
+    from app.models.quick_scan import QuickScanUnnamedFolder
+    _boot()
+    folder = _folder(override_projects_root, SID_UNNAMED)
+    folder.mkdir(parents=True)
+    (folder / "0001.jpg").write_bytes(_jpeg_bytes())
+    (folder / "thumbnails").write_bytes(b"a file, not a folder")
+    _run()
+    clocks.advance(7 * DAY)
+    assert _run()["unnamed"] == 1
+    assert sorted(p.name for p in folder.iterdir()) == ["thumbnails"]
+    [(_, _, detail)] = _logs(db_session, "quick_scan_unnamed_removed")
+    assert detail.startswith("1 pictures, 0 thumbnails, ") and detail.endswith("; 1 file(s) left on the unit")
+    db_session.expire_all()
+    assert db_session.query(QuickScanUnnamedFolder).count() == 1
+
+
+@pytest.mark.unit
+def test_an_empty_unnamed_folder_is_removed_without_a_log_line_or_a_count(client, db_session, clocks,
+                                                                         override_projects_root):
+    from app.models.quick_scan import QuickScanUnnamedFolder
+    _boot()
+    folder = _folder(override_projects_root, SID_UNNAMED)
+    (folder / "thumbnails").mkdir(parents=True)
+    _run()
+    clocks.advance(7 * DAY)
+    assert _run()["unnamed"] == 0
+    assert not folder.exists()
+    assert _logs(db_session, "quick_scan_unnamed_removed") == []
+    db_session.expire_all()
+    assert db_session.query(QuickScanUnnamedFolder).count() == 0
+
+
+@pytest.mark.unit
+def test_a_folder_a_session_row_names_after_the_read_is_left(client, db_session, clocks, override_projects_root,
+                                                            monkeypatch):
+    from app.core import quick_scan_expiry as qse
+    _boot()
+    folder = _unnamed(override_projects_root)
+    _run()
+    clocks.advance(7 * DAY)
+    real_seen = qse._unnamed_seen
+
+    def seen_then_named(root):
+        names = real_seen(root)
+        from app.models.quick_scan import QuickScanSession
+        db_session.add(QuickScanSession(id=SID_UNNAMED, owner_username="ana", root=str(root)))
+        db_session.commit()
+        return names
+
+    monkeypatch.setattr(qse, "_unnamed_seen", seen_then_named)
+    assert qse.remove_unnamed_folders(db_session) == 0
+    assert (folder / "0001.jpg").exists()
+
+
+@pytest.mark.unit
+def test_an_oserror_on_one_folder_is_logged_and_left(client, db_session, clocks, override_projects_root,
+                                                     monkeypatch, caplog):
+    import logging
+    from app.core import quick_scan_expiry as qse
+    _boot()
+    folder = _unnamed(override_projects_root)
+    _run()
+    clocks.advance(7 * DAY)
+
+    def fail(root, fn):
+        raise OSError("no such thing")
+
+    monkeypatch.setattr(qse, "_with_base", fail)
+    with caplog.at_level(logging.WARNING, logger="app.core.quick_scan_expiry"):
+        assert qse.remove_unnamed_folders(db_session) == 0
+    assert (folder / "0001.jpg").exists()
+    assert any(r.getMessage().endswith(f"/.captua-quick-scan/{SID_UNNAMED} could not be removed "
+                                       f"(OSError('no such thing')); left") for r in caplog.records)
+
+
+@pytest.mark.unit
 def test_a_folder_not_named_like_a_session_and_a_symlinked_folder_are_left(client, db_session, clocks,
                                                                            override_projects_root, tmp_path):
     _boot()

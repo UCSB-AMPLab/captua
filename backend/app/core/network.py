@@ -195,6 +195,21 @@ def _child_env() -> dict:
     return env
 
 
+def _start(argv: list[str], input_text: Optional[str]):
+    """Start one command (see _command); NetworkUnavailable, raised outside the `except`, when it cannot start."""
+    failure = None
+    stdin = subprocess.PIPE if input_text is not None else subprocess.DEVNULL
+    try:
+        child = _spawn(argv, stdin=stdin, stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE, env=_child_env())
+    except (OSError, ValueError):
+        # ValueError: an argv value with an embedded NUL.
+        failure = "A network command could not be started."
+    if failure is not None:
+        raise NetworkUnavailable(failure)
+    return child
+
+
 def _command(argv: list[str], *, timeout: float, on_tick: Optional[Callable[[], bool]] = None,
              input_text: Optional[str] = None) -> _Result:
     """Run one command; the only place in this module that starts a process.
@@ -214,16 +229,8 @@ def _command(argv: list[str], *, timeout: float, on_tick: Optional[Callable[[], 
     new exception carries no context (subprocess.TimeoutExpired holds the
     argv).
     """
+    child = _start(argv, input_text)
     failure = None
-    stdin = subprocess.PIPE if input_text is not None else subprocess.DEVNULL
-    try:
-        child = _spawn(argv, stdin=stdin, stdout=subprocess.PIPE,
-                       stderr=subprocess.PIPE, env=_child_env())
-    except (OSError, ValueError):
-        # ValueError: an argv value with an embedded NUL.
-        failure = "A network command could not be started."
-    if failure is not None:
-        raise NetworkUnavailable(failure)
 
     # communicate() takes the input once; later calls carry on writing it.
     pending = input_text.encode("utf-8") if input_text is not None else None
@@ -689,31 +696,48 @@ def join_problems(*, ssid: str, security: str, password: Optional[str], identity
     if not ssid or len(ssid.encode("utf-8")) > 32 or _has_line_break(ssid):
         problems.append("ssid_invalid")
     if security == "password":
-        if not password:
-            problems.append("password_required")
-        elif _has_control_character(password):
-            problems.append("password_invalid")
-        elif not 8 <= len(password.encode("utf-8")) <= 63:
-            problems.append("password_length")
+        problems += _password_problems(password)
     elif security == "enterprise":
-        if not password:
-            problems.append("password_required")
-        elif _has_line_break(password):
-            problems.append("password_invalid")
-        if not identity:
-            problems.append("identity_required")
-        elif _has_line_break(identity):
-            problems.append("identity_invalid")
-        if anonymous_identity and _has_line_break(anonymous_identity):
-            problems.append("anonymous_identity_invalid")
-        if method is None:
-            problems.append("method_required")
-        if not server_name:
-            problems.append("server_name_required")
-        elif not _valid_server_name(server_name):
-            problems.append("server_name_invalid")
-        if method == "peap" and inner_method not in (None, "mschapv2"):
-            problems.append("inner_method_invalid")
+        problems += _enterprise_problems(password=password, identity=identity, method=method,
+                                         inner_method=inner_method, server_name=server_name,
+                                         anonymous_identity=anonymous_identity)
+    return problems
+
+
+def _password_problems(password: Optional[str]) -> list[str]:
+    """join_problems for a WPA2/WPA3 password."""
+    if not password:
+        return ["password_required"]
+    if _has_control_character(password):
+        return ["password_invalid"]
+    if not 8 <= len(password.encode("utf-8")) <= 63:
+        return ["password_length"]
+    return []
+
+
+def _enterprise_problems(*, password: Optional[str], identity: Optional[str], method: Optional[str],
+                         inner_method: Optional[str], server_name: Optional[str],
+                         anonymous_identity: Optional[str]) -> list[str]:
+    """join_problems for WPA2-Enterprise, in join_problems' order."""
+    problems = []
+    if not password:
+        problems.append("password_required")
+    elif _has_line_break(password):
+        problems.append("password_invalid")
+    if not identity:
+        problems.append("identity_required")
+    elif _has_line_break(identity):
+        problems.append("identity_invalid")
+    if anonymous_identity and _has_line_break(anonymous_identity):
+        problems.append("anonymous_identity_invalid")
+    if method is None:
+        problems.append("method_required")
+    if not server_name:
+        problems.append("server_name_required")
+    elif not _valid_server_name(server_name):
+        problems.append("server_name_invalid")
+    if method == "peap" and inner_method not in (None, "mschapv2"):
+        problems.append("inner_method_invalid")
     return problems
 
 
@@ -984,56 +1008,100 @@ def classify(lines: list[str], device: str, ssid: str, *, final: bool = False,
     target = _wpa_ssid_text(ssid)
     anchored = False
     server: Optional[dict] = None
-    counts: dict[str, int] = {}
-    first_soft: Optional[str] = None
-    decided: Optional[str] = None
+    soft = _SoftLines()
     for body in _this_join(lines, device, since):
-        attempt = _ATTEMPT.match(body)
         if not anchored:
-            if attempt and (attempt.group("a") if attempt.group("a") is not None else attempt.group("b")) == target:
+            if _attempt_ssid(body) == target:
                 anchored = True
             continue
         if body.startswith("CTRL-EVENT-EAP-STARTED"):
             server = None
             continue
         if body.startswith("CTRL-EVENT-CONNECTED"):
-            counts.clear()
-            first_soft = None
-            decided = None
+            soft = _SoftLines()
             continue
-        disabled = _TEMP_DISABLED_SSID.match(body)
-        if disabled and disabled.group(1) != target:
+        if _other_network_disabled(body, target):
             continue
-        cert = _PEER_CERT.match(body)
-        if cert:
-            server = {"subject": cert.group(1), "names": [], "hash": cert.group(2)}
+        is_certificate, server = _certificate_line(body, server)
+        if is_certificate:
             continue
-        alt = _PEER_ALT.match(body)
-        if alt:
-            if server is not None:
-                name = alt.group(1)
-                server["names"].append(name[4:] if name.startswith("DNS:") else name)
-            continue
-        if body.startswith("CTRL-EVENT-EAP-TLS-CERT-ERROR"):
-            if "err='Domain suffix mismatch'" in body:
-                return {"code": "server_name_mismatch", "detail": None, "server": server}
-            err = _CERT_ERR.search(body)
-            return {"code": "server_not_trusted", "detail": err.group(1) if err else None, "server": server}
-        if body.startswith("EAP-MSCHAPV2: failure message") and "error 691" in body:
-            return _problem("wrong_credentials")
+        definitive = _definitive(body, server)
+        if definitive is not None:
+            return definitive
+        soft.see(body)
+    return soft.outcome(final)
+
+
+def _attempt_ssid(body: str) -> Optional[str]:
+    """The SSID of an attempt line (_ATTEMPT), as wpa_supplicant prints it; None for any other line."""
+    attempt = _ATTEMPT.match(body)
+    if not attempt:
+        return None
+    return attempt.group("a") if attempt.group("a") is not None else attempt.group("b")
+
+
+def _other_network_disabled(body: str, target: str) -> bool:
+    """A CTRL-EVENT-SSID-TEMP-DISABLED line naming a network other than `target`."""
+    disabled = _TEMP_DISABLED_SSID.match(body)
+    return bool(disabled and disabled.group(1) != target)
+
+
+def _certificate_line(body: str, server: Optional[dict]) -> tuple[bool, Optional[dict]]:
+    """Whether `body` is a line of the server's depth-0 certificate, and the server once it is read.
+
+    The certificate line starts a new server; each alternative name line
+    adds a name, without its `DNS:` prefix, to the server read so far.
+    """
+    cert = _PEER_CERT.match(body)
+    if cert:
+        return True, {"subject": cert.group(1), "names": [], "hash": cert.group(2)}
+    alt = _PEER_ALT.match(body)
+    if alt:
+        if server is not None:
+            name = alt.group(1)
+            server["names"].append(name[4:] if name.startswith("DNS:") else name)
+        return True, server
+    return False, server
+
+
+def _definitive(body: str, server: Optional[dict]) -> Optional[dict]:
+    """The outcome of a line that decides at its first occurrence (see classify), or None."""
+    if body.startswith("CTRL-EVENT-EAP-TLS-CERT-ERROR"):
+        if "err='Domain suffix mismatch'" in body:
+            return {"code": "server_name_mismatch", "detail": None, "server": server}
+        err = _CERT_ERR.search(body)
+        return {"code": "server_not_trusted", "detail": err.group(1) if err else None, "server": server}
+    if body.startswith("EAP-MSCHAPV2: failure message") and "error 691" in body:
+        return _problem("wrong_credentials")
+    return None
+
+
+class _SoftLines:
+    """The weaker lines (_SOFT) of a join since its last CTRL-EVENT-CONNECTED, as classify counts them."""
+
+    def __init__(self) -> None:
+        self.counts: dict[str, int] = {}
+        self.first: Optional[str] = None
+        self.decided: Optional[str] = None
+
+    def see(self, body: str) -> None:
+        """Count the first _SOFT marker `body` carries; its second occurrence decides, unless one has already."""
         for marker, required, code in _SOFT:
             if marker in body and (required is None or required in body):
-                counts[marker] = counts.get(marker, 0) + 1
-                if counts[marker] >= 2 and decided is None:
-                    decided = code
-                if first_soft is None:
-                    first_soft = code
-                break
-    if decided is not None:
-        return _problem(decided)
-    if final and first_soft is not None:
-        return _problem(first_soft)
-    return None
+                self.counts[marker] = self.counts.get(marker, 0) + 1
+                if self.counts[marker] >= 2 and self.decided is None:
+                    self.decided = code
+                if self.first is None:
+                    self.first = code
+                return
+
+    def outcome(self, final: bool) -> Optional[dict]:
+        """The decided outcome; with `final`, else the first weaker line seen; else None."""
+        if self.decided is not None:
+            return _problem(self.decided)
+        if final and self.first is not None:
+            return _problem(self.first)
+        return None
 
 
 def _journal(since: float) -> Optional[list[str]]:
@@ -1121,6 +1189,70 @@ def _remove_others(ssid: str, keep: str) -> None:
         _delete(uuid)
 
 
+def _up_argv(device: str, new_uuid: str, secrets: Optional[str]) -> list[str]:
+    """The `nmcli connection up` argv of a join; the secret, when there is one, is read from stdin."""
+    up_argv = ["nmcli", "--wait", str(_UP_WAIT), "connection", "up", "uuid", new_uuid, "ifname", device]
+    if secrets is not None:
+        up_argv += ["passwd-file", "/dev/stdin"]
+    return up_argv
+
+
+def _add_profile(argv: list[str]) -> tuple[bool, Optional[dict]]:
+    """Run a join's `connection add`: (whether the profile may exist, the join's problem or None).
+
+    Until nmcli answers that the add failed, the profile may exist.
+    """
+    try:
+        added = _command(argv, timeout=_WRITE_TIMEOUT)
+    except NetworkUnavailable:
+        return True, _problem("failed")
+    if added.returncode != 0:
+        return False, _problem("not_permitted" if _not_permitted(added.stderr) else "failed")
+    return True, None
+
+
+def _journal_tick(lines: list[str], verdict: dict, device: str, ssid: str, since: float) -> Callable[[], bool]:
+    """A join's on_tick: read the journal into `lines`; true, with the problem in `verdict`, once classify finds one."""
+    def tick() -> bool:
+        read = _journal(since)
+        if read is not None:
+            lines[:] = read
+        found_problem = classify(lines, device, ssid, since=since)
+        if found_problem is not None:
+            verdict["problem"] = found_problem
+            return True
+        return False
+
+    return tick
+
+
+def _failure(result: Optional[_Result], problem: Optional[dict], lines: list[str], device: str, ssid: str,
+             since: float) -> dict:
+    """The problem of a join that did not join: the one a tick found, else the journal's, else nmcli's."""
+    if problem is None:
+        # nmcli may end before a tick has seen the line that explains
+        # it; once it has ended, one weaker failure line is enough.
+        read = _journal(since)
+        if read is not None:
+            lines[:] = read
+        problem = classify(lines, device, ssid, final=True, since=since)
+    if problem is None:
+        if result is None or result.returncode == _NMCLI_TIMEOUT_EXIT:
+            problem = _problem("timeout")
+        elif _not_permitted(result.stderr):
+            problem = _problem("not_permitted")
+        else:
+            problem = _problem("failed")
+    return problem
+
+
+def _undo(outcome: JoinOutcome, new_uuid: str, previous: Optional[str], device: str) -> None:
+    """Delete a join's new profile, then restore the connection that was active before it, if any."""
+    _delete(new_uuid)
+    if previous and previous.lower() != new_uuid:
+        outcome.restored = _restore(previous, device)
+
+
 def join(*, device: str, ssid: str, security: str, password: Optional[str] = None,
          identity: Optional[str] = None, method: Optional[str] = None, inner_method: Optional[str] = None,
          anonymous_identity: Optional[str] = None, server_name: Optional[str] = None) -> JoinOutcome:
@@ -1145,9 +1277,7 @@ def join(*, device: str, ssid: str, security: str, password: Optional[str] = Non
                          method=method, inner_method=inner_method, anonymous_identity=anonymous_identity,
                          server_name=server_name)
     secrets = _secrets_text(security=security, password=password, identity=identity)
-    up_argv = ["nmcli", "--wait", str(_UP_WAIT), "connection", "up", "uuid", new_uuid, "ifname", device]
-    if secrets is not None:
-        up_argv += ["passwd-file", "/dev/stdin"]
+    up_argv = _up_argv(device, new_uuid, secrets)
 
     outcome = JoinOutcome(joined=False)
     # Until nmcli answers that the add failed, the profile may exist.
@@ -1156,33 +1286,18 @@ def join(*, device: str, ssid: str, security: str, password: Optional[str] = Non
         # NOTE: a process restart between this add and the delete below leaves
         # the profile behind; it shows under the saved networks and can be
         # forgotten there.
-        try:
-            added = _command(argv, timeout=_WRITE_TIMEOUT)
-        except NetworkUnavailable:
-            outcome.problem = _problem("failed")
+        created, add_problem = _add_profile(argv)
+        if add_problem is not None:
+            outcome.problem = add_problem
             return outcome
-        if added.returncode != 0:
-            created = False
-            outcome.problem = _problem("not_permitted" if _not_permitted(added.stderr) else "failed")
-            return outcome
-        del argv, added
+        del argv
 
         lines: list[str] = []
         verdict: dict = {}
-
-        def tick() -> bool:
-            read = _journal(since)
-            if read is not None:
-                lines[:] = read
-            found_problem = classify(lines, device, ssid, since=since)
-            if found_problem is not None:
-                verdict["problem"] = found_problem
-                return True
-            return False
-
         # The journal window opens now, after the add and just before the
         # activation that takes the previous connection down.
         since = _wall_clock()
+        tick = _journal_tick(lines, verdict, device, ssid, since)
         try:
             result = _command(up_argv, timeout=_UP_TIMEOUT, on_tick=tick, input_text=secrets)
         except NetworkUnavailable:
@@ -1191,28 +1306,11 @@ def join(*, device: str, ssid: str, security: str, password: Optional[str] = Non
         if result is not None and not result.stopped and result.returncode == 0:
             outcome.joined = True
         else:
-            problem = verdict.get("problem")
-            if problem is None:
-                # nmcli may end before a tick has seen the line that explains
-                # it; once it has ended, one weaker failure line is enough.
-                read = _journal(since)
-                if read is not None:
-                    lines[:] = read
-                problem = classify(lines, device, ssid, final=True, since=since)
-            if problem is None:
-                if result is None or result.returncode == _NMCLI_TIMEOUT_EXIT:
-                    problem = _problem("timeout")
-                elif _not_permitted(result.stderr):
-                    problem = _problem("not_permitted")
-                else:
-                    problem = _problem("failed")
-            outcome.problem = problem
+            outcome.problem = _failure(result, verdict.get("problem"), lines, device, ssid, since)
     finally:
         secrets = None
         if not outcome.joined and created:
-            _delete(new_uuid)
-            if previous and previous.lower() != new_uuid:
-                outcome.restored = _restore(previous, device)
+            _undo(outcome, new_uuid, previous, device)
     if not outcome.joined:
         return outcome
 

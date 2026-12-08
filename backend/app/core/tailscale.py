@@ -1,4 +1,4 @@
-# Version: 0.4.0
+# Version: 0.5.0
 """The unit's Tailscale status, read-only, through `tailscale status --json` (NEH-254).
 
 The backend runs as user `pi`; tailscaled's socket
@@ -153,6 +153,27 @@ def _fail(kind: str, child, buffers: dict) -> TailscaleUnavailable:
 
 def _read_status(binary: str) -> dict:
     """The parsed status document; TailscaleUnavailable on any failure."""
+    child = _start(binary)
+    buffers = {"out": bytearray(), "err": bytearray()}
+    try:
+        kind = _collect(child, buffers)
+    except Exception as exc:
+        kind = f"{type(exc).__name__} while reading"
+    finally:
+        _stop(child)
+        _close_streams(child)
+    if kind is None and child.returncode != 0:
+        kind = "non-zero exit"
+    doc = None
+    if kind is None:
+        doc, kind = _decode(buffers["out"])
+    if kind is not None:
+        raise _fail(kind, child, buffers)
+    return doc
+
+
+def _start(binary: str):
+    """Start `tailscale status`; logged and TailscaleUnavailable, raised outside the `except`, when it cannot start."""
     failure = None
     try:
         child = _spawn([binary, "status", "--json", "--peers=false"], stdin=subprocess.DEVNULL,
@@ -162,35 +183,30 @@ def _read_status(binary: str) -> dict:
     if failure is not None:
         logger.warning(failure)
         raise TailscaleUnavailable(_UNAVAILABLE)
+    return child
 
-    buffers = {"out": bytearray(), "err": bytearray()}
-    try:
-        kind = _collect(child, buffers)
-    except Exception as exc:
-        kind = f"{type(exc).__name__} while reading"
-    finally:
-        _stop(child)
-        for stream in (child.stdout, child.stderr):
-            try:
-                stream.close()
-            except Exception:
-                pass
-    if kind is None and child.returncode != 0:
-        kind = "non-zero exit"
-    if kind is None:
+
+def _close_streams(child) -> None:
+    """Close the child's stdout and stderr, ignoring any error."""
+    for stream in (child.stdout, child.stderr):
         try:
-            doc = json.loads(bytes(buffers["out"]).decode("utf-8"))
-        except Exception as exc:
-            # ValueError (UnicodeDecodeError, JSONDecodeError), RecursionError, ...
-            kind = f"{type(exc).__name__} while decoding"
-        else:
-            if not isinstance(doc, dict):
-                kind = "not a JSON object"
-            elif _too_deep(doc):
-                kind = f"nested deeper than {MAX_DEPTH}"
-    if kind is not None:
-        raise _fail(kind, child, buffers)
-    return doc
+            stream.close()
+        except Exception:
+            pass
+
+
+def _decode(out: bytearray) -> tuple[Optional[dict], Optional[str]]:
+    """The status document in `out`, and None; or None and the kind of failure."""
+    try:
+        doc = json.loads(bytes(out).decode("utf-8"))
+    except Exception as exc:
+        # ValueError (UnicodeDecodeError, JSONDecodeError), RecursionError, ...
+        return None, f"{type(exc).__name__} while decoding"
+    if not isinstance(doc, dict):
+        return None, "not a JSON object"
+    if _too_deep(doc):
+        return None, f"nested deeper than {MAX_DEPTH}"
+    return doc, None
 
 
 def _not_installed() -> dict:
