@@ -1225,7 +1225,7 @@
 
 						{#if openSections.includes('focus')}
 							<div class="accordion-content">
-								{#snippet calibrationButton()}
+								{#snippet calibrationButton(label: string)}
 									<!-- Autofocus -->
 									<button class="btn-autofocus" onclick={handleAutoFocus} disabled={isFocusing}>
 										{#if isFocusing}
@@ -1242,7 +1242,7 @@
 											</svg>
 											{$m.cam_focusing}
 										{:else}
-											{$m.cam_autofocus}
+											{label}
 										{/if}
 									</button>
 									{#if focusResultMsg}
@@ -1258,7 +1258,7 @@
 								{#if capabilitiesFailed}
 									<p class="controls-unavailable" role="alert">{$m.cam_capabilities_failed}</p>
 								{:else if hasFocusControl}
-									{@render calibrationButton()}
+									{@render calibrationButton($m.cam_autofocus)}
 
 									<div class="zoom-row">
 										<div class="zoom-header">
@@ -1318,7 +1318,7 @@
 										</div>
 									</div>
 								{:else if hasLensCalibration}
-									{@render calibrationButton()}
+									{@render calibrationButton($m.cam_calibrate_focus)}
 								{:else if isDSLR}
 									<p class="dslr-note">
 										{$m.cam_dslr_note_p1}<strong>MF</strong>{$m.cam_dslr_note_p2}

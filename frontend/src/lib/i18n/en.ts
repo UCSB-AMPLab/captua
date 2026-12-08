@@ -1576,6 +1576,8 @@ export const en: Messages = {
 	cam_format_note_jpeg: 'The camera saves a JPEG only.',
 	cam_focusing: 'Focusing…',
 	cam_autofocus: 'Autofocus',
+	// The same button for a camera whose lens Captua sets itself (NEH-500).
+	cam_calibrate_focus: 'Calibrate focus',
 	cam_manual_focus: 'Manual focus',
 	cam_focus_slider_aria: 'Focus position (diopters)',
 	cam_focus_infinity: 'Infinity (far)',
@@ -1607,7 +1609,7 @@ export const en: Messages = {
 	// with a code of their own.
 	cam_focus_set_lens_position: (n: number) => `Focus set. Lens position: ${n}.`,
 	cam_focus_no_sharp_position:
-		'Captua found no lens position that gives a sharper picture. Check that a page is in view and lit, then calibrate again.',
+		'Captua found no lens position that gives a sharper picture. Check that a page is in view and lit, then calibrate the focus again.',
 	cam_focus_no_lens_control: 'This camera has no focus that Captua can set.',
 	cam_wb_calibrated: (kelvin: number | null) =>
 		kelvin ? `WB calibrated (~${formatDecimal(kelvin, 'en', 0)} K)` : 'WB calibrated',

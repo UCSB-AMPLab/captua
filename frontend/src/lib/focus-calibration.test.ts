@@ -50,7 +50,7 @@ describe('calibrationOutcome', () => {
 
 	it('the English texts', () => {
 		expect(en.cam_focus_no_sharp_position).toBe(
-			'Captua found no lens position that gives a sharper picture. Check that a page is in view and lit, then calibrate again.'
+			'Captua found no lens position that gives a sharper picture. Check that a page is in view and lit, then calibrate the focus again.'
 		);
 		expect(en.cam_focus_no_lens_control).toBe('This camera has no focus that Captua can set.');
 		expect(en.lv_err_focus_lens_not_set('the left camera')).toBe(

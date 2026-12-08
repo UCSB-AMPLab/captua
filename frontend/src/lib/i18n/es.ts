@@ -1642,6 +1642,8 @@ export const es = {
 	cam_format_note_jpeg: 'La cámara guarda solo un JPEG.',
 	cam_focusing: 'Enfocando…',
 	cam_autofocus: 'Enfoque automático',
+	// The same button for a camera whose lens Captua sets itself (NEH-500).
+	cam_calibrate_focus: 'Calibrar el enfoque',
 	cam_manual_focus: 'Enfoque manual',
 	cam_focus_slider_aria: 'Posición de foco (dioptrías)',
 	cam_focus_infinity: 'Infinito (lejos)',
@@ -1676,7 +1678,7 @@ export const es = {
 	// with a code of their own.
 	cam_focus_set_lens_position: (n: number) => `Enfoque ajustado. Posición del lente: ${n}.`,
 	cam_focus_no_sharp_position:
-		'Captua no encontró ninguna posición del lente que dé una imagen más nítida. Revisa que haya una página a la vista y bien iluminada, y vuelve a calibrar.',
+		'Captua no encontró ninguna posición del lente con la que la imagen se vea más nítida. Revisa que haya una página debajo de la cámara y suficiente luz sobre ella, y vuelve a calibrar el enfoque.',
 	cam_focus_no_lens_control: 'Captua no puede ajustar el enfoque de esta cámara.',
 	cam_wb_calibrated: (kelvin: number | null) =>
 		kelvin

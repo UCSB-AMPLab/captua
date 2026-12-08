@@ -1602,7 +1602,10 @@
 			if (visit !== at) return;
 			if (!anyway) {
 				rereadAfterRefusal(error);
-				showAnotherError(captureErrorText(error, $m, $userRole, false, leftCameraIndex, rolesLeft !== null), error);
+				showAnotherError(
+					captureErrorText(error, $m, $userRole, false, leftCameraIndex, rolesLeft !== null),
+					error
+				);
 				unknownOutcomeOf(error)?.whenFound(() => {
 					if (anotherErrorFrom === error) showAnotherError(null);
 				});
@@ -2068,9 +2071,12 @@
 		rereadAfterRefusal(error);
 		// The backend's text is English; the modal shows the catalogue's.
 		// The cause lets the window remove the message once the capture is found.
-		return new Error(captureErrorText(error, $m, $userRole, single, leftCameraIndex, rolesLeft !== null), {
-			cause: error
-		});
+		return new Error(
+			captureErrorText(error, $m, $userRole, single, leftCameraIndex, rolesLeft !== null),
+			{
+				cause: error
+			}
+		);
 	}
 
 	async function recordChangedError(
