@@ -1450,7 +1450,7 @@
 			if (!result.success) {
 				// The backend's `error` is English; captureErrorText turns it into
 				// the catalogue's message below.
-				throw new CaptureFailed(result.error);
+				throw new CaptureFailed(result.error, result);
 			}
 
 			captureStored(result.record_id, result.image_ids ?? [], () => {

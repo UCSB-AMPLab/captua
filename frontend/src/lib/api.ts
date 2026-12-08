@@ -2266,6 +2266,10 @@ export interface CameraDevice {
 	// Capabilities
 	has_aperture_control?: boolean;
 	supports_zoom?: boolean;
+	// NEH-500: a Pi camera whose lens the rpicam-still driver sets through
+	// its lens control, so its focus can be calibrated. Absent from a backend
+	// that predates it.
+	has_lens_control?: boolean;
 	// NEH-339: the stepped zoom of a CHDK camera. zoom_steps is the count of
 	// steps (64 on the PowerShot A2500, so the steps run 0..zoom_steps - 1);
 	// zoom_step is the step the camera last confirmed. Both are null until the
@@ -2469,6 +2473,11 @@ export interface CaptureResponse {
 	image_ids?: number[];
 	timing?: unknown;
 	error?: string;
+	// Beside `error`, for a failure the capture screen names in its own
+	// words: `focus_lens_not_set` when Captua could not set a camera's lens
+	// (NEH-500), with that camera's index. Absent or null otherwise.
+	code?: string | null;
+	camera_index?: number | null;
 	// True when the answer is the capture stored earlier under the request's
 	// client_capture_id, not a new picture.
 	replayed?: boolean | null;
@@ -2501,10 +2510,17 @@ export interface CalibrationRequest {
 
 export interface CalibrationResponse {
 	success: boolean;
-	lens_position?: number;
-	distance_meters?: number;
-	af_time?: number;
-	error?: string;
+	// In diopters (picamera2); null from the rpicam-still driver.
+	lens_position?: number | null;
+	// The lens control's raw position (the rpicam-still driver, NEH-500);
+	// null from picamera2. Never diopters.
+	focus_absolute?: number | null;
+	distance_meters?: number | null;
+	af_time?: number | null;
+	error?: string | null;
+	// Beside `error`: focus_no_sharp_position, focus_no_lens_control or
+	// focus_lens_not_set (focus-calibration.ts).
+	code?: string | null;
 }
 
 export interface WhiteBalanceCalibrationRequest {

@@ -11,7 +11,9 @@ the same event to the operator. The preview route
 (app/api/cameras.py:get_camera_preview) answers 503 for PreviewFrameFailedError
 and 404 for CameraNotConnectedError and every other RuntimeError.
 CameraNotAnsweringError is answered 503 with the code camera_not_answering
-by the preview, test-capture and page capture routes.
+by the preview, test-capture and page capture routes. LensNotSetError and
+FocusCalibrationError carry the codes the page capture routes and the focus
+calibration route answer beside their error (NEH-500).
 
 Backends may re-export from here for the sake of existing imports, but must
 not define their own copy.
@@ -55,6 +57,46 @@ class PreviewFrameFailedError(RuntimeError):
     Raised only where the backend knows the body is there and only the frame
     failed, so the next poll may succeed.
     """
+
+
+class LensNotSetError(RuntimeError):
+    """Captua could not set a camera's lens before a capture or during a focus calibration.
+
+    Raised when the lens control could not be read or written, or when a
+    camera has a stored lens position and no lens control. Nothing was
+    captured. The text names the camera only; `reason`, the technical
+    cause, is for the log. The page capture routes and the calibration
+    route answer it with the code focus_lens_not_set.
+    """
+
+    code = "focus_lens_not_set"
+
+    def __init__(self, camera_index, reason):
+        self.camera_index = camera_index
+        self.reason = reason
+        super().__init__(f"Captua could not set the focus of camera {camera_index}")
+
+
+class FocusCalibrationError(RuntimeError):
+    """A focus calibration that found no position to store; nothing was stored.
+
+    `code` is NO_SHARP_POSITION when no lens position gave a distinctly
+    sharper picture, NO_LENS_CONTROL for a camera without a lens control.
+    The calibration route answers it with that code.
+    """
+
+    NO_SHARP_POSITION = "focus_no_sharp_position"
+    NO_LENS_CONTROL = "focus_no_lens_control"
+
+    _TEXT = {
+        NO_SHARP_POSITION: "No lens position gave a distinctly sharper picture on camera {i}",
+        NO_LENS_CONTROL: "Camera {i} has no lens control to calibrate",
+    }
+
+    def __init__(self, code, camera_index):
+        self.code = code
+        self.camera_index = camera_index
+        super().__init__(self._TEXT[code].format(i=camera_index))
 
 
 class CameraNotAnsweringError(RuntimeError):

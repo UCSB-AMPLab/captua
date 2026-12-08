@@ -38,6 +38,11 @@ class CameraConfig:
     timeout: int = 50  # Preview timeout in ms (needed for autofocus/auto-exposure)
     autofocus_on_capture: bool = True
     lens_position: Optional[float] = None  # Manual focus lens position in dioptres (overrides autofocus)
+    # The lens position as the lens control's raw focus_absolute value (0 to
+    # 4095 on the IMX519's motor), which the rpicam-still driver writes to
+    # the control before the capture (capture.rpicam_lens). Never in
+    # dioptres; picamera2 ignores it.
+    focus_absolute: Optional[int] = None
     buffer_count: int = 2
     thumbnail: bool = False
     nopreview: bool = True
@@ -112,7 +117,9 @@ class CameraConfig:
 
         white_balance is left out while it is None (no white balance chosen
         for the unit), so a capture's manifest record is as it was before the
-        field existed until an administrator chooses one. exposure_unread is
+        field existed until an administrator chooses one; focus_absolute is
+        left out while it is None too, so only a capture taken at a position
+        Captua set records it. exposure_unread is
         added, as a list, only when it names a setting, so a record with
         every setting read or left to the camera is as it was before the key
         existed; a record without it has nothing unread.
@@ -120,6 +127,8 @@ class CameraConfig:
         out = asdict(self)
         if out.get("white_balance") is None:
             out.pop("white_balance", None)
+        if out.get("focus_absolute") is None:
+            out.pop("focus_absolute", None)
         if self.exposure_unread:
             out["exposure_unread"] = list(self.exposure_unread)
         return out

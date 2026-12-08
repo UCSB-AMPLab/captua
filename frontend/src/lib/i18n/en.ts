@@ -1602,6 +1602,13 @@ export const en: Messages = {
 	cam_focus_result: (dpt: number) => `Focus: ${formatDecimal(dpt, 'en', 2, 2)} diopters`,
 	cam_af_failed: 'Autofocus failed',
 	cam_af_error: 'Autofocus error',
+	// A focus calibration on a camera whose lens Captua sets through its lens
+	// control (NEH-500): the raw position, never diopters, and the failures
+	// with a code of their own.
+	cam_focus_set_lens_position: (n: number) => `Focus set. Lens position: ${n}.`,
+	cam_focus_no_sharp_position:
+		'Captua found no lens position that gives a sharper picture. Check that a page is in view and lit, then calibrate again.',
+	cam_focus_no_lens_control: 'This camera has no focus that Captua can set.',
 	cam_wb_calibrated: (kelvin: number | null) =>
 		kelvin ? `WB calibrated (~${formatDecimal(kelvin, 'en', 0)} K)` : 'WB calibrated',
 	cam_wb_failed: 'WB calibration failed',
@@ -1711,6 +1718,10 @@ export const en: Messages = {
 			? 'This record was captured with two cameras; to retake it, choose "Double Camera"'
 			: 'This record was captured with one camera; to retake it, choose "Single Camera"',
 	lv_err_camera_not_connected: (n: number) => `Camera ${n} is not connected`,
+	// Captua could not set a camera's lens before a capture or a focus
+	// calibration (NEH-500), named by lv_camera_in_sentence.
+	lv_err_focus_lens_not_set: (camera: string): string =>
+		`Captua could not set the focus of ${camera}. Restart the unit. If that does not help, check the camera's cable.`,
 	lv_err_numbers_taken:
 		"Captua captured nothing: files on disk already carry this volume's next capture numbers; an administrator has to check them",
 	lv_err_retake_status: 'Only a captured or rejected record can be retaken',

@@ -1594,7 +1594,7 @@
 				}
 			);
 			if (sent === null) return;
-			if (!sent.result.success) throw new CaptureFailed(sent.result.error);
+			if (!sent.result.success) throw new CaptureFailed(sent.result.error, sent.result);
 		} catch (error) {
 			console.error('[LivePreview] Error capturing another opening:', error);
 			anyway = await askCaptureAnyway(error, false, at, allowed);
@@ -2148,7 +2148,7 @@
 		if (sent === null) return;
 
 		if (!sent.result.success) {
-			throw new CaptureFailed(sent.result.error);
+			throw new CaptureFailed(sent.result.error, sent.result);
 		}
 	}
 

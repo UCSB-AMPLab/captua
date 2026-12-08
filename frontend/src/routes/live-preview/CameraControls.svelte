@@ -10,6 +10,11 @@
 	// their own result line, the reconnect in its line, and the focus and zoom
 	// sliders, the live settings and the DSLR settings, which otherwise fail
 	// silently, in the capture screen's banner (reportHold).
+	// On the rpicam-still driver (NEH-500) a Pi camera with a lens control gets
+	// the focus calibration button alone, without the diopter slider, and its
+	// result line shows the raw lens position; a calibration failure shows the
+	// catalogue's message for its code, never the backend's text
+	// (focus-calibration.ts).
 	//
 	// Version: 0.5.0
 
@@ -31,6 +36,7 @@
 	import { wbSamplingStore } from '$lib/stores/wbSampling';
 	import { histogramStore } from '$lib/stores/histogram';
 	import { describeFocusMode } from '$lib/focus-mode';
+	import { calibrationOutcome } from '$lib/focus-calibration';
 	import { loadCameraKind } from '$lib/camera-kind';
 	import { STORAGE_KEYS, readStored, writeStored } from '$lib/storage-keys';
 
@@ -193,6 +199,14 @@
 	});
 
 	const selectedDevice = $derived(devices.find((d) => d.index === selectedCameraIndex));
+	// A Pi camera whose lens the rpicam-still driver sets (NEH-500): the
+	// calibration button without the diopter slider, and only for a camera
+	// with a lens control.
+	const hasLensCalibration = $derived(
+		!hasFocusControl &&
+			capabilities?.autofocus_calibration === true &&
+			selectedDevice?.has_lens_control === true
+	);
 	const cameraDisplayName = $derived(
 		selectedDevice
 			? `${selectedDevice.label || selectedDevice.model || $m.cam_fallback_name} [${selectedCameraIndex}]`
@@ -374,15 +388,16 @@
 		try {
 			isFocusing = true;
 			const result = await camerasApi.calibrate({ camera_index: idx });
-			if (result.success && result.lens_position != null) {
-				lensPosition = result.lens_position;
+			// The backend's `error` is never shown (focus-calibration.ts).
+			const outcome = calibrationOutcome(result, $m);
+			if (outcome.ok) {
+				if (outcome.lensPosition !== null) lensPosition = outcome.lensPosition;
 				cameraStatus.reportSuccess();
-				showFocusResult(true, $m.cam_focus_result(result.lens_position));
 			} else {
-				const msg = result.error ?? $m.cam_af_failed;
-				cameraStatus.reportFailure(msg);
-				showFocusResult(false, msg);
+				if (result.error) console.error('[CameraControls] Focus calibration failed:', result.error);
+				cameraStatus.reportFailure(outcome.text);
 			}
+			showFocusResult(outcome.ok, outcome.text);
 		} catch (e) {
 			// Another person's quick scan holds the cameras (NEH-354): say who.
 			const msg = cameraHoldText(e, $m) ?? $m.cam_af_error;
@@ -1210,9 +1225,7 @@
 
 						{#if openSections.includes('focus')}
 							<div class="accordion-content">
-								{#if capabilitiesFailed}
-									<p class="controls-unavailable" role="alert">{$m.cam_capabilities_failed}</p>
-								{:else if hasFocusControl}
+								{#snippet calibrationButton()}
 									<!-- Autofocus -->
 									<button class="btn-autofocus" onclick={handleAutoFocus} disabled={isFocusing}>
 										{#if isFocusing}
@@ -1241,6 +1254,11 @@
 											{focusResultMsg}
 										</p>
 									{/if}
+								{/snippet}
+								{#if capabilitiesFailed}
+									<p class="controls-unavailable" role="alert">{$m.cam_capabilities_failed}</p>
+								{:else if hasFocusControl}
+									{@render calibrationButton()}
 
 									<div class="zoom-row">
 										<div class="zoom-header">
@@ -1299,6 +1317,8 @@
 											<span>4×</span>
 										</div>
 									</div>
+								{:else if hasLensCalibration}
+									{@render calibrationButton()}
 								{:else if isDSLR}
 									<p class="dslr-note">
 										{$m.cam_dslr_note_p1}<strong>MF</strong>{$m.cam_dslr_note_p2}
