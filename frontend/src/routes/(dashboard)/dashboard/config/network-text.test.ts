@@ -5,12 +5,20 @@
 // UTF-8 length; an institutional password, username and outer identity by
 // line breaks only; the sign-in server name by the backend's host-name rule.
 // Also what a refused or failed forget of a saved network leads to
-// (forgetOutcome).
+// (forgetOutcome), and where and in which words each refusal code of a
+// join is shown (refusalField, refusalText).
 //
 // Version: 0.5.0
 
 import { describe, expect, it } from 'vitest';
-import { forgetOutcome, joinFormProblems, type JoinForm } from './network-text';
+import { en } from '$lib/i18n/en';
+import {
+	forgetOutcome,
+	joinFormProblems,
+	refusalField,
+	refusalText,
+	type JoinForm
+} from './network-text';
 
 function form(over: Partial<JoinForm>): JoinForm {
 	return {
@@ -172,5 +180,52 @@ describe('forgetOutcome', () => {
 		expect(forgetOutcome(refused(409, ['unknown_code']), false)).toBe('failed');
 		// Problem codes count only on a 409.
 		expect(forgetOutcome(refused(404, ['not_permitted']), false)).toBe('gone');
+	});
+});
+
+describe('joinFormProblems: an open network', () => {
+	it('checks the SSID alone, whatever the other fields hold', () => {
+		expect(
+			joinFormProblems(
+				form({
+					security: 'open',
+					password: '\n',
+					identity: 'a\nb',
+					anonymousIdentity: '\r',
+					serverName: 'radius'
+				})
+			)
+		).toEqual([]);
+	});
+});
+
+describe('refusalField and refusalText', () => {
+	it.each([
+		['ssid_invalid', 'dialog', en.network_refusal_ssid_invalid],
+		['password_required', 'password', en.network_refusal_password_required],
+		['password_invalid', 'password', en.network_refusal_password_invalid],
+		['password_length', 'password', en.network_refusal_password_length],
+		['identity_required', 'identity', en.network_refusal_identity_required],
+		['identity_invalid', 'identity', en.network_refusal_identity_invalid],
+		[
+			'anonymous_identity_invalid',
+			'anonymousIdentity',
+			en.network_refusal_anonymous_identity_invalid
+		],
+		['method_required', 'method', en.network_refusal_method_required],
+		['inner_method_invalid', 'method', en.network_refusal_inner_method_invalid],
+		['server_name_required', 'serverName', en.network_refusal_server_name_required],
+		['server_name_invalid', 'serverName', en.network_refusal_server_name_invalid],
+		['no_wifi_device', 'dialog', en.network_no_wifi_device],
+		['not_permitted', 'dialog', en.network_refusal_not_permitted],
+		['join_in_progress', 'dialog', en.network_refusal_join_in_progress],
+		['something_new', 'dialog', en.network_refusal_other],
+		['', 'dialog', en.network_refusal_other],
+		['toString', 'dialog', en.network_refusal_other],
+		['__proto__', 'dialog', en.network_refusal_other],
+		['constructor', 'dialog', en.network_refusal_other]
+	])('%j: shown at %s', (code, field, text) => {
+		expect(refusalField(code)).toBe(field);
+		expect(refusalText(code, en)).toBe(text);
 	});
 });

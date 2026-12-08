@@ -2,9 +2,10 @@
 // needs, a capture sent again with its own id after no answer, and the
 // volume by download, which removes the pictures only once the person
 // confirms that the ZIP opened with all of them; Finish, which gives the
-// cameras up, and a start refused while another person holds them. With
-// quick scan switched off, a person who still has pictures collects them
-// and is offered no way to take one (NEH-491).
+// cameras up, and a start refused while another person holds them or
+// because a session is open already; a capture refused with a code is sent
+// again under a new id. With quick scan switched off, a person who still
+// has pictures collects them and is offered no way to take one (NEH-491).
 //
 // Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -280,6 +281,65 @@ describe('the quick scan screen', () => {
 		await screen.getByRole('button', { name: en.qs_capture }).click();
 		await expect.element(screen.getByText(en.qs_err_holds_cameras('otto'))).toBeVisible();
 		expect(backend.calls.some((c) => c.path.endsWith('/capture'))).toBe(false);
+	});
+
+	it('reads a session opened elsewhere when the start is refused for it, and captures into it', async () => {
+		const backend: Backend = {
+			user: OPERATOR,
+			session: null,
+			calls: [],
+			start: () => {
+				backend.session = session(0);
+				return json({ detail: { code: 'quick_scan_session_open', message: 'x' } }, 409);
+			},
+			capture: () => {
+				backend.session = session(2);
+				return json({ images: backend.session.images, session: backend.session });
+			}
+		};
+		serve(backend);
+		const screen = render(QuickScanPage);
+		await screen.getByRole('button', { name: en.qs_capture }).click();
+		await expect.element(screen.getByRole('button', { name: en.qs_enlarge(2) })).toBeVisible();
+		const sessionCalls = backend.calls
+			.filter((c) => c.path === '/quick-scan/session' || c.path.endsWith('/capture'))
+			.map((c) => `${c.method} ${c.path}`);
+		expect(sessionCalls).toEqual([
+			'GET /quick-scan/session',
+			'POST /quick-scan/session',
+			'GET /quick-scan/session',
+			`POST /quick-scan/sessions/${SID}/capture`
+		]);
+	});
+
+	it('sends the capture after a refusal with a code under a new id', async () => {
+		let attempt = 0;
+		const backend: Backend = {
+			user: OPERATOR,
+			session: session(0),
+			calls: [],
+			capture: () => {
+				attempt += 1;
+				if (attempt === 1)
+					return json({ detail: { code: 'capture_in_progress', message: 'x' } }, 409);
+				backend.session = session(2);
+				return json({ images: backend.session.images, session: backend.session });
+			}
+		};
+		serve(backend);
+		const screen = render(QuickScanPage);
+		const take = screen.getByRole('button', { name: en.qs_capture });
+		await take.click();
+		await expect
+			.poll(() => backend.calls.filter((c) => c.path.endsWith('/capture')))
+			.toHaveLength(1);
+		await expect.element(take).toBeEnabled();
+		await take.click();
+		await expect.element(screen.getByRole('button', { name: en.qs_enlarge(2) })).toBeVisible();
+		const captures = backend.calls.filter((c) => c.path.endsWith('/capture'));
+		expect(captures).toHaveLength(2);
+		expect(captures[1].body?.client_capture_id).toBeTruthy();
+		expect(captures[1].body?.client_capture_id).not.toBe(captures[0].body?.client_capture_id);
 	});
 });
 
