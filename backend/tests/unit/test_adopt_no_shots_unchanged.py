@@ -130,6 +130,11 @@ def test_a_pages_only_adoption_writes_what_it_wrote_before(db_session, override_
     for row in got_rows["records"]:
         for i in focal:
             assert row.pop(i) == "None", row
+    # Each image's sharpness score (NEH-302) came after the record: an adopted image has none.
+    img_names = [c.name for c in Base.metadata.tables["record_images"].columns]
+    sharp = img_names.index("sharpness")
+    for row in got_rows["record_images"]:
+        assert row.pop(sharp) == "None", row
     # A CR2 master's files entry is written image/x-canon-cr2, its type taken from its suffix
     # (capture.manifestHandler._master_mimetype); the record, made earlier, holds image/jpg.
     # The manifests and the journal both carry the lines; every other value of every line is as before.

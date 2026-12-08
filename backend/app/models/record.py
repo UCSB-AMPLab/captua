@@ -1,7 +1,7 @@
 # Version: 0.5.0
 
 from datetime import datetime, timezone
-from sqlalchemy import BigInteger, Column, Integer, String, Date, DateTime, Text, ForeignKey, CheckConstraint, JSON, Boolean
+from sqlalchemy import BigInteger, Column, Float, Integer, String, Date, DateTime, Text, ForeignKey, CheckConstraint, JSON, Boolean
 from sqlalchemy.orm import relationship
 
 from app.core.db import Base
@@ -103,7 +103,10 @@ class Record(Base):
 	# A camera's focal length that changed during the volume (app.core.
 	# focal_length): the warnings of the record's latest capture, a list of
 	# {"kind": "pair", "left": mm, "right": mm} and {"kind": "volume",
-	# "role": ..., "start": mm, "now": mm}, or null. A capture whose warning
+	# "role": ..., "start": mm, "now": mm}, and a picture markedly less sharp
+	# than its camera's earlier ones (app.core.sharpness), {"kind":
+	# "sharpness", "role": ..., "score": ..., "baseline": ...}; or null. The
+	# three share the notice. A capture whose warning
 	# is new also raises a notice the operator dismisses: notice_at is when
 	# it was raised, and the volume's next capture is refused until
 	# dismissed_at is set. Each capture into the record rewrites all four.
@@ -235,6 +238,11 @@ class RecordImage(Base):
 	master_freed_bytes = Column(BigInteger, nullable=True)
 	preview_freed_at = Column(DateTime, nullable=True)
 	preview_freed_bytes = Column(BigInteger, nullable=True)
+
+	# The picture's sharpness score (app.core.sharpness), measured when it
+	# was captured; null when it has no detail to judge, could not be read,
+	# or was not captured by this release.
+	sharpness = Column(Float, nullable=True)
 
 	__table_args__ = (
 		CheckConstraint(

@@ -183,14 +183,15 @@ def _type_and_metadata(engine, upgraded):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.unit
-def test_the_revision_follows_the_quick_scan_kept_time_and_is_the_head():
+def test_the_revision_follows_the_quick_scan_kept_time_on_the_one_line_of_revisions():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
     mod = _load_migration()
     assert (mod.revision, mod.down_revision) == (REVISION, PARENT)
     script = ScriptDirectory.from_config(Config(str(BACKEND_ROOT / "alembic.ini")))
-    assert script.get_heads() == [REVISION]
+    [head] = script.get_heads()
+    assert REVISION in {r.revision for r in script.walk_revisions(base="base", head=head)}
 
 
 @pytest.mark.unit

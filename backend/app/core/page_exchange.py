@@ -13,7 +13,7 @@ and Captua exchanges `left` and `right`, in one transaction, in:
 * `record_rejections.side`, the image of a pair Fisqua rejected (`both` and
   null are left);
 * `records.focal_length_warnings`: a `pair` warning's `left` and `right`
-  values, and a `volume` warning's `role`;
+  values, and a `volume` or `sharpness` warning's `role`;
 * the colour card shots of the volume's dual sets (`colour_card_shots.role`)
   and the roles in those sets' `cameras` list, which were read from the
   same camera assignment.
@@ -126,14 +126,14 @@ def _swap(column):
 
 
 def _exchanged_warnings(warnings):
-    """records.focal_length_warnings with its roles exchanged (app.core.focal_length); other entries kept."""
+    """records.focal_length_warnings with its roles exchanged (app.core.focal_length, app.core.sharpness); other entries kept."""
     if not isinstance(warnings, list):
         return warnings
     out = []
     for w in warnings:
         if isinstance(w, dict) and w.get("kind") == "pair":
             w = {**w, "left": w.get("right"), "right": w.get("left")}
-        elif isinstance(w, dict) and w.get("kind") == "volume" and w.get("role") in OTHER:
+        elif isinstance(w, dict) and w.get("kind") in ("volume", "sharpness") and w.get("role") in OTHER:
             w = {**w, "role": OTHER[w["role"]]}
         out.append(w)
     return out
