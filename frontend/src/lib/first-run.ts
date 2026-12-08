@@ -121,6 +121,19 @@ export async function registerAtUnit<T = unknown>(
 	fetchImpl: FetchLike = fetch,
 	timeoutMs = REGISTER_TIMEOUT_MS
 ): Promise<T> {
+	const { response, body } = await postRegistration(base, account, fetchImpl, timeoutMs);
+	if (!response.ok) throw registrationRefusal(response.status, body);
+	return body as T;
+}
+
+// The POST of the account and its answer, with the body read as JSON (null
+// when it is not); no complete answer within `timeoutMs` is a FirstRunTimeout.
+async function postRegistration(
+	base: string,
+	account: FirstAccount,
+	fetchImpl: FetchLike,
+	timeoutMs: number
+): Promise<{ response: Response; body: unknown }> {
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), timeoutMs);
 	let response: Response;
@@ -152,13 +165,17 @@ export async function registerAtUnit<T = unknown>(
 	} finally {
 		clearTimeout(timer);
 	}
-	if (!response.ok) {
-		const detail = (body as { detail?: unknown } | null)?.detail;
-		const structured = typeof detail === 'object' && detail !== null;
-		const message = structured
-			? String((detail as { message?: unknown }).message ?? JSON.stringify(detail))
-			: String(detail ?? `HTTP ${response.status}`);
-		throw new FirstRunError(response.status, message, structured ? detail : undefined);
-	}
-	return body as T;
+	return { response, body };
+}
+
+// The error for a refused registration: the message of an object detail
+// (the detail written out when it has none) with the detail kept, or a
+// text detail, or the status.
+function registrationRefusal(status: number, body: unknown): FirstRunError {
+	const detail = (body as { detail?: unknown } | null)?.detail;
+	const structured = typeof detail === 'object' && detail !== null;
+	const message = structured
+		? String((detail as { message?: unknown }).message ?? JSON.stringify(detail))
+		: String(detail ?? `HTTP ${status}`);
+	return new FirstRunError(status, message, structured ? detail : undefined);
 }

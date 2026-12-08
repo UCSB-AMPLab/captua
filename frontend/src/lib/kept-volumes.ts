@@ -33,9 +33,19 @@ export function keptActionOf(
 	mode: UnitMode | null = null
 ): KeptAction | null {
 	if (!isAdmin || !state || typeof state.kept_on_unit !== 'boolean') return null;
-	if (state.kept_on_unit) return mode !== null && mode !== 'offline' ? 'release' : null;
-	if (state.verified > 0 || (state.freed_files ?? 0) > 0) return null;
+	if (state.kept_on_unit) return releaseOffered(mode) ? 'release' : null;
+	if (hasCopiesOffsite(state)) return null;
 	return 'keep';
+}
+
+// The release is offered once the mode is known and is not Scanner only.
+function releaseOffered(mode: UnitMode | null): boolean {
+	return mode !== null && mode !== 'offline';
+}
+
+// A file of the volume is verified or freed offsite: the backend refuses the keep.
+function hasCopiesOffsite(state: VolumeOffsiteState): boolean {
+	return state.verified > 0 || (state.freed_files ?? 0) > 0;
 }
 
 /** The code of a 409's object detail; undefined for any other error. */

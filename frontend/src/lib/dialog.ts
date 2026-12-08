@@ -269,6 +269,16 @@ export function keepTabInButtons(event: KeyboardEvent, card: HTMLElement) {
 	target.focus();
 }
 
+// A dialog opened from inside the closing `node`, or opened after it (its
+// place in the order is `order`) while nothing had the focus, takes over
+// its opener.
+function handOverOpener(node: HTMLElement, opener: HTMLElement | null, order: number) {
+	for (const [other, from] of openers) {
+		const after = (trapOrder.get(other) ?? 0) > order;
+		if (from ? node.contains(from) : after) openers.set(other, opener);
+	}
+}
+
 export function trapFocus(node: HTMLElement, initial: TrapOptions = {}) {
 	let options = initial;
 	traps.push(node);
@@ -322,12 +332,7 @@ export function trapFocus(node: HTMLElement, initial: TrapOptions = {}) {
 				openers.delete(node);
 			}
 			publish();
-			// A dialog opened from inside this one, or opened after it while
-			// nothing had the focus, takes over its opener.
-			for (const [other, from] of openers) {
-				const after = (trapOrder.get(other) ?? 0) > order;
-				if (from ? node.contains(from) : after) openers.set(other, opener);
-			}
+			handOverOpener(node, opener, order);
 			if (!onTop) return;
 			if (canTakeFocus(opener)) {
 				opener.focus();

@@ -197,6 +197,15 @@ export interface UnitOffsiteView {
 	lines: string[];
 }
 
+/** The unit's single line when the image copy does not run (`state` other than on), else null. */
+function stoppedView(state: UnitUploadState, msgs: Messages): UnitOffsiteView | null {
+	if (state === 'mode_off') return { level: 'local', lines: [msgs.offsite_unit_mode_off] };
+	if (state === 'misconfigured')
+		return { level: 'attention', lines: [msgs.offsite_unit_misconfigured] };
+	if (state === 'off') return { level: 'off', lines: [msgs.offsite_unit_off] };
+	return null;
+}
+
 /** The unit's lines for Configuración, or null when the backend sends no image summary. */
 export function unitOffsiteView(
 	images: UnitImageUploadSummary | null | undefined,
@@ -206,10 +215,8 @@ export function unitOffsiteView(
 ): UnitOffsiteView | null {
 	const state = unitUploadState(images);
 	if (!images || state === null) return null;
-	if (state === 'mode_off') return { level: 'local', lines: [msgs.offsite_unit_mode_off] };
-	if (state === 'misconfigured')
-		return { level: 'attention', lines: [msgs.offsite_unit_misconfigured] };
-	if (state === 'off') return { level: 'off', lines: [msgs.offsite_unit_off] };
+	const stopped = stoppedView(state, msgs);
+	if (stopped) return stopped;
 	if (images.total === 0) return { level: 'empty', lines: [msgs.offsite_unit_empty] };
 
 	const lines = [

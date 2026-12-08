@@ -129,15 +129,20 @@ export function alignmentAdvice(r: AlignmentReadingFields, msgs: Messages): stri
 	];
 }
 
-/** The numbers under "Details": [label, value] pairs in the language of `msgs`. */
-export function alignmentDetails(r: AlignmentReadingFields, msgs: Messages): [string, string][] {
-	if (!r.read) return [];
-	const rows: [string, string][] = [
+/** The rows of "Details" for the rotation and the tilts, 0 for an angle the reading lacks. */
+function angleRows(r: AlignmentReadingFields, msgs: Messages): [string, string][] {
+	return [
 		[msgs.align_d_rotation, msgs.align_d_degrees(r.rotation_deg ?? 0)],
 		[msgs.align_d_tilt, msgs.align_d_degrees(r.tilt_deg ?? 0)],
 		[msgs.align_d_tilt_gutter, msgs.align_d_degrees(r.tilt_about_gutter_deg ?? 0)],
 		[msgs.align_d_tilt_along, msgs.align_d_degrees(r.tilt_along_gutter_deg ?? 0)]
 	];
+}
+
+/** The numbers under "Details": [label, value] pairs in the language of `msgs`. */
+export function alignmentDetails(r: AlignmentReadingFields, msgs: Messages): [string, string][] {
+	if (!r.read) return [];
+	const rows = angleRows(r, msgs);
 	if (r.gutter) {
 		rows.push([
 			msgs.align_d_gutter,

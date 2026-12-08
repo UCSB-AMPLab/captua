@@ -113,6 +113,20 @@ export function identityToAssign(
 	setup: CameraSetup | null,
 	devices: CameraDevice[]
 ): { index: number; side: PageParity } | null {
+	const { missing, ambiguous } = identityReasons(setup);
+	const body = [...devices]
+		.sort((a, b) => a.index - b.index)
+		.find((d) => missing.has(d.hardware_id) || (ambiguous.has(d.hardware_id) && !d.serial));
+	if (!body) return null;
+	const side = freeParity(body, devices);
+	return side ? { index: body.index, side } : null;
+}
+
+// The hardware ids that identity_missing and identity_ambiguous name.
+function identityReasons(setup: CameraSetup | null): {
+	missing: Set<string | null>;
+	ambiguous: Set<string | null>;
+} {
 	const missing = new Set<string | null>();
 	const ambiguous = new Set<string | null>();
 	for (const reason of setup?.reasons ?? []) {
@@ -124,14 +138,16 @@ export function identityToAssign(
 					: null;
 		for (const id of reason.hardware_ids) into?.add(id);
 	}
-	const body = [...devices]
-		.sort((a, b) => a.index - b.index)
-		.find((d) => missing.has(d.hardware_id) || (ambiguous.has(d.hardware_id) && !d.serial));
-	if (!body) return null;
+	return { missing, ambiguous };
+}
+
+// The parity for `body`: the one on its card when no other body shoots it,
+// else even, else odd, whichever no other body shoots; undefined when both
+// are taken.
+function freeParity(body: CameraDevice, devices: CameraDevice[]): PageParity | undefined {
 	const held = new Set(devices.filter((d) => d.index !== body.index).map((d) => d.side ?? null));
 	const own = body.side === 'odd' || body.side === 'even' ? body.side : null;
-	const side = [own, 'even', 'odd'].find(
+	return [own, 'even', 'odd'].find(
 		(p): p is PageParity => p !== null && !held.has(p as PageParity)
 	);
-	return side ? { index: body.index, side } : null;
 }
