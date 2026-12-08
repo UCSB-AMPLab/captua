@@ -1253,7 +1253,12 @@ def _reset_usb(port, fd, exc):
             _usb_ioctl(fd, 0x5514, 0)
     except OSError as reset_error:
         _WAIT_LOG.warning("[gphoto2] %s: USB reset refused: %s", port, reset_error)
-        raise exc from reset_error
+        try:
+            raise exc from reset_error
+        finally:
+            # This frame is on exc's traceback; holding exc here would keep
+            # the error and every frame under it alive until a cyclic collection.
+            del exc
     with _wait_log(port, "USB reset settle"):
         _usb_sleep(2.0)
 
