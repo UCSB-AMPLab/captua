@@ -214,6 +214,17 @@ def _capture_file(role: str, path, mimetype: str, project_root: Optional[Path],
     )
 
 
+def _master_mimetype(path, config) -> str:
+    """A master's mimetype: a RAW master's by its suffix (app.core.paths.raw_media_type), any other `image/<encoding>`.
+
+    A body that writes a RAW master captures with the encoding "jpg", so
+    the encoding names the type of a JPEG master only.
+    """
+    from app.core.paths import raw_media_type
+
+    return raw_media_type(Path(path)) or f"image/{config.encoding}"
+
+
 def _files_of_capture(path, config, role: str, project_root: Optional[Path]) -> List[CaptureFile]:
     """The files entries one camera's capture adds to a record, in order.
 
@@ -232,7 +243,7 @@ def _files_of_capture(path, config, role: str, project_root: Optional[Path]) -> 
                                    project_root, rotate_deg))
         master = raw_path
     else:
-        files = [_capture_file(role, path, f"image/{config.encoding}", project_root, rotate_deg)]
+        files = [_capture_file(role, path, _master_mimetype(path, config), project_root, rotate_deg)]
         master = path
     # A RAW master's preview is the image Fisqua's pipeline reads
     # (exchange contract 1.1, section 4), so its digest is recorded

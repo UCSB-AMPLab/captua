@@ -279,6 +279,37 @@ def test_a_cr2s_exif_is_read_from_its_ifd0_and_exif_sub_ifd(tmp_path):
     assert exif["FocalLength"] == "23.0"
 
 
+def _exif_with_binary(fmt):
+    """An 8x6 image in `fmt` whose EXIF holds a 9,000-byte XMLPacket in IFD0
+    and, where PIL writes the Exif sub-IFD (a JPEG), a 50,000-byte MakerNote
+    and a 4-byte ExifVersion: the large binary values a Canon CR2 carries,
+    and a small one."""
+    from PIL import Image
+    exif = Image.Exif()
+    exif[0x010F] = "Canon"
+    exif[0x02BC] = b"<x/>" * 2250
+    exif.get_ifd(0x8769)[0x927C] = b"\x01" * 50000
+    exif.get_ifd(0x8769)[0x9000] = b"0231"
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 6)).save(buf, fmt, exif=exif)
+    return buf.getvalue()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("name, fmt", [("IMG_0001.CR2", "TIFF"), ("IMG_0001.jpg", "JPEG")])
+def test_a_large_binary_exif_value_is_recorded_by_its_length(tmp_path, name, fmt):
+    from app.api.cameras import _image_size_and_exif
+    path = tmp_path / name
+    path.write_bytes(_exif_with_binary(fmt))
+    _w, _h, exif = _image_size_and_exif(path)
+    assert exif["Make"] == "Canon"
+    assert exif["XMLPacket"] == "<binary, 9000 bytes>"
+    if fmt == "JPEG":
+        assert exif["MakerNote"] == "<binary, 50000 bytes>"
+        assert exif["ExifVersion"] == str(b"0231")
+    assert len(str(exif)) < 1000
+
+
 @pytest.mark.unit
 @pytest.mark.parametrize("focal, stored", [(24, "24"), (None, None)])
 def test_a_cr2_capture_stores_an_exif_row(api, db_session, test_project, volume, rig, focal, stored):

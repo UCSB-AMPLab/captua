@@ -78,6 +78,20 @@ def capture(db, root, monkeypatch) -> dict:
                     "manifests": manifests, "now": NOW.isoformat()}, root)
 
 
+def _cr2_entries_as_written(value):
+    """Set image/x-canon-cr2 on every files entry of a CR2 master in `value`, each of which holds image/jpg."""
+    if isinstance(value, dict):
+        path = value.get("relative_path")
+        if "mimetype" in value and isinstance(path, str) and path.lower().endswith(".cr2"):
+            assert value["mimetype"] == "image/jpg", value
+            value["mimetype"] = "image/x-canon-cr2"
+        for v in value.values():
+            _cr2_entries_as_written(v)
+    elif isinstance(value, list):
+        for v in value:
+            _cr2_entries_as_written(v)
+
+
 @pytest.mark.unit
 def test_a_pages_only_adoption_writes_what_it_wrote_before(db_session, override_projects_root, tenant, monkeypatch):
     got = capture(db_session, override_projects_root, monkeypatch)
@@ -116,4 +130,8 @@ def test_a_pages_only_adoption_writes_what_it_wrote_before(db_session, override_
     for row in got_rows["records"]:
         for i in focal:
             assert row.pop(i) == "None", row
+    # A CR2 master's files entry is written image/x-canon-cr2, its type taken from its suffix
+    # (capture.manifestHandler._master_mimetype); the record, made earlier, holds image/jpg.
+    # The manifests and the journal both carry the lines; every other value of every line is as before.
+    _cr2_entries_as_written(want)
     assert {**got, "rows": got_rows, "result": result} == want
