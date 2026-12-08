@@ -429,6 +429,33 @@ def _hashed(password: Optional[str]) -> Optional[str]:
     return hash_password(password)
 
 
+def _change_account(db: Session, account, *, username: Optional[str], hashed_password: Optional[str],
+                    active: Optional[bool]) -> list:
+    """_write_account's change of an existing account; the changes to log.
+
+    A new password, and a change from active to inactive, end the account's
+    sessions (app.api.auth.end_sessions), and its token_version is read again.
+    """
+    changes = []
+    ends_sessions = False
+    if username is not None and username != account.username:
+        changes.append(f"username {account.username} -> {username}")
+        account.username = username
+    if hashed_password is not None:
+        changes.append("password")
+        account.hashed_password = hashed_password
+        ends_sessions = True
+    if active is not None:
+        if account.is_active and not active:
+            ends_sessions = True
+        account.is_active = bool(active)
+    if ends_sessions:
+        from app.api.auth import end_sessions
+        end_sessions(db, account.id)
+        db.expire(account, ["token_version"])
+    return changes
+
+
 def _write_account(db: Session, account, *, actor: str, username: Optional[str] = None,
                    hashed_password: Optional[str] = None, active: Optional[bool] = None):
     """Create the testing account (when `account` is None) or change it; flushed, not committed.
@@ -464,22 +491,7 @@ def _write_account(db: Session, account, *, actor: str, username: Optional[str] 
                        role=TESTING_ROLE, is_active=True, token_version=0)
         db.add(account)
     else:
-        ends_sessions = False
-        if username is not None and username != account.username:
-            changes.append(f"username {account.username} -> {username}")
-            account.username = username
-        if hashed_password is not None:
-            changes.append("password")
-            account.hashed_password = hashed_password
-            ends_sessions = True
-        if active is not None:
-            if account.is_active and not active:
-                ends_sessions = True
-            account.is_active = bool(active)
-        if ends_sessions:
-            from app.api.auth import end_sessions
-            end_sessions(db, account.id)
-            db.expire(account, ["token_version"])
+        changes = _change_account(db, account, username=username, hashed_password=hashed_password, active=active)
     try:
         db.flush()
     except IntegrityError:
@@ -1333,6 +1345,23 @@ def _rmdir_up(directories, deleted_parents, roots, left: list) -> None:
     """
     import os
 
+    candidates = _rmdir_candidates(directories, deleted_parents)
+    for candidate in sorted(candidates, key=lambda p: p.count(os.sep), reverse=True):
+        _norm, _directory, refusal = _testing_place(os.path.join(candidate, "x"), roots)
+        if refusal is not None or os.path.islink(candidate) or not os.path.isdir(candidate):
+            continue
+        try:
+            os.rmdir(candidate)
+        except OSError:
+            pass
+    _rmdir_testing_directories(directories, left)
+
+
+def _rmdir_candidates(directories, deleted_parents) -> set:
+    """The known subdirectories of each testing directory, and every directory between a deleted file and its
+    testing directory."""
+    import os
+
     candidates = set()
     for directory in directories:
         for sub in _KNOWN_SUBDIRS:
@@ -1342,14 +1371,13 @@ def _rmdir_up(directories, deleted_parents, roots, left: list) -> None:
         while any(current.startswith(d + os.sep) for d in directories):
             candidates.add(current)
             current = os.path.dirname(current)
-    for candidate in sorted(candidates, key=lambda p: p.count(os.sep), reverse=True):
-        _norm, _directory, refusal = _testing_place(os.path.join(candidate, "x"), roots)
-        if refusal is not None or os.path.islink(candidate) or not os.path.isdir(candidate):
-            continue
-        try:
-            os.rmdir(candidate)
-        except OSError:
-            pass
+    return candidates
+
+
+def _rmdir_testing_directories(directories, left: list) -> None:
+    """Remove each testing directory when empty and not a symlink; one still there is appended to `left`."""
+    import os
+
     for directory in directories:
         if os.path.islink(directory):
             left.append(f"{directory}: a symlink, not followed")
@@ -1576,30 +1604,41 @@ def copy_running_in(db: Session, volume_id: int) -> bool:
     return export_jobs.copying(_subtree(db, volume_id))
 
 
+def _mark_for_removal(db: Session, root_id: int, reason: str, now, holds):
+    """_purge_volume's first step: the tree's ids once it is marked removing and committed; None, rolled back,
+    when it is left."""
+    from app.models.volume import Volume
+
+    locked = _lock_tree(db, root_id, "before_lock")
+    if locked is None:
+        return None
+    ids, _records = locked
+    # A tree a USB copy is reading is left; from here no copy of it starts.
+    if not _hold_against_copies(holds, ids):
+        db.rollback()
+        return None
+    for row in db.query(Volume).filter(Volume.id.in_(ids)).populate_existing().all():
+        refuse_real_work(row)
+    if reason == FOR_EXPIRY and not _tree_due(db, ids, _naive(now) or _now()):
+        db.rollback()
+        return None
+    # The mark, committed alone before any file goes: from here the volumes
+    # take nothing new, and a crash leaves them to the next run.
+    db.query(Volume).filter(Volume.id.in_(ids), Volume.testing.is_(True)).update(
+        {Volume.testing_expires_at: REMOVING_AT}, synchronize_session=False)
+    db.commit()
+    return ids
+
+
 def _purge_volume(db: Session, volume, reason: str, now, holds) -> bool:
     """purge_volume's work, with `holds` open for its holds against USB copies."""
     from app.models.volume import Volume
     from app.models.record import RecordImage
 
     root_id = volume.id
-    locked = _lock_tree(db, root_id, "before_lock")
-    if locked is None:
+    ids = _mark_for_removal(db, root_id, reason, now, holds)
+    if ids is None:
         return False
-    ids, _records = locked
-    # A tree a USB copy is reading is left; from here no copy of it starts.
-    if not _hold_against_copies(holds, ids):
-        db.rollback()
-        return False
-    for row in db.query(Volume).filter(Volume.id.in_(ids)).populate_existing().all():
-        refuse_real_work(row)
-    if reason == FOR_EXPIRY and not _tree_due(db, ids, _naive(now) or _now()):
-        db.rollback()
-        return False
-    # The mark, committed alone before any file goes: from here the volumes
-    # take nothing new, and a crash leaves them to the next run.
-    db.query(Volume).filter(Volume.id.in_(ids), Volume.testing.is_(True)).update(
-        {Volume.testing_expires_at: REMOVING_AT}, synchronize_session=False)
-    db.commit()
     _purge_hook("after_mark", db, ids)
 
     locked = _lock_tree(db, root_id, None)

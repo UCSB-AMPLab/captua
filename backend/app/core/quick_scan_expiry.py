@@ -410,22 +410,8 @@ def _remove_unnamed(db: Session, base: int, name: str) -> tuple[bool, bool]:
             thumbnails = qs._Folder._open(THUMBNAILS_DIR, folder)
         except OSError as exc:
             left.append(f"{THUMBNAILS_DIR}: not a folder Captua opens ({exc!r})")
-        for parent, where in ((folder, ""), (thumbnails, THUMBNAILS_DIR)):
-            if parent is None:
-                continue
-            for entry in sorted(os.listdir(parent)):
-                if where == "" and entry == THUMBNAILS_DIR:
-                    continue
-                if not qs._PICTURE_NAME.fullmatch(entry):
-                    left.append(f"{where}/{entry}: not a file of a session's")
-                elif qs._unlink_in(parent, entry, left, where) == "removed":
-                    counts[where] += 1
-        for parent, child in ((folder, THUMBNAILS_DIR), (base, name)):
-            try:
-                os.rmdir(child, dir_fd=parent)
-                gone = child == name
-            except OSError:
-                pass
+        _unlink_unnamed_pictures(folder, thumbnails, left, counts)
+        gone = _rmdir_unnamed(base, folder, name)
     finally:
         if thumbnails is not None:
             os.close(thumbnails)
@@ -440,6 +426,35 @@ def _remove_unnamed(db: Session, base: int, name: str) -> tuple[bool, bool]:
     log_event(db, level="INFO", category="capture", action="quick_scan_unnamed_removed", actor=None,
               subject=name, detail=detail)
     return True, gone
+
+
+def _unlink_unnamed_pictures(folder: int, thumbnails: Optional[int], left: list, counts: dict) -> None:
+    """Unlink the files named like a picture in the folder and its thumbnails folder, counted by where they were.
+
+    Anything else, and a file _unlink_in does not remove, is appended to `left`.
+    """
+    for parent, where in ((folder, ""), (thumbnails, THUMBNAILS_DIR)):
+        if parent is None:
+            continue
+        for entry in sorted(os.listdir(parent)):
+            if where == "" and entry == THUMBNAILS_DIR:
+                continue
+            if not qs._PICTURE_NAME.fullmatch(entry):
+                left.append(f"{where}/{entry}: not a file of a session's")
+            elif qs._unlink_in(parent, entry, left, where) == "removed":
+                counts[where] += 1
+
+
+def _rmdir_unnamed(base: int, folder: int, name: str) -> bool:
+    """Remove the thumbnails folder, then the folder, each only when empty; whether the folder is gone."""
+    gone = False
+    for parent, child in ((folder, THUMBNAILS_DIR), (base, name)):
+        try:
+            os.rmdir(child, dir_fd=parent)
+            gone = child == name
+        except OSError:
+            pass
+    return gone
 
 
 def _unnamed_seen(root) -> list:
@@ -496,13 +511,7 @@ def remove_unnamed_folders(db: Session) -> int:
 
     named = {sid for (sid,) in db.query(QuickScanSession.id).all()}
     records = {r.id: r for r in db.query(QuickScanUnnamedFolder).all()}
-    seen: dict = {}
-    for root, problem in _known_roots():
-        if problem is not None:
-            continue
-        for name in _unnamed_seen(root):
-            if name not in named:
-                seen.setdefault(name, root)
+    seen = _unnamed_on_roots(_known_roots(), named)
     passed = pending()
     for name in set(records) - set(seen):
         db.delete(records.pop(name))
@@ -518,17 +527,37 @@ def remove_unnamed_folders(db: Session) -> int:
         if db.query(QuickScanSession.id).filter(QuickScanSession.id == name).first() is not None:
             db.rollback()
             continue
-        root = seen[name]
-        try:
-            anything, gone = _with_base(root, lambda base: _remove_unnamed(db, base, name))
-            if anything:
-                removed += 1
-            if gone:
-                db.query(QuickScanUnnamedFolder).filter(QuickScanUnnamedFolder.id == name).delete()
-                db.commit()
-        except OSError as exc:
-            logger.warning(f"Quick scan: {root}/{QUICK_SCAN_DIR}/{name} could not be removed ({exc!r}); left")
+        if _remove_unnamed_on(db, seen[name], name):
+            removed += 1
     return removed
+
+
+def _unnamed_on_roots(roots, named: set) -> dict:
+    """Each session-like folder no row in `named` names, on the roots without a problem: its name and its first root."""
+    seen: dict = {}
+    for root, problem in roots:
+        if problem is not None:
+            continue
+        for name in _unnamed_seen(root):
+            if name not in named:
+                seen.setdefault(name, root)
+    return seen
+
+
+def _remove_unnamed_on(db: Session, root, name: str) -> bool:
+    """_remove_unnamed for one folder on `root`, its record deleted once the folder is gone; whether anything went.
+
+    An OSError is logged and leaves the folder and its record.
+    """
+    anything = False
+    try:
+        anything, gone = _with_base(root, lambda base: _remove_unnamed(db, base, name))
+        if gone:
+            db.query(QuickScanUnnamedFolder).filter(QuickScanUnnamedFolder.id == name).delete()
+            db.commit()
+    except OSError as exc:
+        logger.warning(f"Quick scan: {root}/{QUICK_SCAN_DIR}/{name} could not be removed ({exc!r}); left")
+    return anything
 
 
 def run(db: Session) -> dict:
