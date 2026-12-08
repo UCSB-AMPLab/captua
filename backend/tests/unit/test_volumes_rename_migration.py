@@ -120,6 +120,18 @@ def _metadata():
     return Base.metadata
 
 
+# Columns the models hold that revisions after this one add: a schema
+# migrated only as far as this revision lacks them, and the drift guard
+# leaves them out. b2d4f6a8c0e5 adds record_images.sharpness (NEH-302).
+LATER_COLUMNS = {("record_images", "sharpness")}
+
+
+def _without_later_columns(diffs):
+    """compare_metadata's differences, less the add_column of each of LATER_COLUMNS."""
+    return [d for d in diffs
+            if not (isinstance(d, tuple) and d[0] == "add_column" and (d[2], d[3].name) in LATER_COLUMNS)]
+
+
 def _run(engine, fn):
     """Run `fn` of a revision as alembic/env.py does: SQLite's foreign keys off around one transaction."""
     from alembic.migration import MigrationContext
@@ -551,7 +563,7 @@ def test_upgrade_downgrade_and_upgrade_on_postgresql_keep_every_row():
         }
         with engine.connect() as conn:
             # The drift guard (alembic check) finds nothing.
-            assert compare_metadata(MigrationContext.configure(conn), _metadata()) == []
+            assert _without_later_columns(compare_metadata(MigrationContext.configure(conn), _metadata())) == []
             assert conn.execute(sa.text("SELECT pg_get_constraintdef(oid) FROM pg_constraint "
                                         "WHERE conname = 'check_volume_parent'")).scalar().count("parent_volume_id") == 2
         with engine.begin() as conn:
