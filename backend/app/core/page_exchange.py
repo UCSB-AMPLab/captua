@@ -264,10 +264,62 @@ def exchange_pages(db: Session, volume_id: int, actor: Optional[str]) -> dict:
         hold.__exit__(None, None, None)
 
 
+def _exchange_records(db: Session, ids: List[int]):
+    """Exchange the roles of the records' images, their missing sides, rejections and focal length warnings.
+
+    Returns (the ids of the images changed, sorted; the set of the records changed).
+    """
+    from app.models.record import Record, RecordImage, RecordRejection
+
+    changed_records = set()
+    image_ids = sorted(db.execute(
+        update(RecordImage)
+        .where(RecordImage.record_id.in_(ids), RecordImage.role.in_(tuple(OTHER)))
+        .values(role=_swap(RecordImage.role))
+        .returning(RecordImage.id)
+        .execution_options(synchronize_session=False)
+    ).scalars().all())
+    if image_ids:
+        changed_records |= {rid for (rid,) in db.query(RecordImage.record_id)
+                            .filter(RecordImage.id.in_(image_ids))}
+    changed_records |= set(db.execute(
+        update(Record)
+        .where(Record.id.in_(ids), Record.missing_side.in_(tuple(OTHER)))
+        .values(missing_side=_swap(Record.missing_side))
+        .returning(Record.id)
+        .execution_options(synchronize_session=False)
+    ).scalars().all())
+    db.execute(
+        update(RecordRejection)
+        .where(RecordRejection.record_id.in_(ids), RecordRejection.side.in_(tuple(OTHER)))
+        .values(side=_swap(RecordRejection.side))
+        .execution_options(synchronize_session=False)
+    )
+    db.expire_all()
+    for rec in db.query(Record).filter(Record.id.in_(ids), Record.focal_length_warnings.isnot(None)):
+        exchanged = _exchanged_warnings(rec.focal_length_warnings)
+        if exchanged != rec.focal_length_warnings:
+            rec.focal_length_warnings = exchanged
+    return image_ids, changed_records
+
+
+def _exchange_colour_cards(db: Session, volume_id: int) -> List[int]:
+    """Exchange the roles of the volume's dual colour card shots and of its dual sets' cameras; the shots' ids."""
+    shots = _dual_shots(db, volume_id)
+    shot_ids = [s.id for s in shots]
+    for shot in shots:
+        shot.role = OTHER[shot.role]
+    for card_set in _dual_sets(db, volume_id):
+        cameras = card_set.cameras
+        if isinstance(cameras, list):
+            card_set.cameras = [{**c, "role": OTHER[c["role"]]}
+                                if isinstance(c, dict) and c.get("role") in OTHER else c for c in cameras]
+    return shot_ids
+
+
 def _exchange_held(db: Session, volume_id: int, actor: Optional[str]) -> dict:
     from app.core.adopt_journal import refuse_if_journaled
     from app.core.record_sequence import VolumeChangedError, lock_volume_records
-    from app.models.record import Record, RecordImage, RecordRejection
     from app.models.system_log import SystemLog
 
     try:
@@ -291,44 +343,9 @@ def _exchange_held(db: Session, volume_id: int, actor: Optional[str]) -> dict:
     image_ids: List[int] = []
     changed_records = set()
     if ids:
-        image_ids = sorted(db.execute(
-            update(RecordImage)
-            .where(RecordImage.record_id.in_(ids), RecordImage.role.in_(tuple(OTHER)))
-            .values(role=_swap(RecordImage.role))
-            .returning(RecordImage.id)
-            .execution_options(synchronize_session=False)
-        ).scalars().all())
-        if image_ids:
-            changed_records |= {rid for (rid,) in db.query(RecordImage.record_id)
-                                .filter(RecordImage.id.in_(image_ids))}
-        changed_records |= set(db.execute(
-            update(Record)
-            .where(Record.id.in_(ids), Record.missing_side.in_(tuple(OTHER)))
-            .values(missing_side=_swap(Record.missing_side))
-            .returning(Record.id)
-            .execution_options(synchronize_session=False)
-        ).scalars().all())
-        db.execute(
-            update(RecordRejection)
-            .where(RecordRejection.record_id.in_(ids), RecordRejection.side.in_(tuple(OTHER)))
-            .values(side=_swap(RecordRejection.side))
-            .execution_options(synchronize_session=False)
-        )
-        db.expire_all()
-        for rec in db.query(Record).filter(Record.id.in_(ids), Record.focal_length_warnings.isnot(None)):
-            exchanged = _exchanged_warnings(rec.focal_length_warnings)
-            if exchanged != rec.focal_length_warnings:
-                rec.focal_length_warnings = exchanged
+        image_ids, changed_records = _exchange_records(db, ids)
 
-    shots = _dual_shots(db, volume_id)
-    shot_ids = [s.id for s in shots]
-    for shot in shots:
-        shot.role = OTHER[shot.role]
-    for card_set in _dual_sets(db, volume_id):
-        cameras = card_set.cameras
-        if isinstance(cameras, list):
-            card_set.cameras = [{**c, "role": OTHER[c["role"]]}
-                                if isinstance(c, dict) and c.get("role") in OTHER else c for c in cameras]
+    shot_ids = _exchange_colour_cards(db, volume_id)
 
     volume_name = volume.name
     stem = volume.filename_stem
