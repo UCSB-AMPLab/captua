@@ -22,7 +22,7 @@ from app.schemas.volume import (
     AdoptPlanRead, AdoptRequest, AdoptResultRead, VolumeCreate, VolumeCreateRequest, VolumeRead, VolumeUpdate,
     VolumeWithChildren,
 )
-from app.schemas.record import MissingOpeningsCreate, RecordRead, RecordStatusChangeRead, ReorderRecords
+from app.schemas.record import MissingOpeningsCreate, RecordListRead, RecordStatusChangeRead, ReorderRecords
 # The one place a status transition is validated and applied, so the
 # promotion invariant cannot be skipped by reaching a record from here
 # (NEH-260). cameras.py imports _supersede_current_images the same way.
@@ -1787,7 +1787,7 @@ def set_record_order(
 # Openings never captured (contract 1.9 §10)
 # ==============================================================================
 
-@router.post("/{volume_id}/records/missing-opening", response_model=List[RecordRead])
+@router.post("/{volume_id}/records/missing-opening", response_model=List[RecordListRead])
 def mark_missing_openings(
     volume_id: int,
     payload: MissingOpeningsCreate,
@@ -1848,7 +1848,7 @@ def mark_missing_openings(
         image_upload_scheduler.wake()
     for rec in made:
         db.refresh(rec)
-    out = [_serialize_record(rec) for rec in made]
+    out = [_serialize_record(rec, schema=RecordListRead) for rec in made]
     log_event(db, level="INFO", category="activity", action="missing_openings_marked",
               actor=current_user.username, subject=volume.name,
               detail=(f"volume {volume_id} after {payload.afterRecordId} count={count} "

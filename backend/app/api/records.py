@@ -18,7 +18,7 @@ from app.models.record import Record, RecordImage, ExifData, RecordAnnotation, R
 from app.models.camera import CameraSettings
 from app.models.user import User
 from app.schemas.record import (
-	RecordCreate, RecordRead, RecordUpdate,
+	RecordCreate, RecordListRead, RecordRead, RecordUpdate,
 	RecordImageCreate, RecordImageRead, RecordImageUpdate,
 	RecordStatusUpdate, BulkStatusUpdate, STATUS_TRANSITIONS,
 	RecordAnnotationCreate, RecordAnnotationRead,
@@ -72,9 +72,17 @@ def _save_upload_capped(src, dst_path: Path, max_bytes: int) -> int:
 	return total
 
 
-def _serialize_record(rec: Record, include_superseded: bool = False) -> RecordRead:
-	"""RecordRead.model_validate(rec), with images narrowed to current-only by default (NEH-208)."""
-	data = RecordRead.model_validate(rec)
+def _images_without_raw_exif():
+	"""Load a record's images with their EXIF row, leaving the `raw_exif` column unread: a list of records never returns it."""
+	return joinedload(Record.images).joinedload(RecordImage.exif_data).defer(ExifData.raw_exif)
+
+
+def _serialize_record(rec: Record, include_superseded: bool = False, schema: type = RecordRead) -> RecordRead:
+	"""`schema`.model_validate(rec), with images narrowed to current-only by default (NEH-208).
+
+	`schema` is RecordRead for one record, RecordListRead for a response with many.
+	"""
+	data = schema.model_validate(rec)
 	if not include_superseded:
 		data.images = [img for img in data.images if img.is_current]
 	return data
@@ -299,7 +307,7 @@ def create_record(
 	return RecordRead.model_validate(rec)
 
 
-@router.get("/", response_model=List[RecordRead])
+@router.get("/", response_model=List[RecordListRead])
 def list_records(
 	skip: int = Query(default=0, ge=0),
 	limit: int = Query(default=100, ge=1, le=1000),
@@ -311,7 +319,7 @@ def list_records(
 	db: Session = Depends(get_db_dependency)
 ):
 	"""List the records of the caller's space (app.core.testing_space.scope_query), with optional filtering."""
-	query = scope_query(db.query(Record).options(joinedload(Record.images)), Record, current_user, space)
+	query = scope_query(db.query(Record).options(_images_without_raw_exif()), Record, current_user, space)
 	
 	if project_id is not None:
 		query = query.filter(Record.project_id == project_id)
@@ -336,7 +344,7 @@ def list_records(
 	else:
 		query = query.order_by(Record.id)
 	recs = query.offset(skip).limit(limit).all()
-	return [_serialize_record(r) for r in recs]
+	return [_serialize_record(r, schema=RecordListRead) for r in recs]
 
 
 @router.get("/count")
@@ -1875,7 +1883,7 @@ def update_record_status(
 	return _serialize_record(rec)
 
 
-@router.post("/bulk-status", response_model=List[RecordRead])
+@router.post("/bulk-status", response_model=List[RecordListRead])
 def bulk_update_status(
 	payload: BulkStatusUpdate,
 	current_user: User = Depends(allow_read_only),
@@ -1929,7 +1937,7 @@ def bulk_update_status(
 	if skipped:
 		logger.info(f"bulk-status: skipped {len(skipped)} records (invalid transition or insufficient role): {skipped}")
 
-	return [_serialize_record(r) for r in updated]
+	return [_serialize_record(r, schema=RecordListRead) for r in updated]
 
 
 # ==============================================================================
