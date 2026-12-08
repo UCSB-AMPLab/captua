@@ -415,8 +415,10 @@ class DeviceInfo(BaseModel):
 	# with another value. Empty when all were set, and on other backends.
 	settings_unconfirmed: List[str] = []
 	# True when the body's init has not returned for the backend's limit
-	# (gphoto2, NEH-418): the camera is not answering, and the operator
-	# switches it off and on or restarts the unit.
+	# (gphoto2, NEH-418), or has failed with a transport error after the
+	# backend's USB resets of it are used up (gphoto2, NEH-499): the camera
+	# is not answering, and the operator switches it off and on or restarts
+	# the unit.
 	not_answering: bool = False
 	# The unit's exposure on this camera (NEH-346, app.core.unit_exposure.
 	# device_exposure): what Captua sets on this kind of camera, what was read

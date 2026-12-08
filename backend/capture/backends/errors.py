@@ -58,11 +58,15 @@ class PreviewFrameFailedError(RuntimeError):
 
 
 class CameraNotAnsweringError(RuntimeError):
-    """A camera's init has held the backend's init gate for too long and has not returned.
+    """A camera gives no answer the backend can act on.
 
-    Raised to a caller that would otherwise wait on that init: for the
-    other body's open, and for any request that waits for the camera the
-    hung init holds. camera_index is the camera whose init it is, or None
+    Raised in two cases. A camera's init has held the backend's init gate
+    for too long and has not returned: raised to a caller that would
+    otherwise wait on that init, for the other body's open, and for any
+    request that waits for the camera the hung init holds. Or a body's
+    init has failed with a transport error after the backend has used up
+    the USB resets it allows for that body (gphoto2, NEH-499): raised to
+    the open of that body. camera_index is the camera concerned, or None
     when the backend does not know it. Nothing is restarted or abandoned:
     the operator switches the camera off and on, or restarts the unit.
     """
