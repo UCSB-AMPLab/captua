@@ -2199,7 +2199,14 @@ class ChdkBackend(CameraBackend):
         A body that has left the bus is replaced and the capture retried
         once, by _retry_once_if_gone; body_identified is then called again,
         for the body the retry holds.
+
+        The caller's camera_config is marked awb_ignored: a CHDK body takes
+        no `awb` (the Pi cameras' white balance mode), so the image's
+        camera_settings row records no white balance from it
+        (app.core.unit_exposure.camera_settings_columns). Not a dataclass
+        field, so never in the manifest.
         """
+        camera_config.awb_ignored = True
         camera_index = getattr(camera_config, "camera_index", 0)
         return self._retry_once_if_gone(
             camera_index, "capture",
