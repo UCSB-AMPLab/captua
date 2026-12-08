@@ -1913,7 +1913,7 @@ export const es = {
 	// same camera in the volume. `camera` names a camera, as in fl_volume.
 	fl_sharp_title: 'Revisa el enfoque',
 	fl_sharp: (camera: 'left' | 'right' | 'single'): string =>
-		`La última foto de ${camera === 'left' ? 'la cámara izquierda' : camera === 'right' ? 'la cámara derecha' : 'la cámara'} quedó menos nítida que sus fotos anteriores de este volumen. Revisa el anillo de enfoque de su lente y que nadie haya movido nada, y vuelve a tomar la foto.`,
+		`La última foto de ${camera === 'left' ? 'la cámara izquierda' : camera === 'right' ? 'la cámara derecha' : 'la cámara'} quedó menos nítida que las fotos anteriores de esa cámara en este volumen. Revisa el anillo de enfoque de su lente y comprueba que no se haya movido nada. Luego vuelve a capturar.`,
 	// NEH-339: the focus check of a DSLR unit, opened with "Reenfocar" or
 	// by itself at the start of a session or after a break.
 	focus_refocus: 'Reenfocar',
@@ -2812,7 +2812,7 @@ export const es = {
 		`${camera === 'left' ? 'Cámara izquierda' : camera === 'right' ? 'Cámara derecha' : 'Cámara'} a ${formatDecimal(now, 'es', 2)} mm; ${formatDecimal(start, 'es', 2)} mm al comienzo del volumen.`,
 	// NEH-302: the flag of a record whose picture is markedly less sharp than
 	// the earlier pictures of its camera in the volume; cameras as in fl_*.
-	pill_sharpness: 'Menos nítida',
+	pill_sharpness: 'Foto menos nítida',
 	pill_sharpness_tip: (camera: 'left' | 'right' | 'single'): string =>
 		`La foto de ${camera === 'left' ? 'la cámara izquierda' : camera === 'right' ? 'la cámara derecha' : 'la cámara'} está menos nítida que las fotos anteriores de esa cámara en este volumen.`,
 	// The legend under the grid.

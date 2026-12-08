@@ -172,7 +172,7 @@ describe('the sharpness warning (NEH-302)', () => {
 
 	it('names the camera, not the page, in both languages', () => {
 		expect(en.fl_sharp('left')).toBe(
-			'The last picture from the left camera is less sharp than its earlier pictures in this volume. Check the focus ring on its lens and that nothing has been moved, then retake the picture.'
+			'The last picture from the left camera is less sharp than its earlier pictures in this volume. Check the focus ring on its lens and that nothing has been moved. Then capture again.'
 		);
 		expect(en.fl_sharp('single')).toContain('from the camera is less sharp');
 		expect(es.fl_sharp('right')).toContain('la cámara derecha');

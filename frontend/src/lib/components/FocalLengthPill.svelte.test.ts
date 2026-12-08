@@ -94,7 +94,7 @@ describe('FocalLengthPill', () => {
 				focal_length_warnings: [{ kind: 'sharpness', role: 'right', score: 0.05, baseline: 0.6 }]
 			}
 		});
-		expect(sharpOf(container)?.textContent?.trim()).toBe('Menos nítida');
+		expect(sharpOf(container)?.textContent?.trim()).toBe('Foto menos nítida');
 		expect(sharpOf(container)?.getAttribute('title')).toBe(es.pill_sharpness_tip('left'));
 		expect(es.pill_sharpness_tip('left')).toContain('la cámara izquierda');
 	});

@@ -1819,7 +1819,7 @@ export const en: Messages = {
 	// same camera in the volume. `camera` names a camera, as in fl_volume.
 	fl_sharp_title: 'Check the focus',
 	fl_sharp: (camera: 'left' | 'right' | 'single') =>
-		`The last picture from ${camera === 'left' ? 'the left camera' : camera === 'right' ? 'the right camera' : 'the camera'} is less sharp than its earlier pictures in this volume. Check the focus ring on its lens and that nothing has been moved, then retake the picture.`,
+		`The last picture from ${camera === 'left' ? 'the left camera' : camera === 'right' ? 'the right camera' : 'the camera'} is less sharp than its earlier pictures in this volume. Check the focus ring on its lens and that nothing has been moved. Then capture again.`,
 	// NEH-339: the focus check of a DSLR unit.
 	focus_refocus: 'Refocus',
 	focus_title: 'Check focus',
