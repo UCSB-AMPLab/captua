@@ -2597,6 +2597,20 @@ def _commit_capture(db: Session, request, kind: str, user: User) -> Optional[dic
 		return stored
 
 
+def _locked_retake_record(db: Session, record_id: Optional[int]):
+	"""The record a capture retakes, loaded with its row locked; None for a capture of a new record.
+
+	A record_id that names no record is refused 404.
+	"""
+	if not record_id:
+		return None
+	from app.api.records import _locked_record
+	retake_record = _locked_record(db, record_id)
+	if not retake_record:
+		raise HTTPException(status_code=404, detail=f"Record {record_id} not found")
+	return retake_record
+
+
 @router.post("/capture", response_model=CaptureResponse, dependencies=_CAPTURE_BUSY)
 @capture_requests.answered_first("single")
 def trigger_capture(
@@ -2628,12 +2642,7 @@ def trigger_capture(
 	_refuse_a_project_name_outside_the_testing_space(db, request.project_name, current_user)
 	_refuse_a_testing_capture_below_the_reserve(db, current_user)
 	_refuse_expected_images_without_a_record(request.expected_image_ids, request.record_id)
-	retake_record = None
-	if request.record_id:
-		from app.api.records import _locked_record
-		retake_record = _locked_record(db, request.record_id)
-		if not retake_record:
-			raise HTTPException(status_code=404, detail=f"Record {request.record_id} not found")
+	retake_record = _locked_retake_record(db, request.record_id)
 	_refuse_capture_without_volume_or_stem(db, request.volume_id, retake_record)
 	_refuse_retake_out_of_the_operators_hands(retake_record)
 	_refuse_a_retake_of_other_images(retake_record, request.expected_image_ids)
@@ -2818,12 +2827,7 @@ def trigger_dual_capture(
 	_refuse_a_testing_capture_below_the_reserve(db, current_user)
 	_refuse_expected_images_without_a_record(request.expected_image_ids, request.record_id)
 	_refuse_an_insert_that_retakes(request.after_record_id, request.record_id)
-	retake_record = None
-	if request.record_id:
-		from app.api.records import _locked_record
-		retake_record = _locked_record(db, request.record_id)
-		if not retake_record:
-			raise HTTPException(status_code=404, detail=f"Record {request.record_id} not found")
+	retake_record = _locked_retake_record(db, request.record_id)
 	_lock_the_volume_for_an_insert(db, request.after_record_id, request.volume_id)
 	_refuse_capture_without_volume_or_stem(db, request.volume_id, retake_record)
 	_refuse_an_insert_after_a_record_elsewhere(db, request.after_record_id, request.volume_id)

@@ -885,6 +885,18 @@ def shot_set_number(stem: str, name: str) -> Optional[int]:
     return number
 
 
+def _open_set_entry(db: Session, card_set, camera_index: int) -> dict:
+    """The entry of `camera_index` in an open set; a closed set (409) or a camera not in it (422) is rolled back and refused."""
+    if card_set.outcome is not None:
+        db.rollback()
+        raise refusal(409, SET_CLOSED, SET_CLOSED_MESSAGE)
+    entry = next((c for c in card_set.cameras or [] if int(c.get("camera_index", -1)) == camera_index), None)
+    if entry is None:
+        db.rollback()
+        raise refusal(422, CAMERA_NOT_IN_SET, CAMERA_NOT_IN_SET_MESSAGE)
+    return entry
+
+
 def take_shot(db: Session, volume_id: int, set_id: int, camera_index: int, user,
               resolution: str = "high"):
     """Photograph the colour card with one camera of an open set; returns the shot row (module header).
@@ -907,13 +919,7 @@ def take_shot(db: Session, volume_id: int, set_id: int, camera_index: int, user,
     volume = _locked_volume(db, volume_id)
     _refuse_unless_asked(db, volume)
     card_set = _set_of(db, volume_id, set_id)
-    if card_set.outcome is not None:
-        db.rollback()
-        raise refusal(409, SET_CLOSED, SET_CLOSED_MESSAGE)
-    entry = next((c for c in card_set.cameras or [] if int(c.get("camera_index", -1)) == camera_index), None)
-    if entry is None:
-        db.rollback()
-        raise refusal(422, CAMERA_NOT_IN_SET, CAMERA_NOT_IN_SET_MESSAGE)
+    entry = _open_set_entry(db, card_set, camera_index)
     guard = _camera_guard(camera_index)
     if not guard.acquire(blocking=False):
         db.rollback()
@@ -979,6 +985,77 @@ def _backup_name(path: Path) -> Path:
     return path.with_name(f"{path.stem}.old-{secrets.token_hex(4)}{path.suffix}")
 
 
+def _set_aside_earlier_files(shot, moves, backups, kept) -> None:
+    """Step 2 of _save_shot: rename the earlier shot's files, and any file at a new file's name, to backup names.
+
+    Each (original, backup) pair is added to `backups` as it is made, so a
+    failure part way leaves `backups` naming every rename done; a file at a
+    new file's name that no row holds is also added to `kept`.
+    """
+    if shot is not None:
+        from app.core.paths import resolve_within_storage
+        for raw in _shot_files(shot):
+            old = resolve_within_storage(raw) if raw else None
+            if old is not None and old.is_file():
+                backup = _backup_name(old)
+                os.replace(old, backup)
+                backups.append((old, backup))
+    for _src, dst in moves:
+        if dst.is_file():
+            backup = _backup_name(dst)
+            os.replace(dst, backup)
+            backups.append((dst, backup))
+            kept.append(backup)
+            logger.warning(f"Colour card: {dst.name} was at the name of a shot and no row held it; "
+                           f"kept as {backup.name}")
+
+
+def _shot_hardware_id(camera_config, entry, hw_id):
+    """The hardware id a shot records: the body the backend reported, else the set's entry, else the registry's."""
+    if getattr(camera_config, "body_reported", False) is True:
+        return camera_config.body_id
+    return entry.get("hardware_id") or hw_id
+
+
+def _calibration_files(master, preview, has_preview, sha, preview_sha, rotate) -> list:
+    """The `files` of a shot's manifest line: the master, and a RAW master's preview."""
+    from app.core.paths import CALIBRATION_DIR, is_raw_suffix
+
+    files = [{"role": "calibration", "relative_path": f"{CALIBRATION_DIR}/{master.name}",
+              "bytes": master.stat().st_size, "mimetype": "image/jpeg" if not is_raw_suffix(master)
+              else "application/octet-stream", "sha256": sha, "rotate_deg": rotate}]
+    if has_preview:
+        files.append({"role": "calibration_preview", "relative_path": f"{CALIBRATION_DIR}/{preview.name}",
+                      "bytes": preview.stat().st_size, "mimetype": "image/jpeg", "sha256": preview_sha,
+                      "rotate_deg": rotate})
+    return files
+
+
+def _put_earlier_files_back(placed, backups) -> None:
+    """Undo steps 2 and 3 of a failed _save_shot: remove the new files placed, rename the backups back."""
+    for dst in placed:
+        try:
+            dst.unlink(missing_ok=True)
+        except OSError:
+            pass
+    for old, backup in backups:
+        try:
+            os.replace(backup, old)
+        except OSError as exc:
+            logger.error(f"Colour card: the earlier shot {old} could not be put back from {backup}: {exc}")
+
+
+def _remove_backups(backups, kept) -> None:
+    """Step 5 of _save_shot: remove the earlier shot's backups; a kept file stays under its backup name."""
+    for _old, backup in backups:
+        if backup in kept:
+            continue
+        try:
+            backup.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning(f"Colour card: could not remove {backup}: {exc}")
+
+
 def _save_shot(db, shot, card_set, camera_index, entry, hw_id, user, camera_config, metadata, camera_settings,
                volume, root, folder, moves, master, preview, has_preview, master_tmp, preview_tmp):
     """Save a shot written under its temporary names; the camera's earlier shot is removed only once this one is committed.
@@ -1010,7 +1087,6 @@ def _save_shot(db, shot, card_set, camera_index, entry, hw_id, user, camera_conf
     at the row's path, reported as a missing shot file, with the backup as
     an orphan.
     """
-    from app.core.paths import CALIBRATION_DIR, is_raw_suffix
     from app.models.colour_card import ColourCardShot
     from capture.camera import recorded_rotation
     from capture.manifestHandler import append_calibration_record
@@ -1023,22 +1099,7 @@ def _save_shot(db, shot, card_set, camera_index, entry, hw_id, user, camera_conf
     kept: List[Path] = []
     placed: List[Path] = []
     try:
-        if shot is not None:
-            from app.core.paths import resolve_within_storage
-            for raw in _shot_files(shot):
-                old = resolve_within_storage(raw) if raw else None
-                if old is not None and old.is_file():
-                    backup = _backup_name(old)
-                    os.replace(old, backup)
-                    backups.append((old, backup))
-        for _src, dst in moves:
-            if dst.is_file():
-                backup = _backup_name(dst)
-                os.replace(dst, backup)
-                backups.append((dst, backup))
-                kept.append(backup)
-                logger.warning(f"Colour card: {dst.name} was at the name of a shot and no row held it; "
-                               f"kept as {backup.name}")
+        _set_aside_earlier_files(shot, moves, backups, kept)
         for src, dst in moves:
             os.replace(src, dst)
             placed.append(dst)
@@ -1046,17 +1107,8 @@ def _save_shot(db, shot, card_set, camera_index, entry, hw_id, user, camera_conf
         capture_id = str(uuid.uuid4())
         settings = shot_settings(camera_settings, metadata, preview if has_preview else master)
         role = entry.get("role")
-        if getattr(camera_config, "body_reported", False) is True:
-            hw_identity = camera_config.body_id
-        else:
-            hw_identity = entry.get("hardware_id") or hw_id
-        files = [{"role": "calibration", "relative_path": f"{CALIBRATION_DIR}/{master.name}",
-                  "bytes": master.stat().st_size, "mimetype": "image/jpeg" if not is_raw_suffix(master)
-                  else "application/octet-stream", "sha256": sha, "rotate_deg": rotate}]
-        if has_preview:
-            files.append({"role": "calibration_preview", "relative_path": f"{CALIBRATION_DIR}/{preview.name}",
-                          "bytes": preview.stat().st_size, "mimetype": "image/jpeg", "sha256": preview_sha,
-                          "rotate_deg": rotate})
+        hw_identity = _shot_hardware_id(camera_config, entry, hw_id)
+        files = _calibration_files(master, preview, has_preview, sha, preview_sha, rotate)
         fields = dict(hardware_id=hw_identity, role=role, capture_id=capture_id, filename=master.name,
                       file_path=str(master), file_size=master.stat().st_size, sha256=sha,
                       preview_filename=preview.name if has_preview else None,
@@ -1084,24 +1136,9 @@ def _save_shot(db, shot, card_set, camera_index, entry, hw_id, user, camera_conf
         db.commit()
     except Exception:
         db.rollback()
-        for dst in placed:
-            try:
-                dst.unlink(missing_ok=True)
-            except OSError:
-                pass
-        for old, backup in backups:
-            try:
-                os.replace(backup, old)
-            except OSError as exc:
-                logger.error(f"Colour card: the earlier shot {old} could not be put back from {backup}: {exc}")
+        _put_earlier_files_back(placed, backups)
         raise
-    for _old, backup in backups:
-        if backup in kept:
-            continue
-        try:
-            backup.unlink(missing_ok=True)
-        except OSError as exc:
-            logger.warning(f"Colour card: could not remove {backup}: {exc}")
+    _remove_backups(backups, kept)
     db.refresh(shot)
     logger.info(f"Colour card: shot {master.name} taken in volume {volume.id}, capture_id={shot.capture_id}")
     return shot
@@ -1338,8 +1375,12 @@ def name_problem(name) -> Optional[str]:
 
 def manifest_problems(stem: str, shots: List[dict], pages: List[dict]) -> Tuple[List[str], List[str]]:
     """(key problems, identity problems) of the volume's `calibration` entries; both empty when the manifest may be written."""
+    return _key_problems(stem, shots), _identity_problems(shots, pages)
+
+
+def _key_problems(stem: str, shots: List[dict]) -> List[str]:
+    """manifest_problems' key problems: a shot's name or preview name, or a key outside the volume's calibration folder."""
     keys: List[str] = []
-    identity: List[str] = []
     for shot in shots:
         name = shot.get("filename")
         why = name_problem(name)
@@ -1354,6 +1395,12 @@ def manifest_problems(stem: str, shots: List[dict], pages: List[dict]) -> Tuple[
             keys.append(f"{shot.get('objectKey')} is not {stem}/calibration/{name}")
         if "previewObjectKey" in shot and shot["previewObjectKey"] != f"{stem}/calibration/{preview_name}":
             keys.append(f"{shot['previewObjectKey']} is not {stem}/calibration/{preview_name}")
+    return keys
+
+
+def _identity_problems(shots: List[dict], pages: List[dict]) -> List[str]:
+    """manifest_problems' identity problems: a shot's id or key that a page or an earlier shot also has."""
+    identity: List[str] = []
     seen: Dict[Tuple[str, str], str] = {}
     for page in pages:
         for field in ("captureId", "objectKey", "previewObjectKey"):
@@ -1369,7 +1416,7 @@ def manifest_problems(stem: str, shots: List[dict], pages: List[dict]) -> Tuple[
                 identity.append(f"{field} {value} is also {seen[slot]}'s")
             else:
                 seen[slot] = "another shot"
-    return keys, identity
+    return identity
 
 
 def uploadable_counts(db: Session, volume_ids) -> Dict[int, int]:

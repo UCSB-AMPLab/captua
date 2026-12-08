@@ -502,5 +502,6 @@ def test_a_retake_locks_the_record_before_the_volume(name):
     from app.api import cameras as cameras_api
 
     src = inspect.getsource(getattr(cameras_api, name))
-    assert _before(src, "_locked_record(db, request.record_id)",
+    assert _before(src, "_locked_retake_record(db, request.record_id)",
                    "_refuse_capture_without_volume_or_stem(db, request.volume_id, retake_record)")
+    assert "_locked_record(db, record_id)" in inspect.getsource(cameras_api._locked_retake_record)
