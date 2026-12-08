@@ -239,6 +239,79 @@ def _call(transport, method: str, *args) -> TransportResult:
     return fisqua_outbox._redacted(answer)
 
 
+def _read_operators(db: Session) -> tuple[Optional[dict], Optional[dict]]:
+    """(the PUT body, None), or (None, the answer) when the users are not sent now. _operators.lock held."""
+    try:
+        # Read again under the lock a change of mode holds from its PUT to
+        # its commit (unit_mode.change): a switch out of fisqua that won
+        # the lock is seen here, and the body below carries the mode
+        # stored now, never the one a switch has just replaced.
+        if not unit_mode.link_on(db):
+            db.rollback()
+            _operators.due = True
+            return None, unit_mode.off(db)
+        if fisqua_outbox.config_error() is not None:
+            return None, {"status": "config_error"}
+        body = operators_body(db)
+        db.rollback()
+    except Exception:
+        db.rollback()
+        logger.exception("Reading the unit's users for Fisqua failed; sent at the next tick")
+        _operators.due = True
+        return None, {"status": "error"}
+    return body, None
+
+
+def _operators_held_back(body: dict, refused: Optional[dict]) -> Optional[dict]:
+    """The answer when `body` is the refused list or longer than MAX_OPERATORS, else None. _operators.lock held."""
+    if refused is not None:
+        if body == refused:
+            return {"status": "refused"}
+        _operators.refused_body = None
+    if len(body[fc.F_OPERATORS]) > fc.MAX_OPERATORS:
+        logger.warning("The unit has %d admins and operators, more than the %d Fisqua takes; the list is "
+                       "not sent until it changes", len(body[fc.F_OPERATORS]), fc.MAX_OPERATORS)
+        _operators.refused_body = body
+        _operators.due = False
+        return {"status": "refused"}
+    return None
+
+
+def _operators_answered(answer: TransportResult, body: dict, now: datetime) -> dict:
+    """What a PUT of the users came to, with the state it leaves. _operators.lock held."""
+    if answer.outcome == unit_mode.OFF_STATUS:
+        # The transport's mode gate refused it, and nothing was sent.
+        _operators.due = True
+        return {"status": unit_mode.OFF_STATUS}
+    if answer.outcome == "config_error":
+        fisqua_outbox.record_config_error(answer.status_code, answer.reason, now)
+        _operators.due = True
+        return {"status": "config_error"}
+    if answer.outcome == "unsupported":
+        _note_unsupported(answer)
+        _operators.due = True
+        return {"status": "unsupported"}
+    if answer.outcome == "refused":
+        logger.warning("Fisqua refused the unit's users (HTTP %s): %s; not sent again until the list changes",
+                       answer.status_code,
+                       fisqua_outbox.scrub(json.dumps(answer.problems, ensure_ascii=False)
+                                           if answer.problems else (answer.error or "no problems given")))
+        _operators.refused_body = body
+        _operators.due = False
+        _note_send_answered(delivered=False)
+        return {"status": "refused"}
+    if answer.outcome != "delivered":
+        _note_send_failed(answer)
+        if answer.retry_after is not None:
+            fisqua_outbox.call_budget.cool_down(answer.retry_after)
+        _operators.due = True
+        return {"status": "error"}
+    _note_send_answered(delivered=True)
+    _operators.due = False
+    _operators.sent_at = _monotonic()
+    return {"status": "sent", "operators": len(body[fc.F_OPERATORS])}
+
+
 def send_operators(db: Session, *, transport=None, now: Optional[datetime] = None,
                    only_if_due: bool = False) -> dict:
     """PUT the unit's users to Fisqua. Never raises.
@@ -261,72 +334,46 @@ def send_operators(db: Session, *, transport=None, now: Optional[datetime] = Non
             refused = _operators.refused_body
             if only_if_due and refused is None and not _operators.is_due():
                 return {"status": "not_due"}
-            try:
-                # Read again under the lock a change of mode holds from its PUT to
-                # its commit (unit_mode.change): a switch out of fisqua that won
-                # the lock is seen here, and the body below carries the mode
-                # stored now, never the one a switch has just replaced.
-                if not unit_mode.link_on(db):
-                    db.rollback()
-                    _operators.due = True
-                    return unit_mode.off(db)
-                if fisqua_outbox.config_error() is not None:
-                    return {"status": "config_error"}
-                body = operators_body(db)
-                db.rollback()
-            except Exception:
-                db.rollback()
-                logger.exception("Reading the unit's users for Fisqua failed; sent at the next tick")
-                _operators.due = True
-                return {"status": "error"}
-            if refused is not None:
-                if body == refused:
-                    return {"status": "refused"}
-                _operators.refused_body = None
-            if len(body[fc.F_OPERATORS]) > fc.MAX_OPERATORS:
-                logger.warning("The unit has %d admins and operators, more than the %d Fisqua takes; the list is "
-                               "not sent until it changes", len(body[fc.F_OPERATORS]), fc.MAX_OPERATORS)
-                _operators.refused_body = body
-                _operators.due = False
-                return {"status": "refused"}
+            body, stopped = _read_operators(db)
+            if stopped is not None:
+                return stopped
+            stopped = _operators_held_back(body, refused)
+            if stopped is not None:
+                return stopped
             if not fisqua_outbox.call_budget.take():
                 _operators.due = True
                 return {"status": "rate_limited"}
             answer = _call(transport, "put_operators", body)
-            if answer.outcome == unit_mode.OFF_STATUS:
-                # The transport's mode gate refused it, and nothing was sent.
-                _operators.due = True
-                return {"status": unit_mode.OFF_STATUS}
-            if answer.outcome == "config_error":
-                fisqua_outbox.record_config_error(answer.status_code, answer.reason, now)
-                _operators.due = True
-                return {"status": "config_error"}
-            if answer.outcome == "unsupported":
-                _note_unsupported(answer)
-                _operators.due = True
-                return {"status": "unsupported"}
-            if answer.outcome == "refused":
-                logger.warning("Fisqua refused the unit's users (HTTP %s): %s; not sent again until the list changes",
-                               answer.status_code,
-                               fisqua_outbox.scrub(json.dumps(answer.problems, ensure_ascii=False)
-                                                   if answer.problems else (answer.error or "no problems given")))
-                _operators.refused_body = body
-                _operators.due = False
-                _note_send_answered(delivered=False)
-                return {"status": "refused"}
-            if answer.outcome != "delivered":
-                _note_send_failed(answer)
-                if answer.retry_after is not None:
-                    fisqua_outbox.call_budget.cool_down(answer.retry_after)
-                _operators.due = True
-                return {"status": "error"}
-            _note_send_answered(delivered=True)
-            _operators.due = False
-            _operators.sent_at = _monotonic()
-            return {"status": "sent", "operators": len(body[fc.F_OPERATORS])}
+            return _operators_answered(answer, body, now)
     finally:
         if owned:
             fisqua_outbox.close_transport(transport)
+
+
+def _mode_send_answered(answer: TransportResult, now: datetime) -> tuple[bool, Optional[str]]:
+    """What a PUT of the users with a mode came to: (sent, None) or (False, why). _operators.lock held."""
+    if answer.outcome == "delivered":
+        _note_send_answered(delivered=True)
+        _operators.due = False
+        _operators.refused_body = None
+        _operators.sent_at = _monotonic()
+        return True, None
+    if answer.outcome == "refused":
+        # Fisqua answered: the run of failed regular sends ends, as a
+        # refusal ends it in send_operators.
+        _note_send_answered(delivered=False)
+    # A failure that is not a refusal is neither logged nor counted
+    # here: the regular send goes again at the next tick and counts it.
+    if answer.outcome == "config_error":
+        fisqua_outbox.record_config_error(answer.status_code, answer.reason, now)
+    elif answer.outcome == "unsupported":
+        _note_unsupported(answer)
+    elif answer.retry_after is not None:
+        fisqua_outbox.call_budget.cool_down(answer.retry_after)
+    # Whatever happened, the regular send goes again once the mode allows it.
+    _operators.due = True
+    detail = answer.error or (f"HTTP {answer.status_code}" if answer.status_code else answer.outcome)
+    return False, f"{answer.outcome}: {fisqua_outbox.scrub(detail)}"
 
 
 def send_operators_with_mode(db: Session, mode: str, *, transport=None, now: Optional[datetime] = None,
@@ -373,28 +420,7 @@ def send_operators_with_mode(db: Session, mode: str, *, transport=None, now: Opt
             if not fisqua_outbox.call_budget.take():
                 return False, "rate_limited"
             answer = _call(transport, "put_operators", body)
-            if answer.outcome == "delivered":
-                _note_send_answered(delivered=True)
-                _operators.due = False
-                _operators.refused_body = None
-                _operators.sent_at = _monotonic()
-                return True, None
-            if answer.outcome == "refused":
-                # Fisqua answered: the run of failed regular sends ends, as a
-                # refusal ends it in send_operators.
-                _note_send_answered(delivered=False)
-            # A failure that is not a refusal is neither logged nor counted
-            # here: the regular send goes again at the next tick and counts it.
-            if answer.outcome == "config_error":
-                fisqua_outbox.record_config_error(answer.status_code, answer.reason, now)
-            elif answer.outcome == "unsupported":
-                _note_unsupported(answer)
-            elif answer.retry_after is not None:
-                fisqua_outbox.call_budget.cool_down(answer.retry_after)
-            # Whatever happened, the regular send goes again once the mode allows it.
-            _operators.due = True
-            detail = answer.error or (f"HTTP {answer.status_code}" if answer.status_code else answer.outcome)
-            return False, f"{answer.outcome}: {fisqua_outbox.scrub(detail)}"
+            return _mode_send_answered(answer, now)
     finally:
         if owned:
             fisqua_outbox.close_transport(transport)
@@ -568,13 +594,12 @@ def _kept_volume_for(db: Session, code: Any, stem: Any) -> bool:
     ).first() is not None
 
 
-def apply_queue(db: Session, body: Any, revision: str, now: datetime) -> tuple[dict, dict, dict]:
-    """Apply one queue answer; return (the ack body, the report, the list document for Cola).
+def _withdrawn(item: Any) -> bool:
+    return isinstance(item, dict) and item.get(fc.F_WITHDRAWN) is True
 
-    Raises QueueUnreadable when the answer cannot be read as a queue, and
-    QueueRetry when the project lock cannot be taken; in both cases
-    nothing more is applied and nothing is acknowledged.
-    """
+
+def _queue_document(body: Any, revision: str) -> tuple[Any, Any, dict]:
+    """(listName, items, the list document for Cola) of one queue answer; QueueUnreadable when it is not a queue."""
     if not isinstance(body, dict):
         raise QueueUnreadable("the answer is not an object")
     if list_import._holds_lone_surrogate(body):
@@ -595,176 +620,218 @@ def apply_queue(db: Session, body: Any, revision: str, now: datetime) -> tuple[d
         list_import.check_envelope(document)
     except list_import.ListRefused as exc:
         raise QueueUnreadable(str(exc)) from exc
+    return list_name, items, document
 
-    def withdrawn(item: Any) -> bool:
-        return isinstance(item, dict) and item.get(fc.F_WITHDRAWN) is True
 
-    # Duplicates are looked for among the live items only: Fisqua may send a
-    # withdrawn entry and a new one for the same description together.
-    first_code, first_stem = list_import.first_positions(
-        [None if withdrawn(item) else item for item in items])
+class _QueueApply:
+    """One revision being applied: the items applied and skipped so far, and the project new volumes go into."""
 
-    applied: list[dict] = []
-    skipped: list[dict] = []
-    counts = {"created": 0, "updated": 0, "hidden": 0}
-    live_codes: set = set()
-    project_id: Optional[int] = None
-    project_refused = False
-    # Never shown in fisqua mode, the only mode the sync runs in; read all
-    # the same, so the rule is the import's.
-    projects_shown = unit_mode.current(db).projects_shown
+    def __init__(self, db: Session, revision: str, now: datetime, list_name: Any):
+        self.db = db
+        self.revision = revision
+        self.now = now
+        self.list_name = list_name
+        self.applied: list[dict] = []
+        self.skipped: list[dict] = []
+        self.counts = {"created": 0, "updated": 0, "hidden": 0}
+        self.live_codes: set = set()
+        self.project_id: Optional[int] = None
+        self.project_refused = False
+        # Never shown in fisqua mode, the only mode the sync runs in; read all
+        # the same, so the rule is the import's.
+        self.projects_shown = unit_mode.current(db).projects_shown
 
-    def item_id_of(position: int, item: Any) -> Optional[str]:
+    def item_id_of(self, position: int, item: Any) -> Optional[str]:
         value = item.get(fc.F_ITEM_ID) if isinstance(item, dict) else None
         if isinstance(value, str) and value:
             return value
         logger.warning("Queue revision %s: item %d has no itemId and cannot be acknowledged; left out",
-                       revision, position)
+                       self.revision, position)
         return None
 
-    def skip(item_id: str, reason: str) -> None:
-        skipped.append({fc.F_ITEM_ID: item_id, fc.F_REASON: reason})
+    def skip(self, item_id: str, reason: str) -> None:
+        self.skipped.append({fc.F_ITEM_ID: item_id, fc.F_REASON: reason})
 
-    for position, item in enumerate(items, start=1):
-        if withdrawn(item):
-            continue
-        item_id = item_id_of(position, item)
+    def apply_live(self, position: int, item: dict, first_code, first_stem) -> None:
+        """Apply an item that is not withdrawn: update its volume, or create one."""
+        item_id = self.item_id_of(position, item)
         if item_id is None:
-            continue
+            return
         cleaned = {k: v for k, v in item.items() if k not in _NOT_KEPT_IN_ATTRIBUTES}
         reason, values = list_import.check_item(position, cleaned, first_code, first_stem)
         if reason is not None:
-            skip(item_id, reason)
-            continue
+            self.skip(item_id, reason)
+            return
         assignee = item.get(fc.F_ASSIGNEE)
         if not _valid_assignee(assignee):
-            skip(item_id, "invalid_assignee")
-            continue
+            self.skip(item_id, "invalid_assignee")
+            return
         if not _valid_retakes(item):
-            skip(item_id, "invalid_retakes")
-            continue
+            self.skip(item_id, "invalid_retakes")
+            return
         code = values["external_id"]
-        live_codes.add(code)
+        self.live_codes.add(code)
         fisqua = json.loads(values["custom_attributes"])["fisqua"]
+        if self._update_existing(position, item_id, code, values, assignee, fisqua):
+            return
+        self._create(position, item_id, values, assignee)
+
+    def _update_existing(self, position: int, item_id: str, code: str, values: dict, assignee: Any,
+                         fisqua: dict) -> bool:
+        """Update the volume whose reference code is `code`, or skip the item; False when there is no such volume."""
+        db = self.db
         try:
             # A volume Captua keeps on the unit (NEH-320) is the admin's, not the queue's.
             if _kept_volume_for(db, code, values.get("filename_stem")):
                 db.rollback()
-                skip(item_id, KEPT_ON_UNIT_REASON)
-                continue
+                self.skip(item_id, KEPT_ON_UNIT_REASON)
+                return True
             volume = _volume_by_code(db, code, lock=True)
             if volume is not None and volume.kept_on_unit:
                 # Kept by an admin after the check above: read under the lock.
                 db.rollback()
-                skip(item_id, KEPT_ON_UNIT_REASON)
-                continue
-            if volume is not None:
-                attributes = _merge_attributes(volume.custom_attributes, fisqua)
-                if attributes is None:
-                    logger.warning("Queue revision %s: volume %s keeps its custom_attributes, which are not a "
-                                   "JSON object, so its queue notes and action are not stored there",
-                                   revision, volume.id)
-                else:
-                    volume.custom_attributes = attributes
-                volume.sequence = values["sequence"]
-                volume.assignee_username = assignee
-                volume.queue_hidden_at = None
-                volume_id = volume.id
-                db.commit()
-                counts["updated"] += 1
-                applied.append({fc.F_ITEM_ID: item_id, fc.F_ACK_CAPTUA_VOLUME_ID: volume_id})
-                continue
+                self.skip(item_id, KEPT_ON_UNIT_REASON)
+                return True
+            if volume is None:
+                return False
+            attributes = _merge_attributes(volume.custom_attributes, fisqua)
+            if attributes is None:
+                logger.warning("Queue revision %s: volume %s keeps its custom_attributes, which are not a "
+                               "JSON object, so its queue notes and action are not stored there",
+                               self.revision, volume.id)
+            else:
+                volume.custom_attributes = attributes
+            volume.sequence = values["sequence"]
+            volume.assignee_username = assignee
+            volume.queue_hidden_at = None
+            volume_id = volume.id
+            db.commit()
+            self.counts["updated"] += 1
+            self.applied.append({fc.F_ITEM_ID: item_id, fc.F_ACK_CAPTUA_VOLUME_ID: volume_id})
+            return True
         except SQLAlchemyError:
-            logger.exception("Queue revision %s: updating the volume of item %d failed", revision, position)
+            logger.exception("Queue revision %s: updating the volume of item %d failed", self.revision, position)
             db.rollback()
-            skip(item_id, "refused_by_database")
-            continue
+            self.skip(item_id, "refused_by_database")
+            return True
 
-        if project_id is None and not project_refused:
-            try:
-                if projects_shown:
-                    project, _created = list_import.project_for(db, list_name, QUEUE_ACTOR)
-                else:
-                    project, _created = unit_mode.default_project(db, QUEUE_ACTOR)
-                project_id = project.id
-            except list_import.ProjectLockUnavailable as exc:
-                raise QueueRetry(str(exc)) from exc
-            except list_import.ListRefused as exc:
-                logger.warning("Queue revision %s: the project %r cannot be created: %s", revision, list_name, exc)
-                project_refused = True
-        if project_refused:
-            skip(item_id, "list_name_refused")
-            continue
+    def _take_project(self) -> None:
+        """The project new volumes go into, read or created once; QueueRetry when the project lock cannot be taken."""
+        try:
+            if self.projects_shown:
+                project, _created = list_import.project_for(self.db, self.list_name, QUEUE_ACTOR)
+            else:
+                project, _created = unit_mode.default_project(self.db, QUEUE_ACTOR)
+            self.project_id = project.id
+        except list_import.ProjectLockUnavailable as exc:
+            raise QueueRetry(str(exc)) from exc
+        except list_import.ListRefused as exc:
+            logger.warning("Queue revision %s: the project %r cannot be created: %s", self.revision, self.list_name,
+                           exc)
+            self.project_refused = True
+
+    def _create(self, position: int, item_id: str, values: dict, assignee: Any) -> None:
+        if self.project_id is None and not self.project_refused:
+            self._take_project()
+        if self.project_refused:
+            self.skip(item_id, "list_name_refused")
+            return
         volume_id, reason = list_import.create_volume(
-            db, QUEUE_LIST_ID, position, project_id, QUEUE_ACTOR, {**values, "assignee_username": assignee},
+            self.db, QUEUE_LIST_ID, position, self.project_id, QUEUE_ACTOR, {**values, "assignee_username": assignee},
             expected_mode=unit_mode.FISQUA)
         if reason is not None:
-            skip(item_id, reason)
-            continue
-        counts["created"] += 1
-        applied.append({fc.F_ITEM_ID: item_id, fc.F_ACK_CAPTUA_VOLUME_ID: volume_id})
+            self.skip(item_id, reason)
+            return
+        self.counts["created"] += 1
+        self.applied.append({fc.F_ITEM_ID: item_id, fc.F_ACK_CAPTUA_VOLUME_ID: volume_id})
 
-    for position, item in enumerate(items, start=1):
-        if not withdrawn(item):
-            continue
-        item_id = item_id_of(position, item)
+    def apply_withdrawn(self, position: int, item: dict) -> None:
+        """Apply a withdrawn item: hide its volume when nothing keeps it, or skip the item."""
+        db = self.db
+        item_id = self.item_id_of(position, item)
         if item_id is None:
-            continue
+            return
         try:
             if _kept_volume_for(db, item.get("referenceCode"), item.get("filenameStem")):
                 db.rollback()
-                skip(item_id, KEPT_ON_UNIT_REASON)
-                continue
+                self.skip(item_id, KEPT_ON_UNIT_REASON)
+                return
             volume = _volume_by_code(db, item.get("referenceCode"), lock=True)
             if volume is None:
                 db.rollback()
-                skip(item_id, "withdrawn_not_on_unit")
-                continue
+                self.skip(item_id, "withdrawn_not_on_unit")
+                return
             if volume.kept_on_unit:
                 # Kept by an admin after the check above: read under the lock.
                 db.rollback()
-                skip(item_id, KEPT_ON_UNIT_REASON)
-                continue
+                self.skip(item_id, KEPT_ON_UNIT_REASON)
+                return
             volume_id = volume.id
             # A live entry for the same code in this revision decides, and a
             # volume with records keeps everything: nothing is changed.
-            if volume.external_id not in live_codes and not _has_records(db, volume_id) \
+            if volume.external_id not in self.live_codes and not _has_records(db, volume_id) \
                     and volume.queue_hidden_at is None:
-                volume.queue_hidden_at = now
+                volume.queue_hidden_at = self.now
                 db.commit()
-                counts["hidden"] += 1
+                self.counts["hidden"] += 1
             else:
                 db.rollback()
         except SQLAlchemyError:
-            logger.exception("Queue revision %s: hiding the volume of item %d failed", revision, position)
+            logger.exception("Queue revision %s: hiding the volume of item %d failed", self.revision, position)
             db.rollback()
-            skip(item_id, "refused_by_database")
-            continue
-        applied.append({fc.F_ITEM_ID: item_id, fc.F_ACK_CAPTUA_VOLUME_ID: volume_id})
+            self.skip(item_id, "refused_by_database")
+            return
+        self.applied.append({fc.F_ITEM_ID: item_id, fc.F_ACK_CAPTUA_VOLUME_ID: volume_id})
 
-    if project_id is not None:
-        from app.models.project import Project
+    def report(self) -> dict:
+        if self.project_id is not None:
+            from app.models.project import Project
 
-        project = db.get(Project, project_id)
-    elif projects_shown:
-        project = list_import.find_project(db, list_name)
-    else:
-        project = unit_mode.stored_default_project(db)
-    report = {
-        "listId": QUEUE_LIST_ID,
-        "listName": list_name,
-        "projectId": project.id if project is not None else None,
-        "projectName": project.name if project is not None else None,
-        "revision": revision,
-        "importedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
-        "importedBy": None,
-        **counts,
-        "skipped": len(skipped),
-        "applied": applied,
-        "skippedItems": skipped,
-    }
+            project = self.db.get(Project, self.project_id)
+        elif self.projects_shown:
+            project = list_import.find_project(self.db, self.list_name)
+        else:
+            project = unit_mode.stored_default_project(self.db)
+        return {
+            "listId": QUEUE_LIST_ID,
+            "listName": self.list_name,
+            "projectId": project.id if project is not None else None,
+            "projectName": project.name if project is not None else None,
+            "revision": self.revision,
+            "importedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+            "importedBy": None,
+            **self.counts,
+            "skipped": len(self.skipped),
+            "applied": self.applied,
+            "skippedItems": self.skipped,
+        }
+
+
+def apply_queue(db: Session, body: Any, revision: str, now: datetime) -> tuple[dict, dict, dict]:
+    """Apply one queue answer; return (the ack body, the report, the list document for Cola).
+
+    Raises QueueUnreadable when the answer cannot be read as a queue, and
+    QueueRetry when the project lock cannot be taken; in both cases
+    nothing more is applied and nothing is acknowledged.
+    """
+    list_name, items, document = _queue_document(body, revision)
+
+    # Duplicates are looked for among the live items only: Fisqua may send a
+    # withdrawn entry and a new one for the same description together.
+    first_code, first_stem = list_import.first_positions(
+        [None if _withdrawn(item) else item for item in items])
+
+    run = _QueueApply(db, revision, now, list_name)
+    for position, item in enumerate(items, start=1):
+        if not _withdrawn(item):
+            run.apply_live(position, item, first_code, first_stem)
+    for position, item in enumerate(items, start=1):
+        if _withdrawn(item):
+            run.apply_withdrawn(position, item)
+
+    report = run.report()
     db.rollback()
-    ack = {fc.F_REVISION: revision, fc.F_APPLIED: applied, fc.F_SKIPPED: skipped}
+    ack = {fc.F_REVISION: revision, fc.F_APPLIED: run.applied, fc.F_SKIPPED: run.skipped}
     return ack, report, document
 
 
@@ -863,6 +930,130 @@ def _settle_ack(transport, body: dict, now: datetime) -> Optional[dict]:
     return None
 
 
+def _settle_owed_ack(transport, now: datetime) -> tuple[Optional[str], Optional[dict]]:
+    """(the revision to ask the queue under, None), or (None, the tick's answer) while an owed ack stays owed."""
+    state = _read_state()
+    revision = state.get("revision") if isinstance(state.get("revision"), str) else None
+    pending = state.get("pendingAck")
+    if isinstance(pending, dict):
+        stopped = _settle_ack(transport, pending, now)
+        if stopped is not None:
+            return None, stopped
+        revision = pending.get(fc.F_REVISION)
+    return revision, None
+
+
+def _queue_not_given(answer: TransportResult, revision: Optional[str], now: datetime, operators: str) -> Optional[dict]:
+    """The tick's answer when the GET of the queue brought no queue to apply, else None."""
+    if answer.outcome == unit_mode.OFF_STATUS:
+        return {"status": unit_mode.OFF_STATUS, "operators": operators}
+    if answer.outcome == "config_error":
+        fisqua_outbox.record_config_error(answer.status_code, answer.reason, now)
+        return {"status": "config_error", "operators": operators}
+    if answer.outcome == "not_modified":
+        return {"status": "unchanged", "revision": revision, "operators": operators}
+    if answer.outcome == "unsupported":
+        _note_unsupported(answer)
+        return {"status": "unsupported", "operators": operators}
+    if answer.outcome != "queue":
+        logger.warning("Asking Fisqua for the digitisation queue failed: %s",
+                       fisqua_outbox.scrub(answer.error or answer.outcome))
+        if answer.retry_after is not None:
+            fisqua_outbox.call_budget.cool_down(answer.retry_after)
+        return {"status": "error", "operators": operators}
+    return None
+
+
+def _apply_answer(db: Session, body: Any, new_revision: str, now: datetime,
+                  operators: str) -> tuple[Optional[tuple], Optional[dict]]:
+    """(apply_queue's (ack, report, document), None), or (None, the tick's answer) when it was not applied."""
+    try:
+        return apply_queue(db, body, new_revision, now), None
+    except QueueUnreadable as exc:
+        db.rollback()
+        logger.warning("Fisqua's digitisation queue revision %s cannot be applied: %s; not acknowledged",
+                       fisqua_outbox.scrub(new_revision), fisqua_outbox.scrub(exc))
+        return None, {"status": "unreadable", "operators": operators}
+    except QueueRetry as exc:
+        db.rollback()
+        logger.warning("Applying Fisqua's digitisation queue stopped: %s; tried again at the next tick",
+                       exc)
+        return None, {"status": "error", "operators": operators}
+
+
+def _apply_and_acknowledge(db: Session, transport, answer: TransportResult, revision: Optional[str],
+                           now: datetime, operators: str) -> dict:
+    """Apply the queue Fisqua answered, store it for Cola, keep its ack and post it: the tick's answer."""
+    body = answer.response
+    new_revision = body.get(fc.F_REVISION) if isinstance(body, dict) else None
+    if not isinstance(new_revision, str) or not new_revision:
+        new_revision = answer.etag
+    if not new_revision:
+        logger.warning("Fisqua's digitisation queue came without a revision; not applied")
+        return {"status": "unreadable", "operators": operators}
+    applied, stopped = _apply_answer(db, body, new_revision, now, operators)
+    if stopped is not None:
+        return stopped
+    ack, report, document = applied
+
+    try:
+        list_import.store_queue_list(QUEUE_LIST_ID, document, report)
+    except OSError:
+        logger.exception("Could not store queue revision %s for Cola; not acknowledged, applied again "
+                         "at the next tick", fisqua_outbox.scrub(new_revision))
+        return {"status": "store_failed", "operators": operators}
+    from app.core.audit import log_event
+
+    log_event(db, level="INFO", category="activity", action="fisqua_queue_applied",
+              actor=QUEUE_ACTOR, subject=report["listName"],
+              detail=(f"revision {new_revision}: {report['created']} created, {report['updated']} "
+                      f"updated, {report['hidden']} hidden, {report['skipped']} skipped")[:2000])
+    ack = _without_unknown(ack)
+    try:
+        _write_state({"revision": revision, "pendingAck": ack})
+    except OSError:
+        # Posted without being kept, a lost answer could not be
+        # retried with the same body. Applying is idempotent: the
+        # next tick asks under the old revision, applies again and
+        # tries to keep the ack again.
+        logger.exception("Could not keep the ack of queue revision %s, so it is not posted; applied "
+                         "again at the next tick", fisqua_outbox.scrub(new_revision))
+        return {"status": "ack_not_kept", "operators": operators}
+    stopped = _settle_ack(transport, ack, now)
+    if stopped is not None:
+        return {**stopped, "operators": operators}
+    return {"status": "applied", "revision": new_revision, "created": report["created"],
+            "updated": report["updated"], "hidden": report["hidden"], "skipped": report["skipped"],
+            "operators": operators}
+
+
+def _sync_tick(db: Session, transport, now: datetime) -> dict:
+    """The tick's steps, under _queue_lock: the users, an owed ack, then the queue."""
+    if fisqua_outbox.config_error() is not None:
+        return {"status": "config_error"}
+    operators = send_operators(db, transport=transport, now=now, only_if_due=True)["status"]
+    if operators == "config_error":
+        return {"status": "config_error", "operators": operators}
+    if fisqua_outbox.call_budget.cooling():
+        return {"status": "cooling_down", "operators": operators}
+
+    revision, stopped = _settle_owed_ack(transport, now)
+    if stopped is not None:
+        return {**stopped, "operators": operators}
+
+    # A switch out of fisqua mode during the tick stops it before the queue is asked for.
+    if not unit_mode.link_on(db):
+        db.rollback()
+        return {**unit_mode.off(db), "operators": operators}
+    if not fisqua_outbox.call_budget.take(reserve=fc.DECISIONS_RESERVED_CALLS):
+        return {"status": "rate_limited", "operators": operators}
+    answer = _call(transport, "get_queue", revision)
+    stopped = _queue_not_given(answer, revision, now, operators)
+    if stopped is not None:
+        return stopped
+    return _apply_and_acknowledge(db, transport, answer, revision, now, operators)
+
+
 def sync_fisqua_queue(db: Session, *, transport=None, now: Optional[datetime] = None) -> dict:
     """One tick: send the users when due, then poll, apply and acknowledge the queue. Never raises."""
     gated = _gate(db)
@@ -876,96 +1067,7 @@ def sync_fisqua_queue(db: Session, *, transport=None, now: Optional[datetime] = 
         now = fisqua_outbox._naive(now) or fisqua_outbox._now()
         with _queue_lock:
             try:
-                if fisqua_outbox.config_error() is not None:
-                    return {"status": "config_error"}
-                operators = send_operators(db, transport=transport, now=now, only_if_due=True)
-                if operators["status"] == "config_error":
-                    return {"status": "config_error", "operators": operators["status"]}
-                if fisqua_outbox.call_budget.cooling():
-                    return {"status": "cooling_down", "operators": operators["status"]}
-
-                state = _read_state()
-                revision = state.get("revision") if isinstance(state.get("revision"), str) else None
-                pending = state.get("pendingAck")
-                if isinstance(pending, dict):
-                    stopped = _settle_ack(transport, pending, now)
-                    if stopped is not None:
-                        return {**stopped, "operators": operators["status"]}
-                    revision = pending.get(fc.F_REVISION)
-
-                # A switch out of fisqua mode during the tick stops it before the queue is asked for.
-                if not unit_mode.link_on(db):
-                    db.rollback()
-                    return {**unit_mode.off(db), "operators": operators["status"]}
-                if not fisqua_outbox.call_budget.take(reserve=fc.DECISIONS_RESERVED_CALLS):
-                    return {"status": "rate_limited", "operators": operators["status"]}
-                answer = _call(transport, "get_queue", revision)
-                if answer.outcome == unit_mode.OFF_STATUS:
-                    return {"status": unit_mode.OFF_STATUS, "operators": operators["status"]}
-                if answer.outcome == "config_error":
-                    fisqua_outbox.record_config_error(answer.status_code, answer.reason, now)
-                    return {"status": "config_error", "operators": operators["status"]}
-                if answer.outcome == "not_modified":
-                    return {"status": "unchanged", "revision": revision, "operators": operators["status"]}
-                if answer.outcome == "unsupported":
-                    _note_unsupported(answer)
-                    return {"status": "unsupported", "operators": operators["status"]}
-                if answer.outcome != "queue":
-                    logger.warning("Asking Fisqua for the digitisation queue failed: %s",
-                                   fisqua_outbox.scrub(answer.error or answer.outcome))
-                    if answer.retry_after is not None:
-                        fisqua_outbox.call_budget.cool_down(answer.retry_after)
-                    return {"status": "error", "operators": operators["status"]}
-
-                body = answer.response
-                new_revision = body.get(fc.F_REVISION) if isinstance(body, dict) else None
-                if not isinstance(new_revision, str) or not new_revision:
-                    new_revision = answer.etag
-                if not new_revision:
-                    logger.warning("Fisqua's digitisation queue came without a revision; not applied")
-                    return {"status": "unreadable", "operators": operators["status"]}
-                try:
-                    ack, report, document = apply_queue(db, body, new_revision, now)
-                except QueueUnreadable as exc:
-                    db.rollback()
-                    logger.warning("Fisqua's digitisation queue revision %s cannot be applied: %s; not acknowledged",
-                                   fisqua_outbox.scrub(new_revision), fisqua_outbox.scrub(exc))
-                    return {"status": "unreadable", "operators": operators["status"]}
-                except QueueRetry as exc:
-                    db.rollback()
-                    logger.warning("Applying Fisqua's digitisation queue stopped: %s; tried again at the next tick",
-                                   exc)
-                    return {"status": "error", "operators": operators["status"]}
-
-                try:
-                    list_import.store_queue_list(QUEUE_LIST_ID, document, report)
-                except OSError:
-                    logger.exception("Could not store queue revision %s for Cola; not acknowledged, applied again "
-                                     "at the next tick", fisqua_outbox.scrub(new_revision))
-                    return {"status": "store_failed", "operators": operators["status"]}
-                from app.core.audit import log_event
-
-                log_event(db, level="INFO", category="activity", action="fisqua_queue_applied",
-                          actor=QUEUE_ACTOR, subject=report["listName"],
-                          detail=(f"revision {new_revision}: {report['created']} created, {report['updated']} "
-                                  f"updated, {report['hidden']} hidden, {report['skipped']} skipped")[:2000])
-                ack = _without_unknown(ack)
-                try:
-                    _write_state({"revision": revision, "pendingAck": ack})
-                except OSError:
-                    # Posted without being kept, a lost answer could not be
-                    # retried with the same body. Applying is idempotent: the
-                    # next tick asks under the old revision, applies again and
-                    # tries to keep the ack again.
-                    logger.exception("Could not keep the ack of queue revision %s, so it is not posted; applied "
-                                     "again at the next tick", fisqua_outbox.scrub(new_revision))
-                    return {"status": "ack_not_kept", "operators": operators["status"]}
-                stopped = _settle_ack(transport, ack, now)
-                if stopped is not None:
-                    return {**stopped, "operators": operators["status"]}
-                return {"status": "applied", "revision": new_revision, "created": report["created"],
-                        "updated": report["updated"], "hidden": report["hidden"], "skipped": report["skipped"],
-                        "operators": operators["status"]}
+                return _sync_tick(db, transport, now)
             except Exception:
                 db.rollback()
                 logger.exception("The Fisqua queue sync raised")

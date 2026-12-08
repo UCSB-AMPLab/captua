@@ -463,6 +463,78 @@ def keep(db: Session, volume_id: int, actor: Optional[str]):
     raise KeepRefused(409, KEPT_CHANGED, KEPT_CHANGED_MESSAGE)
 
 
+# _release_under_locks's answer when what it locked differs from what was read first.
+_READ_AGAIN = object()
+
+
+def _release_read(db: Session, volume_id: int):
+    """Before the locks: (parent id, _subtree) of a kept volume whose parent is not kept; None when it is not found.
+
+    Raises the testing volume's refusal, NOT_KEPT and KEPT_PARENT. Rolls back.
+    """
+    from app.core import testing_space
+    from app.models.volume import Volume
+
+    stored = (db.query(Volume.kept_on_unit, Volume.parent_volume_id, Volume.testing)
+              .filter(Volume.id == volume_id).first())
+    if stored is None:
+        db.rollback()
+        return None
+    if stored.testing:
+        # Fixed at insert, so read once, without a lock.
+        db.rollback()
+        testing_space.refuse_testing_volume(stored)
+    if not stored.kept_on_unit:
+        db.rollback()
+        raise KeepRefused(409, NOT_KEPT, NOT_KEPT_MESSAGE)
+    parent_id = stored.parent_volume_id
+    if parent_id is not None and bool(db.query(Volume.kept_on_unit)
+                                      .filter(Volume.id == parent_id).scalar()):
+        db.rollback()
+        raise KeepRefused(409, KEPT_PARENT, KEPT_PARENT_MESSAGE)
+    tree = _subtree(db, volume_id)
+    db.rollback()
+    return parent_id, tree
+
+
+def _release_under_locks(db: Session, volume_id: int, parent_id: Optional[int], tree: dict, to_release: dict,
+                         actor: Optional[str]):
+    """Lock the parent and the volumes, read them again, and release them; commits.
+
+    Returns the volume, None when it is gone, or _READ_AGAIN when the
+    parent, a volume inside it or a code differs from the first read.
+    Raises NOT_KEPT and KEPT_PARENT.
+    """
+    from app.core import unit_mode
+
+    ids = set(tree) | ({parent_id} if parent_id is not None else set())
+    locked = _lock_in_id_order(db, ids, share={parent_id} if parent_id is not None else ())
+    volume = locked.get(volume_id)
+    if volume is None:
+        db.rollback()
+        return None
+    if not volume.kept_on_unit:
+        db.rollback()
+        raise KeepRefused(409, NOT_KEPT, NOT_KEPT_MESSAGE)
+    now = _subtree(db, volume_id)
+    if volume.parent_volume_id != parent_id or set(now) != set(tree) or (
+            {i: codes[1:] for i, codes in now.items() if codes[0]} != to_release):
+        # A parent, a volume inside it or a code changed since the read: rare.
+        db.rollback()
+        return _READ_AGAIN
+    parent = locked.get(parent_id) if parent_id is not None else None
+    if parent is not None and parent.kept_on_unit:
+        db.rollback()
+        raise KeepRefused(409, KEPT_PARENT, KEPT_PARENT_MESSAGE)
+    for i in to_release:
+        locked[i].kept_on_unit = False
+    with_it = sorted(i for i in to_release if i != volume_id)
+    unit_mode._log_in_session(db, "volume_released_from_unit", _with_detail(volume_id, "released", with_it),
+                              actor=actor, subject=volume.name)
+    db.commit()
+    return volume
+
+
 def release(db: Session, volume_id: int, actor: Optional[str], *, check=None,
             mode: Optional[str] = None, check_for=None):
     """Release a kept volume, and every kept volume inside it; commits. Returns the volume, or None if not found.
@@ -508,32 +580,16 @@ def release(db: Session, volume_id: int, actor: Optional[str], *, check=None,
     locks every kept row FOR NO KEY UPDATE in ascending id order before it
     releases them, the same order as here.
     """
-    from app.core import testing_space, unit_mode
-    from app.models.volume import Volume
+    from app.core import unit_mode
 
     mode_changed = False
     for _ in range(LOCK_ATTEMPTS):
         if check_for is not None:
             check = check_for(mode)
-        stored = (db.query(Volume.kept_on_unit, Volume.parent_volume_id, Volume.testing)
-                  .filter(Volume.id == volume_id).first())
-        if stored is None:
-            db.rollback()
+        read = _release_read(db, volume_id)
+        if read is None:
             return None
-        if stored.testing:
-            # Fixed at insert, so read once, without a lock.
-            db.rollback()
-            testing_space.refuse_testing_volume(stored)
-        if not stored.kept_on_unit:
-            db.rollback()
-            raise KeepRefused(409, NOT_KEPT, NOT_KEPT_MESSAGE)
-        parent_id = stored.parent_volume_id
-        if parent_id is not None and bool(db.query(Volume.kept_on_unit)
-                                          .filter(Volume.id == parent_id).scalar()):
-            db.rollback()
-            raise KeepRefused(409, KEPT_PARENT, KEPT_PARENT_MESSAGE)
-        tree = _subtree(db, volume_id)
-        db.rollback()
+        parent_id, tree = read
         to_release = {i: codes[1:] for i, codes in tree.items() if codes[0]}
         if check is not None:
             for i in sorted(to_release):
@@ -547,31 +603,9 @@ def release(db: Session, volume_id: int, actor: Optional[str], *, check=None,
             mode, mode_changed = stored_mode, True
             continue
         mode_changed = False
-        ids = set(tree) | ({parent_id} if parent_id is not None else set())
-        locked = _lock_in_id_order(db, ids, share={parent_id} if parent_id is not None else ())
-        volume = locked.get(volume_id)
-        if volume is None:
-            db.rollback()
-            return None
-        if not volume.kept_on_unit:
-            db.rollback()
-            raise KeepRefused(409, NOT_KEPT, NOT_KEPT_MESSAGE)
-        now = _subtree(db, volume_id)
-        if volume.parent_volume_id != parent_id or set(now) != set(tree) or (
-                {i: codes[1:] for i, codes in now.items() if codes[0]} != to_release):
-            # A parent, a volume inside it or a code changed since the read: rare.
-            db.rollback()
+        volume = _release_under_locks(db, volume_id, parent_id, tree, to_release, actor)
+        if volume is _READ_AGAIN:
             continue
-        parent = locked.get(parent_id) if parent_id is not None else None
-        if parent is not None and parent.kept_on_unit:
-            db.rollback()
-            raise KeepRefused(409, KEPT_PARENT, KEPT_PARENT_MESSAGE)
-        for i in to_release:
-            locked[i].kept_on_unit = False
-        with_it = sorted(i for i in to_release if i != volume_id)
-        unit_mode._log_in_session(db, "volume_released_from_unit", _with_detail(volume_id, "released", with_it),
-                                  actor=actor, subject=volume.name)
-        db.commit()
         return volume
     if mode_changed:
         raise KeepRefused(409, unit_mode.MODE_CHANGED, unit_mode.PREREQUISITE_MESSAGES[unit_mode.MODE_CHANGED])
