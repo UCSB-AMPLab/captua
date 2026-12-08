@@ -11,9 +11,9 @@
 //
 // No import of api.ts, so these helpers can be tested in plain node.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 
-import type { Messages } from './i18n';
+import type { Messages, StringMessageKey } from './i18n';
 
 /** The answer of GET /system/pairing. */
 export interface PairingStatus {
@@ -134,29 +134,22 @@ export type PairingPanel =
 	| 'renew'
 	| 'final';
 
+const PANELS = new Map<string, PairingPanel>([
+	['idle', 'form'],
+	['cancelled', 'form'],
+	['ended', 'form'],
+	['requesting', 'requesting'],
+	['showing', 'code'],
+	['applying', 'applying'],
+	['restarting', 'restarting'],
+	['restart_needed', 'restart_needed'],
+	['lapsed', 'renew'],
+	['lost_answer', 'renew'],
+	['unknown', 'renew']
+]);
+
 export function pairingPanel(state: string): PairingPanel {
-	switch (state) {
-		case 'idle':
-		case 'cancelled':
-		case 'ended':
-			return 'form';
-		case 'requesting':
-			return 'requesting';
-		case 'showing':
-			return 'code';
-		case 'applying':
-			return 'applying';
-		case 'restarting':
-			return 'restarting';
-		case 'restart_needed':
-			return 'restart_needed';
-		case 'lapsed':
-		case 'lost_answer':
-		case 'unknown':
-			return 'renew';
-		default:
-			return 'final';
-	}
+	return PANELS.get(state) ?? 'final';
 }
 
 interface VisibilitySource {
@@ -256,76 +249,60 @@ export function pollPairing(opts: {
 	};
 }
 
+const REFUSAL_KEYS = new Map<string, StringMessageKey>([
+	['unit_name', 'fisqua_link_name_invalid'],
+	['mode_not_eligible', 'fisqua_link_not_eligible'],
+	['offsite_held', 'fisqua_link_held'],
+	['rclone_missing', 'fisqua_link_rclone_missing'],
+	['busy_capturing', 'fisqua_link_busy_capturing'],
+	['device_id_invalid', 'fisqua_link_device_id_invalid'],
+	['script_too_old', 'fisqua_link_script_too_old'],
+	['script_missing', 'fisqua_link_script_missing'],
+	['restart_required', 'fisqua_link_restart_required'],
+	['offsite_job_running', 'fisqua_link_offsite_job_running'],
+	['offsite_save_running', 'fisqua_link_offsite_save_running'],
+	['device_id_missing', 'fisqua_link_device_id_invalid'],
+	['device_id_unreadable', 'fisqua_link_device_id_invalid']
+]);
+
 /** The line for a refused request or a reason the unit cannot be linked now. */
 export function pairingRefusalText(code: string | null, msgs: Messages): string {
-	switch (code) {
-		case 'unit_name':
-			return msgs.fisqua_link_name_invalid;
-		case 'mode_not_eligible':
-			return msgs.fisqua_link_not_eligible;
-		case 'offsite_held':
-			return msgs.fisqua_link_held;
-		case 'rclone_missing':
-			return msgs.fisqua_link_rclone_missing;
-		case 'busy_capturing':
-			return msgs.fisqua_link_busy_capturing;
-		case 'device_id_invalid':
-			return msgs.fisqua_link_device_id_invalid;
-		case 'script_too_old':
-			return msgs.fisqua_link_script_too_old;
-		case 'script_missing':
-			return msgs.fisqua_link_script_missing;
-		case 'restart_required':
-			return msgs.fisqua_link_restart_required;
-		case 'offsite_job_running':
-			return msgs.fisqua_link_offsite_job_running;
-		case 'offsite_save_running':
-			return msgs.fisqua_link_offsite_save_running;
-		case 'device_id_missing':
-		case 'device_id_unreadable':
-			return msgs.fisqua_link_device_id_invalid;
-		default:
-			return msgs.fisqua_link_generic;
-	}
+	const key = code === null ? undefined : REFUSAL_KEYS.get(code);
+	return msgs[key ?? 'fisqua_link_generic'];
 }
+
+// The final states whose line needs nothing but the state.
+const FINAL_KEYS = new Map<string, StringMessageKey>([
+	['lapsed', 'fisqua_link_lapsed'],
+	['lost_answer', 'fisqua_link_lost'],
+	['unknown', 'fisqua_link_unknown'],
+	['script_missing', 'fisqua_link_script_missing'],
+	['script_too_old', 'fisqua_link_script_too_old'],
+	['cannot_pair', 'fisqua_link_cannot_pair'],
+	['wrong_environment', 'fisqua_link_wrong_env'],
+	['bad_payload', 'fisqua_link_bad_payload'],
+	['apply_unverified', 'fisqua_link_unverified'],
+	['settings_overridden', 'fisqua_link_overridden']
+]);
+
+// The reasons of apply_failed with a line of their own; any other gets fisqua_link_failed.
+const APPLY_FAILED_KEYS = new Map<string, StringMessageKey>([
+	['uploads_still_running', 'fisqua_link_uploads_still_running'],
+	['offsite_jobs_still_running', 'fisqua_link_offsite_jobs_still_running'],
+	['prepare_failed', 'fisqua_link_prepare_failed'],
+	['shutting_down', 'fisqua_link_shutting_down']
+]);
 
 /** The line for a final state; any state this version does not know gets the generic line. */
 export function pairingFinalText(status: PairingStatus, msgs: Messages): string {
-	switch (status.state) {
-		case 'lapsed':
-			return msgs.fisqua_link_lapsed;
-		case 'lost_answer':
-			return msgs.fisqua_link_lost;
-		case 'unknown':
-			return msgs.fisqua_link_unknown;
-		case 'not_eligible':
-			return pairingRefusalText(status.reason, msgs);
-		case 'script_missing':
-			return msgs.fisqua_link_script_missing;
-		case 'script_too_old':
-			return msgs.fisqua_link_script_too_old;
-		case 'cannot_pair':
-			return msgs.fisqua_link_cannot_pair;
-		case 'wrong_environment':
-			return msgs.fisqua_link_wrong_env;
-		case 'other_workspace':
-			return msgs.fisqua_link_other_workspace(status.linked.tenant ?? status.currentTenant);
-		case 'bad_payload':
-			return msgs.fisqua_link_bad_payload;
-		case 'apply_failed':
-			if (status.reason === 'uploads_still_running') return msgs.fisqua_link_uploads_still_running;
-			if (status.reason === 'offsite_jobs_still_running')
-				return msgs.fisqua_link_offsite_jobs_still_running;
-			if (status.reason === 'prepare_failed') return msgs.fisqua_link_prepare_failed;
-			if (status.reason === 'shutting_down') return msgs.fisqua_link_shutting_down;
-			return msgs.fisqua_link_failed;
-		case 'apply_unverified':
-			return msgs.fisqua_link_unverified;
-		case 'settings_overridden':
-			return msgs.fisqua_link_overridden;
-		default:
-			return msgs.fisqua_link_generic;
+	if (status.state === 'not_eligible') return pairingRefusalText(status.reason, msgs);
+	if (status.state === 'other_workspace')
+		return msgs.fisqua_link_other_workspace(status.linked.tenant ?? status.currentTenant);
+	if (status.state === 'apply_failed') {
+		const key = status.reason === null ? undefined : APPLY_FAILED_KEYS.get(status.reason);
+		return msgs[key ?? 'fisqua_link_failed'];
 	}
+	return msgs[FINAL_KEYS.get(status.state) ?? 'fisqua_link_generic'];
 }
 
 /**

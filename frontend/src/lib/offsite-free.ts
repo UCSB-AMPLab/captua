@@ -171,39 +171,31 @@ const REASONS = [
 
 type Reason = (typeof REASONS)[number];
 
+// The catalogue keys of the reasons' lines, each with the count of files.
+type CountMessageKey = {
+	[K in keyof Messages]: Messages[K] extends (n: number) => string ? K : never;
+}[keyof Messages];
+
+const REASON_KEYS: Record<Reason, CountMessageKey> = {
+	no_preview_digest: 'offsite_reason_no_preview_digest',
+	not_in_bucket: 'offsite_reason_not_in_bucket',
+	listed_without_sha1: 'offsite_reason_listed_without_sha1',
+	bucket_sha1_differs: 'offsite_reason_bucket_sha1_differs',
+	local_file_missing: 'offsite_reason_local_file_missing',
+	local_file_unreadable: 'offsite_reason_local_file_unreadable',
+	local_sha1_differs: 'offsite_reason_local_sha1_differs',
+	changed: 'offsite_reason_changed',
+	records_not_sent: 'offsite_reason_records_not_sent',
+	could_not_remove: 'offsite_reason_could_not_remove',
+	outside_storage: 'offsite_reason_outside_storage',
+	local_file_differs: 'offsite_reason_local_file_differs',
+	copy_failed: 'offsite_reason_copy_failed',
+	sha1_differs: 'offsite_reason_sha1_differs',
+	could_not_write: 'offsite_reason_could_not_write'
+};
+
 function reasonText(reason: Reason, n: number, msgs: Messages): string {
-	switch (reason) {
-		case 'no_preview_digest':
-			return msgs.offsite_reason_no_preview_digest(n);
-		case 'not_in_bucket':
-			return msgs.offsite_reason_not_in_bucket(n);
-		case 'listed_without_sha1':
-			return msgs.offsite_reason_listed_without_sha1(n);
-		case 'bucket_sha1_differs':
-			return msgs.offsite_reason_bucket_sha1_differs(n);
-		case 'local_file_missing':
-			return msgs.offsite_reason_local_file_missing(n);
-		case 'local_file_unreadable':
-			return msgs.offsite_reason_local_file_unreadable(n);
-		case 'local_sha1_differs':
-			return msgs.offsite_reason_local_sha1_differs(n);
-		case 'changed':
-			return msgs.offsite_reason_changed(n);
-		case 'records_not_sent':
-			return msgs.offsite_reason_records_not_sent(n);
-		case 'could_not_remove':
-			return msgs.offsite_reason_could_not_remove(n);
-		case 'outside_storage':
-			return msgs.offsite_reason_outside_storage(n);
-		case 'local_file_differs':
-			return msgs.offsite_reason_local_file_differs(n);
-		case 'copy_failed':
-			return msgs.offsite_reason_copy_failed(n);
-		case 'sha1_differs':
-			return msgs.offsite_reason_sha1_differs(n);
-		case 'could_not_write':
-			return msgs.offsite_reason_could_not_write(n);
-	}
+	return msgs[REASON_KEYS[reason]](n);
 }
 
 /** One line per reason a file was left as it was, with its count; reasons not known here are counted together last. */

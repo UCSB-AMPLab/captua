@@ -19,7 +19,7 @@
 //
 // Version: 0.5.0
 
-import type { Messages } from './i18n';
+import type { Messages, StringMessageKey } from './i18n';
 
 /** The roles allow_contributor admits (app/api/volumes.py). */
 const ALLOWED_ROLES = ['admin', 'operator'];
@@ -120,49 +120,31 @@ export function captureManifestFilename(
 	return nameFromHeader(contentDisposition) ?? nameFromBody(bodyText) ?? FALLBACK_NAME;
 }
 
+const RULE_KEYS: Record<Rule, StringMessageKey> = {
+	tenant_missing: 'vol_manifest_rule_tenant_missing',
+	tenant_invalid: 'vol_manifest_rule_tenant_invalid',
+	no_stem: 'vol_manifest_rule_no_stem',
+	no_project: 'vol_manifest_rule_no_project',
+	records_captured: 'vol_manifest_rule_records_captured',
+	sequence_missing: 'vol_manifest_rule_sequence_missing',
+	sequence_repeated: 'vol_manifest_rule_sequence_repeated',
+	roles_invalid: 'vol_manifest_rule_roles_invalid',
+	capture_id_missing: 'vol_manifest_rule_capture_id_missing',
+	not_uploaded: 'vol_manifest_rule_not_uploaded',
+	preview_not_uploaded: 'vol_manifest_rule_preview_not_uploaded',
+	raw_without_preview: 'vol_manifest_rule_raw_without_preview',
+	upload_refused: 'vol_manifest_rule_upload_refused',
+	key_outside: 'vol_manifest_rule_key_outside',
+	filename_form: 'vol_manifest_rule_filename_form',
+	page_key_repeated: 'vol_manifest_rule_page_key_repeated',
+	sha256_missing: 'vol_manifest_rule_sha256_missing',
+	preview_sha256_missing: 'vol_manifest_rule_preview_sha256_missing',
+	no_pages: 'vol_manifest_rule_no_pages',
+	reference_code_differs: 'vol_manifest_rule_reference_code_differs'
+};
+
 function ruleText(rule: Rule, msgs: Messages): string {
-	switch (rule) {
-		case 'tenant_missing':
-			return msgs.vol_manifest_rule_tenant_missing;
-		case 'tenant_invalid':
-			return msgs.vol_manifest_rule_tenant_invalid;
-		case 'no_stem':
-			return msgs.vol_manifest_rule_no_stem;
-		case 'no_project':
-			return msgs.vol_manifest_rule_no_project;
-		case 'records_captured':
-			return msgs.vol_manifest_rule_records_captured;
-		case 'sequence_missing':
-			return msgs.vol_manifest_rule_sequence_missing;
-		case 'sequence_repeated':
-			return msgs.vol_manifest_rule_sequence_repeated;
-		case 'roles_invalid':
-			return msgs.vol_manifest_rule_roles_invalid;
-		case 'capture_id_missing':
-			return msgs.vol_manifest_rule_capture_id_missing;
-		case 'not_uploaded':
-			return msgs.vol_manifest_rule_not_uploaded;
-		case 'preview_not_uploaded':
-			return msgs.vol_manifest_rule_preview_not_uploaded;
-		case 'raw_without_preview':
-			return msgs.vol_manifest_rule_raw_without_preview;
-		case 'upload_refused':
-			return msgs.vol_manifest_rule_upload_refused;
-		case 'key_outside':
-			return msgs.vol_manifest_rule_key_outside;
-		case 'filename_form':
-			return msgs.vol_manifest_rule_filename_form;
-		case 'page_key_repeated':
-			return msgs.vol_manifest_rule_page_key_repeated;
-		case 'sha256_missing':
-			return msgs.vol_manifest_rule_sha256_missing;
-		case 'preview_sha256_missing':
-			return msgs.vol_manifest_rule_preview_sha256_missing;
-		case 'no_pages':
-			return msgs.vol_manifest_rule_no_pages;
-		case 'reference_code_differs':
-			return msgs.vol_manifest_rule_reference_code_differs;
-	}
+	return msgs[RULE_KEYS[rule]];
 }
 
 export interface ManifestProblemView {
