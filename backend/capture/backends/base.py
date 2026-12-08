@@ -351,6 +351,18 @@ class CameraBackend(ABC):
         """
         return ()
 
+    def capture_exposure_keys(self) -> tuple:
+        """The settings of the unit's exposure a capture's configuration carries for this backend.
+
+        Only these go into a capture's CameraConfig, and so into its
+        camera_settings row and manifest record
+        (capture.project_manager.default_camera_config_from_registry). The
+        default is exposure_keys(): a backend carries what it sets on its
+        cameras. A backend that also takes a setting from each capture's
+        configuration names it here (CHDK: ISO and shutter speed).
+        """
+        return tuple(self.exposure_keys())
+
     def held_exposure(self) -> dict:
         """Each held camera's exposure, by index: {"read", "choices", "unconfirmed", "hardware_id"}.
 
