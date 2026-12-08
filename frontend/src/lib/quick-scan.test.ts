@@ -183,6 +183,30 @@ describe('the quick scan catalogue keys', () => {
 	});
 });
 
+describe('a quick scan capture refused for a camera that is not answering (NEH-499)', () => {
+	const silent = (index: unknown) => ({
+		status: 503,
+		detail: { code: 'camera_not_answering', camera_index: index, message: 'x' }
+	});
+
+	it('names the camera by its number, as the capture screen does before the roles are set', () => {
+		for (const msgs of [en, es]) {
+			expect(quickScanErrorText(silent(1), msgs)).toBe(
+				msgs.lv_camera_not_answering(msgs.lv_camera_in_sentence({ number: 2 }))
+			);
+		}
+		expect(quickScanErrorText(silent(0), en)).toBe(
+			'Captua gets no answer from camera 1. Turn it off and on again. If that does not help, restart the unit.'
+		);
+	});
+
+	it('names a camera the backend does not know plainly', () => {
+		expect(quickScanErrorText(silent(null), es)).toBe(
+			es.lv_camera_not_answering(es.lv_camera_in_sentence({ single: true }))
+		);
+	});
+});
+
 describe('a quick scan capture that failed on one camera (NEH-484)', () => {
 	const failed = (cameras?: unknown) => ({
 		status: 500,

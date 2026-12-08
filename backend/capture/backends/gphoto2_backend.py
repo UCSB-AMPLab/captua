@@ -107,6 +107,14 @@ body's open session keeps working. A stuck init inside counted camera work
 is left out of app.core.unit_activity's count (_stuck_camera_work), so a
 restart the operator asks for is not refused because of it.
 
+A Canon body whose init fails with a transport error is reset and tried
+again, at most _RESET_LIMIT times per USB socket until a body there opens
+(_init_with_reset, NEH-499). Once those resets are used up, a transport
+init error on a body still on its port is raised as CameraNotAnsweringError
+for that camera (_init_camera), and list_devices reports its row with
+not_answering, as for a hung init. The mark is not stored: each listing
+tries the body again, so the row is clear once the body opens.
+
 Version: 0.5.0
 """
 
@@ -1093,7 +1101,45 @@ def _clear_init_failure(port, attachment):
             del _init_backoff[key]
 
 
+_TRANSPORT_INIT_ERRORS = (-1, -7, -10)
+
+
+def _init_error_code(exc):
+    """The libgphoto2 code of an init error, from its attribute or its "[-N]" text; None when it has neither."""
+    code = getattr(exc, "code", None)
+    if code is None:
+        match = re.match(r"\s*\[(-\d+)\]", str(exc))
+        code = int(match[1]) if match else None
+    return code
+
+
+def _resets_used_up(port):
+    """True when the body on `port` sits in a USB socket that has had _RESET_LIMIT resets since a body there last opened."""
+    attachment = _usb_attachment(port)
+    if attachment is None:
+        return False
+    with _RESET_LOCK:
+        return _reset_attempts.get(attachment[0], 0) >= _RESET_LIMIT
+
+
 def _init_camera(model, port, expected, may_reset):
+    """Open the body on `port`, resetting it at most as _init_with_reset allows.
+
+    A transport init error (-1, -7 or -10) on a body that is still on
+    `port` and whose socket's resets are used up (_resets_used_up) is
+    raised as CameraNotAnsweringError for the open's index (_OPEN_INDEX):
+    Captua does not reset that body again, and the operator switches it
+    off and on. A successful init clears the socket's count.
+    """
+    try:
+        return _init_with_reset(model, port, expected, may_reset)
+    except gp.GPhoto2Error as exc:
+        if _init_error_code(exc) not in _TRANSPORT_INIT_ERRORS or not _resets_used_up(port):
+            raise
+        raise CameraNotAnsweringError(_OPEN_INDEX.get()) from exc
+
+
+def _init_with_reset(model, port, expected, may_reset):
     """One reset at most, bound to a descriptor opened before the failing init.
 
     The descriptor pins the kernel device across address reuse. Sysfs lifetime
@@ -1131,14 +1177,11 @@ def _init_camera(model, port, expected, may_reset):
                     _reset_attempts.pop(expected[0], None)
             return cam
         except gp.GPhoto2Error as exc:
-            code = getattr(exc, "code", None)
-            if code is None:
-                match = re.match(r"\s*\[(-\d+)\]", str(exc))
-                code = int(match[1]) if match else None
+            code = _init_error_code(exc)
             # -7 I/O and -10 timeout are transport failures. A Canon body whose
             # bulk endpoint failed answers -1 (PTP General Error at open session)
             # until it is reset; -1 gets the same bounded reset as the others.
-            if code not in (-1, -7, -10):
+            if code not in _TRANSPORT_INIT_ERRORS:
                 raise
             if fd is None:
                 _WAIT_LOG.info(
@@ -4005,7 +4048,9 @@ class GPhoto2Backend(CameraBackend):
 
         A camera whose lock is held by an init that has not returned within
         _INIT_HUNG_S is not waited for: its row is built from the serial
-        cached for its port and carries not_answering True (NEH-418).
+        cached for its port and carries not_answering True (NEH-418). So
+        does the row of a body that Captua will not reset again and whose
+        init fails with a transport error (_init_camera, NEH-499).
         """
         port_map = self._get_port_map()
         if not port_map:
@@ -4060,7 +4105,9 @@ class GPhoto2Backend(CameraBackend):
 
         Taken under the index's camera lock. When an init that has not
         returned holds that lock, nothing is read: the entry is the serial
-        cached for the port, marked not answering.
+        cached for the port, marked not answering. A brief read that raises
+        CameraNotAnsweringError for this index gives the same entry
+        (_listing_entry_from_brief_read_locked).
         """
         lock = self._get_camera_lock(idx)
         try:
@@ -4123,7 +4170,9 @@ class GPhoto2Backend(CameraBackend):
         The row is left out when the current map no longer holds
         (model_raw, port) at this index, and when another index holds a
         claim on the port. The claim is released before the serial it read
-        is learned.
+        is learned. When the open raises CameraNotAnsweringError for this
+        index, the entry is the serial cached for the port, marked not
+        answering.
         """
         if self._get_port_map().get(idx) != (model_raw, port):
             # The current map disagrees with this row's
@@ -4151,6 +4200,10 @@ class GPhoto2Backend(CameraBackend):
                 f"{exc.port}: held by index {exc.holder}"
             )
             return None
+        except CameraNotAnsweringError as exc:
+            # This body's resets are used up (_init_camera). A hung init of
+            # another camera names that camera, and leaves this row unmarked.
+            entry.not_answering = exc.camera_index == idx
         except Exception:
             pass
         finally:
@@ -4169,6 +4222,12 @@ class GPhoto2Backend(CameraBackend):
             # position's lock: its destruction logs too.
             with camera_log_lines.unattributed():
                 cam = None
+        if entry.not_answering:
+            # Nothing was read: the row is what the backend already knows,
+            # as for a hung init (_read_listing_entry).
+            with self._map_lock:
+                entry.serial = self._serial_by_port.get(port, "")
+            return entry
         # The claim is gone, so what it read may now be
         # published.
         if entry.serial:

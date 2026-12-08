@@ -32,8 +32,9 @@
 //   administrator (NEH-462, alignment.ts), and the 409
 //   `quick_scan_holds_cameras` while another person's quick scan holds the
 //   cameras, which names that person (NEH-354, quick-scan.ts), and the
-//   503 `camera_not_answering` for a camera whose start has not returned,
-//   named by the page it takes (NEH-466);
+//   503 `camera_not_answering` for a camera whose start has not returned
+//   or whose USB resets are used up, named by the page it takes, or by its
+//   number before the roles name the cameras (NEH-466, NEH-499);
 // - a request answered 200 with `success: false`, which the capture screen
 //   turns into a CaptureFailed carrying the backend's `error`: a camera that
 //   is not connected, or the text of whatever failed during the capture.
@@ -300,8 +301,10 @@ function unitNotReadyText(error: unknown, msgs: Messages, single: boolean): stri
 
 /**
  * The 503 `camera_not_answering` (NEH-466): a camera whose start has not
- * returned, named as lv_camera_in_sentence names it, by the page it takes
- * ('left' is the camera on the left camera index), or plainly in
+ * returned, or whose USB resets are used up (NEH-499), named as
+ * lv_camera_in_sentence names it, by the page it takes ('left' is the
+ * camera on the left camera index), by its number while the roles do not
+ * name the cameras (`rolesName` false), or plainly in
  * single-camera mode and when the backend does not know which camera it
  * is. Null for any other error.
  */
@@ -309,7 +312,8 @@ function notAnsweringText(
 	error: unknown,
 	msgs: Messages,
 	single: boolean,
-	leftCameraIndex: number
+	leftCameraIndex: number,
+	rolesName: boolean
 ): string | null {
 	if (statusOf(error) !== 503) return null;
 	const detail = (error as { detail?: unknown }).detail;
@@ -319,7 +323,9 @@ function notAnsweringText(
 	const camera =
 		single || typeof index !== 'number'
 			? msgs.lv_camera_in_sentence({ single: true })
-			: msgs.lv_camera_in_sentence({ role: index === leftCameraIndex ? 'left' : 'right' });
+			: rolesName
+				? msgs.lv_camera_in_sentence({ role: index === leftCameraIndex ? 'left' : 'right' })
+				: msgs.lv_camera_in_sentence({ number: index + 1 });
 	return msgs.lv_camera_not_answering(camera);
 }
 
@@ -333,9 +339,10 @@ function cameraRefusalText(
 	error: unknown,
 	msgs: Messages,
 	single: boolean,
-	leftCameraIndex: number
+	leftCameraIndex: number,
+	rolesName: boolean
 ): string | null {
-	const notAnswering = notAnsweringText(error, msgs, single, leftCameraIndex);
+	const notAnswering = notAnsweringText(error, msgs, single, leftCameraIndex, rolesName);
 	if (notAnswering) return notAnswering;
 	const onAf = lensAfCameras(error);
 	if (onAf) return msgs.lv_err_lens_af(lensAfSide(onAf, leftCameraIndex, single));
@@ -409,7 +416,8 @@ function refusalText(
 	msgs: Messages,
 	role: string | null | undefined,
 	single: boolean,
-	leftCameraIndex: number
+	leftCameraIndex: number,
+	rolesName: boolean
 ): string | null {
 	return (
 		cameraHoldText(error, msgs) ??
@@ -417,7 +425,7 @@ function refusalText(
 		storageReserveText(error, msgs, role) ??
 		(isAdoptedAway(error) ? adoptedAwayText(error, msgs) : null) ??
 		unitNotReadyText(error, msgs, single) ??
-		cameraRefusalText(error, msgs, single, leftCameraIndex) ??
+		cameraRefusalText(error, msgs, single, leftCameraIndex, rolesName) ??
 		volumeRefusalText(error, msgs) ??
 		detailText(error, msgs)
 	);
@@ -427,17 +435,23 @@ function refusalText(
  * The catalogue message for a failed capture or retake, for the signed-in
  * `role`; `single` says whether the capture was in single-camera mode, and
  * `leftCameraIndex` which camera takes the left page (for `lens_on_af`).
- * Anything without a message of its own gets lv_capture_error.
+ * `rolesName` false says the confirmed roles do not name the cameras yet:
+ * a camera that is not answering is then named by its number, as the
+ * capture screen's panes name it. Anything without a message of its own
+ * gets lv_capture_error.
  */
 export function captureErrorText(
 	error: unknown,
 	msgs: Messages,
 	role?: string | null,
 	single = false,
-	leftCameraIndex = 0
+	leftCameraIndex = 0,
+	rolesName = true
 ): string {
 	const attempt = attemptText(error, msgs);
 	if (attempt !== null) return attempt;
 	if (!(error instanceof Error)) return msgs.lv_capture_error;
-	return refusalText(error, msgs, role, single, leftCameraIndex) ?? msgs.lv_capture_error;
+	return (
+		refusalText(error, msgs, role, single, leftCameraIndex, rolesName) ?? msgs.lv_capture_error
+	);
 }

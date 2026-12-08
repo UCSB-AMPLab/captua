@@ -1544,7 +1544,7 @@
 		// The stem re-read above may have outlived the volume or the viewport.
 		if (a.may())
 			cameraStatus.reportFailure(
-				captureErrorText(error, $m, $userRole, !a.dual, a.left),
+				captureErrorText(error, $m, $userRole, !a.dual, a.left, swapLocked),
 				null,
 				cameraHoldOf(error)
 			);

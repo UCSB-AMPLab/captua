@@ -513,6 +513,23 @@ describe('captureErrorText: a camera that is not answering (NEH-466)', () => {
 		);
 	});
 
+	it('names the camera by its number while the roles do not name the cameras (NEH-499)', () => {
+		for (const msgs of [es, en]) {
+			expect(captureErrorText(notAnswering(1), msgs, 'operator', false, 0, false)).toBe(
+				msgs.lv_camera_not_answering(msgs.lv_camera_in_sentence({ number: 2 }))
+			);
+			expect(captureErrorText(notAnswering(0), msgs, 'operator', false, 1, false)).toBe(
+				msgs.lv_camera_not_answering(msgs.lv_camera_in_sentence({ number: 1 }))
+			);
+		}
+		expect(captureErrorText(notAnswering(1), en, 'operator', false, 0, false)).toBe(
+			'Captua gets no answer from camera 2. Turn it off and on again. If that does not help, restart the unit.'
+		);
+		expect(captureErrorText(notAnswering(1), en, 'operator', true, 0, false)).toBe(
+			en.lv_camera_not_answering(en.lv_camera_in_sentence({ single: true }))
+		);
+	});
+
 	it('is matched on the 503 and the code', () => {
 		const other = new ApiError('x', { code: 'camera_not_answering', camera_index: 0 }, 500);
 		expect(captureErrorText(other, en, 'operator')).toBe(en.lv_capture_error);

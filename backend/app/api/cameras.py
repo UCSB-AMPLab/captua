@@ -415,8 +415,10 @@ class DeviceInfo(BaseModel):
 	# with another value. Empty when all were set, and on other backends.
 	settings_unconfirmed: List[str] = []
 	# True when the body's init has not returned for the backend's limit
-	# (gphoto2, NEH-418): the camera is not answering, and the operator
-	# switches it off and on or restarts the unit.
+	# (gphoto2, NEH-418), or has failed with a transport error after the
+	# backend's USB resets of it are used up (gphoto2, NEH-499): the camera
+	# is not answering, and the operator switches it off and on or restarts
+	# the unit.
 	not_answering: bool = False
 	# The unit's exposure on this camera (NEH-346, app.core.unit_exposure.
 	# device_exposure): what Captua sets on this kind of camera, what was read
@@ -1036,6 +1038,20 @@ def _setup_report(raw_devices, registry) -> CameraSetupResponse:
 	)
 
 
+def _not_answering_before_setup(raw_devices, report: CameraSetupResponse) -> Optional[int]:
+	"""The index of the first listed camera that is not answering, while *report* needs set-up; else None.
+
+	A row marked not_answering (NEH-418, NEH-499) often has no identity, so
+	the set-up check names it; camera set-up cannot help with a body that
+	cannot be opened. The capture refusal (_refuse_a_capture_while_camera_
+	setup_is_needed) and GET /cameras/setup put this camera first. While
+	set-up is not needed, the open of that camera answers for it.
+	"""
+	if not report.needs_setup:
+		return None
+	return next((dev.get("index") for dev in raw_devices if dev.get("not_answering")), None)
+
+
 CAMERA_SETUP_NEEDED = "camera_setup_needed"
 CAMERA_SETUP_NEEDED_MESSAGE = "The cameras' pages are not set. Confirm which page each camera photographs, then capture."
 # The reason a capture's set-up refusal gives when the bodies could not be listed.
@@ -1055,7 +1071,10 @@ def _refuse_a_capture_while_camera_setup_is_needed() -> list:
 	the one default_camera_config_from_registry makes for each camera on
 	the gphoto2 and CHDK backends. The detail's `reasons` are the setup
 	report's reason codes, or `camera_list_unreadable` when the listing
-	fails or the capture system cannot be reached. Every page capture,
+	fails or the capture system cannot be reached. When set-up is needed
+	and a listed camera is not answering (_not_answering_before_setup),
+	the refusal is instead the 503 camera_not_answering for that camera,
+	in the shape the open path gives (_not_answering). Every page capture,
 	retakes and inserts included, is checked; the camera check's test
 	captures are not. Called after the volume and retake refusals, before
 	the unit's turn lock is taken, any number taken or any camera touched.
@@ -1071,6 +1090,10 @@ def _refuse_a_capture_while_camera_setup_is_needed() -> list:
 			"reasons": [CAMERA_LIST_UNREADABLE],
 		})
 	report = _setup_report(raw_devices, _get_camera_registry())
+	silent = _not_answering_before_setup(raw_devices, report)
+	if silent is not None:
+		from capture.backends.errors import CameraNotAnsweringError
+		raise _not_answering(CameraNotAnsweringError(silent))
 	if report.needs_setup:
 		raise HTTPException(status_code=409, detail={
 			"code": CAMERA_SETUP_NEEDED,
@@ -1202,6 +1225,12 @@ def get_camera_setup(current_user: User = Depends(allow_read_only)):
 	A backend that cannot list its devices is a 503, because an empty list
 	would report that no setup is needed.
 
+	While set-up would be needed and a listed camera is not answering
+	(_not_answering_before_setup), the report is needs_setup false with no
+	reasons: a capture is then refused 503 camera_not_answering for that
+	camera, and the interface does not open the camera step for a body
+	that cannot be opened.
+
 	A quick-scan-only account (NEH-354) receives `needs_setup` only: its
 	screen says that the cameras are not set up, and names no body.
 	"""
@@ -1213,6 +1242,11 @@ def get_camera_setup(current_user: User = Depends(allow_read_only)):
 		raise HTTPException(status_code=503, detail=f"Camera listing failed: {exc}")
 
 	report = _setup_report(raw_devices, _get_camera_registry())
+	if _not_answering_before_setup(raw_devices, report) is not None:
+		# A capture is refused 503 camera_not_answering for that camera
+		# instead, and the interface tells the operator to switch it off and
+		# on; it does not offer the camera step.
+		report = CameraSetupResponse(needs_setup=False, reasons=[], confirmed_pair=report.confirmed_pair)
 	if current_user.role == QUICK_SCAN_ROLE:
 		return JSONResponse({"needs_setup": report.needs_setup})
 	return report
@@ -2322,7 +2356,8 @@ def _refuse_a_capture_the_cameras_are_not_ready_for(db: Session, volume_id: Opti
 	"""The capture routes' refusals on the cameras and the volume's state, in this order.
 
 	The cameras' pages not set or the camera list unreadable (409
-	camera_setup_needed), the volume's colour card shots due (409
+	camera_setup_needed, or 503 camera_not_answering when a listed camera
+	is not answering), the volume's colour card shots due (409
 	colour_card_pending), an open focal length notice (409
 	focal_length_notice_open), a camera whose recorded alignment needs
 	adjusting (409 camera_alignment_adjust, or 403
