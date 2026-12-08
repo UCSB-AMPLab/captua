@@ -106,9 +106,14 @@ def test_every_workflow_path_loads_the_record_through_the_locked_loader():
         assert "db.query(Record).filter(Record.id == request.record_id)" not in src, (
             f"{name} loads the record it retakes without the row lock"
         )
-        assert "_locked_record(db, request.record_id)" in src, (
+        assert "_locked_retake_record(db, request.record_id)" in src, (
             f"{name} does not take the record row lock"
         )
+    # Both routes take the lock through one helper, which calls the locked loader.
+    helper = inspect.getsource(cameras_api._locked_retake_record)
+    assert "_locked_record(db, record_id)" in helper, (
+        "_locked_retake_record does not take the record row lock"
+    )
 
 
 @pytest.mark.unit
