@@ -28,8 +28,10 @@ How each driver takes the values:
   mode from CameraConfig.awb and their exposure is automatic.
 
 A capture's CameraConfig carries the values chosen at the time
-(config_fields), so the manifest record and the image's camera_settings row
-hold them. On a gphoto2 body the values the camera held at the shutter
+(config_fields) for the settings its backend's captures take
+(CameraBackend.capture_exposure_keys: all four on gphoto2, ISO and shutter
+speed on CHDK, none on the Pi cameras), so the manifest record and the
+image's camera_settings row hold them and nothing the camera never took. On a gphoto2 body the values the camera held at the shutter
 replace them there, as read before the shutter, when they could be read.
 A setting whose value could not be read is null there, as one left to the
 camera is, and is also named in the record's `exposure_unread` list

@@ -197,6 +197,21 @@ def _backend_focus_key() -> Optional[str]:
     return getattr(backend, "focus_calibration_key", "lens_position")
 
 
+def _backend_exposure_keys() -> Optional[tuple]:
+    """The settings of the unit's exposure the built backend's captures take (CameraBackend.capture_exposure_keys).
+
+    None before a backend is built, which only creating a project reaches
+    (every capture builds the backend first): its configurations then carry
+    every chosen setting. Building a backend here would open cameras.
+    """
+    from .service import backend_if_built
+
+    backend = backend_if_built()
+    if backend is None:
+        return None
+    return tuple(backend.capture_exposure_keys())
+
+
 def default_camera_config_from_registry(
     camera_index: int,
     resolution: str = "high",
@@ -285,12 +300,18 @@ def default_camera_config_from_registry(
             f"rotate_deg={config['rotate_deg']} (default, role={role})"
         )
 
-    # The unit's exposure as chosen now (capture.exposure.config_fields):
-    # nothing when no administrator has chosen, so the camera keeps its own
-    # settings. A registry that cannot be read leaves them too.
+    # The unit's exposure as chosen now (capture.exposure.config_fields),
+    # only the settings the built backend's captures take
+    # (_backend_exposure_keys): nothing when no administrator has chosen, so
+    # the camera keeps its own settings. A registry that cannot be read
+    # leaves them too.
     try:
         from .exposure import config_fields
-        config.update(config_fields(registry.get_exposure()))
+        fields = config_fields(registry.get_exposure())
+        keys = _backend_exposure_keys()
+        if keys is not None:
+            fields = {k: v for k, v in fields.items() if k in keys}
+        config.update(fields)
     except Exception as exc:
         subprocess_logger.warning(
             f"Camera {camera_index}: the unit's exposure could not be read ({exc!r}); "

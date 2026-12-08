@@ -1302,6 +1302,67 @@ def test_an_image_row_records_the_values_its_capture_was_taken_with():
     }
 
 
+# --- The settings a capture's configuration carries, by backend (NEH-504) ------
+
+
+@pytest.mark.unit
+def test_each_backend_names_the_settings_a_capture_takes_from_the_unit():
+    from capture.backends.subprocess_backend import RpicamBackend
+    from capture.backends.picamera2_backend import Picamera2Backend
+
+    assert gb.GPhoto2Backend.capture_exposure_keys(object.__new__(gb.GPhoto2Backend)) == exposure.KEYS
+    assert cb.ChdkBackend.capture_exposure_keys(object.__new__(cb.ChdkBackend)) == ("iso", "shutter_speed")
+    assert RpicamBackend.capture_exposure_keys(object.__new__(RpicamBackend)) == ()
+    assert Picamera2Backend.capture_exposure_keys(object.__new__(Picamera2Backend)) == ()
+
+
+@pytest.mark.unit
+def test_a_pi_capture_records_none_of_an_exposure_chosen_for_other_cameras(monkeypatch, registry):
+    """A unit that chose its exposure with DSLR bodies, then captures through rpicam-still."""
+    import capture.service as service
+    from capture.backends.subprocess_backend import RpicamBackend
+    from capture.project_manager import default_camera_config_from_registry
+
+    registry.set_exposure({"white_balance": "Daylight", "iso": "400", "shutter_speed": "1/60", "aperture": "8"}, "admin")
+    monkeypatch.setattr(service, "_backend", object.__new__(RpicamBackend))
+    monkeypatch.setattr("capture.project_manager._backend_focus_key", lambda: None)
+
+    config, _hw = default_camera_config_from_registry(0, "medium", registry=registry)
+    camera_config = CameraConfig(**config)
+
+    assert camera_settings_columns(camera_config) == {
+        "iso": None, "aperture": None, "shutter_speed": None, "white_balance": "indoor"
+    }
+    record = camera_config.to_dict()
+    assert "white_balance" not in record
+    assert (record["iso"], record["shutter_speed"], record["aperture"]) == (None, None, None)
+    # The choice stays stored for the DSLR bodies.
+    assert registry.get_exposure()["white_balance"] == "Daylight"
+
+
+@pytest.mark.unit
+def test_a_chdk_capture_records_only_the_iso_and_shutter_speed_it_takes(monkeypatch, tmp_path, registry):
+    import capture.service as service
+    from capture.project_manager import default_camera_config_from_registry
+
+    registry.set_exposure(CHOSEN, "admin")
+    body = Body(serial="AAA111", card=EVEN_CARD, image=JPEG)
+    backend = make_chdk_backend(monkeypatch, make_pychdk(body))
+    backend.list_devices()
+    monkeypatch.setattr(service, "_backend", backend)
+
+    config, _hw = default_camera_config_from_registry(0, "medium", registry=registry)
+    camera_config = CameraConfig(**config)
+    backend.capture_image(tmp_path / "one.jpg", camera_config)
+
+    assert body.shots[-1]["market_iso"] == 100
+    assert body.shots[-1]["shutter_speed"] == pytest.approx(1 / 125)
+    columns = camera_settings_columns(camera_config)
+    assert (columns["iso"], columns["shutter_speed"], columns["aperture"]) == (100, "1/125", None)
+    assert columns["white_balance"] != "Daylight"
+    assert "white_balance" not in camera_config.to_dict()
+
+
 # --- CHDK ---------------------------------------------------------------------
 
 

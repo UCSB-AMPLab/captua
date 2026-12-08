@@ -65,7 +65,10 @@ capture. The table holds only Lua and values read off a camera.
 
 The unit's exposure (capture.exposure) reaches a CHDK body two ways. Its ISO
 and shutter speed go with every capture, as shoot()'s market_iso and
-shutter_speed, from the capture's CameraConfig. A setting with an entry in
+shutter_speed, from the capture's CameraConfig, and they are the only
+settings of the choice a capture's configuration carries
+(_CAPTURE_EXPOSURE_KEYS, ChdkBackend.capture_exposure_keys), so its record
+holds no aperture or white balance the body never took. A setting with an entry in
 _EXPOSURE_OPEN_SETTINGS is also set when the body opens, from the value the
 administrator chose, and read back, with the opening settings above. That
 table is empty: no white balance, ISO or shutter speed Lua has been read off
@@ -112,6 +115,7 @@ from .base import (
     normalise_image_format,
 )
 from .errors import CaptureTimeoutError
+from ..exposure import KEYS as EXPOSURE_KEYS
 from ..utils import atomic_write
 from . import usb_topology
 
@@ -1057,6 +1061,12 @@ def _shutter_seconds(value):
     return seconds if seconds > 0 else None
 
 
+# The settings of the unit's exposure a capture takes from its CameraConfig,
+# as shoot()'s shutter_speed and market_iso (_chdk_capture_ask). What
+# ChdkBackend.capture_exposure_keys names.
+_CAPTURE_EXPOSURE_KEYS = ("iso", "shutter_speed")
+
+
 class _CaptureAsk(NamedTuple):
     """What one capture asks of a body, read from its CameraConfig and output path."""
 
@@ -1075,8 +1085,9 @@ def _chdk_capture_ask(output_path, camera_config):
     JPEG's (see ChdkBackend._capture_image_once).
     """
     camera_index = getattr(camera_config, "camera_index", 0)
-    shutter = _shutter_seconds(getattr(camera_config, "shutter_speed", None))
-    iso = getattr(camera_config, "iso", None)
+    exposure = {key: getattr(camera_config, key, None) for key in _CAPTURE_EXPOSURE_KEYS}
+    shutter = _shutter_seconds(exposure["shutter_speed"])
+    iso = exposure["iso"]
     asked = getattr(camera_config, "image_format", None)
     image_format = normalise_image_format(asked)
     if asked is not None and image_format is None:
@@ -3266,6 +3277,11 @@ class ChdkBackend(CameraBackend):
     def exposure_keys(self) -> tuple:
         """The settings of the unit's exposure that have an entry in _EXPOSURE_OPEN_SETTINGS."""
         return tuple(_EXPOSURE_OPEN_SETTINGS)
+
+    def capture_exposure_keys(self) -> tuple:
+        """The settings a capture takes from its configuration (_CAPTURE_EXPOSURE_KEYS), and those set on opening."""
+        keys = set(_CAPTURE_EXPOSURE_KEYS) | set(self.exposure_keys())
+        return tuple(key for key in EXPOSURE_KEYS if key in keys)
 
     def held_exposure(self) -> dict:
         """Each open body's exposure, by index: nothing is read back from a CHDK camera.
