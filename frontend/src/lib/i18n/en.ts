@@ -1729,7 +1729,7 @@ export const en: Messages = {
 	// format could not be read. Named by lv_camera_in_sentence. A colour
 	// card shot uses the same lines.
 	lv_err_format_not_set: (camera: string): string =>
-		`Captua did not capture: it could not set ${camera} to the capture format chosen for it. Turn the camera off and on again, check that its mode dial is on a mode that offers that format, then capture again.`,
+		`Captua did not capture: it could not set ${camera} to the capture format chosen for it. Turn the camera off and on again, check that its mode dial is on a mode in which that format is available, then capture again.`,
 	lv_err_format_body_unknown: (camera: string): string =>
 		`Captua did not capture: it could not identify ${camera}, so it does not know which capture format to set. Turn the camera off and on again, then capture again. If that does not help, restart the unit.`,
 	lv_err_numbers_taken:
