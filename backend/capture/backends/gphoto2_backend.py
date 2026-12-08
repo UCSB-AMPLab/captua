@@ -1135,7 +1135,10 @@ def _init_camera(model, port, expected, may_reset):
             if code is None:
                 match = re.match(r"\s*\[(-\d+)\]", str(exc))
                 code = int(match[1]) if match else None
-            if code not in (-7, -10):
+            # -7 I/O and -10 timeout are transport failures. A Canon body whose
+            # bulk endpoint failed answers -1 (PTP General Error at open session)
+            # until it is reset; -1 gets the same bounded reset as the others.
+            if code not in (-1, -7, -10):
                 raise
             if fd is None:
                 _WAIT_LOG.info(
