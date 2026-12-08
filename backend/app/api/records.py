@@ -28,7 +28,8 @@ from app.schemas.record import (
 from app.core.config import settings
 from app.core.db_errors import integrity_conflict
 from app.core.paths import (
-	is_raw_suffix, preview_sidecar_of, raw_buffer_of, raw_sidecar_of, resolve_within_storage, same_file,
+	RAW_MEDIA_TYPES, is_raw_suffix, preview_sidecar_of, raw_buffer_of, raw_sidecar_of, resolve_within_storage,
+	same_file,
 )
 from app.core.record_sequence import next_sequences
 from app.core.record_status import change_record_status
@@ -1214,8 +1215,8 @@ def delete_image(
 # Masters a browser displays as they are, so they are their own preview.
 _BROWSER_DISPLAYABLE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
 
-# Content-Type for the stored master. Capture writes .cr2 (gphoto2) and .dng
-# (CHDK) among the RAW formats, so those carry their conventional types; the
+# Content-Type for the stored master. A .cr2 or .dng carries its type from
+# app.core.paths.RAW_MEDIA_TYPES, the one its capture record names; the
 # other RAW suffixes have no registered type and go out as
 # application/octet-stream, which every client saves as a file.
 _MASTER_MEDIA_TYPES = {
@@ -1225,8 +1226,7 @@ _MASTER_MEDIA_TYPES = {
 	"tiff": "image/tiff",
 	"tif": "image/tiff",
 	"webp": "image/webp",
-	"cr2": "image/x-canon-cr2",
-	"dng": "image/x-adobe-dng",
+	**{suffix.lstrip("."): media_type for suffix, media_type in RAW_MEDIA_TYPES.items()},
 }
 
 

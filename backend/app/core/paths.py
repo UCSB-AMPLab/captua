@@ -32,6 +32,21 @@ RAW_SUFFIXES = frozenset(f".{ext}" for ext in (
     "nef", "nrw", "orf", "pef", "raf", "raw", "rw2", "rwl", "sr2", "srf", "srw", "x3f",
 ))
 
+# The media type of a RAW master, in a capture record and in the answer that
+# serves the file. Capture writes .cr2 (gphoto2) and .dng (CHDK) among the
+# RAW formats, so those carry their conventional types; the other RAW
+# suffixes have no registered type and are application/octet-stream.
+RAW_MEDIA_TYPES = {".cr2": "image/x-canon-cr2", ".dng": "image/x-adobe-dng"}
+
+
+def raw_media_type(path: Path) -> Optional[str]:
+    """The media type of a RAW master by its suffix, in either case (RAW_MEDIA_TYPES); None when `path` is not RAW."""
+    suffix = Path(path).suffix.lower()
+    if suffix not in RAW_SUFFIXES:
+        return None
+    return RAW_MEDIA_TYPES.get(suffix, "application/octet-stream")
+
+
 # What the RAW backend appends to a master's stem to name its preview sidecar.
 PREVIEW_SIDECAR_SUFFIX = "_preview.jpg"
 

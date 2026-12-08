@@ -85,11 +85,11 @@ def test_every_kind_of_file_entry(tmp_path):
         ("left", "images/main/f1.jpg", 4, "image/jpg", _sha(b"jpeg"), 90),
         ("left_raw", "images/main/f1.CR2", 8, "application/octet-stream", _sha(b"rawbytes"), 90),
         ("left_preview", "images/main/f1_preview.jpg", 4, "image/jpeg", _sha(b"prev"), 90),
-        ("right", "images/main/f2.cr2", 7, "image/jpg", _sha(b"master!"), 90),
+        ("right", "images/main/f2.cr2", 7, "image/x-canon-cr2", _sha(b"master!"), 90),
         ("right_preview", "images/main/f2_preview.jpg", 2, "image/jpeg", _sha(b"pv"), 90),
         ("cam2", "x/f3.png", 3, "image/png", _sha(b"png"), None),
         ("cam2_raw", "x/f3.raw", 1, "application/octet-stream", _sha(b"r"), None),
-        ("cam3", "f4.NEF", 3, "image/jpg", _sha(b"nef"), 0),
+        ("cam3", "f4.NEF", 3, "application/octet-stream", _sha(b"nef"), 0),
     ]
     assert raw_prev.exists() and master_prev.exists()
     assert [(c.camera_index, c.camera_controls_metadata) for c in record.cameras] == [
@@ -98,6 +98,20 @@ def test_every_kind_of_file_entry(tmp_path):
     assert record.cameras[2].config == c2.to_dict()
     assert record.timing == {"camera1_seconds": 1.5, "camera2_seconds": 2.5, "stagger_ms": 0}
     assert record.pair_id == "pair-1"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("name, mimetype", [
+    ("IMG_0001.CR2", "image/x-canon-cr2"), ("IMG_0001.cr2", "image/x-canon-cr2"),
+    ("IMG_0001.dng", "image/x-adobe-dng"), ("IMG_0001.NEF", "application/octet-stream"),
+    ("IMG_0001.jpg", "image/jpg"),
+])
+def test_a_masters_mimetype_is_taken_from_a_raw_suffix(tmp_path, name, mimetype):
+    # The capture's encoding stays "jpg" when a body writes a RAW master;
+    # a JPEG master keeps the type its encoding names.
+    master = _file(tmp_path / name, b"m")
+    record = generate_manifest_record("p", [master], [CameraConfig(camera_index=0)], project_root=tmp_path)
+    assert record.files[0].mimetype == mimetype
 
 
 @pytest.mark.unit
