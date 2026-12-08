@@ -32,11 +32,12 @@ from app.models.project_member import ProjectMember
 from app.models.record import Record
 # One definition of whether a record may change parents, and the loader that
 # locks the row the decision is made from (NEH-260).
-from app.api.records import _locked_record, assert_movable, RecordImage
+from app.api.records import _images_without_raw_exif, _locked_record, assert_movable, RecordImage
 from app.models.volume import Volume, stem_directory_collision
 from app.models.user import User
 from app.schemas.project import ProjectCreate, ProjectRead, ProjectBase, ProjectUpdate
 from app.schemas.project_member import ProjectMemberCreate, ProjectMemberRead
+from app.schemas.record import RecordListRead
 from app.core.audit import log_event
 from app.core.stored_names import ACTION_VOLUMES_MOVED, ACTION_VOLUME_MOVED
 from app.core.db_errors import integrity_conflict
@@ -817,7 +818,7 @@ def initialize_project_filesystem(
         return ProjectInitResponse(success=False, error=str(e))
 
 
-@router.get("/{project_id}/records", response_model=List)
+@router.get("/{project_id}/records", response_model=List[RecordListRead])
 def list_project_records(
     project_id: int,
     skip: int = Query(default=0, ge=0),
@@ -834,13 +835,12 @@ def list_project_records(
     if not p:
         raise HTTPException(status_code=404, detail="Project not found")
     
-    from app.schemas.record import RecordRead
     space = TESTING_SPACE if current_user.role == "admin" and p.testing else None
-    recs = scope_query(db.query(Record).filter(
+    recs = scope_query(db.query(Record).options(_images_without_raw_exif()).filter(
         Record.project_id == project_id
     ), Record, current_user, space).offset(skip).limit(limit).all()
     
-    return [RecordRead.model_validate(r) for r in recs]
+    return [RecordListRead.model_validate(r) for r in recs]
 
 
 # ---------------------------------------------------------------------------

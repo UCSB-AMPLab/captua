@@ -123,13 +123,17 @@ PendingReason = Literal["rejected", "prepared", "missing_side"]
 # ExifData Schemas
 # ==============================================================================
 
-class ExifDataBase(BaseModel):
+class ExifDataSummary(BaseModel):
+	"""The EXIF fields without the raw text: what a list of records carries."""
 	make: Optional[str] = None
 	model: Optional[str] = None
 	orientation: Optional[int] = None
 	software: Optional[str] = None
 	datetime_original: Optional[datetime] = None
 	datetime_digitized: Optional[datetime] = None
+
+
+class ExifDataBase(ExifDataSummary):
 	raw_exif: Optional[str] = None
 
 
@@ -138,6 +142,15 @@ class ExifDataCreate(ExifDataBase):
 
 
 class ExifDataRead(ExifDataBase):
+	id: int
+	created_at: Optional[datetime]
+
+	class Config:
+		from_attributes = True
+
+
+class ExifDataListRead(ExifDataSummary):
+	"""ExifDataRead without `raw_exif`, the whole EXIF dictionary as text (several kilobytes per image)."""
 	id: int
 	created_at: Optional[datetime]
 
@@ -232,6 +245,11 @@ class RecordImageRead(RecordImageBase):
 		from_attributes = True
 
 
+class RecordImageListRead(RecordImageRead):
+	"""RecordImageRead for a list of records: its `exif_data` has no `raw_exif`."""
+	exif_data: Optional[ExifDataListRead] = None
+
+
 # ==============================================================================
 # Record Schemas (Conceptual document/object)
 # ==============================================================================
@@ -311,6 +329,11 @@ class RecordRead(RecordBase):
 
 	class Config:
 		from_attributes = True
+
+
+class RecordListRead(RecordRead):
+	"""RecordRead for a response with many records: the images carry no `raw_exif`."""
+	images: List[RecordImageListRead] = []
 
 
 # ==============================================================================
