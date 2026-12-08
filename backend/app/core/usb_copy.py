@@ -665,6 +665,11 @@ def _sources(db, volume) -> tuple:
                 seen.add(key)
                 candidates.append(buffer_placed)
     _check_names(Path(norm) for norm, _rel in candidates)
+    return _regular_files(candidates, skipped), skipped
+
+
+def _regular_files(candidates, skipped: dict) -> list:
+    """[(path, relative path, size)] of the candidates that are regular files; `skipped` counts the rest."""
     files = []
     for norm, rel in candidates:
         try:
@@ -678,7 +683,7 @@ def _sources(db, volume) -> tuple:
             skipped["not_regular"] += 1
             continue
         files.append((norm, rel, st.st_size))
-    return files, skipped
+    return files
 
 
 # ---------------------------------------------------------------------------
@@ -825,6 +830,78 @@ def _make_folders(mountpoint: str, folder: str, subdirs) -> list:
     return made
 
 
+class _Part:
+    """The `.part` a file is written to: its descriptor while open, and whether it is on the drive to be removed."""
+
+    def __init__(self, path: str):
+        self.path = path
+        self.fd: Optional[int] = None
+        self.created = False
+
+    def create(self) -> None:
+        """Created exclusively, never through a symlink; _Failed(USB_WRITE) when it is there."""
+        try:
+            self.fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+        except FileExistsError:
+            raise _Failed(USB_WRITE)
+        except OSError as exc:
+            raise _write_error(exc)
+        self.created = True
+
+    def seal(self, drop_cache: bool) -> None:
+        """fsynced, its cached pages dropped when asked, and closed."""
+        try:
+            os.fsync(self.fd)
+        except OSError as exc:
+            raise _write_error(exc)
+        if drop_cache:
+            _drop_cache(self.fd)
+        try:
+            os.close(self.fd)
+            self.fd = None
+        except OSError as exc:
+            raise _write_error(exc)
+
+    def rename(self, dest: str) -> None:
+        try:
+            os.rename(self.path, dest)
+        except OSError as exc:
+            raise _write_error(exc)
+        self.created = False
+
+    def discard(self) -> None:
+        """Closed and removed, as far as either can be."""
+        if self.fd is not None:
+            try:
+                os.close(self.fd)
+            except OSError:
+                pass
+        if self.created:
+            try:
+                os.unlink(self.path)
+            except OSError:
+                pass
+
+
+def _pump(job: UsbCopyJob, in_fd: int, out_fd: int) -> None:
+    """Every byte of in_fd written to out_fd, counted in job.bytes_done."""
+    while True:
+        try:
+            chunk = os.read(in_fd, CHUNK)
+        except OSError:
+            raise _Failed(USB_READ)
+        if not chunk:
+            break
+        view = memoryview(chunk)
+        while view:
+            try:
+                written = os.write(out_fd, view)
+            except OSError as exc:
+                raise _write_error(exc)
+            view = view[written:]
+            job.bytes_done += written
+
+
 def _copy_one(job: UsbCopyJob, src, dest: str, expected: Optional[str] = None) -> None:
     """src to `<dest>.part`, created exclusively and fsynced, then renamed to dest; that `.part` unlinked on failure.
 
@@ -840,68 +917,23 @@ def _copy_one(job: UsbCopyJob, src, dest: str, expected: Optional[str] = None) -
         return
     except OSError:
         raise _Failed(USB_READ)
-    part = dest + ".part"
-    out_fd = None
-    created = False
+    part = _Part(dest + ".part")
     try:
         if not stat.S_ISREG(os.fstat(in_fd).st_mode):
             job.skipped["not_regular"] += 1
             return
-        try:
-            out_fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
-        except FileExistsError:
-            raise _Failed(USB_WRITE)
-        except OSError as exc:
-            raise _write_error(exc)
-        created = True
-        while True:
-            try:
-                chunk = os.read(in_fd, CHUNK)
-            except OSError:
-                raise _Failed(USB_READ)
-            if not chunk:
-                break
-            view = memoryview(chunk)
-            while view:
-                try:
-                    written = os.write(out_fd, view)
-                except OSError as exc:
-                    raise _write_error(exc)
-                view = view[written:]
-                job.bytes_done += written
-        try:
-            os.fsync(out_fd)
-        except OSError as exc:
-            raise _write_error(exc)
-        if expected is not None:
-            _drop_cache(out_fd)
-        try:
-            os.close(out_fd)
-            out_fd = None
-        except OSError as exc:
-            raise _write_error(exc)
+        part.create()
+        _pump(job, in_fd, part.fd)
+        part.seal(expected is not None)
         if os.path.lexists(dest):
             raise _Failed(USB_WRITE)
-        try:
-            os.rename(part, dest)
-        except OSError as exc:
-            raise _write_error(exc)
-        created = False
+        part.rename(dest)
         job.done += 1
         if expected is not None:
             _read_back(dest, expected)
             job.verified += 1
     except _Failed:
-        if out_fd is not None:
-            try:
-                os.close(out_fd)
-            except OSError:
-                pass
-        if created:
-            try:
-                os.unlink(part)
-            except OSError:
-                pass
+        part.discard()
         raise
     finally:
         os.close(in_fd)
@@ -946,57 +978,123 @@ def _make_new_folder(mountpoint: str, job: UsbCopyJob, subdirs) -> list:
     raise _Failed(USB_EXISTS)
 
 
+class _DriveState:
+    """What a copy has done to the drive, for its end: whether it mounted it, and the folders it made."""
+
+    def __init__(self):
+        self.mounted = False
+        self.folders: list = []
+
+
+def _mount(job: UsbCopyJob) -> None:
+    """The drive mounted at job.mountpoint through the helper; _Failed(USB_MOUNT) when it cannot be."""
+    mountpoint = job.mountpoint
+    if os.path.lexists(mountpoint):
+        raise _Failed(USB_MOUNT)
+    ok, message = _run_helper(["mount", f"/dev/{job.device}", mountpoint])
+    if not ok:
+        logger.error("Mounting %s for a USB copy failed: %s", job.device, message)
+        raise _Failed(USB_MOUNT)
+
+
+def _check_mounted(job: UsbCopyJob, source) -> None:
+    """_Failed unless the drive mounted is the job's and, for a source that verifies, on a kernel file system."""
+    if not _mounted_as_the_job(job):
+        raise _Failed(USB_NOT_ELIGIBLE)
+    # A read-back proves the copy only from a kernel driver's page cache (_drop_cache): a drive
+    # mounted through FUSE is refused before anything is written.
+    if source.verify and _mounted_file_system(job.device, job.mountpoint) not in KERNEL_FILE_SYSTEMS:
+        raise _Failed(USB_UNVERIFIABLE)
+
+
+def _check_room(job: UsbCopyJob, files: list) -> None:
+    """_Failed unless the job's folder lies inside the mountpoint and the files fit, in whole allocation units."""
+    mountpoint = job.mountpoint
+    if not _inside(os.path.join(mountpoint, job.folder), mountpoint):
+        raise _Failed(USB_WRITE)
+    try:
+        unit = int(_allocation_unit(mountpoint))
+        free = int(_free_bytes(mountpoint))
+    except OSError:
+        raise _Failed(USB_WRITE)
+    needed = sum(_rounded(size, unit) for _s, _r, size, _e in files)
+    if free < needed + FREE_MARGIN_BYTES:
+        raise _Failed(USB_FULL)
+
+
+def _copy_files(db, job: UsbCopyJob, source, drive: _DriveState) -> None:
+    """Mount the drive, make the job's folder and copy every file into it; _Failed on any failure."""
+    if not _same_drive(job.drive, _find(job.device)):
+        raise _Failed(USB_NOT_ELIGIBLE)
+    files = source.read(db, job)
+    if not files:
+        raise _Failed(source.empty)
+    job.total = len(files)
+    job.bytes_total = sum(size for _s, _r, size, _e in files)
+
+    _mount(job)
+    drive.mounted = True
+    _check_mounted(job, source)
+    _check_room(job, files)
+    subdirs = sorted({rel.split(os.sep)[0] for _s, rel, _z, _e in files if os.sep in rel})
+    drive.folders = _make_new_folder(job.mountpoint, job, subdirs)
+    folder = drive.folders[0]
+    for src, rel, _size, expected in files:
+        _copy_one(job, src, os.path.join(folder, rel), expected if source.verify else None)
+    if job.done == 0:
+        raise _Failed(source.empty)
+    if source.verify and job.verified != job.total:
+        raise _Failed(USB_READ)
+
+
+def _unmount(job: UsbCopyJob) -> None:
+    """The drive unmounted, unless the storage override lies on it; job.error set when it is left mounted."""
+    if _override_on(job.mountpoint):
+        logger.error("The storage override lies on %s; the drive is left mounted", job.mountpoint)
+        job.error = job.error or USB_UNMOUNT
+        return
+    ok, message = _run_helper(["umount", job.mountpoint])
+    if ok:
+        job.unmounted = True
+    else:
+        logger.error("Unmounting %s after a USB copy failed: %s", job.mountpoint, message)
+        job.error = job.error or USB_UNMOUNT
+
+
+def _end(db, job: UsbCopyJob, source, drive: _DriveState) -> None:
+    """The end, on success and on failure: sync, unmount, the source's `after` for a collected copy, and the log."""
+    try:
+        for path in reversed(drive.folders):
+            _fsync_dir(path)
+    except OSError:
+        job.error = job.error or USB_WRITE
+    os.sync()
+    if drive.mounted:
+        _unmount(job)
+    # Collected: every file written (and verified, for a source that verifies) and the drive unmounted.
+    if job.error is None and job.unmounted:
+        try:
+            source.after(db, job)
+        except Exception:
+            db.rollback()
+            logger.exception("The removal after USB copy %s failed", job.id)
+    try:
+        _log(db, job, source.ended_action, job.error or "done", level="WARN" if job.error else "INFO",
+             extra=source.end_detail(job))
+    except Exception:
+        logger.exception("The end of USB copy %s could not be logged", job.id)
+
+
 def _work(job: UsbCopyJob) -> None:
     """The copy, on its own session; sets job.error. After a complete copy and an unmount, the source's `after`."""
     from app.core.db import SessionLocal
 
     source = job.source
-    mounted = False
-    folders = []
+    drive = _DriveState()
     db = SessionLocal()
     try:
         try:
-            if not _same_drive(job.drive, _find(job.device)):
-                raise _Failed(USB_NOT_ELIGIBLE)
-            files = source.read(db, job)
-            if not files:
-                raise _Failed(source.empty)
-            job.total = len(files)
-            job.bytes_total = sum(size for _s, _r, size, _e in files)
-
-            mountpoint = job.mountpoint
-            if os.path.lexists(mountpoint):
-                raise _Failed(USB_MOUNT)
-            ok, message = _run_helper(["mount", f"/dev/{job.device}", mountpoint])
-            if not ok:
-                logger.error("Mounting %s for a USB copy failed: %s", job.device, message)
-                raise _Failed(USB_MOUNT)
-            mounted = True
-            if not _mounted_as_the_job(job):
-                raise _Failed(USB_NOT_ELIGIBLE)
-            # A read-back proves the copy only from a kernel driver's page cache (_drop_cache): a drive
-            # mounted through FUSE is refused before anything is written.
-            if source.verify and _mounted_file_system(job.device, mountpoint) not in KERNEL_FILE_SYSTEMS:
-                raise _Failed(USB_UNVERIFIABLE)
-            if not _inside(os.path.join(mountpoint, job.folder), mountpoint):
-                raise _Failed(USB_WRITE)
-            try:
-                unit = int(_allocation_unit(mountpoint))
-                free = int(_free_bytes(mountpoint))
-            except OSError:
-                raise _Failed(USB_WRITE)
-            needed = sum(_rounded(size, unit) for _s, _r, size, _e in files)
-            if free < needed + FREE_MARGIN_BYTES:
-                raise _Failed(USB_FULL)
-            subdirs = sorted({rel.split(os.sep)[0] for _s, rel, _z, _e in files if os.sep in rel})
-            folders = _make_new_folder(mountpoint, job, subdirs)
-            folder = folders[0]
-            for src, rel, _size, expected in files:
-                _copy_one(job, src, os.path.join(folder, rel), expected if source.verify else None)
-            if job.done == 0:
-                raise _Failed(source.empty)
-            if source.verify and job.verified != job.total:
-                raise _Failed(USB_READ)
+            _copy_files(db, job, source, drive)
         except _Failed as failure:
             job.error = failure.code
         except Exception:
@@ -1004,36 +1102,7 @@ def _work(job: UsbCopyJob) -> None:
             job.error = USB_WRITE
         finally:
             source.close()
-        # The end, on success and on failure.
-        try:
-            for path in reversed(folders):
-                _fsync_dir(path)
-        except OSError:
-            job.error = job.error or USB_WRITE
-        os.sync()
-        if mounted:
-            if _override_on(job.mountpoint):
-                logger.error("The storage override lies on %s; the drive is left mounted", job.mountpoint)
-                job.error = job.error or USB_UNMOUNT
-            else:
-                ok, message = _run_helper(["umount", job.mountpoint])
-                if ok:
-                    job.unmounted = True
-                else:
-                    logger.error("Unmounting %s after a USB copy failed: %s", job.mountpoint, message)
-                    job.error = job.error or USB_UNMOUNT
-        # Collected: every file written (and verified, for a source that verifies) and the drive unmounted.
-        if job.error is None and job.unmounted:
-            try:
-                source.after(db, job)
-            except Exception:
-                db.rollback()
-                logger.exception("The removal after USB copy %s failed", job.id)
-        try:
-            _log(db, job, source.ended_action, job.error or "done", level="WARN" if job.error else "INFO",
-                 extra=source.end_detail(job))
-        except Exception:
-            logger.exception("The end of USB copy %s could not be logged", job.id)
+        _end(db, job, source, drive)
     finally:
         db.close()
 
@@ -1072,6 +1141,35 @@ class _Counted:
             end = getattr(self.source, "end", None)
             if end is not None:
                 end()
+
+
+def _hold_for_copy(db, volume):
+    """(the volume held for a copy, its row read afresh); the hold let go again when the row is refused.
+
+    UsbRefused 409 testing_volume_busy while the volume is held for file
+    changes; a 404 for a row that is not there; and the testing space's
+    refusals of the row (refuse_volume_being_removed, refuse_real_work).
+    """
+    from fastapi import HTTPException
+    from app.core import testing_space
+    from app.core.export_jobs import FilesChanging, export_jobs
+    from app.models.volume import Volume
+
+    hold = export_jobs.hold_for_copy([volume.id])
+    try:
+        hold.__enter__()
+    except FilesChanging as exc:
+        raise UsbRefused(409, testing_space.TESTING_VOLUME_BUSY, str(exc)) from exc
+    try:
+        row = db.query(Volume).filter(Volume.id == volume.id).populate_existing().first()
+        if row is None:
+            raise HTTPException(status_code=404, detail=testing_space.not_found_detail())
+        testing_space.refuse_volume_being_removed(row)
+        testing_space.refuse_real_work(row)
+    except Exception:
+        hold.__exit__(None, None, None)
+        raise
+    return hold, row
 
 
 class UsbCopyRegistry:
@@ -1120,11 +1218,6 @@ class UsbCopyRegistry:
         has marked (404 not_found). A thread that cannot be started releases
         the hold and the slot, and its error is raised. The start is logged.
         """
-        from fastapi import HTTPException
-        from app.core import testing_space
-        from app.core.export_jobs import FilesChanging, export_jobs
-        from app.models.volume import Volume
-
         if not volume.testing:
             raise UsbRefused(409, USB_REAL_VOLUME)
         # Checked again under the lock below; first here, since a running copy's drive is mounted
@@ -1138,20 +1231,7 @@ class UsbCopyRegistry:
             active = self._jobs.get(self._active) if self._active else None
             if active is not None and active.state in ("queued", "running"):
                 raise UsbRefused(409, USB_COPY_BUSY)
-            hold = export_jobs.hold_for_copy([volume.id])
-            try:
-                hold.__enter__()
-            except FilesChanging as exc:
-                raise UsbRefused(409, testing_space.TESTING_VOLUME_BUSY, str(exc)) from exc
-            try:
-                row = db.query(Volume).filter(Volume.id == volume.id).populate_existing().first()
-                if row is None:
-                    raise HTTPException(status_code=404, detail=testing_space.not_found_detail())
-                testing_space.refuse_volume_being_removed(row)
-                testing_space.refuse_real_work(row)
-            except Exception:
-                hold.__exit__(None, None, None)
-                raise
+            hold, row = _hold_for_copy(db, volume)
             mountpoint = os.path.join(os.path.normpath(str(MOUNT_BASE)), mount_name(drive["label"], drive["name"]))
             folder = f"{row.filename_stem}_{_now().astimezone(timezone.utc):%Y%m%d-%H%M%S}"
             job = UsbCopyJob(volume.id, row.filename_stem, drive, mountpoint, folder, actor)
