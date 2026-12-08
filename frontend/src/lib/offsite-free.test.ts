@@ -893,3 +893,33 @@ describe('runOffsiteJob, closed while a request hangs', () => {
 		});
 	});
 });
+
+describe('refusalLines, every reason', () => {
+	const reasons = [
+		'no_preview_digest',
+		'not_in_bucket',
+		'listed_without_sha1',
+		'bucket_sha1_differs',
+		'local_file_missing',
+		'local_file_unreadable',
+		'local_sha1_differs',
+		'changed',
+		'records_not_sent',
+		'could_not_remove',
+		'outside_storage',
+		'local_file_differs',
+		'copy_failed',
+		'sha1_differs',
+		'could_not_write'
+	] as const;
+
+	it('words each reason with its own line and count, in the fixed order', () => {
+		const refused = [...reasons]
+			.reverse()
+			.flatMap((r, i) => [entry(r, 2 * i), entry(r, 2 * i + 1)]);
+		expect(refusalLines([...refused, entry('toString', 99)], es)).toEqual([
+			...reasons.map((r) => es[`offsite_reason_${r}`](2)),
+			es.offsite_reason_other(1)
+		]);
+	});
+});

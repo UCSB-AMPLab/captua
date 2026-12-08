@@ -126,3 +126,24 @@ describe('the camera kind while a quick scan copy runs', () => {
 		expect(kindRefusalText('usb_copy_running', es)).toBe(es.camera_kind_refused_usb_copy_running);
 	});
 });
+
+describe('collectAddresses, field by field', () => {
+	it('trims the name, and reads no name and no interfaces as none', () => {
+		expect(collectAddresses({ hostname: '  captua  ' })).toEqual(['http://captua.local']);
+		expect(collectAddresses({ hostname: null })).toEqual([]);
+		expect(collectAddresses({})).toEqual([]);
+		expect(collectAddresses(undefined)).toEqual([]);
+	});
+
+	it('reads an interface without addresses as none, and an address without a prefix as it is', () => {
+		expect(
+			collectAddresses({
+				interfaces: [
+					{ state: 'connected' },
+					{ ipv4: ['10.0.0.1/8'] },
+					{ state: 'connected', ipv4: ['10.0.0.2', '1.2.3/8', '1.2.3.4.5/8'] }
+				]
+			})
+		).toEqual(['http://10.0.0.2']);
+	});
+});

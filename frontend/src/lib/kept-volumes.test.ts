@@ -128,3 +128,13 @@ describe('keptActionErrorText', () => {
 		}
 	});
 });
+
+describe('keptActionOf, the freed count', () => {
+	it('offers the keep when the backend sends no freed count', () => {
+		const v = volume();
+		delete v.freed_files;
+		expect(keptActionOf(v, true, 'backup')).toBe('keep');
+		expect(keptActionOf(volume({ freed_files: 0, verified: 0 }), true, 'backup')).toBe('keep');
+		expect(keptActionOf(undefined, true, 'backup')).toBeNull();
+	});
+});

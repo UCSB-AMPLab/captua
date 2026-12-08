@@ -277,3 +277,16 @@ describe('fisquaVolumeRefusal', () => {
 		expect(volumeSaveErrorText(stemRequired, en)).toBe(en.pd_err_stem_required_fisqua);
 	});
 });
+
+describe('volumeDeleteErrorText, the counts of a non-empty volume', () => {
+	it('says the volume is not empty when records remain, or the counts cannot be read', () => {
+		const both =
+			'Cannot delete a non-empty volume: 2 sub-volume(s) and 1 record(s) remain. Move or delete them first.';
+		expect(volumeDeleteErrorText(new ApiError(both, undefined, 409), es)).toBe(
+			es.pd_err_delete_not_empty
+		);
+		expect(
+			volumeDeleteErrorText(new ApiError('Cannot delete a non-empty volume', undefined, 409), es)
+		).toBe(es.pd_err_delete_not_empty);
+	});
+});

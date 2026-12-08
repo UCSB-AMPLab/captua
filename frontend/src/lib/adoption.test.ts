@@ -920,3 +920,56 @@ describe('repair outcomes and request states, edge cases', () => {
 		});
 	});
 });
+
+describe('readUnfinished and repairOutcomeText, field by field', () => {
+	it('reads a reason, a refusal and a run id only when each is a string', () => {
+		const u = readUnfinished(
+			blocked({ reason: 3, repair_refusal: 'repair_running', run_id: 7, repair_available: true })
+		)!;
+		expect(u.reason).toBeNull();
+		expect(u.repairRefusal).toBe('repair_running');
+		expect(u.runId).toBeNull();
+		expect(u.repairAvailable).toBe(false);
+	});
+
+	it('offers a repair only when it is available and the run id is a non-empty string', () => {
+		expect(readUnfinished(blocked({ run_id: '' }))!.repairAvailable).toBe(false);
+		expect(readUnfinished(blocked({ repair_available: 'yes' }))!.repairAvailable).toBe(false);
+		expect(readUnfinished(blocked())!.repairAvailable).toBe(true);
+	});
+
+	it('reads the recovering state, and no missing list as empty', () => {
+		const u = readUnfinished(blocked({ state: 'recovering', missing: 'x' }))!;
+		expect(u.state).toBe('recovering');
+		expect(u.missing).toEqual([]);
+		expect(u.neverUploaded).toEqual([]);
+		expect(readUnfinished({ unfinished: 'x' })).toBeNull();
+	});
+
+	it('names an empty volume when neither the answer nor the report names one', () => {
+		const u = readUnfinished(blocked({ source: null, target: null }))!;
+		expect(repairOutcomeText({ kind: 'finished', done: true }, u, es)).toBe(
+			es.unsettled_done_finished('')
+		);
+		expect(repairOutcomeText({ kind: 'reverted', done: true }, u, es)).toBe(
+			es.unsettled_done_undone('')
+		);
+		const names = { source: null, target: null, sourceId: null, targetId: null };
+		expect(repairOutcomeText({ kind: 'finished', done: true, names }, u, es)).toBe(
+			es.unsettled_done_finished('')
+		);
+	});
+
+	it('takes the report volume when the answer names none', () => {
+		const u = readUnfinished(blocked())!;
+		const names = { source: null, target: null, sourceId: null, targetId: null };
+		expect(repairOutcomeText({ kind: 'finished', done: true, names }, u, es)).toBe(
+			es.unsettled_done_finished(u.target!)
+		);
+		expect(repairOutcomeText({ kind: 'reverted', done: true, names }, u, es)).toBe(
+			es.unsettled_done_undone(u.source!)
+		);
+		for (const kind of ['other', 'unknown', 'changed'] as const)
+			expect(repairOutcomeText({ kind, done: false }, u, es)).toBe(es.unsettled_no_repair);
+	});
+});
