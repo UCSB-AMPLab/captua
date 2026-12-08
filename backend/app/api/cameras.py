@@ -3186,23 +3186,51 @@ class ExposureChoice(BaseModel):
 	aperture: Optional[str] = Field(default=None, max_length=64)
 
 
-def _exposure_report() -> dict:
+def _exposure_report(refresh=None) -> dict:
+	"""The report, from the choices the open cameras offer now when `refresh` is given.
+
+	refresh None reads no camera. False reads each open camera's choices
+	again, skipping one in use; True waits for it (the backend's
+	refresh_exposure_choices). No camera is opened, and a camera that cannot
+	be read keeps the choices it had.
+	"""
 	from capture.service import get_backend
 	try:
 		backend = get_backend()
 	except Exception as exc:
 		logger.warning(f"The camera backend is not available for the exposure report: {exc!r}")
 		backend = None
+	if backend is not None and refresh is not None:
+		try:
+			backend.refresh_exposure_choices(wait=refresh)
+		except Exception as exc:
+			logger.warning(f"The cameras' exposure choices were not read again: {exc!r}")
 	return unit_exposure.report(backend, _get_camera_registry())
 
 
 @router.get("/exposure")
-def get_unit_exposure(current_user: User = Depends(allow_read_only)):
+def get_unit_exposure(
+	current_user: User = Depends(allow_read_only),
+	db: Session = Depends(get_db_dependency),
+):
 	"""The unit's exposure and each open camera's state (app.core.unit_exposure.report).
 
-	Nothing is sent to a camera.
+	The choices are read again from each open camera that is not in use: a
+	body's lists follow its mode dial. The camera work routes' gate decides
+	whether the cameras are read at all: not while a restart is pending,
+	nor while another person's quick scan holds the cameras; the report
+	then gives the choices as last read. Nothing else is sent to a camera.
 	"""
-	return _exposure_report()
+	if camera_hold.holder(db, current_user) is not None:
+		return _exposure_report()
+	try:
+		unit_activity.enter(unit_activity.CAMERA)
+	except unit_activity.Refused:
+		return _exposure_report()
+	try:
+		return _exposure_report(refresh=False)
+	finally:
+		unit_activity.leave(unit_activity.CAMERA)
 
 
 @router.put("/exposure", dependencies=_CAMERA_BUSY)
@@ -3214,9 +3242,10 @@ def set_unit_exposure(body: ExposureChoice, current_user: User = Depends(allow_a
 	given its choices, any value is refused with 409
 	exposure_choices_unknown. A setting this kind of camera does not take
 	from the unit is stored as null. A camera that does not take a value
-	does not fail the request: its row and the report say so.
+	does not fail the request: its row and the report say so. The values
+	are checked against the choices read again from each open camera now.
 	"""
-	report = _exposure_report()
+	report = _exposure_report(refresh=True)
 	values = {k: v for k, v in body.model_dump().items() if k in report["settable"]}
 	if any(v is not None for v in values.values()) and not report["choices"]:
 		raise HTTPException(status_code=409, detail={

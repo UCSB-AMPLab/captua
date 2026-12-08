@@ -5253,6 +5253,39 @@ class GPhoto2Backend(CameraBackend):
                     f"[gphoto2] Camera {idx}: the unit's exposure was not set ({exc!r})"
                 )
 
+    def refresh_exposure_choices(self, wait: bool = False) -> None:
+        """Read again the exposure choices of every open session, each under its camera lock.
+
+        For the unit's exposure report (GET and PUT /cameras/exposure), not
+        the device rows, which are polled. A body's lists follow its mode
+        dial, so the report reads them when it is built. Only sessions
+        already open are read; none is opened. With `wait` False a camera
+        whose lock is held (a capture, a settings read, a preview frame) is
+        skipped; with True it is waited for, as settle_unit_exposure waits.
+        One config fetch per session read. A camera skipped, or a fetch that
+        fails, keeps the choices it had.
+        """
+        for idx in sorted(list(self._sessions)):
+            lock = self._get_camera_lock(idx)
+            try:
+                if not lock.acquire(blocking=wait):
+                    continue
+            except Exception as exc:
+                self.logger.warning(
+                    f"[gphoto2] Camera {idx}: the exposure choices were not read ({exc!r})"
+                )
+                continue
+            try:
+                session = self._sessions.get(idx)
+                if session is not None:
+                    session._read_back_exposure("exposure choices read")
+            except Exception as exc:
+                self.logger.warning(
+                    f"[gphoto2] Camera {idx}: the exposure choices were not read ({exc!r})"
+                )
+            finally:
+                lock.release()
+
     def held_body_count(self) -> "int | None":
         """How many bodies the port map holds; no bus scan, no session, no wait.
 

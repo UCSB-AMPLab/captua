@@ -1199,6 +1199,68 @@ def test_a_settings_change_reads_the_choices_again(monkeypatch, rig, backend):
 
 
 @pytest.mark.unit
+def test_a_refresh_reads_the_choices_of_the_open_sessions_only(monkeypatch, rig, backend):
+    monkeypatch.setitem(CHOICES, "shutterspeed", ["auto"])
+    rig.add(PORT_A, SERIAL_A)
+    rig.add(PORT_B, SERIAL_B)
+    backend.get_dslr_settings(0)
+    monkeypatch.setitem(CHOICES, "shutterspeed", SHUTTER_CHOICES[1:])
+    fetched = _count_fetches(monkeypatch)
+
+    backend.refresh_exposure_choices()
+
+    assert backend.held_exposure()[0]["choices"]["shutter_speed"] == SHUTTER_CHOICES[1:]
+    assert fetched == [PORT_A]
+    assert 1 not in backend._sessions
+
+
+@pytest.mark.unit
+def test_the_device_rows_do_not_read_the_choices_again(monkeypatch, rig, backend):
+    monkeypatch.setitem(CHOICES, "shutterspeed", ["auto"])
+    rig.add(PORT_A, SERIAL_A)
+    backend.get_dslr_settings(0)
+    monkeypatch.setitem(CHOICES, "shutterspeed", SHUTTER_CHOICES[1:])
+
+    assert _row(backend, 0)["exposure"]["choices"]["shutter_speed"] == ["auto"]
+    assert backend.held_exposure()[0]["choices"]["shutter_speed"] == ["auto"]
+
+
+@pytest.mark.unit
+def test_a_refresh_skips_a_camera_in_use_and_keeps_its_choices(monkeypatch, rig, backend):
+    monkeypatch.setitem(CHOICES, "shutterspeed", ["auto"])
+    rig.add(PORT_A, SERIAL_A)
+    backend.get_dslr_settings(0)
+    monkeypatch.setitem(CHOICES, "shutterspeed", SHUTTER_CHOICES[1:])
+    fetched = _count_fetches(monkeypatch)
+    lock = backend._get_camera_lock(0)
+
+    lock.acquire()
+    try:
+        backend.refresh_exposure_choices(wait=False)
+    finally:
+        lock.release()
+
+    assert fetched == []
+    assert backend.held_exposure()[0]["choices"]["shutter_speed"] == ["auto"]
+
+
+@pytest.mark.unit
+def test_a_refresh_that_cannot_read_keeps_the_choices(monkeypatch, rig, backend):
+    monkeypatch.setitem(CHOICES, "shutterspeed", ["auto"])
+    rig.add(PORT_A, SERIAL_A)
+    backend.get_dslr_settings(0)
+    monkeypatch.setitem(CHOICES, "shutterspeed", SHUTTER_CHOICES[1:])
+
+    def refused(self):
+        raise _GPhoto2Error("-7: I/O")
+
+    monkeypatch.setattr(gb.gp.Camera, "get_config", refused)
+    backend.refresh_exposure_choices(wait=True)
+
+    assert backend.held_exposure()[0]["choices"]["shutter_speed"] == ["auto"]
+
+
+@pytest.mark.unit
 def test_the_settings_read_includes_white_balance(rig, backend):
     rig.add(PORT_A, SERIAL_A, auto=False)
 
@@ -1321,6 +1383,7 @@ class _ExposureBackend:
         self._held = held
         self._keys = keys
         self.settled = 0
+        self.refreshed = []
 
     def exposure_keys(self):
         return self._keys
@@ -1330,6 +1393,14 @@ class _ExposureBackend:
 
     def settle_unit_exposure(self):
         self.settled += 1
+
+    def refresh_exposure_choices(self, wait=False):
+        self.refreshed.append(wait)
+        if self.on_refresh is not None:
+            self.on_refresh(self._held)
+
+    refreshed = None
+    on_refresh = None
 
     def get_backend_name(self):
         return "gphoto2"
@@ -1427,6 +1498,67 @@ def test_a_setting_one_open_camera_does_not_have_is_not_offered(client, monkeypa
     assert resp.status_code == 422
     assert resp.json()["detail"]["settings"] == ["aperture"]
     assert CameraRegistry().get_exposure() is None
+
+
+def _dial_to_m(held):
+    for camera in held.values():
+        camera["choices"] = {**camera["choices"], "shutter_speed": SHUTTER_CHOICES[1:]}
+
+
+@pytest.mark.unit
+def test_the_report_lists_the_choices_the_open_cameras_offer_now(client, monkeypatch):
+    held = _held()
+    for camera in held.values():
+        camera["choices"] = {**camera["choices"], "shutter_speed": ["auto"]}
+    backend = _install(monkeypatch, _ExposureBackend(held))
+    backend.on_refresh = _dial_to_m
+
+    body = _as(client, "operator").get("/cameras/exposure").json()
+
+    assert body["choices"]["shutter_speed"] == SHUTTER_CHOICES[1:]
+    assert backend.refreshed == [False]
+
+
+@pytest.mark.unit
+def test_the_report_reads_no_camera_while_a_restart_is_pending(client, monkeypatch):
+    from app.core import unit_activity
+
+    backend = _install(monkeypatch, _ExposureBackend(_held()))
+    assert unit_activity.reserve_restart()
+    try:
+        resp = _as(client, "operator").get("/cameras/exposure")
+    finally:
+        unit_activity.release_restart()
+
+    assert resp.status_code == 200
+    assert backend.refreshed == []
+
+
+@pytest.mark.unit
+def test_the_report_reads_no_camera_while_another_persons_quick_scan_holds_them(client, monkeypatch):
+    from app.core import camera_hold
+
+    backend = _install(monkeypatch, _ExposureBackend(_held()))
+    monkeypatch.setattr(camera_hold, "holder", lambda db, user=None: object())
+
+    resp = _as(client, "operator").get("/cameras/exposure")
+
+    assert resp.status_code == 200
+    assert backend.refreshed == []
+
+
+@pytest.mark.unit
+def test_a_value_is_checked_against_the_choices_the_cameras_offer_now(client, monkeypatch):
+    held = _held()
+    for camera in held.values():
+        camera["choices"] = {**camera["choices"], "shutter_speed": ["auto"]}
+    backend = _install(monkeypatch, _ExposureBackend(held))
+    backend.on_refresh = _dial_to_m
+
+    resp = _as(client, "admin").put("/cameras/exposure", json=CHOSEN)
+
+    assert resp.status_code == 200, resp.text
+    assert backend.refreshed[0] is True
 
 
 @pytest.mark.unit
