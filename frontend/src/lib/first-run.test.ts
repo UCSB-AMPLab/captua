@@ -151,6 +151,62 @@ describe('registerAtUnit', () => {
 	});
 });
 
+describe('registerAtUnit, the error of each refusal', () => {
+	const data = {
+		username: 'primera',
+		password: 'fake-pw8',
+		email: null,
+		default_language: 'en' as const
+	};
+	const register = (fetchImpl: () => Promise<Response>) =>
+		registerAtUnit<never>('http://localhost:8000', data, fetchImpl).catch((e) => e);
+
+	it('takes the message of an object detail, or the detail written out when it has none', async () => {
+		const withMessage = await register(async () => json({ detail: { message: 'Taken' } }, 409));
+		expect(withMessage).toBeInstanceOf(FirstRunError);
+		expect(withMessage.message).toBe('Taken');
+		expect(withMessage.detail).toEqual({ message: 'Taken' });
+
+		const bare = await register(async () => json({ detail: { code: 'x' } }, 422));
+		expect(bare.message).toBe(JSON.stringify({ code: 'x' }));
+		expect(bare.detail).toEqual({ code: 'x' });
+	});
+
+	it('keeps no detail for a text detail, and names the status when there is none', async () => {
+		const text = await register(async () => json({ detail: 'Nope' }, 400));
+		expect(text.message).toBe('Nope');
+		expect(text.detail).toBeUndefined();
+
+		const none = await register(async () => json({}, 500));
+		expect(none).toBeInstanceOf(FirstRunError);
+		expect(none.status).toBe(500);
+		expect(none.message).toBe('HTTP 500');
+		expect(none.detail).toBeUndefined();
+
+		const notJson = await register(async () => new Response('oops', { status: 503 }));
+		expect(notJson).toBeInstanceOf(FirstRunError);
+		expect(notJson.message).toBe('HTTP 503');
+
+		const nullBody = await register(async () => json(null, 502));
+		expect(nullBody.message).toBe('HTTP 502');
+	});
+
+	it('returns a body that is not JSON as null, and passes a network failure on as it is', async () => {
+		const ok = () =>
+			new Response('ok', {
+				status: 200,
+				headers: { [BACKEND_VERSION_HEADER]: INTERFACE_VERSION }
+			});
+		expect(await register(async () => ok())).toBeNull();
+		const down = new TypeError('Failed to fetch');
+		expect(
+			await register(async () => {
+				throw down;
+			})
+		).toBe(down);
+	});
+});
+
 describe('isFieldRefusal', () => {
 	const refused = (status: number, message = 'x') => new FirstRunError(status, message);
 

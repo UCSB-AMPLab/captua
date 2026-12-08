@@ -183,6 +183,14 @@ export function volumeDeleteErrorText(
 ): string {
 	const testing = testingRefusalText(error, msgs, role);
 	if (testing) return testing;
+	const move = moveRefusalText(error, msgs);
+	if (move !== null) return move;
+	if (isNotEmptyRefusal(error)) return notEmptyText(error, msgs);
+	return msgs.pd_err_delete_volume;
+}
+
+// The message for a refused move of records before a delete, or null for any other error.
+function moveRefusalText(error: unknown, msgs: Messages): string | null {
 	if (isKeptMoveRefusal(error)) return msgs.pd_err_move_kept_line;
 	// Records moved into a volume whose captures a move took into another (NEH-419).
 	if (isAdoptedAway(error)) return adoptedAwayText(error, msgs);
@@ -194,11 +202,13 @@ export function volumeDeleteErrorText(
 	if (hold) return hold;
 	const blocked = moveBlockedCount(error);
 	if (blocked !== null) return msgs.pd_err_move_under_review(blocked);
-	if (isNotEmptyRefusal(error)) {
-		const counts = notEmptyCounts(error);
-		if (counts && counts.records === 0 && counts.subVolumes > 0)
-			return msgs.pd_err_delete_has_subvolumes;
-		return msgs.pd_err_delete_not_empty;
-	}
-	return msgs.pd_err_delete_volume;
+	return null;
+}
+
+// A volume not empty: sub-volumes alone block the delete, or records do.
+function notEmptyText(error: unknown, msgs: Messages): string {
+	const counts = notEmptyCounts(error);
+	if (counts && counts.records === 0 && counts.subVolumes > 0)
+		return msgs.pd_err_delete_has_subvolumes;
+	return msgs.pd_err_delete_not_empty;
 }

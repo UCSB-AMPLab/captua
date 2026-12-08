@@ -350,3 +350,45 @@ describe('colourCardRefusalText', () => {
 			expect(colourCardRereads(kind)).toBe(false);
 	});
 });
+
+describe('readColourCardState and colourCardRefusal, case by case', () => {
+	const base = { enabled: true, needed: false, reason: null, status: 'none', sets: [] };
+
+	it('reads each reason it knows, and anything else as none', () => {
+		for (const reason of ['start', 'begun_without', 'settings_changed'])
+			expect(readColourCardState({ ...base, reason })?.reason).toBe(reason);
+		for (const reason of ['other', 3, undefined])
+			expect(readColourCardState({ ...base, reason })?.reason).toBeNull();
+	});
+
+	it('reads present and skipped, and anything else as none', () => {
+		expect(readColourCardState({ ...base, status: 'present' })?.status).toBe('present');
+		expect(readColourCardState({ ...base, status: 'skipped' })?.status).toBe('skipped');
+		expect(readColourCardState({ ...base, status: 'other' })?.status).toBe('none');
+	});
+
+	it('reads no sets from a value that is not a list, and drops a set it cannot read', () => {
+		expect(readColourCardState({ ...base, sets: 'x' })?.sets).toEqual([]);
+		expect(readColourCardState({ ...base, sets: [null, 3] })?.sets).toEqual([]);
+	});
+
+	it('refuses a needed that is neither a boolean nor null', () => {
+		expect(readColourCardState({ ...base, needed: 'yes' })).toBeNull();
+		expect(readColourCardState({ ...base, needed: undefined })).toBeNull();
+		expect(readColourCardState({ ...base, enabled: 'true' })).toBeNull();
+	});
+
+	it('a 504 is a timeout whatever its code; a code it does not know is a failure', () => {
+		expect(colourCardRefusal(refused(504, { code: 'camera_busy' }))).toBe('timeout');
+		expect(colourCardRefusal(refused(409, { code: 'other' }))).toBe('failed');
+		expect(colourCardRefusal(refused(404, { code: 'other' }))).toBe('failed');
+		expect(colourCardRefusal(refused(404, { code: 'toString' }))).toBe('failed');
+		expect(colourCardRefusal(refused(404, { code: 3 }))).toBe('volume_gone');
+		expect(colourCardRefusal(refused(404, 'Not Found'))).toBe('volume_gone');
+		expect(colourCardRefusal({ status: '404' })).toBe('failed');
+		expect(colourCardRefusal({ detail: { code: 'camera_busy' } })).toBe('camera_busy');
+		expect(colourCardRefusal(null)).toBe('failed');
+		expect(colourCardRefusal('camera_busy')).toBe('failed');
+		expect(colourCardRefusal(new DOMException('x', 'AbortError'))).toBe('failed');
+	});
+});

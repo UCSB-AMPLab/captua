@@ -104,13 +104,24 @@ export function readUnitState(data: unknown): UnitState | null {
 		defaultProjectId: typeof d.defaultProjectId === 'number' ? d.defaultProjectId : null,
 		prerequisites: { backup: codes(pre.backup), fisqua: codes(pre.fisqua) },
 		keptVolumes: keptList(d.keptVolumes),
+		...optionalFields(d)
+	};
+}
+
+function isStringOrNull(value: unknown): value is string | null {
+	return typeof value === 'string' || value === null;
+}
+
+// The fields an older backend leaves out: each one only when the body has it, of its type.
+function optionalFields(d: { [k: string]: unknown }): Partial<UnitState> {
+	return {
 		...(d.defaultLanguage === 'es' || d.defaultLanguage === 'en'
 			? { defaultLanguage: d.defaultLanguage }
 			: {}),
 		...('captureKey' in d ? { captureKey: readChordValue(d.captureKey) } : {}),
 		...(typeof d.colourCardShots === 'boolean' ? { colourCardShots: d.colourCardShots } : {}),
-		...(typeof d.modeSetBy === 'string' || d.modeSetBy === null ? { modeSetBy: d.modeSetBy } : {}),
-		...(typeof d.modeSetAt === 'string' || d.modeSetAt === null ? { modeSetAt: d.modeSetAt } : {}),
+		...(isStringOrNull(d.modeSetBy) ? { modeSetBy: d.modeSetBy } : {}),
+		...(isStringOrNull(d.modeSetAt) ? { modeSetAt: d.modeSetAt } : {}),
 		...(typeof d.version === 'string' ? { version: d.version } : {})
 	};
 }

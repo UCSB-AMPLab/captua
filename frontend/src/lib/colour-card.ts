@@ -149,22 +149,26 @@ export function readColourCardSet(raw: unknown): ColourCardSet | null {
 	};
 }
 
+function reasonOf(raw: unknown): ColourCardReason | null {
+	return raw === 'start' || raw === 'begun_without' || raw === 'settings_changed' ? raw : null;
+}
+
+function setsOf(raw: unknown): ColourCardSet[] {
+	if (!Array.isArray(raw)) return [];
+	return raw.flatMap((s) => {
+		const set = readColourCardSet(s);
+		return set ? [set] : [];
+	});
+}
+
 /** The GET /volumes/{id}/colour-card body, or null for another shape. */
 export function readColourCardState(raw: unknown): ColourCardState | null {
 	if (!isObj(raw) || typeof raw.enabled !== 'boolean') return null;
 	if (!(raw.needed === null || typeof raw.needed === 'boolean')) return null;
-	const reason =
-		raw.reason === 'start' || raw.reason === 'begun_without' || raw.reason === 'settings_changed'
-			? raw.reason
-			: null;
+	const reason = reasonOf(raw.reason);
 	const status =
 		raw.status === 'present' || raw.status === 'skipped' ? raw.status : ('none' as const);
-	const sets = Array.isArray(raw.sets)
-		? raw.sets.flatMap((s) => {
-				const set = readColourCardSet(s);
-				return set ? [set] : [];
-			})
-		: [];
+	const sets = setsOf(raw.sets);
 	return { enabled: raw.enabled, needed: raw.needed, reason, status, sets };
 }
 
@@ -218,6 +222,23 @@ export type ColourCardRefusal =
 	| 'timeout'
 	| 'failed';
 
+// The refusal each code of the routes' answers is.
+const CODE_REFUSALS = new Map<string, ColourCardRefusal>([
+	['camera_busy', 'camera_busy'],
+	['camera_not_connected', 'not_connected'],
+	['colour_card_capture_failed', 'capture_failed'],
+	['colour_card_set_closed', 'set_gone'],
+	['colour_card_set_not_found', 'set_gone'],
+	['colour_card_camera_not_in_set', 'set_gone'],
+	['colour_card_shots_missing', 'shots_missing'],
+	['colour_card_not_enabled', 'not_enabled'],
+	['stem_required', 'stem'],
+	['storage_reserve', 'storage'],
+	['backend_restarting', 'restarting'],
+	// A volume whose captures a move took into another volume (NEH-419).
+	['captures_adopted_away', 'adopted_away']
+]);
+
 /** Which refusal of the colour card routes an error is (module header). */
 export function colourCardRefusal(error: unknown): ColourCardRefusal {
 	if (error instanceof DOMException && error.name === 'TimeoutError') return 'timeout';
@@ -226,33 +247,14 @@ export function colourCardRefusal(error: unknown): ColourCardRefusal {
 	const status = typeof e.status === 'number' ? e.status : null;
 	const code = isObj(e.detail) && typeof e.detail.code === 'string' ? e.detail.code : null;
 	if (status === 504) return 'timeout';
-	switch (code) {
-		case 'camera_busy':
-			return 'camera_busy';
-		case 'camera_not_connected':
-			return 'not_connected';
-		case 'colour_card_capture_failed':
-			return 'capture_failed';
-		case 'colour_card_set_closed':
-		case 'colour_card_set_not_found':
-		case 'colour_card_camera_not_in_set':
-			return 'set_gone';
-		case 'colour_card_shots_missing':
-			return 'shots_missing';
-		case 'colour_card_not_enabled':
-			return 'not_enabled';
-		case 'stem_required':
-			return 'stem';
-		case 'storage_reserve':
-			return 'storage';
-		case 'backend_restarting':
-			return 'restarting';
-		// A volume whose captures a move took into another volume (NEH-419).
-		case 'captures_adopted_away':
-			return 'adopted_away';
-	}
-	if (status === 404 && code === null) return 'volume_gone';
-	return 'failed';
+	return refusalOfCode(status, code);
+}
+
+// A known code is its refusal, any other code a failure; with no code, a 404
+// is the volume deleted meanwhile.
+function refusalOfCode(status: number | null, code: string | null): ColourCardRefusal {
+	if (code !== null) return CODE_REFUSALS.get(code) ?? 'failed';
+	return status === 404 ? 'volume_gone' : 'failed';
 }
 
 // The refusals whose text names no camera and needs nothing else.

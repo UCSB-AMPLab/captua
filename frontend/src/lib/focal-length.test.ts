@@ -107,3 +107,33 @@ describe('the messages', () => {
 		expect(es.fl_fix('both')).toContain('anillo de zoom en el lente de cada cámara');
 	});
 });
+
+describe('focalLengthWarnings, field by field', () => {
+	it('keeps a volume warning for each role, with only its own fields', () => {
+		expect(
+			focalLengthWarnings([
+				{ kind: 'volume', role: 'left', start: 1, now: 2, extra: true },
+				{ kind: 'volume', role: 'single', start: 3, now: 4 },
+				{ kind: 'pair', left: 5, right: 6, role: 'left' }
+			])
+		).toEqual([
+			{ kind: 'volume', role: 'left', start: 1, now: 2 },
+			{ kind: 'volume', role: 'single', start: 3, now: 4 },
+			{ kind: 'pair', left: 5, right: 6 }
+		]);
+	});
+
+	it('drops a warning with a number that is not finite, or missing, or of no known kind', () => {
+		expect(
+			focalLengthWarnings([
+				{ kind: 'pair', left: Infinity, right: 6 },
+				{ kind: 'pair', left: 5 },
+				{ kind: 'volume', role: 'left', start: NaN, now: 2 },
+				{ kind: 'volume', role: 'left', start: 1 },
+				{ kind: 'other', left: 5, right: 6 },
+				{ left: 5, right: 6 }
+			])
+		).toEqual([]);
+		expect(focalLengthWarnings({ kind: 'pair', left: 5, right: 6 })).toEqual([]);
+	});
+});

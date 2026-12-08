@@ -313,3 +313,43 @@ describe('the time of an entry', () => {
 		expect(formatLogTime(utc, 'en', now)).toBe(formatApiDate(`${utc}Z`, 'en', TIME));
 	});
 });
+
+describe('describeLogEntry, each path', () => {
+	it('keeps the detail of a role change it cannot read, and the role name it does not know', () => {
+		const unread = entry('user_role_changed', { subject: 'ana', detail: 'operator' });
+		expect(describeLogEntry(unread, en)).toEqual({
+			text: en.log_event_user_role_changed('jefa', 'ana'),
+			detail: 'operator'
+		});
+		expect(
+			describeLogEntry(entry('user_role_changed', { subject: 'ana', detail: null }), en)
+		).toEqual({ text: en.log_event_user_role_changed('jefa', 'ana'), detail: null });
+		expect(
+			describeLogEntry(entry('user_role_changed', { subject: 'ana', detail: 'boss -> admin' }), en)
+		).toEqual({
+			text: en.log_event_user_role_changed('jefa', 'ana', 'boss', en.role_admin),
+			detail: null
+		});
+	});
+
+	it('words a refused sign-in with another detail as any refused sign-in, with its detail', () => {
+		expect(
+			describeLogEntry(entry('login_failed', { actor: 'ines', detail: 'bad_password' }), en)
+		).toEqual({ text: en.log_event_login_failed('ines'), detail: 'bad_password' });
+		expect(describeLogEntry(entry('login_failed', { actor: 'ines', detail: '' }), en)).toEqual({
+			text: en.log_event_login_failed('ines'),
+			detail: null
+		});
+	});
+
+	it('words an action with a plain sentence, and an unknown action without a subject by its name', () => {
+		expect(describeLogEntry(entry('offsite_settings_refused'), en)).toEqual({
+			text: en.log_event_offsite_settings_refused,
+			detail: null
+		});
+		expect(describeLogEntry(entry('something_new', { subject: null }), en)).toEqual({
+			text: 'something new',
+			detail: null
+		});
+	});
+});

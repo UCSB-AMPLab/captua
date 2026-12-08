@@ -5,7 +5,7 @@
 // and Cola's three sections (0.3.1): in progress, recaptures and rescans,
 // new material, with Siguiente and the recapture turn's lock.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, it, expect } from 'vitest';
 import type { QueueItem, QueueList, ImportReject, RecordToRetake, StatusCounts } from './api';
 import {
@@ -599,5 +599,23 @@ describe("Cola's sections (0.3.1)", () => {
 		expect(isLockedForTurn(fresh, retakes, 'recaptures')).toBe(true);
 		for (const turn of ['new', 'free', null])
 			expect(isLockedForTurn(fresh, retakes, turn)).toBe(false);
+	});
+});
+
+describe('captureInstruction, field by field', () => {
+	it('is null when the fisqua entry is not an object', () => {
+		expect(captureInstruction(JSON.stringify({ fisqua: 'notes' }))).toBeNull();
+		expect(captureInstruction(JSON.stringify({ fisqua: null }))).toBeNull();
+		expect(captureInstruction('3')).toBeNull();
+	});
+
+	it('reads an action only as a non-empty string', () => {
+		const attrs = (action: unknown) => JSON.stringify({ fisqua: { notes: 'Todo', action } });
+		expect(captureInstruction(attrs(''))).toEqual({ notes: 'Todo', action: null });
+		expect(captureInstruction(attrs(3))).toEqual({ notes: 'Todo', action: null });
+		expect(captureInstruction(attrs('full-rescan'))).toEqual({
+			notes: 'Todo',
+			action: 'full-rescan'
+		});
 	});
 });

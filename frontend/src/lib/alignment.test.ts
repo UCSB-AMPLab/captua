@@ -286,3 +286,38 @@ describe('captureErrorText: the alignment refusals', () => {
 		}
 	});
 });
+
+describe('alignmentDetails, row by row', () => {
+	it('lists every row in order, with the gutter row when there is a gutter', () => {
+		const r = reading();
+		expect(alignmentDetails(r, es)).toEqual([
+			[es.align_d_rotation, es.align_d_degrees(0.1)],
+			[es.align_d_tilt, es.align_d_degrees(0.2)],
+			[es.align_d_tilt_gutter, es.align_d_degrees(0.2)],
+			[es.align_d_tilt_along, es.align_d_degrees(0.05)],
+			[
+				es.align_d_gutter,
+				es.align_d_gutter_value(
+					r.gutter!.signed_mm,
+					r.gutter!.end_a_signed_mm,
+					r.gutter!.end_b_signed_mm
+				)
+			],
+			[es.align_d_dpi, es.align_d_dpi_value(331.4, 330.6)],
+			[es.align_d_fill, es.align_d_percent(38)],
+			[es.align_d_markers, es.align_d_markers_value(4)]
+		]);
+	});
+
+	it('writes 0 for every number a bare reading lacks, with no gutter row', () => {
+		expect(alignmentDetails({ read: true }, en)).toEqual([
+			[en.align_d_rotation, en.align_d_degrees(0)],
+			[en.align_d_tilt, en.align_d_degrees(0)],
+			[en.align_d_tilt_gutter, en.align_d_degrees(0)],
+			[en.align_d_tilt_along, en.align_d_degrees(0)],
+			[en.align_d_dpi, en.align_d_dpi_value(0, 0)],
+			[en.align_d_fill, en.align_d_percent(0)],
+			[en.align_d_markers, en.align_d_markers_value(0)]
+		]);
+	});
+});

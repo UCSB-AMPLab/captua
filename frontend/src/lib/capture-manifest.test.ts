@@ -8,7 +8,8 @@ import {
 	canDownloadCaptureManifest,
 	captureManifestErrorText,
 	captureManifestFilename,
-	captureManifestRefusal
+	captureManifestRefusal,
+	manifestProblemViews
 } from './capture-manifest';
 
 // A stand-in for api.ts's ApiError, as in volume-refusals.test.ts.
@@ -223,5 +224,19 @@ describe('captureManifestErrorText', () => {
 			captureManifestErrorText(new ApiError('Internal Server Error', undefined, 500), en)
 		).toBe(en.vol_manifest_err);
 		expect(captureManifestErrorText(new Error('Failed to fetch'), en)).toBe(en.vol_manifest_err);
+	});
+});
+
+describe('manifestProblemViews, the text of each rule', () => {
+	it('gives each known rule its own line from the catalogue', () => {
+		for (const rule of [...CAPTURE_MANIFEST_RULES, 'reference_code_differs']) {
+			const [view] = manifestProblemViews([{ rule }], es);
+			expect(view.text).toBe(es[`vol_manifest_rule_${rule}` as keyof typeof es]);
+		}
+	});
+
+	it('gives a rule it does not know the generic line', () => {
+		for (const rule of ['other', 'toString', ''])
+			expect(manifestProblemViews([{ rule }], en)[0].text).toBe(en.vol_manifest_rule_other);
 	});
 });

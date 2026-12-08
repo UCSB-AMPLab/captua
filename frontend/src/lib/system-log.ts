@@ -20,7 +20,7 @@
 //
 // No import of api.ts, so this module runs in the node test project.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 
 import type { Messages } from './i18n';
 import { formatApiDate } from './format-date';
@@ -74,6 +74,29 @@ function roleName(role: string, msgs: Messages): string {
 	return names[role] ?? role;
 }
 
+// A role change, with the two roles in the interface language when the
+// detail reads `<from> -> <to>`; otherwise the line without them, with the detail.
+function roleChangeLine(
+	actor: string,
+	subject: string,
+	detail: string | null,
+	msgs: Messages
+): LogLine {
+	const roles = detail?.match(/^\s*(\S+)\s*->\s*(\S+)\s*$/);
+	if (roles) {
+		return {
+			text: msgs.log_event_user_role_changed(
+				actor,
+				subject,
+				roleName(roles[1], msgs),
+				roleName(roles[2], msgs)
+			),
+			detail: null
+		};
+	}
+	return { text: msgs.log_event_user_role_changed(actor, subject), detail };
+}
+
 export function describeLogEntry(log: LogRow, msgs: Messages): LogLine {
 	const actor = log.actor ?? msgs.log_actor_system;
 	const subject = subjectOf(log, msgs);
@@ -82,21 +105,7 @@ export function describeLogEntry(log: LogRow, msgs: Messages): LogLine {
 	if (log.action === 'login_failed' && detail && INACTIVE_DETAILS.has(detail)) {
 		return { text: msgs.log_event_login_failed_inactive(actor), detail: null };
 	}
-	if (log.action === 'user_role_changed') {
-		const roles = detail?.match(/^\s*(\S+)\s*->\s*(\S+)\s*$/);
-		if (roles) {
-			return {
-				text: msgs.log_event_user_role_changed(
-					actor,
-					subject,
-					roleName(roles[1], msgs),
-					roleName(roles[2], msgs)
-				),
-				detail: null
-			};
-		}
-		return { text: msgs.log_event_user_role_changed(actor, subject), detail };
-	}
+	if (log.action === 'user_role_changed') return roleChangeLine(actor, subject, detail, msgs);
 
 	const wording = (msgs as unknown as Record<string, Wording | undefined>)[
 		`log_event_${log.action}`

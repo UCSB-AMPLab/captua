@@ -174,3 +174,55 @@ describe('a choice of exposure saved in Settings', () => {
 		expect(exposureSaveFailure(undefined)).toBe('failed');
 	});
 });
+
+describe('readExposureReport, field by field', () => {
+	it('reads each state it knows', () => {
+		for (const state of ['not_set', 'set', 'unsupported'])
+			expect(readExposureReport(report({ state }))?.state).toBe(state);
+		expect(readExposureReport([])).toBeNull();
+	});
+
+	it('reads no values when they are not an object, and null for each one that is not a string', () => {
+		expect(readExposureReport(report({ values: 'x' }))!.values).toBeNull();
+		expect(readExposureReport(report({ values: {} }))!.values).toEqual({
+			white_balance: null,
+			iso: null,
+			shutter_speed: null,
+			aperture: null
+		});
+		expect(
+			readExposureReport(report({ values: { white_balance: 1, iso: '200', aperture: '8' } }))!
+				.values
+		).toEqual({ white_balance: null, iso: '200', shutter_speed: null, aperture: '8' });
+	});
+
+	it('reads when and by whom only as strings', () => {
+		const read = readExposureReport(report())!;
+		expect(read.setAt).toBe('2026-12-04T10:00:00+00:00');
+		expect(read.setBy).toBe('admin');
+		const none = readExposureReport(report({ set_at: 3, set_by: null }))!;
+		expect(none.setAt).toBeNull();
+		expect(none.setBy).toBeNull();
+	});
+
+	it('drops a camera row without a numeric index, and reads a role other than left or right as null', () => {
+		const read = readExposureReport(
+			report({ cameras: [null, { role: 'left' }, camera(2, 'single'), camera(3, 'left')] })
+		)!;
+		expect(read.cameras.map((c) => [c.index, c.role])).toEqual([
+			[2, null],
+			[3, 'left']
+		]);
+		expect(read.cameras[1]).toEqual({
+			settable: ['white_balance', 'iso', 'shutter_speed', 'aperture'],
+			read: { white_balance: 'Daylight', iso: '100', shutter_speed: '1/125', aperture: '8' },
+			choices: { iso: ['Auto', '100', '200'] },
+			unconfirmed: [],
+			differs: [],
+			automatic: [],
+			index: 3,
+			role: 'left'
+		});
+		expect(readExposureReport(report({ cameras: 'x' }))!.cameras).toEqual([]);
+	});
+});

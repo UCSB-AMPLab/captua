@@ -377,28 +377,35 @@ function nameOf(v: unknown): string | null {
 	return isObj(v) && typeof v.name === 'string' ? v.name : null;
 }
 
+function strOrNull(v: unknown): string | null {
+	return typeof v === 'string' ? v : null;
+}
+
+// Without an identity the backend cannot protect a repair from a replaced journal.
+function repairAvailableOf(u: Record<string, unknown>): boolean {
+	return u.repair_available === true && typeof u.run_id === 'string' && u.run_id.length > 0;
+}
+
 /** GET /system/adoption, or null for `{unfinished: null}` and for anything not shaped as the report. */
 export function readUnfinished(raw: unknown): UnfinishedAdoption | null {
 	if (!isObj(raw) || !isObj(raw.unfinished)) return null;
 	const u = raw.unfinished;
 	if (u.state !== 'recovering' && u.state !== 'blocked') return null;
 	const missing = Array.isArray(u.missing) ? u.missing.filter(isObj) : [];
-	const name = (m: Record<string, unknown>) => (typeof m.name === 'string' ? m.name : null);
+	const name = (m: Record<string, unknown>) => strOrNull(m.name);
 	return {
 		source: nameOf(u.source),
 		target: nameOf(u.target),
 		state: u.state,
-		reason: typeof u.reason === 'string' ? u.reason : null,
+		reason: strOrNull(u.reason),
 		missing: missing.map(name).filter((n): n is string => n !== null),
-		// Without an identity the backend cannot protect a repair from a replaced journal.
-		repairAvailable:
-			u.repair_available === true && typeof u.run_id === 'string' && u.run_id.length > 0,
-		repairRefusal: typeof u.repair_refusal === 'string' ? u.repair_refusal : null,
+		repairAvailable: repairAvailableOf(u),
+		repairRefusal: strOrNull(u.repair_refusal),
 		neverUploaded: missing
 			.filter((m) => m.why_not === 'never_uploaded')
 			.map(name)
 			.filter((n): n is string => n !== null),
-		runId: typeof u.run_id === 'string' ? u.run_id : null,
+		runId: strOrNull(u.run_id),
 		sourceId: idOf(u.source),
 		targetId: idOf(u.target)
 	};
@@ -636,6 +643,11 @@ function repairOutcomeKind(answerOrError: unknown): RepairOutcome {
 	return outcomeOfRefusal(statusAndDetail(answerOrError).detail);
 }
 
+/** The volume a repair's own answer names, else the report's, else an empty name. */
+function volumeName(own: string | null | undefined, reported: string | null): string {
+	return own ?? reported ?? '';
+}
+
 /** The sentence for a repair's outcome, with the volumes its own answer names (the report's otherwise). */
 export function repairOutcomeText(
 	outcome: RepairOutcome,
@@ -644,9 +656,9 @@ export function repairOutcomeText(
 ): string {
 	switch (outcome.kind) {
 		case 'finished':
-			return msgs.unsettled_done_finished(outcome.names?.target ?? u.target ?? '');
+			return msgs.unsettled_done_finished(volumeName(outcome.names?.target, u.target));
 		case 'reverted':
-			return msgs.unsettled_done_undone(outcome.names?.source ?? u.source ?? '');
+			return msgs.unsettled_done_undone(volumeName(outcome.names?.source, u.source));
 		case 'mismatch':
 			return msgs.unsettled_err_mismatch(outcome.name);
 		case 'absent':

@@ -20,7 +20,7 @@
 // shape (`status`, `detail`), as capture-errors.ts does.
 // ============================================================================
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type { QueueItem, RetakeSummary, RetakeSummaryVolume } from './api';
 
@@ -29,22 +29,29 @@ export const RECAPTURES_PENDING_CODE = 'recaptures_pending';
 
 const TURN_STATES = new Set(['free', 'new', 'recaptures']);
 
-function isVolume(v: unknown): v is RetakeSummaryVolume {
-	if (!v || typeof v !== 'object') return false;
-	const x = v as { [k: string]: unknown };
+function isNumberList(v: unknown): boolean {
+	return Array.isArray(v) && v.every((id) => typeof id === 'number');
+}
+
+function hasVolumeFields(x: { [k: string]: unknown }): boolean {
 	return (
 		typeof x.volumeId === 'number' &&
 		typeof x.projectId === 'number' &&
 		typeof x.name === 'string' &&
 		typeof x.pending === 'number' &&
 		typeof x.total === 'number' &&
-		typeof x.firstPendingRecordId === 'number' &&
-		Array.isArray(x.pendingRecordIds) &&
-		x.pendingRecordIds.every((id) => typeof id === 'number') &&
+		typeof x.firstPendingRecordId === 'number'
+	);
+}
+
+function isVolume(v: unknown): v is RetakeSummaryVolume {
+	if (!v || typeof v !== 'object') return false;
+	const x = v as { [k: string]: unknown };
+	return (
+		hasVolumeFields(x) &&
+		isNumberList(x.pendingRecordIds) &&
 		// Absent from a backend before 0.3.2, which then has none.
-		(x.missingSideRecordIds === undefined ||
-			(Array.isArray(x.missingSideRecordIds) &&
-				x.missingSideRecordIds.every((id) => typeof id === 'number')))
+		(x.missingSideRecordIds === undefined || isNumberList(x.missingSideRecordIds))
 	);
 }
 

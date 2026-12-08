@@ -25,7 +25,7 @@
 // recapture's retakes are named as Por recapturar names a record.
 // ============================================================================
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type {
 	ImportReject,
@@ -128,14 +128,8 @@ export function instructionForVolume(
 	return suppressed ? null : undefined;
 }
 
-/**
- * The list item's notes and action, which the import keeps in the volume's
- * `custom_attributes` (JSON text) under `fisqua`. Null when there are no
- * notes, or the attributes cannot be read.
- */
-export function captureInstruction(
-	customAttributes: string | null | undefined
-): CaptureInstruction | null {
+/** The `fisqua` object of the custom attributes, or null when there is none or the text cannot be read. */
+function fisquaAttributes(customAttributes: string | null | undefined): object | null {
 	if (!customAttributes) return null;
 	let parsed: unknown;
 	try {
@@ -145,7 +139,19 @@ export function captureInstruction(
 	}
 	if (!parsed || typeof parsed !== 'object') return null;
 	const fisqua = (parsed as { fisqua?: unknown }).fisqua;
-	if (!fisqua || typeof fisqua !== 'object') return null;
+	return fisqua && typeof fisqua === 'object' ? fisqua : null;
+}
+
+/**
+ * The list item's notes and action, which the import keeps in the volume's
+ * `custom_attributes` (JSON text) under `fisqua`. Null when there are no
+ * notes, or the attributes cannot be read.
+ */
+export function captureInstruction(
+	customAttributes: string | null | undefined
+): CaptureInstruction | null {
+	const fisqua = fisquaAttributes(customAttributes);
+	if (!fisqua) return null;
 	const { notes, action } = fisqua as { notes?: unknown; action?: unknown };
 	if (typeof notes !== 'string' || !notes.trim()) return null;
 	return { notes, action: typeof action === 'string' && action ? action : null };

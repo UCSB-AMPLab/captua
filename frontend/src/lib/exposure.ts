@@ -93,41 +93,47 @@ export function readDeviceExposure(raw: unknown): DeviceExposure | null {
 	};
 }
 
+function strOrNull(v: unknown): string | null {
+	return typeof v === 'string' ? v : null;
+}
+
+function stateOf(raw: unknown): ExposureReport['state'] | null {
+	return raw === 'not_set' || raw === 'set' || raw === 'unsupported' ? raw : null;
+}
+
+/** The report's values, or null when they are not an object; each one not a string is null. */
+function valuesOf(raw: unknown): ExposureValues | null {
+	if (!isObj(raw)) return null;
+	return {
+		white_balance: strOrNull(raw.white_balance),
+		iso: strOrNull(raw.iso),
+		shutter_speed: strOrNull(raw.shutter_speed),
+		aperture: strOrNull(raw.aperture)
+	};
+}
+
+/** A camera row with its index and role, or none for a row without a numeric index. */
+function cameraOf(c: unknown): ExposureCamera[] {
+	if (!isObj(c) || typeof c.index !== 'number') return [];
+	const exposure = readDeviceExposure(c);
+	if (!exposure) return [];
+	const role = c.role === 'left' || c.role === 'right' ? c.role : null;
+	return [{ ...exposure, index: c.index, role }];
+}
+
 /** The GET /cameras/exposure answer, or null for another shape. */
 export function readExposureReport(raw: unknown): ExposureReport | null {
 	if (!isObj(raw)) return null;
-	const state =
-		raw.state === 'not_set' || raw.state === 'set' || raw.state === 'unsupported'
-			? raw.state
-			: null;
+	const state = stateOf(raw.state);
 	if (!state) return null;
-	let values: ExposureValues | null = null;
-	if (isObj(raw.values)) {
-		const v = raw.values;
-		values = {
-			white_balance: typeof v.white_balance === 'string' ? v.white_balance : null,
-			iso: typeof v.iso === 'string' ? v.iso : null,
-			shutter_speed: typeof v.shutter_speed === 'string' ? v.shutter_speed : null,
-			aperture: typeof v.aperture === 'string' ? v.aperture : null
-		};
-	}
-	const cameras = Array.isArray(raw.cameras)
-		? raw.cameras.flatMap((c): ExposureCamera[] => {
-				if (!isObj(c) || typeof c.index !== 'number') return [];
-				const exposure = readDeviceExposure(c);
-				if (!exposure) return [];
-				const role = c.role === 'left' || c.role === 'right' ? c.role : null;
-				return [{ ...exposure, index: c.index, role }];
-			})
-		: [];
 	return {
 		state,
 		settable: keys(raw.settable),
-		values,
-		setAt: typeof raw.set_at === 'string' ? raw.set_at : null,
-		setBy: typeof raw.set_by === 'string' ? raw.set_by : null,
+		values: valuesOf(raw.values),
+		setAt: strOrNull(raw.set_at),
+		setBy: strOrNull(raw.set_by),
 		choices: choicesOf(raw.choices),
-		cameras
+		cameras: Array.isArray(raw.cameras) ? raw.cameras.flatMap(cameraOf) : []
 	};
 }
 

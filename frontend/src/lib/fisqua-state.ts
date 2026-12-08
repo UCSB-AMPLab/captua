@@ -24,7 +24,7 @@
 //
 // Version: 0.5.0
 
-import type { Messages } from './i18n';
+import type { Messages, StringMessageKey } from './i18n';
 import type {
 	FisquaConfigError,
 	FisquaOutboxEntry,
@@ -215,37 +215,25 @@ const STATUS_TONE: Record<FisquaStatusName, FisquaTone> = {
 	unknown: 'neutral'
 };
 
+const STATUS_LABEL: Record<FisquaStatusName, StringMessageKey> = {
+	received: 'fisqua_st_received',
+	registered: 'fisqua_st_registered',
+	preparing_review: 'fisqua_st_preparing_review',
+	in_capture_qc: 'fisqua_st_in_capture_qc',
+	retakes_requested: 'fisqua_st_retakes_requested',
+	approved: 'fisqua_st_approved',
+	queued: 'fisqua_st_queued',
+	running: 'fisqua_st_running',
+	review_pending: 'fisqua_st_review_pending',
+	published: 'fisqua_st_published',
+	refused: 'fisqua_st_refused',
+	superseded: 'fisqua_st_superseded',
+	failed: 'fisqua_st_failed',
+	unknown: 'fisqua_st_unknown'
+};
+
 function statusLabel(name: FisquaStatusName, msgs: Messages): string {
-	switch (name) {
-		case 'received':
-			return msgs.fisqua_st_received;
-		case 'registered':
-			return msgs.fisqua_st_registered;
-		case 'preparing_review':
-			return msgs.fisqua_st_preparing_review;
-		case 'in_capture_qc':
-			return msgs.fisqua_st_in_capture_qc;
-		case 'retakes_requested':
-			return msgs.fisqua_st_retakes_requested;
-		case 'approved':
-			return msgs.fisqua_st_approved;
-		case 'queued':
-			return msgs.fisqua_st_queued;
-		case 'running':
-			return msgs.fisqua_st_running;
-		case 'review_pending':
-			return msgs.fisqua_st_review_pending;
-		case 'published':
-			return msgs.fisqua_st_published;
-		case 'refused':
-			return msgs.fisqua_st_refused;
-		case 'superseded':
-			return msgs.fisqua_st_superseded;
-		case 'failed':
-			return msgs.fisqua_st_failed;
-		case 'unknown':
-			return msgs.fisqua_st_unknown;
-	}
+	return msgs[STATUS_LABEL[name]];
 }
 
 function dateOf(iso: string | null | undefined): Date | null {
@@ -322,6 +310,31 @@ function captuaProblemViews(
 	}));
 }
 
+/** The line of a failed send, with its next attempt when the row names one. */
+function failedLine(
+	row: FisquaOutboxEntry,
+	now: Date,
+	locale: string,
+	msgs: Messages
+): { kind: string; tone: FisquaTone; label: string } {
+	const args = whenArgs(row.next_attempt_at, now, locale);
+	return {
+		kind: 'failed',
+		tone: 'attention',
+		label: args ? msgs.fisqua_out_failed(...args) : msgs.fisqua_out_failed_no_time
+	};
+}
+
+/** The line of a refused send: refused by Fisqua, or not exportable. */
+function refusedLine(
+	row: FisquaOutboxEntry,
+	msgs: Messages
+): { kind: string; tone: FisquaTone; label: string } {
+	return row.refusal === 'fisqua'
+		? { kind: 'refused_by_fisqua', tone: 'attention', label: msgs.fisqua_out_refused_by_fisqua }
+		: { kind: 'not_exportable', tone: 'attention', label: msgs.fisqua_out_not_exportable };
+}
+
 /** The kind and label of an outbox row, as the current line or in the history. */
 function outboxLine(
 	row: FisquaOutboxEntry,
@@ -335,20 +348,12 @@ function outboxLine(
 		case 'ready':
 		case 'sending':
 			return { kind: 'sending', tone: 'progress', label: msgs.fisqua_out_sending };
-		case 'failed': {
-			const args = whenArgs(row.next_attempt_at, now, locale);
-			return {
-				kind: 'failed',
-				tone: 'attention',
-				label: args ? msgs.fisqua_out_failed(...args) : msgs.fisqua_out_failed_no_time
-			};
-		}
+		case 'failed':
+			return failedLine(row, now, locale, msgs);
 		case 'delivered':
 			return { kind: 'delivered', tone: 'progress', label: msgs.fisqua_out_delivered };
 		case 'refused':
-			return row.refusal === 'fisqua'
-				? { kind: 'refused_by_fisqua', tone: 'attention', label: msgs.fisqua_out_refused_by_fisqua }
-				: { kind: 'not_exportable', tone: 'attention', label: msgs.fisqua_out_not_exportable };
+			return refusedLine(row, msgs);
 		case 'superseded':
 			return { kind: 'superseded', tone: 'neutral', label: msgs.fisqua_out_superseded };
 		case 'withdrawn':

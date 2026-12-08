@@ -265,18 +265,31 @@ export function collectAddresses(status: UnitAddresses | null | undefined): stri
 	if (!status) return [];
 	const out: string[] = [];
 	const name = (status.hostname ?? '').trim();
-	if (name) out.push(`http://${name.endsWith('.local') ? name : `${name}.local`}`);
+	if (name) out.push(nameUrl(name));
 	for (const iface of status.interfaces ?? []) {
 		if (iface.state !== 'connected') continue;
-		for (const cidr of iface.ipv4 ?? []) {
-			const address = cidr.split('/')[0];
-			if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(address)) continue;
-			if (address.startsWith('127.') || address.startsWith('169.254.')) continue;
-			const url = `http://${address}`;
+		for (const url of interfaceUrls(iface.ipv4 ?? [])) {
 			if (!out.includes(url)) out.push(url);
 		}
 	}
 	return out;
+}
+
+/** `http://<name>.local`, the suffix added only when the name lacks it. */
+function nameUrl(name: string): string {
+	return `http://${name.endsWith('.local') ? name : `${name}.local`}`;
+}
+
+/** `http://<address>` for each IPv4 address, its prefix dropped; loopback and link-local left out. */
+function interfaceUrls(ipv4: readonly string[]): string[] {
+	const urls: string[] = [];
+	for (const cidr of ipv4) {
+		const address = cidr.split('/')[0];
+		if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(address)) continue;
+		if (address.startsWith('127.') || address.startsWith('169.254.')) continue;
+		urls.push(`http://${address}`);
+	}
+	return urls;
 }
 
 /** Whether a session, as GET /quick-scan/session gives it, holds pictures on the unit (NEH-491). */

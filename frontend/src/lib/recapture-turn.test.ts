@@ -3,7 +3,7 @@
 // volume the queue offers first, the folios of the next guided retake, and
 // which record the guided retake opens next.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, expect, it } from 'vitest';
 import type { QueueItem, RetakeSummary, StatusCounts } from './api';
 import {
@@ -255,5 +255,43 @@ describe('records that miss a side (0.3.2)', () => {
 		const order = guideOrder([11, 12, 13], 12);
 		const pending = new Set([11, 12, 13]);
 		expect(guideNextId(order, (id) => pending.has(id), 12)).toBe(13);
+	});
+});
+
+describe('readRetakeSummary, each field of a volume', () => {
+	const volume = summary.volumes[1];
+
+	it('refuses a volume whose fields are missing or of another type', () => {
+		const fields = [
+			'volumeId',
+			'projectId',
+			'name',
+			'pending',
+			'total',
+			'firstPendingRecordId',
+			'pendingRecordIds'
+		] as const;
+		for (const field of fields) {
+			const wrong = field === 'name' ? 3 : 'x';
+			expect(
+				readRetakeSummary({ ...summary, volumes: [{ ...volume, [field]: wrong }] })
+			).toBeNull();
+			const without: Record<string, unknown> = { ...volume };
+			delete without[field];
+			expect(readRetakeSummary({ ...summary, volumes: [without] })).toBeNull();
+		}
+		expect(readRetakeSummary({ ...summary, volumes: [null] })).toBeNull();
+		expect(readRetakeSummary({ ...summary, volumes: ['x'] })).toBeNull();
+	});
+
+	it('refuses missing side ids that are not a list, and keeps an empty list', () => {
+		expect(
+			readRetakeSummary({ ...summary, volumes: [{ ...volume, missingSideRecordIds: 12 }] })
+		).toBeNull();
+		expect(
+			readRetakeSummary({ ...summary, volumes: [{ ...volume, missingSideRecordIds: null }] })
+		).toBeNull();
+		const empty = { ...summary, volumes: [{ ...volume, missingSideRecordIds: [] }] };
+		expect(readRetakeSummary(empty)).toEqual(empty);
 	});
 });

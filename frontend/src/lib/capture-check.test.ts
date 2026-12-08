@@ -382,6 +382,18 @@ describe('checkCaptureRequest: asks the backend for the capture saved under its 
 		expect(c.settled()).toEqual({ kind: 'unknown', retry: true });
 	});
 
+	it('an answer that is not an object, or a 410 with another code, counts as a failed ask', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const other410 = new ApiError('Gone.', 410, { code: 'other', message: 'Gone.' });
+		const { lookup } = asker([null, other410, stored(5, [50])]);
+		const c = start(lookup);
+		await vi.advanceTimersByTimeAsync(CHECK_INTERVAL_MS * 2);
+		expect(c.settled()).toBeNull();
+		await vi.advanceTimersByTimeAsync(CHECK_INTERVAL_MS);
+		expect(c.settled()).toEqual({ kind: 'stored', answer: stored(5, [50]) });
+		vi.restoreAllMocks();
+	});
+
 	it('stops when its signal aborts, and leaves no timer behind', async () => {
 		const { lookup } = asker([running]);
 		const controller = new AbortController();

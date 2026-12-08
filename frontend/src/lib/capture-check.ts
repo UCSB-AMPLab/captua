@@ -293,22 +293,32 @@ async function ask<A extends CaptureAnswer>(o: AskOptions, log = true): Promise<
 	try {
 		body = await o.lookup(o.id);
 	} catch (error) {
-		// A backend that answers not found also closes the id: a request still
-		// on its way with it is refused with 409 capture_abandoned and never
-		// photographs, so "not saved" holds. An older backend does not close
-		// ids, and with it a request that reaches it after this answer can
-		// still photograph the opening a second time.
-		if ((error as { status?: unknown } | null)?.status === 404) {
-			return refusalCode(error, 404) === 'not_found' ? { kind: 'not-saved' } : { kind: 'no-route' };
-		}
-		// A capture stored under the id that has lost an image since: the
-		// backend answers 410, and asking again will not change it. An older
-		// backend answers 404 not_found here, which reads as not saved;
-		// nothing tells the two apart.
-		if (refusalCode(error, 410) === 'capture_no_longer_stored') return { kind: 'gone' };
-		if (log) console.error('[capture-check] The ask for a capture failed:', error);
-		return { kind: 'failed' };
+		return askError(error, log);
 	}
+	return askAnswer<A>(body);
+}
+
+// What an ask that threw means; `log` as for `ask`.
+function askError<A>(error: unknown, log: boolean): Answer<A> {
+	// A backend that answers not found also closes the id: a request still
+	// on its way with it is refused with 409 capture_abandoned and never
+	// photographs, so "not saved" holds. An older backend does not close
+	// ids, and with it a request that reaches it after this answer can
+	// still photograph the opening a second time.
+	if ((error as { status?: unknown } | null)?.status === 404) {
+		return refusalCode(error, 404) === 'not_found' ? { kind: 'not-saved' } : { kind: 'no-route' };
+	}
+	// A capture stored under the id that has lost an image since: the
+	// backend answers 410, and asking again will not change it. An older
+	// backend answers 404 not_found here, which reads as not saved;
+	// nothing tells the two apart.
+	if (refusalCode(error, 410) === 'capture_no_longer_stored') return { kind: 'gone' };
+	if (log) console.error('[capture-check] The ask for a capture failed:', error);
+	return { kind: 'failed' };
+}
+
+// What the answer to an ask means: stored, still running, or a failed ask.
+function askAnswer<A>(body: unknown): Answer<A> {
 	if (typeof body !== 'object' || body === null) return { kind: 'failed' };
 	const b = body as { in_progress?: unknown; success?: unknown };
 	if (b.in_progress === true) return { kind: 'running' };
