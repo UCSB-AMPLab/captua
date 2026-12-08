@@ -2653,6 +2653,11 @@ export const en: Messages = {
 		`Left camera at ${formatDecimal(leftCamera, 'en', 2)} mm, right camera at ${formatDecimal(rightCamera, 'en', 2)} mm.`,
 	pill_focal_volume: (camera: 'left' | 'right' | 'single', start: number, now: number) =>
 		`${camera === 'left' ? 'Left camera' : camera === 'right' ? 'Right camera' : 'Camera'} at ${formatDecimal(now, 'en', 2)} mm; ${formatDecimal(start, 'en', 2)} mm at the start of the volume.`,
+	// NEH-302: the flag of a record whose picture is markedly less sharp than
+	// the earlier pictures of its camera in the volume; cameras as in fl_*.
+	pill_sharpness: 'Less sharp',
+	pill_sharpness_tip: (camera: 'left' | 'right' | 'single') =>
+		`${camera === 'left' ? "The left camera's picture" : camera === 'right' ? "The right camera's picture" : "The camera's picture"} is less sharp than that camera's earlier pictures in this volume.`,
 	legend_title: 'Legend',
 	legend_rejected: 'Rejected in review: has images, needs a new capture',
 	legend_never: 'Never captured: a page or a whole opening',

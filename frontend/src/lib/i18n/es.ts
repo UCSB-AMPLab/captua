@@ -2802,6 +2802,11 @@ export const es = {
 		`Cámara izquierda a ${formatDecimal(leftCamera, 'es', 2)} mm, cámara derecha a ${formatDecimal(rightCamera, 'es', 2)} mm.`,
 	pill_focal_volume: (camera: 'left' | 'right' | 'single', start: number, now: number): string =>
 		`${camera === 'left' ? 'Cámara izquierda' : camera === 'right' ? 'Cámara derecha' : 'Cámara'} a ${formatDecimal(now, 'es', 2)} mm; ${formatDecimal(start, 'es', 2)} mm al comienzo del volumen.`,
+	// NEH-302: the flag of a record whose picture is markedly less sharp than
+	// the earlier pictures of its camera in the volume; cameras as in fl_*.
+	pill_sharpness: 'Menos nítida',
+	pill_sharpness_tip: (camera: 'left' | 'right' | 'single'): string =>
+		`La foto de ${camera === 'left' ? 'la cámara izquierda' : camera === 'right' ? 'la cámara derecha' : 'la cámara'} está menos nítida que las fotos anteriores de esa cámara en este volumen.`,
 	// The legend under the grid.
 	legend_title: 'Leyenda',
 	legend_rejected: 'Rechazado en la revisión: tiene imágenes y hay que capturarlo de nuevo',
