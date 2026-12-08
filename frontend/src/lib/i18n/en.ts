@@ -1806,7 +1806,12 @@ export const en: Messages = {
 		`${camera === 'both' ? 'Check the zoom ring on the lens of each camera' : `Check the zoom ring on the lens of ${camera === 'left' ? 'the left camera' : camera === 'right' ? 'the right camera' : 'the camera'}`}. If you changed the zoom on purpose, you can continue.`,
 	fl_continue: 'Continue anyway',
 	fl_dismiss_failed: 'Captua could not record that you saw this notice. Try again.',
-	fl_needed: 'Before capturing, read the notice about the focal length and close it.',
+	fl_needed: 'Before capturing, read the notice about the cameras and close it.',
+	// NEH-302: a picture markedly less sharp than the earlier pictures of the
+	// same camera in the volume. `camera` names a camera, as in fl_volume.
+	fl_sharp_title: 'Check the focus',
+	fl_sharp: (camera: 'left' | 'right' | 'single') =>
+		`The last picture from ${camera === 'left' ? 'the left camera' : camera === 'right' ? 'the right camera' : 'the camera'} is less sharp than its earlier pictures in this volume. Check the focus ring on its lens and that nothing has been moved, then retake the picture.`,
 	// NEH-339: the focus check of a DSLR unit.
 	focus_refocus: 'Refocus',
 	focus_title: 'Check focus',

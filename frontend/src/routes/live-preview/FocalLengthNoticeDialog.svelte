@@ -6,6 +6,10 @@
 	// only answer is "Continue anyway", which closes it for the volume
 	// (POST /cameras/focal-length-notice/dismiss); Escape and the backdrop
 	// do not close it. A failed dismissal says so and keeps the notice open.
+	// A picture markedly less sharp than its camera's earlier ones (kind
+	// `sharpness`) is named in the same notice, with its own fix; the title
+	// speaks of the focus when no focal length changed, and the zoom ring
+	// line is left out then.
 	//
 	// The roles of the warnings are pages, and the text names cameras: the
 	// left page is the right camera's, as lv_camera_in_sentence says.
@@ -14,7 +18,12 @@
 
 	import { m } from '$lib/i18n';
 	import { toBody, trapFocus } from '$lib/dialog';
-	import { camerasToCheck, cameraOfRole, type FocalLengthNotice } from '$lib/focal-length';
+	import {
+		camerasToCheck,
+		cameraOfRole,
+		hasFocalLengthWarning,
+		type FocalLengthNotice
+	} from '$lib/focal-length';
 
 	let {
 		notice,
@@ -29,6 +38,8 @@
 
 	let busy = $state(false);
 	let failed = $state(false);
+
+	let focal = $derived(hasFocalLengthWarning(notice.warnings));
 
 	let check = $derived.by((): 'left' | 'right' | 'single' | 'both' => {
 		const cameras = camerasToCheck(notice.warnings);
@@ -61,19 +72,23 @@
 		aria-describedby="focal-length-body"
 		use:trapFocus
 	>
-		<h3 class="fl-title" id="focal-length-title">{$m.fl_title}</h3>
+		<h3 class="fl-title" id="focal-length-title">{focal ? $m.fl_title : $m.fl_sharp_title}</h3>
 		<div id="focal-length-body">
 			{#each notice.warnings as warning, i (i)}
 				<p class="fl-body">
 					{#if warning.kind === 'pair'}
 						<!-- The left page's camera is the right camera. -->
 						{$m.fl_pair(warning.right, warning.left)}
-					{:else}
+					{:else if warning.kind === 'volume'}
 						{$m.fl_volume(cameraOfRole(warning.role), warning.start, warning.now)}
+					{:else}
+						{$m.fl_sharp(cameraOfRole(warning.role))}
 					{/if}
 				</p>
 			{/each}
-			<p class="fl-body">{$m.fl_fix(check)}</p>
+			{#if focal}
+				<p class="fl-body">{$m.fl_fix(check)}</p>
+			{/if}
 		</div>
 		{#if failed}
 			<p class="fl-error" role="alert">{$m.fl_dismiss_failed}</p>

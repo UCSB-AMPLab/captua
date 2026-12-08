@@ -1,7 +1,8 @@
 // NEH-302: the flag of a record whose latest capture was taken at a changed
 // focal length: "Focal lengths differ", with one line per warning as its
 // hover text, naming cameras (the left page is the right camera's). Nothing
-// for a record without warnings or from a backend before 0.5.0.
+// for a record without warnings or from a backend before 0.5.0, and nothing
+// for a sharpness warning, which carries no focal length.
 //
 // Version: 0.5.0
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -51,5 +52,15 @@ describe('FocalLengthPill', () => {
 			const { container } = render(FocalLengthPill, { record: { focal_length_warnings } });
 			expect(flagOf(container)).toBeNull();
 		}
+	});
+
+	it('is not drawn for a sharpness warning, which has no focal length', () => {
+		const sharp = { kind: 'sharpness' as const, role: 'left' as const, score: 0.05, baseline: 0.6 };
+		const { container } = render(FocalLengthPill, { record: { focal_length_warnings: [sharp] } });
+		expect(flagOf(container)).toBeNull();
+		const mixed = render(FocalLengthPill, {
+			record: { focal_length_warnings: [sharp, { kind: 'pair', left: 30, right: 18 }] }
+		});
+		expect(flagOf(mixed.container)?.getAttribute('title')).toBe(en.pill_focal_pair(18, 30));
 	});
 });

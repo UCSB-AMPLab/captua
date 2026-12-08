@@ -3,7 +3,7 @@
 	// length (NEH-302, $lib/focal-length): "Focal lengths differ", in sand as
 	// a missing record's pill, with one line per warning as its title, naming
 	// the cameras. Nothing for a record without warnings, or from a backend
-	// before 0.5.0. The grid tile, the spread and the gallery's modal draw it,
+	// before 0.5.0, or for a sharpness warning alone. The grid tile, the spread and the gallery's modal draw it,
 	// beside MissingPill.
 	//
 	// Version: 0.5.0
@@ -14,14 +14,19 @@
 
 	let { record }: { record: Pick<Record, 'focal_length_warnings'> } = $props();
 
-	let warnings = $derived(focalLengthWarnings(record.focal_length_warnings));
+	// A sharpness warning has no focal length, and no line here.
+	let warnings = $derived(
+		focalLengthWarnings(record.focal_length_warnings).filter((w) => w.kind !== 'sharpness')
+	);
 	let title = $derived(
 		warnings
 			.map((w) =>
 				w.kind === 'pair'
 					? // The left page's camera is the right camera.
 						$m.pill_focal_pair(w.right, w.left)
-					: $m.pill_focal_volume(cameraOfRole(w.role), w.start, w.now)
+					: w.kind === 'volume'
+						? $m.pill_focal_volume(cameraOfRole(w.role), w.start, w.now)
+						: ''
 			)
 			.join(' ')
 	);

@@ -2,7 +2,8 @@
 // names the cameras (the left page is the right camera's) with their focal
 // lengths in millimetres, says which zoom ring to check, and closes only
 // through "Continue anyway"; a dismissal that fails says so and keeps the
-// notice open.
+// notice open. A picture less sharp than its camera's earlier ones is named
+// in the same notice, with its own title when no focal length changed.
 //
 // Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -76,5 +77,30 @@ describe('FocalLengthNoticeDialog', () => {
 		button().click();
 		await vi.waitFor(() => expect(text()).toContain(en.fl_dismiss_failed));
 		expect(button().disabled).toBe(false);
+	});
+
+	it('names the camera of a less sharp picture, without a zoom ring', () => {
+		render(FocalLengthNoticeDialog, {
+			notice: notice([{ kind: 'sharpness', role: 'right', score: 0.05, baseline: 0.6 }]),
+			onDismiss: async () => {}
+		});
+		expect(dialog()?.querySelector('h3')?.textContent?.trim()).toBe(en.fl_sharp_title);
+		expect(text()).toContain(en.fl_sharp('left'));
+		expect(text()).not.toContain(en.fl_fix('both'));
+		expect(button().textContent?.trim()).toBe(en.fl_continue);
+	});
+
+	it('shows a less sharp picture beside a moved zoom', () => {
+		render(FocalLengthNoticeDialog, {
+			notice: notice([
+				{ kind: 'volume', role: 'left', start: 21, now: 23 },
+				{ kind: 'sharpness', role: 'single', score: 0.05, baseline: 0.6 }
+			]),
+			onDismiss: async () => {}
+		});
+		expect(dialog()?.querySelector('h3')?.textContent?.trim()).toBe(en.fl_title);
+		expect(text()).toContain(en.fl_volume('right', 21, 23));
+		expect(text()).toContain(en.fl_sharp('single'));
+		expect(text()).toContain(en.fl_fix('right'));
 	});
 });

@@ -5,7 +5,10 @@
 // its focal length at the start of the volume. A capture whose warning is
 // new opens a notice; until an operator dismisses it, the volume's page
 // captures are refused with 409 `focal_length_notice_open`. The record
-// keeps the warnings of its latest capture as its flag.
+// keeps the warnings of its latest capture as its flag. The same list holds
+// `sharpness` (app/core/sharpness.py): a picture markedly less sharp than
+// its camera's earlier pictures in the volume, which shares the notice and
+// names no focal length.
 //
 // Roles in the warnings are pages, as in the backend: 'left' is the camera
 // that photographs the left page, which the interface calls the right
@@ -18,7 +21,8 @@ export type FocalLengthRole = 'left' | 'right' | 'single';
 
 export type FocalLengthWarning =
 	| { kind: 'pair'; left: number; right: number }
-	| { kind: 'volume'; role: FocalLengthRole; start: number; now: number };
+	| { kind: 'volume'; role: FocalLengthRole; start: number; now: number }
+	| { kind: 'sharpness'; role: FocalLengthRole; score: number; baseline: number };
 
 export interface FocalLengthNotice {
 	record_id: number;
@@ -44,17 +48,33 @@ function isRole(v: unknown): v is FocalLengthRole {
 	return v === 'left' || v === 'right' || v === 'single';
 }
 
-/** One warning with only its own fields, or null when it is not well formed. */
+type WarningReader = (item: Record<string, unknown>) => FocalLengthWarning | null;
+
+/** Each kind's reader: the warning with only its own fields, or null when it is not well formed. */
+const READERS: Record<string, WarningReader> = {
+	pair: (item) =>
+		isNumber(item.left) && isNumber(item.right)
+			? { kind: 'pair', left: item.left, right: item.right }
+			: null,
+	volume: (item) =>
+		isRole(item.role) && isNumber(item.start) && isNumber(item.now)
+			? { kind: 'volume', role: item.role, start: item.start, now: item.now }
+			: null,
+	sharpness: (item) =>
+		isRole(item.role) && isNumber(item.score) && isNumber(item.baseline)
+			? { kind: 'sharpness', role: item.role, score: item.score, baseline: item.baseline }
+			: null
+};
+
+/** One warning with only its own fields, or null when it is not well formed or of no known kind. */
 function readWarning(w: unknown): FocalLengthWarning | null {
 	if (typeof w !== 'object' || w === null) return null;
 	const item = w as Record<string, unknown>;
-	if (item.kind === 'pair' && isNumber(item.left) && isNumber(item.right)) {
-		return { kind: 'pair', left: item.left, right: item.right };
-	}
-	if (item.kind === 'volume' && isRole(item.role) && isNumber(item.start) && isNumber(item.now)) {
-		return { kind: 'volume', role: item.role, start: item.start, now: item.now };
-	}
-	return null;
+	const reader =
+		typeof item.kind === 'string' && Object.hasOwn(READERS, item.kind)
+			? READERS[item.kind]
+			: undefined;
+	return reader ? reader(item) : null;
 }
 
 /** The well-formed warnings of a record or a notice; anything else is dropped. */
@@ -75,6 +95,11 @@ export function isFocalLengthNoticeOpen(error: unknown): boolean {
 	const detail = (error as { detail?: unknown }).detail;
 	if (typeof detail !== 'object' || detail === null) return false;
 	return (detail as { code?: unknown }).code === 'focal_length_notice_open';
+}
+
+/** Whether any of the warnings is about a focal length, not a sharpness. */
+export function hasFocalLengthWarning(warnings: FocalLengthWarning[]): boolean {
+	return warnings.some((w) => w.kind !== 'sharpness');
 }
 
 /**

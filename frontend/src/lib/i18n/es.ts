@@ -1900,7 +1900,12 @@ export const es = {
 		`${camera === 'both' ? 'Revisa el anillo de zoom en el lente de cada cámara' : `Revisa el anillo de zoom en el lente de ${camera === 'left' ? 'la cámara izquierda' : camera === 'right' ? 'la cámara derecha' : 'la cámara'}`}. Si cambiaste el zoom a propósito, puedes continuar.`,
 	fl_continue: 'Continuar de todos modos',
 	fl_dismiss_failed: 'Captua no pudo registrar que viste este aviso. Vuelve a intentarlo.',
-	fl_needed: 'Antes de capturar, lee el aviso sobre el zoom y ciérralo.',
+	fl_needed: 'Antes de capturar, lee el aviso sobre las cámaras y ciérralo.',
+	// NEH-302: a picture markedly less sharp than the earlier pictures of the
+	// same camera in the volume. `camera` names a camera, as in fl_volume.
+	fl_sharp_title: 'Revisa el enfoque',
+	fl_sharp: (camera: 'left' | 'right' | 'single'): string =>
+		`La última foto de ${camera === 'left' ? 'la cámara izquierda' : camera === 'right' ? 'la cámara derecha' : 'la cámara'} quedó menos nítida que sus fotos anteriores de este volumen. Revisa el anillo de enfoque de su lente y que nadie haya movido nada, y vuelve a tomar la foto.`,
 	// NEH-339: the focus check of a DSLR unit, opened with "Reenfocar" or
 	// by itself at the start of a session or after a break.
 	focus_refocus: 'Reenfocar',
