@@ -46,20 +46,35 @@ function isKind(value: unknown): value is CameraKind {
 	return typeof value === 'string' && (CAMERA_KINDS as readonly string[]).includes(value);
 }
 
-/** The GET /system/camera-kind body, or null for an answer of any other shape. */
-export function readCameraKind(data: unknown): CameraKindReport | null {
-	if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
-	const d = data as { [k: string]: unknown };
-	if (typeof d.configured !== 'string' || typeof d.source !== 'string') return null;
+/** A count of connected cameras: a whole number of zero or more, else null (not measured). */
+function countOf(n: unknown): number | null {
+	return typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+/** The count and the availability of each kind; a kind the answer leaves out counts as null and unavailable. */
+function kindsOf(d: { [k: string]: unknown }): Pick<CameraKindReport, 'connected' | 'available'> {
 	const connectedIn = (d.connected ?? {}) as { [k: string]: unknown };
 	const availableIn = (d.available ?? {}) as { [k: string]: unknown };
 	const connected = {} as Record<CameraKind, number | null>;
 	const available = {} as Record<CameraKind, boolean>;
 	for (const kind of CAMERA_KINDS) {
-		const n = connectedIn[kind];
-		connected[kind] = typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : null;
+		connected[kind] = countOf(connectedIn[kind]);
 		available[kind] = availableIn[kind] === true;
 	}
+	return { connected, available };
+}
+
+/** The CAMERA_BACKEND value set aside, or null when it is not a non-empty string. */
+function ignoredEnvironmentOf(value: unknown): string | null {
+	return typeof value === 'string' && value !== '' ? value : null;
+}
+
+/** The GET /system/camera-kind body, or null for an answer of any other shape. */
+export function readCameraKind(data: unknown): CameraKindReport | null {
+	if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+	const d = data as { [k: string]: unknown };
+	if (typeof d.configured !== 'string' || typeof d.source !== 'string') return null;
+	const { connected, available } = kindsOf(d);
 	return {
 		configured: d.configured,
 		source: d.source,
@@ -69,10 +84,7 @@ export function readCameraKind(data: unknown): CameraKindReport | null {
 		available,
 		mixed: d.mixed === true,
 		mismatch: d.mismatch === true,
-		ignoredEnvironment:
-			typeof d.ignored_environment === 'string' && d.ignored_environment !== ''
-				? d.ignored_environment
-				: null
+		ignoredEnvironment: ignoredEnvironmentOf(d.ignored_environment)
 	};
 }
 

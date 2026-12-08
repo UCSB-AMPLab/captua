@@ -42,6 +42,10 @@ export interface StorageUsage {
 
 const GIB = 1024 ** 3;
 
+function isFigure(n: unknown): n is number {
+	return typeof n === 'number' && Number.isFinite(n);
+}
+
 /**
  * The usage figures, or null when the answer carries none to trust: the
  * backend marks the root unavailable (it then sends zeros), or a figure is
@@ -51,11 +55,9 @@ const GIB = 1024 ** 3;
 export function storageUsage(info: StorageInfo | null | undefined): StorageUsage | null {
 	if (!info || info.available === false) return null;
 	const { used_bytes: used, total_bytes: total } = info;
-	if (typeof used !== 'number' || typeof total !== 'number') return null;
-	if (!Number.isFinite(used) || !Number.isFinite(total) || total <= 0 || used < 0) return null;
+	if (!isFigure(used) || !isFigure(total) || total <= 0 || used < 0) return null;
 	const reserve = info.reserve_bytes;
-	const reserveBytes =
-		typeof reserve === 'number' && Number.isFinite(reserve) && reserve > 0 ? reserve : 0;
+	const reserveBytes = isFigure(reserve) && reserve > 0 ? reserve : 0;
 	const percent = Math.min(100, Math.round(((used + reserveBytes) / total) * 100));
 	return {
 		usedGB: used / GIB,

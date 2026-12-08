@@ -40,23 +40,30 @@ function isNumber(v: unknown): v is number {
 	return typeof v === 'number' && Number.isFinite(v);
 }
 
+function isRole(v: unknown): v is FocalLengthRole {
+	return v === 'left' || v === 'right' || v === 'single';
+}
+
+/** One warning with only its own fields, or null when it is not well formed. */
+function readWarning(w: unknown): FocalLengthWarning | null {
+	if (typeof w !== 'object' || w === null) return null;
+	const item = w as Record<string, unknown>;
+	if (item.kind === 'pair' && isNumber(item.left) && isNumber(item.right)) {
+		return { kind: 'pair', left: item.left, right: item.right };
+	}
+	if (item.kind === 'volume' && isRole(item.role) && isNumber(item.start) && isNumber(item.now)) {
+		return { kind: 'volume', role: item.role, start: item.start, now: item.now };
+	}
+	return null;
+}
+
 /** The well-formed warnings of a record or a notice; anything else is dropped. */
 export function focalLengthWarnings(value: unknown): FocalLengthWarning[] {
 	if (!Array.isArray(value)) return [];
 	const out: FocalLengthWarning[] = [];
 	for (const w of value) {
-		if (typeof w !== 'object' || w === null) continue;
-		const item = w as Record<string, unknown>;
-		if (item.kind === 'pair' && isNumber(item.left) && isNumber(item.right)) {
-			out.push({ kind: 'pair', left: item.left, right: item.right });
-		} else if (
-			item.kind === 'volume' &&
-			(item.role === 'left' || item.role === 'right' || item.role === 'single') &&
-			isNumber(item.start) &&
-			isNumber(item.now)
-		) {
-			out.push({ kind: 'volume', role: item.role, start: item.start, now: item.now });
-		}
+		const warning = readWarning(w);
+		if (warning) out.push(warning);
 	}
 	return out;
 }
