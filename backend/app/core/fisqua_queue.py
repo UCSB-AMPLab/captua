@@ -239,6 +239,79 @@ def _call(transport, method: str, *args) -> TransportResult:
     return fisqua_outbox._redacted(answer)
 
 
+def _read_operators(db: Session) -> tuple[Optional[dict], Optional[dict]]:
+    """(the PUT body, None), or (None, the answer) when the users are not sent now. _operators.lock held."""
+    try:
+        # Read again under the lock a change of mode holds from its PUT to
+        # its commit (unit_mode.change): a switch out of fisqua that won
+        # the lock is seen here, and the body below carries the mode
+        # stored now, never the one a switch has just replaced.
+        if not unit_mode.link_on(db):
+            db.rollback()
+            _operators.due = True
+            return None, unit_mode.off(db)
+        if fisqua_outbox.config_error() is not None:
+            return None, {"status": "config_error"}
+        body = operators_body(db)
+        db.rollback()
+    except Exception:
+        db.rollback()
+        logger.exception("Reading the unit's users for Fisqua failed; sent at the next tick")
+        _operators.due = True
+        return None, {"status": "error"}
+    return body, None
+
+
+def _operators_held_back(body: dict, refused: Optional[dict]) -> Optional[dict]:
+    """The answer when `body` is the refused list or longer than MAX_OPERATORS, else None. _operators.lock held."""
+    if refused is not None:
+        if body == refused:
+            return {"status": "refused"}
+        _operators.refused_body = None
+    if len(body[fc.F_OPERATORS]) > fc.MAX_OPERATORS:
+        logger.warning("The unit has %d admins and operators, more than the %d Fisqua takes; the list is "
+                       "not sent until it changes", len(body[fc.F_OPERATORS]), fc.MAX_OPERATORS)
+        _operators.refused_body = body
+        _operators.due = False
+        return {"status": "refused"}
+    return None
+
+
+def _operators_answered(answer: TransportResult, body: dict, now: datetime) -> dict:
+    """What a PUT of the users came to, with the state it leaves. _operators.lock held."""
+    if answer.outcome == unit_mode.OFF_STATUS:
+        # The transport's mode gate refused it, and nothing was sent.
+        _operators.due = True
+        return {"status": unit_mode.OFF_STATUS}
+    if answer.outcome == "config_error":
+        fisqua_outbox.record_config_error(answer.status_code, answer.reason, now)
+        _operators.due = True
+        return {"status": "config_error"}
+    if answer.outcome == "unsupported":
+        _note_unsupported(answer)
+        _operators.due = True
+        return {"status": "unsupported"}
+    if answer.outcome == "refused":
+        logger.warning("Fisqua refused the unit's users (HTTP %s): %s; not sent again until the list changes",
+                       answer.status_code,
+                       fisqua_outbox.scrub(json.dumps(answer.problems, ensure_ascii=False)
+                                           if answer.problems else (answer.error or "no problems given")))
+        _operators.refused_body = body
+        _operators.due = False
+        _note_send_answered(delivered=False)
+        return {"status": "refused"}
+    if answer.outcome != "delivered":
+        _note_send_failed(answer)
+        if answer.retry_after is not None:
+            fisqua_outbox.call_budget.cool_down(answer.retry_after)
+        _operators.due = True
+        return {"status": "error"}
+    _note_send_answered(delivered=True)
+    _operators.due = False
+    _operators.sent_at = _monotonic()
+    return {"status": "sent", "operators": len(body[fc.F_OPERATORS])}
+
+
 def send_operators(db: Session, *, transport=None, now: Optional[datetime] = None,
                    only_if_due: bool = False) -> dict:
     """PUT the unit's users to Fisqua. Never raises.
@@ -261,72 +334,46 @@ def send_operators(db: Session, *, transport=None, now: Optional[datetime] = Non
             refused = _operators.refused_body
             if only_if_due and refused is None and not _operators.is_due():
                 return {"status": "not_due"}
-            try:
-                # Read again under the lock a change of mode holds from its PUT to
-                # its commit (unit_mode.change): a switch out of fisqua that won
-                # the lock is seen here, and the body below carries the mode
-                # stored now, never the one a switch has just replaced.
-                if not unit_mode.link_on(db):
-                    db.rollback()
-                    _operators.due = True
-                    return unit_mode.off(db)
-                if fisqua_outbox.config_error() is not None:
-                    return {"status": "config_error"}
-                body = operators_body(db)
-                db.rollback()
-            except Exception:
-                db.rollback()
-                logger.exception("Reading the unit's users for Fisqua failed; sent at the next tick")
-                _operators.due = True
-                return {"status": "error"}
-            if refused is not None:
-                if body == refused:
-                    return {"status": "refused"}
-                _operators.refused_body = None
-            if len(body[fc.F_OPERATORS]) > fc.MAX_OPERATORS:
-                logger.warning("The unit has %d admins and operators, more than the %d Fisqua takes; the list is "
-                               "not sent until it changes", len(body[fc.F_OPERATORS]), fc.MAX_OPERATORS)
-                _operators.refused_body = body
-                _operators.due = False
-                return {"status": "refused"}
+            body, stopped = _read_operators(db)
+            if stopped is not None:
+                return stopped
+            stopped = _operators_held_back(body, refused)
+            if stopped is not None:
+                return stopped
             if not fisqua_outbox.call_budget.take():
                 _operators.due = True
                 return {"status": "rate_limited"}
             answer = _call(transport, "put_operators", body)
-            if answer.outcome == unit_mode.OFF_STATUS:
-                # The transport's mode gate refused it, and nothing was sent.
-                _operators.due = True
-                return {"status": unit_mode.OFF_STATUS}
-            if answer.outcome == "config_error":
-                fisqua_outbox.record_config_error(answer.status_code, answer.reason, now)
-                _operators.due = True
-                return {"status": "config_error"}
-            if answer.outcome == "unsupported":
-                _note_unsupported(answer)
-                _operators.due = True
-                return {"status": "unsupported"}
-            if answer.outcome == "refused":
-                logger.warning("Fisqua refused the unit's users (HTTP %s): %s; not sent again until the list changes",
-                               answer.status_code,
-                               fisqua_outbox.scrub(json.dumps(answer.problems, ensure_ascii=False)
-                                                   if answer.problems else (answer.error or "no problems given")))
-                _operators.refused_body = body
-                _operators.due = False
-                _note_send_answered(delivered=False)
-                return {"status": "refused"}
-            if answer.outcome != "delivered":
-                _note_send_failed(answer)
-                if answer.retry_after is not None:
-                    fisqua_outbox.call_budget.cool_down(answer.retry_after)
-                _operators.due = True
-                return {"status": "error"}
-            _note_send_answered(delivered=True)
-            _operators.due = False
-            _operators.sent_at = _monotonic()
-            return {"status": "sent", "operators": len(body[fc.F_OPERATORS])}
+            return _operators_answered(answer, body, now)
     finally:
         if owned:
             fisqua_outbox.close_transport(transport)
+
+
+def _mode_send_answered(answer: TransportResult, now: datetime) -> tuple[bool, Optional[str]]:
+    """What a PUT of the users with a mode came to: (sent, None) or (False, why). _operators.lock held."""
+    if answer.outcome == "delivered":
+        _note_send_answered(delivered=True)
+        _operators.due = False
+        _operators.refused_body = None
+        _operators.sent_at = _monotonic()
+        return True, None
+    if answer.outcome == "refused":
+        # Fisqua answered: the run of failed regular sends ends, as a
+        # refusal ends it in send_operators.
+        _note_send_answered(delivered=False)
+    # A failure that is not a refusal is neither logged nor counted
+    # here: the regular send goes again at the next tick and counts it.
+    if answer.outcome == "config_error":
+        fisqua_outbox.record_config_error(answer.status_code, answer.reason, now)
+    elif answer.outcome == "unsupported":
+        _note_unsupported(answer)
+    elif answer.retry_after is not None:
+        fisqua_outbox.call_budget.cool_down(answer.retry_after)
+    # Whatever happened, the regular send goes again once the mode allows it.
+    _operators.due = True
+    detail = answer.error or (f"HTTP {answer.status_code}" if answer.status_code else answer.outcome)
+    return False, f"{answer.outcome}: {fisqua_outbox.scrub(detail)}"
 
 
 def send_operators_with_mode(db: Session, mode: str, *, transport=None, now: Optional[datetime] = None,
@@ -373,28 +420,7 @@ def send_operators_with_mode(db: Session, mode: str, *, transport=None, now: Opt
             if not fisqua_outbox.call_budget.take():
                 return False, "rate_limited"
             answer = _call(transport, "put_operators", body)
-            if answer.outcome == "delivered":
-                _note_send_answered(delivered=True)
-                _operators.due = False
-                _operators.refused_body = None
-                _operators.sent_at = _monotonic()
-                return True, None
-            if answer.outcome == "refused":
-                # Fisqua answered: the run of failed regular sends ends, as a
-                # refusal ends it in send_operators.
-                _note_send_answered(delivered=False)
-            # A failure that is not a refusal is neither logged nor counted
-            # here: the regular send goes again at the next tick and counts it.
-            if answer.outcome == "config_error":
-                fisqua_outbox.record_config_error(answer.status_code, answer.reason, now)
-            elif answer.outcome == "unsupported":
-                _note_unsupported(answer)
-            elif answer.retry_after is not None:
-                fisqua_outbox.call_budget.cool_down(answer.retry_after)
-            # Whatever happened, the regular send goes again once the mode allows it.
-            _operators.due = True
-            detail = answer.error or (f"HTTP {answer.status_code}" if answer.status_code else answer.outcome)
-            return False, f"{answer.outcome}: {fisqua_outbox.scrub(detail)}"
+            return _mode_send_answered(answer, now)
     finally:
         if owned:
             fisqua_outbox.close_transport(transport)
