@@ -280,36 +280,49 @@ def register(
         return _register(payload, request, credentials, bootstrap_token, background_tasks, db)
 
 
+def _is_first_account(request, bootstrap_token, db) -> bool:
+    """Whether this registration makes the unit's first account, with the settings row held when it does."""
+    from app.core import unit_mode
+
+    if db.query(User).count() != 0:
+        return False
+    # Unauthenticated first-user bootstrap requires a local bootstrap
+    # token, or a request from the unit itself.
+    if not request_is_local(request):
+        _authorize_bootstrap(bootstrap_token)
+    unit_mode.lock_for_first_account(db)
+    if db.query(User).count() != 0:
+        # Another process created the first account meanwhile.
+        db.rollback()
+        return False
+    return True
+
+
+def _admin_caller(request, credentials, db) -> User:
+    """The administrator whose current token the request carries; 401 or 403 otherwise."""
+    raw_token, _ = _session_token(request, credentials)
+    if not raw_token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    token_payload = verify_access_token(raw_token)
+    if not token_payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    caller = db.query(User).filter(
+        User.id == int(token_payload.get("sub")), User.is_active == True
+    ).first()
+    if caller is not None and not _token_is_current(token_payload, caller):
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    if not caller or caller.role != "admin":
+        raise HTTPException(status_code=403, detail="Only admins can register new users")
+    return caller
+
+
 def _register(payload, request, credentials, bootstrap_token, background_tasks, db):
     from app.core import unit_mode
 
-    is_first_user = db.query(User).count() == 0
-
-    if is_first_user:
-        # Unauthenticated first-user bootstrap requires a local bootstrap
-        # token, or a request from the unit itself.
-        if not request_is_local(request):
-            _authorize_bootstrap(bootstrap_token)
-        unit_mode.lock_for_first_account(db)
-        if db.query(User).count() != 0:
-            # Another process created the first account meanwhile.
-            db.rollback()
-            is_first_user = False
+    is_first_user = _is_first_account(request, bootstrap_token, db)
     if not is_first_user:
         # After bootstrap, only admins may create accounts.
-        raw_token, _ = _session_token(request, credentials)
-        if not raw_token:
-            raise HTTPException(status_code=401, detail="Not authenticated")
-        token_payload = verify_access_token(raw_token)
-        if not token_payload:
-            raise HTTPException(status_code=401, detail="Invalid or expired token")
-        caller = db.query(User).filter(
-            User.id == int(token_payload.get("sub")), User.is_active == True
-        ).first()
-        if caller is not None and not _token_is_current(token_payload, caller):
-            raise HTTPException(status_code=401, detail="Invalid or expired token")
-        if not caller or caller.role != "admin":
-            raise HTTPException(status_code=403, detail="Only admins can register new users")
+        caller = _admin_caller(request, credentials, db)
 
     # Only compare email when one was given (NEH-162): SQLAlchemy compiles
     # `User.email == None` to `users.email IS NULL`, which would match every
