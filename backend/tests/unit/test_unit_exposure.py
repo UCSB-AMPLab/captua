@@ -1166,6 +1166,39 @@ def test_a_quick_scan_sets_its_format_and_the_exposure_back(monkeypatch, rig, ba
 
 
 @pytest.mark.unit
+def test_the_choices_follow_the_mode_dial_at_the_next_settings_read(monkeypatch, rig, backend):
+    # In P a body offers one value for shutter speed and aperture; in M, its full lists.
+    monkeypatch.setitem(CHOICES, "shutterspeed", ["auto"])
+    monkeypatch.setitem(CHOICES, "aperture", ["implicit auto"])
+    rig.add(PORT_A, SERIAL_A)
+    backend.get_dslr_settings(0)
+    assert backend.held_exposure()[0]["choices"]["shutter_speed"] == ["auto"]
+
+    monkeypatch.setitem(CHOICES, "shutterspeed", SHUTTER_CHOICES[1:])
+    monkeypatch.setitem(CHOICES, "aperture", APERTURE_CHOICES[1:])
+    rig.bodies[PORT_A].update(shutterspeed="1/125", aperture="5.6")
+    assert backend.get_dslr_settings(0)["shutter_speed"] == "1/125"
+
+    held = backend.held_exposure()[0]
+    assert held["read"]["shutter_speed"] == "1/125"
+    assert held["choices"]["shutter_speed"] == SHUTTER_CHOICES[1:]
+    assert held["choices"]["aperture"] == APERTURE_CHOICES[1:]
+
+
+@pytest.mark.unit
+def test_a_settings_change_reads_the_choices_again(monkeypatch, rig, backend):
+    monkeypatch.setitem(CHOICES, "shutterspeed", ["auto"])
+    rig.add(PORT_A, SERIAL_A)
+    backend.get_dslr_settings(0)
+
+    monkeypatch.setitem(CHOICES, "shutterspeed", SHUTTER_CHOICES[1:])
+    rig.bodies[PORT_A]["shutterspeed"] = "1/125"
+    backend.apply_dslr_settings(0, {"shutter_speed": "1/250"})
+
+    assert backend.held_exposure()[0]["choices"]["shutter_speed"] == SHUTTER_CHOICES[1:]
+
+
+@pytest.mark.unit
 def test_the_settings_read_includes_white_balance(rig, backend):
     rig.add(PORT_A, SERIAL_A, auto=False)
 

@@ -1354,7 +1354,8 @@ class _PTPSession:
         self.stored_format = None
         # The unit's exposure on this body (capture.exposure, settle_exposure):
         # exposure_read, the four settings as last read from the camera;
-        # exposure_choices, each widget's own list of choices, read at open;
+        # exposure_choices, each widget's own list of choices, read at open
+        # and again at every settings read and exposure read-back;
         # exposure_unconfirmed, the settings the unit chose that the camera
         # refused or read back with another value; exposure_set, the value of
         # each setting this session last set successfully, so a capture
@@ -4825,7 +4826,11 @@ class GPhoto2Backend(CameraBackend):
 
     def _settings_dict(self, camera_index: int, session, raw: dict) -> dict:
         # A read of the settings is also the camera's exposure now, for the
-        # device rows (held_exposure).
+        # device rows (held_exposure), with the choices the camera offers
+        # now: a body's lists follow its mode dial (one shutter speed and one
+        # aperture in P, the full lists in M). The choices take one more
+        # config fetch; a fetch that fails leaves the choices as they were.
+        session._read_back_exposure("exposure choices read")
         session.exposure_read = {
             **getattr(session, "exposure_read", {}),
             **{key: (None if raw.get(GPHOTO2_WIDGETS[key]) is None else str(raw[GPHOTO2_WIDGETS[key]]))
