@@ -306,6 +306,15 @@ class CameraBackend(ABC):
             "image_formats": [],
         }
 
+    # The key of a camera's stored focus calibration (the registry's
+    # calibration "focus" record) whose value this backend's calibration
+    # writes and its captures apply: "lens_position", in dioptres
+    # (picamera2), or "focus_absolute", the lens control's raw value (the
+    # rpicam-still driver). A camera is calibrated for a backend only when
+    # its record holds that key, so a value stored in one unit is never
+    # read in the other.
+    focus_calibration_key = "lens_position"
+
     def lens_reads_af(self, camera_index: int) -> Optional[bool]:
         """Whether the lens of `camera_index` reads AF now, or None when the backend cannot tell.
 

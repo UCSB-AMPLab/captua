@@ -870,11 +870,13 @@ def _device_infos(raw_devices, registry) -> List[DeviceInfo]:
 
 	# The unit's exposure, read once for every row (NEH-346).
 	chosen, settable = None, ()
+	focus_key = "lens_position"
 	try:
 		chosen = registry.get_exposure() if registry else None
 		import capture.service as capture_service
 		backend = capture_service._backend
 		settable = backend.exposure_keys() if backend is not None else ()
+		focus_key = getattr(backend, "focus_calibration_key", "lens_position")
 	except Exception as exc:
 		logger.warning(f"The unit's exposure could not be read for the device rows: {exc!r}")
 
@@ -896,7 +898,9 @@ def _device_infos(raw_devices, registry) -> List[DeviceInfo]:
 
 		if camera_data:
 			focus_cal = camera_data.get("calibration", {}).get("focus", {})
-			calibrated = bool(focus_cal.get("success"))
+			# Calibrated only in the built backend's unit (dioptres or the lens
+			# control's raw value; CameraBackend.focus_calibration_key).
+			calibrated = bool(focus_cal.get("success")) and focus_cal.get(focus_key) is not None
 			machine_id = camera_data.get("machine_id")
 			label = camera_data.get("label")
 			lens_position = focus_cal.get("lens_position")
@@ -3041,7 +3045,8 @@ def calibrate_camera(
 				registry.update_calibration(hw_id, calibration_data)
 				logger.info(
 					f"Saved autofocus calibration for {hw_id}: "
-					f"lens_position={result['lens_position']}"
+					f"lens_position={result.get('lens_position')} "
+					f"focus_absolute={result.get('focus_absolute')}"
 				)
 
 		return CalibrationResponse(
@@ -3077,7 +3082,9 @@ def calibrate_white_balance(
 
 	try:
 		backend = get_backend()
-		if not backend.get_capabilities().get("autofocus_calibration", False):
+		# The rpicam-still driver calibrates focus but not white balance.
+		if (not backend.get_capabilities().get("autofocus_calibration", False)
+				or not hasattr(backend, "run_white_balance_calibration")):
 			raise HTTPException(
 				status_code=501,
 				detail=f"{backend.get_backend_name()} backend does not support white balance calibration",

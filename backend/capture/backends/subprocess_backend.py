@@ -155,6 +155,10 @@ class RpicamBackend(CameraBackend):
     Camera backend using rpicam-still subprocess calls.
     Implements the CameraBackend interface.
     """
+
+    # Its calibration stores and its captures apply the lens control's raw
+    # value, never dioptres (CameraBackend.focus_calibration_key).
+    focus_calibration_key = "focus_absolute"
     
     def __init__(self, logger):
         """

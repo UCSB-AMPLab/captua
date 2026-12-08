@@ -176,21 +176,25 @@ def load_calibration_profile(camera_index: int, calibration_dir: Path = None) ->
     return {}
 
 
-def _backend_calibrates_focus() -> bool:
-    """Whether the built backend can run focus calibration; False before one is built.
+def _backend_focus_key() -> Optional[str]:
+    """The stored focus key of the built backend when it can run focus calibration; None otherwise or before one is built.
 
     Only such a backend has a calibration to suggest, so only it gets the
     notice. Building a backend here would open cameras to write a log line.
+    The key is CameraBackend.focus_calibration_key, "lens_position" for a
+    backend that names none.
     """
     from .service import backend_if_built
 
     backend = backend_if_built()
     if backend is None:
-        return False
+        return None
     try:
-        return bool(backend.get_capabilities().get("autofocus_calibration", False))
+        if not backend.get_capabilities().get("autofocus_calibration", False):
+            return None
     except Exception:
-        return False
+        return None
+    return getattr(backend, "focus_calibration_key", "lens_position")
 
 
 def default_camera_config_from_registry(
@@ -231,20 +235,37 @@ def default_camera_config_from_registry(
         "raw": False
     }
     
-    if camera_data and camera_data.get("calibration", {}).get("focus", {}).get("success"):
-        lens_position = camera_data["calibration"]["focus"]["lens_position"]
+    # A stored focus is in dioptres (lens_position, picamera2) or the lens
+    # control's raw value (focus_absolute, the rpicam-still driver); each goes
+    # to its own field, and each backend applies only its own.
+    focus = ((camera_data or {}).get("calibration") or {}).get("focus") or {}
+    if focus.get("success") and focus.get("lens_position") is not None:
+        lens_position = focus["lens_position"]
         config["autofocus_on_capture"] = False
         config["lens_position"] = lens_position
-        
+
         subprocess_logger.info(
             f"Applied calibration for camera {camera_index} ({hw_id}): "
             f"lens_position={lens_position:.2f} dioptres"
         )
-    elif hw_id and _backend_calibrates_focus():
-        subprocess_logger.warning(
-            f"Camera {camera_index} ({hw_id}) has no calibration data. "
-            f"Using autofocus (slow). Run calibration for better performance."
+    if focus.get("success") and focus.get("focus_absolute") is not None:
+        config["focus_absolute"] = int(focus["focus_absolute"])
+        subprocess_logger.info(
+            f"Applied calibration for camera {camera_index} ({hw_id}): "
+            f"focus_absolute={config['focus_absolute']}"
         )
+    key = _backend_focus_key() if hw_id else None
+    if key is not None and not (focus.get("success") and focus.get(key) is not None):
+        if key == "focus_absolute":
+            subprocess_logger.warning(
+                f"Camera {camera_index} ({hw_id}) has no calibration data. "
+                f"Capturing at the position the lens holds. Run calibration to set it."
+            )
+        else:
+            subprocess_logger.warning(
+                f"Camera {camera_index} ({hw_id}) has no calibration data. "
+                f"Using autofocus (slow). Run calibration for better performance."
+            )
 
     # The body's effective orientation: the saved one, or, when none was ever
     # saved or the stored value is not one of the four supported angles, the
