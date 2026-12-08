@@ -2475,7 +2475,9 @@ export interface CaptureResponse {
 	error?: string;
 	// Beside `error`, for a failure the capture screen names in its own
 	// words: `focus_lens_not_set` when Captua could not set a camera's lens
-	// (NEH-500), with that camera's index. Absent or null otherwise.
+	// (NEH-500), `capture_format_not_set` or `capture_format_body_unknown`
+	// when it could not set a camera to its stored format (NEH-475), with
+	// that camera's index. Absent or null otherwise.
 	code?: string | null;
 	camera_index?: number | null;
 	// True when the answer is the capture stored earlier under the request's

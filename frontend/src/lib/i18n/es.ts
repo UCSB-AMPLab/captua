@@ -1806,6 +1806,14 @@ export const es = {
 	// calibration (NEH-500), named by lv_camera_in_sentence.
 	lv_err_focus_lens_not_set: (camera: string): string =>
 		`Captua no pudo ajustar el enfoque de ${camera}. Reinicia el equipo. Si sigue igual, revisa el cable de la cámara.`,
+	// Captua could not set a camera to the capture format stored for it
+	// (NEH-475): the camera refused it, or its identity is ambiguous so the
+	// format could not be read. Named by lv_camera_in_sentence. A colour
+	// card shot uses the same lines.
+	lv_err_format_not_set: (camera: string): string =>
+		`Captua no hizo la captura: no pudo configurar ${camera} en el formato de captura que se eligió para ella. Apaga la cámara y enciéndela de nuevo, revisa que el dial de modos esté en un modo que ofrezca ese formato y vuelve a capturar.`,
+	lv_err_format_body_unknown: (camera: string): string =>
+		`Captua no hizo la captura: no pudo identificar ${camera}, así que no sabe qué formato de captura configurar. Apaga la cámara, enciéndela de nuevo y vuelve a capturar. Si sigue igual, reinicia el equipo.`,
 	lv_err_numbers_taken:
 		'Captua no hizo la captura: ya hay archivos en el disco con los próximos números de captura de este volumen; un administrador tiene que revisar esos archivos',
 	lv_err_retake_status:

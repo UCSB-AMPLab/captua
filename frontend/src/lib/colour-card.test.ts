@@ -271,6 +271,9 @@ describe('colourCardRefusal', () => {
 		expect(code(503, 'backend_restarting')).toBe('restarting');
 		// A volume whose captures a move took into another volume (NEH-419).
 		expect(code(409, 'captures_adopted_away')).toBe('adopted_away');
+		// A camera Captua could not set to its stored format (NEH-475).
+		expect(code(409, 'capture_format_not_set')).toBe('format_not_set');
+		expect(code(409, 'capture_format_body_unknown')).toBe('format_body_unknown');
 	});
 
 	it('a 404 without a code is the volume deleted meanwhile', () => {
@@ -318,6 +321,15 @@ describe('colourCardRefusalText', () => {
 		);
 		expect(colourCardRefusalText('capture_failed', es, 'la cámara 1', false)).toBe(
 			es.cc_err_capture_failed('la cámara 1')
+		);
+	});
+
+	it('names the camera for a stored format Captua could not set (NEH-475)', () => {
+		expect(colourCardRefusalText('format_not_set', en, 'camera 2', false)).toBe(
+			en.lv_err_format_not_set('camera 2')
+		);
+		expect(colourCardRefusalText('format_body_unknown', es, 'la cámara 1', false)).toBe(
+			es.lv_err_format_body_unknown('la cámara 1')
 		);
 	});
 
