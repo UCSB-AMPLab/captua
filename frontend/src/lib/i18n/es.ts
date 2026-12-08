@@ -1671,6 +1671,13 @@ export const es = {
 	cam_focus_result: (dpt: number) => `Foco: ${formatDecimal(dpt, 'es', 2, 2)} dioptrías`,
 	cam_af_failed: 'No se pudo enfocar automáticamente',
 	cam_af_error: 'Error al enfocar automáticamente',
+	// A focus calibration on a camera whose lens Captua sets through its lens
+	// control (NEH-500): the raw position, never diopters, and the failures
+	// with a code of their own.
+	cam_focus_set_lens_position: (n: number) => `Enfoque ajustado. Posición del lente: ${n}.`,
+	cam_focus_no_sharp_position:
+		'Captua no encontró ninguna posición del lente que dé una imagen más nítida. Revisa que haya una página a la vista y bien iluminada, y vuelve a calibrar.',
+	cam_focus_no_lens_control: 'Captua no puede ajustar el enfoque de esta cámara.',
 	cam_wb_calibrated: (kelvin: number | null) =>
 		kelvin
 			? `Balance de blancos calibrado (~${formatDecimal(kelvin, 'es', 0)} K)`
@@ -1793,6 +1800,10 @@ export const es = {
 			? 'Este registro se capturó con dos cámaras; para volver a capturarlo, elige "Dos cámaras"'
 			: 'Este registro se capturó con una cámara; para volver a capturarlo, elige "Una cámara"',
 	lv_err_camera_not_connected: (n: number) => `La cámara ${n} no está conectada`,
+	// Captua could not set a camera's lens before a capture or a focus
+	// calibration (NEH-500), named by lv_camera_in_sentence.
+	lv_err_focus_lens_not_set: (camera: string): string =>
+		`Captua no pudo ajustar el enfoque de ${camera}. Reinicia el equipo. Si sigue igual, revisa el cable de la cámara.`,
 	lv_err_numbers_taken:
 		'Captua no hizo la captura: ya hay archivos en el disco con los próximos números de captura de este volumen; un administrador tiene que revisar esos archivos',
 	lv_err_retake_status:

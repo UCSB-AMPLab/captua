@@ -518,3 +518,42 @@ describe('captureErrorText: a camera that is not answering (NEH-466)', () => {
 		expect(captureErrorText(other, en, 'operator')).toBe(en.lv_capture_error);
 	});
 });
+
+describe('captureErrorText: a lens Captua could not set (NEH-500)', () => {
+	const lensNotSet = (index: number | null) =>
+		new CaptureFailed('Captua could not set the focus of camera 1', {
+			code: 'focus_lens_not_set',
+			camera_index: index
+		});
+
+	it('names the camera by the page it takes, as the capture screen names it', () => {
+		for (const msgs of [es, en]) {
+			expect(captureErrorText(lensNotSet(0), msgs, 'operator', false, 0)).toBe(
+				msgs.lv_err_focus_lens_not_set(msgs.lv_camera_in_sentence({ role: 'left' }))
+			);
+			expect(captureErrorText(lensNotSet(1), msgs, 'operator', false, 0)).toBe(
+				msgs.lv_err_focus_lens_not_set(msgs.lv_camera_in_sentence({ role: 'right' }))
+			);
+		}
+	});
+
+	it('names the camera plainly in single-camera mode and when the index is unknown', () => {
+		expect(captureErrorText(lensNotSet(1), en, 'operator', true, 0)).toBe(
+			en.lv_err_focus_lens_not_set(en.lv_camera_in_sentence({ single: true }))
+		);
+		expect(captureErrorText(lensNotSet(null), es, 'operator', false, 0)).toBe(
+			es.lv_err_focus_lens_not_set(es.lv_camera_in_sentence({ single: true }))
+		);
+	});
+
+	it('never shows the backend text', () => {
+		const text = captureErrorText(lensNotSet(0), en, 'operator', false, 0);
+		expect(text).not.toContain('camera 1');
+	});
+
+	it('a failure without the code keeps the generic message', () => {
+		expect(captureErrorText(new CaptureFailed('boom', { code: null }), en, 'operator')).toBe(
+			en.lv_capture_error
+		);
+	});
+});

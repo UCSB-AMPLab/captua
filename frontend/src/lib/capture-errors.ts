@@ -35,8 +35,11 @@
 //   503 `camera_not_answering` for a camera whose start has not returned,
 //   named by the page it takes (NEH-466);
 // - a request answered 200 with `success: false`, which the capture screen
-//   turns into a CaptureFailed carrying the backend's `error`: a camera that
-//   is not connected, or the text of whatever failed during the capture.
+//   turns into a CaptureFailed carrying the backend's `error`, and its `code`
+//   and `camera_index` when it sends them: a camera that is not connected,
+//   a camera whose lens Captua could not set (code `focus_lens_not_set`,
+//   NEH-500), named by the page it takes, or the text of whatever failed
+//   during the capture.
 // A request that ended in a timeout is not a failure the backend reported:
 // the capture screen asks the backend for the capture's id (capture-check.ts),
 // and only what that check ends in reaches this file: a CaptureNotSaved when
@@ -102,13 +105,24 @@ const RETAKE_MODE = /^Record \d+ was captured in '(single|dual)' mode;/;
 // The `error` of a 200 with success false when a camera is not connected.
 const CAMERA_NOT_CONNECTED = /^Camera (\d+) is not connected$/;
 
-/** A capture the backend answered with `success: false`; `backendError` is its `error`, never shown. */
+/**
+ * A capture the backend answered with `success: false`; `backendError` is its
+ * `error`, never shown, and `code` and `cameraIndex` its `code` and
+ * `camera_index` when it sends them.
+ */
 export class CaptureFailed extends Error {
 	backendError?: string;
-	constructor(backendError?: string | null) {
+	code: string | null;
+	cameraIndex: number | null;
+	constructor(
+		backendError?: string | null,
+		coded: { code?: string | null; camera_index?: number | null } = {}
+	) {
 		super(backendError || 'Capture failed');
 		this.name = 'CaptureFailed';
 		this.backendError = backendError ?? undefined;
+		this.code = coded.code ?? null;
+		this.cameraIndex = coded.camera_index ?? null;
 	}
 }
 
@@ -255,18 +269,45 @@ export function isStemRequired(error: unknown): boolean {
 }
 
 /**
+ * A camera named inside a sentence as the capture screen names it: by the
+ * page it takes ('left' is the camera on the left camera index), or plainly
+ * in single-camera mode and when the backend does not know which camera it
+ * is.
+ */
+function cameraInSentence(
+	index: unknown,
+	msgs: Messages,
+	single: boolean,
+	leftCameraIndex: number
+): string {
+	return single || typeof index !== 'number'
+		? msgs.lv_camera_in_sentence({ single: true })
+		: msgs.lv_camera_in_sentence({ role: index === leftCameraIndex ? 'left' : 'right' });
+}
+
+/**
  * The message for what became of the attempt itself: not saved (the check
  * after a timeout found nothing, or a lookup had closed the id), unknown,
- * or failed with `success: false`, where only a camera that is not connected
- * has a message of its own. Null for every other error.
+ * or failed with `success: false`, where a camera that is not connected and
+ * a camera whose lens Captua could not set (NEH-500) have messages of their
+ * own. Null for every other error.
  */
-function attemptText(error: unknown, msgs: Messages): string | null {
+function attemptText(
+	error: unknown,
+	msgs: Messages,
+	single: boolean,
+	leftCameraIndex: number
+): string | null {
 	if (error instanceof CaptureNotSaved) return msgs.lv_capture_not_saved;
 	if (error instanceof CaptureOutcomeUnknown)
 		return msgs.lv_capture_unknown(error.attempt, error.single);
 	// A request whose id a lookup had already closed (NEH-401): nothing was saved.
 	if (isCaptureAbandoned(error)) return msgs.lv_capture_not_saved;
 	if (!(error instanceof CaptureFailed)) return null;
+	if (error.code === 'focus_lens_not_set')
+		return msgs.lv_err_focus_lens_not_set(
+			cameraInSentence(error.cameraIndex, msgs, single, leftCameraIndex)
+		);
 	const camera = error.backendError?.match(CAMERA_NOT_CONNECTED);
 	return camera ? msgs.lv_err_camera_not_connected(Number(camera[1])) : msgs.lv_capture_error;
 }
@@ -316,11 +357,7 @@ function notAnsweringText(
 	if (typeof detail !== 'object' || detail === null) return null;
 	const { code, camera_index: index } = detail as { code?: unknown; camera_index?: unknown };
 	if (code !== 'camera_not_answering') return null;
-	const camera =
-		single || typeof index !== 'number'
-			? msgs.lv_camera_in_sentence({ single: true })
-			: msgs.lv_camera_in_sentence({ role: index === leftCameraIndex ? 'left' : 'right' });
-	return msgs.lv_camera_not_answering(camera);
+	return msgs.lv_camera_not_answering(cameraInSentence(index, msgs, single, leftCameraIndex));
 }
 
 /**
@@ -436,7 +473,7 @@ export function captureErrorText(
 	single = false,
 	leftCameraIndex = 0
 ): string {
-	const attempt = attemptText(error, msgs);
+	const attempt = attemptText(error, msgs, single, leftCameraIndex);
 	if (attempt !== null) return attempt;
 	if (!(error instanceof Error)) return msgs.lv_capture_error;
 	return refusalText(error, msgs, role, single, leftCameraIndex) ?? msgs.lv_capture_error;
