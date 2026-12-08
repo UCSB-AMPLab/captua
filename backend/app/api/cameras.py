@@ -725,6 +725,20 @@ def _put_capture_format(db: Session, config_dict: dict, camera_index: int, volum
 	_put_stored_image_format(config_dict, camera_index)
 
 
+# A binary EXIF value longer than this is recorded by its length, not its
+# content, so that a Canon CR2's MakerNote and XMLPacket stay out of the
+# text of raw_exif while the tags are still listed in it.
+# Short binary values, such as ExifVersion, are recorded as they are.
+EXIF_BINARY_MAX_BYTES = 64
+
+
+def _exif_text(value) -> str:
+	"""An EXIF value as raw_exif records it: its text, or `<binary, N bytes>` for a binary value longer than EXIF_BINARY_MAX_BYTES."""
+	if isinstance(value, (bytes, bytearray)) and len(value) > EXIF_BINARY_MAX_BYTES:
+		return f"<binary, {len(value)} bytes>"
+	return str(value)
+
+
 def _image_size_and_exif(master):
 	"""The size and EXIF to record for a captured master: (width, height, exif_dict).
 
@@ -736,7 +750,8 @@ def _image_size_and_exif(master):
 	CR2's real size, while its preview is extracted from the CR2 and may
 	carry no EXIF. PIL opens a CR2 as a TIFF, which has no _getexif, so its
 	EXIF is read with getexif(): the tags of its first directory and of its
-	Exif sub-IFD, merged as _getexif merges them for a JPEG. When the file
+	Exif sub-IFD, merged as _getexif merges them for a JPEG. Each value is
+	recorded as text by _exif_text, a long binary value by its length. When the file
 	cannot be read, a DNG's preview included, nothing is recorded:
 	(None, None, {}).
 	"""
@@ -758,7 +773,7 @@ def _image_size_and_exif(master):
 					exif_data = {**exif, **exif.get_ifd(IFD.Exif)}
 				if exif_data:
 					for tag_id, value in exif_data.items():
-						exif_dict[TAGS.get(tag_id, tag_id)] = str(value)
+						exif_dict[TAGS.get(tag_id, tag_id)] = _exif_text(value)
 			except Exception:
 				pass  # No EXIF data or error reading
 	except Exception as e:
