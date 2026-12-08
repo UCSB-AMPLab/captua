@@ -648,6 +648,35 @@ class QuickScanCaptureFailed(RuntimeError):
         self.failed = failed
 
 
+def _fail_quick_scan(configs: list, output_paths: list, errors: dict) -> None:
+    """Remove a failed quick scan's files and raise its error; `errors` maps a camera's position to its exception.
+
+    Every file carrying the stem of a camera whose failure is not
+    FileExistsError is removed. CaptureFormatUnavailableError is raised
+    when every failure is one, else QuickScanCaptureFailed.
+    """
+    for n, output_path in enumerate(output_paths):
+        if isinstance(errors.get(n), FileExistsError):
+            continue
+        for target in files_carrying(output_path.parent, output_path.stem):
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                subprocess_logger.warning(f"Could not remove {target} after a failed quick scan capture")
+    message = ("Quick scan capture failed on camera(s) "
+               + "; ".join(f"cam{configs[n].camera_index}: {e}" for n, e in sorted(errors.items())))
+    if all(isinstance(e, CaptureFormatUnavailableError) for e in errors.values()):
+        # NOT_CHOSEN when any camera needs its format chosen: that is what
+        # the person has to have done before a quick scan can go on.
+        not_chosen = any(e.reason == CaptureFormatUnavailableError.NOT_CHOSEN for e in errors.values())
+        raise CaptureFormatUnavailableError(
+            message,
+            reason=(CaptureFormatUnavailableError.NOT_CHOSEN if not_chosen
+                    else CaptureFormatUnavailableError.UNAVAILABLE),
+        )
+    raise QuickScanCaptureFailed(message, sorted(errors))
+
+
 def quick_scan_capture(configs: list, output_paths: list, stagger_ms: int = 20) -> list:
     """Take one quick-scan picture with each camera of `configs`, the n-th into `output_paths[n]`.
 
@@ -701,26 +730,7 @@ def quick_scan_capture(configs: list, output_paths: list, stagger_ms: int = 20) 
                 errors[n] = e
 
     if errors:
-        for n, output_path in enumerate(output_paths):
-            if isinstance(errors.get(n), FileExistsError):
-                continue
-            for target in files_carrying(output_path.parent, output_path.stem):
-                try:
-                    target.unlink(missing_ok=True)
-                except OSError:
-                    subprocess_logger.warning(f"Could not remove {target} after a failed quick scan capture")
-        message = ("Quick scan capture failed on camera(s) "
-                   + "; ".join(f"cam{configs[n].camera_index}: {e}" for n, e in sorted(errors.items())))
-        if all(isinstance(e, CaptureFormatUnavailableError) for e in errors.values()):
-            # NOT_CHOSEN when any camera needs its format chosen: that is what
-            # the person has to have done before a quick scan can go on.
-            not_chosen = any(e.reason == CaptureFormatUnavailableError.NOT_CHOSEN for e in errors.values())
-            raise CaptureFormatUnavailableError(
-                message,
-                reason=(CaptureFormatUnavailableError.NOT_CHOSEN if not_chosen
-                        else CaptureFormatUnavailableError.UNAVAILABLE),
-            )
-        raise QuickScanCaptureFailed(message, sorted(errors))
+        _fail_quick_scan(configs, output_paths, errors)
 
     subprocess_logger.info(
         f"Quick scan capture: cameras {[c.camera_index for c in configs]}, {time.time() - started:.3f}s"
