@@ -443,6 +443,40 @@ def solve_pose(obj3, img, K):
     return rvec, tvec, err
 
 
+def _distortion(obj3, img, K, rvec, tvec, err0, marker_count, fit_distortion):
+    """analyse's radial distortion: (rvec, tvec, k1, k1_std, err, distortion).
+
+    The pose and error are those given, and k1 0, unless the fit is asked
+    for, at least three markers were found and k1 is well determined
+    (distortion "fitted"); otherwise distortion says why not.
+    """
+    k1, k1_std, err = 0.0, None, err0
+    distortion = "not_fitted"
+    if fit_distortion:
+        if marker_count < 3:
+            distortion = "too_few_markers"
+        else:
+            rv, tv, k1f, k1_std, errf = fit_pose_k1(obj3, img, K, rvec, tvec)
+            if k1_std <= K1_MAX_STD and abs(k1f) <= K1_MAX_ABS:
+                rvec, tvec, k1, err = rv, tv, k1f, errf
+                distortion = "fitted"
+            else:
+                distortion = "undetermined"
+    return rvec, tvec, k1, k1_std, err, distortion
+
+
+def _missing_markers(found, to_pixels, w, h):
+    """Each marker not found, in id order, and whether it falls outside the w x h picture."""
+    missing = []
+    for mid in sorted(MARKERS):
+        if mid in found:
+            continue
+        q = to_pixels(marker_corners_mm(mid))
+        out = bool(np.any(q[:, 0] < 0) or np.any(q[:, 1] < 0) or np.any(q[:, 0] > w - 1) or np.any(q[:, 1] > h - 1))
+        missing.append({"id": mid, "outside_picture": out})
+    return missing
+
+
 def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM, fit_distortion=True):
     """The reading of a picture whose markers were found (at least two)."""
     cv2 = opencv()
@@ -482,18 +516,8 @@ def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM
         rvec, tvec, err0 = solve_pose(obj3, img, K)
 
     # Radial distortion, fitted with the pose unless switched off or ill-determined.
-    k1, k1_std, err = 0.0, None, err0
-    distortion = "not_fitted"
-    if fit_distortion:
-        if len(ids) < 3:
-            distortion = "too_few_markers"
-        else:
-            rv, tv, k1f, k1_std, errf = fit_pose_k1(obj3, img, K, rvec, tvec)
-            if k1_std <= K1_MAX_STD and abs(k1f) <= K1_MAX_ABS:
-                rvec, tvec, k1, err = rv, tv, k1f, errf
-                distortion = "fitted"
-            else:
-                distortion = "undetermined"
+    rvec, tvec, k1, k1_std, err, distortion = _distortion(obj3, img, K, rvec, tvec, err0,
+                                                          len(ids), fit_distortion)
     D = np.array([k1, 0.0, 0.0, 0.0, 0.0])
     R, _ = cv2.Rodrigues(rvec)
     t = tvec.ravel()
@@ -544,13 +568,7 @@ def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM
     gut = gutter_position(to_card, w, h)
 
     # Missing markers: outside the picture or unreadable inside it.
-    missing = []
-    for mid in sorted(MARKERS):
-        if mid in found:
-            continue
-        q = to_pixels(marker_corners_mm(mid))
-        out = bool(np.any(q[:, 0] < 0) or np.any(q[:, 1] < 0) or np.any(q[:, 0] > w - 1) or np.any(q[:, 1] > h - 1))
-        missing.append({"id": mid, "outside_picture": out})
+    missing = _missing_markers(found, to_pixels, w, h)
     side_px = float(np.mean([np.linalg.norm(found[i][k] - found[i][(k + 1) % 4])
                              for i in ids for k in range(4)]))
 

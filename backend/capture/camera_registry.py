@@ -48,6 +48,16 @@ DEFAULT_ORIENTATION_BY_ROLE = {"left": 270, "right": 90}
 # captures. The picamera2 path below reads libcamera's list directly.
 _DRIVERS_THAT_LIST = ("gphoto2", "chdk", "subprocess")
 
+
+def _check_role_pair(left_hardware_id, right_hardware_id) -> None:
+    """Raise ValueError for set_roles' pair when an id is empty or not a string, or both are the same."""
+    for hw_id in (left_hardware_id, right_hardware_id):
+        if not isinstance(hw_id, str) or not hw_id:
+            raise ValueError(f"a hardware id must be a non-empty string; got {hw_id!r}")
+    if left_hardware_id == right_hardware_id:
+        raise ValueError(f"one body cannot hold both roles: {left_hardware_id}")
+
+
 class CameraRegistry:
     """
     Manages global camera registry with hardware identification.
@@ -768,11 +778,7 @@ class CameraRegistry:
             KeyError: an id is not a camera the registry knows about. The
                 caller registers a new body first.
         """
-        for hw_id in (left_hardware_id, right_hardware_id):
-            if not isinstance(hw_id, str) or not hw_id:
-                raise ValueError(f"a hardware id must be a non-empty string; got {hw_id!r}")
-        if left_hardware_id == right_hardware_id:
-            raise ValueError(f"one body cannot hold both roles: {left_hardware_id}")
+        _check_role_pair(left_hardware_id, right_hardware_id)
 
         chosen = {"left": left_hardware_id, "right": right_hardware_id}
         socket = {role: (ports or {}).get(role) for role in chosen}

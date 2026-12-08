@@ -631,6 +631,18 @@ def corners_from_fits(fits: dict) -> np.ndarray:
 
 # ----------------------------------------------------------------------------- measures
 
+def _side_states(margins: dict, touching: dict, fore_side: str) -> dict:
+    """assess_framing's sides: the head, foot and fore edge that are cut_off or, failing that, too_close."""
+    sides = {}
+    for side in ("top", "bottom", fore_side):
+        if touching.get(side) or margins[side] < 0:
+            sides[side] = "cut_off"
+    for side in ("top", "bottom", fore_side):
+        if side not in sides and margins[side] < MARGIN_MIN:
+            sides[side] = "too_close"
+    return sides
+
+
 def assess_framing(margins: dict, touching: dict, *, page_side: str, gutter_located: bool) -> dict:
     """The verdict, the conditions and the fill for given margins.
 
@@ -660,13 +672,7 @@ def assess_framing(margins: dict, touching: dict, *, page_side: str, gutter_loca
     gutter_side = "right" if page_side == "left" else "left"
     fore_side = "left" if page_side == "left" else "right"
     fill = 1 - margins["top"] - margins["bottom"]
-    sides = {}
-    for side in ("top", "bottom", fore_side):
-        if touching.get(side) or margins[side] < 0:
-            sides[side] = "cut_off"
-    for side in ("top", "bottom", fore_side):
-        if side not in sides and margins[side] < MARGIN_MIN:
-            sides[side] = "too_close"
+    sides = _side_states(margins, touching, fore_side)
 
     if gutter_located:
         gutter_margin = margins[gutter_side]
@@ -742,6 +748,32 @@ def outline_confidence(fits: dict, corners: np.ndarray, page: np.ndarray,
 
 # ----------------------------------------------------------------------------- entry point
 
+def _cut_at_fold(comp, lum, lum_blur, paper, rows, page_side: str, gutter_side: str):
+    """(gutter fit, separation, page) for the first fold whose cut leaves a page-shaped region.
+
+    The gutter columns are tried in turn; a fold whose cut check_page finds
+    not page-shaped or not page-sized is passed over. With no such fold the
+    result is (None, 0.0, comp).
+    """
+    h, w = lum.shape
+    for x in gutter_columns(comp, ridge_response(lum_blur), page_side):
+        fold = fit_fold(lum_blur, x, rows)
+        if fold is None:
+            continue
+        line_x = fold[0][0] * np.arange(h)[:, None] + fold[0][1]
+        cols = np.arange(w)[None, :]
+        cut = comp & ((cols < line_x - 1) if page_side == "left" else (cols > line_x + 1))
+        try:
+            check_page(cut, lum, gutter_side, paper)
+        except _NotFound as nf:
+            if nf.reason in ("not_page_shaped", "no_page_sized_region"):
+                continue
+            raise
+        gutter_fit, separation = fold
+        return gutter_fit, separation, cut
+    return None, 0.0, comp
+
+
 def _locate(lum_img: Image.Image, page_side: str) -> dict:
     """Find the page in an upright luminance picture and measure it."""
     lum = np.asarray(lum_img, dtype=np.float32)
@@ -778,23 +810,7 @@ def _locate(lum_img: Image.Image, page_side: str) -> dict:
     present = np.flatnonzero(comp.any(1))
     margin = int(0.15 * (present[-1] - present[0]))
     rows = np.arange(present[0] + margin, present[-1] - margin + 1)
-    gutter_fit, separation, page = None, 0.0, comp
-    for x in gutter_columns(comp, ridge_response(lum_blur), page_side):
-        fold = fit_fold(lum_blur, x, rows)
-        if fold is None:
-            continue
-        line_x = fold[0][0] * np.arange(h)[:, None] + fold[0][1]
-        cols = np.arange(w)[None, :]
-        cut = comp & ((cols < line_x - 1) if page_side == "left" else (cols > line_x + 1))
-        try:
-            check_page(cut, lum, gutter_side, paper)
-        except _NotFound as nf:
-            if nf.reason in ("not_page_shaped", "no_page_sized_region"):
-                continue
-            raise
-        gutter_fit, separation = fold
-        page = cut
-        break
+    gutter_fit, separation, page = _cut_at_fold(comp, lum, lum_blur, paper, rows, page_side, gutter_side)
     gutter_located = gutter_fit is not None
     if not gutter_located:
         check_page(page, lum, gutter_side, paper)
