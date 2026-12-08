@@ -523,3 +523,14 @@ def test_the_applied_answer_and_the_audit_entry(synced, db_session):
     assert entry.detail == "revision r9: 1 created, 0 updated, 0 hidden, 1 skipped"
     assert entry.subject == LIST_NAME
     assert json.loads(json.dumps(transport.acks_sent[0]))["revision"] == "r9"
+
+
+# --- the queue answer's ETag (NEH-505) --------------------------------------------------------------------------------------
+
+def test_the_redacted_answer_keeps_its_etag(fisqua):
+    """The tick reads the revision from the ETag when the body has none, after the answer is redacted."""
+    from app.core.fisqua_outbox import TransportResult, _redacted
+
+    answer = _redacted(TransportResult(outcome="queue", response={"items": []}, etag="rev-7"))
+
+    assert answer.etag == "rev-7"

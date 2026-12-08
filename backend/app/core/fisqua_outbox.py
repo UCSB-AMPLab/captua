@@ -1052,7 +1052,7 @@ def _redacted(answer: TransportResult) -> TransportResult:
                            problems=redact(answer.problems), status=redact(answer.status),
                            status_at=answer.status_at, status_code=answer.status_code,
                            retry_after=answer.retry_after, volumes=redact(answer.volumes),
-                           reason=answer.reason)
+                           reason=answer.reason, etag=redact(answer.etag))
 
 
 def _keep_status(db: Session, volume_id: int, manifest_id: Optional[str], state: Optional[str],
