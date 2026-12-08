@@ -155,7 +155,7 @@ from ..exposure import GPHOTO2_WIDGETS, KEYS as EXPOSURE_KEYS, iso_number
 # tests/unit/test_test_capture_route.py). The class itself is shared, so a CHDK
 # timeout and a DSLR timeout are one class and take the same route out.
 from .errors import (
-    CameraNotAnsweringError, CameraNotConnectedError, CaptureFormatUnavailableError,
+    CameraNotAnsweringError, CameraNotConnectedError, CaptureFormatNotSetError, CaptureFormatUnavailableError,
     CaptureTimeoutError, PreviewFrameFailedError,
 )
 from ..utils import atomic_write
@@ -248,6 +248,28 @@ def _set_imageformat(session, widget) -> bool:
     took = session._set_config("imageformat", widget)
     session.imageformat_set = widget if took else None
     return took
+
+
+def _apply_format(session, camera_config, image_format) -> bool:
+    """Write apply_dslr_config's format on `session`; False, with a warning logged, when the camera refuses it.
+
+    A format is written only when it differs from the one the session last
+    set; with no format in the configuration or `image_format`, the camera's
+    value is left as it is.
+    """
+    fmt = getattr(camera_config, "image_format", None)
+    if fmt is None:
+        fmt = image_format
+    if fmt is None:
+        return True
+    widget = _ptp_image_format(fmt)
+    if widget == getattr(session, "imageformat_set", None) or _set_imageformat(session, widget):
+        return True
+    session._logger.warning(
+        f"[gphoto2] {session._label}: the camera refused imageformat={widget!r} "
+        "before a capture; the capture is taken in the format the camera holds"
+    )
+    return False
 
 
 def _forget_imageformat_if_changed(session, held) -> None:
@@ -1459,6 +1481,10 @@ class _PTPSession:
         # nothing is stored, the registry could not be read, or the body's
         # identity is unknown.
         self.stored_format = None
+        # The hardware id whose stored format was read into stored_format
+        # (_set_stored_format_at_open), or None when none was read: a body
+        # with no identity at open.
+        self.stored_format_of = None
         # The unit's exposure on this body (capture.exposure, settle_exposure):
         # exposure_read, the four settings as last read from the camera;
         # exposure_choices, each widget's own list of choices, read at open
@@ -1616,7 +1642,7 @@ class _PTPSession:
         self._set_config("capturetarget", "Internal RAM")
         self._set_config("reviewtime", "None")
 
-    def apply_dslr_config(self, camera_config, image_format=None) -> None:
+    def apply_dslr_config(self, camera_config, image_format=None) -> bool:
         """Apply DSLR-specific CameraConfig fields to the camera via PTP.
 
         Called before each capture so settings reflect the current config.
@@ -1624,20 +1650,18 @@ class _PTPSession:
         image_format is the format applied when the configuration names none
         (the body's stored format); a format the configuration names wins.
         Flash is always enforced off here as an archival safety guard.
+
+        Returns False when the camera refused the format written, which is
+        logged as a warning; True otherwise. A capture that must be in its
+        stored format has had it set before this is called
+        (GPhoto2Backend._set_required_format_locked), so here a refused
+        write is one the capture goes on after, with the file checked once
+        it is taken (_check_produced_format).
         """
         # -- Flash guard: must be first, before shutter opens ----------
         self._enforce_flash_off()
 
-        # A format is written only when it differs from the one this session
-        # last set; with no format in the configuration the camera's value is
-        # left as it is.
-        fmt = getattr(camera_config, "image_format", None)
-        if fmt is None:
-            fmt = image_format
-        if fmt is not None:
-            widget = _ptp_image_format(fmt)
-            if widget != getattr(self, "imageformat_set", None):
-                _set_imageformat(self, widget)
+        format_taken = _apply_format(self, camera_config, image_format)
 
         # White balance, ISO, shutter speed and aperture: a value is written
         # only when it differs from the one this session last set.
@@ -1650,6 +1674,7 @@ class _PTPSession:
                 continue
             if self._set_config(GPHOTO2_WIDGETS[key], value):
                 self.exposure_set = {**getattr(self, "exposure_set", {}), key: value}
+        return format_taken
 
     def settle_exposure(self, chosen) -> None:
         """Set the unit's chosen exposure on the camera and read it back.
@@ -3184,11 +3209,13 @@ class GPhoto2Backend(CameraBackend):
                 "if it repeats, ask the administrator."
             )
         if not serial:
-            # A body that does not answer a serial
-            # cannot be pinned, so it stays positional.
+            # A body that does not answer a serial cannot be pinned, so it
+            # stays positional, and no capture format is stored under it.
             self.logger.warning(
                 f"[gphoto2] Camera {camera_index}: {model} on {port} answered "
-                "no serial number; this index stays positional"
+                "no serial number; this index stays positional, and no stored "
+                "capture format can be read for it, so its captures are taken in "
+                "the format the camera holds"
             )
             return session
 
@@ -3656,17 +3683,24 @@ class GPhoto2Backend(CameraBackend):
         (_set_stored_format_at_open), which the precondition guarantees
         exists. The row capture_format_restore_failed is written to the
         system log once the lock is released. Nothing is kept in the
-        process, so a restart changes none of this. The remaining risk is
-        the camera refusing the stored value at that open:
-        _set_stored_format_at_open then logs a warning ("could not be set at
-        session open; the next record capture sets it") and leaves
-        imageformat_set at None, so the next capture writes the stored
-        format again through apply_dslr_config, whose failed write is not
-        reported; the capture then goes ahead in what the camera holds, and
-        _check_produced_format logs the other file type as a
-        capture_format_mismatch and keeps the file. That is the same path as
-        for a body whose format was changed on its own menu, before quick
-        scan existed.
+        process, so a restart changes none of this. When the camera refuses
+        the stored value at that open, _set_stored_format_at_open logs a
+        warning and leaves imageformat_set at None, so the next capture
+        writes the stored format again.
+
+        A configuration with stored_format_required set (a page, a retake, a
+        colour card shot) is taken only in the format stored for the body
+        (_resolve_format_locked): a body whose identity is ambiguous is
+        refused (one that answered no serial is taken in the format the
+        camera holds), a body identified since its session opened has its
+        stored format read, and the stored format is written when the
+        session has not set it; a camera that refuses it refuses the
+        capture. CaptureFormatNotSetError is raised then, before the
+        shutter, with nothing written to disk. A capture without the flag
+        (a test capture, the focus check) goes on after a refused write,
+        which apply_dslr_config logs, and _check_produced_format logs the
+        other file type as a capture_format_mismatch and keeps the file, as
+        for a body whose format was changed on its own menu.
 
         When some exposure setting has a target (_exposure_targets: the
         value camera_config carries, else the unit's choice the session took
@@ -3709,6 +3743,9 @@ class GPhoto2Backend(CameraBackend):
             CaptureFormatUnavailableError: For a required format that could
                 not be set, or with no stored format to return to (its
                 `reason`); nothing was captured.
+            CaptureFormatNotSetError: For a capture that requires its stored
+                format, on a body whose identity is ambiguous or a camera that
+                refuses the format (its `code`); nothing was captured.
         """
         camera_index = getattr(camera_config, "camera_index", 0)
         lock = self._get_camera_lock(camera_index)
@@ -3733,7 +3770,7 @@ class GPhoto2Backend(CameraBackend):
                 self._identify_body_locked(camera_index, session, body_identified)
                 if getattr(session, "_exposure_unread", False) is True:
                     self._settle_exposure_at_open(camera_index, session, fresh=True)
-                camera_config, intended, stored = self._capture_format_locked(
+                camera_config, intended, stored = self._resolve_format_locked(
                     camera_index, session, camera_config
                 )
                 set_back = None
@@ -3883,6 +3920,79 @@ class GPhoto2Backend(CameraBackend):
             body_identified(
                 None, _hardware_id(session.model, f"idx{camera_index}")
             )
+
+    def _resolve_format_locked(self, camera_index: int, session, camera_config):
+        """_capture_format_locked's result, with a capture that requires its stored format refused when it cannot have it.
+
+        Called with the camera lock held, before the shutter. A
+        configuration with stored_format_required set (a page, a retake, a
+        colour card shot) is refused on a body whose identity is ambiguous;
+        a body's stored format is read when the session has not read it for
+        that identity
+        (_read_stored_format_for_capture_locked), and then the camera set to
+        the intended format (_set_required_format_locked). Either raises
+        CaptureFormatNotSetError, with nothing written to disk.
+        """
+        required = getattr(camera_config, "stored_format_required", False) is True
+        if required:
+            self._read_stored_format_for_capture_locked(camera_index, session)
+        resolved = self._capture_format_locked(camera_index, session, camera_config)
+        if required:
+            self._set_required_format_locked(camera_index, session, resolved[1])
+        return resolved
+
+    def _read_stored_format_for_capture_locked(self, camera_index: int, session) -> None:
+        """Make sure the session holds the stored format of the body it has now; refuse a body whose identity is ambiguous.
+
+        Called with the camera lock held. A body that answered a serial but
+        has no identity (its serial is pinned at another index, cached for
+        another port, or not the one pinned here) has a stored format that
+        cannot be read, so the capture is refused (CaptureFormatNotSetError,
+        BODY_UNKNOWN). A body that answered no serial has nothing stored
+        under it and is taken in the format the camera holds, as before. A
+        body identified after its session opened has its stored format read
+        and set now, as list_devices does when it learns a serial
+        (_set_stored_format_when_identified).
+        """
+        hardware_id = self._body_hardware_id(camera_index, session)
+        if hardware_id is None:
+            if not (getattr(session, "serial", "") or ""):
+                return
+            reason = "the body's identity is ambiguous, so its stored capture format cannot be read"
+            self.logger.warning(
+                f"[gphoto2] Camera {camera_index}: a capture that must be in its stored format "
+                f"was refused before the shutter: {reason}"
+            )
+            raise CaptureFormatNotSetError(CaptureFormatNotSetError.BODY_UNKNOWN, camera_index, reason)
+        if getattr(session, "stored_format_of", None) != hardware_id:
+            self._set_stored_format_when_identified(camera_index, session)
+
+    def _set_required_format_locked(self, camera_index: int, session, intended) -> None:
+        """Set the camera to the format a capture must have; refuse the capture when the camera refuses it.
+
+        Called with the camera lock held, before apply_dslr_config, which
+        then finds the format set and writes nothing. With no intended
+        format (nothing stored for the body and none the camera's value
+        adopted) nothing is set and nothing is refused. The format is
+        written only when the session has not set it already; a camera that
+        refuses it refuses the capture (CaptureFormatNotSetError, NOT_SET),
+        and the next capture writes it again.
+        """
+        if intended is None:
+            return
+        widget = _ptp_image_format(intended)
+        if getattr(session, "imageformat_set", None) == widget:
+            return
+        name = normalise_image_format(intended) or intended
+        if _set_imageformat(session, widget):
+            self.logger.info(f"[gphoto2] Camera {camera_index}: capture format {name} set before the capture")
+            return
+        reason = f"the camera refused imageformat={widget!r}"
+        self.logger.warning(
+            f"[gphoto2] Camera {camera_index}: a capture that must be {name} was refused "
+            f"before the shutter: {reason}"
+        )
+        raise CaptureFormatNotSetError(CaptureFormatNotSetError.NOT_SET, camera_index, reason)
 
     def _capture_format_locked(self, camera_index: int, session, camera_config):
         """Resolve a capture's format; return (the config to apply, the intended format, the stored format).
@@ -5200,12 +5310,23 @@ class GPhoto2Backend(CameraBackend):
         nothing is stored for a body whose identity is known, the format may
         be adopted from the camera (see _adopt_format). A body whose identity
         is unknown or ambiguous, or whose registry entry cannot be read, has
-        nothing set. No failure here fails the open.
+        nothing set; for one with no identity a warning says so, since a
+        page capture on it is refused while its identity is ambiguous
+        (_read_stored_format_for_capture_locked).
+        session.stored_format_of is the identity whose entry was read. No
+        failure here fails the open.
         """
         try:
             hardware_id = self._body_hardware_id(camera_index, session)
             if hardware_id is None:
+                self.logger.warning(
+                    f"[gphoto2] Camera {camera_index}: the body has no identity, unknown "
+                    "or ambiguous, so its stored capture format cannot be read; a page "
+                    "capture is refused while its identity is ambiguous, and taken in "
+                    "the format the camera holds when it answered no serial"
+                )
                 return
+            session.stored_format_of = hardware_id
             readable, stored, _registry = self._read_stored_format(hardware_id)
             # The one registry read of the open: the unit's exposure is read
             # from it too (_settle_exposure_at_open).
@@ -5230,7 +5351,8 @@ class GPhoto2Backend(CameraBackend):
                 self.logger.warning(
                     f"[gphoto2] Camera {camera_index}: the stored capture format "
                     f"{stored} could not be set at session open; the next "
-                    "record capture sets it"
+                    "capture writes it again, and a page capture is refused "
+                    "if the camera refuses it then"
                 )
         except Exception as exc:
             self.logger.warning(

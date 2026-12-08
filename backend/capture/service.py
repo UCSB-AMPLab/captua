@@ -39,7 +39,8 @@ from .utils import setup_rotating_logger, atomic_write
 from .camera import CameraConfig, IMG_SIZES
 from .backends.base import CaptureResult, preview_request
 from .backends.errors import (
-    CameraNotAnsweringError, CameraNotConnectedError, CaptureFormatUnavailableError, LensNotSetError,
+    CameraNotAnsweringError, CameraNotConnectedError, CaptureFormatNotSetError, CaptureFormatUnavailableError,
+    LensNotSetError,
 )
 from .manifestHandler import generate_manifest_record, append_manifest_record
 from .backends import (
@@ -934,7 +935,8 @@ def _dual_capture_error(errors: dict) -> RuntimeError:
     class, so the route can say which camera to switch off and on: the
     first such camera's error is raised, and the line naming every
     failure is logged. Without one, a camera whose lens Captua could not
-    set (LensNotSetError) keeps its class the same way.
+    set (LensNotSetError) or whose stored format it could not set
+    (CaptureFormatNotSetError) keeps its class the same way.
     """
     error = RuntimeError(
         "Dual capture failed on camera(s) "
@@ -944,10 +946,10 @@ def _dual_capture_error(errors: dict) -> RuntimeError:
     if not_answering:
         subprocess_logger.warning(str(error))
         return not_answering[0]
-    lens_not_set = [e for _, e in sorted(errors.items()) if isinstance(e, LensNotSetError)]
-    if lens_not_set:
+    coded = [e for _, e in sorted(errors.items()) if isinstance(e, (LensNotSetError, CaptureFormatNotSetError))]
+    if coded:
         subprocess_logger.warning(str(error))
-        return lens_not_set[0]
+        return coded[0]
     return error
 
 

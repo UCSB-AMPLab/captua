@@ -105,6 +105,16 @@ class CameraConfig:
     # afterwards (app.core.quick_scan.refuse_what_is_not_jpeg).
     image_format_required = False
 
+    # Not a dataclass field either. True for a page, a retake and a colour
+    # card shot (app.api.cameras._capture_configs, app.core.colour_card): the
+    # capture is taken only in the format stored for the body. gphoto2 sets
+    # that format under the camera lock and refuses before the shutter
+    # (CaptureFormatNotSetError) when the camera refuses it or when the body's
+    # identity is ambiguous, so the format cannot be read. A test capture, the focus check and a
+    # quick scan leave it False. CHDK and picamera2 take the format from the
+    # config on every capture and ignore it.
+    stored_format_required = False
+
     # Not a dataclass field either. The exposure settings (capture.exposure.
     # KEYS) whose value on the camera Captua could not read for this capture,
     # so their null in the record means "not known", not "left to the

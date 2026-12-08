@@ -558,7 +558,10 @@ class CaptureResponse(BaseModel):
 	error: Optional[str] = None
 	# The code of a failure the interface names in its own words, beside
 	# `error`: focus_lens_not_set when Captua could not set a camera's lens
-	# (LensNotSetError, NEH-500), with that camera's index. Null otherwise.
+	# (LensNotSetError, NEH-500), capture_format_not_set or
+	# capture_format_body_unknown when it could not set a camera's stored
+	# format (CaptureFormatNotSetError, NEH-475), with that camera's index.
+	# Null otherwise.
 	code: Optional[str] = None
 	camera_index: Optional[int] = None
 	# True when the answer is a capture saved earlier under the request's
@@ -2406,7 +2409,9 @@ def _capture_configs(db: Session, cameras: list, resolution, volume_id: Optional
 	applies: on a backend that identifies bodies at capture, that of the
 	body that takes the picture, read under the camera lock
 	(rotation_from_body, NEH-404); on any other, the one the registry
-	resolved. The capture format is then put on each (_put_capture_format).
+	resolved. The capture format is then put on each (_put_capture_format),
+	and each is marked stored_format_required: a page is taken only in the
+	format stored for its body (NEH-475).
 	"""
 	from capture.camera import CameraConfig
 	from capture.project_manager import default_camera_config_from_registry
@@ -2420,6 +2425,7 @@ def _capture_configs(db: Session, cameras: list, resolution, volume_id: Optional
 	configs = [CameraConfig(**config_dict) for config_dict in config_dicts]
 	for config, (_, rotate_deg) in zip(configs, cameras):
 		config.rotation_from_body = rotate_deg is None
+		config.stored_format_required = True
 	return configs
 
 
@@ -2657,7 +2663,7 @@ def trigger_capture(
 	# is asked.
 	try:
 		from capture.service import single_capture_image, is_camera_connected, camera_model  # noqa: F401
-		from capture.backends.errors import CameraNotAnsweringError, LensNotSetError
+		from capture.backends.errors import CameraNotAnsweringError, CaptureFormatNotSetError, LensNotSetError
 		from capture.project_manager import projects_root
 		from capture.camera import CameraConfig, IMG_SIZES, recorded_rotation  # noqa: F401
 		from capture.project_manager import default_camera_config_from_registry  # noqa: F401
@@ -2787,7 +2793,7 @@ def trigger_capture(
 		logger.warning(f"Capture failed: {e}")
 		db.rollback()
 		raise _not_answering(e)
-	except LensNotSetError as e:
+	except (LensNotSetError, CaptureFormatNotSetError) as e:
 		logger.warning(f"Capture failed: {e} ({e.reason})")
 		db.rollback()
 		return CaptureResponse(success=False, error=str(e), code=e.code, camera_index=e.camera_index)
@@ -2842,7 +2848,7 @@ def trigger_dual_capture(
 	# Imported here as in trigger_capture.
 	try:
 		from capture.service import dual_capture_image, is_camera_connected, camera_model  # noqa: F401
-		from capture.backends.errors import CameraNotAnsweringError, LensNotSetError
+		from capture.backends.errors import CameraNotAnsweringError, CaptureFormatNotSetError, LensNotSetError
 		from capture.project_manager import projects_root
 		from capture.camera import CameraConfig, recorded_rotation  # noqa: F401
 		from capture.project_manager import default_camera_config_from_registry  # noqa: F401
@@ -2954,7 +2960,7 @@ def trigger_dual_capture(
 		logger.warning(f"Dual capture failed: {e}")
 		db.rollback()
 		raise _not_answering(e)
-	except LensNotSetError as e:
+	except (LensNotSetError, CaptureFormatNotSetError) as e:
 		logger.warning(f"Dual capture failed: {e} ({e.reason})")
 		db.rollback()
 		return CaptureResponse(success=False, error=str(e), code=e.code, camera_index=e.camera_index)
