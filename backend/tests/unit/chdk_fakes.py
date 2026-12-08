@@ -13,7 +13,7 @@ lowercased, a malformed file parses as nothing rather than raising. A second
 implementation with rules of its own would let these tests agree with
 themselves while disagreeing with the library.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import datetime
@@ -333,6 +333,19 @@ class Body:
         self.aflock_error_after = aflock_error_after
         self.aflock_calls = 0
         self.aflock = False
+        # The settings set on opening, as an A2500 under CHDK 1.5.1 holds
+        # them (_answer_setting): the shooting mode by name, the CHDK ND
+        # filter setting, the propcase values by name and the ISO mode
+        # index. The defaults are a camera left in a scene mode with
+        # quality 1. A name in settings_refused makes the set script of
+        # that setting a script error; one in settings_ignored is a camera
+        # that accepts the set and keeps its own value.
+        self.settings = {
+            "mode": "LIVE", "nd_filter_state": 0, "FLASH_MODE": 2,
+            "QUALITY": 1, "RESOLUTION": 0, "WB_MODE": 0, "iso_mode": 0,
+        }
+        self.settings_refused = set()
+        self.settings_ignored = set()
         # Every switch_mode and lua_execute call, in the order made.
         self.events = []
         # Scripts and their running state. CHDK runs one script at a time, and
@@ -446,42 +459,100 @@ class Body:
                     self._pending_message = None
         return running, bool(self.messages)
 
+    # The opening settings' Lua, as chdk_backend sends it: (pattern, setting
+    # name, whether it sets). A set script's group is the value.
+    _SETTING_SCRIPTS = (
+        (r"capmode=require\('capmode'\) capmode\.set\('(\w+)'\)", "mode", True),
+        (r"capmode=require\('capmode'\) return capmode\.get_name\(\)", "mode", False),
+        (r'cnf=require\("gen/cnf_core"\) set_config_value\(cnf\.nd_filter_state,(\d+)\)',
+         "nd_filter_state", True),
+        (r'cnf=require\("gen/cnf_core"\) return get_config_value\(cnf\.nd_filter_state\)',
+         "nd_filter_state", False),
+        (r"set_iso_mode\((\d+)\)", "iso_mode", True),
+        (r"return get_iso_mode\(\)", "iso_mode", False),
+    )
+
+    def _answer_setting(self, code):
+        """(True, answer) for an opening setting's script, (False, None) for any other."""
+        prop = re.fullmatch(r'props=require\("propcase"\) set_prop\(props\.(\w+),(\d+)\)', code)
+        if prop:
+            return True, self._set_setting(code, prop.group(1), int(prop.group(2)))
+        prop = re.fullmatch(r'props=require\("propcase"\) return get_prop\(props\.(\w+)\)', code)
+        if prop:
+            return True, self.settings.get(prop.group(1))
+        for pattern, name, sets in self._SETTING_SCRIPTS:
+            match = re.fullmatch(pattern, code)
+            if match and sets:
+                value = match.group(1)
+                return True, self._set_setting(code, name, int(value) if value.isdigit() else value)
+            if match:
+                return True, self.settings.get(name)
+        return False, None
+
+    def _set_setting(self, code, name, value):
+        if name in self.settings_refused:
+            raise RuntimeError(f"Script error in {code!r}: refused")
+        if name not in self.settings_ignored:
+            self.settings[name] = value
+        return None
+
     def _answer(self, lua_code):
-        """What a Lua script returns on this body; may raise a scripted error."""
+        """What a Lua script returns on this body; may raise a scripted error.
+
+        Each _answer_* handler returns (True, answer) for the scripts it
+        knows and (False, None) for any other; a script none knows answers
+        None.
+        """
         code = lua_code.strip()
+        for handler in (
+            self._answer_setting, self._answer_focus, self._answer_zoom,
+            self._answer_clock, self._answer_mode,
+        ):
+            handled, answer = handler(code)
+            if handled:
+                return answer
+        return None
+
+    def _answer_focus(self, code):
         if code.startswith("press('shoot_half')"):
             if self.focus_error is not None:
                 raise self.focus_error
             if not self.aflock:
                 self.focus = self.af_distance
             self.aflock = True
-            return None
+            return True, None
         match = re.fullmatch(r"set_aflock\(([01])\)", code)
         if match:
-            self.aflock_calls += 1
-            if (
-                self.aflock_error is not None
-                and self.aflock_calls > self.aflock_error_after
-            ):
-                raise self.aflock_error
-            self.aflock = match.group(1) == "1"
-            return None
+            return True, self._set_aflock(match.group(1) == "1")
         match = re.fullmatch(r"set_focus\((-?\d+)\)", code)
         if match:
             if self.set_focus_error is not None:
                 raise self.set_focus_error
             if self.focus_follows:
                 self.focus = int(match.group(1))
-            return None
-        if "get_focus()" in lua_code:
+            return True, None
+        if "get_focus()" in code:
             if self.focus_answer is not _UNSET:
-                return self.focus_answer
-            return self.focus
-        if "get_zoom_steps" in lua_code:
-            return self.zoom_steps
-        if "get_zoom()" in lua_code:
-            return self.zoom
-        match = re.fullmatch(r"set_zoom\((-?\d+)\)", lua_code.strip())
+                return True, self.focus_answer
+            return True, self.focus
+        return False, None
+
+    def _set_aflock(self, locked):
+        self.aflock_calls += 1
+        if (
+            self.aflock_error is not None
+            and self.aflock_calls > self.aflock_error_after
+        ):
+            raise self.aflock_error
+        self.aflock = locked
+        return None
+
+    def _answer_zoom(self, code):
+        if "get_zoom_steps" in code:
+            return True, self.zoom_steps
+        if "get_zoom()" in code:
+            return True, self.zoom
+        match = re.fullmatch(r"set_zoom\((-?\d+)\)", code)
         if match:
             if self.zoom_error is not None:
                 raise self.zoom_error
@@ -489,19 +560,21 @@ class Body:
                 self.zoom = self.zoom_lands
             elif self.zoom_follows:
                 self.zoom = int(match.group(1))
-            return None
-        if "os.date" in lua_code:
+            return True, None
+        return False, None
+
+    def _answer_clock(self, code):
+        if "os.date" in code:
             if self.clock_error is not None:
                 raise self.clock_error
             if self.clock_garbage:
-                return "not a date"
+                return True, "not a date"
             camera = self._unit_now() + datetime.timedelta(
                 seconds=self.clock_offset_s
             )
-            return camera.strftime("%Y-%m-%d %H:%M:%S")
+            return True, camera.strftime("%Y-%m-%d %H:%M:%S")
         match = re.fullmatch(
-            r"set_clock\((\d+), (\d+), (\d+), (\d+), (\d+), (\d+)\)",
-            lua_code.strip(),
+            r"set_clock\((\d+), (\d+), (\d+), (\d+), (\d+), (\d+)\)", code,
         )
         if match:
             if self.set_clock_error is not None:
@@ -511,21 +584,24 @@ class Body:
             if not self.clock_ignores_set:
                 target = datetime.datetime(*fields)
                 self.clock_offset_s = (target - self._unit_now()).total_seconds()
-            return None
-        if 'click("shoot_half")' in lua_code:
+            return True, None
+        return False, None
+
+    def _answer_mode(self, code):
+        if 'click("shoot_half")' in code:
             self.half_presses += 1
             if self.half_press_arrives:
                 self._reads_until_record = self.half_press_reads
-            return None
-        if "get_mode" in lua_code:
+            return True, None
+        if "get_mode" in code:
             if self._reads_until_record is not None:
                 if self._reads_until_record == 0:
                     self._reads_until_record = None
                     self.mode_value = True
                 else:
                     self._reads_until_record -= 1
-            return self.mode_value
-        return None
+            return True, self.mode_value
+        return False, None
 
     def _unit_now(self):
         """The unit's local time as the test has set it."""

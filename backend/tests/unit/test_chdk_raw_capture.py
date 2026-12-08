@@ -14,7 +14,7 @@ their own configuration and stay on JPEG.
 
 Run with: python -m pytest tests/unit/test_chdk_raw_capture.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 from pathlib import Path
@@ -115,7 +115,7 @@ def test_a_raw_capture_in_a_volume_puts_the_preview_in_previews(monkeypatch, tmp
 
 
 @pytest.mark.unit
-def test_a_raw_capture_passes_shutter_and_iso(monkeypatch, tmp_path):
+def test_a_raw_capture_passes_the_shutter_and_no_iso(monkeypatch, tmp_path):
     body = _raw_body()
     backend, _ = _backend(monkeypatch, body)
 
@@ -124,7 +124,8 @@ def test_a_raw_capture_passes_shutter_and_iso(monkeypatch, tmp_path):
     )
 
     assert body.shots[0]["shutter_speed"] == pytest.approx(1 / 250)
-    assert body.shots[0]["market_iso"] == 400
+    # The ISO is set on the body when it opens, not sent with the shot.
+    assert "market_iso" not in body.shots[0]
 
 
 @pytest.mark.unit

@@ -13,7 +13,7 @@ inside the same handling as the capture itself, or the commonest
 first-contact failure there is reaches the operator as a generic 500 instead
 of a timeout.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import pytest
@@ -282,10 +282,12 @@ def test_the_mode_is_confirmed_once_and_then_trusted(monkeypatch, tmp_path):
     # On first reaching record mode any focus lock is released, and
     # get_zoom_steps() is asked once. The fake body answers it with None by
     # default, so no other zoom script follows. The clock is read once after
-    # it; the fake's clock agrees with the unit's.
+    # it; the fake's clock agrees with the unit's. The opening settings are
+    # set and read back once after the clock.
+    opening = [lua for s in cb._OPEN_SETTINGS for lua in (s.set_lua, s.read_lua)]
     assert body.lua_calls == [
         "enter_alt()", cb._MODE_LUA, "set_aflock(0)",
-        "return get_zoom_steps()", cb._READ_CLOCK_LUA, "enter_alt()",
+        "return get_zoom_steps()", cb._READ_CLOCK_LUA, *opening, "enter_alt()",
     ], "get_mode is asked once; ALT mode is asserted on every capture"
     assert len(body.shots) == 2
 
