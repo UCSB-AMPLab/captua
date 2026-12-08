@@ -8,7 +8,7 @@ synthetic, shaped like `tailscale status --json` from Tailscale 1.104.7.
 
     python -m pytest tests/unit/test_tailscale.py
 
-Version: 0.4.0
+Version: 0.5.0
 """
 
 import json
@@ -603,3 +603,50 @@ def test_route_uses_the_network_read_permission():
 @pytest.mark.unit
 def test_route_unauthenticated_is_401(client, ts):
     assert client.get("/network/tailscale").status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# The kind of each failure, as logged
+# ---------------------------------------------------------------------------
+
+def _logged(caplog):
+    return [r.getMessage() for r in caplog.records if r.name == "app.core.tailscale"]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("answer, kind", [
+    (dict(rc=3, stdout="{}"), "tailscale status failed: non-zero exit; exit code 3;"),
+    (dict(stdout="not json at all"), "tailscale status failed: JSONDecodeError while decoding;"),
+    (dict(stdout=b"\xff\xfe{}"), "tailscale status failed: UnicodeDecodeError while decoding;"),
+    (dict(stdout="[1, 2, 3]"), "tailscale status failed: not a JSON object;"),
+    (dict(stdout=_nested(40)), "tailscale status failed: nested deeper than 32;"),
+])
+def test_each_failure_is_logged_with_its_kind(ts, caplog, answer, kind):
+    from app.core import tailscale
+    ts.answer(**answer)
+    with caplog.at_level(logging.DEBUG):
+        with pytest.raises(tailscale.TailscaleUnavailable) as raised:
+            tailscale.status()
+    assert str(raised.value) == tailscale._UNAVAILABLE
+    assert raised.value.__context__ is None
+    lines = _logged(caplog)
+    assert len(lines) == 1 and lines[0].startswith(kind), lines
+
+
+@pytest.mark.unit
+def test_a_binary_that_cannot_be_started_is_logged_with_the_exception_type(ts, caplog):
+    from app.core import tailscale
+    ts.binary.chmod(0o644)
+    with caplog.at_level(logging.DEBUG):
+        with pytest.raises(tailscale.TailscaleUnavailable) as raised:
+            tailscale.status()
+    assert raised.value.__context__ is None
+    assert _logged(caplog) == ["tailscale status could not be started (PermissionError)."]
+
+
+@pytest.mark.unit
+def test_the_streams_are_closed_after_a_read(ts, monkeypatch):
+    from app.core import tailscale
+    children = _spy_children(monkeypatch)
+    tailscale.status()
+    assert children and children[0].stdout.closed and children[0].stderr.closed

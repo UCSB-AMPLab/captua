@@ -748,6 +748,36 @@ def test_removal_also_takes_orphans_matching_the_names_and_keeps_anything_else(
     assert "2 pictures" in detail and "2 orphan file(s)" in detail and "1 file(s) left" in detail
 
 
+@pytest.mark.unit
+def test_the_removal_log_detail_lists_each_count_in_order(client, db_session, people, cams,
+                                                          override_projects_root):
+    import re
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    assert _capture(client, h, sid).status_code == 200
+    folder = _folder(override_projects_root, sid)
+    (folder / "0001.jpg").unlink()
+    (folder / "0007.jpg").write_bytes(b"orphan")
+    (folder / "0008.cr2").write_bytes(b"not a name of the session's")
+    resp = client.post(f"/quick-scan/sessions/{sid}/discard", headers=h)
+    assert resp.status_code == 200 and resp.json()["removed"] == 1
+    [(_, _, detail)] = _logs(db_session, "quick_scan_discarded")
+    assert re.fullmatch(r"1 pictures, \d+ bytes, discard; 1 missing; 1 orphan file\(s\) removed; "
+                        r"1 file\(s\) left on the unit", detail), detail
+
+
+@pytest.mark.unit
+def test_the_removal_log_detail_of_a_clean_removal_is_counts_bytes_and_how(client, db_session, people, cams):
+    import re
+    h = people["operator"][1]
+    sid = _start(client, h)["id"]
+    assert _capture(client, h, sid).status_code == 200
+    resp = client.post(f"/quick-scan/sessions/{sid}/discard", headers=h)
+    assert resp.status_code == 200 and resp.json()["removed"] == 2
+    [(_, _, detail)] = _logs(db_session, "quick_scan_discarded")
+    assert re.fullmatch(r"2 pictures, [1-9]\d* bytes, discard", detail), detail
+
+
 # Item 3: removal refuses a root the unit does not know; a missing file is reported as missing.
 
 @pytest.mark.unit
