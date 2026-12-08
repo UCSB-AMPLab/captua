@@ -930,6 +930,130 @@ def _settle_ack(transport, body: dict, now: datetime) -> Optional[dict]:
     return None
 
 
+def _settle_owed_ack(transport, now: datetime) -> tuple[Optional[str], Optional[dict]]:
+    """(the revision to ask the queue under, None), or (None, the tick's answer) while an owed ack stays owed."""
+    state = _read_state()
+    revision = state.get("revision") if isinstance(state.get("revision"), str) else None
+    pending = state.get("pendingAck")
+    if isinstance(pending, dict):
+        stopped = _settle_ack(transport, pending, now)
+        if stopped is not None:
+            return None, stopped
+        revision = pending.get(fc.F_REVISION)
+    return revision, None
+
+
+def _queue_not_given(answer: TransportResult, revision: Optional[str], now: datetime, operators: str) -> Optional[dict]:
+    """The tick's answer when the GET of the queue brought no queue to apply, else None."""
+    if answer.outcome == unit_mode.OFF_STATUS:
+        return {"status": unit_mode.OFF_STATUS, "operators": operators}
+    if answer.outcome == "config_error":
+        fisqua_outbox.record_config_error(answer.status_code, answer.reason, now)
+        return {"status": "config_error", "operators": operators}
+    if answer.outcome == "not_modified":
+        return {"status": "unchanged", "revision": revision, "operators": operators}
+    if answer.outcome == "unsupported":
+        _note_unsupported(answer)
+        return {"status": "unsupported", "operators": operators}
+    if answer.outcome != "queue":
+        logger.warning("Asking Fisqua for the digitisation queue failed: %s",
+                       fisqua_outbox.scrub(answer.error or answer.outcome))
+        if answer.retry_after is not None:
+            fisqua_outbox.call_budget.cool_down(answer.retry_after)
+        return {"status": "error", "operators": operators}
+    return None
+
+
+def _apply_answer(db: Session, body: Any, new_revision: str, now: datetime,
+                  operators: str) -> tuple[Optional[tuple], Optional[dict]]:
+    """(apply_queue's (ack, report, document), None), or (None, the tick's answer) when it was not applied."""
+    try:
+        return apply_queue(db, body, new_revision, now), None
+    except QueueUnreadable as exc:
+        db.rollback()
+        logger.warning("Fisqua's digitisation queue revision %s cannot be applied: %s; not acknowledged",
+                       fisqua_outbox.scrub(new_revision), fisqua_outbox.scrub(exc))
+        return None, {"status": "unreadable", "operators": operators}
+    except QueueRetry as exc:
+        db.rollback()
+        logger.warning("Applying Fisqua's digitisation queue stopped: %s; tried again at the next tick",
+                       exc)
+        return None, {"status": "error", "operators": operators}
+
+
+def _apply_and_acknowledge(db: Session, transport, answer: TransportResult, revision: Optional[str],
+                           now: datetime, operators: str) -> dict:
+    """Apply the queue Fisqua answered, store it for Cola, keep its ack and post it: the tick's answer."""
+    body = answer.response
+    new_revision = body.get(fc.F_REVISION) if isinstance(body, dict) else None
+    if not isinstance(new_revision, str) or not new_revision:
+        new_revision = answer.etag
+    if not new_revision:
+        logger.warning("Fisqua's digitisation queue came without a revision; not applied")
+        return {"status": "unreadable", "operators": operators}
+    applied, stopped = _apply_answer(db, body, new_revision, now, operators)
+    if stopped is not None:
+        return stopped
+    ack, report, document = applied
+
+    try:
+        list_import.store_queue_list(QUEUE_LIST_ID, document, report)
+    except OSError:
+        logger.exception("Could not store queue revision %s for Cola; not acknowledged, applied again "
+                         "at the next tick", fisqua_outbox.scrub(new_revision))
+        return {"status": "store_failed", "operators": operators}
+    from app.core.audit import log_event
+
+    log_event(db, level="INFO", category="activity", action="fisqua_queue_applied",
+              actor=QUEUE_ACTOR, subject=report["listName"],
+              detail=(f"revision {new_revision}: {report['created']} created, {report['updated']} "
+                      f"updated, {report['hidden']} hidden, {report['skipped']} skipped")[:2000])
+    ack = _without_unknown(ack)
+    try:
+        _write_state({"revision": revision, "pendingAck": ack})
+    except OSError:
+        # Posted without being kept, a lost answer could not be
+        # retried with the same body. Applying is idempotent: the
+        # next tick asks under the old revision, applies again and
+        # tries to keep the ack again.
+        logger.exception("Could not keep the ack of queue revision %s, so it is not posted; applied "
+                         "again at the next tick", fisqua_outbox.scrub(new_revision))
+        return {"status": "ack_not_kept", "operators": operators}
+    stopped = _settle_ack(transport, ack, now)
+    if stopped is not None:
+        return {**stopped, "operators": operators}
+    return {"status": "applied", "revision": new_revision, "created": report["created"],
+            "updated": report["updated"], "hidden": report["hidden"], "skipped": report["skipped"],
+            "operators": operators}
+
+
+def _sync_tick(db: Session, transport, now: datetime) -> dict:
+    """The tick's steps, under _queue_lock: the users, an owed ack, then the queue."""
+    if fisqua_outbox.config_error() is not None:
+        return {"status": "config_error"}
+    operators = send_operators(db, transport=transport, now=now, only_if_due=True)["status"]
+    if operators == "config_error":
+        return {"status": "config_error", "operators": operators}
+    if fisqua_outbox.call_budget.cooling():
+        return {"status": "cooling_down", "operators": operators}
+
+    revision, stopped = _settle_owed_ack(transport, now)
+    if stopped is not None:
+        return {**stopped, "operators": operators}
+
+    # A switch out of fisqua mode during the tick stops it before the queue is asked for.
+    if not unit_mode.link_on(db):
+        db.rollback()
+        return {**unit_mode.off(db), "operators": operators}
+    if not fisqua_outbox.call_budget.take(reserve=fc.DECISIONS_RESERVED_CALLS):
+        return {"status": "rate_limited", "operators": operators}
+    answer = _call(transport, "get_queue", revision)
+    stopped = _queue_not_given(answer, revision, now, operators)
+    if stopped is not None:
+        return stopped
+    return _apply_and_acknowledge(db, transport, answer, revision, now, operators)
+
+
 def sync_fisqua_queue(db: Session, *, transport=None, now: Optional[datetime] = None) -> dict:
     """One tick: send the users when due, then poll, apply and acknowledge the queue. Never raises."""
     gated = _gate(db)
@@ -943,96 +1067,7 @@ def sync_fisqua_queue(db: Session, *, transport=None, now: Optional[datetime] = 
         now = fisqua_outbox._naive(now) or fisqua_outbox._now()
         with _queue_lock:
             try:
-                if fisqua_outbox.config_error() is not None:
-                    return {"status": "config_error"}
-                operators = send_operators(db, transport=transport, now=now, only_if_due=True)
-                if operators["status"] == "config_error":
-                    return {"status": "config_error", "operators": operators["status"]}
-                if fisqua_outbox.call_budget.cooling():
-                    return {"status": "cooling_down", "operators": operators["status"]}
-
-                state = _read_state()
-                revision = state.get("revision") if isinstance(state.get("revision"), str) else None
-                pending = state.get("pendingAck")
-                if isinstance(pending, dict):
-                    stopped = _settle_ack(transport, pending, now)
-                    if stopped is not None:
-                        return {**stopped, "operators": operators["status"]}
-                    revision = pending.get(fc.F_REVISION)
-
-                # A switch out of fisqua mode during the tick stops it before the queue is asked for.
-                if not unit_mode.link_on(db):
-                    db.rollback()
-                    return {**unit_mode.off(db), "operators": operators["status"]}
-                if not fisqua_outbox.call_budget.take(reserve=fc.DECISIONS_RESERVED_CALLS):
-                    return {"status": "rate_limited", "operators": operators["status"]}
-                answer = _call(transport, "get_queue", revision)
-                if answer.outcome == unit_mode.OFF_STATUS:
-                    return {"status": unit_mode.OFF_STATUS, "operators": operators["status"]}
-                if answer.outcome == "config_error":
-                    fisqua_outbox.record_config_error(answer.status_code, answer.reason, now)
-                    return {"status": "config_error", "operators": operators["status"]}
-                if answer.outcome == "not_modified":
-                    return {"status": "unchanged", "revision": revision, "operators": operators["status"]}
-                if answer.outcome == "unsupported":
-                    _note_unsupported(answer)
-                    return {"status": "unsupported", "operators": operators["status"]}
-                if answer.outcome != "queue":
-                    logger.warning("Asking Fisqua for the digitisation queue failed: %s",
-                                   fisqua_outbox.scrub(answer.error or answer.outcome))
-                    if answer.retry_after is not None:
-                        fisqua_outbox.call_budget.cool_down(answer.retry_after)
-                    return {"status": "error", "operators": operators["status"]}
-
-                body = answer.response
-                new_revision = body.get(fc.F_REVISION) if isinstance(body, dict) else None
-                if not isinstance(new_revision, str) or not new_revision:
-                    new_revision = answer.etag
-                if not new_revision:
-                    logger.warning("Fisqua's digitisation queue came without a revision; not applied")
-                    return {"status": "unreadable", "operators": operators["status"]}
-                try:
-                    ack, report, document = apply_queue(db, body, new_revision, now)
-                except QueueUnreadable as exc:
-                    db.rollback()
-                    logger.warning("Fisqua's digitisation queue revision %s cannot be applied: %s; not acknowledged",
-                                   fisqua_outbox.scrub(new_revision), fisqua_outbox.scrub(exc))
-                    return {"status": "unreadable", "operators": operators["status"]}
-                except QueueRetry as exc:
-                    db.rollback()
-                    logger.warning("Applying Fisqua's digitisation queue stopped: %s; tried again at the next tick",
-                                   exc)
-                    return {"status": "error", "operators": operators["status"]}
-
-                try:
-                    list_import.store_queue_list(QUEUE_LIST_ID, document, report)
-                except OSError:
-                    logger.exception("Could not store queue revision %s for Cola; not acknowledged, applied again "
-                                     "at the next tick", fisqua_outbox.scrub(new_revision))
-                    return {"status": "store_failed", "operators": operators["status"]}
-                from app.core.audit import log_event
-
-                log_event(db, level="INFO", category="activity", action="fisqua_queue_applied",
-                          actor=QUEUE_ACTOR, subject=report["listName"],
-                          detail=(f"revision {new_revision}: {report['created']} created, {report['updated']} "
-                                  f"updated, {report['hidden']} hidden, {report['skipped']} skipped")[:2000])
-                ack = _without_unknown(ack)
-                try:
-                    _write_state({"revision": revision, "pendingAck": ack})
-                except OSError:
-                    # Posted without being kept, a lost answer could not be
-                    # retried with the same body. Applying is idempotent: the
-                    # next tick asks under the old revision, applies again and
-                    # tries to keep the ack again.
-                    logger.exception("Could not keep the ack of queue revision %s, so it is not posted; applied "
-                                     "again at the next tick", fisqua_outbox.scrub(new_revision))
-                    return {"status": "ack_not_kept", "operators": operators["status"]}
-                stopped = _settle_ack(transport, ack, now)
-                if stopped is not None:
-                    return {**stopped, "operators": operators["status"]}
-                return {"status": "applied", "revision": new_revision, "created": report["created"],
-                        "updated": report["updated"], "hidden": report["hidden"], "skipped": report["skipped"],
-                        "operators": operators["status"]}
+                return _sync_tick(db, transport, now)
             except Exception:
                 db.rollback()
                 logger.exception("The Fisqua queue sync raised")
