@@ -26,7 +26,8 @@ warning: in the captures of one unit, 1,436 pairs differed by 1 mm with the
 framing unchanged.
 
 What a capture's warnings hold is stored on its record
-(records.focal_length_warnings, a list, or null), the record's flag, and is
+(records.focal_length_warnings, a list, or null), the record's flag, with
+the sharpness warning of app.core.sharpness, which shares the notice, and is
 rewritten by every capture into the record, a retake included. A warning
 also raises a notice (records.focal_length_notice_at) that the operator
 must dismiss before the volume's next capture: the capture routes refuse
@@ -47,7 +48,7 @@ from __future__ import annotations
 import math
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
@@ -59,8 +60,8 @@ VOLUME = "volume"
 
 NOTICE_OPEN = "focal_length_notice_open"
 NOTICE_OPEN_MESSAGE = (
-	"A camera's focal length changed during the volume. Dismiss the notice on the "
-	"capture screen, then capture."
+	"A camera's focal length changed during the volume, or a picture is less sharp than "
+	"the camera's earlier ones. Dismiss the notice on the capture screen, then capture."
 )
 
 # EXIF tags: the Exif sub-IFD and FocalLength within it.
@@ -151,16 +152,30 @@ def _earlier_focal_lengths(db: Session, volume_id: int, role: str, exclude_ids: 
 def evaluate(db: Session, record, images: Dict[str, object], setup_confirmed_at: Optional[datetime]) -> List[dict]:
 	"""Write the record's flag, and raise a notice when a warning is new; the warnings.
 
+	A record in no volume is left as it is. The capture routes write the
+	focal length and sharpness warnings together, with warnings_of and
+	write_flag.
+	"""
+	if record.volume_id is None:
+		return []
+	warnings, new = warnings_of(db, record, images, setup_confirmed_at)
+	write_flag(record, warnings, new)
+	return warnings
+
+
+def warnings_of(db: Session, record, images: Dict[str, object],
+                setup_confirmed_at: Optional[datetime]) -> Tuple[List[dict], bool]:
+	"""The capture's focal length warnings, and whether one of them is new.
+
 	`images` maps each role of this capture to its new RecordImage, already
 	flushed with its CameraSettings. `setup_confirmed_at` is when the
 	operator last confirmed the cameras' pages (None when it is not known),
-	the earliest a volume's start can be. A record in no volume is left as
-	it is.
+	the earliest a volume's start can be. A record in no volume has none.
 	"""
 	from app.models.camera import CameraSettings
 
 	if record.volume_id is None:
-		return []
+		return [], False
 	since = _naive_utc(setup_confirmed_at)
 	new_ids = [getattr(img, "id", None) for img in images.values()]
 
@@ -191,14 +206,15 @@ def evaluate(db: Session, record, images: Dict[str, object], setup_confirmed_at:
 		moved = _differ(focal[role], previous[role])
 		new = new or not had or moved
 
+	return warnings, new
+
+
+def write_flag(record, warnings: List[dict], new: bool) -> None:
+	"""Write a capture's warnings as the record's flag, and raise a notice when one is new; a dismissal is cleared."""
 	record.focal_length_warnings = warnings or None
-	if new:
-		record.focal_length_notice_at = _now()
-	else:
-		record.focal_length_notice_at = None
+	record.focal_length_notice_at = _now() if new else None
 	record.focal_length_dismissed_at = None
 	record.focal_length_dismissed_by = None
-	return warnings
 
 
 def _open_query(db: Session, volume_id: int):

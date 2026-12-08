@@ -1908,7 +1908,12 @@ export const es = {
 		`${camera === 'both' ? 'Revisa el anillo de zoom en el lente de cada cámara' : `Revisa el anillo de zoom en el lente de ${camera === 'left' ? 'la cámara izquierda' : camera === 'right' ? 'la cámara derecha' : 'la cámara'}`}. Si cambiaste el zoom a propósito, puedes continuar.`,
 	fl_continue: 'Continuar de todos modos',
 	fl_dismiss_failed: 'Captua no pudo registrar que viste este aviso. Vuelve a intentarlo.',
-	fl_needed: 'Antes de capturar, lee el aviso sobre el zoom y ciérralo.',
+	fl_needed: 'Antes de capturar, lee el aviso sobre las cámaras y ciérralo.',
+	// NEH-302: a picture markedly less sharp than the earlier pictures of the
+	// same camera in the volume. `camera` names a camera, as in fl_volume.
+	fl_sharp_title: 'Revisa el enfoque',
+	fl_sharp: (camera: 'left' | 'right' | 'single'): string =>
+		`La última foto de ${camera === 'left' ? 'la cámara izquierda' : camera === 'right' ? 'la cámara derecha' : 'la cámara'} quedó menos nítida que sus fotos anteriores de este volumen. Revisa el anillo de enfoque de su lente y que nadie haya movido nada, y vuelve a tomar la foto.`,
 	// NEH-339: the focus check of a DSLR unit, opened with "Reenfocar" or
 	// by itself at the start of a session or after a break.
 	focus_refocus: 'Reenfocar',
@@ -2805,6 +2810,11 @@ export const es = {
 		`Cámara izquierda a ${formatDecimal(leftCamera, 'es', 2)} mm, cámara derecha a ${formatDecimal(rightCamera, 'es', 2)} mm.`,
 	pill_focal_volume: (camera: 'left' | 'right' | 'single', start: number, now: number): string =>
 		`${camera === 'left' ? 'Cámara izquierda' : camera === 'right' ? 'Cámara derecha' : 'Cámara'} a ${formatDecimal(now, 'es', 2)} mm; ${formatDecimal(start, 'es', 2)} mm al comienzo del volumen.`,
+	// NEH-302: the flag of a record whose picture is markedly less sharp than
+	// the earlier pictures of its camera in the volume; cameras as in fl_*.
+	pill_sharpness: 'Menos nítida',
+	pill_sharpness_tip: (camera: 'left' | 'right' | 'single'): string =>
+		`La foto de ${camera === 'left' ? 'la cámara izquierda' : camera === 'right' ? 'la cámara derecha' : 'la cámara'} está menos nítida que las fotos anteriores de esa cámara en este volumen.`,
 	// The legend under the grid.
 	legend_title: 'Leyenda',
 	legend_rejected: 'Rechazado en la revisión: tiene imágenes y hay que capturarlo de nuevo',

@@ -829,19 +829,44 @@ def _store_focal_length(cs, exif_row, master) -> None:
 		exif_row.focal_length = f"{focal:g}"
 
 
-def _flag_focal_lengths(db: Session, record: Record, images: dict) -> None:
-	"""Write the record's focal length warnings and raise a notice when one is new (app.core.focal_length).
-
-	The capture is never failed by it: an error is logged and the record
-	keeps no warning.
-	"""
-	from app.core import focal_length
+def _store_sharpness(img: RecordImage, master) -> None:
+	"""Put the picture's sharpness score on its image (app.core.sharpness); None, logged, when it cannot be measured."""
+	from app.core import sharpness
 
 	try:
-		db.flush()
-		focal_length.evaluate(db, record, images, _setup_confirmed_at())
+		img.sharpness = sharpness.score_image(master)
 	except Exception as exc:
-		logger.warning(f"Checking the focal lengths of record {record.id} failed: {exc!r}")
+		logger.warning(f"Scoring the sharpness of image {img.id} failed: {exc!r}")
+		img.sharpness = None
+
+
+def _flag_lens_warnings(db: Session, record: Record, images: dict) -> None:
+	"""Write the record's focal length and sharpness warnings, and raise a notice when one is new.
+
+	The two checks are app.core.focal_length and app.core.sharpness; their
+	warnings share the record's flag and its notice. The capture is never
+	failed by them: a check that fails is logged and adds no warning.
+	"""
+	from app.core import focal_length, sharpness
+
+	if record.volume_id is None:
+		return
+	try:
+		db.flush()
+	except Exception as exc:
+		logger.warning(f"Checking the lenses of record {record.id} failed: {exc!r}")
+		return
+	since = _setup_confirmed_at()
+	warnings, new = [], False
+	for check in (focal_length.warnings_of, sharpness.warnings_of):
+		try:
+			found, raised = check(db, record, images, since)
+		except Exception as exc:
+			logger.warning(f"{check.__module__} on record {record.id} failed: {exc!r}")
+			continue
+		warnings += found
+		new = new or raised
+	focal_length.write_flag(record, warnings, new)
 
 
 def _refuse_a_capture_while_a_focal_length_notice_is_open(db: Session, volume_id: Optional[int],
@@ -2485,6 +2510,8 @@ def _capture_thumbnail(file_path) -> Optional[str]:
 def _add_capture_settings(db: Session, img: RecordImage, camera_config, exif_dict: dict, file_path) -> None:
 	"""Add a captured image's CameraSettings, and its ExifData when the master has EXIF, with the focal length on both.
 
+	The picture's sharpness score is put on the image (app.core.sharpness).
+
 	The camera model is read from the backend's cached state for the camera
 	that took the image; None when it holds none (NEH-329), and it never
 	fails the capture. The exposure is the unit's the capture was taken
@@ -2516,6 +2543,7 @@ def _add_capture_settings(db: Session, img: RecordImage, camera_config, exif_dic
 		)
 		db.add(ex)
 	_store_focal_length(cs, ex, file_path)
+	_store_sharpness(img, file_path)
 
 
 def create_image_record(db: Session, record: Record, file_path_str: str, role: str, camera_config,
@@ -2761,7 +2789,7 @@ def trigger_capture(
 		db.add(img)
 		db.flush()  # Get the ID
 		_add_capture_settings(db, img, camera_config, exif_dict, file_path)
-		_flag_focal_lengths(db, record, {"single": img})
+		_flag_lens_warnings(db, record, {"single": img})
 
 		if is_recapture:
 			# A rejected record returns to captured, as through the
@@ -2927,7 +2955,7 @@ def trigger_dual_capture(
 		                           request.sequence, current_user)
 		img1 = create_image_record(db, record, str(path1), role1, cam1_config, capture_id, pair_id,
 		                           request.sequence, current_user)
-		_flag_focal_lengths(db, record, {role0: img0, role1: img1})
+		_flag_lens_warnings(db, record, {role0: img0, role1: img1})
 
 		if is_recapture:
 			# As in trigger_capture: a rejected record returns to captured.
@@ -2972,18 +3000,22 @@ def trigger_dual_capture(
 
 
 class FocalLengthWarning(BaseModel):
-	"""One focal length warning (app.core.focal_length), with roles naming pages and values in millimetres.
+	"""One warning of the notice, with roles naming pages: a focal length (app.core.focal_length) or a sharpness (app.core.sharpness).
 
-	kind "pair": `left` and `right`, the two images' focal lengths. kind
-	"volume": `role`, the camera's page ("left", "right" or "single"),
-	`start`, its focal length at the start of the volume, and `now`.
+	kind "pair": `left` and `right`, the two images' focal lengths in
+	millimetres. kind "volume": `role`, the camera's page ("left", "right"
+	or "single"), `start`, its focal length at the start of the volume, and
+	`now`. kind "sharpness": `role`, `score`, the picture's sharpness, and
+	`baseline`, the median of the camera's earlier pictures in the volume.
 	"""
-	kind: Literal["pair", "volume"]
+	kind: Literal["pair", "volume", "sharpness"]
 	left: Optional[float] = None
 	right: Optional[float] = None
 	role: Optional[str] = None
 	start: Optional[float] = None
 	now: Optional[float] = None
+	score: Optional[float] = None
+	baseline: Optional[float] = None
 
 
 class FocalLengthNotice(BaseModel):

@@ -2,7 +2,9 @@
 // EXIF, as the capture screen and the volume's views read them. Roles are
 // pages: the left page is the right camera's. A 409
 // focal_length_notice_open is recognised by its code, read again by the
-// capture screen, and shown with the catalogue's message.
+// capture screen, and shown with the catalogue's message. The sharpness
+// warning, a picture less sharp than its camera's earlier ones, shares the
+// list and the notice.
 //
 // Version: 0.5.0
 
@@ -13,6 +15,7 @@ import {
 	cameraOfRole,
 	camerasToCheck,
 	focalLengthWarnings,
+	hasFocalLengthWarning,
 	isFocalLengthNoticeOpen
 } from './focal-length';
 import { captureErrorText, refusalReread } from './capture-errors';
@@ -135,5 +138,55 @@ describe('focalLengthWarnings, field by field', () => {
 			])
 		).toEqual([]);
 		expect(focalLengthWarnings({ kind: 'pair', left: 5, right: 6 })).toEqual([]);
+	});
+});
+
+describe('the sharpness warning (NEH-302)', () => {
+	it('is kept with its role, score and baseline, without the fields of the other kinds', () => {
+		expect(
+			focalLengthWarnings([
+				{
+					kind: 'sharpness',
+					role: 'right',
+					score: 0.05,
+					baseline: 0.6,
+					left: null,
+					right: null,
+					start: null,
+					now: null
+				},
+				{ kind: 'sharpness', role: 'up', score: 0.05, baseline: 0.6 },
+				{ kind: 'sharpness', role: 'left', score: 0.05 }
+			])
+		).toEqual([{ kind: 'sharpness', role: 'right', score: 0.05, baseline: 0.6 }]);
+	});
+
+	it('names no zoom ring to check', () => {
+		const sharp = { kind: 'sharpness', role: 'right', score: 0.1, baseline: 0.6 } as const;
+		expect(hasFocalLengthWarning([sharp])).toBe(false);
+		expect(hasFocalLengthWarning([sharp, { kind: 'pair', left: 30, right: 18 }])).toBe(true);
+		expect(camerasToCheck([sharp, { kind: 'volume', role: 'left', start: 21, now: 23 }])).toEqual([
+			'right'
+		]);
+	});
+
+	it('names the camera, not the page, in both languages', () => {
+		expect(en.fl_sharp('left')).toBe(
+			'The last picture from the left camera is less sharp than its earlier pictures in this volume. Check the focus ring on its lens and that nothing has been moved, then retake the picture.'
+		);
+		expect(en.fl_sharp('single')).toContain('from the camera is less sharp');
+		expect(es.fl_sharp('right')).toContain('la cámara derecha');
+		expect(es.fl_sharp('right')).toContain('nítida');
+		expect(es.fl_sharp_title).toBe('Revisa el enfoque');
+		expect(en.fl_sharp_title).toBe('Check the focus');
+	});
+
+	it('is named by the refusal of the next capture', () => {
+		expect(captureErrorText(open(), en)).toBe(
+			'Before capturing, read the notice about the cameras and close it.'
+		);
+		expect(captureErrorText(open(), es)).toBe(
+			'Antes de capturar, lee el aviso sobre las cámaras y ciérralo.'
+		);
 	});
 });

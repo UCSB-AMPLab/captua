@@ -1814,7 +1814,12 @@ export const en: Messages = {
 		`${camera === 'both' ? 'Check the zoom ring on the lens of each camera' : `Check the zoom ring on the lens of ${camera === 'left' ? 'the left camera' : camera === 'right' ? 'the right camera' : 'the camera'}`}. If you changed the zoom on purpose, you can continue.`,
 	fl_continue: 'Continue anyway',
 	fl_dismiss_failed: 'Captua could not record that you saw this notice. Try again.',
-	fl_needed: 'Before capturing, read the notice about the focal length and close it.',
+	fl_needed: 'Before capturing, read the notice about the cameras and close it.',
+	// NEH-302: a picture markedly less sharp than the earlier pictures of the
+	// same camera in the volume. `camera` names a camera, as in fl_volume.
+	fl_sharp_title: 'Check the focus',
+	fl_sharp: (camera: 'left' | 'right' | 'single') =>
+		`The last picture from ${camera === 'left' ? 'the left camera' : camera === 'right' ? 'the right camera' : 'the camera'} is less sharp than its earlier pictures in this volume. Check the focus ring on its lens and that nothing has been moved, then retake the picture.`,
 	// NEH-339: the focus check of a DSLR unit.
 	focus_refocus: 'Refocus',
 	focus_title: 'Check focus',
@@ -2656,6 +2661,11 @@ export const en: Messages = {
 		`Left camera at ${formatDecimal(leftCamera, 'en', 2)} mm, right camera at ${formatDecimal(rightCamera, 'en', 2)} mm.`,
 	pill_focal_volume: (camera: 'left' | 'right' | 'single', start: number, now: number) =>
 		`${camera === 'left' ? 'Left camera' : camera === 'right' ? 'Right camera' : 'Camera'} at ${formatDecimal(now, 'en', 2)} mm; ${formatDecimal(start, 'en', 2)} mm at the start of the volume.`,
+	// NEH-302: the flag of a record whose picture is markedly less sharp than
+	// the earlier pictures of its camera in the volume; cameras as in fl_*.
+	pill_sharpness: 'Less sharp',
+	pill_sharpness_tip: (camera: 'left' | 'right' | 'single') =>
+		`${camera === 'left' ? "The left camera's picture" : camera === 'right' ? "The right camera's picture" : "The camera's picture"} is less sharp than that camera's earlier pictures in this volume.`,
 	legend_title: 'Legend',
 	legend_rejected: 'Rejected in review: has images, needs a new capture',
 	legend_never: 'Never captured: a page or a whole opening',
