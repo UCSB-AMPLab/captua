@@ -256,9 +256,10 @@ export interface JoinForm {
 
 /**
  * The refusal codes the form can find before anything is sent: those of the
- * backend's join_problems (app/core/network.py), in its order, for what the
- * form can hold. method_required and inner_method_invalid cannot arise,
- * since the form always sends a method and, for PEAP, MSCHAPv2.
+ * backend's join_problems (app/core/network_credentials.py), in its order,
+ * for what the form can hold. method_required and inner_method_invalid
+ * cannot arise, since the form always sends a method and, for PEAP,
+ * MSCHAPv2.
  */
 export function joinFormProblems(form: JoinForm): string[] {
 	const codes: string[] = [];

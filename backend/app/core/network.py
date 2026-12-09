@@ -58,12 +58,20 @@ of them); and passwd-file values with trailing tabs (802.1X only, since a
 WPA2/WPA3 passphrase cannot hold a tab).
 
 This module imports nothing from FastAPI.
+
+This module holds the command runner and its seams, status, the saved
+networks, the scan, forget, and the join with its state. The parsing of
+nmcli's terse output is in app.core.network_terse, a join request's checks
+and the passwd-file text in app.core.network_credentials, and the reading
+of wpa_supplicant's lines (classify) in app.core.network_journal.
+
+Its tests are in backend/tests/unit (test_network_core.py,
+test_network_api.py); run them with pytest from backend/.
 """
 
 import ipaddress
 import logging
 import os
-import re
 import shutil
 import socket
 import subprocess
@@ -75,6 +83,9 @@ from datetime import datetime, timezone
 from typing import Callable, Optional
 
 from app.core import config
+from app.core.network_credentials import _secrets_text, enterprise_args, join_problems
+from app.core.network_journal import _problem, classify
+from app.core.network_terse import _lines, _ssid_value, _value, _values, parse_fields, split_terse
 
 logger = logging.getLogger(__name__)
 
@@ -106,11 +117,6 @@ _INTERFACE_TYPES = ("ethernet", "wifi")
 # Docker's veth devices are `ethernet` rows of `nmcli device status`.
 _HIDDEN_PREFIXES = ("veth",)
 _LINK_LOCAL = ipaddress.ip_network("169.254.0.0/16")
-# Labels of letters, digits and inner hyphens; at least two; the last not all digits.
-_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
-_HOSTNAME = re.compile(rf"{_LABEL}(?:\.{_LABEL})+")
-# A secret or identity with one of these would end its passwd-file line early.
-_LINE_BREAKS = ("\n", "\r", "\x00")
 
 # The polkit actions of `nmcli general permissions`, by status key.
 PERMISSIONS = {
@@ -291,86 +297,6 @@ def _read(argv: list[str], timeout: float = _READ_TIMEOUT) -> str:
 
 def available() -> bool:
     return shutil.which("nmcli") is not None
-
-
-# ---------------------------------------------------------------------------
-# Terse output
-# ---------------------------------------------------------------------------
-
-def split_terse(line: str, maxsplit: int = -1) -> list[str]:
-    """Split one line of tabular `nmcli -t` output on unescaped colons.
-
-    In tabular output (`device status`, `connection show`, `device wifi
-    list`) nmcli writes `:` inside a value as `\\:` and `\\` as `\\\\`;
-    every field is unescaped. With maxsplit, at most that many splits are
-    made and the rest, unescaped too, is the last field. Multiline output
-    (`connection show <id>`, `device show`) is not escaped: parse_fields
-    reads it."""
-    fields, current, i = [], [], 0
-    while i < len(line):
-        c = line[i]
-        if c == "\\" and i + 1 < len(line):
-            current.append(line[i + 1])
-            i += 2
-            continue
-        if c == ":" and (maxsplit < 0 or len(fields) < maxsplit):
-            fields.append("".join(current))
-            current = []
-        else:
-            current.append(c)
-        i += 1
-    fields.append("".join(current))
-    return fields
-
-
-def _lines(text: str) -> list[str]:
-    """nmcli's lines with only the terminator taken off. str.splitlines()
-    would also split inside an SSID at characters such as U+2028."""
-    lines = text.split("\n")
-    if lines and lines[-1] == "":
-        lines.pop()
-    # nmcli ends lines with \n alone; a \r before it belongs to the value.
-    return lines
-
-
-def parse_fields(text: str) -> dict[str, list[str]]:
-    """`NAME:value` lines (multiline terse output) as {NAME: [values]}.
-
-    nmcli does not escape multiline output (the unit printed
-    `802-11-wireless.ssid:cap\\bs` for the SSID `cap\\bs`), so each line is
-    split at its first colon and the value taken raw. `IP4.ADDRESS[1]`,
-    `IP4.ADDRESS[2]`, ... are collected under `IP4.ADDRESS` in order."""
-    fields: dict[str, list[str]] = {}
-    for line in _lines(text):
-        if not line:
-            continue
-        parts = line.split(":", 1)
-        if len(parts) != 2:
-            continue
-        name = re.sub(r"\[\d+\]$", "", parts[0])
-        fields.setdefault(name, []).append(parts[1])
-    return fields
-
-
-def _value(raw: Optional[str]) -> Optional[str]:
-    """None for nmcli's empty values ("" and "--")."""
-    if raw is None:
-        return None
-    raw = raw.strip()
-    return None if raw in ("", "--") else raw
-
-
-def _values(fields: dict, name: str) -> list[str]:
-    return [v for v in (_value(x) for x in fields.get(name, [])) if v is not None]
-
-
-def _ssid_value(fields: dict, name: str) -> str:
-    """An SSID field exactly as nmcli wrote it: spaces are part of an SSID.
-
-    "--" is kept: `connection show uuid` prints no 802-11-wireless.ssid line
-    for a profile that is not Wi-Fi and always prints the SSID of one that
-    is, so "--" there is a network's name, not a placeholder."""
-    return (fields.get(name) or [""])[0]
 
 
 # ---------------------------------------------------------------------------
@@ -660,118 +586,8 @@ def forget(uuid: str, *, force: bool) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Join: validation and profile arguments
+# Join: the profile's arguments
 # ---------------------------------------------------------------------------
-
-def _valid_server_name(server_name: Optional[str]) -> bool:
-    if not server_name or _HOSTNAME.fullmatch(server_name) is None:
-        return False
-    # An all-digit last label is an IP address, not a server name.
-    return not server_name.rsplit(".", 1)[1].isdigit()
-
-
-def _inner_method(method: str, inner_method: Optional[str]) -> str:
-    if inner_method:
-        return inner_method
-    return "mschapv2" if method == "peap" else "pap"
-
-
-def _has_line_break(value: str) -> bool:
-    return any(c in value for c in _LINE_BREAKS)
-
-
-def _has_control_character(value: str) -> bool:
-    """An ASCII control character (below 32, or 127). wpa_supplicant refuses
-    such a WPA2/WPA3 passphrase ("Invalid passphrase character" on the unit,
-    for a leading tab), so the join could never succeed. 802.1X passwords
-    are not held to this: a leading tab in a PEAP password joined."""
-    return any(ord(c) < 32 or ord(c) == 127 for c in value)
-
-
-def join_problems(*, ssid: str, security: str, password: Optional[str], identity: Optional[str],
-                  method: Optional[str], inner_method: Optional[str], server_name: Optional[str],
-                  anonymous_identity: Optional[str] = None) -> list[str]:
-    """The refusal codes of a join request, in a fixed order; empty when it may run."""
-    problems = []
-    if not ssid or len(ssid.encode("utf-8")) > 32 or _has_line_break(ssid):
-        problems.append("ssid_invalid")
-    if security == "password":
-        problems += _password_problems(password)
-    elif security == "enterprise":
-        problems += _enterprise_problems(password=password, identity=identity, method=method,
-                                         inner_method=inner_method, server_name=server_name,
-                                         anonymous_identity=anonymous_identity)
-    return problems
-
-
-def _password_problems(password: Optional[str]) -> list[str]:
-    """join_problems for a WPA2/WPA3 password."""
-    if not password:
-        return ["password_required"]
-    if _has_control_character(password):
-        return ["password_invalid"]
-    if not 8 <= len(password.encode("utf-8")) <= 63:
-        return ["password_length"]
-    return []
-
-
-def _enterprise_problems(*, password: Optional[str], identity: Optional[str], method: Optional[str],
-                         inner_method: Optional[str], server_name: Optional[str],
-                         anonymous_identity: Optional[str]) -> list[str]:
-    """join_problems for WPA2-Enterprise, in join_problems' order."""
-    problems = []
-    if not password:
-        problems.append("password_required")
-    elif _has_line_break(password):
-        problems.append("password_invalid")
-    if not identity:
-        problems.append("identity_required")
-    elif _has_line_break(identity):
-        problems.append("identity_invalid")
-    if anonymous_identity and _has_line_break(anonymous_identity):
-        problems.append("anonymous_identity_invalid")
-    if method is None:
-        problems.append("method_required")
-    if not server_name:
-        problems.append("server_name_required")
-    elif not _valid_server_name(server_name):
-        problems.append("server_name_invalid")
-    if method == "peap" and inner_method not in (None, "mschapv2"):
-        problems.append("inner_method_invalid")
-    return problems
-
-
-def enterprise_args(*, method: str, inner_method: Optional[str], identity: str,
-                    anonymous_identity: Optional[str], server_name: Optional[str]) -> list[str]:
-    """The `nmcli connection add` arguments of a WPA2-Enterprise profile.
-
-    Completeness: this is the only function in the backend that emits
-    `wifi-sec.key-mgmt wpa-eap`, and every list it returns ends with
-    `802-1x.system-ca-certs yes 802-1x.domain-suffix-match <server_name>`.
-    It has no parameter, branch or setting that leaves either out, and it
-    raises ValueError, before building anything, when server_name is not a
-    host name of at least two labels. So no enterprise profile is created
-    without validating the server's certificate against the system CA store
-    and its name against server_name.
-
-    It takes no password, so it cannot place one in the argv; the password
-    goes on stdin (_secrets_text). The identity is in the profile as well as
-    on stdin: NetworkManager 1.42 refuses `connection add` for an 802.1X
-    profile without `802-1x.identity` ("property is missing"), so it cannot
-    travel on stdin alone.
-    """
-    if not _valid_server_name(server_name):
-        raise ValueError("An enterprise profile needs a valid server name.")
-    args = ["wifi-sec.key-mgmt", "wpa-eap",
-            "802-1x.eap", method,
-            "802-1x.phase2-auth", _inner_method(method, inner_method),
-            "802-1x.identity", identity]
-    if anonymous_identity:
-        args += ["802-1x.anonymous-identity", anonymous_identity]
-    args += ["802-1x.system-ca-certs", "yes",
-             "802-1x.domain-suffix-match", server_name]
-    return args
-
 
 def _password_key_mgmt(device: str, ssid: str) -> str:
     """`sae` when the cached scan shows the SSID with WPA3 and neither WPA1 nor
@@ -807,302 +623,9 @@ def _profile_args(*, device: str, ssid: str, security: str, profile_uuid: str, i
     return argv
 
 
-def _secrets_text(*, security: str, password: Optional[str], identity: Optional[str]) -> Optional[str]:
-    """The passwd-file lines `nmcli connection up ... passwd-file /dev/stdin` reads; None for an open network.
-
-    WPA2 password networks: `802-11-wireless-security.psk:<password>`. SAE
-    (WPA3) networks take their password under the same key, although the
-    profile's key-mgmt differs and a wrong SAE password shows in the journal
-    differently (classify). Enterprise: `802-1x.identity:<identity>` and
-    `802-1x.password:<password>` (nmcli asks for the identity in the file
-    even when the profile holds it).
-
-    Every value is encoded by _passwd_file_value, because nmcli's
-    passwd-file reader strips unescaped whitespace at both ends of a value
-    and treats a backslash as an escape.
-
-    Completeness of "no secret in argv": the password reaches this module
-    through join(), and join() passes it to this function only; this
-    function's text goes to _command as input_text only, which writes it to
-    the child's stdin pipe and never into argv, a log line or an exception.
-    _profile_args and enterprise_args take no password parameter; the
-    activation, deletion, restore, read and journal argvs are built from
-    constants, the device, the SSID and UUIDs. So no code path places the
-    password in an argv list. The identity is placed in exactly one argv,
-    as the value of `802-1x.identity` in `connection add` (enterprise_args):
-    the claim made here is "no password in any argv", not "no identity".
-
-    A value with a line break or NUL would end its line early and could add
-    another; such values raise ValueError (join_problems refuses them first).
-    """
-    if security == "open":
-        return None
-    if not password or _has_line_break(password):
-        raise ValueError("The password cannot be passed to nmcli.")
-    if security == "password":
-        return f"802-11-wireless-security.psk:{_passwd_file_value(password)}\n"
-    if security == "enterprise":
-        if not identity or _has_line_break(identity):
-            raise ValueError("The identity cannot be passed to nmcli.")
-        return (f"802-1x.identity:{_passwd_file_value(identity)}\n"
-                f"802-1x.password:{_passwd_file_value(password)}\n")
-    raise ValueError("Unknown security kind.")
-
-
-_EDGE_WHITESPACE = (" ", "\t")
-
-
-def _passwd_file_value(value: str) -> str:
-    """One value as nmcli's passwd-file reader gives it back unchanged.
-
-    Each backslash is doubled, and each leading and each trailing space or
-    tab gets a backslash before it; interior spaces and colons are left as
-    they are. This is the encoding the unit accepted on NetworkManager 1.42
-    (a PSK with a leading space, a trailing space, or a backslash, each
-    joined and saved at its own length); the reader did not otherwise
-    transform interior characters there. Unescaped, those three PSKs were
-    changed and the joins failed as wrong_password.
-    """
-    value = value.replace("\\", "\\\\")
-    lead = len(value) - len(value.lstrip("".join(_EDGE_WHITESPACE)))
-    if lead == len(value):
-        return "".join("\\" + c for c in value)
-    trail = len(value) - len(value.rstrip("".join(_EDGE_WHITESPACE)))
-    middle = value[lead:len(value) - trail]
-    return ("".join("\\" + c for c in value[:lead]) + middle
-            + "".join("\\" + c for c in value[len(value) - trail:]))
-
-
 # ---------------------------------------------------------------------------
 # Join: the journal
 # ---------------------------------------------------------------------------
-
-# The prefix of `journalctl -o short-precise` ("Nov 11 09:43:23.740977 host ident[pid]: ")
-# and of `-o short-unix` ("1794419003.740977 host ident[pid]: ", whose epoch is kept).
-_JOURNAL_PREFIX = re.compile(r"^[A-Z][a-z]{2} [ \d]?\d \d{2}:\d{2}:\d{2}(?:\.\d+)? \S+ [^\s:\[]+(?:\[\d+\])?: ")
-_UNIX_PREFIX = re.compile(r"^(\d+(?:\.\d+)?) \S+ [^\s:\[]+(?:\[\d+\])?: ")
-_PEER_CERT = re.compile(r"^CTRL-EVENT-EAP-PEER-CERT depth=0 subject='(.*)' hash=([0-9a-fA-F]+)")
-_PEER_ALT = re.compile(r"^CTRL-EVENT-EAP-PEER-ALT depth=0 (.*)$")
-_CERT_ERR = re.compile(r"err='(.*)'\s*$")
-
-
-def _message(line: str) -> tuple[Optional[float], str]:
-    """(epoch, message) of one journal line; the epoch only for `-o short-unix` lines."""
-    line = line.rstrip("\n")
-    unix = _UNIX_PREFIX.match(line)
-    if unix:
-        return float(unix.group(1)), line[unix.end():]
-    return None, _JOURNAL_PREFIX.sub("", line, count=1)
-
-
-def _this_join(lines: list[str], device: str, since: Optional[float]) -> list[str]:
-    """The message bodies for `device` that can belong to this join.
-
-    A line stamped before `since` is dropped: journalctl's `--since` is
-    truncated to the second, and missing a line is better than counting a
-    stale one. Everything up to and including the first
-    `CTRL-EVENT-DISCONNECTED ... locally_generated=1` is dropped too: that
-    line is the previous connection being taken down by `connection up`, as
-    each bench capture begins with it, and the lines before it, an anchor on
-    the same SSID among them, are the old profile's.
-
-    Still possible: when no local disconnect appears (the device was idle,
-    or the previous connection had already dropped and NetworkManager was
-    retrying it), a line of the previous profile stamped at or after
-    `since` is counted; lines without a timestamp (`-o cat`,
-    `-o short-precise`, which the join does not read) are not filtered by
-    time at all; and a locally generated disconnect inside this join's own
-    attempts discards this join's earlier lines, so the outcome degrades to
-    timeout or failed.
-    """
-    prefix = f"{device}: "
-    bodies = []
-    for raw in lines:
-        stamp, message = _message(raw)
-        if not message.startswith(prefix):
-            continue
-        if since is not None and stamp is not None and stamp < since:
-            continue
-        bodies.append(message[len(prefix):])
-    for i, body in enumerate(bodies):
-        if body.startswith("CTRL-EVENT-DISCONNECTED") and "locally_generated=1" in body:
-            return bodies[i + 1:]
-    return bodies
-
-
-# An attempt on a network: "SME: Trying to authenticate with <bssid> (SSID='<ssid>' freq=<n> MHz)"
-# and "Trying to associate with <bssid> (SSID='<ssid>' freq=<n> MHz)", as in the bench
-# captures; "Trying to associate with SSID '<ssid>'" is wpa_supplicant's form without a BSSID.
-_ATTEMPT = re.compile(r"^(?:SME: )?Trying to (?:authenticate|associate) with "
-                      r"(?:\S+ \(SSID='(?P<a>.*)' freq=\d+ MHz\)|SSID '(?P<b>.*)')$")
-_TEMP_DISABLED_SSID = re.compile(r'^CTRL-EVENT-SSID-TEMP-DISABLED id=\d+ ssid="(.*)" auth_failures=')
-# Lines that can come from causes other than a wrong secret: a reason-15
-# disconnect at weak signal prints the 4-Way Handshake line, for instance.
-# Each decides on its second occurrence for this join.
-# (marker, also required, outcome). SAE prints neither of the PSK lines on a
-# wrong password: the unit printed `CTRL-EVENT-AUTH-REJECT <bssid> auth_type=3
-# auth_transaction=2 status_code=1` for each attempt, then reason=CONN_FAILED.
-_SOFT = (
-    ("CTRL-EVENT-EAP-FAILURE", None, "wrong_credentials"),
-    ("reason=AUTH_FAILED", None, "wrong_credentials"),
-    ("4-Way Handshake failed", None, "wrong_password"),
-    ("reason=WRONG_KEY", None, "wrong_password"),
-    ("CTRL-EVENT-AUTH-REJECT", "auth_type=3", "wrong_password"),
-)
-
-
-def _wpa_ssid_text(ssid: str) -> str:
-    """An SSID as wpa_supplicant prints it (its printf_encode).
-
-    The double quote and the backslash are escaped with a backslash; ESC,
-    newline, carriage return and tab are written as backslash-e, -n, -r and
-    -t; other bytes outside printable ASCII as backslash-x and two hex digits.
-    """
-    named = {0x22: '\\"', 0x5C: "\\\\", 0x1B: "\\e", 0x0A: "\\n", 0x0D: "\\r", 0x09: "\\t"}
-    out = []
-    for byte in ssid.encode("utf-8"):
-        if byte in named:
-            out.append(named[byte])
-        elif 32 <= byte <= 126:
-            out.append(chr(byte))
-        else:
-            out.append(f"\\x{byte:02x}")
-    return "".join(out)
-
-
-def classify(lines: list[str], device: str, ssid: str, *, final: bool = False,
-             since: Optional[float] = None) -> Optional[dict]:
-    """The failure of this join in wpa_supplicant lines, or None.
-
-    Accepts `-o cat`, `-o short-precise` and `-o short-unix` lines; only
-    messages that begin with "<device>: " and that _this_join keeps count,
-    and only after the first attempt on `ssid`
-    ("Trying to authenticate/associate with ... SSID='<ssid>'"): the journal
-    window opens just before `connection up`, truncated to the second, so it
-    can hold lines of the connection that was active before (see
-    _this_join). Before that anchor nothing is
-    decisive. A CTRL-EVENT-SSID-TEMP-DISABLED line naming another network is
-    ignored.
-
-    Definitive, at the first occurrence: a certificate error (domain suffix
-    mismatch -> server_name_mismatch, any other -> server_not_trusted, with
-    the server's depth-0 certificate of that attempt) and MSCHAPv2's error
-    691 (wrong_credentials). A certificate error outranks the EAP-FAILURE
-    that follows it.
-
-    Weaker (_SOFT): CTRL-EVENT-EAP-FAILURE and reason=AUTH_FAILED
-    (wrong_credentials), "4-Way Handshake failed" and reason=WRONG_KEY
-    (wrong_password), and for SAE CTRL-EVENT-AUTH-REJECT with auth_type=3
-    (wrong_password) decide when the same line occurs a second time. One
-    failed PSK attempt prints both of its lines once, so it is not decisive.
-    A weaker line that reaches its second occurrence is not returned at
-    once: the rest of the lines are read first, and CTRL-EVENT-CONNECTED
-    clears the counts and any such outcome: a failure followed by a
-    connection is a join, not a failure. The outcome still standing at the
-    end is returned, with or without `final`; of two, the one that reached
-    its second occurrence first. A definitive line still returns at once.
-
-    With `final` (nmcli has ended without joining), a weaker line seen once
-    since the last CTRL-EVENT-CONNECTED is the outcome as well.
-    """
-    target = _wpa_ssid_text(ssid)
-    anchored = False
-    server: Optional[dict] = None
-    soft = _SoftLines()
-    for body in _this_join(lines, device, since):
-        if not anchored:
-            if _attempt_ssid(body) == target:
-                anchored = True
-            continue
-        if body.startswith("CTRL-EVENT-EAP-STARTED"):
-            server = None
-            continue
-        if body.startswith("CTRL-EVENT-CONNECTED"):
-            soft = _SoftLines()
-            continue
-        if _other_network_disabled(body, target):
-            continue
-        is_certificate, server = _certificate_line(body, server)
-        if is_certificate:
-            continue
-        definitive = _definitive(body, server)
-        if definitive is not None:
-            return definitive
-        soft.see(body)
-    return soft.outcome(final)
-
-
-def _attempt_ssid(body: str) -> Optional[str]:
-    """The SSID of an attempt line (_ATTEMPT), as wpa_supplicant prints it; None for any other line."""
-    attempt = _ATTEMPT.match(body)
-    if not attempt:
-        return None
-    return attempt.group("a") if attempt.group("a") is not None else attempt.group("b")
-
-
-def _other_network_disabled(body: str, target: str) -> bool:
-    """A CTRL-EVENT-SSID-TEMP-DISABLED line naming a network other than `target`."""
-    disabled = _TEMP_DISABLED_SSID.match(body)
-    return bool(disabled and disabled.group(1) != target)
-
-
-def _certificate_line(body: str, server: Optional[dict]) -> tuple[bool, Optional[dict]]:
-    """Whether `body` is a line of the server's depth-0 certificate, and the server once it is read.
-
-    The certificate line starts a new server; each alternative name line
-    adds a name, without its `DNS:` prefix, to the server read so far.
-    """
-    cert = _PEER_CERT.match(body)
-    if cert:
-        return True, {"subject": cert.group(1), "names": [], "hash": cert.group(2)}
-    alt = _PEER_ALT.match(body)
-    if alt:
-        if server is not None:
-            name = alt.group(1)
-            server["names"].append(name[4:] if name.startswith("DNS:") else name)
-        return True, server
-    return False, server
-
-
-def _definitive(body: str, server: Optional[dict]) -> Optional[dict]:
-    """The outcome of a line that decides at its first occurrence (see classify), or None."""
-    if body.startswith("CTRL-EVENT-EAP-TLS-CERT-ERROR"):
-        if "err='Domain suffix mismatch'" in body:
-            return {"code": "server_name_mismatch", "detail": None, "server": server}
-        err = _CERT_ERR.search(body)
-        return {"code": "server_not_trusted", "detail": err.group(1) if err else None, "server": server}
-    if body.startswith("EAP-MSCHAPV2: failure message") and "error 691" in body:
-        return _problem("wrong_credentials")
-    return None
-
-
-class _SoftLines:
-    """The weaker lines (_SOFT) of a join since its last CTRL-EVENT-CONNECTED, as classify counts them."""
-
-    def __init__(self) -> None:
-        self.counts: dict[str, int] = {}
-        self.first: Optional[str] = None
-        self.decided: Optional[str] = None
-
-    def see(self, body: str) -> None:
-        """Count the first _SOFT marker `body` carries; its second occurrence decides, unless one has already."""
-        for marker, required, code in _SOFT:
-            if marker in body and (required is None or required in body):
-                self.counts[marker] = self.counts.get(marker, 0) + 1
-                if self.counts[marker] >= 2 and self.decided is None:
-                    self.decided = code
-                if self.first is None:
-                    self.first = code
-                return
-
-    def outcome(self, final: bool) -> Optional[dict]:
-        """The decided outcome; with `final`, else the first weaker line seen; else None."""
-        if self.decided is not None:
-            return _problem(self.decided)
-        if final and self.first is not None:
-            return _problem(self.first)
-        return None
-
 
 def _journal(since: float) -> Optional[list[str]]:
     """wpa_supplicant's journal lines since `since`; None when it cannot be read. Never raises.
@@ -1129,10 +652,6 @@ class JoinOutcome:
     joined: bool
     problem: Optional[dict] = None
     restored: Optional[bool] = None
-
-
-def _problem(code: str) -> dict:
-    return {"code": code, "detail": None, "server": None}
 
 
 def _not_permitted(stderr: str) -> bool:
