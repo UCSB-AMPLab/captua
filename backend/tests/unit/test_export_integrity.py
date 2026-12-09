@@ -20,8 +20,8 @@ def _contributor():
 @pytest.fixture
 def export_client(client, db_session):
     from app.main import app
-    import app.api.volumes as volumes
-    app.dependency_overrides[volumes.allow_read_only] = lambda: _contributor()
+    import app.api.volumes_access as volumes_access
+    app.dependency_overrides[volumes_access.allow_read_only] = lambda: _contributor()
     yield client
 
 

@@ -17,7 +17,7 @@ Version: 0.3.0
 
 import pytest
 
-from app.api.auth import SESSION_COOKIE_NAME, CSRF_HEADER
+from app.api.auth_request import SESSION_COOKIE_NAME, CSRF_HEADER
 from app.core.config import settings
 
 

@@ -62,9 +62,9 @@ def rollbacks(db_session, monkeypatch):
 
 def _changed_before_the_lock(monkeypatch, db_session, volume_id, **committed):
     """Commit *committed* to the volume's row right after the unlocked check, as another request would."""
-    from app.api import volumes
+    from app.api import volumes_update
     from app.models.volume import Volume
-    real = volumes._check_new_codes_before_the_lock
+    real = volumes_update._check_new_codes_before_the_lock
 
     def check_then_change(*args, **kwargs):
         checked = real(*args, **kwargs)
@@ -74,7 +74,7 @@ def _changed_before_the_lock(monkeypatch, db_session, volume_id, **committed):
         db_session.commit()
         return checked
 
-    monkeypatch.setattr(volumes, "_check_new_codes_before_the_lock", check_then_change)
+    monkeypatch.setattr(volumes_update, "_check_new_codes_before_the_lock", check_then_change)
 
 
 def _stored(db_session, volume_id):

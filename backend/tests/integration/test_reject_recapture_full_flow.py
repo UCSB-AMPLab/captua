@@ -36,7 +36,7 @@ def _client_as(client, username, role):
 @pytest.mark.integration
 def test_full_single_mode_reject_recapture_approve_flow(client, db_session):
     from app.models.record import Record, RecordImage
-    from app.api.records import _supersede_current_images
+    from app.api.records_status import _supersede_current_images
 
     rec = Record(title="doc", status="in_review", capture_mode="single")
     db_session.add(rec)
@@ -94,7 +94,7 @@ def test_full_single_mode_reject_recapture_approve_flow(client, db_session):
 @pytest.mark.integration
 def test_full_dual_mode_reject_recapture_flow(client, db_session):
     from app.models.record import Record, RecordImage
-    from app.api.records import _supersede_current_images
+    from app.api.records_status import _supersede_current_images
 
     rec = Record(title="book", status="in_review", capture_mode="dual")
     db_session.add(rec)

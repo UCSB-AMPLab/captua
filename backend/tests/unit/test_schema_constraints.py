@@ -154,9 +154,9 @@ def _contributor():
 def contributor_client(client, db_session):
     from app.main import app
     # POST /records/ is behind allow_contributor, not allow_read_only;
-    # override that exact RoleChecker instance bound in app.api.records.
-    import app.api.records as records
-    app.dependency_overrides[records.allow_contributor] = lambda: _contributor()
+    # override that exact RoleChecker instance bound in app.api.records_access.
+    import app.api.records_access as records_access
+    app.dependency_overrides[records_access.allow_contributor] = lambda: _contributor()
     yield client
 
 

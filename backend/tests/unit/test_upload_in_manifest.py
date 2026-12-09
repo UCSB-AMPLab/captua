@@ -40,9 +40,9 @@ def _jpeg(colour="white") -> bytes:
 
 @pytest.fixture(autouse=True)
 def _records_data_dir(data_dir, monkeypatch):
-    from app.api import records
+    from app.api import records_images
 
-    monkeypatch.setattr(records.settings, "DATA_DIR", str(data_dir))
+    monkeypatch.setattr(records_images.settings, "DATA_DIR", str(data_dir))
 
 
 @pytest.fixture

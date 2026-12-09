@@ -502,7 +502,7 @@ def _plan_images(db: Session, plan: AdoptPlan, source, target) -> None:
 
 def _read_source_images(db: Session, plan: AdoptPlan, source) -> tuple:
     """(the source's images, their offsite rows by (image id, kind)); counts them and refuses on records and frees."""
-    from app.api.records import is_movable
+    from app.api.records_status import is_movable
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
 

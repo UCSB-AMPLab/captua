@@ -63,7 +63,7 @@ logger = logging.getLogger(__name__)
 allow_contributor = RoleChecker(["admin", "operator"])
 allow_read_only = RoleChecker(["admin", "operator", "reviewer"])
 # Confirming that a list item's work is finished is a review decision, as
-# approving a record is (allow_reviewer in app/api/records.py).
+# approving a record is (allow_reviewer in app/api/records_access.py).
 allow_reviewer = RoleChecker(["admin", "reviewer"])
 
 # A list carries a few hundred bytes per item; 10 MB is tens of thousands of

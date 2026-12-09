@@ -29,10 +29,10 @@ from app.core.testing_space import TESTING_SPACE, scope_query, space_query_param
 from app.api.auth import get_current_user, RoleChecker
 from app.models.project import Project
 from app.models.project_member import ProjectMember
-from app.models.record import Record
+from app.models.record import Record, RecordImage
 # One definition of whether a record may change parents, and the loader that
 # locks the row the decision is made from (NEH-260).
-from app.api.records import _images_without_raw_exif, _locked_record, assert_movable, RecordImage
+from app.api.records_status import _images_without_raw_exif, _locked_record, assert_movable
 from app.models.volume import Volume, stem_directory_collision
 from app.models.user import User
 from app.schemas.project import ProjectCreate, ProjectRead, ProjectBase, ProjectUpdate

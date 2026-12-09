@@ -809,18 +809,19 @@ def test_a_drive_mounted_by_the_kernel_driver_is_written(client, drives, cams, p
 @pytest.mark.unit
 @pytest.mark.parametrize("action", ["reboot", "poweroff"])
 def test_power_is_refused_while_a_quick_scan_copy_runs(client, drives, cams, people, monkeypatch, action):
-    import app.api.system as system
-    monkeypatch.setattr(system.shutil, "which", lambda name: "/usr/bin/sudo")
-    monkeypatch.setattr(system.os.path, "exists", lambda p: True)
+    import app.api.system_camera_kind as system_camera_kind
+    import app.api.system_power as system_power
+    monkeypatch.setattr(system_power.shutil, "which", lambda name: "/usr/bin/sudo")
+    monkeypatch.setattr(system_power.os.path, "exists", lambda p: True)
     ran = []
-    monkeypatch.setattr(system, "_run_power_action", lambda a: ran.append(a))
+    monkeypatch.setattr(system_power, "_run_power_action", lambda a: ran.append(a))
     h = people["operator"][1]
     sid = _session_with(client, h)
     job_id = _held(client, drives, h, sid)
     resp = client.post("/system/power", headers=h, json={"action": action})
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"] == {"code": "usb_copy_running",
-                                     "message": system._CAMERA_KIND_REFUSALS["usb_copy_running"]}
+                                     "message": system_camera_kind._CAMERA_KIND_REFUSALS["usb_copy_running"]}
     assert ran == []
     drives.gate.set()
     _wait(job_id)

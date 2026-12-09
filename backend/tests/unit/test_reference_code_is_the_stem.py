@@ -30,10 +30,10 @@ def _user(username, role):
 
 def _client_as(client, username="op", role="operator"):
     from app.main import app
-    import app.api.volumes as volumes
+    import app.api.volumes_access as volumes_access
 
     user = _user(username, role)
-    for dep in (volumes.allow_contributor, volumes.allow_read_only):
+    for dep in (volumes_access.allow_contributor, volumes_access.allow_read_only):
         app.dependency_overrides[dep] = lambda u=user: u
     return client
 

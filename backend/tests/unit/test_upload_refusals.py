@@ -66,9 +66,9 @@ def test_a_content_type_that_is_not_an_image_is_refused_before_anything_is_writt
 @pytest.mark.unit
 def test_a_declared_size_over_the_cap_is_refused_before_anything_is_written(
         client, db_session, capture_settings, override_projects_root, volume, monkeypatch):
-    from app.api import records
+    from app.api import records_images
     rec = _record(db_session, volume)
-    monkeypatch.setattr(records.settings, "MAX_UPLOAD_BYTES", 10)
+    monkeypatch.setattr(records_images.settings, "MAX_UPLOAD_BYTES", 10)
 
     resp = _as_admin(client).post(f"/records/{rec.id}/images", files={"file": ("p.jpg", _jpeg(), "image/jpeg")})
 
@@ -81,9 +81,9 @@ def test_a_declared_size_over_the_cap_is_refused_before_anything_is_written(
 @pytest.mark.unit
 def test_the_type_is_checked_before_the_size(client, db_session, capture_settings, override_projects_root, volume,
                                              monkeypatch):
-    from app.api import records
+    from app.api import records_images
     rec = _record(db_session, volume)
-    monkeypatch.setattr(records.settings, "MAX_UPLOAD_BYTES", 1)
+    monkeypatch.setattr(records_images.settings, "MAX_UPLOAD_BYTES", 1)
 
     resp = _as_admin(client).post(f"/records/{rec.id}/images", files={"file": ("p.pdf", b"%PDF", "application/pdf")})
 
@@ -93,33 +93,33 @@ def test_the_type_is_checked_before_the_size(client, db_session, capture_setting
 @pytest.mark.unit
 def test_a_body_over_the_cap_is_refused_while_streamed_and_its_partial_file_unlinked(
         client, db_session, capture_settings, override_projects_root, volume, monkeypatch):
-    from app.api import records
+    from app.api import records_images
     rec = _record(db_session, volume)
 
     def too_large(src, dest, max_bytes):
         dest.write_bytes(b"partial")
-        raise records._UploadTooLarge()
+        raise records_images._UploadTooLarge()
 
-    monkeypatch.setattr(records, "_save_upload_capped", too_large)
+    monkeypatch.setattr(records_images, "_save_upload_capped", too_large)
 
     resp = _as_admin(client).post(f"/records/{rec.id}/images", files={"file": ("p.jpg", _jpeg(), "image/jpeg")})
 
     assert resp.status_code == 413, resp.text
-    assert resp.json()["detail"] == f"File too large. Maximum size is {records.settings.MAX_UPLOAD_BYTES} bytes"
+    assert resp.json()["detail"] == f"File too large. Maximum size is {records_images.settings.MAX_UPLOAD_BYTES} bytes"
     assert _captures(override_projects_root) == []
 
 
 @pytest.mark.unit
 def test_a_save_that_fails_is_a_500_and_its_file_unlinked(client, db_session, capture_settings,
                                                           override_projects_root, volume, monkeypatch, caplog):
-    from app.api import records
+    from app.api import records_images
     rec = _record(db_session, volume)
 
     def fails(src, dest, max_bytes):
         dest.write_bytes(b"partial")
         raise OSError("no space")
 
-    monkeypatch.setattr(records, "_save_upload_capped", fails)
+    monkeypatch.setattr(records_images, "_save_upload_capped", fails)
 
     with caplog.at_level(logging.ERROR, logger="app.api.records"):
         resp = _as_admin(client).post(f"/records/{rec.id}/images", files={"file": ("p.jpg", _jpeg(), "image/jpeg")})
@@ -163,14 +163,14 @@ def test_a_failed_commit_logs_a_file_it_cannot_unlink(client, db_session, captur
 @pytest.mark.unit
 def test_a_thumbnail_that_cannot_be_made_is_logged_and_the_upload_stored_without_one(
         client, db_session, capture_settings, override_projects_root, volume, monkeypatch, caplog):
-    from app.api import records
+    from app.api import records_images
     from app.models.record import RecordImage
     rec = _record(db_session, volume)
 
     def fails(file_path, thumbnails_dir):
         raise OSError("cannot decode")
 
-    monkeypatch.setattr(records, "generate_thumbnail", fails)
+    monkeypatch.setattr(records_images, "generate_thumbnail", fails)
 
     with caplog.at_level(logging.WARNING, logger="app.api.records"):
         resp = _as_admin(client).post(f"/records/{rec.id}/images", files={"file": ("p.jpg", _jpeg(), "image/jpeg")})
@@ -188,7 +188,7 @@ def test_a_thumbnail_that_cannot_be_made_is_logged_and_the_upload_stored_without
 @pytest.mark.unit
 def test_a_failed_commit_logs_a_thumbnail_it_cannot_unlink(client, db_session, capture_settings,
                                                           override_projects_root, volume, monkeypatch, caplog):
-    from app.api import records
+    from app.api import records_images
     rec = _record(db_session, volume)
     real_commit = db_session.commit
     thumbnails = []
@@ -201,7 +201,7 @@ def test_a_failed_commit_logs_a_thumbnail_it_cannot_unlink(client, db_session, c
         raise OSError("busy")
 
     monkeypatch.setattr(db_session, "commit", failing_commit)
-    monkeypatch.setattr(records, "delete_thumbnail", delete_thumbnail)
+    monkeypatch.setattr(records_images, "delete_thumbnail", delete_thumbnail)
 
     with caplog.at_level(logging.WARNING, logger="app.api.records"):
         resp = _as_admin(client).post(f"/records/{rec.id}/images", files={"file": ("p.jpg", _jpeg(), "image/jpeg")})

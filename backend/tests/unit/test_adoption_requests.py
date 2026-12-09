@@ -254,7 +254,7 @@ def _route_post(src_id, tgt_id, rid):
     """POST /volumes/{src}/adopt-into/{tgt} as its handler runs it, on a session of its own; (status, body)."""
     from fastapi import HTTPException
 
-    from app.api.volumes import adopt_into
+    from app.api.volumes_offsite import adopt_into
     from app.core.db import SessionLocal
     from app.schemas.volume import AdoptRequest
 

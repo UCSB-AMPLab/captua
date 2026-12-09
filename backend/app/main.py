@@ -246,7 +246,7 @@ app.add_middleware(InterfaceVersionMiddleware)
 # reads must be listed in expose_headers: Retry-After is, so the login page
 # can say how long a lockout lasts, and X-Captua-Backend-Version is, so the
 # page can check which release answered (app.core.interface_version).
-# The browser session is an httpOnly cookie (app/api/auth.py), so credentials
+# The browser session is an httpOnly cookie (app/api/auth_request.py), so credentials
 # are allowed and the origins must be an explicit list, never "*"
 # (app/core/config.py refuses to start with one). X-Requested-With is the
 # CSRF header that a cookie-authenticated state change must carry, and

@@ -40,7 +40,7 @@ RecordStatus = Literal["captured", "in_review", "rejected", "approved", "exclude
 #
 # rejected -> captured is prepare-for-retake: a rejected record returns to her
 # worklist, and is promoted again with its volume. Leaving captured is
-# guarded by the replacement-image invariant in app/api/records.py — the
+# guarded by the replacement-image invariant in app/api/records_status.py — the
 # table checks only the pair and the role.
 #
 # Three transitions are deliberately absent:

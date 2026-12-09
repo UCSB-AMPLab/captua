@@ -58,7 +58,7 @@ pip = ">=26.1.2,<27"
 [tasks]
 # Development server
 # --no-proxy-headers: the socket peer is the client, never an address uvicorn
-# takes from X-Forwarded-For (app.api.auth._client_ip, NEH-430).
+# takes from X-Forwarded-For (app.api.auth_request._client_ip, NEH-430).
 dev = "uvicorn app.main:app --reload --host 0.0.0.0 --port 8000 --no-proxy-headers"
 
 # Production server

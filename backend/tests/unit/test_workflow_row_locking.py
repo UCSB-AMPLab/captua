@@ -44,7 +44,7 @@ def _sql(query, dialect) -> str:
 @pytest.mark.unit
 @pytest.mark.parametrize("with_images", [False, True])
 def test_the_locked_loader_locks_the_record_row(db_session, with_images):
-    from app.api.records import _locked_record_query
+    from app.api.records_status import _locked_record_query
 
     sql = _sql(_locked_record_query(db_session, 1, with_images), postgresql.dialect())
     assert "FOR UPDATE OF RECORDS" in sql, sql
@@ -58,7 +58,7 @@ def test_the_lock_is_scoped_off_the_images(db_session):
     UPDATE on the nullable side of one. A lock written without `of` would
     raise on the appliance and pass on SQLite, which emits no lock at all.
     """
-    from app.api.records import _locked_record_query
+    from app.api.records_status import _locked_record_query
 
     sql = _sql(_locked_record_query(db_session, 1, True), postgresql.dialect())
     locked_tables = sql.split("FOR UPDATE", 1)[1]
@@ -69,7 +69,7 @@ def test_the_lock_is_scoped_off_the_images(db_session):
 @pytest.mark.unit
 def test_sqlite_emits_no_lock_so_the_suite_cannot_prove_exclusion(db_session):
     """Stated as a test so the limitation is not rediscovered as a surprise."""
-    from app.api.records import _locked_record_query
+    from app.api.records_status import _locked_record_query
 
     sql = _sql(_locked_record_query(db_session, 1, False), sqlite.dialect())
     assert "FOR UPDATE" not in sql, (
@@ -87,11 +87,12 @@ def test_every_workflow_path_loads_the_record_through_the_locked_loader():
     """
     import inspect
 
-    from app.api import records as records_api
+    from app.api import records_crud, records_images, records_status
 
-    for name in ("update_record_status", "bulk_update_status", "reject_record",
-                 "delete_record", "delete_image"):
-        src = inspect.getsource(getattr(records_api, name))
+    for module, name in ((records_status, "update_record_status"), (records_status, "bulk_update_status"),
+                         (records_status, "reject_record"), (records_crud, "delete_record"),
+                         (records_images, "delete_image")):
+        src = inspect.getsource(getattr(module, name))
         assert "db.query(Record).filter(Record.id" not in src, (
             f"{name} loads a record without the row lock"
         )
@@ -123,10 +124,10 @@ def test_promote_and_bulk_take_their_rows_in_id_order():
     """Two callers over overlapping sets must not take rows in opposite orders."""
     import inspect
 
-    from app.api import volumes as volumes_api
-    from app.api import records as records_api
+    from app.api import volumes_handover
+    from app.api import records_status
 
-    for fn in (volumes_api.promote_volume, records_api.bulk_update_status):
+    for fn in (volumes_handover.promote_volume, records_status.bulk_update_status):
         src = inspect.getsource(fn)
         assert "with_for_update" in src, f"{fn.__name__} does not lock its rows"
         assert "order_by(Record.id)" in src, f"{fn.__name__} locks rows in no fixed order"
@@ -137,7 +138,7 @@ def test_take_back_is_a_single_statement():
     """A select-then-assign can overwrite an approval committed in between."""
     import inspect
 
-    from app.api.volumes import take_back_volume
+    from app.api.volumes_handover import take_back_volume
 
     src = inspect.getsource(take_back_volume)
     assert '.values(status="captured")' in src, src

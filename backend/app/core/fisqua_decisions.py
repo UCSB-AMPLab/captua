@@ -327,7 +327,7 @@ def _side(rec, decision: dict) -> Optional[str]:
 
 def _apply_one(db: Session, rec, decision: dict) -> str:
     """Move one record to Fisqua's decision. Returns approved, rejected, excluded or unchanged; raises HTTPException if refused."""
-    from app.api.records import _apply_status_change, reject_locked_record
+    from app.api.records_status import _apply_status_change, reject_locked_record
     from app.schemas.record import DECISION_TRANSITIONS
 
     actor = _actor(decision)
@@ -397,7 +397,7 @@ def _lock_records(db: Session, ids: list) -> dict:
     """{id: record} for the records with these ids, with images and rejections, their rows locked in id order."""
     from app.models.record import Record
 
-    from app.api.records import read_after_lock
+    from app.api.records_status import read_after_lock
 
     if not ids:
         return {}
@@ -736,7 +736,7 @@ def _why_skipped(rec, decision: dict, volume_id: int, listed: dict, current_imag
 
 def _apply_missing_page(db: Session, rec, decision: dict, raw: Any, report: dict) -> None:
     """Mark the page a missing_page decision names, reopening a closed record; or report why it was skipped."""
-    from app.api.records import mark_missing_page, missing_page_refusal
+    from app.api.records_status import mark_missing_page, missing_page_refusal
 
     refusal = missing_page_refusal(rec, decision[fc.F_SIDE])
     if refusal is not None:

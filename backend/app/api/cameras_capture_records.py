@@ -348,7 +348,7 @@ def _capture_project_id(db: Session, project_name: str, volume_id: Optional[int]
 
 def _retaken(record: Record) -> Record:
 	"""The record a capture retakes, loaded and locked before the camera was touched, with its current images superseded."""
-	from app.api.records import _supersede_current_images
+	from app.api.records_status import _supersede_current_images
 	_supersede_current_images(record)
 	return record
 
@@ -517,7 +517,7 @@ def _locked_retake_record(db: Session, record_id: Optional[int]):
 	"""
 	if not record_id:
 		return None
-	from app.api.records import _locked_record
+	from app.api.records_status import _locked_record
 	retake_record = _locked_record(db, record_id)
 	if not retake_record:
 		raise HTTPException(status_code=404, detail=f"Record {record_id} not found")
