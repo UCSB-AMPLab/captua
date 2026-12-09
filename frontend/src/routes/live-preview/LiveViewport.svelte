@@ -292,7 +292,8 @@
 		return feed.showsCapture(cam) ? 0 : (rotateDeg[cam] ?? 0);
 	}
 
-	// References to the live preview <img> elements for pixel sampling.
+	// References to the live preview <img> elements for pixel sampling, by
+	// pane: imgEl0 is the first pane's image, imgEl1 the second's.
 	let imgEl0: HTMLImageElement | null = $state(null);
 	let imgEl1: HTMLImageElement | null = $state(null);
 
@@ -390,7 +391,9 @@
 	function handleWbSampleClick(cameraIndex: number, event: MouseEvent) {
 		const sampling = $wbSamplingStore;
 		if (!sampling.active || sampling.cameraIndex !== cameraIndex) return;
-		const imgEl = cameraIndex === 0 ? imgEl0 : imgEl1;
+		// imgEl0 is the first pane's image and imgEl1 the second's; the first
+		// pane shows camera leftIdx, which is 1 when the order is swapped.
+		const imgEl = cameraIndex === leftIdx ? imgEl0 : imgEl1;
 		if (!imgEl) return;
 		const pixel = samplePixel(imgEl, event);
 		if (pixel) {
