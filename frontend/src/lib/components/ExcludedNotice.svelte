@@ -6,7 +6,7 @@
 	// /volumes/{id}/status-changes, and only for an excluded record. If the
 	// history cannot be read, the notice shows without the reason.
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { volumesApi, type Record } from '$lib/api';
 	import { m } from '$lib/i18n';
@@ -38,29 +38,13 @@
 </script>
 
 {#if excluded}
-	<div class="excluded-notice" role="note">
-		<p class="excluded-hint">{$m.status_excluded_hint}</p>
+	<div class="excluded-notice s-excluded-notice" role="note">
+		<p class="excluded-hint s-excluded-notice">{$m.status_excluded_hint}</p>
 		{#if note}
-			<p class="excluded-note">
-				<span class="excluded-note-label">{$m.excluded_note_label}</span> <span>{note}</span>
+			<p class="excluded-note s-excluded-notice">
+				<span class="excluded-note-label s-excluded-notice">{$m.excluded_note_label}</span>
+				<span class="s-excluded-notice">{note}</span>
 			</p>
 		{/if}
 	</div>
 {/if}
-
-<style>
-	.excluded-notice {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		font-size: var(--text-sm);
-		line-height: 1.5;
-		color: var(--color-light-grey);
-	}
-	.excluded-notice p {
-		margin: 0;
-	}
-	.excluded-note-label {
-		font-weight: 600;
-	}
-</style>

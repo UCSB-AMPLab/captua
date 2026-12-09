@@ -70,93 +70,46 @@
 	}
 </script>
 
-<div class="upload-now" data-offsite-upload-now>
-	<div class="row">
-		<div class="row-info">
-			<span class="row-label">{$m.config_upload_now_title}</span>
-			<span class="row-desc">{$m.config_upload_now_desc}</span>
+<div class="upload-now s-routes-dashboard-config-offsite-upload-now" data-offsite-upload-now>
+	<div class="row s-routes-dashboard-config-offsite-upload-now">
+		<div class="row-info s-routes-dashboard-config-offsite-upload-now">
+			<span class="row-label s-routes-dashboard-config-offsite-upload-now"
+				>{$m.config_upload_now_title}</span
+			>
+			<span class="row-desc s-routes-dashboard-config-offsite-upload-now"
+				>{$m.config_upload_now_desc}</span
+			>
 		</div>
-		<button class="btn-upload-now" type="button" onclick={start} disabled={!canStart}>
+		<button
+			class="btn-upload-now s-routes-dashboard-config-offsite-upload-now"
+			type="button"
+			onclick={start}
+			disabled={!canStart}
+		>
 			{$m.config_upload_now_button}
 		</button>
 	</div>
 	{#if view}
-		<div class="status">
+		<div class="status s-routes-dashboard-config-offsite-upload-now">
 			{#each view.lines as line, i (i)}
-				<p class="status-line">{line}</p>
+				<p class="status-line s-routes-dashboard-config-offsite-upload-now">{line}</p>
 			{/each}
 			{#if running}
-				<p class="status-line status-running">{$m.config_upload_now_running}</p>
+				<p class="status-line status-running s-routes-dashboard-config-offsite-upload-now">
+					{$m.config_upload_now_running}
+				</p>
 			{:else if held}
-				<p class="status-line">{$m.config_upload_now_held}</p>
+				<p class="status-line s-routes-dashboard-config-offsite-upload-now">
+					{$m.config_upload_now_held}
+				</p>
 			{/if}
 		</div>
 	{/if}
 	{#if outcome?.kind === 'started' && !running}
-		<p class="outcome" role="status">{outcome.text}</p>
+		<p class="outcome s-routes-dashboard-config-offsite-upload-now" role="status">{outcome.text}</p>
 	{:else if outcome?.kind === 'refused'}
-		<p class="outcome outcome-refused" role="alert">{outcome.text}</p>
+		<p class="outcome outcome-refused s-routes-dashboard-config-offsite-upload-now" role="alert">
+			{outcome.text}
+		</p>
 	{/if}
 </div>
-
-<style>
-	.upload-now {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-	}
-	.row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 16px;
-	}
-	.row-info {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-	}
-	.row-label {
-		font-weight: var(--fw-medium);
-		color: var(--color-light);
-	}
-	.row-desc {
-		font-size: var(--text-sm);
-		line-height: 1.4;
-		color: var(--color-light-grey);
-		max-width: 68ch;
-	}
-	.btn-upload-now {
-		flex-shrink: 0;
-		padding: 6px 14px;
-		border-radius: var(--radius-md);
-		border: 1px solid var(--border-color);
-		background-color: var(--color-surface-alt);
-		color: var(--color-light);
-		font-size: var(--text-sm);
-		cursor: pointer;
-	}
-	.btn-upload-now:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-	.status {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-	.status-line,
-	.outcome {
-		margin: 0;
-		font-size: var(--text-sm);
-		line-height: 1.4;
-		color: var(--color-light-grey);
-	}
-	.status-running {
-		color: var(--color-light);
-	}
-	.outcome-refused {
-		color: var(--color-error);
-	}
-</style>

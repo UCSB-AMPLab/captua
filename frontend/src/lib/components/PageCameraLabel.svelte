@@ -16,7 +16,7 @@
 	// the caller styles with :global() because this element is not in its
 	// scope.
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { m } from '$lib/i18n';
 
@@ -53,22 +53,17 @@
 </script>
 
 {#if isBadge}
-	<span class="pcl {className}" {id} role="img" aria-label={words} title={fullTitle}
-		><span class="material-symbols-outlined pcl-cam" aria-hidden="true">photo_camera</span>{letter} ·
+	<span
+		class="pcl {className} s-page-camera-label"
+		{id}
+		role="img"
+		aria-label={words}
+		title={fullTitle}
+		><span class="material-symbols-outlined pcl-cam s-page-camera-label" aria-hidden="true"
+			>photo_camera</span
+		>{letter} ·
 		{term}</span
 	>
 {:else}
-	<span class="pcl {className}" {id} title={fullTitle}>{words}</span>
+	<span class="pcl {className} s-page-camera-label" {id} title={fullTitle}>{words}</span>
 {/if}
-
-<style>
-	.pcl {
-		white-space: nowrap;
-	}
-	.pcl-cam {
-		font-size: 1em;
-		line-height: 1;
-		vertical-align: -0.14em;
-		margin-right: 1px;
-	}
-</style>

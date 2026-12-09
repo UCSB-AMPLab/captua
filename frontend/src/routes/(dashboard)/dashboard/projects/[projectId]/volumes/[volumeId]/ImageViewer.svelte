@@ -283,14 +283,15 @@
 	}
 </script>
 
-<div class="viewer-area">
+<div class="viewer-area s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer">
 	<button
-		class="nav-btn left"
+		class="nav-btn left s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
 		onclick={onPrev}
 		disabled={selectedIndex <= 0}
 		aria-label={$m.vol_prev}
 	>
 		<svg
+			class="s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
 			width="24"
 			height="24"
 			viewBox="0 0 24 24"
@@ -299,23 +300,34 @@
 			stroke-width="2"
 			stroke-linecap="round"
 		>
-			<polyline points="15 18 9 12 15 6" />
+			<polyline
+				class="s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+				points="15 18 9 12 15 6"
+			/>
 		</svg>
 	</button>
 
-	<div class="spread-wrapper">
+	<div class="spread-wrapper s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer">
 		<!-- A missing record's pill (NEH-317), over the spread. -->
 		{#if selectedRecord?.missing_side}
-			<div class="spread-missing-pill"><MissingPill record={selectedRecord} /></div>
+			<div
+				class="spread-missing-pill s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+			>
+				<MissingPill record={selectedRecord} />
+			</div>
 		{:else if selectedRecord?.focal_length_warnings?.length}
 			<!-- A record captured at a changed focal length (NEH-302), in the same place. -->
-			<div class="spread-missing-pill"><FocalLengthPill record={selectedRecord} /></div>
+			<div
+				class="spread-missing-pill s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+			>
+				<FocalLengthPill record={selectedRecord} />
+			</div>
 		{/if}
 
-		<div class="spread-page">
+		<div class="spread-page s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer">
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
-				class="spread-frame"
+				class="spread-frame s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
 				class:dragging={dragSide === 'left'}
 				bind:clientWidth={leftFrameW}
 				bind:clientHeight={leftFrameH}
@@ -334,7 +346,7 @@
 								{src}
 								{onerror}
 								alt={sideLabel(spreadLeftImage) ?? $m.vol_image_alt(spreadLeftImage?.id ?? '')}
-								class="spread-image left"
+								class="spread-image left s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
 								draggable="false"
 								bind:naturalWidth={leftNaturalW}
 								bind:naturalHeight={leftNaturalH}
@@ -343,28 +355,49 @@
 						{/snippet}
 					</RecordImageDisplay>
 					{#if isRejected}
-						<span class="pending-recapture-badge">
-							<span class="material-symbols-outlined icon-sm">refresh</span>
+						<span
+							class="pending-recapture-badge s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+						>
+							<span
+								class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+								>refresh</span
+							>
 							{$m.vol_pending_recapture}
 						</span>
 					{:else if isApproved}
-						<span class="approved-badge">
-							<span class="material-symbols-outlined icon-sm">check_circle</span>
+						<span
+							class="approved-badge s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+						>
+							<span
+								class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+								>check_circle</span
+							>
 							{$m.vol_approved_badge}
 						</span>
 					{/if}
 				{:else if missingSide === 'left' || missingSide === 'both'}
 					<MissingPage side="left" />
 				{:else}
-					<div class="no-image">
+					<div
+						class="no-image s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+					>
 						<svg
+							class="s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
 							width="40"
 							height="40"
 							viewBox="0 0 24 24"
 							fill="none"
 							stroke="currentColor"
 							stroke-width="1.5"
-							><rect x="3" y="3" width="18" height="18" rx="2" /><polyline
+							><rect
+								class="s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+								x="3"
+								y="3"
+								width="18"
+								height="18"
+								rx="2"
+							/><polyline
+								class="s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
 								points="21 15 16 10 5 21"
 							/></svg
 						>
@@ -372,8 +405,13 @@
 				{/if}
 			</div>
 			{#if spreadLeftImage}
-				<div class="spread-label">
-					<span class="spread-name">{getImageName(spreadLeftImage)}</span>
+				<div
+					class="spread-label s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+				>
+					<span
+						class="spread-name s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+						>{getImageName(spreadLeftImage)}</span
+					>
 					{#if pageRole(spreadLeftImage)}<PageCameraLabel
 							role={pageRole(spreadLeftImage)!}
 							width={leftFrameW}
@@ -383,12 +421,14 @@
 			{/if}
 		</div>
 
-		<div class="book-spine"></div>
+		<div
+			class="book-spine s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+		></div>
 
-		<div class="spread-page">
+		<div class="spread-page s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer">
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
-				class="spread-frame"
+				class="spread-frame s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
 				class:dragging={dragSide === 'right'}
 				bind:clientWidth={rightFrameW}
 				bind:clientHeight={rightFrameH}
@@ -407,7 +447,7 @@
 								{src}
 								{onerror}
 								alt={sideLabel(spreadRightImage) ?? $m.vol_image_alt(spreadRightImage?.id ?? '')}
-								class="spread-image right"
+								class="spread-image right s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
 								draggable="false"
 								bind:naturalWidth={rightNaturalW}
 								bind:naturalHeight={rightNaturalH}
@@ -416,28 +456,49 @@
 						{/snippet}
 					</RecordImageDisplay>
 					{#if isRejected}
-						<span class="pending-recapture-badge">
-							<span class="material-symbols-outlined icon-sm">refresh</span>
+						<span
+							class="pending-recapture-badge s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+						>
+							<span
+								class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+								>refresh</span
+							>
 							{$m.vol_pending_recapture}
 						</span>
 					{:else if isApproved}
-						<span class="approved-badge">
-							<span class="material-symbols-outlined icon-sm">check_circle</span>
+						<span
+							class="approved-badge s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+						>
+							<span
+								class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+								>check_circle</span
+							>
 							{$m.vol_approved_badge}
 						</span>
 					{/if}
 				{:else if missingSide === 'right' || missingSide === 'both'}
 					<MissingPage side="right" />
 				{:else}
-					<div class="no-image">
+					<div
+						class="no-image s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+					>
 						<svg
+							class="s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
 							width="40"
 							height="40"
 							viewBox="0 0 24 24"
 							fill="none"
 							stroke="currentColor"
 							stroke-width="1.5"
-							><rect x="3" y="3" width="18" height="18" rx="2" /><polyline
+							><rect
+								class="s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+								x="3"
+								y="3"
+								width="18"
+								height="18"
+								rx="2"
+							/><polyline
+								class="s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
 								points="21 15 16 10 5 21"
 							/></svg
 						>
@@ -445,8 +506,13 @@
 				{/if}
 			</div>
 			{#if spreadRightImage}
-				<div class="spread-label right">
-					<span class="spread-name">{getImageName(spreadRightImage)}</span>
+				<div
+					class="spread-label right s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+				>
+					<span
+						class="spread-name s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+						>{getImageName(spreadRightImage)}</span
+					>
 					{#if pageRole(spreadRightImage)}<PageCameraLabel
 							role={pageRole(spreadRightImage)!}
 							width={rightFrameW}
@@ -458,12 +524,13 @@
 	</div>
 
 	<button
-		class="nav-btn right"
+		class="nav-btn right s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
 		onclick={onNext}
 		disabled={selectedIndex >= records.length - 1}
 		aria-label={$m.vol_next}
 	>
 		<svg
+			class="s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
 			width="24"
 			height="24"
 			viewBox="0 0 24 24"
@@ -472,202 +539,10 @@
 			stroke-width="2"
 			stroke-linecap="round"
 		>
-			<polyline points="9 18 15 12 9 6" />
+			<polyline
+				class="s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer"
+				points="9 18 15 12 9 6"
+			/>
 		</svg>
 	</button>
 </div>
-
-<style>
-	.viewer-area {
-		flex: 1;
-		position: relative;
-		background-color: var(--color-bg);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		overflow: hidden;
-		min-height: 0;
-	}
-
-	/* Per-page badge (NEH-209): one status indicator at the bottom of each page,
-     with no shared indicator above both. */
-	.pending-recapture-badge {
-		position: absolute;
-		bottom: 12px;
-		left: 50%;
-		transform: translateX(-50%);
-		z-index: 6;
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		padding: 4px 12px;
-		border-radius: var(--radius-full);
-		background-color: rgba(214, 103, 74, 0.85);
-		color: white;
-		font-size: var(--text-xs);
-		font-weight: var(--fw-bold);
-	}
-
-	.approved-badge {
-		position: absolute;
-		bottom: 12px;
-		left: 50%;
-		transform: translateX(-50%);
-		z-index: 6;
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		padding: 4px 12px;
-		border-radius: var(--radius-full);
-		background-color: rgba(90, 140, 98, 0.9);
-		color: white;
-		font-size: var(--text-xs);
-		font-weight: var(--fw-bold);
-	}
-
-	.nav-btn {
-		position: absolute;
-		top: 50%;
-		transform: translateY(-50%);
-		width: 52px;
-		height: 52px;
-		border-radius: 50%;
-		background-color: rgba(26, 24, 21, 0.75);
-		backdrop-filter: blur(4px);
-		border: none;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		color: var(--color-light);
-		cursor: pointer;
-		z-index: 10;
-		transition: background-color var(--transition-base);
-	}
-
-	/* Symmetric offsets: RightToolbar sits in its own 80px flex column outside
-     `.viewer-area` (see +page.svelte / RightToolbar.svelte) and does not
-     overlap it, so the right button needs no extra offset; one would push it
-     onto the right page on narrow (tablet) screens. */
-	.nav-btn.left {
-		left: 24px;
-	}
-	.nav-btn.right {
-		right: 24px;
-	}
-	.nav-btn:hover {
-		background-color: rgba(90, 140, 98, 0.3);
-	}
-	.nav-btn:disabled {
-		opacity: 0.3;
-		cursor: not-allowed;
-	}
-
-	/* A missing record's pill (NEH-317), centred over the spread. */
-	.spread-missing-pill {
-		position: absolute;
-		top: 8px;
-		left: 50%;
-		transform: translateX(-50%);
-		z-index: 3;
-		padding: 2px 10px;
-		border-radius: var(--radius-full);
-		background-color: var(--color-surface-alt);
-	}
-
-	.spread-wrapper {
-		position: relative;
-		display: flex;
-		align-items: stretch;
-		height: 90%;
-		width: 100%;
-		max-width: calc(100% - 120px);
-		gap: 0;
-	}
-
-	/* Column: image box (`.spread-frame`) on top, title (`.spread-label`) below in
-     static flow, so the title never overlaps the image at any zoom (NEH-230). */
-	.spread-page {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		min-height: 0;
-	}
-
-	/* Image box: measured for the fit and 1:1, receives the pointer for
-     drag-to-pan, and clips whatever leaves the frame when zoomed. */
-	.spread-frame {
-		position: relative;
-		flex: 1;
-		min-height: 0;
-		overflow: hidden;
-		touch-action: none;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		cursor: grab;
-	}
-
-	.spread-frame.dragging {
-		cursor: grabbing;
-	}
-
-	.book-spine {
-		width: 4px;
-		background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.4), transparent);
-		flex-shrink: 0;
-		align-self: stretch;
-	}
-
-	/* Spread label: a text row below the image, never over it (NEH-230 — an
-     overlaid label covers foliation and marginalia in the corner). */
-	.spread-label {
-		margin-top: 8px;
-		align-self: flex-start;
-		background-color: var(--color-surface-alt);
-		border-radius: var(--radius-full);
-		padding: 6px 14px;
-		display: flex;
-		flex-direction: column;
-		flex-shrink: 0;
-	}
-
-	.spread-label.right {
-		align-self: flex-end;
-		align-items: flex-end;
-	}
-
-	.spread-name {
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-	/* Global because the label is PageCameraLabel's element. */
-	.spread-label :global(.spread-side) {
-		font-size: var(--text-xs);
-		color: var(--color-light-grey);
-	}
-
-	.spread-image {
-		max-width: 100%;
-		max-height: 100%;
-		object-fit: contain;
-		user-select: none;
-		display: block;
-	}
-
-	.spread-image.left {
-		box-shadow: inset -8px 0 16px rgba(0, 0, 0, 0.3);
-	}
-	.spread-image.right {
-		box-shadow: inset 8px 0 16px rgba(0, 0, 0, 0.3);
-	}
-
-	.no-image {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 8px;
-		color: var(--color-light-grey);
-		opacity: 0.3;
-	}
-</style>

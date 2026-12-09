@@ -1695,11 +1695,15 @@
 	onblur={clearChordLatch}
 />
 
-<div class="viewport-outer">
-	<div class="mat-board" bind:clientWidth={boardW} bind:clientHeight={boardH}>
+<div class="viewport-outer s-routes-live-preview-live-viewport">
+	<div
+		class="mat-board s-routes-live-preview-live-viewport"
+		bind:clientWidth={boardW}
+		bind:clientHeight={boardH}
+	>
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
-			class="camera-viewport"
+			class="camera-viewport s-routes-live-preview-live-viewport"
 			class:flash={captureFlash}
 			bind:this={viewportEl}
 			style={viewportBox.w && viewportBox.h
@@ -1711,23 +1715,34 @@
            (`reportSuccess`), so it cannot stay up in the middle of a
            sequence. -->
 			{#if needsStem && captureReady}
-				<div class="needs-stem-banner" role="alert">
-					<span class="material-symbols-outlined icon-sm" aria-hidden="true">warning</span>
-					<span>{$m.lv_needs_stem}</span>
+				<div class="needs-stem-banner s-routes-live-preview-live-viewport" role="alert">
+					<span
+						class="material-symbols-outlined icon-sm s-routes-live-preview-live-viewport"
+						aria-hidden="true">warning</span
+					>
+					<span class="s-routes-live-preview-live-viewport">{$m.lv_needs_stem}</span>
 					{#if stemNote}
-						<span class="needs-stem-note">{stemNote}</span>
+						<span class="needs-stem-note s-routes-live-preview-live-viewport">{stemNote}</span>
 					{:else if stemFormHref}
-						<a class="needs-stem-link" href={stemFormHref}>{$m.lv_needs_stem_link}</a>
+						<a class="needs-stem-link s-routes-live-preview-live-viewport" href={stemFormHref}
+							>{$m.lv_needs_stem_link}</a
+						>
 					{/if}
 				</div>
 			{:else if $cameraStatus.notice}
 				<!-- NEH-381: a capture still in flight after 10 s, one that ended in
              a timeout and is being checked, or one the check found. -->
-				<div class="capture-note-banner" role="status">
+				<div class="capture-note-banner s-routes-live-preview-live-viewport" role="status">
 					{#if $cameraStatus.notice === 'found'}
-						<span class="material-symbols-outlined icon-sm" aria-hidden="true">check_circle</span>
+						<span
+							class="material-symbols-outlined icon-sm s-routes-live-preview-live-viewport"
+							aria-hidden="true">check_circle</span
+						>
 					{:else}
-						<span class="material-symbols-outlined icon-sm" aria-hidden="true">sync</span>
+						<span
+							class="material-symbols-outlined icon-sm s-routes-live-preview-live-viewport"
+							aria-hidden="true">sync</span
+						>
 					{/if}
 					{$cameraStatus.notice === 'still_working'
 						? $m.lv_capture_still_working
@@ -1736,14 +1751,16 @@
 							: $m.lv_capture_found}
 				</div>
 			{:else if $cameraStatus.captureError}
-				<div class="capture-error-banner" role="alert">
-					<span class="material-symbols-outlined icon-sm">error</span>
+				<div class="capture-error-banner s-routes-live-preview-live-viewport" role="alert">
+					<span class="material-symbols-outlined icon-sm s-routes-live-preview-live-viewport"
+						>error</span
+					>
 					<!-- `||`, not `??`: an empty message must also fall back to the
                catalogue, or the banner shows no text. -->
 					{$cameraStatus.errorMessage || $m.lv_capture_error}
 					{#if $cameraStatus.hold && $userRole === 'admin'}
 						<button
-							class="btn btn-ghost lv-release-cameras"
+							class="btn btn-ghost lv-release-cameras s-routes-live-preview-live-viewport"
 							onclick={releaseCameras}
 							disabled={releasingCameras}
 						>
@@ -1758,17 +1775,24 @@
              how to try again instead of "Reconnecting". -->
 				{#if previewFailed}
 					<div
-						class="reconnect-banner preview-failed"
+						class="reconnect-banner preview-failed s-routes-live-preview-live-viewport"
 						class:stacked={$cameraStatus.captureError}
 						role="status"
 					>
-						<span class="material-symbols-outlined icon-sm" aria-hidden="true">error</span>
+						<span
+							class="material-symbols-outlined icon-sm s-routes-live-preview-live-viewport"
+							aria-hidden="true">error</span
+						>
 						{$m.lv_preview_failed}
 					</div>
 				{/if}
 			{:else if previewConnectError}
-				<div class="reconnect-banner" class:stacked={$cameraStatus.captureError}>
+				<div
+					class="reconnect-banner s-routes-live-preview-live-viewport"
+					class:stacked={$cameraStatus.captureError}
+				>
 					<svg
+						class="s-routes-live-preview-live-viewport"
 						width="16"
 						height="16"
 						viewBox="0 0 24 24"
@@ -1777,6 +1801,7 @@
 						stroke-width="2"
 					>
 						<path
+							class="s-routes-live-preview-live-viewport"
 							d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"
 						/>
 					</svg>
@@ -1784,9 +1809,12 @@
 				</div>
 			{/if}
 
-			<div class="camera-feeds-wrapper" style="transform: scale({zoom})">
+			<div
+				class="camera-feeds-wrapper s-routes-live-preview-live-viewport"
+				style="transform: scale({zoom})"
+			>
 				<div
-					class="camera-feed"
+					class="camera-feed s-routes-live-preview-live-viewport"
 					bind:clientWidth={feedW0}
 					bind:clientHeight={feedH0}
 					style="flex-grow: {leftFeedAspect}"
@@ -1798,7 +1826,7 @@
 							bind:naturalHeight={naturalH0}
 							src={shownUrl(leftIdx)}
 							alt={paneAlt('left', leftIdx)}
-							class="feed-img"
+							class="feed-img s-routes-live-preview-live-viewport"
 							style={feedRotateStyle(paneRotation(leftIdx), feedW0, feedH0)}
 							onload={() => {
 								if (imgEl0)
@@ -1810,7 +1838,7 @@
 							<!-- svelte-ignore a11y_click_events_have_key_events -->
 							<!-- svelte-ignore a11y_no_static_element_interactions -->
 							<div
-								class="wb-sample-overlay"
+								class="wb-sample-overlay s-routes-live-preview-live-viewport"
 								onclick={(e) => handleWbSampleClick(leftIdx, e)}
 								title={$m.lv_wb_click_hint}
 							></div>
@@ -1820,8 +1848,9 @@
                  the camera is marked missing: the NEH-229 notice says the same
                  with the concrete instruction, and both would sit in the
                  center of the feed. -->
-						<div class="no-stream">
+						<div class="no-stream s-routes-live-preview-live-viewport">
 							<svg
+								class="s-routes-live-preview-live-viewport"
 								width="36"
 								height="36"
 								viewBox="0 0 24 24"
@@ -1830,26 +1859,37 @@
 								stroke-width="1.5"
 							>
 								<path
+									class="s-routes-live-preview-live-viewport"
 									d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
 								/>
-								<circle cx="12" cy="13" r="4" />
+								<circle class="s-routes-live-preview-live-viewport" cx="12" cy="13" r="4" />
 							</svg>
-							<span>{paneNoSignal('left')}</span>
-							<small>{$m.lv_check_hw}</small>
+							<span class="s-routes-live-preview-live-viewport">{paneNoSignal('left')}</span>
+							<small class="s-routes-live-preview-live-viewport">{$m.lv_check_hw}</small>
 						</div>
 					{/if}
 					<!-- The camera returned 404 on its last fetch (NEH-229). -->
 					{#if cameraMissing[leftIdx]}
-						<div class="camera-missing" role="status">{$m.lv_camera_missing}</div>
+						<div class="camera-missing s-routes-live-preview-live-viewport" role="status">
+							{$m.lv_camera_missing}
+						</div>
 					{:else if cameraNotAnswering[leftIdx]}
-						<div class="camera-missing camera-not-answering" role="status">
-							<p>{$m.lv_camera_not_answering(paneInSentence('left', leftIdx))}</p>
-							<button class="btn btn-secondary" onclick={() => power?.ask('reboot')}
-								>{$m.config_reboot_label}</button
+						<div
+							class="camera-missing camera-not-answering s-routes-live-preview-live-viewport"
+							role="status"
+						>
+							<p class="s-routes-live-preview-live-viewport">
+								{$m.lv_camera_not_answering(paneInSentence('left', leftIdx))}
+							</p>
+							<button
+								class="btn btn-secondary s-routes-live-preview-live-viewport"
+								onclick={() => power?.ask('reboot')}>{$m.config_reboot_label}</button
 							>
 						</div>
 					{:else if cameraNoImage[leftIdx]}
-						<div class="camera-missing" role="status">{noImageText}</div>
+						<div class="camera-missing s-routes-live-preview-live-viewport" role="status">
+							{noImageText}
+						</div>
 					{/if}
 					{#if paneRoles}
 						<PageCameraLabel
@@ -1859,27 +1899,31 @@
 							class="feed-label"
 						/>
 					{:else}
-						<div class="feed-label" title={paneLabelTitle(leftIdx)}>
+						<div
+							class="feed-label s-routes-live-preview-live-viewport"
+							title={paneLabelTitle(leftIdx)}
+						>
 							{paneLabel('left', leftIdx)}
 						</div>
 					{/if}
 					<!-- Last-pair mode (NEH-334): whether the pane shows the last capture
                or a frame fetched on request, which is not saved. -->
 					{#if lastPair && shownUrl(leftIdx)}
-						<div class="feed-source">
+						<div class="feed-source s-routes-live-preview-live-viewport">
 							{showsCapture(leftIdx) ? $m.lv_last_capture : $m.lv_preview_unsaved}
 						</div>
 					{/if}
 					<!-- Floating rotation overlay -->
 					{#if onRotateDegChange}
-						<div class="feed-rotate-overlay">
+						<div class="feed-rotate-overlay s-routes-live-preview-live-viewport">
 							<button
-								class="feed-rotate-btn"
+								class="feed-rotate-btn s-routes-live-preview-live-viewport"
 								onclick={() => stepRotation(leftIdx, -90)}
 								aria-label={$m.lv_rotate_ccw}
 								title={$m.lv_rotate_ccw}
 							>
 								<svg
+									class="s-routes-live-preview-live-viewport"
 									width="13"
 									height="13"
 									viewBox="0 0 24 24"
@@ -1887,18 +1931,24 @@
 									stroke="currentColor"
 									stroke-width="2.5"
 								>
-									<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-									<path d="M3 3v5h5" />
+									<path
+										class="s-routes-live-preview-live-viewport"
+										d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"
+									/>
+									<path class="s-routes-live-preview-live-viewport" d="M3 3v5h5" />
 								</svg>
 							</button>
-							<span class="feed-rotate-deg">{(rotateDeg ?? {})[leftIdx] ?? 0}°</span>
+							<span class="feed-rotate-deg s-routes-live-preview-live-viewport"
+								>{(rotateDeg ?? {})[leftIdx] ?? 0}°</span
+							>
 							<button
-								class="feed-rotate-btn"
+								class="feed-rotate-btn s-routes-live-preview-live-viewport"
 								onclick={() => stepRotation(leftIdx, 90)}
 								aria-label={$m.lv_rotate_cw}
 								title={$m.lv_rotate_cw}
 							>
 								<svg
+									class="s-routes-live-preview-live-viewport"
 									width="13"
 									height="13"
 									viewBox="0 0 24 24"
@@ -1906,8 +1956,11 @@
 									stroke="currentColor"
 									stroke-width="2.5"
 								>
-									<path d="M21 12a9 9 0 1 1-9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
-									<path d="M21 3v5h-5" />
+									<path
+										class="s-routes-live-preview-live-viewport"
+										d="M21 12a9 9 0 1 1-9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"
+									/>
+									<path class="s-routes-live-preview-live-viewport" d="M21 3v5h-5" />
 								</svg>
 							</button>
 						</div>
@@ -1916,7 +1969,7 @@
 
 				{#if cameraMode === 'double'}
 					<div
-						class="camera-feed"
+						class="camera-feed s-routes-live-preview-live-viewport"
 						bind:clientWidth={feedW1}
 						bind:clientHeight={feedH1}
 						style="flex-grow: {rightFeedAspect}"
@@ -1928,7 +1981,7 @@
 								bind:naturalHeight={naturalH1}
 								src={shownUrl(rightIdx)}
 								alt={paneAlt('right', rightIdx)}
-								class="feed-img"
+								class="feed-img s-routes-live-preview-live-viewport"
 								style={feedRotateStyle(paneRotation(rightIdx), feedW1, feedH1)}
 								onload={() => {
 									if (imgEl1)
@@ -1939,7 +1992,7 @@
 								<!-- svelte-ignore a11y_click_events_have_key_events -->
 								<!-- svelte-ignore a11y_no_static_element_interactions -->
 								<div
-									class="wb-sample-overlay"
+									class="wb-sample-overlay s-routes-live-preview-live-viewport"
 									onclick={(e) => handleWbSampleClick(rightIdx, e)}
 									title={$m.lv_wb_click_hint}
 								></div>
@@ -1949,8 +2002,9 @@
                    the camera is marked missing: the NEH-229 notice says the
                    same with the concrete instruction, and both would sit in
                    the center of the feed. -->
-							<div class="no-stream">
+							<div class="no-stream s-routes-live-preview-live-viewport">
 								<svg
+									class="s-routes-live-preview-live-viewport"
 									width="36"
 									height="36"
 									viewBox="0 0 24 24"
@@ -1959,26 +2013,37 @@
 									stroke-width="1.5"
 								>
 									<path
+										class="s-routes-live-preview-live-viewport"
 										d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
 									/>
-									<circle cx="12" cy="13" r="4" />
+									<circle class="s-routes-live-preview-live-viewport" cx="12" cy="13" r="4" />
 								</svg>
-								<span>{paneNoSignal('right')}</span>
-								<small>{$m.lv_check_hw}</small>
+								<span class="s-routes-live-preview-live-viewport">{paneNoSignal('right')}</span>
+								<small class="s-routes-live-preview-live-viewport">{$m.lv_check_hw}</small>
 							</div>
 						{/if}
 						<!-- The camera returned 404 on its last fetch (NEH-229). -->
 						{#if cameraMissing[rightIdx]}
-							<div class="camera-missing" role="status">{$m.lv_camera_missing}</div>
+							<div class="camera-missing s-routes-live-preview-live-viewport" role="status">
+								{$m.lv_camera_missing}
+							</div>
 						{:else if cameraNotAnswering[rightIdx]}
-							<div class="camera-missing camera-not-answering" role="status">
-								<p>{$m.lv_camera_not_answering(paneInSentence('right', rightIdx))}</p>
-								<button class="btn btn-secondary" onclick={() => power?.ask('reboot')}
-									>{$m.config_reboot_label}</button
+							<div
+								class="camera-missing camera-not-answering s-routes-live-preview-live-viewport"
+								role="status"
+							>
+								<p class="s-routes-live-preview-live-viewport">
+									{$m.lv_camera_not_answering(paneInSentence('right', rightIdx))}
+								</p>
+								<button
+									class="btn btn-secondary s-routes-live-preview-live-viewport"
+									onclick={() => power?.ask('reboot')}>{$m.config_reboot_label}</button
 								>
 							</div>
 						{:else if cameraNoImage[rightIdx]}
-							<div class="camera-missing" role="status">{noImageText}</div>
+							<div class="camera-missing s-routes-live-preview-live-viewport" role="status">
+								{noImageText}
+							</div>
 						{/if}
 						{#if paneRoles}
 							<PageCameraLabel
@@ -1988,25 +2053,29 @@
 								class="feed-label right"
 							/>
 						{:else}
-							<div class="feed-label right" title={paneLabelTitle(rightIdx)}>
+							<div
+								class="feed-label right s-routes-live-preview-live-viewport"
+								title={paneLabelTitle(rightIdx)}
+							>
 								{paneLabel('right', rightIdx)}
 							</div>
 						{/if}
 						{#if lastPair && shownUrl(rightIdx)}
-							<div class="feed-source right">
+							<div class="feed-source right s-routes-live-preview-live-viewport">
 								{showsCapture(rightIdx) ? $m.lv_last_capture : $m.lv_preview_unsaved}
 							</div>
 						{/if}
 						<!-- Floating rotation overlay -->
 						{#if onRotateDegChange}
-							<div class="feed-rotate-overlay">
+							<div class="feed-rotate-overlay s-routes-live-preview-live-viewport">
 								<button
-									class="feed-rotate-btn"
+									class="feed-rotate-btn s-routes-live-preview-live-viewport"
 									onclick={() => stepRotation(rightIdx, -90)}
 									aria-label={$m.lv_rotate_ccw}
 									title={$m.lv_rotate_ccw}
 								>
 									<svg
+										class="s-routes-live-preview-live-viewport"
 										width="13"
 										height="13"
 										viewBox="0 0 24 24"
@@ -2014,18 +2083,24 @@
 										stroke="currentColor"
 										stroke-width="2.5"
 									>
-										<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-										<path d="M3 3v5h5" />
+										<path
+											class="s-routes-live-preview-live-viewport"
+											d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"
+										/>
+										<path class="s-routes-live-preview-live-viewport" d="M3 3v5h5" />
 									</svg>
 								</button>
-								<span class="feed-rotate-deg">{(rotateDeg ?? {})[rightIdx] ?? 0}°</span>
+								<span class="feed-rotate-deg s-routes-live-preview-live-viewport"
+									>{(rotateDeg ?? {})[rightIdx] ?? 0}°</span
+								>
 								<button
-									class="feed-rotate-btn"
+									class="feed-rotate-btn s-routes-live-preview-live-viewport"
 									onclick={() => stepRotation(rightIdx, 90)}
 									aria-label={$m.lv_rotate_cw}
 									title={$m.lv_rotate_cw}
 								>
 									<svg
+										class="s-routes-live-preview-live-viewport"
 										width="13"
 										height="13"
 										viewBox="0 0 24 24"
@@ -2033,8 +2108,11 @@
 										stroke="currentColor"
 										stroke-width="2.5"
 									>
-										<path d="M21 12a9 9 0 1 1-9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
-										<path d="M21 3v5h-5" />
+										<path
+											class="s-routes-live-preview-live-viewport"
+											d="M21 12a9 9 0 1 1-9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"
+										/>
+										<path class="s-routes-live-preview-live-viewport" d="M21 3v5h-5" />
 									</svg>
 								</button>
 							</div>
@@ -2045,59 +2123,66 @@
 
 			{#if showGrid}
 				{#each Array.from({ length: gridCols - 1 }, (_, i) => i) as i (i)}
-					<div class="grid-line vertical" style="left: {(i + 1) * (100 / gridCols)}%"></div>
+					<div
+						class="grid-line vertical s-routes-live-preview-live-viewport"
+						style="left: {(i + 1) * (100 / gridCols)}%"
+					></div>
 				{/each}
 				{#each Array.from({ length: gridRows - 1 }, (_, i) => i) as i (i)}
-					<div class="grid-line horizontal" style="top: {(i + 1) * (100 / gridRows)}%"></div>
+					<div
+						class="grid-line horizontal s-routes-live-preview-live-viewport"
+						style="top: {(i + 1) * (100 / gridRows)}%"
+					></div>
 				{/each}
 			{/if}
 
 			{#if showGuides}
 				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<div
-					class="guide vertical"
+					class="guide vertical s-routes-live-preview-live-viewport"
 					style="left: {guideV}%"
 					onpointerdown={(e) => startDrag('v', e)}
 					onpointermove={handleGuideMove}
 					onpointerup={stopDrag}
 					onpointercancel={stopDrag}
 				>
-					<div class="guide-line"></div>
+					<div class="guide-line s-routes-live-preview-live-viewport"></div>
 				</div>
 				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<div
-					class="guide horizontal"
+					class="guide horizontal s-routes-live-preview-live-viewport"
 					style="top: {guideH}%"
 					onpointerdown={(e) => startDrag('h', e)}
 					onpointermove={handleGuideMove}
 					onpointerup={stopDrag}
 					onpointercancel={stopDrag}
 				>
-					<div class="guide-line"></div>
+					<div class="guide-line s-routes-live-preview-live-viewport"></div>
 				</div>
 			{/if}
 
 			<!-- What each pane's camera is on, read from it (NEH-346). -->
-			<div class="metadata-bar">
+			<div class="metadata-bar s-routes-live-preview-live-viewport">
 				<ExposureLine {devices} indices={cameraMode === 'double' ? [leftIdx, rightIdx] : [0]} />
 			</div>
 		</div>
 		<!-- /camera-viewport -->
 
 		<div
-			class="floating-controls"
+			class="floating-controls s-routes-live-preview-live-viewport"
 			class:collapsed={!controlsOpen}
 			class:folded={!panelOneColumn}
 			style={panelOneColumn ? undefined : `grid-template-rows: repeat(${panelRows}, ${BTN}px);`}
 		>
 			<button
-				class="float-btn float-btn-toggle"
+				class="float-btn float-btn-toggle s-routes-live-preview-live-viewport"
 				onclick={() => (controlsOpen = !controlsOpen)}
 				aria-expanded={controlsOpen}
 				aria-label={controlsOpen ? $m.lv_controls_collapse : $m.lv_controls_expand}
 				title={controlsOpen ? $m.lv_controls_collapse : $m.lv_controls_expand}
 			>
 				<svg
+					class="s-routes-live-preview-live-viewport"
 					width="22"
 					height="22"
 					viewBox="0 0 24 24"
@@ -2108,16 +2193,24 @@
 					stroke-linejoin="round"
 				>
 					{#if controlsOpen}
-						<path d="M9 18l6-6-6-6" />
+						<path class="s-routes-live-preview-live-viewport" d="M9 18l6-6-6-6" />
 					{:else}
-						<path d="M15 18l-6-6 6-6" />
+						<path class="s-routes-live-preview-live-viewport" d="M15 18l-6-6 6-6" />
 					{/if}
 				</svg>
 			</button>
 			{#if controlsOpen}
-				{#if panelOneColumn}<div class="float-divider"></div>{/if}
-				<button class="float-btn" onclick={zoomIn} aria-label={$m.lv_zoom_in} title={$m.lv_zoom_in}>
+				{#if panelOneColumn}<div
+						class="float-divider s-routes-live-preview-live-viewport"
+					></div>{/if}
+				<button
+					class="float-btn s-routes-live-preview-live-viewport"
+					onclick={zoomIn}
+					aria-label={$m.lv_zoom_in}
+					title={$m.lv_zoom_in}
+				>
 					<svg
+						class="s-routes-live-preview-live-viewport"
 						width="22"
 						height="22"
 						viewBox="0 0 24 24"
@@ -2125,17 +2218,30 @@
 						stroke="currentColor"
 						stroke-width="2"
 					>
-						<circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-						<line x1="11" y1="8" x2="11" y2="14" /><line x1="8" y1="11" x2="14" y2="11" />
+						<circle class="s-routes-live-preview-live-viewport" cx="11" cy="11" r="8" /><line
+							class="s-routes-live-preview-live-viewport"
+							x1="21"
+							y1="21"
+							x2="16.65"
+							y2="16.65"
+						/>
+						<line class="s-routes-live-preview-live-viewport" x1="11" y1="8" x2="11" y2="14" /><line
+							class="s-routes-live-preview-live-viewport"
+							x1="8"
+							y1="11"
+							x2="14"
+							y2="11"
+						/>
 					</svg>
 				</button>
 				<button
-					class="float-btn"
+					class="float-btn s-routes-live-preview-live-viewport"
 					onclick={zoomOut}
 					aria-label={$m.lv_zoom_out}
 					title={$m.lv_zoom_out}
 				>
 					<svg
+						class="s-routes-live-preview-live-viewport"
 						width="22"
 						height="22"
 						viewBox="0 0 24 24"
@@ -2143,17 +2249,24 @@
 						stroke="currentColor"
 						stroke-width="2"
 					>
-						<circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-						<line x1="8" y1="11" x2="14" y2="11" />
+						<circle class="s-routes-live-preview-live-viewport" cx="11" cy="11" r="8" /><line
+							class="s-routes-live-preview-live-viewport"
+							x1="21"
+							y1="21"
+							x2="16.65"
+							y2="16.65"
+						/>
+						<line class="s-routes-live-preview-live-viewport" x1="8" y1="11" x2="14" y2="11" />
 					</svg>
 				</button>
 				<button
-					class="float-btn"
+					class="float-btn s-routes-live-preview-live-viewport"
 					onclick={resetZoom}
 					aria-label={$m.vol_fit_screen_aria}
 					title={$m.vol_fit_screen_aria}
 				>
 					<svg
+						class="s-routes-live-preview-live-viewport"
 						width="22"
 						height="22"
 						viewBox="0 0 24 24"
@@ -2162,18 +2275,22 @@
 						stroke-width="2"
 					>
 						<path
+							class="s-routes-live-preview-live-viewport"
 							d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"
 						/>
 					</svg>
 				</button>
-				{#if panelOneColumn}<div class="float-divider"></div>{/if}
+				{#if panelOneColumn}<div
+						class="float-divider s-routes-live-preview-live-viewport"
+					></div>{/if}
 				<button
-					class="float-btn"
+					class="float-btn s-routes-live-preview-live-viewport"
 					onclick={() => (showGridModal = true)}
 					aria-label={$m.lv_grid_settings}
 					title={$m.lv_grid_settings}
 				>
 					<svg
+						class="s-routes-live-preview-live-viewport"
 						width="22"
 						height="22"
 						viewBox="0 0 24 24"
@@ -2181,31 +2298,50 @@
 						stroke="currentColor"
 						stroke-width="2"
 					>
-						<rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" />
-						<rect x="14" y="14" width="7" height="7" /><rect x="3" y="14" width="7" height="7" />
+						<rect
+							class="s-routes-live-preview-live-viewport"
+							x="3"
+							y="3"
+							width="7"
+							height="7"
+						/><rect class="s-routes-live-preview-live-viewport" x="14" y="3" width="7" height="7" />
+						<rect
+							class="s-routes-live-preview-live-viewport"
+							x="14"
+							y="14"
+							width="7"
+							height="7"
+						/><rect class="s-routes-live-preview-live-viewport" x="3" y="14" width="7" height="7" />
 					</svg>
 				</button>
 				{#if cameraMode === 'double' && !swapLocked}
-					{#if panelOneColumn}<div class="float-divider"></div>{/if}
+					{#if panelOneColumn}<div
+							class="float-divider s-routes-live-preview-live-viewport"
+						></div>{/if}
 					<button
-						class="float-btn"
+						class="float-btn s-routes-live-preview-live-viewport"
 						class:float-btn-active={swapped}
 						onclick={() => (swapped = !swapped)}
 						aria-label={$m.lv_swap_orientation}
 						title={swapped ? $m.lv_orientation_swapped : $m.lv_orientation_normal}
 					>
-						<span class="material-symbols-outlined" style="font-size:22px" aria-hidden="true"
-							>swap_horiz</span
+						<span
+							class="material-symbols-outlined s-routes-live-preview-live-viewport"
+							style="font-size:22px"
+							aria-hidden="true">swap_horiz</span
 						>
 					</button>
 				{/if}
 			{/if}
 		</div>
 
-		<div class="capture-btn-wrapper" class:setup-view={setupView}>
+		<div
+			class="capture-btn-wrapper s-routes-live-preview-live-viewport"
+			class:setup-view={setupView}
+		>
 			{#if !setupView}
 				<button
-					class="capture-btn"
+					class="capture-btn s-routes-live-preview-live-viewport"
 					bind:this={captureBtn}
 					class:capturing={isCapturing}
 					onclick={handleCapture}
@@ -2213,61 +2349,73 @@
 					title={!captureReady ? $m.lv_capture_not_ready : needsStem ? $m.lv_needs_stem : undefined}
 					aria-label={$m.lv_capture_btn}
 				>
-					<div class="capture-ring outer"></div>
-					<div class="capture-ring middle"></div>
-					<div class="capture-circle"></div>
+					<div class="capture-ring outer s-routes-live-preview-live-viewport"></div>
+					<div class="capture-ring middle s-routes-live-preview-live-viewport"></div>
+					<div class="capture-circle s-routes-live-preview-live-viewport"></div>
 				</button>
 			{/if}
 			{#if lastPair && framesAvailable}
 				<!-- NEH-334: one live frame from each camera, never a capture. It sits
              beside the capture button, smaller and in the panel's colours. -->
 				<button
-					class="float-btn refresh-preview-btn"
+					class="float-btn refresh-preview-btn s-routes-live-preview-live-viewport"
 					onclick={refreshPreview}
 					disabled={framesInFlight > 0 || camerasBusy}
 					aria-label={$m.lv_refresh_preview}
 					title={$m.lv_refresh_preview}
 				>
-					<span class="material-symbols-outlined" style="font-size:22px" aria-hidden="true"
-						>refresh</span
+					<span
+						class="material-symbols-outlined s-routes-live-preview-live-viewport"
+						style="font-size:22px"
+						aria-hidden="true">refresh</span
 					>
 				</button>
 			{/if}
 			{#if retakeLast && !setupView}
 				{#if retakeConfirming}
 					<div
-						class="retake-last-confirm"
+						class="retake-last-confirm s-routes-live-preview-live-viewport"
 						style={`width: ${retakeWidth}px; max-height: ${Math.max(0, boardH - 32)}px; right: calc(100% + ${onRefocus ? 76 : 16}px);`}
 						role="group"
 						aria-labelledby="retake-last-q"
 					>
-						<p id="retake-last-q" class="retake-last-q">{$m.lvm_retake_confirm}</p>
-						<div class="retake-last-btns">
+						<p id="retake-last-q" class="retake-last-q s-routes-live-preview-live-viewport">
+							{$m.lvm_retake_confirm}
+						</p>
+						<div class="retake-last-btns s-routes-live-preview-live-viewport">
 							<button
-								class="btn btn-secondary"
+								class="btn btn-secondary s-routes-live-preview-live-viewport"
 								bind:this={retakeCancelBtn}
 								onclick={cancelRetakeLast}>{$m.common_cancel}</button
 							>
 							<button
-								class="btn btn-danger"
+								class="btn btn-danger s-routes-live-preview-live-viewport"
 								onclick={confirmRetakeLast}
 								disabled={isCapturing || !canCapture}
 							>
-								<span class="material-symbols-outlined icon-sm" aria-hidden="true">check</span>
+								<span
+									class="material-symbols-outlined icon-sm s-routes-live-preview-live-viewport"
+									aria-hidden="true">check</span
+								>
 								{$m.common_confirm}
 							</button>
 						</div>
 					</div>
 				{:else}
 					<button
-						class="retake-last-btn"
+						class="retake-last-btn s-routes-live-preview-live-viewport"
 						bind:this={retakeLastBtn}
 						style={`max-width: ${retakeWidth}px; right: calc(100% + ${onRefocus ? 76 : 16}px);`}
 						onclick={askRetakeLast}
 						disabled={isCapturing || !canCapture}
 					>
-						<span class="material-symbols-outlined icon-sm" aria-hidden="true">refresh</span>
-						<span>{$m.lv_retake_last(cameraMode !== 'double')}</span>
+						<span
+							class="material-symbols-outlined icon-sm s-routes-live-preview-live-viewport"
+							aria-hidden="true">refresh</span
+						>
+						<span class="s-routes-live-preview-live-viewport"
+							>{$m.lv_retake_last(cameraMode !== 'double')}</span
+						>
 					</button>
 				{/if}
 			{/if}
@@ -2275,13 +2423,14 @@
 				<!-- NEH-339: the focus check, on the other side of the capture button,
              in the same panel style. Not while the cameras are capturing. -->
 				<button
-					class="float-btn refocus-btn"
+					class="float-btn refocus-btn s-routes-live-preview-live-viewport"
 					onclick={onRefocus}
 					disabled={camerasBusy}
 					aria-label={$m.focus_refocus}
 					title={$m.focus_refocus}
 				>
 					<svg
+						class="s-routes-live-preview-live-viewport"
 						width="22"
 						height="22"
 						viewBox="0 0 24 24"
@@ -2292,9 +2441,10 @@
 						aria-hidden="true"
 					>
 						<path
+							class="s-routes-live-preview-live-viewport"
 							d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"
 						/>
-						<circle cx="12" cy="12" r="3" />
+						<circle class="s-routes-live-preview-live-viewport" cx="12" cy="12" r="3" />
 					</svg>
 				</button>
 			{/if}
@@ -2306,53 +2456,61 @@
 
 {#if showGridModal}
 	<div
-		class="modal-backdrop"
+		class="modal-backdrop s-routes-live-preview-live-viewport"
 		bind:this={gridBackdrop}
 		use:dismissible={{ onDismiss: closeGridModal }}
 	>
 		<div
-			class="modal-card dialog-fit"
+			class="modal-card dialog-fit s-routes-live-preview-live-viewport"
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="grid-modal-title"
 			use:trapFocus
 		>
-			<h3 class="modal-title" id="grid-modal-title">{$m.lv_grid_modal_title}</h3>
-			<p class="modal-subtitle">{$m.lv_grid_modal_subtitle}</p>
-			<div class="modal-body">
-				<div class="modal-toggle-row">
-					<div>
-						<p class="modal-toggle-title">{$m.lv_grid}</p>
-						<p class="modal-toggle-sub">{$m.lv_grid_desc}</p>
+			<h3 class="modal-title s-routes-live-preview-live-viewport" id="grid-modal-title">
+				{$m.lv_grid_modal_title}
+			</h3>
+			<p class="modal-subtitle s-routes-live-preview-live-viewport">{$m.lv_grid_modal_subtitle}</p>
+			<div class="modal-body s-routes-live-preview-live-viewport">
+				<div class="modal-toggle-row s-routes-live-preview-live-viewport">
+					<div class="s-routes-live-preview-live-viewport">
+						<p class="modal-toggle-title s-routes-live-preview-live-viewport">{$m.lv_grid}</p>
+						<p class="modal-toggle-sub s-routes-live-preview-live-viewport">{$m.lv_grid_desc}</p>
 					</div>
 					<button
-						class="toggle-btn"
+						class="toggle-btn s-routes-live-preview-live-viewport"
 						class:on={showGrid}
 						onclick={() => (showGrid = !showGrid)}
 						aria-label={$m.lv_grid}
 						aria-pressed={showGrid}
 					>
-						<div class="toggle-thumb" class:on={showGrid}></div>
+						<div class="toggle-thumb s-routes-live-preview-live-viewport" class:on={showGrid}></div>
 					</button>
 				</div>
-				<div class="modal-toggle-row">
-					<div>
-						<p class="modal-toggle-title">{$m.lv_guides}</p>
-						<p class="modal-toggle-sub">{$m.lv_guides_desc}</p>
+				<div class="modal-toggle-row s-routes-live-preview-live-viewport">
+					<div class="s-routes-live-preview-live-viewport">
+						<p class="modal-toggle-title s-routes-live-preview-live-viewport">{$m.lv_guides}</p>
+						<p class="modal-toggle-sub s-routes-live-preview-live-viewport">{$m.lv_guides_desc}</p>
 					</div>
 					<button
-						class="toggle-btn"
+						class="toggle-btn s-routes-live-preview-live-viewport"
 						class:on={showGuides}
 						onclick={() => (showGuides = !showGuides)}
 						aria-label={$m.lv_guides}
 						aria-pressed={showGuides}
 					>
-						<div class="toggle-thumb" class:on={showGuides}></div>
+						<div
+							class="toggle-thumb s-routes-live-preview-live-viewport"
+							class:on={showGuides}
+						></div>
 					</button>
 				</div>
 			</div>
-			<div class="modal-actions">
-				<button class="modal-btn confirm" onclick={closeGridModal}>{$m.common_close}</button>
+			<div class="modal-actions s-routes-live-preview-live-viewport">
+				<button
+					class="modal-btn confirm s-routes-live-preview-live-viewport"
+					onclick={closeGridModal}>{$m.common_close}</button
+				>
 			</div>
 		</div>
 	</div>
@@ -2360,793 +2518,3 @@
 
 <!-- "Restart the unit" from a camera that is not answering (NEH-418). -->
 <PowerControl bind:this={power} />
-
-<style>
-	.viewport-outer {
-		flex: 1;
-		position: relative;
-		background-color: var(--color-bg);
-		overflow: hidden;
-		min-height: 0;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		padding: 16px;
-	}
-
-	.mat-board {
-		position: relative;
-		width: 100%;
-		height: 100%;
-		background-color: #2c2920;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		border-radius: var(--radius-sm);
-	}
-
-	/* The banners are centred with margin-inline: auto between left: 0 and
-     right: 0, not with left: 50% and a transform: left: 50% leaves a box only
-     the right half of the feed to size itself in, so on the unit's narrow
-     feed the text wrapped to a word per line (NEH-324). */
-	/* Failed-capture banner — the same visual language as the reconnect
-     banner, but opaque and without the pulse: it is a state that calls for
-     action, not a wait. z-index 60 puts it above everything drawn in the
-     viewport (guides and overlays go up to 50), so it is not hidden while
-     the operator has the framing guides on. */
-	/* Same place and shape as the error banner, in neutral colours. */
-	.capture-note-banner {
-		position: absolute;
-		top: 10px;
-		left: 0;
-		right: 0;
-		margin-inline: auto;
-		width: fit-content;
-		z-index: 60;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		max-width: 80%;
-		padding: 8px 16px;
-		background: rgba(30, 30, 30, 0.92);
-		color: #fff;
-		font-size: 0.8rem;
-		border-radius: 20px;
-		backdrop-filter: blur(4px);
-		pointer-events: none;
-	}
-
-	.capture-error-banner {
-		position: absolute;
-		top: 10px;
-		left: 0;
-		right: 0;
-		margin-inline: auto;
-		width: fit-content;
-		z-index: 60;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		max-width: 80%;
-		padding: 8px 16px;
-		background: rgba(190, 45, 35, 0.96);
-		color: #fff;
-		font-size: 0.8rem;
-		border-radius: 20px;
-		backdrop-filter: blur(4px);
-		pointer-events: none;
-	}
-
-	/* Banner: the volume has no stem. Unlike the error banner, it receives
-     clicks: it carries the link to the volume's form. */
-	.needs-stem-banner {
-		position: absolute;
-		top: 10px;
-		left: 0;
-		right: 0;
-		margin-inline: auto;
-		width: fit-content;
-		z-index: 60;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		max-width: 80%;
-		padding: 8px 16px;
-		background: rgba(30, 30, 30, 0.94);
-		border: 1px solid var(--color-highlight);
-		color: #fff;
-		font-size: 0.8rem;
-		border-radius: 20px;
-		backdrop-filter: blur(4px);
-	}
-	.needs-stem-link {
-		color: var(--color-highlight);
-		font-weight: var(--fw-bold);
-		text-decoration: underline;
-		white-space: nowrap;
-	}
-
-	.reconnect-banner {
-		position: absolute;
-		top: 10px;
-		left: 0;
-		right: 0;
-		margin-inline: auto;
-		width: fit-content;
-		z-index: 30;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		max-width: 80%;
-		padding: 6px 14px;
-		background: rgba(220, 80, 60, 0.88);
-		color: #fff;
-		font-size: 0.75rem;
-		border-radius: 20px;
-		backdrop-filter: blur(4px);
-		pointer-events: none;
-		animation: pulse-opacity 1.5s ease-in-out infinite;
-	}
-
-	/* A failed capture and a lost preview connection can show both banners at
-     once, both centered at the top: the reconnect banner then moves down so
-     it is not hidden under the failed-capture banner. */
-	.reconnect-banner.stacked {
-		top: 52px;
-	}
-
-	/* Last-pair mode's failed fetch: the same banner, still, since nothing is
-     being retried. */
-	.reconnect-banner.preview-failed {
-		animation: none;
-	}
-
-	@keyframes pulse-opacity {
-		0%,
-		100% {
-			opacity: 1;
-		}
-		50% {
-			opacity: 0.6;
-		}
-	}
-
-	/* width/aspect-ratio are the fallback until the board (.mat-board) is
-     first measured — viewportBox is 0x0 on that first tick and the element
-     has no inline size yet, so without them it would collapse to 0. Once
-     viewportBox is no longer 0x0, the inline size (width/height in px)
-     overrides these two rules. max-height: 100% is deliberately absent:
-     with width: 100% it would cut the height but not the width and break
-     the aspect ratio, and the inline size from fitBox already fits the
-     board. */
-	.camera-viewport {
-		position: relative;
-		width: 100%;
-		aspect-ratio: 4 / 3;
-		background-color: #0a0a0a;
-		border: 1px solid rgba(90, 140, 98, 0.2);
-		box-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
-		overflow: hidden;
-		cursor: crosshair;
-	}
-
-	.camera-viewport.flash::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		background-color: rgba(255, 255, 255, 0.3);
-		z-index: 50;
-		pointer-events: none;
-		animation: flash 150ms ease;
-	}
-
-	@keyframes flash {
-		0% {
-			opacity: 0.3;
-		}
-		100% {
-			opacity: 0;
-		}
-	}
-
-	/* Holds the left and right panels side by side. In double mode each
-     panel's flex-grow is set inline from its frame's shape (leftFeedAspect,
-     rightFeedAspect). */
-	.camera-feeds-wrapper {
-		display: flex;
-		width: 100%;
-		height: 100%;
-		transition: transform 0.3s ease;
-	}
-
-	.camera-feed {
-		flex: 1 1 0;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		position: relative;
-		overflow: hidden;
-		border-right: 1px solid rgba(255, 255, 255, 0.06);
-	}
-
-	.camera-feed:last-child {
-		border-right: none;
-	}
-
-	/* Missing camera (404 on its last preview fetch, NEH-229) */
-	.camera-missing {
-		position: absolute;
-		top: 50%;
-		left: 50%;
-		transform: translate(-50%, -50%);
-		max-width: 80%;
-		background: rgba(19, 17, 16, 0.85);
-		backdrop-filter: blur(2px);
-		border: 1px solid rgba(255, 255, 255, 0.1);
-		border-radius: var(--radius-md);
-		padding: 10px 16px;
-		font-size: var(--text-sm);
-		font-weight: var(--fw-medium);
-		color: var(--color-light);
-		text-align: center;
-		z-index: 6;
-		pointer-events: none;
-	}
-
-	/* The not-answering notice carries a button, so it takes the pointer. */
-	.camera-not-answering {
-		pointer-events: auto;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 8px;
-	}
-
-	.camera-not-answering p {
-		margin: 0;
-	}
-
-	.feed-img {
-		width: 100%;
-		height: 100%;
-		object-fit: contain;
-		display: block;
-	}
-
-	/* Global because a confirmed pair's label is PageCameraLabel's element. */
-	.camera-feed :global(.feed-label) {
-		position: absolute;
-		top: 8px;
-		left: 8px;
-		background: rgba(19, 17, 16, 0.75);
-		backdrop-filter: blur(2px);
-		border: 1px solid rgba(255, 255, 255, 0.1);
-		border-radius: 4px;
-		padding: 4px 10px;
-		font-size: 14px;
-		font-weight: 700;
-		color: var(--color-light);
-		pointer-events: none;
-		z-index: 5;
-		white-space: nowrap;
-	}
-
-	.camera-feed :global(.feed-label.right) {
-		left: auto;
-		right: 8px;
-	}
-
-	/* What a pane shows in last-pair mode (NEH-334), under the camera's
-     label and in its style, lighter. */
-	.feed-source {
-		position: absolute;
-		top: 44px;
-		left: 8px;
-		background: rgba(19, 17, 16, 0.75);
-		backdrop-filter: blur(2px);
-		border: 1px solid rgba(255, 255, 255, 0.1);
-		border-radius: 4px;
-		padding: 2px 8px;
-		font-size: 12px;
-		font-weight: var(--fw-medium);
-		color: var(--color-light-grey);
-		pointer-events: none;
-		z-index: 5;
-	}
-
-	.feed-source.right {
-		left: auto;
-		right: 8px;
-	}
-
-	.no-stream {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 8px;
-		color: var(--color-light-grey);
-		opacity: 0.4;
-		text-align: center;
-		padding: 16px;
-	}
-
-	.no-stream span {
-		font-size: var(--text-base);
-		font-weight: var(--fw-medium);
-	}
-	.no-stream small {
-		font-size: var(--text-sm);
-	}
-
-	.grid-line {
-		position: absolute;
-		pointer-events: none;
-		z-index: 20;
-		background-color: rgba(0, 210, 255, 0.5);
-	}
-
-	.grid-line.vertical {
-		top: 0;
-		bottom: 0;
-		width: 1px;
-	}
-	.grid-line.horizontal {
-		left: 0;
-		right: 0;
-		height: 1px;
-	}
-
-	.guide {
-		position: absolute;
-		z-index: 30;
-		/* Without this the browser treats the gesture as a scroll and takes it
-       over: pointer events stop arriving in the middle of the drag. */
-		touch-action: none;
-	}
-
-	/* 24px, not 16: the strip has to be grabbed with a finger. It stays below
-     the 44px touch minimum on purpose — a 44px vertical guide would cover a
-     whole column of the image being framed, and unlike a button, a guide is
-     visible before it is grabbed and is dragged rather than tapped. */
-	.guide.vertical {
-		top: 0;
-		bottom: 0;
-		width: 24px;
-		margin-left: -12px;
-		cursor: ew-resize;
-	}
-	.guide.horizontal {
-		left: 0;
-		right: 0;
-		height: 24px;
-		margin-top: -12px;
-		cursor: ns-resize;
-	}
-
-	.guide-line {
-		position: absolute;
-		background-color: rgba(220, 50, 50, 0.8);
-		transition: background-color var(--transition-fast);
-	}
-
-	.guide.vertical .guide-line {
-		left: 50%;
-		top: 0;
-		bottom: 0;
-		width: 1px;
-		transform: translateX(-50%);
-	}
-	.guide.horizontal .guide-line {
-		top: 50%;
-		left: 0;
-		right: 0;
-		height: 1px;
-		transform: translateY(-50%);
-	}
-	.guide:hover .guide-line {
-		background-color: rgba(255, 80, 80, 1);
-	}
-
-	.metadata-bar {
-		position: absolute;
-		bottom: 0;
-		left: 0;
-		right: 0;
-		height: 32px;
-		background-color: #18181b;
-		border-top: 1px solid rgba(255, 255, 255, 0.1);
-		display: flex;
-		align-items: center;
-		padding: 0 16px;
-		z-index: 40;
-	}
-
-	.floating-controls {
-		position: absolute;
-		top: 75px;
-		right: 1px;
-		z-index: 40;
-		background-color: rgba(26, 24, 21, 0.9);
-		backdrop-filter: blur(4px);
-		border: 1px solid rgba(90, 140, 98, 0.3);
-		border-radius: var(--radius-xl);
-		padding: 6px;
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		width: 56px;
-		align-items: center;
-		/* No scroll on purpose: the panel is sized by its content. It sits inside
-       the viewport, which clips any overflow, so any added control has to be
-       checked against the space available. */
-		transition: width var(--transition-base);
-	}
-
-	/* Collapsed: only the toggle button, to give the area back to the feed */
-	.floating-controls.collapsed {
-		background-color: rgba(26, 24, 21, 0.6);
-	}
-
-	/* Folded: a grid filled column by column, its row count set inline from the
-     height available. `direction: rtl` starts the first column at the right
-     edge, so the collapse toggle stays where it is when the panel opens, and
-     the panel grows leftwards. */
-	.floating-controls.folded {
-		display: grid;
-		grid-auto-flow: column;
-		grid-auto-columns: var(--touch-target-min);
-		gap: 4px;
-		width: auto;
-		direction: rtl;
-		justify-items: center;
-		align-items: center;
-	}
-
-	.float-btn-toggle {
-		color: var(--color-light);
-	}
-
-	.float-btn {
-		/* 44px, not 64: the volume view's rail can afford 64 because it is a
-       full-height bar; this panel sits inside the viewport. */
-		width: var(--touch-target-min);
-		height: var(--touch-target-min);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		background: none;
-		border: none;
-		cursor: pointer;
-		color: var(--color-light-grey);
-		border-radius: var(--radius-md);
-		transition:
-			color var(--transition-fast),
-			background-color var(--transition-fast);
-	}
-
-	.float-btn:hover {
-		color: var(--color-primary);
-		background-color: rgba(255, 255, 255, 0.05);
-	}
-	.float-btn-active {
-		color: var(--color-primary);
-	}
-	.float-btn-active:hover {
-		color: var(--color-primary);
-	}
-
-	.float-divider {
-		width: 32px;
-		height: 1px;
-		background-color: var(--border-color);
-	}
-
-	.capture-btn-wrapper {
-		position: absolute;
-		bottom: 24px;
-		left: 50%;
-		transform: translateX(-50%);
-		z-index: 50;
-	}
-
-	/* Without the capture button the two buttons beside it keep their places. */
-	.capture-btn-wrapper.setup-view {
-		width: 60px;
-		height: 60px;
-	}
-
-	.capture-btn {
-		position: relative;
-		width: 60px;
-		height: 60px;
-		background: none;
-		border: none;
-		cursor: pointer;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		padding: 0;
-		transition: opacity var(--transition-fast);
-	}
-
-	.capture-btn:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	/* "Refresh preview" (NEH-334): a panel button to the right of the capture
-     button, which stays centred; the background and border are the
-     floating panel's, so it reads as a control, not a second shutter. */
-	.refresh-preview-btn {
-		position: absolute;
-		top: 50%;
-		left: calc(100% + 16px);
-		transform: translateY(-50%);
-		background-color: rgba(26, 24, 21, 0.9);
-		border: 1px solid rgba(90, 140, 98, 0.3);
-		border-radius: 50%;
-	}
-
-	.refresh-preview-btn:hover:not(:disabled) {
-		background-color: rgba(26, 24, 21, 0.9);
-	}
-	.refresh-preview-btn:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	/* "Refocus" (NEH-339): the mirror of "Refresh preview", to the left of
-     the capture button. */
-	.refocus-btn {
-		position: absolute;
-		top: 50%;
-		right: calc(100% + 16px);
-		transform: translateY(-50%);
-		background-color: rgba(26, 24, 21, 0.9);
-		border: 1px solid rgba(90, 140, 98, 0.3);
-		border-radius: 50%;
-	}
-
-	.refocus-btn:hover:not(:disabled) {
-		background-color: rgba(26, 24, 21, 0.9);
-	}
-	.refocus-btn:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	/* NEH-388: "Retake the last opening" and its confirmation, left of the
-     capture button (past "Refocus"), bottom-aligned with it; the inline
-     style sets the width the board leaves and the offset. */
-	.retake-last-btn {
-		position: absolute;
-		bottom: 8px;
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		min-height: var(--touch-target-min);
-		width: max-content;
-		padding: 6px 12px;
-		background-color: rgba(26, 24, 21, 0.9);
-		border: 1px solid rgba(90, 140, 98, 0.3);
-		border-radius: var(--radius-xl);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		line-height: 1.25;
-		text-align: left;
-		color: var(--color-light);
-		cursor: pointer;
-	}
-	.retake-last-btn:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-	.retake-last-confirm {
-		position: absolute;
-		bottom: 0;
-		box-sizing: border-box;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		padding: 8px;
-		overflow-y: auto;
-		background-color: rgba(26, 24, 21, 0.95);
-		border: 1px solid var(--color-highlight);
-		border-radius: var(--radius-md);
-	}
-	.retake-last-q {
-		margin: 0;
-		font-size: var(--text-sm);
-		line-height: 1.35;
-		color: var(--color-light);
-	}
-	.retake-last-btns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-	}
-	.retake-last-btns .btn {
-		flex: 1 1 auto;
-		min-height: var(--touch-target-min);
-		justify-content: center;
-	}
-
-	.capture-ring {
-		position: absolute;
-		border-radius: 50%;
-		transition: transform var(--transition-fast);
-	}
-
-	.capture-ring.outer {
-		inset: 0;
-		border: 2px solid rgba(255, 255, 255, 0.6);
-		animation: pulse-ring 2s ease infinite;
-	}
-	.capture-ring.middle {
-		width: 52px;
-		height: 52px;
-		border: 1.5px solid rgba(255, 255, 255, 0.3);
-	}
-
-	.capture-circle {
-		width: 44px;
-		height: 44px;
-		background-color: white;
-		border-radius: 50%;
-		box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
-		transition: transform var(--transition-fast);
-		z-index: 1;
-	}
-
-	.capture-btn:hover:not(:disabled) .capture-circle {
-		transform: scale(0.93);
-	}
-	.capture-btn:active:not(:disabled) .capture-circle {
-		transform: scale(0.88);
-	}
-	.capture-btn.capturing .capture-ring.outer {
-		border-color: var(--color-primary);
-		animation: none;
-	}
-
-	@keyframes pulse-ring {
-		0% {
-			opacity: 1;
-			transform: scale(1);
-		}
-		50% {
-			opacity: 0.7;
-			transform: scale(1.05);
-		}
-		100% {
-			opacity: 1;
-			transform: scale(1);
-		}
-	}
-
-	/* ── Modal ── */
-	.modal-backdrop {
-		position: fixed;
-		inset: 0;
-		background-color: rgba(0, 0, 0, 0.6);
-		backdrop-filter: blur(4px);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 100;
-		padding: 24px;
-	}
-
-	.modal-card {
-		background-color: var(--color-surface-alt);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 32px 28px;
-		width: 100%;
-		max-width: 420px;
-		box-shadow: var(--shadow-lg);
-	}
-
-	.modal-title {
-		font-size: var(--text-h3);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0 0 6px;
-	}
-	.modal-subtitle {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0 0 24px;
-	}
-
-	.modal-body {
-		display: flex;
-		flex-direction: column;
-		gap: 20px;
-		margin-bottom: 24px;
-	}
-
-	.modal-toggle-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 16px;
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-	}
-
-	.modal-toggle-title {
-		font-size: var(--text-sm);
-		font-weight: var(--fw-semibold);
-		color: var(--color-light);
-		margin: 0 0 2px;
-	}
-	.modal-toggle-sub {
-		font-size: var(--text-xs);
-		color: var(--color-light-grey);
-		margin: 0;
-	}
-
-	.toggle-btn {
-		width: 48px;
-		height: 24px;
-		border-radius: var(--radius-full);
-		background-color: var(--color-surface-alt);
-		border: 1px solid var(--border-color);
-		cursor: pointer;
-		position: relative;
-		transition: background-color var(--transition-base);
-		flex-shrink: 0;
-	}
-
-	.toggle-btn.on {
-		background-color: var(--color-primary);
-		border-color: var(--color-primary);
-	}
-
-	.toggle-thumb {
-		position: absolute;
-		top: 2px;
-		left: 2px;
-		width: 18px;
-		height: 18px;
-		border-radius: 50%;
-		background-color: var(--color-light-grey);
-		transition:
-			transform var(--transition-base),
-			background-color var(--transition-base);
-	}
-
-	.toggle-thumb.on {
-		transform: translateX(24px);
-		background-color: white;
-	}
-
-	.modal-actions {
-		display: flex;
-		gap: 12px;
-	}
-
-	.modal-btn {
-		flex: 1;
-		height: 44px;
-		border-radius: var(--radius-md);
-		font-family: var(--font-family);
-		font-size: var(--text-base);
-		font-weight: var(--fw-bold);
-		cursor: pointer;
-		transition: all var(--transition-base);
-		border: 1px solid var(--border-color);
-	}
-
-	.modal-btn.confirm {
-		background-color: var(--color-primary);
-		color: white;
-		border-color: var(--color-primary);
-		box-shadow: 0 4px 12px rgba(90, 140, 98, 0.3);
-	}
-	.modal-btn.confirm:hover {
-		background-color: var(--color-primary-hover);
-	}
-</style>

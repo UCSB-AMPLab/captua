@@ -50,45 +50,13 @@
 </script>
 
 {#if shown}
-	<div class="una" role="status" data-unit-not-answering bind:this={band}>
-		<span class="una-text">{$m.unit_not_answering}</span>
-		<button type="button" class="una-btn" data-always-reachable onclick={() => onReload()}
-			>{$m.unit_not_answering_reload}</button
+	<div class="una s-unit-not-answering" role="status" data-unit-not-answering bind:this={band}>
+		<span class="una-text s-unit-not-answering">{$m.unit_not_answering}</span>
+		<button
+			type="button"
+			class="una-btn s-unit-not-answering"
+			data-always-reachable
+			onclick={() => onReload()}>{$m.unit_not_answering_reload}</button
 		>
 	</div>
 {/if}
-
-<style>
-	.una {
-		position: relative;
-		z-index: 1100;
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 0 12px 0 16px;
-		box-sizing: border-box;
-		background-color: var(--color-surface-alt);
-		border-bottom: 2px solid var(--color-warning);
-		color: var(--color-light);
-		font-size: var(--text-sm);
-		line-height: 1.35;
-	}
-	.una-text {
-		flex: 1;
-		min-width: 0;
-		padding: 6px 0;
-	}
-	.una-btn {
-		flex-shrink: 0;
-		min-height: var(--touch-target-min);
-		padding: 0 16px;
-		border: 1px solid var(--color-warning);
-		border-radius: var(--radius-md);
-		background: none;
-		color: var(--color-light);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		cursor: pointer;
-	}
-</style>

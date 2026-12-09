@@ -326,7 +326,7 @@
 </script>
 
 <div
-	class="cc-view"
+	class="cc-view s-routes-live-preview-colour-card-step"
 	data-colour-card
 	role="dialog"
 	aria-modal="true"
@@ -336,68 +336,93 @@
 	use:trapFocus
 	use:dismissible={{ onDismiss: () => {}, escape: false, backdrop: false }}
 >
-	<div class="topbar">
-		<div class="topbar-title">
-			<span class="cc-name">{$m.cc_title}</span>
+	<div class="topbar s-routes-live-preview-colour-card-step">
+		<div class="topbar-title s-routes-live-preview-colour-card-step">
+			<span class="cc-name s-routes-live-preview-colour-card-step">{$m.cc_title}</span>
 			{#if projectName || volumeName}
-				<nav class="breadcrumb" aria-label={$m.tb_breadcrumb_nav}>
-					{#if projectName}<span class="bc-item">{projectName}</span>{/if}
-					{#if projectName && volumeName}<span class="bc-item bc-sep" aria-hidden="true">/</span
+				<nav
+					class="breadcrumb s-routes-live-preview-colour-card-step"
+					aria-label={$m.tb_breadcrumb_nav}
+				>
+					{#if projectName}<span class="bc-item s-routes-live-preview-colour-card-step"
+							>{projectName}</span
 						>{/if}
-					{#if volumeName}<span class="bc-item bc-volume">{volumeName}</span>{/if}
+					{#if projectName && volumeName}<span
+							class="bc-item bc-sep s-routes-live-preview-colour-card-step"
+							aria-hidden="true">/</span
+						>{/if}
+					{#if volumeName}<span class="bc-item bc-volume s-routes-live-preview-colour-card-step"
+							>{volumeName}</span
+						>{/if}
 				</nav>
 			{/if}
 		</div>
 	</div>
 
-	<div class="sf">
-		<div class="sf-body">
-			<div class="cc-head">
-				<h2 class="cc-q" id="cc-heading">{$m.cc_heading}</h2>
+	<div class="sf s-routes-live-preview-colour-card-step">
+		<div class="sf-body s-routes-live-preview-colour-card-step">
+			<div class="cc-head s-routes-live-preview-colour-card-step">
+				<h2 class="cc-q s-routes-live-preview-colour-card-step" id="cc-heading">{$m.cc_heading}</h2>
 				{#if !gone}
-					<p class="sf-small">
+					<p class="sf-small s-routes-live-preview-colour-card-step">
 						{#if shownReason === 'start'}{$m.cc_reason_start}{:else if shownReason === 'begun_without'}{$m.cc_reason_begun_without}{:else if shownReason === 'settings_changed'}{$m.cc_reason_settings_changed}{/if}
 						{$m.cc_how}
 					</p>
 				{/if}
 			</div>
 			{#if error}
-				<div class="action-notice is-error" role="alert">
-					<span class="material-symbols-outlined" aria-hidden="true">error</span>
-					<span class="action-notice-text">{error}</span>
+				<div class="action-notice is-error s-routes-live-preview-colour-card-step" role="alert">
+					<span
+						class="material-symbols-outlined s-routes-live-preview-colour-card-step"
+						aria-hidden="true">error</span
+					>
+					<span class="action-notice-text s-routes-live-preview-colour-card-step">{error}</span>
 				</div>
 			{/if}
 			{#if set && !gone}
-				<div class="cc-cards">
+				<div class="cc-cards s-routes-live-preview-colour-card-step">
 					{#each order as cam (cam)}
 						{@const shot = shotOf(cam)}
-						<div class="cc-card" data-cc-camera={cam} class:is-next={cam === nextCamera}>
-							<span class="cc-cam">{capitalised(cameraName(cam))}</span>
+						<div
+							class="cc-card s-routes-live-preview-colour-card-step"
+							data-cc-camera={cam}
+							class:is-next={cam === nextCamera}
+						>
+							<span class="cc-cam s-routes-live-preview-colour-card-step"
+								>{capitalised(cameraName(cam))}</span
+							>
 							<ExposureAutomaticNote
 								camera={capitalised(cameraName(cam))}
 								settings={set.automatic?.[cam]}
 							/>
-							<div class="cc-frame">
+							<div class="cc-frame s-routes-live-preview-colour-card-step">
 								{#if shooting === cam}
-									<p class="empty-msg" role="status">
-										<span class="img-viewer-spinner" aria-hidden="true"></span>{$m.cc_taking}
+									<p class="empty-msg s-routes-live-preview-colour-card-step" role="status">
+										<span
+											class="img-viewer-spinner s-routes-live-preview-colour-card-step"
+											aria-hidden="true"
+										></span>{$m.cc_taking}
 									</p>
 								{:else if shot && shot.preview && !unshown[shot.capture_id]}
 									<img
-										class="cc-img"
+										class="cc-img s-routes-live-preview-colour-card-step"
 										src={colourCardApi.shotImageUrl(volumeId, shot)}
 										alt={$m.cc_shot_alt(cameraName(cam))}
 										draggable="false"
 										onerror={() => (unshown = { ...unshown, [shot.capture_id]: true })}
 									/>
 								{:else if shot}
-									<p class="empty-msg">{shot.preview ? $m.cc_shot_unshown : $m.cc_shot_raw}</p>
+									<p class="empty-msg s-routes-live-preview-colour-card-step">
+										{shot.preview ? $m.cc_shot_unshown : $m.cc_shot_raw}
+									</p>
 								{:else}
-									<p class="empty-msg">{$m.cc_no_shot}</p>
+									<p class="empty-msg s-routes-live-preview-colour-card-step">{$m.cc_no_shot}</p>
 								{/if}
 							</div>
 							<button
-								class="btn {shot ? 'btn-secondary' : 'btn-primary'} cc-take"
+								class="btn {shot
+									? 'btn-secondary'
+									: 'btn-primary'} cc-take s-routes-live-preview-colour-card-step"
 								data-cc-take
 								disabled={busy || (!shot && cam !== nextCamera)}
 								onclick={() => take(cam)}>{shot ? $m.cc_take_again : $m.cc_take}</button
@@ -406,29 +431,38 @@
 					{/each}
 				</div>
 			{:else if !gone && working}
-				<p class="sf-small" role="status">
-					<span class="img-viewer-spinner" aria-hidden="true"></span>{$m.cc_opening}
+				<p class="sf-small s-routes-live-preview-colour-card-step" role="status">
+					<span class="img-viewer-spinner s-routes-live-preview-colour-card-step" aria-hidden="true"
+					></span>{$m.cc_opening}
 				</p>
 			{/if}
 		</div>
 
-		<div class="sf-foot">
-			<span class="cc-spacer"></span>
+		<div class="sf-foot s-routes-live-preview-colour-card-step">
+			<span class="cc-spacer s-routes-live-preview-colour-card-step"></span>
 			{#if onLeave}
-				<button class="btn btn-ghost" onclick={onLeave} disabled={shooting !== null}
-					>{$m.camwhich_leave}</button
+				<button
+					class="btn btn-ghost s-routes-live-preview-colour-card-step"
+					onclick={onLeave}
+					disabled={shooting !== null}>{$m.camwhich_leave}</button
 				>
 			{/if}
 			{#if !gone}
 				{#if set === null && !working}
-					<button class="btn btn-secondary" onclick={() => void openSet()}>{$m.common_retry}</button
+					<button
+						class="btn btn-secondary s-routes-live-preview-colour-card-step"
+						onclick={() => void openSet()}>{$m.common_retry}</button
 					>
 				{/if}
-				<button class="btn btn-secondary" onclick={() => (confirmingSkip = true)} disabled={busy}
-					>{$m.cc_skip}</button
+				<button
+					class="btn btn-secondary s-routes-live-preview-colour-card-step"
+					onclick={() => (confirmingSkip = true)}
+					disabled={busy}>{$m.cc_skip}</button
 				>
-				<button class="btn btn-primary" onclick={finish} disabled={!complete || busy}
-					>{$m.cc_continue}</button
+				<button
+					class="btn btn-primary s-routes-live-preview-colour-card-step"
+					onclick={finish}
+					disabled={!complete || busy}>{$m.cc_continue}</button
 				>
 			{/if}
 		</div>
@@ -437,12 +471,12 @@
 
 {#if confirmingSkip}
 	<div
-		class="cc-backdrop"
+		class="cc-backdrop s-routes-live-preview-colour-card-step"
 		use:toBody
 		use:dismissible={{ onDismiss: () => !working && (confirmingSkip = false) }}
 	>
 		<div
-			class="cc-confirm dialog-fit"
+			class="cc-confirm dialog-fit s-routes-live-preview-colour-card-step"
 			role="dialog"
 			aria-modal="true"
 			tabindex="-1"
@@ -450,258 +484,24 @@
 			aria-describedby="cc-skip-body"
 			use:trapFocus
 		>
-			<h3 class="cc-confirm-title" id="cc-skip-title">{$m.cc_skip_title}</h3>
-			<p class="cc-confirm-body" id="cc-skip-body">{$m.cc_skip_body}</p>
-			<div class="cc-confirm-actions">
-				<button class="btn btn-ghost" disabled={working} onclick={() => (confirmingSkip = false)}
-					>{$m.common_cancel}</button
+			<h3 class="cc-confirm-title s-routes-live-preview-colour-card-step" id="cc-skip-title">
+				{$m.cc_skip_title}
+			</h3>
+			<p class="cc-confirm-body s-routes-live-preview-colour-card-step" id="cc-skip-body">
+				{$m.cc_skip_body}
+			</p>
+			<div class="cc-confirm-actions s-routes-live-preview-colour-card-step">
+				<button
+					class="btn btn-ghost s-routes-live-preview-colour-card-step"
+					disabled={working}
+					onclick={() => (confirmingSkip = false)}>{$m.common_cancel}</button
 				>
-				<button class="btn btn-primary" disabled={working} onclick={skip}
-					>{$m.cc_skip_confirm}</button
+				<button
+					class="btn btn-primary s-routes-live-preview-colour-card-step"
+					disabled={working}
+					onclick={skip}>{$m.cc_skip_confirm}</button
 				>
 			</div>
 		</div>
 	</div>
 {/if}
-
-<style>
-	/* Over the whole capture screen and anything open on it, as "Which camera
-	   is this?" (WhichCamera.svelte), whose layout this follows. */
-	.cc-view {
-		position: fixed;
-		/* Below the banner for a unit that is not answering, while it shows. */
-		inset: var(--banner-h, 0px) 0 0 0;
-		z-index: 1000;
-		display: flex;
-		flex-direction: column;
-		background-color: var(--color-bg);
-		overflow: hidden;
-	}
-	.topbar {
-		height: 72px;
-		width: 100%;
-		background-color: var(--color-surface-alt);
-		border-bottom: 2px solid var(--color-primary);
-		display: flex;
-		align-items: center;
-		padding: 0 32px;
-		flex-shrink: 0;
-		box-sizing: border-box;
-	}
-	.topbar-title {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-	}
-	.cc-name {
-		font-size: var(--text-base);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		line-height: 1.2;
-		white-space: nowrap;
-	}
-	.breadcrumb {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		font-size: 13px;
-		min-width: 0;
-	}
-	.bc-item {
-		color: var(--color-light-grey);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.bc-sep {
-		flex-shrink: 0;
-	}
-	.bc-volume {
-		color: var(--color-light);
-		font-weight: var(--fw-bold);
-	}
-	@media (max-width: 900px) {
-		.topbar {
-			padding: 0 16px;
-		}
-	}
-
-	.sf {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-	}
-	.sf-body {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		padding: 10px 16px;
-		overflow: hidden;
-	}
-	.sf-foot {
-		flex-shrink: 0;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 10px 16px;
-		background-color: var(--color-surface);
-		border-top: 1px solid var(--border-color);
-	}
-	.cc-spacer {
-		flex: 1;
-	}
-	.sf-foot .btn {
-		font-size: 13px;
-		padding: 8px 12px;
-		flex-shrink: 0;
-		white-space: nowrap;
-		min-height: var(--touch-target-min);
-	}
-	.sf-small {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.4;
-	}
-	.sf-small .img-viewer-spinner {
-		display: inline-block;
-		vertical-align: middle;
-		margin-right: 8px;
-	}
-	.cc-head {
-		flex-shrink: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-	.cc-q {
-		margin: 0;
-		font-size: var(--text-h4);
-		font-weight: var(--fw-bold);
-		line-height: 1.25;
-		color: var(--color-light);
-	}
-	.sf-body > .action-notice {
-		margin: 0;
-		padding: 8px 12px;
-		line-height: 1.45;
-		flex-shrink: 0;
-	}
-	.action-notice .material-symbols-outlined {
-		font-size: 18px;
-		color: var(--color-error);
-		flex-shrink: 0;
-	}
-
-	/* One card per camera: its name, its shot, its button. */
-	.cc-cards {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		justify-content: center;
-		gap: 16px;
-	}
-	.cc-card {
-		flex: 1 1 0;
-		max-width: 420px;
-		min-width: 0;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		padding: 8px;
-		border: 2px solid var(--border-color);
-		border-radius: var(--radius-md);
-		background-color: var(--color-surface);
-		box-sizing: border-box;
-	}
-	.cc-card.is-next {
-		border-color: var(--color-selected);
-	}
-	.cc-cam {
-		flex-shrink: 0;
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.cc-frame {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		overflow: hidden;
-		border-radius: 3px;
-		background: #0a0a0a;
-	}
-	.cc-img {
-		width: 100%;
-		height: 100%;
-		object-fit: contain;
-		display: block;
-	}
-	.empty-msg {
-		margin: 0;
-		padding: 8px;
-		font-size: var(--text-sm);
-		line-height: 1.4;
-		color: var(--color-light-grey);
-		text-align: center;
-	}
-	.cc-take {
-		flex-shrink: 0;
-		min-height: var(--touch-target-min);
-		white-space: nowrap;
-	}
-
-	/* The skip confirmation, over the step. */
-	.cc-backdrop {
-		position: fixed;
-		inset: 0;
-		background-color: rgba(0, 0, 0, 0.6);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 1010;
-		padding: 24px;
-	}
-	.cc-confirm {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		background-color: var(--color-surface-alt);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 20px 24px;
-		width: 100%;
-		max-width: 480px;
-		box-shadow: var(--shadow-lg);
-	}
-	.cc-confirm-title {
-		margin: 0;
-		font-size: var(--text-h4);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-	.cc-confirm-body {
-		margin: 0;
-		font-size: var(--text-base);
-		line-height: 1.45;
-		color: var(--color-light);
-	}
-	.cc-confirm-actions {
-		display: flex;
-		justify-content: flex-end;
-		flex-wrap: wrap;
-		gap: 10px;
-	}
-	.cc-confirm-actions .btn {
-		min-height: var(--touch-target-min);
-	}
-</style>

@@ -502,24 +502,27 @@
 </script>
 
 {#snippet figure(value: Figure, label: string, colour: string)}
-	<div class="kpi-card">
-		<div class="kpi-line" style="background: var({colour})"></div>
-		<div class="kpi-number">{isLoadingStats ? '—' : figureText(value)}</div>
-		<div class="kpi-label">{label}</div>
-		{#if value === 'failed'}<div class="kpi-failed">{$m.dash_kpi_failed}</div>{/if}
+	<div class="kpi-card s-routes-dashboard-page">
+		<div class="kpi-line s-routes-dashboard-page" style="background: var({colour})"></div>
+		<div class="kpi-number s-routes-dashboard-page">{isLoadingStats ? '—' : figureText(value)}</div>
+		<div class="kpi-label s-routes-dashboard-page">{label}</div>
+		{#if value === 'failed'}<div class="kpi-failed s-routes-dashboard-page">
+				{$m.dash_kpi_failed}
+			</div>{/if}
 	</div>
 {/snippet}
 
 <!-- One camera-kind notice of lib/camera-kind.ts's list, in "Needs attention". -->
 {#snippet kindAttention(notice: KindNotice, report: CameraKindReport)}
 	<AttentionNotice icon="camera-off">
-		<p class="notice-title plain" data-camera-kind-notice={notice.kind}>
+		<p class="notice-title plain s-routes-dashboard-page" data-camera-kind-notice={notice.kind}>
 			{noticeText(notice, report, $m)}
 		</p>
-		<p class="notice-body">
+		<p class="notice-body s-routes-dashboard-page">
 			{#if isAdmin}
-				<a class="alert-link on-own-line" href="/dashboard/config?section=cameras"
-					>{$m.camera_kind_notice_link}</a
+				<a
+					class="alert-link on-own-line s-routes-dashboard-page"
+					href="/dashboard/config?section=cameras">{$m.camera_kind_notice_link}</a
 				>
 			{:else}
 				{$m.camera_kind_notice_tell_admin}
@@ -531,91 +534,110 @@
 {#snippet reconnectButton(primary: boolean)}
 	<button
 		type="button"
-		class={primary ? 'btn btn-primary' : 'btn-quiet'}
+		class={[primary ? 'btn btn-primary' : 'btn-quiet', 's-routes-dashboard-page']}
 		disabled={rescanInFlight}
 		onclick={rescanCameras}>{$m.dash_camera_reconnect}</button
 	>
 {/snippet}
 
 {#if testing}
-	<div class="page">
-		<section class="testing-overview" aria-labelledby="testing-overview-title">
-			<h1 id="testing-overview-title" class="greeting">{$m.testing_overview_title}</h1>
-			<p class="subtitle">{$m.testing_overview_body}</p>
+	<div class="page s-routes-dashboard-page">
+		<section
+			class="testing-overview s-routes-dashboard-page"
+			aria-labelledby="testing-overview-title"
+		>
+			<h1 id="testing-overview-title" class="greeting s-routes-dashboard-page">
+				{$m.testing_overview_title}
+			</h1>
+			<p class="subtitle s-routes-dashboard-page">{$m.testing_overview_body}</p>
 			{#if !isLoadingStats}
-				<p class="testing-counts">
+				<p class="testing-counts s-routes-dashboard-page">
 					{$m.testing_counts(
 						typeof projectCount === 'number' ? projectCount : 0,
 						typeof volumeCount === 'number' ? volumeCount : 0
 					)}
 				</p>
 			{/if}
-			<a class="testing-go" href="/dashboard/projects">{$m.testing_overview_go}</a>
+			<a class="testing-go s-routes-dashboard-page" href="/dashboard/projects"
+				>{$m.testing_overview_go}</a
+			>
 		</section>
 	</div>
 {:else}
-	<div class="page overview">
-		<div class="page-header">
-			<h1 class="greeting">{$m.dash_greeting(userName)}</h1>
-			<p class="subtitle">
+	<div class="page overview s-routes-dashboard-page">
+		<div class="page-header s-routes-dashboard-page">
+			<h1 class="greeting s-routes-dashboard-page">{$m.dash_greeting(userName)}</h1>
+			<p class="subtitle s-routes-dashboard-page">
 				{canSeeCameras ? $m.dash_subtitle_cameras : $m.dash_subtitle_no_cameras}
 			</p>
 		</div>
 
-		<div class="cols">
-			<div class="col">
-				<section class="attention" aria-labelledby="attention-title" data-attention>
-					<h2 id="attention-title" class="section-title">{$m.dash_attention_title}</h2>
+		<div class="cols s-routes-dashboard-page">
+			<div class="col s-routes-dashboard-page">
+				<section
+					class="attention s-routes-dashboard-page"
+					aria-labelledby="attention-title"
+					data-attention
+				>
+					<h2 id="attention-title" class="section-title s-routes-dashboard-page">
+						{$m.dash_attention_title}
+					</h2>
 					<!-- The notices, in order. Another notice goes in this list in its
 					     place: the interrupted move of captures goes right above
 					     StorageAlert. -->
-					<div class="notices">
+					<div class="notices s-routes-dashboard-page">
 						{#if cameraNotice === 'one'}
 							<AttentionNotice icon="camera-off">
-								<p class="notice-title">{$m.dash_camera_missing_title}</p>
-								<p class="notice-body">
+								<p class="notice-title s-routes-dashboard-page">{$m.dash_camera_missing_title}</p>
+								<p class="notice-body s-routes-dashboard-page">
 									{$m.dash_camera_missing_hint(
 										missingSides.map((side) => cameraName(side)).join(' / ')
 									)}
 								</p>
-								<div class="notice-actions">{@render reconnectButton(true)}</div>
+								<div class="notice-actions s-routes-dashboard-page">
+									{@render reconnectButton(true)}
+								</div>
 							</AttentionNotice>
 						{:else if cameraNotice === 'none'}
 							<AttentionNotice icon="camera-off">
-								<p class="notice-title">{$m.dash_cameras_none_title}</p>
-								<p class="notice-body">{$m.dash_cameras_none_hint}</p>
-								<div class="notice-actions">{@render reconnectButton(true)}</div>
+								<p class="notice-title s-routes-dashboard-page">{$m.dash_cameras_none_title}</p>
+								<p class="notice-body s-routes-dashboard-page">{$m.dash_cameras_none_hint}</p>
+								<div class="notice-actions s-routes-dashboard-page">
+									{@render reconnectButton(true)}
+								</div>
 							</AttentionNotice>
 						{:else if cameraNotice === 'kind' && kind && kindReport}
 							{@render kindAttention(kind, kindReport)}
 						{:else if cameraNotice === 'not-answering'}
 							<!-- No action: the remedy is to switch the camera off and on, or restart the unit. -->
 							<AttentionNotice icon="camera-off">
-								<p class="notice-title">
+								<p class="notice-title s-routes-dashboard-page">
 									{notAnsweringSides.length === 2
 										? $m.dash_camera_not_answering_title_both
 										: $m.dash_camera_not_answering_title}
 								</p>
 								{#each notAnsweringSides as side (side)}
-									<p class="notice-body">
+									<p class="notice-body s-routes-dashboard-page">
 										{$m.lv_camera_not_answering(cameraInSentence(side))}
 									</p>
 								{/each}
 							</AttentionNotice>
 						{:else if cameraNotice === 'unusable'}
 							<AttentionNotice icon="camera-off">
-								<p class="notice-title">
+								<p class="notice-title s-routes-dashboard-page">
 									{unusableSides.length === 2
 										? $m.dash_camera_unusable_title_both
 										: $m.dash_camera_unusable_title}
 								</p>
-								<p class="notice-body">
+								<p class="notice-body s-routes-dashboard-page">
 									{unusableSides.length === 2
 										? $m.dash_camera_unusable_body_both
 										: $m.dash_camera_unusable_body}
 								</p>
-								<div class="notice-actions">
-									<a class="btn btn-primary" href="/live-preview?check=1">{$m.camcheck_open}</a>
+								<div class="notice-actions s-routes-dashboard-page">
+									<a class="btn btn-primary s-routes-dashboard-page" href="/live-preview?check=1"
+										>{$m.camcheck_open}</a
+									>
 								</div>
 							</AttentionNotice>
 						{/if}
@@ -646,16 +668,23 @@
 				/>
 			</div>
 
-			<div class="col">
+			<div class="col s-routes-dashboard-page">
 				{#if canSeeCameras}
-					<section class="cameras" aria-labelledby="cameras-title" data-camera-block>
-						<h2 id="cameras-title" class="section-title">{$m.camcheck_details_title}</h2>
-						<div class="cam-card">
+					<section
+						class="cameras s-routes-dashboard-page"
+						aria-labelledby="cameras-title"
+						data-camera-block
+					>
+						<h2 id="cameras-title" class="section-title s-routes-dashboard-page">
+							{$m.camcheck_details_title}
+						</h2>
+						<div class="cam-card s-routes-dashboard-page">
 							{#each ['left', 'right'] as const as side (side)}
 								{@const status = cameras[side].status}
-								<div class="cam-row" data-camera-row>
-									<div class="cam-icon" aria-hidden="true">
+								<div class="cam-row s-routes-dashboard-page" data-camera-row>
+									<div class="cam-icon s-routes-dashboard-page" aria-hidden="true">
 										<svg
+											class="s-routes-dashboard-page"
 											width="15"
 											height="15"
 											viewBox="0 0 24 24"
@@ -664,17 +693,20 @@
 											stroke-width="2"
 										>
 											<path
+												class="s-routes-dashboard-page"
 												d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
 											/>
-											<circle cx="12" cy="13" r="4" />
+											<circle class="s-routes-dashboard-page" cx="12" cy="13" r="4" />
 										</svg>
 									</div>
-									<div class="cam-info">
-										<span class="cam-name">{cameraName(side)}</span>
-										<span class="cam-model">{cameras[side].model ?? '—'}</span>
+									<div class="cam-info s-routes-dashboard-page">
+										<span class="cam-name s-routes-dashboard-page">{cameraName(side)}</span>
+										<span class="cam-model s-routes-dashboard-page"
+											>{cameras[side].model ?? '—'}</span
+										>
 									</div>
 									<div
-										class="cam-badge"
+										class="cam-badge s-routes-dashboard-page"
 										class:ok={status === 'ok'}
 										class:notfound={status === 'not-found' ||
 											status === 'not-answering' ||
@@ -682,17 +714,7 @@
 									>
 										{#if status === 'ok'}
 											<svg
-												width="9"
-												height="9"
-												viewBox="0 0 24 24"
-												fill="none"
-												stroke="currentColor"
-												stroke-width="3"
-												aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg
-											>
-											OK
-										{:else if status === 'not-found'}
-											<svg
+												class="s-routes-dashboard-page"
 												width="9"
 												height="9"
 												viewBox="0 0 24 24"
@@ -700,7 +722,21 @@
 												stroke="currentColor"
 												stroke-width="3"
 												aria-hidden="true"
-												><line x1="18" y1="6" x2="6" y2="18" /><line
+												><polyline class="s-routes-dashboard-page" points="20 6 9 17 4 12" /></svg
+											>
+											OK
+										{:else if status === 'not-found'}
+											<svg
+												class="s-routes-dashboard-page"
+												width="9"
+												height="9"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="3"
+												aria-hidden="true"
+												><line class="s-routes-dashboard-page" x1="18" y1="6" x2="6" y2="18" /><line
+													class="s-routes-dashboard-page"
 													x1="6"
 													y1="6"
 													x2="18"
@@ -710,6 +746,7 @@
 											{$m.camera_not_detected}
 										{:else if status === 'not-answering'}
 											<svg
+												class="s-routes-dashboard-page"
 												width="9"
 												height="9"
 												viewBox="0 0 24 24"
@@ -717,7 +754,8 @@
 												stroke="currentColor"
 												stroke-width="3"
 												aria-hidden="true"
-												><line x1="18" y1="6" x2="6" y2="18" /><line
+												><line class="s-routes-dashboard-page" x1="18" y1="6" x2="6" y2="18" /><line
+													class="s-routes-dashboard-page"
 													x1="6"
 													y1="6"
 													x2="18"
@@ -727,6 +765,7 @@
 											{$m.dash_camera_not_answering_badge}
 										{:else if status === 'unusable'}
 											<svg
+												class="s-routes-dashboard-page"
 												width="9"
 												height="9"
 												viewBox="0 0 24 24"
@@ -734,7 +773,8 @@
 												stroke="currentColor"
 												stroke-width="3"
 												aria-hidden="true"
-												><line x1="18" y1="6" x2="6" y2="18" /><line
+												><line class="s-routes-dashboard-page" x1="18" y1="6" x2="6" y2="18" /><line
+													class="s-routes-dashboard-page"
 													x1="6"
 													y1="6"
 													x2="18"
@@ -746,15 +786,17 @@
 									</div>
 								</div>
 							{/each}
-							<div class="cam-actions">
+							<div class="cam-actions s-routes-dashboard-page">
 								<!-- NEH-351: the capture screen with no volume, the camera check open. -->
-								<a class="btn-quiet" href="/live-preview?check=1">{$m.camcheck_open}</a>
+								<a class="btn-quiet s-routes-dashboard-page" href="/live-preview?check=1"
+									>{$m.camcheck_open}</a
+								>
 								{#if missingSides.length > 0 && !(view.settled && kind)}
 									{@render reconnectButton(false)}
 								{/if}
 							</div>
 							{#if rescanFailed}
-								<p class="cam-error" role="status">
+								<p class="cam-error s-routes-dashboard-page" role="status">
 									{$m.dash_camera_reconnect_error}{#if rescanHeld}: {rescanHeld}{/if}
 								</p>
 							{/if}
@@ -762,7 +804,7 @@
 					</section>
 				{/if}
 
-				<section class="kpi-grid" class:three={projectsShownIn($unitState)}>
+				<section class="kpi-grid s-routes-dashboard-page" class:three={projectsShownIn($unitState)}>
 					{#if projectsShownIn($unitState)}
 						{@render figure(projectCount, $m.dash_kpi_active_projects, '--color-primary')}
 					{/if}
@@ -775,247 +817,3 @@
 		</div>
 	</div>
 {/if}
-
-<style>
-	.page {
-		padding: 32px;
-	}
-	.page.overview {
-		container-type: inline-size;
-	}
-
-	.page-header {
-		margin-bottom: 28px;
-	}
-	.greeting {
-		font-size: var(--text-h2);
-		font-weight: var(--fw-black);
-		color: var(--color-light);
-		line-height: 1.2;
-		margin: 0 0 4px;
-	}
-	.subtitle {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0;
-	}
-
-	/* Compact: one column, the blocks in order. */
-	.cols,
-	.col {
-		display: flex;
-		flex-direction: column;
-		gap: 36px;
-		min-width: 0;
-	}
-	/* Wide: two columns, the right one as wide as the activity map's card. */
-	@container (min-width: 1542px) {
-		.cols {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) 646px;
-			gap: 32px;
-			align-items: start;
-		}
-	}
-
-	.section-title {
-		font-size: var(--text-h3);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		line-height: 1.2;
-		margin: 0 0 16px;
-	}
-
-	/* "Needs attention" is drawn only while one of its notices is. */
-	.attention:not(:has(:global([data-attention-notice]))) {
-		display: none;
-	}
-	.notices {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-	}
-
-	/* Cameras: one row per camera, then the buttons. */
-	.cam-card {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		overflow: hidden;
-	}
-	.cam-row {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 12px 16px;
-		min-height: 60px;
-	}
-	.cam-row + .cam-row {
-		border-top: 1px solid var(--border-color);
-	}
-	.cam-icon {
-		width: 30px;
-		height: 30px;
-		border-radius: var(--radius-sm);
-		background-color: var(--color-surface-alt-2);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		color: var(--color-light-grey);
-		flex-shrink: 0;
-	}
-	.cam-info {
-		display: flex;
-		flex-direction: column;
-		flex: 1;
-		min-width: 0;
-		line-height: 1.35;
-	}
-	.cam-name {
-		font-size: 13px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.cam-model {
-		font-size: 11px;
-		color: var(--color-light-grey);
-	}
-	.cam-badge {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		padding: 3px 8px;
-		border-radius: var(--radius-full);
-		flex-shrink: 0;
-		background-color: rgba(171, 183, 183, 0.1);
-		color: var(--color-light-grey);
-		border: 1px solid var(--border-color);
-	}
-	.cam-badge.ok {
-		background-color: rgba(90, 140, 98, 0.15);
-		color: var(--color-primary);
-		border-color: var(--color-primary);
-	}
-	.cam-badge.notfound {
-		background-color: rgba(214, 103, 74, 0.12);
-		color: var(--color-error);
-		border-color: var(--color-error);
-	}
-	.cam-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-		padding: 12px 16px 16px;
-		border-top: 1px solid var(--border-color);
-	}
-	.cam-error {
-		margin: 0;
-		padding: 0 16px 16px;
-		font-size: var(--text-sm);
-		color: var(--color-error);
-	}
-
-	/* The page's quiet secondary button, at the 44 px minimum. */
-	.btn-quiet {
-		min-height: var(--touch-target-min);
-		padding: 0 18px;
-		background: none;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 7px;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-semibold);
-		color: var(--color-light);
-		cursor: pointer;
-		white-space: nowrap;
-		text-decoration: none;
-		transition: border-color var(--transition-fast);
-	}
-	.btn-quiet:hover {
-		border-color: var(--color-primary);
-	}
-	.btn-quiet:disabled {
-		opacity: 0.5;
-		cursor: default;
-		pointer-events: none;
-	}
-
-	/* Figures */
-	.kpi-grid {
-		display: grid;
-		grid-template-columns: repeat(2, 1fr);
-		gap: 16px;
-	}
-	.kpi-grid.three {
-		grid-template-columns: repeat(3, 1fr);
-	}
-	.kpi-card {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 20px 20px 18px;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		min-width: 0;
-		transition: transform var(--transition-base);
-	}
-	.kpi-card:hover {
-		transform: translateY(-3px);
-	}
-	.kpi-line {
-		width: 32px;
-		height: 3px;
-		border-radius: var(--radius-full);
-		margin-bottom: 4px;
-	}
-	.kpi-number {
-		font-size: var(--text-h1);
-		font-weight: var(--fw-extrabold);
-		color: var(--color-light);
-		line-height: 1;
-		margin: 0;
-	}
-	.kpi-label {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0;
-	}
-	.kpi-failed {
-		font-size: var(--text-sm);
-		color: var(--color-error);
-	}
-
-	.testing-overview {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		max-width: 760px;
-	}
-	.testing-counts {
-		margin: 0;
-		font-size: var(--text-base);
-		color: var(--color-light);
-	}
-	.testing-go {
-		align-self: flex-start;
-		display: inline-flex;
-		align-items: center;
-		min-height: var(--touch-target-min);
-		padding: 0 22px;
-		border-radius: var(--radius-md);
-		background-color: var(--color-primary);
-		color: white;
-		font-weight: var(--fw-bold);
-		text-decoration: none;
-	}
-</style>

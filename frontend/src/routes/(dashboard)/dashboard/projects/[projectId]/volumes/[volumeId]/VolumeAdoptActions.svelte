@@ -689,27 +689,53 @@
 
 {#if pending !== null && pending.forId === volumeId}
 	<!-- A move whose outcome is not known yet: the working line, in place of the action. -->
-	<div class="adopt-row adopt-row-working" role="status">
-		{#if !refusedLookup}<span class="spinner" aria-hidden="true"></span>{/if}
-		<span class="adopt-row-desc">{$m.adopt_action} {$m.common_loading_ellipsis}</span>
+	<div
+		class="adopt-row adopt-row-working s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+		role="status"
+	>
+		{#if !refusedLookup}<span
+				class="spinner s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				aria-hidden="true"
+			></span>{/if}
+		<span
+			class="adopt-row-desc s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+			>{$m.adopt_action} {$m.common_loading_ellipsis}</span
+		>
 		{#if refusedLookup}
-			<button type="button" class="btn btn-ghost" onclick={retry}>{$m.common_retry}</button>
+			<button
+				type="button"
+				class="btn btn-ghost s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				onclick={retry}>{$m.common_retry}</button
+			>
 		{/if}
 	</div>
 {:else if fieldsAllow && countFailed && !unavailable}
-	<div class="adopt-row">
-		<span class="adopt-row-desc">{$m.api_request_failed}</span>
-		<button type="button" class="btn btn-ghost" onclick={() => countAgain.now()}
-			>{$m.common_retry}</button
+	<div
+		class="adopt-row s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+	>
+		<span
+			class="adopt-row-desc s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+			>{$m.api_request_failed}</span
+		>
+		<button
+			type="button"
+			class="btn btn-ghost s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+			onclick={() => countAgain.now()}>{$m.common_retry}</button
 		>
 	</div>
 {:else if offered}
 	<!-- In the strip under the bar: the explanation, and the button beside it. -->
-	<div class="adopt-row">
-		<p class="adopt-row-desc">{$m.adopt_action_desc}</p>
+	<div
+		class="adopt-row s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+	>
+		<p
+			class="adopt-row-desc s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+		>
+			{$m.adopt_action_desc}
+		</p>
 		<button
 			type="button"
-			class="btn btn-ghost adopt-btn"
+			class="btn btn-ghost adopt-btn s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
 			bind:this={buttonEl}
 			onclick={open}
 			aria-haspopup="dialog"
@@ -721,7 +747,7 @@
 
 {#if step}
 	<div
-		class="offsite-dialog-backdrop"
+		class="offsite-dialog-backdrop s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
 		use:toBody
 		use:dismissible={{
 			onDismiss: close,
@@ -730,7 +756,7 @@
 		}}
 	>
 		<div
-			class="offsite-dialog-card adopt-card"
+			class="offsite-dialog-card adopt-card s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="adopt-dialog-title"
@@ -739,150 +765,359 @@
 			bind:this={cardEl}
 		>
 			{#if step.kind === 'choose'}
-				<h3 id="adopt-dialog-title" class="offsite-dialog-title">{$m.adopt_target_heading}</h3>
+				<h3
+					id="adopt-dialog-title"
+					class="offsite-dialog-title s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
+					{$m.adopt_target_heading}
+				</h3>
 				{#if step.candidates === null}
-					<div class="offsite-dialog-wait" role="status">
-						<div class="spinner" aria-hidden="true"></div>
-						<p class="offsite-dialog-body">{$m.common_loading_ellipsis}</p>
+					<div
+						class="offsite-dialog-wait s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						role="status"
+					>
+						<div
+							class="spinner s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+							aria-hidden="true"
+						></div>
+						<p
+							class="offsite-dialog-body s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						>
+							{$m.common_loading_ellipsis}
+						</p>
 					</div>
 				{:else if step.candidates.length === 0}
-					<p class="offsite-dialog-body">{$m.adopt_target_empty}</p>
+					<p
+						class="offsite-dialog-body s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+					>
+						{$m.adopt_target_empty}
+					</p>
 				{:else}
-					<p class="offsite-dialog-body offsite-dialog-muted">{$m.adopt_target_desc}</p>
-					<div class="adopt-targets" role="radiogroup" aria-labelledby="adopt-dialog-title">
+					<p
+						class="offsite-dialog-body offsite-dialog-muted s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+					>
+						{$m.adopt_target_desc}
+					</p>
+					<div
+						class="adopt-targets s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						role="radiogroup"
+						aria-labelledby="adopt-dialog-title"
+					>
 						{#each step.candidates as c (c.id)}
-							<label class="adopt-target">
-								<input type="radio" name="adopt-target" value={c.id} bind:group={chosen} />
-								<span class="adopt-target-text">
-									<span class="adopt-target-name">{c.name}</span>
+							<label
+								class="adopt-target s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+							>
+								<input
+									class="s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+									type="radio"
+									name="adopt-target"
+									value={c.id}
+									bind:group={chosen}
+								/>
+								<span
+									class="adopt-target-text s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+								>
+									<span
+										class="adopt-target-name s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+										>{c.name}</span
+									>
 									{#if c.filename_stem}
-										<span class="adopt-target-stem">{c.filename_stem}</span>
+										<span
+											class="adopt-target-stem s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+											>{c.filename_stem}</span
+										>
 									{/if}
 								</span>
 							</label>
 						{/each}
 					</div>
 				{/if}
-				<div class="offsite-dialog-actions">
-					<button class="btn btn-ghost" onclick={close}>{$m.common_cancel}</button>
+				<div
+					class="offsite-dialog-actions s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
+					<button
+						class="btn btn-ghost s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						onclick={close}>{$m.common_cancel}</button
+					>
 					{#if step.candidates && step.candidates.length > 0}
-						<button class="btn btn-primary" onclick={startPlan} disabled={chosen === null}
-							>{$m.focus_continue}</button
+						<button
+							class="btn btn-primary s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+							onclick={startPlan}
+							disabled={chosen === null}>{$m.focus_continue}</button
 						>
 					{/if}
 				</div>
 			{:else if step.kind === 'planning'}
-				<h3 id="adopt-dialog-title" class="offsite-dialog-title">{$m.adopt_plan_heading}</h3>
-				<div class="offsite-dialog-wait" role="status">
-					<div class="spinner" aria-hidden="true"></div>
-					<p class="offsite-dialog-body">{$m.common_loading_ellipsis}</p>
+				<h3
+					id="adopt-dialog-title"
+					class="offsite-dialog-title s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
+					{$m.adopt_plan_heading}
+				</h3>
+				<div
+					class="offsite-dialog-wait s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+					role="status"
+				>
+					<div
+						class="spinner s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						aria-hidden="true"
+					></div>
+					<p
+						class="offsite-dialog-body s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+					>
+						{$m.common_loading_ellipsis}
+					</p>
 				</div>
-				<div class="offsite-dialog-actions">
-					<button class="btn btn-ghost" onclick={close}>{$m.common_cancel}</button>
+				<div
+					class="offsite-dialog-actions s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
+					<button
+						class="btn btn-ghost s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						onclick={close}>{$m.common_cancel}</button
+					>
 				</div>
 			{:else if step.kind === 'plan' && planNames}
-				<h3 id="adopt-dialog-title" class="offsite-dialog-title">{$m.adopt_plan_heading}</h3>
-				<p class="offsite-dialog-body">{planSummary(step.plan, step.target.name)}</p>
+				<h3
+					id="adopt-dialog-title"
+					class="offsite-dialog-title s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
+					{$m.adopt_plan_heading}
+				</h3>
+				<p
+					class="offsite-dialog-body s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
+					{planSummary(step.plan, step.target.name)}
+				</p>
 				{#if step.plan.project_changes}
-					<p class="offsite-dialog-body">
+					<p
+						class="offsite-dialog-body s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+					>
 						{$m.adopt_plan_project(volumeName, step.target.name)}
 					</p>
 				{/if}
 				{#if planNames.names.length > 0}
-					<p class="offsite-dialog-body adopt-strong">{$m.adopt_plan_new_names}</p>
-					<ul class="offsite-dialog-list adopt-names">
+					<p
+						class="offsite-dialog-body adopt-strong s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+					>
+						{$m.adopt_plan_new_names}
+					</p>
+					<ul
+						class="offsite-dialog-list adopt-names s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+					>
 						{#each planNames.names as name (name)}
-							<li>{name}</li>
+							<li
+								class="s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+							>
+								{name}
+							</li>
 						{/each}
 						{#if planNames.more > 0}
-							<li>{$m.fisqua_more(planNames.more)}</li>
+							<li
+								class="s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+							>
+								{$m.fisqua_more(planNames.more)}
+							</li>
 						{/if}
 					</ul>
 				{/if}
-				<p class="offsite-dialog-body offsite-dialog-muted">{$m.adopt_plan_next}</p>
-				<p class="offsite-dialog-body offsite-dialog-muted">{$m.adopt_plan_old_copies}</p>
-				<div class="offsite-dialog-actions">
-					<button class="btn btn-ghost" onclick={close}>{$m.common_cancel}</button>
-					<button class="btn btn-primary" onclick={run}>{$m.adopt_plan_confirm}</button>
+				<p
+					class="offsite-dialog-body offsite-dialog-muted s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
+					{$m.adopt_plan_next}
+				</p>
+				<p
+					class="offsite-dialog-body offsite-dialog-muted s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
+					{$m.adopt_plan_old_copies}
+				</p>
+				<div
+					class="offsite-dialog-actions s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
+					<button
+						class="btn btn-ghost s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						onclick={close}>{$m.common_cancel}</button
+					>
+					<button
+						class="btn btn-primary s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						onclick={run}>{$m.adopt_plan_confirm}</button
+					>
 				</div>
 			{:else if step.kind === 'refused'}
-				<h3 id="adopt-dialog-title" class="offsite-dialog-title error">
-					<span class="material-symbols-outlined" aria-hidden="true">error</span>
+				<h3
+					id="adopt-dialog-title"
+					class="offsite-dialog-title error s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
+					<span
+						class="material-symbols-outlined s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						aria-hidden="true">error</span
+					>
 					{$m.adopt_refused_title}
 				</h3>
-				<p class="offsite-dialog-body" role="alert">{$m.adopt_refused_unchanged}</p>
+				<p
+					class="offsite-dialog-body s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+					role="alert"
+				>
+					{$m.adopt_refused_unchanged}
+				</p>
 				{#if refused.length > 0}
-					<ul class="adopt-refusals">
+					<ul
+						class="adopt-refusals s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+					>
 						{#each refused as r (r.text)}
-							<li>
+							<li
+								class="s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+							>
 								{r.text}
-								{#if r.advice}<span class="adopt-advice">{r.advice}</span>{/if}
+								{#if r.advice}<span
+										class="adopt-advice s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+										>{r.advice}</span
+									>{/if}
 							</li>
 						{/each}
 					</ul>
 				{/if}
-				<div class="offsite-dialog-actions">
-					<button class="btn btn-ghost" onclick={close}>{$m.common_cancel}</button>
-					<button class="btn btn-primary" disabled>{$m.adopt_plan_confirm}</button>
+				<div
+					class="offsite-dialog-actions s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
+					<button
+						class="btn btn-ghost s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						onclick={close}>{$m.common_cancel}</button
+					>
+					<button
+						class="btn btn-primary s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						disabled>{$m.adopt_plan_confirm}</button
+					>
 				</div>
 			{:else if step.kind === 'running' || step.kind === 'checking'}
-				<h3 id="adopt-dialog-title" class="offsite-dialog-title">{$m.adopt_action}</h3>
-				<div class="offsite-dialog-wait" role="status">
-					{#if !refusedLookup}<div class="spinner" aria-hidden="true"></div>{/if}
-					<p class="offsite-dialog-body">
+				<h3
+					id="adopt-dialog-title"
+					class="offsite-dialog-title s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
+					{$m.adopt_action}
+				</h3>
+				<div
+					class="offsite-dialog-wait s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+					role="status"
+				>
+					{#if !refusedLookup}<div
+							class="spinner s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+							aria-hidden="true"
+						></div>{/if}
+					<p
+						class="offsite-dialog-body s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+					>
 						{step.plan ? planSummary(step.plan, step.target.name) : $m.common_loading_ellipsis}
 					</p>
 				</div>
 				{#if step.kind === 'checking' && step.retry}
-					<div class="offsite-dialog-actions">
-						<button class="btn btn-ghost" onclick={close}>{$m.common_close}</button>
-						<button class="btn btn-primary" onclick={retry}>{$m.common_retry}</button>
+					<div
+						class="offsite-dialog-actions s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+					>
+						<button
+							class="btn btn-ghost s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+							onclick={close}>{$m.common_close}</button
+						>
+						<button
+							class="btn btn-primary s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+							onclick={retry}>{$m.common_retry}</button
+						>
 					</div>
 				{/if}
 			{:else if step.kind === 'done'}
-				<h3 id="adopt-dialog-title" class="offsite-dialog-title success">
-					<span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+				<h3
+					id="adopt-dialog-title"
+					class="offsite-dialog-title success s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
+					<span
+						class="material-symbols-outlined s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						aria-hidden="true">check_circle</span
+					>
 					{$m.adopt_done_heading}
 				</h3>
 				{#if step.summary}
-					<p class="offsite-dialog-body" role="status">
+					<p
+						class="offsite-dialog-body s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						role="status"
+					>
 						{doneSummary(step.summary, step.target.name)}
 					</p>
 				{/if}
-				<p class="offsite-dialog-body offsite-dialog-muted">
+				<p
+					class="offsite-dialog-body offsite-dialog-muted s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
 					{step.summary?.pending ? $m.adopt_done_pending : $m.adopt_done_uploading}
 				</p>
-				<p class="offsite-dialog-body offsite-dialog-muted">
+				<p
+					class="offsite-dialog-body offsite-dialog-muted s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
 					{$m.adopt_done_delete_desc(volumeName, step.target.name)}
 				</p>
-				<div class="offsite-dialog-choices">
-					<button class="btn btn-danger" onclick={offerDelete}
-						>{$m.adopt_done_delete(volumeName)}</button
+				<div
+					class="offsite-dialog-choices s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
+					<button
+						class="btn btn-danger s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						onclick={offerDelete}>{$m.adopt_done_delete(volumeName)}</button
 					>
 				</div>
-				<div class="offsite-dialog-actions">
-					<button class="btn btn-ghost" onclick={close}>{$m.common_close}</button>
+				<div
+					class="offsite-dialog-actions s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
+					<button
+						class="btn btn-ghost s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						onclick={close}>{$m.common_close}</button
+					>
 				</div>
 			{:else if step.kind === 'failed'}
-				<h3 id="adopt-dialog-title" class="offsite-dialog-title error">
-					<span class="material-symbols-outlined" aria-hidden="true">error</span>
+				<h3
+					id="adopt-dialog-title"
+					class="offsite-dialog-title error s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
+					<span
+						class="material-symbols-outlined s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						aria-hidden="true">error</span
+					>
 					{$m.adopt_action}
 				</h3>
 				{#if step.restored === null}
-					<p class="offsite-dialog-body" role="alert">{$m.api_request_failed}</p>
+					<p
+						class="offsite-dialog-body s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						role="alert"
+					>
+						{$m.api_request_failed}
+					</p>
 				{:else if step.blocked}
-					<p class="offsite-dialog-body" role="alert">{$m.adopt_err_unfinished}</p>
-					<p class="offsite-dialog-body">{$m.adopt_err_unfinished_do}</p>
+					<p
+						class="offsite-dialog-body s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						role="alert"
+					>
+						{$m.adopt_err_unfinished}
+					</p>
+					<p
+						class="offsite-dialog-body s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+					>
+						{$m.adopt_err_unfinished_do}
+					</p>
 				{:else}
-					<p class="offsite-dialog-body" role="alert">
+					<p
+						class="offsite-dialog-body s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						role="alert"
+					>
 						{step.restored ? $m.adopt_failed_restored : $m.adopt_failed_pending}
 					</p>
-					<p class="offsite-dialog-body">
+					<p
+						class="offsite-dialog-body s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+					>
 						{step.restored ? $m.adopt_failed_restored_do : $m.adopt_failed_pending_do}
 					</p>
 				{/if}
-				<div class="offsite-dialog-actions">
-					<button class="btn btn-ghost" onclick={close}>{$m.common_close}</button>
+				<div
+					class="offsite-dialog-actions s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+				>
+					<button
+						class="btn btn-ghost s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+						onclick={close}>{$m.common_close}</button
+					>
 				</div>
 			{/if}
 		</div>
@@ -891,7 +1126,12 @@
 
 {#if deleting}
 	{@const dialog = deleting}
-	<div use:toBody use:trapFocus use:startOnCancel>
+	<div
+		class="s-routes-dashboard-projects-project-id-volumes-volume-id-volume-adopt-actions"
+		use:toBody
+		use:trapFocus
+		use:startOnCancel
+	>
 		<VolumeDeleteModal
 			volume={dialog.volume}
 			moveTargets={[]}
@@ -900,95 +1140,3 @@
 		/>
 	</div>
 {/if}
-
-<style>
-	.adopt-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 8px 16px;
-	}
-	.adopt-row-working {
-		justify-content: flex-start;
-	}
-	.adopt-row-working .spinner {
-		flex-shrink: 0;
-		width: 16px;
-		height: 16px;
-	}
-	.adopt-row-desc {
-		flex: 1 1 320px;
-		min-width: 0;
-		margin: 0;
-		font-size: var(--text-sm);
-		line-height: 1.5;
-		color: var(--color-light-grey);
-	}
-	.adopt-btn {
-		flex: 0 1 auto;
-		max-width: 100%;
-		white-space: normal;
-		text-align: center;
-	}
-	.adopt-targets {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.adopt-target {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		min-height: var(--touch-target-min);
-		padding: 8px 12px;
-		border: var(--border-width) solid var(--border-color);
-		border-radius: var(--radius-md);
-		cursor: pointer;
-	}
-	.adopt-target:has(input:checked) {
-		border-color: var(--color-primary);
-	}
-	.adopt-target input {
-		flex-shrink: 0;
-		width: 18px;
-		height: 18px;
-		accent-color: var(--color-primary);
-	}
-	.adopt-target-text {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-	}
-	.adopt-target-name {
-		color: var(--color-light);
-		font-size: var(--text-base);
-	}
-	.adopt-target-stem {
-		color: var(--color-light-grey);
-		font-size: var(--text-sm);
-		overflow-wrap: anywhere;
-	}
-	.adopt-strong {
-		font-weight: var(--fw-bold);
-	}
-	.adopt-names li {
-		overflow-wrap: anywhere;
-	}
-	.adopt-refusals {
-		margin: 0;
-		padding: 0 0 0 20px;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		font-size: var(--text-sm);
-		line-height: 1.5;
-		color: var(--color-light);
-	}
-	.adopt-advice {
-		color: var(--color-light-grey);
-	}
-	.adopt-card > * {
-		flex-shrink: 0;
-	}
-</style>

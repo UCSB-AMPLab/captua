@@ -494,17 +494,21 @@
 </script>
 
 <!-- Closed: the 60px strip only. Open: strip plus panel, 320px in all. -->
-<div class="sidebar" class:expanded={isExpanded}>
-	<div class="icon-strip">
+<div
+	class="sidebar s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+	class:expanded={isExpanded}
+>
+	<div class="icon-strip s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar">
 		<!-- Info -->
 		<button
-			class="strip-btn"
+			class="strip-btn s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 			class:active={activeTab === 'info' && isExpanded}
 			onclick={() => toggleTab('info')}
 			aria-label={$m.vol_tab_info}
 			title={$m.vol_tab_info}
 		>
 			<svg
+				class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 				width="20"
 				height="20"
 				viewBox="0 0 24 24"
@@ -512,7 +516,19 @@
 				stroke="currentColor"
 				stroke-width="2"
 			>
-				<circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line
+				<circle
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+					cx="12"
+					cy="12"
+					r="10"
+				/><line
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+					x1="12"
+					y1="8"
+					x2="12"
+					y2="12"
+				/><line
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 					x1="12"
 					y1="16"
 					x2="12.01"
@@ -522,13 +538,14 @@
 		</button>
 
 		<button
-			class="strip-btn"
+			class="strip-btn s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 			class:active={activeTab === 'edit' && isExpanded}
 			onclick={() => toggleTab('edit')}
 			aria-label={$m.vol_tab_edit}
 			title={$m.vol_tab_edit}
 		>
 			<svg
+				class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 				width="20"
 				height="20"
 				viewBox="0 0 24 24"
@@ -536,20 +553,27 @@
 				stroke="currentColor"
 				stroke-width="2"
 			>
-				<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-				<path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+				<path
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+					d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"
+				/>
+				<path
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+					d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"
+				/>
 			</svg>
 		</button>
 
 		{#if showsComments}
 			<button
-				class="strip-btn"
+				class="strip-btn s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 				class:active={activeTab === 'comments' && isExpanded}
 				onclick={() => toggleTab('comments')}
 				aria-label={$m.vol_tab_comments}
 				title={$m.vol_tab_comments}
 			>
 				<svg
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 					width="20"
 					height="20"
 					viewBox="0 0 24 24"
@@ -557,35 +581,61 @@
 					stroke="currentColor"
 					stroke-width="2"
 				>
-					<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+					<path
+						class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+						d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
+					/>
 				</svg>
 			</button>
 		{/if}
 	</div>
 
 	{#if isExpanded}
-		<div class="panel-content">
+		<div
+			class="panel-content s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+		>
 			{#if activeTab === 'info'}
-				<div class="panel-section">
-					<h3 class="panel-title">{$m.vol_tab_info}</h3>
+				<div
+					class="panel-section s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+				>
+					<h3
+						class="panel-title s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+					>
+						{$m.vol_tab_info}
+					</h3>
 
 					{#if currentRecord}
-						<div class="record-overview">
-							<span class="overview-name">{currentRecord.title || '—'}</span>
-							<span class="overview-pos"
+						<div
+							class="record-overview s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+						>
+							<span
+								class="overview-name s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+								>{currentRecord.title || '—'}</span
+							>
+							<span
+								class="overview-pos s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 								>{formatCount(currentIndex, $locale)} / {formatCount(totalRecords, $locale)}</span
 							>
 						</div>
 
 						{#if sortedImages.length === 0}
-							<p class="empty-text">{$m.vol_no_images}</p>
+							<p
+								class="empty-text s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+							>
+								{$m.vol_no_images}
+							</p>
 						{:else}
 							{#each sortedImages as img, i (img.id)}
 								{@const letter = cameraLetter(img)}
-								<div class="img-section" class:first={i === 0}>
-									<div class="img-section-header">
+								<div
+									class="img-section s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+									class:first={i === 0}
+								>
+									<div
+										class="img-section-header s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+									>
 										<span
-											class="role-pill"
+											class="role-pill s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 											class:role-right={img.role === 'right'}
 											class:role-single={letter === null}
 											title={pageLabel(img)}
@@ -593,59 +643,109 @@
 											aria-label={letter ? pageLabel(img) : undefined}
 										>
 											{#if letter}<span
-													class="material-symbols-outlined badge-cam"
+													class="material-symbols-outlined badge-cam s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 													aria-hidden="true">photo_camera</span
-												><span class="badge-letter" aria-hidden="true">{letter}</span>{:else}·{/if}
+												><span
+													class="badge-letter s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+													aria-hidden="true">{letter}</span
+												>{:else}·{/if}
 										</span>
-										<span class="img-section-title" aria-hidden={letter ? 'true' : undefined}
-											>{roleName(img, i)}</span
+										<span
+											class="img-section-title s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											aria-hidden={letter ? 'true' : undefined}>{roleName(img, i)}</span
 										>
 									</div>
 
-									<div class="info-rows">
+									<div
+										class="info-rows s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+									>
 										{#if img.format}
-											<div class="info-row">
-												<span class="info-label">{$m.vol_info_format}</span>
-												<span class="info-value">{img.format.toUpperCase()}</span>
+											<div
+												class="info-row s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											>
+												<span
+													class="info-label s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+													>{$m.vol_info_format}</span
+												>
+												<span
+													class="info-value s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+													>{img.format.toUpperCase()}</span
+												>
 											</div>
 										{/if}
 
 										{#if img.resolution_width && img.resolution_height}
-											<div class="info-row">
-												<span class="info-label">{$m.vol_info_dimensions}</span>
-												<span class="info-value"
+											<div
+												class="info-row s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											>
+												<span
+													class="info-label s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+													>{$m.vol_info_dimensions}</span
+												>
+												<span
+													class="info-value s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 													>{img.resolution_width} × {img.resolution_height}</span
 												>
 											</div>
 										{/if}
 
 										{#if img.file_size}
-											<div class="info-row">
-												<span class="info-label">{$m.vol_info_size}</span>
-												<span class="info-value">{formatBytes(img.file_size, $locale)}</span>
+											<div
+												class="info-row s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											>
+												<span
+													class="info-label s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+													>{$m.vol_info_size}</span
+												>
+												<span
+													class="info-value s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+													>{formatBytes(img.file_size, $locale)}</span
+												>
 											</div>
 										{/if}
 
 										{#if img.sequence != null}
-											<div class="info-row">
-												<span class="info-label">{$m.vol_info_sequence}</span>
-												<span class="info-value">{img.sequence}</span>
+											<div
+												class="info-row s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											>
+												<span
+													class="info-label s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+													>{$m.vol_info_sequence}</span
+												>
+												<span
+													class="info-value s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+													>{img.sequence}</span
+												>
 											</div>
 										{/if}
 
 										{#if img.filename}
-											<div class="info-row">
-												<span class="info-label">{$m.vol_info_file}</span>
-												<span class="info-value filename-val" title={img.filename}
-													>{img.filename}</span
+											<div
+												class="info-row s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											>
+												<span
+													class="info-label s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+													>{$m.vol_info_file}</span
+												>
+												<span
+													class="info-value filename-val s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+													title={img.filename}>{img.filename}</span
 												>
 											</div>
 										{/if}
 
 										{#if img.created_at}
-											<div class="info-row">
-												<span class="info-label">{$m.vol_info_captured}</span>
-												<span class="info-value">{formatDateTime(img.created_at)}</span>
+											<div
+												class="info-row s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											>
+												<span
+													class="info-label s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+													>{$m.vol_info_captured}</span
+												>
+												<span
+													class="info-value s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+													>{formatDateTime(img.created_at)}</span
+												>
 											</div>
 										{/if}
 									</div>
@@ -653,19 +753,42 @@
 							{/each}
 						{/if}
 					{:else}
-						<p class="empty-text">{$m.vol_select_record}</p>
+						<p
+							class="empty-text s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+						>
+							{$m.vol_select_record}
+						</p>
 					{/if}
 				</div>
 			{:else if activeTab === 'edit'}
-				<div class="panel-section">
-					<div class="preview-card">
-						<h3 class="panel-title">{$m.vol_tab_edit}</h3>
+				<div
+					class="panel-section s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+				>
+					<div
+						class="preview-card s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+					>
+						<h3
+							class="panel-title s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+						>
+							{$m.vol_tab_edit}
+						</h3>
 
-						<div class="control-group">
-							<label class="control-label">{$m.vol_rotate}</label>
-							<div class="rotate-row">
-								<button class="rotate-btn" onclick={onRotateLeft}>
+						<div
+							class="control-group s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+						>
+							<label
+								class="control-label s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+								>{$m.vol_rotate}</label
+							>
+							<div
+								class="rotate-row s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+							>
+								<button
+									class="rotate-btn s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+									onclick={onRotateLeft}
+								>
 									<svg
+										class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 										width="16"
 										height="16"
 										viewBox="0 0 24 24"
@@ -673,12 +796,22 @@
 										stroke="currentColor"
 										stroke-width="2"
 									>
-										<path d="M2.5 2v6h6M2.66 15.57a10 10 0 1 0 .57-8.38" />
+										<path
+											class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											d="M2.5 2v6h6M2.66 15.57a10 10 0 1 0 .57-8.38"
+										/>
 									</svg>
-									<span>{$m.vol_rotate_left}</span>
+									<span
+										class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+										>{$m.vol_rotate_left}</span
+									>
 								</button>
-								<button class="rotate-btn" onclick={onRotateRight}>
+								<button
+									class="rotate-btn s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+									onclick={onRotateRight}
+								>
 									<svg
+										class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 										width="16"
 										height="16"
 										viewBox="0 0 24 24"
@@ -686,18 +819,31 @@
 										stroke="currentColor"
 										stroke-width="2"
 									>
-										<path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38" />
+										<path
+											class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38"
+										/>
 									</svg>
-									<span>{$m.vol_rotate_right}</span>
+									<span
+										class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+										>{$m.vol_rotate_right}</span
+									>
 								</button>
 							</div>
 						</div>
 
 						<!-- Brightness -->
-						<div class="slider-group">
-							<div class="slider-header">
-								<div class="slider-label-row">
+						<div
+							class="slider-group s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+						>
+							<div
+								class="slider-header s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+							>
+								<div
+									class="slider-label-row s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+								>
 									<svg
+										class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 										width="16"
 										height="16"
 										viewBox="0 0 24 24"
@@ -705,30 +851,71 @@
 										stroke="currentColor"
 										stroke-width="2"
 									>
-										<circle cx="12" cy="12" r="5" /><line x1="12" y1="1" x2="12" y2="3" /><line
+										<circle
+											class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											cx="12"
+											cy="12"
+											r="5"
+										/><line
+											class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											x1="12"
+											y1="1"
+											x2="12"
+											y2="3"
+										/><line
+											class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 											x1="12"
 											y1="21"
 											x2="12"
 											y2="23"
 										/>
-										<line x1="4.22" y1="4.22" x2="5.64" y2="5.64" /><line
+										<line
+											class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											x1="4.22"
+											y1="4.22"
+											x2="5.64"
+											y2="5.64"
+										/><line
+											class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 											x1="18.36"
 											y1="18.36"
 											x2="19.78"
 											y2="19.78"
 										/>
-										<line x1="1" y1="12" x2="3" y2="12" /><line x1="21" y1="12" x2="23" y2="12" />
-										<line x1="4.22" y1="19.78" x2="5.64" y2="18.36" /><line
+										<line
+											class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											x1="1"
+											y1="12"
+											x2="3"
+											y2="12"
+										/><line
+											class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											x1="21"
+											y1="12"
+											x2="23"
+											y2="12"
+										/>
+										<line
+											class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											x1="4.22"
+											y1="19.78"
+											x2="5.64"
+											y2="18.36"
+										/><line
+											class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 											x1="18.36"
 											y1="5.64"
 											x2="19.78"
 											y2="4.22"
 										/>
 									</svg>
-									<span>{$m.vol_brightness}</span>
+									<span
+										class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+										>{$m.vol_brightness}</span
+									>
 								</div>
 								<button
-									class="slider-val"
+									class="slider-val s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 									class:is-set={brightness !== 0}
 									disabled={brightness === 0}
 									onclick={() => (brightness = 0)}
@@ -739,6 +926,7 @@
 							</div>
 							<!-- The track gradient fills up to the current value -->
 							<input
+								class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 								type="range"
 								min="-100"
 								max="100"
@@ -752,10 +940,17 @@
 						</div>
 
 						<!-- Contrast -->
-						<div class="slider-group">
-							<div class="slider-header">
-								<div class="slider-label-row">
+						<div
+							class="slider-group s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+						>
+							<div
+								class="slider-header s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+							>
+								<div
+									class="slider-label-row s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+								>
 									<svg
+										class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 										width="16"
 										height="16"
 										viewBox="0 0 24 24"
@@ -763,12 +958,23 @@
 										stroke="currentColor"
 										stroke-width="2"
 									>
-										<circle cx="12" cy="12" r="10" /><path d="M12 2a10 10 0 0 1 0 20V2z" />
+										<circle
+											class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											cx="12"
+											cy="12"
+											r="10"
+										/><path
+											class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											d="M12 2a10 10 0 0 1 0 20V2z"
+										/>
 									</svg>
-									<span>{$m.vol_contrast}</span>
+									<span
+										class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+										>{$m.vol_contrast}</span
+									>
 								</div>
 								<button
-									class="slider-val"
+									class="slider-val s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 									class:is-set={contrast !== 0}
 									disabled={contrast === 0}
 									onclick={() => (contrast = 0)}
@@ -778,6 +984,7 @@
 								>
 							</div>
 							<input
+								class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 								type="range"
 								min="-100"
 								max="100"
@@ -791,10 +998,17 @@
 						</div>
 
 						<!-- Saturation -->
-						<div class="slider-group">
-							<div class="slider-header">
-								<div class="slider-label-row">
+						<div
+							class="slider-group s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+						>
+							<div
+								class="slider-header s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+							>
+								<div
+									class="slider-label-row s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+								>
 									<svg
+										class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 										width="16"
 										height="16"
 										viewBox="0 0 24 24"
@@ -802,12 +1016,18 @@
 										stroke="currentColor"
 										stroke-width="2"
 									>
-										<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+										<path
+											class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"
+										/>
 									</svg>
-									<span>{$m.vol_saturation}</span>
+									<span
+										class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+										>{$m.vol_saturation}</span
+									>
 								</div>
 								<button
-									class="slider-val"
+									class="slider-val s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 									class:is-set={saturation !== 0}
 									disabled={saturation === 0}
 									onclick={() => (saturation = 0)}
@@ -817,6 +1037,7 @@
 								>
 							</div>
 							<input
+								class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 								type="range"
 								min="-100"
 								max="100"
@@ -831,11 +1052,20 @@
 					</div>
 				</div>
 			{:else if activeTab === 'comments'}
-				<div class="panel-section">
-					<div class="preview-card">
-						<div class="annotations-header">
-							<div class="annotations-title-row">
+				<div
+					class="panel-section s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+				>
+					<div
+						class="preview-card s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+					>
+						<div
+							class="annotations-header s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+						>
+							<div
+								class="annotations-title-row s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+							>
 								<svg
+									class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 									width="16"
 									height="16"
 									viewBox="0 0 24 24"
@@ -843,53 +1073,95 @@
 									stroke="currentColor"
 									stroke-width="2"
 								>
-									<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+									<path
+										class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+										d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
+									/>
 								</svg>
-								<h3 class="panel-title" style="margin:0">{$m.vol_tab_comments}</h3>
+								<h3
+									class="panel-title s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+									style="margin:0"
+								>
+									{$m.vol_tab_comments}
+								</h3>
 							</div>
-							<span class="annotation-count">{formatCount(annotations.length, $locale)}</span>
+							<span
+								class="annotation-count s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+								>{formatCount(annotations.length, $locale)}</span
+							>
 						</div>
 
 						{#if annotationsError}
-							<p class="annotations-error">{annotationsError}</p>
+							<p
+								class="annotations-error s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+							>
+								{annotationsError}
+							</p>
 						{/if}
 
-						<div class="annotations-list">
+						<div
+							class="annotations-list s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+						>
 							{#if annotations.length === 0}
-								<p class="empty-text">{$m.vol_no_annotations}</p>
+								<p
+									class="empty-text s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+								>
+									{$m.vol_no_annotations}
+								</p>
 							{:else}
 								{#each annotations as ann (ann.id)}
-									<div class="annotation-card">
-										<div class="annotation-body">
+									<div
+										class="annotation-card s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+									>
+										<div
+											class="annotation-body s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+										>
 											{#if ann.error_types.length > 0}
-												<div class="error-tags">
+												<div
+													class="error-tags s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+												>
 													{#each ann.error_types as errorId, i (i)}
-														<div class="error-tag">
+														<div
+															class="error-tag s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+														>
 															<div
-																class="error-dot"
+																class="error-dot s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 																style="background-color: {getErrorColor(errorId)}"
 															></div>
-															<span>{getErrorLabel(errorId)}</span>
+															<span
+																class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+																>{getErrorLabel(errorId)}</span
+															>
 														</div>
 													{/each}
 												</div>
 											{/if}
 											{#if ann.note}
-												<p class="annotation-text">{ann.note}</p>
+												<p
+													class="annotation-text s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+												>
+													{ann.note}
+												</p>
 											{/if}
 										</div>
-										<div class="annotation-footer">
-											<span class="annotation-time">{formatTime(ann.created_at)}</span>
+										<div
+											class="annotation-footer s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+										>
+											<span
+												class="annotation-time s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+												>{formatTime(ann.created_at)}</span
+											>
 											<!-- Delete button (shown on hover). A rejected record
                            allows no changes to its annotations, deletion
                            included. -->
 											{#if !annotationsLocked}
 												<button
-													class="delete-annotation-btn"
+													class="delete-annotation-btn s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 													onclick={() => handleDeleteAnnotation(ann.id)}
 													aria-label={$m.vol_delete_annotation}
 												>
 													<svg
+														class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 														width="14"
 														height="14"
 														viewBox="0 0 24 24"
@@ -897,7 +1169,14 @@
 														stroke="currentColor"
 														stroke-width="2"
 													>
-														<line x1="18" y1="6" x2="6" y2="18" /><line
+														<line
+															class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+															x1="18"
+															y1="6"
+															x2="6"
+															y2="18"
+														/><line
+															class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 															x1="6"
 															y1="6"
 															x2="18"
@@ -913,34 +1192,56 @@
 						</div>
 
 						{#if canReview}
-							<div class="review-section">
+							<div
+								class="review-section s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+							>
 								<button
 									type="button"
-									class="annotation-toggle"
+									class="annotation-toggle s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 									disabled={annotationsLocked}
 									onclick={() => (isReasonCardExpanded = !isReasonCardExpanded)}
 									aria-expanded={isReasonCardExpanded}
 								>
-									<span class="material-symbols-outlined icon-sm">warning</span>
-									<span>{$m.vol_mark_error_btn}</span>
+									<span
+										class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+										>warning</span
+									>
+									<span
+										class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+										>{$m.vol_mark_error_btn}</span
+									>
 								</button>
 
 								{#if isReasonCardExpanded}
-									<div class="expandable-card">
-										<div class="reason-options">
+									<div
+										class="expandable-card s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+									>
+										<div
+											class="reason-options s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+										>
 											{#each ERROR_TYPES as errType (errType.id)}
 												<button
 													type="button"
-													class="error-type-btn"
+													class="error-type-btn s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 													class:selected={selectedReasons.includes(errType.id)}
 													aria-label={errType.label}
 													aria-describedby="et-gloss-{errType.id}"
 													onclick={() => toggleReason(errType.id)}
 												>
-													<div class="et-dot" style="background-color: {errType.color}"></div>
-													<span class="et-text">
-														<span>{errType.label}</span>
-														<span id="et-gloss-{errType.id}" class="et-gloss text-xs text-muted"
+													<div
+														class="et-dot s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+														style="background-color: {errType.color}"
+													></div>
+													<span
+														class="et-text s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+													>
+														<span
+															class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+															>{errType.label}</span
+														>
+														<span
+															id="et-gloss-{errType.id}"
+															class="et-gloss text-xs text-muted s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 															>{errType.gloss}</span
 														>
 													</span>
@@ -952,14 +1253,18 @@
 															fill="none"
 															stroke="var(--color-primary)"
 															stroke-width="2.5"
-															class="et-check"><polyline points="20 6 9 17 4 12" /></svg
+															class="et-check s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+															><polyline
+																class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+																points="20 6 9 17 4 12"
+															/></svg
 														>
 													{/if}
 												</button>
 											{/each}
 										</div>
 										<button
-											class="modal-btn confirm reason-done-btn"
+											class="modal-btn confirm reason-done-btn s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 											disabled={selectedReasons.length === 0 ||
 												!currentRecord ||
 												isSavingAnnotation}
@@ -971,35 +1276,50 @@
 								{/if}
 							</div>
 
-							<div class="review-section review-section--tight">
+							<div
+								class="review-section review-section--tight s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+							>
 								<button
 									type="button"
-									class="annotation-toggle"
+									class="annotation-toggle s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 									disabled={annotationsLocked}
 									onclick={() => (isNoteCardExpanded = !isNoteCardExpanded)}
 									aria-expanded={isNoteCardExpanded}
 								>
 									<svg
+										class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 										width="20"
 										height="20"
 										viewBox="0 0 24 24"
 										fill="none"
 										stroke="currentColor"
 										stroke-width="2.5"
-										><line x1="12" y1="5" x2="12" y2="19" /><line
+										><line
+											class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+											x1="12"
+											y1="5"
+											x2="12"
+											y2="19"
+										/><line
+											class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 											x1="5"
 											y1="12"
 											x2="19"
 											y2="12"
 										/></svg
 									>
-									<span>{$m.vol_add_note}</span>
+									<span
+										class="s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+										>{$m.vol_add_note}</span
+									>
 								</button>
 
 								{#if isNoteCardExpanded}
-									<div class="expandable-card">
+									<div
+										class="expandable-card s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+									>
 										<textarea
-											class="note-textarea"
+											class="note-textarea s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 											bind:value={noteText}
 											maxlength={REJECTION_COMMENT_MAX_LENGTH}
 											placeholder={firstFlaggedReason === 'other'
@@ -1008,7 +1328,10 @@
 											disabled={!currentRecord}
 										></textarea>
 										{#if showsCommentCount(noteText.length)}
-											<p class="note-count" aria-live="polite">
+											<p
+												class="note-count s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+												aria-live="polite"
+											>
 												{$m.vol_annotation_note_count(
 													noteText.length,
 													REJECTION_COMMENT_MAX_LENGTH
@@ -1016,7 +1339,7 @@
 											</p>
 										{/if}
 										<button
-											class="modal-btn confirm reason-done-btn"
+											class="modal-btn confirm reason-done-btn s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 											disabled={!noteText.trim() || !currentRecord || isSavingAnnotation}
 											onclick={handleSaveComment}
 										>
@@ -1036,36 +1359,59 @@
                  Each Reject/Approve click asks for confirmation
                  (`pendingAction`) first. -->
 						{#if canReview || (canRetake && currentRecord?.status === 'rejected') || isExcluded}
-							<div class="review-section">
+							<div
+								class="review-section s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+							>
 								{#if isExcluded && currentRecord}
-									<div class="review-hint"><ExcludedNotice record={currentRecord} /></div>
+									<div
+										class="review-hint s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+									>
+										<ExcludedNotice record={currentRecord} />
+									</div>
 								{/if}
 								{#if reviewError}
-									<p class="annotations-error">{reviewError}</p>
+									<p
+										class="annotations-error s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+									>
+										{reviewError}
+									</p>
 								{/if}
 
 								<!-- Why both buttons are disabled on a captured record: the
                      operator has not yet handed it over for review (NEH-260).
                      The touch screen has no tooltip. -->
 								{#if canReview && notReviewable && !isExcluded}
-									<p class="review-hint">{$m.vol_review_not_sent_hint}</p>
+									<p
+										class="review-hint s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+									>
+										{$m.vol_review_not_sent_hint}
+									</p>
 								{/if}
 								{#if canReview && rejectNeedsNote}
-									<p class="review-hint">{$m.vol_reject_other_needs_note}</p>
+									<p
+										class="review-hint s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+									>
+										{$m.vol_reject_other_needs_note}
+									</p>
 								{/if}
 
-								<div class="review-actions">
+								<div
+									class="review-actions s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+								>
 									{#if currentRecord?.status === 'rejected' && canRetake}
 										<button
-											class="btn-review recapture"
+											class="btn-review recapture s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 											onclick={() => onRecapture(currentRecord!)}
 										>
-											<span class="material-symbols-outlined icon-sm">photo_camera</span>
+											<span
+												class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+												>photo_camera</span
+											>
 											{$m.vol_recapture_btn}
 										</button>
 									{:else if canReview}
 										<button
-											class="btn-review reject"
+											class="btn-review reject s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 											disabled={!currentRecord ||
 												notReviewable ||
 												currentRecord.status === 'rejected' ||
@@ -1073,13 +1419,16 @@
 												rejectNeedsNote}
 											onclick={requestReject}
 										>
-											<span class="material-symbols-outlined icon-sm">cancel</span>
+											<span
+												class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+												>cancel</span
+											>
 											{$m.vol_reject}
 										</button>
 									{/if}
 									{#if canReview}
 										<button
-											class="btn-review approve"
+											class="btn-review approve s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
 											data-tour="aprobar"
 											disabled={!currentRecord ||
 												notReviewable ||
@@ -1087,7 +1436,10 @@
 												isApproving}
 											onclick={requestApprove}
 										>
-											<span class="material-symbols-outlined icon-sm">check_circle</span>
+											<span
+												class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+												>check_circle</span
+											>
 											{$m.vol_approve}
 										</button>
 									{/if}
@@ -1103,12 +1455,31 @@
 
 <!-- Confirmation popup for Approve/Reject, undo included (NEH-209) -->
 {#if pendingAction}
-	<div class="confirm-backdrop" use:dismissible={{ onDismiss: cancelPendingAction }}>
-		<div class="confirm-card dialog-fit" role="dialog" aria-modal="true" use:trapFocus>
-			<p class="confirm-message">{pendingActionMessage}</p>
-			<div class="confirm-actions">
-				<button class="modal-btn cancel" onclick={cancelPendingAction}>{$m.common_cancel}</button>
-				<button class="modal-btn confirm" onclick={confirmPendingAction}>{$m.common_confirm}</button
+	<div
+		class="confirm-backdrop s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+		use:dismissible={{ onDismiss: cancelPendingAction }}
+	>
+		<div
+			class="confirm-card dialog-fit s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+			role="dialog"
+			aria-modal="true"
+			use:trapFocus
+		>
+			<p
+				class="confirm-message s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+			>
+				{pendingActionMessage}
+			</p>
+			<div
+				class="confirm-actions s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+			>
+				<button
+					class="modal-btn cancel s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+					onclick={cancelPendingAction}>{$m.common_cancel}</button
+				>
+				<button
+					class="modal-btn confirm s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+					onclick={confirmPendingAction}>{$m.common_confirm}</button
 				>
 			</div>
 		</div>
@@ -1117,750 +1488,29 @@
 
 <!-- Popup: rejecting needs a saved error reason first -->
 {#if showNoReasonPopup}
-	<div class="confirm-backdrop" use:dismissible={{ onDismiss: closeNoReasonPopup }}>
-		<div class="confirm-card dialog-fit" role="dialog" aria-modal="true" use:trapFocus>
-			<p class="confirm-message">{$m.vol_reject_needs_reason}</p>
-			<div class="confirm-actions">
-				<button class="modal-btn confirm" onclick={closeNoReasonPopup}>{$m.common_close}</button>
+	<div
+		class="confirm-backdrop s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+		use:dismissible={{ onDismiss: closeNoReasonPopup }}
+	>
+		<div
+			class="confirm-card dialog-fit s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+			role="dialog"
+			aria-modal="true"
+			use:trapFocus
+		>
+			<p
+				class="confirm-message s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+			>
+				{$m.vol_reject_needs_reason}
+			</p>
+			<div
+				class="confirm-actions s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+			>
+				<button
+					class="modal-btn confirm s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
+					onclick={closeNoReasonPopup}>{$m.common_close}</button
+				>
 			</div>
 		</div>
 	</div>
 {/if}
-
-<style>
-	.sidebar {
-		display: flex;
-		background-color: var(--color-surface-alt);
-		border-right: 1px solid var(--border-color);
-		height: 100%;
-		flex-shrink: 0;
-		z-index: 10;
-		width: 60px;
-		transition: width var(--transition-base);
-	}
-
-	.sidebar.expanded {
-		width: 320px;
-	}
-
-	.icon-strip {
-		width: 60px;
-		flex-shrink: 0;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		padding: 24px 0;
-		gap: 12px;
-		border-right: 1px solid var(--border-color);
-		background-color: var(--color-surface);
-	}
-
-	.strip-btn {
-		width: 40px;
-		height: 40px;
-		border-radius: var(--radius-md);
-		border: none;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		cursor: pointer;
-		color: var(--color-light-grey);
-		background: none;
-		transition: all var(--transition-fast);
-		min-height: 0;
-	}
-
-	.strip-btn:hover {
-		color: var(--color-light-grey);
-		background-color: rgba(255, 255, 255, 0.04);
-	}
-
-	.strip-btn.active {
-		background-color: rgba(90, 140, 98, 0.2);
-		color: var(--color-primary);
-		border: 1.5px solid var(--color-primary);
-	}
-
-	.panel-content {
-		flex: 1;
-		overflow-y: auto;
-		min-width: 0;
-	}
-
-	.panel-content::-webkit-scrollbar {
-		width: 3px;
-	}
-	.panel-content::-webkit-scrollbar-thumb {
-		background: var(--border-color);
-		border-radius: 999px;
-	}
-
-	.panel-section {
-		padding: 20px 16px;
-	}
-
-	.panel-title {
-		font-size: var(--text-base);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0 0 16px;
-	}
-
-	/* Info rows */
-	.info-rows {
-		display: flex;
-		flex-direction: column;
-	}
-
-	.info-row {
-		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-		padding: 7px 0;
-		border-bottom: 1px solid var(--border-color);
-		gap: 8px;
-	}
-
-	.info-label {
-		font-size: 12px;
-		color: var(--color-light-grey);
-		flex-shrink: 0;
-	}
-	.info-value {
-		font-size: 12px;
-		color: var(--color-light);
-		font-weight: var(--fw-medium);
-		text-align: right;
-	}
-
-	.filename-val {
-		word-break: break-all;
-		white-space: normal;
-		font-size: 11px;
-		max-width: 140px;
-	}
-
-	/* Record overview */
-	.record-overview {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		margin-bottom: 16px;
-		padding-bottom: 10px;
-		border-bottom: 1px solid var(--border-color);
-		gap: 8px;
-	}
-
-	.overview-name {
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		flex: 1;
-	}
-
-	.overview-pos {
-		font-size: var(--text-xs);
-		color: var(--color-light-grey);
-		flex-shrink: 0;
-	}
-
-	/* Per-image section */
-	.img-section {
-		margin-bottom: 16px;
-		padding-top: 12px;
-		border-top: 1px solid var(--border-color);
-	}
-
-	.img-section.first {
-		border-top: none;
-		padding-top: 0;
-	}
-
-	.img-section-header {
-		display: flex;
-		align-items: center;
-		gap: 7px;
-		margin-bottom: 8px;
-	}
-
-	.img-section-title {
-		font-size: var(--text-sm);
-		font-weight: var(--fw-medium);
-		color: var(--color-light-grey);
-	}
-
-	.role-pill {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 18px;
-		height: 18px;
-		padding: 0 3px;
-		border-radius: 4px;
-		font-size: 9px;
-		font-weight: var(--fw-bold);
-		flex-shrink: 0;
-		background: rgba(90, 140, 98, 0.2);
-		color: var(--color-primary);
-		border: 1px solid rgba(90, 140, 98, 0.35);
-	}
-
-	.badge-cam {
-		font-size: 11px;
-		margin-right: 1px;
-	}
-
-	.role-pill.role-right {
-		background: rgba(192, 132, 252, 0.15);
-		color: #c084fc;
-		border-color: rgba(192, 132, 252, 0.3);
-	}
-
-	.role-pill.role-single {
-		background: rgba(147, 197, 253, 0.15);
-		color: #93c5fd;
-		border-color: rgba(147, 197, 253, 0.3);
-	}
-
-	/* Preview card (edit + comments) */
-	.preview-card {
-		background-color: rgba(255, 255, 255, 0.04);
-		border: 1.5px solid rgba(90, 140, 98, 0.3);
-		border-radius: var(--radius-xl);
-		padding: 16px;
-		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-	}
-
-	.control-group {
-		margin-bottom: 20px;
-	}
-
-	.control-label {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		display: block;
-		margin-bottom: 10px;
-	}
-
-	.rotate-row {
-		display: flex;
-		gap: 8px;
-	}
-
-	.rotate-btn {
-		flex: 1;
-		height: 40px;
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 8px;
-		font-family: var(--font-family);
-		font-size: var(--text-xs);
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		cursor: pointer;
-		transition: all var(--transition-fast);
-		min-height: var(--touch-target-min);
-	}
-
-	.rotate-btn:hover {
-		background-color: rgba(90, 140, 98, 0.12);
-		border-color: var(--color-primary);
-		color: var(--color-primary);
-	}
-
-	/* Sliders */
-	.slider-group {
-		margin-bottom: 16px;
-	}
-
-	.slider-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-bottom: 10px;
-	}
-
-	.slider-label-row {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-
-	/* The number is the slider's reset button: tapping it returns the slider to
-     zero. It is not a separate button because there are three sliders, the
-     panel is narrow, and on the touch screen each separate button would cost
-     44px of height. While the slider is at zero there is nothing to reset and
-     the number is inert. */
-	.slider-val {
-		min-width: 44px;
-		min-height: 32px;
-		padding: 0 6px;
-		border: 1px solid transparent;
-		border-radius: var(--radius-sm);
-		background: none;
-		font-family: monospace;
-		font-size: var(--text-xs);
-		color: var(--color-light-grey);
-		text-align: right;
-		cursor: default;
-		transition: all var(--transition-fast);
-	}
-	.slider-val.is-set {
-		cursor: pointer;
-		color: var(--color-light);
-		border-color: var(--border-color);
-	}
-	.slider-val.is-set:hover,
-	.slider-val.is-set:focus-visible {
-		border-color: var(--color-primary);
-		color: var(--color-primary);
-	}
-
-	.slider-group input[type='range'] {
-		width: 100%;
-		height: 6px;
-		-webkit-appearance: none;
-		border-radius: var(--radius-full);
-		cursor: pointer;
-		outline: none;
-	}
-
-	.slider-group input[type='range']::-webkit-slider-thumb {
-		-webkit-appearance: none;
-		width: 18px;
-		height: 18px;
-		border-radius: 50%;
-		background-color: white;
-		border: 2px solid rgba(0, 0, 0, 0.15);
-		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
-		cursor: grab;
-	}
-
-	.annotations-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-bottom: 12px;
-	}
-
-	.annotations-title-row {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		color: var(--color-light);
-	}
-
-	.annotation-count {
-		font-size: 13px;
-		color: var(--color-light-grey);
-	}
-
-	.annotations-list {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		max-height: 280px;
-		overflow-y: auto;
-		margin-bottom: 12px;
-	}
-
-	.annotations-list::-webkit-scrollbar {
-		width: 3px;
-	}
-	.annotations-list::-webkit-scrollbar-thumb {
-		background: var(--border-color);
-		border-radius: 999px;
-	}
-
-	.annotation-card {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 10px 12px;
-		transition: border-color var(--transition-fast);
-	}
-
-	.annotation-card:hover {
-		border-color: rgba(90, 140, 98, 0.5);
-	}
-
-	.annotation-body {
-		margin-bottom: 6px;
-	}
-
-	.error-tags {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		margin-bottom: 6px;
-	}
-
-	.error-tag {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		padding: 3px 8px;
-		background-color: rgba(0, 0, 0, 0.3);
-		border-radius: 4px;
-		font-size: 11px;
-		color: var(--color-light-grey);
-	}
-
-	.error-dot {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		flex-shrink: 0;
-	}
-
-	.annotation-text {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.5;
-		margin: 0;
-	}
-
-	.annotation-footer {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-	}
-
-	.annotation-time {
-		font-size: 11px;
-		color: var(--color-light-grey);
-		opacity: 0.6;
-	}
-
-	.delete-annotation-btn {
-		background: none;
-		border: none;
-		width: 24px;
-		height: 24px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		color: var(--color-light-grey);
-		cursor: pointer;
-		border-radius: var(--radius-sm);
-		opacity: 0;
-		transition: all var(--transition-fast);
-	}
-
-	.annotation-card:hover .delete-annotation-btn {
-		opacity: 1;
-	}
-	.delete-annotation-btn:hover {
-		color: var(--color-error);
-		background-color: rgba(214, 103, 74, 0.1);
-	}
-
-	/* Inline sections of the review panel (NEH-209): mark error, add note,
-     reject/approve — no modals. */
-	.review-section {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		margin-top: 16px;
-		padding-top: 16px;
-		border-top: 1px solid var(--border-color);
-	}
-
-	/* No divider between "Mark error" and "Add note": they are sibling
-     accordions, not separate sections of the panel. */
-	.review-section--tight {
-		margin-top: 8px;
-		padding-top: 0;
-		border-top: none;
-	}
-
-	.annotations-error {
-		font-size: var(--text-xs);
-		color: var(--color-error);
-		background-color: rgba(214, 103, 74, 0.1);
-		border: 1px solid rgba(214, 103, 74, 0.3);
-		border-radius: var(--radius-md);
-		padding: 8px 10px;
-		margin: 0 0 12px;
-	}
-
-	.empty-text {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		opacity: 0.5;
-		text-align: center;
-		padding: 16px 0;
-		margin: 0;
-	}
-
-	/* "Mark error" / "Add note": two independent accordions, each a neutral
-     button (icon + label) that takes a single row when collapsed and expands
-     inline into its own card with "Done". */
-	.annotation-toggle {
-		width: 100%;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 10px;
-		padding: 14px 16px;
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-medium);
-		color: var(--color-light);
-		cursor: pointer;
-		transition: all var(--transition-fast);
-		min-height: var(--touch-target-min);
-	}
-	.annotation-toggle:hover {
-		border-color: rgba(90, 140, 98, 0.5);
-	}
-	.annotation-toggle:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	.expandable-card {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		margin-top: 8px;
-	}
-
-	.reason-options {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-
-	.error-type-btn {
-		width: 100%;
-		padding: 8px 16px;
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-medium);
-		color: var(--color-light-grey);
-		cursor: pointer;
-		transition: all var(--transition-fast);
-		text-align: left;
-		min-height: var(--touch-target-min);
-	}
-
-	.error-type-btn:hover {
-		border-color: rgba(90, 140, 98, 0.5);
-	}
-	.error-type-btn.selected {
-		background-color: rgba(255, 255, 255, 0.06);
-		border-color: var(--color-primary);
-		color: var(--color-light);
-	}
-
-	.et-dot {
-		width: 12px;
-		height: 12px;
-		border-radius: 50%;
-		flex-shrink: 0;
-	}
-	.et-check {
-		margin-left: auto;
-		flex-shrink: 0;
-	}
-	.et-text {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-	}
-	.et-gloss {
-		font-weight: var(--fw-regular);
-	}
-
-	.reason-done-btn {
-		width: 100%;
-	}
-
-	.note-textarea {
-		width: 100%;
-		height: 120px;
-		padding: 10px 12px;
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		resize: none;
-		outline: none;
-		transition: border-color var(--transition-base);
-	}
-
-	.note-textarea::placeholder {
-		color: var(--color-light-grey);
-		opacity: 0.5;
-	}
-	.note-textarea:focus {
-		border-color: var(--color-primary);
-	}
-	/* Shown as the note nears the 2,000 characters Fisqua keeps. */
-	.note-count {
-		margin: 4px 0 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		text-align: right;
-	}
-	.note-textarea:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	/* Reject / Approve (NEH-209): stacked, not side by side. */
-	.review-actions {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		margin-top: 4px;
-	}
-
-	.review-hint {
-		margin: 0 0 8px;
-		font-size: var(--text-sm);
-		line-height: 1.5;
-		color: var(--color-light-grey);
-	}
-
-	.btn-review {
-		width: 100%;
-		height: 44px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-		border-radius: var(--radius-md);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		cursor: pointer;
-		transition: all var(--transition-base);
-		border: 1px solid var(--border-color);
-		min-height: var(--touch-target-min);
-	}
-
-	.btn-review.reject {
-		background-color: var(--color-surface);
-		color: var(--color-error);
-		border-color: rgba(214, 103, 74, 0.4);
-	}
-	.btn-review.reject:hover {
-		background-color: rgba(214, 103, 74, 0.12);
-	}
-	.btn-review.approve {
-		background-color: var(--color-primary);
-		color: white;
-		border-color: var(--color-primary);
-	}
-	.btn-review.approve:hover {
-		background-color: var(--color-primary-hover);
-	}
-	.btn-review.recapture {
-		background-color: var(--color-highlight);
-		color: var(--color-bg);
-		border-color: var(--color-highlight);
-	}
-	.btn-review.recapture:hover {
-		opacity: 0.9;
-	}
-	.btn-review:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	/* Confirmation popup (NEH-209), for approving/rejecting and for undoing an
-     earlier approval or rejection. */
-	.confirm-backdrop {
-		position: fixed;
-		inset: 0;
-		background-color: rgba(0, 0, 0, 0.6);
-		backdrop-filter: blur(4px);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 100;
-		padding: 24px;
-	}
-
-	.confirm-card {
-		background-color: var(--color-surface-alt);
-		border: 1px solid rgba(90, 140, 98, 0.3);
-		border-radius: var(--radius-xl);
-		padding: 24px;
-		width: 100%;
-		max-width: 400px;
-		box-shadow: var(--shadow-lg);
-		display: flex;
-		flex-direction: column;
-		gap: 18px;
-	}
-
-	.confirm-message {
-		font-size: var(--text-base);
-		color: var(--color-light);
-		margin: 0;
-		line-height: 1.5;
-	}
-
-	.confirm-actions {
-		display: flex;
-		gap: 12px;
-	}
-
-	.modal-btn {
-		flex: 1;
-		height: 44px;
-		border-radius: var(--radius-md);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		cursor: pointer;
-		transition: all var(--transition-base);
-		border: 1px solid var(--border-color);
-		min-height: var(--touch-target-min);
-	}
-
-	.modal-btn.cancel {
-		background-color: var(--color-surface);
-		color: var(--color-light-grey);
-	}
-	.modal-btn.cancel:hover {
-		color: var(--color-light);
-		border-color: rgba(90, 140, 98, 0.5);
-	}
-	.modal-btn.confirm {
-		background-color: var(--color-primary);
-		color: white;
-		border-color: var(--color-primary);
-	}
-	.modal-btn.confirm:hover {
-		background-color: var(--color-primary-hover);
-	}
-	.modal-btn:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-</style>

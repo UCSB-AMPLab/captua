@@ -432,23 +432,32 @@
 
 {#snippet rescanState()}
 	{#if rescanning}
-		<p class="sf-small" role="status">
-			<span class="img-viewer-spinner" aria-hidden="true"></span>{$m.camwhich_rescanning}
+		<p class="sf-small s-routes-live-preview-which-camera" role="status">
+			<span class="img-viewer-spinner s-routes-live-preview-which-camera" aria-hidden="true"
+			></span>{$m.camwhich_rescanning}
 		</p>
 	{:else if rescanFailed}
-		<div class="action-notice is-error" role="alert">
-			<span class="material-symbols-outlined" aria-hidden="true">error</span>
-			<span class="action-notice-text">{rescanHeld ?? $m.camwhich_rescan_failed}</span>
+		<div class="action-notice is-error s-routes-live-preview-which-camera" role="alert">
+			<span class="material-symbols-outlined s-routes-live-preview-which-camera" aria-hidden="true"
+				>error</span
+			>
+			<span class="action-notice-text s-routes-live-preview-which-camera"
+				>{rescanHeld ?? $m.camwhich_rescan_failed}</span
+			>
 		</div>
 	{/if}
 {/snippet}
 
 {#snippet picture(device: CameraDevice, i: number)}
 	{@const frame = frames[device.index]}
-	<div class="id-frame" bind:clientWidth={panes.frameW[i]} bind:clientHeight={panes.frameH[i]}>
+	<div
+		class="id-frame s-routes-live-preview-which-camera"
+		bind:clientWidth={panes.frameW[i]}
+		bind:clientHeight={panes.frameH[i]}
+	>
 		{#if frame?.url}
 			<img
-				class="id-img"
+				class="id-img s-routes-live-preview-which-camera"
 				src={frame.url}
 				alt=""
 				draggable="false"
@@ -458,12 +467,15 @@
 			/>
 		{/if}
 		{#if frame?.status === 'busy' && !frame.url}
-			<p class="empty-msg" role="status">
-				<span class="img-viewer-spinner" aria-hidden="true"></span>{$m.camwhich_frame_busy}
+			<p class="empty-msg s-routes-live-preview-which-camera" role="status">
+				<span class="img-viewer-spinner s-routes-live-preview-which-camera" aria-hidden="true"
+				></span>{$m.camwhich_frame_busy}
 			</p>
 		{:else if frame?.status === 'error'}
-			<p class="empty-msg is-error" role="alert">
-				<span class="material-symbols-outlined" aria-hidden="true">error</span
+			<p class="empty-msg is-error s-routes-live-preview-which-camera" role="alert">
+				<span
+					class="material-symbols-outlined s-routes-live-preview-which-camera"
+					aria-hidden="true">error</span
 				>{$m.camwhich_frame_failed}
 			</p>
 		{/if}
@@ -471,7 +483,7 @@
 {/snippet}
 
 <div
-	class="id-view"
+	class="id-view s-routes-live-preview-which-camera"
 	data-which-camera
 	role="dialog"
 	aria-modal="true"
@@ -481,43 +493,60 @@
 	use:trapFocus
 	use:dismissible={{ onDismiss: cancel, escape: cancellable && !saving, backdrop: false }}
 >
-	<div class="topbar">
-		<div class="topbar-left">
-			<div class="topbar-title">
-				<span class="ck-name">{$m.camcheck_title}</span>
+	<div class="topbar s-routes-live-preview-which-camera">
+		<div class="topbar-left s-routes-live-preview-which-camera">
+			<div class="topbar-title s-routes-live-preview-which-camera">
+				<span class="ck-name s-routes-live-preview-which-camera">{$m.camcheck_title}</span>
 				{#if projectName || volumeName}
-					<nav class="breadcrumb" aria-label={$m.tb_breadcrumb_nav}>
-						{#if projectName}<span class="bc-item">{projectName}</span>{/if}
-						{#if projectName && volumeName}<span class="bc-item bc-sep" aria-hidden="true">/</span
+					<nav
+						class="breadcrumb s-routes-live-preview-which-camera"
+						aria-label={$m.tb_breadcrumb_nav}
+					>
+						{#if projectName}<span class="bc-item s-routes-live-preview-which-camera"
+								>{projectName}</span
 							>{/if}
-						{#if volumeName}<span class="bc-item bc-volume">{volumeName}</span>{/if}
+						{#if projectName && volumeName}<span
+								class="bc-item bc-sep s-routes-live-preview-which-camera"
+								aria-hidden="true">/</span
+							>{/if}
+						{#if volumeName}<span class="bc-item bc-volume s-routes-live-preview-which-camera"
+								>{volumeName}</span
+							>{/if}
 					</nav>
 				{/if}
 			</div>
 		</div>
 	</div>
 
-	<div class="sf">
-		<div class="sf-body">
+	<div class="sf s-routes-live-preview-which-camera">
+		<div class="sf-body s-routes-live-preview-which-camera">
 			<!-- Cameras of another kind than the unit is set for (NEH-252): this
 			     step covers the capture screen, whose own notice is under it. -->
 			<CameraKindNotice />
 			{#if devicesFailed && devices === null}
-				<div class="id-head">
-					<div class="action-notice is-error" role="alert">
-						<span class="material-symbols-outlined" aria-hidden="true">error</span>
-						<span class="action-notice-text">{$m.camcheck_devices_failed}</span>
+				<div class="id-head s-routes-live-preview-which-camera">
+					<div class="action-notice is-error s-routes-live-preview-which-camera" role="alert">
+						<span
+							class="material-symbols-outlined s-routes-live-preview-which-camera"
+							aria-hidden="true">error</span
+						>
+						<span class="action-notice-text s-routes-live-preview-which-camera"
+							>{$m.camcheck_devices_failed}</span
+						>
 					</div>
 				</div>
 				{@render rescanState()}
 			{:else if screen === null}
-				<p class="sf-small" role="status">
-					<span class="img-viewer-spinner" aria-hidden="true"></span>{$m.camwhich_loading}
+				<p class="sf-small s-routes-live-preview-which-camera" role="status">
+					<span class="img-viewer-spinner s-routes-live-preview-which-camera" aria-hidden="true"
+					></span>{$m.camwhich_loading}
 				</p>
 			{:else if screen.kind === 'identity'}
-				<div class="id-head">
-					<h2 class="id-q" id="id-title">{$m.camwhich_identity_title}</h2>
-					<p class="sf-small">
+				<div class="id-head s-routes-live-preview-which-camera">
+					<h2 class="id-q s-routes-live-preview-which-camera" id="id-title">
+						{$m.camwhich_identity_title}
+					</h2>
+					<p class="sf-small s-routes-live-preview-which-camera">
 						{kindInEffect === 'gphoto2'
 							? $m.camwhich_identity_body_serial
 							: identityByAdmin
@@ -528,14 +557,17 @@
 					</p>
 				</div>
 				{#if assigning}
-					<p class="sf-small" role="status">
-						<span class="img-viewer-spinner" aria-hidden="true"
+					<p class="sf-small s-routes-live-preview-which-camera" role="status">
+						<span class="img-viewer-spinner s-routes-live-preview-which-camera" aria-hidden="true"
 						></span>{$m.camwhich_identity_assigning}
 					</p>
 				{:else if assignFailed}
-					<div class="action-notice is-error" role="alert">
-						<span class="material-symbols-outlined" aria-hidden="true">error</span>
-						<span class="action-notice-text"
+					<div class="action-notice is-error s-routes-live-preview-which-camera" role="alert">
+						<span
+							class="material-symbols-outlined s-routes-live-preview-which-camera"
+							aria-hidden="true">error</span
+						>
+						<span class="action-notice-text s-routes-live-preview-which-camera"
 							>{assignHeld ??
 								(assignFailed === 'conflict'
 									? $m.camwhich_identity_err_conflict
@@ -545,31 +577,40 @@
 				{/if}
 				{@render rescanState()}
 			{:else if screen.kind === 'one_camera'}
-				<div class="id-head">
-					<h2 class="id-q" id="id-title">{$m.camwhich_one_title}</h2>
-					<p class="sf-small">{$m.camwhich_one_body}</p>
+				<div class="id-head s-routes-live-preview-which-camera">
+					<h2 class="id-q s-routes-live-preview-which-camera" id="id-title">
+						{$m.camwhich_one_title}
+					</h2>
+					<p class="sf-small s-routes-live-preview-which-camera">{$m.camwhich_one_body}</p>
 				</div>
 				{@render rescanState()}
 			{:else}
-				<div class="id-head">
-					<h2 class="id-q" id="id-title">{$m.camwhich_ask_title}</h2>
-					<p class="sf-small">{lead}{lead ? ' ' : ''}{$m.camwhich_how}</p>
+				<div class="id-head s-routes-live-preview-which-camera">
+					<h2 class="id-q s-routes-live-preview-which-camera" id="id-title">
+						{$m.camwhich_ask_title}
+					</h2>
+					<p class="sf-small s-routes-live-preview-which-camera">
+						{lead}{lead ? ' ' : ''}{$m.camwhich_how}
+					</p>
 				</div>
 				{#if saveError}
-					<div class="action-notice is-error" role="alert">
-						<span class="material-symbols-outlined" aria-hidden="true">error</span>
-						<span class="action-notice-text">{saveError}</span>
+					<div class="action-notice is-error s-routes-live-preview-which-camera" role="alert">
+						<span
+							class="material-symbols-outlined s-routes-live-preview-which-camera"
+							aria-hidden="true">error</span
+						>
+						<span class="action-notice-text s-routes-live-preview-which-camera">{saveError}</span>
 					</div>
 				{/if}
-				<div class="id-cards">
+				<div class="id-cards s-routes-live-preview-which-camera">
 					{#each cameras as device, i (device.hardware_id)}
 						{@const role = roleOf(device)}
 						{@const pressed = oddPick === device.hardware_id}
 						{@const n = device.index + 1}
-						<div class="id-card" data-card={device.index}>
-							<div class="id-stage">
+						<div class="id-card s-routes-live-preview-which-camera" data-card={device.index}>
+							<div class="id-stage s-routes-live-preview-which-camera">
 								<button
-									class="id-pick"
+									class="id-pick s-routes-live-preview-which-camera"
 									class:selected={pressed}
 									data-pick
 									aria-label={$m.camwhich_pick_aria(n)}
@@ -587,13 +628,14 @@
 											class="feed-label is-role"
 										/>
 									{:else}
-										<span class="feed-label" id="id-label-{device.index}"
-											>{$m.camwhich_camera(n)}</span
+										<span
+											class="feed-label s-routes-live-preview-which-camera"
+											id="id-label-{device.index}">{$m.camwhich_camera(n)}</span
 										>
 									{/if}
 								</button>
 								<button
-									class="float-btn id-turn"
+									class="float-btn id-turn s-routes-live-preview-which-camera"
 									data-turn
 									aria-label={$m.camwhich_turn_aria(n)}
 									title={$m.camcheck_turn_title}
@@ -602,6 +644,7 @@
 								>
 									<!-- The camera check's "turn" icon. -->
 									<svg
+										class="s-routes-live-preview-which-camera"
 										width="22"
 										height="22"
 										viewBox="0 0 24 24"
@@ -612,17 +655,19 @@
 										stroke-linejoin="round"
 										aria-hidden="true"
 									>
-										<path d="M4 12a8 8 0 1 0 2.3-5.6" />
-										<path d="M4 4v4h4" />
+										<path class="s-routes-live-preview-which-camera" d="M4 12a8 8 0 1 0 2.3-5.6" />
+										<path class="s-routes-live-preview-which-camera" d="M4 4v4h4" />
 									</svg>
 								</button>
 							</div>
-							<span class="id-cap"
-								><b>{$m.camwhich_camera(n)}</b>{#if device.model}<span>· {device.model}</span
+							<span class="id-cap s-routes-live-preview-which-camera"
+								><b class="s-routes-live-preview-which-camera">{$m.camwhich_camera(n)}</b
+								>{#if device.model}<span class="s-routes-live-preview-which-camera"
+										>· {device.model}</span
 									>{/if}</span
 							>
 							{#if anyGuess}
-								<span class="id-guess"
+								<span class="id-guess s-routes-live-preview-which-camera"
 									>{device.role_guess === 'left' || device.role_guess === 'right'
 										? $m.camwhich_guess(device.role_guess)
 										: ''}</span
@@ -634,344 +679,63 @@
 			{/if}
 		</div>
 
-		<div class="sf-foot">
-			<span class="sf-small id-note">{cancellable ? '' : $m.camwhich_needed}</span>
+		<div class="sf-foot s-routes-live-preview-which-camera">
+			<span class="sf-small id-note s-routes-live-preview-which-camera"
+				>{cancellable ? '' : $m.camwhich_needed}</span
+			>
 			{#if !cancellable && onLeave}
-				<button class="btn btn-ghost" onclick={onLeave} disabled={saving}
-					>{$m.camwhich_leave}</button
+				<button
+					class="btn btn-ghost s-routes-live-preview-which-camera"
+					onclick={onLeave}
+					disabled={saving}>{$m.camwhich_leave}</button
 				>
 			{/if}
 			{#if cancellable}
-				<button class="btn btn-ghost" onclick={cancel} disabled={saving}>{$m.common_cancel}</button>
+				<button
+					class="btn btn-ghost s-routes-live-preview-which-camera"
+					onclick={cancel}
+					disabled={saving}>{$m.common_cancel}</button
+				>
 			{/if}
 			{#if screen && (screen.kind === 'ask' || screen.kind === 'port')}
-				<button class="btn btn-secondary" onclick={refresh} disabled={framesBusy || saving}>
-					<span class="material-symbols-outlined" aria-hidden="true">refresh</span>
-					<span>{$m.camwhich_refresh}</span>
+				<button
+					class="btn btn-secondary s-routes-live-preview-which-camera"
+					onclick={refresh}
+					disabled={framesBusy || saving}
+				>
+					<span
+						class="material-symbols-outlined s-routes-live-preview-which-camera"
+						aria-hidden="true">refresh</span
+					>
+					<span class="s-routes-live-preview-which-camera">{$m.camwhich_refresh}</span>
 				</button>
 			{:else if devices !== null || devicesFailed}
 				<button
-					class="btn btn-secondary"
+					class="btn btn-secondary s-routes-live-preview-which-camera"
 					onclick={checkAgain}
 					disabled={rescanning || reading || assigning}
 				>
-					<span class="material-symbols-outlined" aria-hidden="true">refresh</span>
-					<span>{$m.camwhich_check_again}</span>
+					<span
+						class="material-symbols-outlined s-routes-live-preview-which-camera"
+						aria-hidden="true">refresh</span
+					>
+					<span class="s-routes-live-preview-which-camera">{$m.camwhich_check_again}</span>
 				</button>
 			{/if}
 			{#if identityByAdmin && toAssign}
 				<button
-					class="btn btn-primary"
+					class="btn btn-primary s-routes-live-preview-which-camera"
 					onclick={assignIdentity}
 					disabled={assigning || reading || rescanning}>{$m.camwhich_identity_assign}</button
 				>
 			{/if}
 			{#if picking}
-				<button class="btn btn-primary" onclick={confirm} disabled={oddPick === null || saving}
-					>{$m.camwhich_confirm}</button
+				<button
+					class="btn btn-primary s-routes-live-preview-which-camera"
+					onclick={confirm}
+					disabled={oddPick === null || saving}>{$m.camwhich_confirm}</button
 				>
 			{/if}
 		</div>
 	</div>
 </div>
-
-<style>
-	/* Over the whole capture screen and anything open on it: the camera check
-     (150), its dialogs (200, 210), the Refocus dialog, the dropdowns (999). */
-	.id-view {
-		position: fixed;
-		/* Below the banner for a unit that is not answering, while it shows. */
-		inset: var(--banner-h, 0px) 0 0 0;
-		z-index: 1000;
-		display: flex;
-		flex-direction: column;
-		background-color: var(--color-bg);
-		overflow: hidden;
-	}
-
-	/* ── Top bar: the camera check's, with no chips and no way back ── */
-	.topbar {
-		height: 72px;
-		width: 100%;
-		background-color: var(--color-surface-alt);
-		border-bottom: 2px solid var(--color-primary);
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 0 32px;
-		flex-shrink: 0;
-	}
-	.topbar-left {
-		display: flex;
-		align-items: center;
-		gap: 16px;
-		min-width: 0;
-		flex: 1;
-	}
-	.ck-name {
-		font-size: var(--text-base);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		line-height: 1.2;
-		white-space: nowrap;
-	}
-	.breadcrumb {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		font-size: 13px;
-		min-width: 0;
-	}
-	.bc-item {
-		color: var(--color-light-grey);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.bc-sep {
-		flex-shrink: 0;
-	}
-	.bc-volume {
-		color: var(--color-light);
-		font-weight: var(--fw-bold);
-	}
-	@media (max-width: 900px) {
-		.topbar {
-			padding: 0 16px;
-		}
-	}
-
-	/* ── Body: the question over the two images ── */
-	.sf {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-	}
-	.sf-body {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		padding: 10px 16px;
-		overflow: hidden;
-	}
-	.sf-foot {
-		flex-shrink: 0;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 10px 16px;
-		background-color: var(--color-surface);
-		border-top: 1px solid var(--border-color);
-	}
-	.sf-small {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.4;
-	}
-	.sf-small .img-viewer-spinner {
-		display: inline-block;
-		vertical-align: middle;
-		margin-right: 8px;
-	}
-	.id-note {
-		flex: 1;
-		min-width: 0;
-	}
-	.sf-foot .btn {
-		font-size: 13px;
-		padding: 8px 12px;
-		flex-shrink: 0;
-		white-space: nowrap;
-	}
-	.id-head {
-		flex-shrink: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-	.id-head .action-notice,
-	.sf-body > .action-notice {
-		margin: 0;
-		padding: 8px 12px;
-		line-height: 1.45;
-		flex-shrink: 0;
-	}
-	.action-notice .material-symbols-outlined {
-		font-size: 18px;
-		color: var(--color-error);
-		flex-shrink: 0;
-	}
-	.id-q {
-		margin: 0;
-		font-size: var(--text-h4);
-		font-weight: var(--fw-bold);
-		line-height: 1.25;
-		color: var(--color-light);
-	}
-
-	/* The mock-up's two cards: the image, its role or name, its camera */
-	/* The stage's size is stated outright, from the size of .id-cards. Its
-     contents are positioned absolutely, so a width taken from an aspect ratio
-     did not widen the card: the card was as wide as its caption, the stage
-     overflowed it, and the second picture covered half of the first. The
-     height leaves 48px for the caption and the guess below the picture, and
-     is limited so that two stages and the gap fit the width. */
-	.id-cards {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		justify-content: center;
-		gap: 24px;
-		container-type: size;
-	}
-	.id-card {
-		position: relative;
-		height: 100%;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 4px;
-		flex: none;
-	}
-	.id-stage {
-		position: relative;
-		flex: none;
-		--stage-h: min(calc(100cqh - 48px), calc((100cqw - 24px) * 3 / 4));
-		height: var(--stage-h);
-		width: calc(var(--stage-h) * 2 / 3);
-	}
-	.id-pick {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		padding: 3px;
-		background: #2c2920;
-		border: 2px solid transparent;
-		border-radius: var(--radius-md);
-		cursor: pointer;
-		font-family: var(--font-family);
-	}
-	.id-pick:disabled {
-		cursor: not-allowed;
-	}
-	.id-pick.selected {
-		border-color: var(--color-selected);
-		box-shadow: var(--selected-ring);
-	}
-	.id-frame {
-		position: relative;
-		width: 100%;
-		height: 100%;
-		overflow: hidden;
-		border-radius: 3px;
-		background: #0a0a0a;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-	}
-	/* A frame may carry the camera's own EXIF orientation tag; only the saved
-     orientation turns it here, as in the camera check. */
-	.id-img {
-		width: 100%;
-		height: 100%;
-		object-fit: contain;
-		display: block;
-		image-orientation: none;
-	}
-	.empty-msg {
-		position: relative;
-		margin: 0;
-		padding: 8px;
-		font-size: var(--text-sm);
-		line-height: 1.4;
-		color: var(--color-light-grey);
-		text-align: center;
-	}
-	.empty-msg .img-viewer-spinner {
-		display: block;
-		margin: 0 auto 6px;
-	}
-	.empty-msg .material-symbols-outlined {
-		display: block;
-		margin: 0 auto 6px;
-		font-size: 28px;
-		color: var(--color-error);
-	}
-	.empty-msg.is-error {
-		color: var(--color-light);
-	}
-
-	/* LiveViewport.svelte's .feed-label; the role, once known, in light.
-     Global because the role's label is PageCameraLabel's element. */
-	.id-pick :global(.feed-label) {
-		position: absolute;
-		top: 8px;
-		left: 8px;
-		background: rgba(19, 17, 16, 0.75);
-		border: 1px solid rgba(255, 255, 255, 0.1);
-		border-radius: 4px;
-		padding: 2px 8px;
-		font-size: 12px;
-		font-weight: 700;
-		color: var(--color-light);
-		pointer-events: none;
-		z-index: 5;
-		white-space: nowrap;
-	}
-	.id-pick :global(.feed-label.is-role) {
-		background: var(--color-light);
-		color: var(--color-bg);
-		border-color: var(--color-light);
-	}
-
-	/* The camera check's turn button, in the bottom left corner of the image */
-	.float-btn {
-		width: var(--touch-target-min);
-		height: var(--touch-target-min);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		border-radius: var(--radius-md);
-		cursor: pointer;
-	}
-	.id-turn {
-		position: absolute;
-		left: 8px;
-		bottom: 8px;
-		z-index: 6;
-		background-color: rgba(26, 24, 21, 0.9);
-		border: 1px solid rgba(90, 140, 98, 0.3);
-		color: var(--color-light);
-	}
-	.id-turn:disabled {
-		opacity: 0.4;
-		cursor: not-allowed;
-	}
-	.id-cap {
-		flex-shrink: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		white-space: nowrap;
-		display: flex;
-		gap: 6px;
-		align-items: center;
-	}
-	.id-cap b {
-		color: var(--color-light);
-		font-weight: var(--fw-bold);
-	}
-	.id-guess {
-		flex-shrink: 0;
-		min-height: 1.4em;
-		font-size: 12px;
-		line-height: 1.4;
-		color: var(--color-light-grey);
-		opacity: 0.75;
-		font-style: italic;
-		white-space: nowrap;
-	}
-</style>

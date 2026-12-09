@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Version: 0.4.0
+	// Version: 0.5.0
 
 	import type { Record as ApiRecord } from '$lib/api';
 	import { m, locale } from '$lib/i18n';
@@ -48,35 +48,26 @@
 	);
 </script>
 
-<div class="status-bar-wrapper" class:inline={variant === 'inline'}>
-	<div class="status-bar-legend">
+<div class="status-bar-wrapper s-record-status-bar" class:inline={variant === 'inline'}>
+	<div class="status-bar-legend s-record-status-bar">
 		{#each statusKeys as s (s)}
 			{#if counts[s] > 0}
-				<div class="status-bar-item">
-					<div class="status-bar-dot seg-{s}"></div>
-					<span>{labels[s]}: {formatCount(counts[s], $locale)} / {formatCount(total, $locale)}</span
+				<div class="status-bar-item s-record-status-bar">
+					<div class="status-bar-dot seg-{s} s-record-status-bar"></div>
+					<span class="s-record-status-bar"
+						>{labels[s]}: {formatCount(counts[s], $locale)} / {formatCount(total, $locale)}</span
 					>
 				</div>
 			{/if}
 		{/each}
 		{#if excluded > 0}
-			<div class="status-bar-item">
-				<div class="status-bar-dot seg-excluded"></div>
-				<span>{$m.vol_excluded_count(excluded)}</span>
+			<div class="status-bar-item s-record-status-bar">
+				<div class="status-bar-dot seg-excluded s-record-status-bar"></div>
+				<span class="s-record-status-bar">{$m.vol_excluded_count(excluded)}</span>
 			</div>
 		{/if}
 		{#if records.length === 0}
-			<span class="status-bar-item">{$m.vol_no_records}</span>
+			<span class="status-bar-item s-record-status-bar">{$m.vol_no_records}</span>
 		{/if}
 	</div>
 </div>
-
-<style>
-	/* In the inline variant the component has no box of its own: it takes the
-     alignment of the bar that contains it. */
-	.status-bar-wrapper.inline {
-		padding: 0;
-		border: none;
-		background: none;
-	}
-</style>

@@ -192,15 +192,23 @@
 </script>
 
 {#if loaded && !$unitState}
-	<p class="unit-load-error" role="alert">{$m.unit_err_load}</p>
+	<p class="unit-load-error s-routes-dashboard-config-unit-mode-card" role="alert">
+		{$m.unit_err_load}
+	</p>
 {:else if $unitState}
-	<div class="unit-card">
-		<p class="unit-desc">{$m.unit_mode_card_desc}</p>
-		<fieldset class="unit-modes">
-			<legend class="unit-legend">{$m.unit_mode_legend}</legend>
+	<div class="unit-card s-routes-dashboard-config-unit-mode-card">
+		<p class="unit-desc s-routes-dashboard-config-unit-mode-card">{$m.unit_mode_card_desc}</p>
+		<fieldset class="unit-modes s-routes-dashboard-config-unit-mode-card">
+			<legend class="unit-legend s-routes-dashboard-config-unit-mode-card"
+				>{$m.unit_mode_legend}</legend
+			>
 			{#each UNIT_MODES as mode (mode)}
-				<label class="unit-mode" class:is-selected={selected === mode}>
+				<label
+					class="unit-mode s-routes-dashboard-config-unit-mode-card"
+					class:is-selected={selected === mode}
+				>
 					<input
+						class="s-routes-dashboard-config-unit-mode-card"
 						type="radio"
 						name="unit-mode"
 						value={mode}
@@ -208,107 +216,150 @@
 						disabled={saving}
 						onchange={() => pick(mode)}
 					/>
-					<span class="unit-mode-text">
-						<span class="unit-mode-name">
+					<span class="unit-mode-text s-routes-dashboard-config-unit-mode-card">
+						<span class="unit-mode-name s-routes-dashboard-config-unit-mode-card">
 							{modeLabel(mode, $m)}
 							{#if refusal && mode === $unitState.mode}
-								<span class="unit-current">{$m.unit_current}</span>
+								<span class="unit-current s-routes-dashboard-config-unit-mode-card"
+									>{$m.unit_current}</span
+								>
 							{/if}
 						</span>
-						<span class="unit-mode-desc">{descriptions[mode]}</span>
+						<span class="unit-mode-desc s-routes-dashboard-config-unit-mode-card"
+							>{descriptions[mode]}</span
+						>
 					</span>
 				</label>
 			{/each}
 		</fieldset>
 
 		{#if setByLine}
-			<p class="unit-set-by">{setByLine}</p>
+			<p class="unit-set-by s-routes-dashboard-config-unit-mode-card">{setByLine}</p>
 		{/if}
 
 		{#if refusal}
-			<div class="unit-refused" role="alert">
-				<strong
+			<div class="unit-refused s-routes-dashboard-config-unit-mode-card" role="alert">
+				<strong class="s-routes-dashboard-config-unit-mode-card"
 					>{$m.unit_refused_title(
 						modeLabel(refusal.target, $m),
 						modeLabel($unitState.mode, $m)
 					)}</strong
 				>
-				<ul>
+				<ul class="s-routes-dashboard-config-unit-mode-card">
 					{#each refusal.codes as code, i (i)}
-						<li>{unitProblemText(code, $m)}</li>
+						<li class="s-routes-dashboard-config-unit-mode-card">{unitProblemText(code, $m)}</li>
 					{/each}
 				</ul>
 			</div>
-			<div class="unit-actions">
-				<button type="button" class="unit-btn-ghost" onclick={cancelRefusal} disabled={saving}
-					>{$m.common_cancel}</button
+			<div class="unit-actions s-routes-dashboard-config-unit-mode-card">
+				<button
+					type="button"
+					class="unit-btn-ghost s-routes-dashboard-config-unit-mode-card"
+					onclick={cancelRefusal}
+					disabled={saving}>{$m.common_cancel}</button
 				>
-				<button type="button" class="unit-btn-save" onclick={retry} disabled={saving}>
+				<button
+					type="button"
+					class="unit-btn-save s-routes-dashboard-config-unit-mode-card"
+					onclick={retry}
+					disabled={saving}
+				>
 					{saving ? $m.common_saving : $m.unit_try_again}
 				</button>
 			</div>
 		{:else}
 			{#if saveError}
-				<p class="unit-save-error" role="alert">{$m.unit_err_save}</p>
+				<p class="unit-save-error s-routes-dashboard-config-unit-mode-card" role="alert">
+					{$m.unit_err_save}
+				</p>
 			{:else if changedElsewhere}
-				<p class="unit-save-error" role="alert">{$m.unit_problem_mode_changed}</p>
+				<p class="unit-save-error s-routes-dashboard-config-unit-mode-card" role="alert">
+					{$m.unit_problem_mode_changed}
+				</p>
 			{/if}
-			<div class="unit-actions">
-				<button type="button" class="unit-btn-save" onclick={onSave} disabled={!canSave}>
+			<div class="unit-actions s-routes-dashboard-config-unit-mode-card">
+				<button
+					type="button"
+					class="unit-btn-save s-routes-dashboard-config-unit-mode-card"
+					onclick={onSave}
+					disabled={!canSave}
+				>
 					{saving ? $m.common_saving : $m.common_save}
 				</button>
 			</div>
 		{/if}
 	</div>
 
-	<div class="unit-card unit-projects" class:is-off={selected !== 'offline'}>
-		<span class="unit-mode-text">
-			<span class="unit-mode-name">{$m.unit_projects_title}</span>
-			<span class="unit-mode-desc">{$m.unit_projects_desc}</span>
+	<div
+		class="unit-card unit-projects s-routes-dashboard-config-unit-mode-card"
+		class:is-off={selected !== 'offline'}
+	>
+		<span class="unit-mode-text s-routes-dashboard-config-unit-mode-card">
+			<span class="unit-mode-name s-routes-dashboard-config-unit-mode-card"
+				>{$m.unit_projects_title}</span
+			>
+			<span class="unit-mode-desc s-routes-dashboard-config-unit-mode-card"
+				>{$m.unit_projects_desc}</span
+			>
 		</span>
-		<label class="unit-projects-toggle">
+		<label class="unit-projects-toggle s-routes-dashboard-config-unit-mode-card">
 			<input
+				class="s-routes-dashboard-config-unit-mode-card"
 				type="checkbox"
 				bind:checked={projectsEnabled}
 				disabled={selected !== 'offline' || saving}
 			/>
-			<span>{$m.unit_projects_toggle}</span>
+			<span class="s-routes-dashboard-config-unit-mode-card">{$m.unit_projects_toggle}</span>
 		</label>
 	</div>
 {/if}
 
 {#if keptOpen && selected && $unitState}
-	<div class="modal-backdrop" use:toBody use:dismissible={{ onDismiss: () => (keptOpen = false) }}>
+	<div
+		class="modal-backdrop s-routes-dashboard-config-unit-mode-card"
+		use:toBody
+		use:dismissible={{ onDismiss: () => (keptOpen = false) }}
+	>
 		<div
-			class="modal-card dialog-fit"
+			class="modal-card dialog-fit s-routes-dashboard-config-unit-mode-card"
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="kept-volumes-title"
 			aria-describedby="kept-volumes-desc"
 			use:trapFocus
 		>
-			<h3 class="confirm-title" id="kept-volumes-title">{$m.unit_kept_title}</h3>
-			<p class="confirm-desc" id="kept-volumes-desc">
+			<h3 class="confirm-title s-routes-dashboard-config-unit-mode-card" id="kept-volumes-title">
+				{$m.unit_kept_title}
+			</h3>
+			<p class="confirm-desc s-routes-dashboard-config-unit-mode-card" id="kept-volumes-desc">
 				{$m.unit_kept_body(modeLabel(selected, $m))}
 			</p>
-			<ul class="kept-list">
+			<ul class="kept-list s-routes-dashboard-config-unit-mode-card">
 				{#each $unitState.keptVolumes as volume (volume.id)}
-					<li>
-						<span class="kept-name">{volume.name}</span>
-						<span class="kept-files">{$m.unit_kept_files(volume.files)}</span>
+					<li class="s-routes-dashboard-config-unit-mode-card">
+						<span class="kept-name s-routes-dashboard-config-unit-mode-card">{volume.name}</span>
+						<span class="kept-files s-routes-dashboard-config-unit-mode-card"
+							>{$m.unit_kept_files(volume.files)}</span
+						>
 					</li>
 				{/each}
 			</ul>
-			<p class="confirm-desc">{$m.unit_kept_catalogue}</p>
-			<div class="modal-actions kept-actions">
-				<button type="button" class="unit-btn-ghost" onclick={() => (keptOpen = false)}
-					>{$m.common_cancel}</button
+			<p class="confirm-desc s-routes-dashboard-config-unit-mode-card">{$m.unit_kept_catalogue}</p>
+			<div class="modal-actions kept-actions s-routes-dashboard-config-unit-mode-card">
+				<button
+					type="button"
+					class="unit-btn-ghost s-routes-dashboard-config-unit-mode-card"
+					onclick={() => (keptOpen = false)}>{$m.common_cancel}</button
 				>
-				<button type="button" class="unit-btn-ghost" onclick={() => submit('keep')}
-					>{$m.unit_kept_keep}</button
+				<button
+					type="button"
+					class="unit-btn-ghost s-routes-dashboard-config-unit-mode-card"
+					onclick={() => submit('keep')}>{$m.unit_kept_keep}</button
 				>
-				<button type="button" class="unit-btn-save" onclick={() => submit('include')}
-					>{$m.unit_kept_include}</button
+				<button
+					type="button"
+					class="unit-btn-save s-routes-dashboard-config-unit-mode-card"
+					onclick={() => submit('include')}>{$m.unit_kept_include}</button
 				>
 			</div>
 		</div>
@@ -317,308 +368,36 @@
 
 {#if confirmOpen && selected}
 	<div
-		class="modal-backdrop"
+		class="modal-backdrop s-routes-dashboard-config-unit-mode-card"
 		use:toBody
 		use:dismissible={{ onDismiss: () => (confirmOpen = false) }}
 	>
 		<div
-			class="modal-card dialog-fit"
+			class="modal-card dialog-fit s-routes-dashboard-config-unit-mode-card"
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="leave-fisqua-title"
 			aria-describedby="leave-fisqua-desc"
 			use:trapFocus
 		>
-			<h3 class="confirm-title" id="leave-fisqua-title">{$m.unit_leave_fisqua_title}</h3>
-			<p class="confirm-desc" id="leave-fisqua-desc">{$m.unit_leave_fisqua_body}</p>
-			<div class="modal-actions">
-				<button type="button" class="unit-btn-ghost" onclick={() => (confirmOpen = false)}
-					>{$m.common_cancel}</button
+			<h3 class="confirm-title s-routes-dashboard-config-unit-mode-card" id="leave-fisqua-title">
+				{$m.unit_leave_fisqua_title}
+			</h3>
+			<p class="confirm-desc s-routes-dashboard-config-unit-mode-card" id="leave-fisqua-desc">
+				{$m.unit_leave_fisqua_body}
+			</p>
+			<div class="modal-actions s-routes-dashboard-config-unit-mode-card">
+				<button
+					type="button"
+					class="unit-btn-ghost s-routes-dashboard-config-unit-mode-card"
+					onclick={() => (confirmOpen = false)}>{$m.common_cancel}</button
 				>
-				<button type="button" class="unit-btn-save" onclick={() => submit()}
-					>{$m.unit_leave_fisqua_confirm(modeLabel(selected, $m))}</button
+				<button
+					type="button"
+					class="unit-btn-save s-routes-dashboard-config-unit-mode-card"
+					onclick={() => submit()}>{$m.unit_leave_fisqua_confirm(modeLabel(selected, $m))}</button
 				>
 			</div>
 		</div>
 	</div>
 {/if}
-
-<style>
-	.unit-desc {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.5;
-		max-width: 760px;
-	}
-	.unit-load-error {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-error);
-	}
-
-	.unit-card {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 20px;
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		max-width: 860px;
-	}
-	.unit-card + .unit-card {
-		margin-top: 12px;
-	}
-
-	.unit-modes {
-		border: 0;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	.unit-legend {
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		padding-bottom: 8px;
-	}
-
-	.unit-mode {
-		display: flex;
-		gap: 14px;
-		align-items: flex-start;
-		padding: 14px 16px;
-		border-radius: var(--radius-md);
-		border: 1px solid var(--border-color);
-		background-color: var(--color-surface-alt-2);
-		cursor: pointer;
-	}
-	.unit-mode.is-selected {
-		border-color: var(--color-selected);
-		box-shadow: var(--selected-ring);
-	}
-	.unit-mode input {
-		margin-top: 3px;
-		width: 20px;
-		height: 20px;
-		flex-shrink: 0;
-		accent-color: var(--color-selected);
-		cursor: pointer;
-	}
-
-	.unit-mode-text {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		flex: 1;
-		min-width: 0;
-	}
-	.unit-mode-name {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		font-size: var(--text-base);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-	.unit-mode-desc {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.45;
-	}
-	.unit-current {
-		font-size: 11px;
-		font-weight: var(--fw-semibold);
-		padding: 2px 8px;
-		border-radius: var(--radius-full);
-		border: 1px solid var(--border-color);
-		color: var(--color-light-grey);
-	}
-
-	.unit-refused {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		padding: 14px 16px;
-		border-radius: var(--radius-md);
-		background-color: var(--color-error-bg);
-		border: 1px solid rgba(214, 103, 74, 0.45);
-		color: var(--color-light);
-		font-size: var(--text-sm);
-	}
-	.unit-refused strong {
-		font-size: var(--text-base);
-	}
-	.unit-refused ul {
-		margin: 0;
-		padding-left: 20px;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		line-height: 1.45;
-	}
-
-	.unit-set-by {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.45;
-	}
-
-	.unit-save-error {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-error);
-	}
-
-	.unit-actions {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding-top: 4px;
-	}
-
-	.unit-btn-save {
-		margin-left: auto;
-		min-height: var(--touch-target-min);
-		padding: 0 22px;
-		border: 0;
-		border-radius: var(--radius-md);
-		background-color: var(--color-primary);
-		color: white;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		cursor: pointer;
-		transition: background-color var(--transition-base);
-	}
-	.unit-btn-save:hover:not(:disabled) {
-		background-color: var(--color-primary-hover);
-	}
-	.unit-btn-save:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	.unit-btn-ghost {
-		min-height: var(--touch-target-min);
-		padding: 0 18px;
-		background: none;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		color: var(--color-light-grey);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		cursor: pointer;
-		transition: all var(--transition-fast);
-	}
-	.unit-btn-ghost:hover:not(:disabled) {
-		color: var(--color-light);
-		border-color: rgba(255, 255, 255, 0.2);
-	}
-	.unit-btn-ghost:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	.unit-projects {
-		flex-direction: row;
-		align-items: center;
-		gap: 16px;
-		padding: 16px 20px;
-	}
-	.unit-projects.is-off {
-		opacity: 0.55;
-	}
-	.unit-projects-toggle {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-height: var(--touch-target-min);
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		flex-shrink: 0;
-	}
-	.unit-projects-toggle input {
-		width: 20px;
-		height: 20px;
-		accent-color: var(--color-primary);
-		cursor: pointer;
-	}
-	.unit-projects-toggle input:disabled {
-		cursor: not-allowed;
-	}
-
-	/* The confirmation, as PowerControl's. */
-	.modal-backdrop {
-		position: fixed;
-		inset: 0;
-		background-color: rgba(0, 0, 0, 0.65);
-		backdrop-filter: blur(4px);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 100;
-		padding: 24px;
-	}
-	.modal-card {
-		background-color: var(--color-surface-alt);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 28px;
-		width: 100%;
-		max-width: 440px;
-		box-shadow: var(--shadow-lg);
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-	}
-	.confirm-title {
-		font-size: var(--text-h3);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0;
-	}
-	.confirm-desc {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.6;
-		margin: 0;
-	}
-	.modal-actions {
-		display: flex;
-		gap: 12px;
-		padding-top: 12px;
-		border-top: 1px solid var(--border-color);
-	}
-	.modal-actions .unit-btn-save {
-		margin-left: 0;
-		flex: 1;
-	}
-	.modal-actions .unit-btn-ghost {
-		flex: 1;
-	}
-	.kept-actions {
-		flex-wrap: wrap;
-	}
-	.kept-list {
-		margin: 0;
-		padding: 0 0 0 20px;
-		max-height: 200px;
-		overflow-y: auto;
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		line-height: 1.45;
-	}
-	.kept-files {
-		color: var(--color-light-grey);
-	}
-</style>

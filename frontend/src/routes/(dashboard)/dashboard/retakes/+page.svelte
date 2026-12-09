@@ -135,30 +135,36 @@
 	}
 </script>
 
-<div class="page">
-	<div class="page-header">
-		<h1 class="page-title">{$m.retakes_title}</h1>
-		<p class="page-subtitle">{$m.retakes_subtitle}</p>
+<div class="page s-routes-dashboard-retakes-page">
+	<div class="page-header s-routes-dashboard-retakes-page">
+		<h1 class="page-title s-routes-dashboard-retakes-page">{$m.retakes_title}</h1>
+		<p class="page-subtitle s-routes-dashboard-retakes-page">{$m.retakes_subtitle}</p>
 	</div>
 
 	{#if loadError}
-		<p class="notice is-error" role="status">{$m.retakes_load_error}</p>
+		<p class="notice is-error s-routes-dashboard-retakes-page" role="status">
+			{$m.retakes_load_error}
+		</p>
 	{:else if rows === null}
-		<p class="notice" role="status">{$m.common_loading_ellipsis}</p>
+		<p class="notice s-routes-dashboard-retakes-page" role="status">{$m.common_loading_ellipsis}</p>
 	{:else if rows.length === 0}
-		<p class="empty">{$m.retakes_empty}</p>
+		<p class="empty s-routes-dashboard-retakes-page">{$m.retakes_empty}</p>
 	{:else}
 		{#if volumes.length > 1 || volumeId !== null}
-			<label class="filter">
-				<span class="filter-label">{$m.retakes_filter_volume_label}</span>
+			<label class="filter s-routes-dashboard-retakes-page">
+				<span class="filter-label s-routes-dashboard-retakes-page"
+					>{$m.retakes_filter_volume_label}</span
+				>
 				<select
-					class="filter-select"
+					class="filter-select s-routes-dashboard-retakes-page"
 					value={volumeId === null ? '' : String(volumeId)}
 					onchange={chooseVolume}
 				>
-					<option value="">{$m.retakes_filter_all_volumes}</option>
+					<option class="s-routes-dashboard-retakes-page" value=""
+						>{$m.retakes_filter_all_volumes}</option
+					>
 					{#each volumes as v (v.volumeId)}
-						<option value={String(v.volumeId)}
+						<option class="s-routes-dashboard-retakes-page" value={String(v.volumeId)}
 							>{v.name ?? '—'}{v.filenameStem ? ` ${v.filenameStem}` : ''}</option
 						>
 					{/each}
@@ -166,63 +172,97 @@
 			</label>
 		{/if}
 		{#if shownRows && shownRows.length === 0}
-			<p class="empty">{$m.retakes_filter_empty}</p>
+			<p class="empty s-routes-dashboard-retakes-page">{$m.retakes_filter_empty}</p>
 		{:else}
 			{#each groups as group (group.key)}
-				<section class="rt-group" aria-labelledby="rt-group-{group.key}">
-					<h2 class="rt-volume" id="rt-group-{group.key}">
+				<section
+					class="rt-group s-routes-dashboard-retakes-page"
+					aria-labelledby="rt-group-{group.key}"
+				>
+					<h2 class="rt-volume s-routes-dashboard-retakes-page" id="rt-group-{group.key}">
 						{#if group.first.volumeId != null}
-							<span class="rt-volume-name">{group.first.name ?? '—'}</span>
-							{#if group.first.filenameStem}<span class="rt-stem">{group.first.filenameStem}</span
+							<span class="rt-volume-name s-routes-dashboard-retakes-page"
+								>{group.first.name ?? '—'}</span
+							>
+							{#if group.first.filenameStem}<span class="rt-stem s-routes-dashboard-retakes-page"
+									>{group.first.filenameStem}</span
 								>{/if}
-							<span class="rt-count">{$m.retakes_volume_pending(group.rows.length)}</span>
+							<span class="rt-count s-routes-dashboard-retakes-page"
+								>{$m.retakes_volume_pending(group.rows.length)}</span
+							>
 						{:else}
-							<span class="rt-no-volume">{$m.retakes_no_volume}</span>
+							<span class="rt-no-volume s-routes-dashboard-retakes-page"
+								>{$m.retakes_no_volume}</span
+							>
 						{/if}
 					</h2>
-					<ul class="retakes">
+					<ul class="retakes s-routes-dashboard-retakes-page">
 						{#each group.rows as row (row.recordId)}
 							{@const reason = row.reason ? rejectionReasonText($m, row.reason) : null}
 							{@const missing = row.pendingReason === 'missing_side'}
-							<li class="rt-row">
-								<div class="rt-main">
-									<div class="rt-record">
-										<span class="rt-title">{row.title}</span>
-										{#if row.sequence != null}<span class="rt-sequence"
+							<li class="rt-row s-routes-dashboard-retakes-page">
+								<div class="rt-main s-routes-dashboard-retakes-page">
+									<div class="rt-record s-routes-dashboard-retakes-page">
+										<span class="rt-title s-routes-dashboard-retakes-page">{row.title}</span>
+										{#if row.sequence != null}<span
+												class="rt-sequence s-routes-dashboard-retakes-page"
 												>{$m.retakes_sequence(row.sequence)}</span
 											>{/if}
 									</div>
 
-									<div class="rt-reason">
+									<div class="rt-reason s-routes-dashboard-retakes-page">
 										{#if missing && row.missingSide === 'both'}
-											<span class="status-badge rt-pill-missing">{$m.pill_opening_missing}</span>
-											{#if row.missingExpected}<span class="rt-gloss">{row.missingExpected}</span
+											<span class="status-badge rt-pill-missing s-routes-dashboard-retakes-page"
+												>{$m.pill_opening_missing}</span
+											>
+											{#if row.missingExpected}<span
+													class="rt-gloss s-routes-dashboard-retakes-page"
+													>{row.missingExpected}</span
 												>{/if}
-											{#if row.missingNote}<p class="rt-comment rt-note-missing">
-													<span class="visually-hidden">{$m.retakes_comment_label}:</span>
+											{#if row.missingNote}<p
+													class="rt-comment rt-note-missing s-routes-dashboard-retakes-page"
+												>
+													<span class="visually-hidden s-routes-dashboard-retakes-page"
+														>{$m.retakes_comment_label}:</span
+													>
 													{row.missingNote}
 												</p>{/if}
 										{:else if missing}
-											<span class="status-badge rt-pill-missing">{$m.pill_page_missing}</span>
+											<span class="status-badge rt-pill-missing s-routes-dashboard-retakes-page"
+												>{$m.pill_page_missing}</span
+											>
 											{#if row.missingSide === 'left' || row.missingSide === 'right'}
-												<span class="rt-gloss">{$m.retakes_page_missing_row(row.missingSide)}</span>
+												<span class="rt-gloss s-routes-dashboard-retakes-page"
+													>{$m.retakes_page_missing_row(row.missingSide)}</span
+												>
 											{:else}
-												<span class="rt-missing">{$m.missing_page_reason}</span>
+												<span class="rt-missing s-routes-dashboard-retakes-page"
+													>{$m.missing_page_reason}</span
+												>
 											{/if}
-											{#if row.missingNote}<p class="rt-comment rt-note-missing">
-													<span class="visually-hidden">{$m.retakes_comment_label}:</span>
+											{#if row.missingNote}<p
+													class="rt-comment rt-note-missing s-routes-dashboard-retakes-page"
+												>
+													<span class="visually-hidden s-routes-dashboard-retakes-page"
+														>{$m.retakes_comment_label}:</span
+													>
 													{row.missingNote}
 												</p>{/if}
 										{:else if reason}
-											<span class="status-badge status-rejected rt-reason-label"
+											<span
+												class="status-badge status-rejected rt-reason-label s-routes-dashboard-retakes-page"
 												>{reason.label}</span
 											>
-											{#if reason.gloss}<span class="rt-gloss">{reason.gloss}</span>{/if}
+											{#if reason.gloss}<span class="rt-gloss s-routes-dashboard-retakes-page"
+													>{reason.gloss}</span
+												>{/if}
 										{:else}
-											<span class="rt-gloss">{$m.retakes_no_reason}</span>
+											<span class="rt-gloss s-routes-dashboard-retakes-page"
+												>{$m.retakes_no_reason}</span
+											>
 										{/if}
 										{#if !missing && row.rejectionSide}<span
-												class="rt-side"
+												class="rt-side s-routes-dashboard-retakes-page"
 												data-rejection-side={row.rejectionSide}
 												>{$m.retakes_rejected_side(row.rejectionSide)}</span
 											>{/if}
@@ -231,15 +271,19 @@
 									<!-- A missing side is not a rejection: an older rejection of
                  the record, if the backend sends one, is not shown with it. -->
 									{#if row.comment && row.pendingReason !== 'missing_side'}
-										<p class="rt-comment">
-											<span class="visually-hidden">{$m.retakes_comment_label}:</span
+										<p class="rt-comment s-routes-dashboard-retakes-page">
+											<span class="visually-hidden s-routes-dashboard-retakes-page"
+												>{$m.retakes_comment_label}:</span
 											>&#32;{row.comment}
 										</p>
 									{/if}
 
 									{#if row.rejectedAt && row.pendingReason !== 'missing_side'}
 										{@const when = formatWhen(row.rejectedAt)}
-										<time class="rt-when" datetime={parseApiDate(row.rejectedAt).toISOString()}>
+										<time
+											class="rt-when s-routes-dashboard-retakes-page"
+											datetime={parseApiDate(row.rejectedAt).toISOString()}
+										>
 											{row.rejectedBy
 												? $m.retakes_rejected_by(row.rejectedBy, when)
 												: $m.retakes_rejected_on(when)}
@@ -250,19 +294,27 @@
                  (NEH-317): the rejection stands, so the record is retaken
                  and there is no way to close it from here. -->
 									{#if !missing && row.missingSide}
-										<div class="rt-reason">
-											<span class="status-badge rt-pill-missing"
+										<div class="rt-reason s-routes-dashboard-retakes-page">
+											<span class="status-badge rt-pill-missing s-routes-dashboard-retakes-page"
 												>{row.missingSide === 'both'
 													? $m.pill_opening_missing
 													: $m.pill_page_missing}</span
 											>
 											{#if row.missingSide === 'left' || row.missingSide === 'right'}
-												<span class="rt-gloss">{$m.retakes_page_missing_row(row.missingSide)}</span>
+												<span class="rt-gloss s-routes-dashboard-retakes-page"
+													>{$m.retakes_page_missing_row(row.missingSide)}</span
+												>
 											{:else if row.missingExpected}
-												<span class="rt-gloss">{row.missingExpected}</span>
+												<span class="rt-gloss s-routes-dashboard-retakes-page"
+													>{row.missingExpected}</span
+												>
 											{/if}
-											{#if row.missingNote}<p class="rt-comment rt-note-missing">
-													<span class="visually-hidden">{$m.retakes_comment_label}:</span>
+											{#if row.missingNote}<p
+													class="rt-comment rt-note-missing s-routes-dashboard-retakes-page"
+												>
+													<span class="visually-hidden s-routes-dashboard-retakes-page"
+														>{$m.retakes_comment_label}:</span
+													>
 													{row.missingNote}
 												</p>{/if}
 										</div>
@@ -270,30 +322,39 @@
 								</div>
 
 								{#if canOperate && missing}
-									<div class="rt-actions">
-										<button class="btn btn-ghost ip-btn" onclick={() => (closing = row)}>
+									<div class="rt-actions s-routes-dashboard-retakes-page">
+										<button
+											class="btn btn-ghost ip-btn s-routes-dashboard-retakes-page"
+											onclick={() => (closing = row)}
+										>
 											{row.missingSide === 'both' ? $m.retakes_no_opening : $m.retakes_no_page}
 										</button>
 										{#if row.volumeId != null && row.projectId != null}
-											<button class="btn ip-btn ip-btn-capture" onclick={() => retake(row)}>
+											<button
+												class="btn ip-btn ip-btn-capture s-routes-dashboard-retakes-page"
+												onclick={() => retake(row)}
+											>
 												<span
-													class="material-symbols-outlined"
+													class="material-symbols-outlined s-routes-dashboard-retakes-page"
 													style="font-size:18px"
 													aria-hidden="true">photo_camera</span
 												>
-												<span>{$m.retakes_capture}</span>
+												<span class="s-routes-dashboard-retakes-page">{$m.retakes_capture}</span>
 											</button>
 										{/if}
 									</div>
 								{:else if canOperate && row.volumeId != null && row.projectId != null}
-									<div class="rt-actions">
-										<button class="btn ip-btn ip-btn-capture" onclick={() => retake(row)}>
+									<div class="rt-actions s-routes-dashboard-retakes-page">
+										<button
+											class="btn ip-btn ip-btn-capture s-routes-dashboard-retakes-page"
+											onclick={() => retake(row)}
+										>
 											<span
-												class="material-symbols-outlined"
+												class="material-symbols-outlined s-routes-dashboard-retakes-page"
 												style="font-size:18px"
 												aria-hidden="true">photo_camera</span
 											>
-											<span>{$m.retakes_retake}</span>
+											<span class="s-routes-dashboard-retakes-page">{$m.retakes_retake}</span>
 										</button>
 									</div>
 								{/if}
@@ -313,215 +374,3 @@
 		onClosed={handleClosed}
 	/>
 {/if}
-
-<style>
-	.page {
-		padding: 32px;
-		max-width: 1200px;
-	}
-
-	.page-header {
-		margin-bottom: 24px;
-	}
-	.page-title {
-		font-size: var(--text-h2);
-		font-weight: var(--fw-black);
-		color: var(--color-light);
-		margin: 0 0 4px;
-	}
-	.page-subtitle {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0;
-	}
-
-	.visually-hidden {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-		border: 0;
-	}
-
-	.notice {
-		margin: 0 0 16px;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-	.notice.is-error {
-		color: var(--color-error);
-	}
-	.empty {
-		margin: 0;
-		padding: 24px;
-		border: 1px dashed var(--border-color);
-		border-radius: var(--radius-md);
-		color: var(--color-light-grey);
-		font-size: var(--text-sm);
-	}
-
-	.filter {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		margin-bottom: 16px;
-	}
-	.filter-label {
-		font-size: var(--text-xs);
-		font-weight: var(--fw-bold);
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
-		color: var(--color-light-grey);
-	}
-	.filter-select {
-		min-height: var(--touch-target-min);
-		max-width: 100%;
-		padding: 0 12px;
-		border-radius: var(--radius-md);
-		border: 1px solid var(--border-color);
-		background-color: var(--color-surface-alt-2);
-		color: var(--color-light);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-	}
-
-	.rt-group + .rt-group {
-		margin-top: 24px;
-	}
-	.rt-volume {
-		margin: 0 0 8px;
-		font-size: var(--text-base);
-		font-weight: var(--fw-regular);
-	}
-	.rt-count {
-		font-size: var(--text-xs);
-		color: var(--color-light-grey);
-		font-variant-numeric: tabular-nums;
-	}
-	.rt-pill-missing {
-		color: var(--color-warning);
-	}
-	.rt-note-missing {
-		border-left-color: var(--color-warning);
-	}
-	.rt-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-	}
-
-	.retakes {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		overflow: hidden;
-	}
-	.rt-row {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 12px 24px;
-		padding: 14px 16px;
-	}
-	.rt-row + .rt-row {
-		border-top: 1px solid var(--border-color);
-	}
-
-	.rt-main {
-		flex: 1 1 24rem;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		min-width: 0;
-	}
-	.rt-volume {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 2px 10px;
-	}
-	.rt-volume-name {
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		overflow-wrap: anywhere;
-	}
-	.rt-no-volume {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-	.rt-stem {
-		font-size: var(--text-xs);
-		color: var(--color-light-grey);
-		overflow-wrap: anywhere;
-	}
-	.rt-record {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 2px 12px;
-		font-size: var(--text-sm);
-		color: var(--color-light);
-	}
-	.rt-sequence {
-		color: var(--color-light-grey);
-		font-variant-numeric: tabular-nums;
-	}
-	.rt-reason {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-	.rt-side {
-		font-size: var(--text-sm);
-		font-weight: var(--fw-semibold);
-		color: var(--color-light);
-	}
-	.rt-gloss {
-		font-size: var(--text-sm);
-		line-height: 1.4;
-		color: var(--color-light-grey);
-	}
-	.rt-missing {
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		line-height: 1.4;
-		color: var(--color-light);
-	}
-	.rt-comment {
-		margin: 0;
-		padding: 6px 10px;
-		border-left: 3px solid var(--color-error);
-		background-color: var(--color-surface-alt);
-		border-radius: var(--radius-sm);
-		font-size: var(--text-sm);
-		line-height: 1.4;
-		color: var(--color-light);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-	}
-	.rt-when {
-		font-size: var(--text-xs);
-		color: var(--color-light-grey);
-	}
-
-	/* The capture button of "Digitalizaciones en curso". */
-	.ip-btn {
-		padding: 8px 14px;
-		font-size: var(--text-sm);
-		background-color: transparent;
-	}
-	.ip-btn-capture {
-		border-color: var(--color-primary);
-		color: var(--color-primary);
-	}
-	.ip-btn-capture:hover,
-	.ip-btn-capture:focus-visible {
-		background-color: var(--color-primary);
-		color: var(--color-light);
-	}
-</style>

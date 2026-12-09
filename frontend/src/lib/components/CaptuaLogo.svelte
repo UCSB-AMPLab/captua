@@ -15,7 +15,7 @@
 	// the seedling is drawn below about 90px tall; thin keeps the finer drawing
 	// above that.
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { locale } from '$lib/i18n';
 	import seedlingThin from '$lib/assets/brand/captua-seedling-thin.svg';
@@ -109,7 +109,7 @@
 </script>
 
 <svg
-	class="captua-logo {className}"
+	class="captua-logo {className} s-captua-logo"
 	viewBox={stacked ? `0 ${STACK.viewY} ${STACK.width} ${STACK.height}` : viewBox}
 	width={stacked ? STACK.width : width}
 	height={stacked ? STACK.height : height}
@@ -120,16 +120,19 @@
 >
 	{#if stacked && word}
 		<use
-			class="seedling"
+			class="seedling s-captua-logo"
 			href="{seedling}#captua-seedling"
 			x={STACK.seedlingX}
 			y="0"
 			width={STACK.seedlingSize}
 			height={STACK.seedlingSize}
 		/>
-		<g transform="translate({STACK.wordX} {STACK.wordY}) scale({STACK.wordScale})">
+		<g
+			class="s-captua-logo"
+			transform="translate({STACK.wordX} {STACK.wordY}) scale({STACK.wordScale})"
+		>
 			<use
-				class="wordmark"
+				class="wordmark s-captua-logo"
 				href="{word.href}#captua-wordmark"
 				width={word.width}
 				height={word.height}
@@ -137,7 +140,7 @@
 		</g>
 	{:else if word}
 		<use
-			class="seedling"
+			class="seedling s-captua-logo"
 			href="{seedling}#captua-seedling"
 			x="0"
 			y={SEEDLING_Y}
@@ -145,7 +148,7 @@
 			height={SEEDLING_SIZE}
 		/>
 		<use
-			class="wordmark"
+			class="wordmark s-captua-logo"
 			href="{word.href}#captua-wordmark"
 			x={WORDMARK_X}
 			y={WORDMARK_Y}
@@ -154,25 +157,10 @@
 		/>
 	{:else}
 		<use
-			class="seedling"
+			class="seedling s-captua-logo"
 			href="{seedling}#captua-seedling"
 			width={SEEDLING_BOX}
 			height={SEEDLING_BOX}
 		/>
 	{/if}
 </svg>
-
-<style>
-	.captua-logo {
-		display: block;
-		overflow: visible;
-	}
-
-	.seedling {
-		color: var(--logo-seedling-ink);
-	}
-
-	.wordmark {
-		color: var(--logo-wordmark-ink);
-	}
-</style>

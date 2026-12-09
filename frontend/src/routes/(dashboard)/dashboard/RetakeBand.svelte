@@ -12,7 +12,7 @@
 	// through retakeProgress, since the backend's total leaves them out.
 	// ============================================================================
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import type { RetakeSummary } from '$lib/api';
 	import { m } from '$lib/i18n';
@@ -30,46 +30,59 @@
 
 {#if shown && summary && most}
 	<AttentionNotice tone="retake" icon="retake" labelledby="rb-band-title" class="rb-band">
-		<h3 id="rb-band-title" class="notice-title">
+		<h3 id="rb-band-title" class="notice-title s-routes-dashboard-retake-band">
 			{$m.retake_band_title(summary.pendingRecords, summary.volumes.length)}
 		</h3>
-		<p class="notice-body">{$m.retake_band_body}</p>
-		<p class="notice-meta">{$m.retake_band_most(most.name, most.pending)}</p>
+		<p class="notice-body s-routes-dashboard-retake-band">{$m.retake_band_body}</p>
+		<p class="notice-meta s-routes-dashboard-retake-band">
+			{$m.retake_band_most(most.name, most.pending)}
+		</p>
 		{#if canRetake}
-			<div class="notice-actions">
+			<div class="notice-actions s-routes-dashboard-retake-band">
 				<a
-					class="btn btn-recapture rb-cta"
+					class="btn btn-recapture rb-cta s-routes-dashboard-retake-band"
 					href={retakeUrl(most.projectId, most.volumeId, most.firstPendingRecordId)}
 				>
 					{$m.retake_band_cta}
 					<svg
+						class="s-routes-dashboard-retake-band"
 						width="18"
 						height="18"
 						viewBox="0 0 24 24"
 						fill="none"
 						stroke="currentColor"
 						stroke-width="2.5"
-						aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg
+						aria-hidden="true"
+						><path class="s-routes-dashboard-retake-band" d="M5 12h14M13 6l6 6-6 6" /></svg
 					>
 				</a>
 			</div>
 		{/if}
 
-		<section class="rb-vols" aria-labelledby="rb-vols-title">
-			<h4 id="rb-vols-title" class="rb-vols-title">{$m.retake_vols_title}</h4>
-			<ul class="rb-list">
+		<section class="rb-vols s-routes-dashboard-retake-band" aria-labelledby="rb-vols-title">
+			<h4 id="rb-vols-title" class="rb-vols-title s-routes-dashboard-retake-band">
+				{$m.retake_vols_title}
+			</h4>
+			<ul class="rb-list s-routes-dashboard-retake-band">
 				{#each summary.volumes as v (v.volumeId)}
 					{@const progress = retakeProgress(v)}
-					<li class="rb-row">
-						<span class="rb-name">{v.name}</span>
-						{#if v.filenameStem}<span class="rb-stem">{v.filenameStem}</span>{/if}
-						<span class="rb-bar" aria-hidden="true"
-							><span class="rb-bar-fill" style="width: {progress.donePercent}%"></span></span
+					<li class="rb-row s-routes-dashboard-retake-band">
+						<span class="rb-name s-routes-dashboard-retake-band">{v.name}</span>
+						{#if v.filenameStem}<span class="rb-stem s-routes-dashboard-retake-band"
+								>{v.filenameStem}</span
+							>{/if}
+						<span class="rb-bar s-routes-dashboard-retake-band" aria-hidden="true"
+							><span
+								class="rb-bar-fill s-routes-dashboard-retake-band"
+								style="width: {progress.donePercent}%"
+							></span></span
 						>
-						<span class="rb-pending">{$m.retake_pending_of(progress.pending, progress.total)}</span>
+						<span class="rb-pending s-routes-dashboard-retake-band"
+							>{$m.retake_pending_of(progress.pending, progress.total)}</span
+						>
 						{#if canRetake}
 							<a
-								class="btn btn-recapture-outline rb-row-cta"
+								class="btn btn-recapture-outline rb-row-cta s-routes-dashboard-retake-band"
 								href={retakeUrl(v.projectId, v.volumeId, v.firstPendingRecordId)}>{$m.retake_cta}</a
 							>
 						{/if}
@@ -79,74 +92,3 @@
 		</section>
 	</AttentionNotice>
 {/if}
-
-<style>
-	.rb-vols {
-		display: flex;
-		flex-direction: column;
-	}
-	.rb-vols-title {
-		margin: 8px 0 0;
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-	}
-	.rb-list {
-		list-style: none;
-		margin: 8px 0 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-	}
-	.rb-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px 16px;
-		min-height: 56px;
-		padding: 8px 16px;
-		border-radius: var(--radius-md);
-		border: 1px solid var(--border-color);
-		background-color: var(--color-surface);
-	}
-	.rb-name {
-		min-width: 7rem;
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-	.rb-stem {
-		min-width: 9rem;
-		font-size: var(--text-xs);
-		color: var(--color-light-grey);
-		overflow-wrap: anywhere;
-	}
-	.rb-bar {
-		flex: 1;
-		min-width: 6rem;
-		height: 6px;
-		border-radius: var(--radius-full);
-		background-color: var(--color-surface-alt-2);
-		overflow: hidden;
-	}
-	.rb-bar-fill {
-		display: block;
-		height: 100%;
-		border-radius: var(--radius-full);
-		background-color: var(--color-highlight);
-	}
-	.rb-pending {
-		min-width: 8rem;
-		text-align: right;
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		color: var(--color-highlight);
-		font-variant-numeric: tabular-nums;
-	}
-	.rb-row-cta {
-		padding: 8px 14px;
-		font-size: var(--text-sm);
-	}
-</style>

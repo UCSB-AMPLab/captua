@@ -515,18 +515,26 @@
 
 {#snippet fieldError(field: JoinField)}
 	{#if fieldErrors[field]}
-		<p class="uf-error" id="{uid}-{field}-error" data-field-error={field}>{fieldErrors[field]}</p>
+		<p
+			class="uf-error s-routes-dashboard-config-join-dialog"
+			id="{uid}-{field}-error"
+			data-field-error={field}
+		>
+			{fieldErrors[field]}
+		</p>
 	{/if}
 {/snippet}
 
 {#snippet passwordField(placeholder: string)}
-	<div class="uf-field">
-		<label class="uf-label" for="{uid}-password">{$m.common_password_label}</label>
-		<div class="password-wrapper">
+	<div class="uf-field s-routes-dashboard-config-join-dialog">
+		<label class="uf-label s-routes-dashboard-config-join-dialog" for="{uid}-password"
+			>{$m.common_password_label}</label
+		>
+		<div class="password-wrapper s-routes-dashboard-config-join-dialog">
 			<input
 				id="{uid}-password"
 				name="wifi-passphrase"
-				class="uf-input"
+				class="uf-input s-routes-dashboard-config-join-dialog"
 				type={showPassword ? 'text' : 'password'}
 				autocomplete="new-password"
 				autocapitalize="none"
@@ -538,11 +546,12 @@
 			/>
 			<button
 				type="button"
-				class="eye-btn"
+				class="eye-btn s-routes-dashboard-config-join-dialog"
 				aria-label={showPassword ? $m.common_hide_password : $m.common_show_password}
 				onclick={() => (showPassword = !showPassword)}
 			>
 				<svg
+					class="s-routes-dashboard-config-join-dialog"
 					viewBox="0 0 24 24"
 					width="18"
 					height="18"
@@ -551,14 +560,18 @@
 					stroke-width="2"
 					aria-hidden="true"
 				>
-					<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-					<circle cx="12" cy="12" r="3" />
+					<path
+						class="s-routes-dashboard-config-join-dialog"
+						d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"
+					/>
+					<circle class="s-routes-dashboard-config-join-dialog" cx="12" cy="12" r="3" />
 				</svg>
 			</button>
 		</div>
 		{@render fieldError('password')}
-		<p class="uf-hint is-secret" id="{uid}-password-note">
+		<p class="uf-hint is-secret s-routes-dashboard-config-join-dialog" id="{uid}-password-note">
 			<svg
+				class="s-routes-dashboard-config-join-dialog"
 				width="13"
 				height="13"
 				viewBox="0 0 24 24"
@@ -567,17 +580,18 @@
 				stroke-width="2"
 				aria-hidden="true"
 			>
-				<circle cx="12" cy="12" r="10" />
-				<line x1="12" y1="8" x2="12" y2="12" />
-				<line x1="12" y1="16" x2="12.01" y2="16" />
+				<circle class="s-routes-dashboard-config-join-dialog" cx="12" cy="12" r="10" />
+				<line class="s-routes-dashboard-config-join-dialog" x1="12" y1="8" x2="12" y2="12" />
+				<line class="s-routes-dashboard-config-join-dialog" x1="12" y1="16" x2="12.01" y2="16" />
 			</svg>
-			<span>{$m.network_password_note}</span>
+			<span class="s-routes-dashboard-config-join-dialog">{$m.network_password_note}</span>
 		</p>
 	</div>
 {/snippet}
 
 {#snippet wifiIcon()}
 	<svg
+		class="s-routes-dashboard-config-join-dialog"
 		width="22"
 		height="22"
 		viewBox="0 0 24 24"
@@ -586,20 +600,20 @@
 		stroke-width="2"
 		aria-hidden="true"
 	>
-		<path d="M5 12.55a11 11 0 0 1 14.08 0" />
-		<path d="M1.42 9a16 16 0 0 1 21.16 0" />
-		<path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
-		<line x1="12" y1="20" x2="12.01" y2="20" />
+		<path class="s-routes-dashboard-config-join-dialog" d="M5 12.55a11 11 0 0 1 14.08 0" />
+		<path class="s-routes-dashboard-config-join-dialog" d="M1.42 9a16 16 0 0 1 21.16 0" />
+		<path class="s-routes-dashboard-config-join-dialog" d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+		<line class="s-routes-dashboard-config-join-dialog" x1="12" y1="20" x2="12.01" y2="20" />
 	</svg>
 {/snippet}
 
 <div
-	class="offsite-dialog-backdrop"
+	class="offsite-dialog-backdrop s-routes-dashboard-config-join-dialog"
 	use:toBody
 	use:dismissible={{ onDismiss: close, escape: closable, backdrop: false }}
 >
 	<div
-		class="offsite-dialog-card dialog-fit"
+		class="offsite-dialog-card dialog-fit s-routes-dashboard-config-join-dialog"
 		role="dialog"
 		aria-modal="true"
 		aria-labelledby="{uid}-title"
@@ -607,12 +621,14 @@
 		use:trapFocus
 	>
 		{#if phase === 'form' || phase === 'sending'}
-			<h2 class="offsite-dialog-title" id="{uid}-title">
+			<h2 class="offsite-dialog-title s-routes-dashboard-config-join-dialog" id="{uid}-title">
 				{@render wifiIcon()}
 				{$m.network_join_title(network.ssid)}
 			</h2>
-			<form class="join-form" onsubmit={submit} novalidate>
-				<p class="offsite-dialog-body offsite-dialog-muted join-lead">
+			<form class="join-form s-routes-dashboard-config-join-dialog" onsubmit={submit} novalidate>
+				<p
+					class="offsite-dialog-body offsite-dialog-muted join-lead s-routes-dashboard-config-join-dialog"
+				>
 					{network.security === 'open'
 						? $m.network_join_open_body
 						: network.security === 'password'
@@ -621,12 +637,14 @@
 				</p>
 
 				{#if enterprise}
-					<div class="uf-field">
-						<label class="uf-label" for="{uid}-identity">{$m.common_username_label}</label>
+					<div class="uf-field s-routes-dashboard-config-join-dialog">
+						<label class="uf-label s-routes-dashboard-config-join-dialog" for="{uid}-identity"
+							>{$m.common_username_label}</label
+						>
 						<input
 							id="{uid}-identity"
 							name="wifi-identity"
-							class="uf-input"
+							class="uf-input s-routes-dashboard-config-join-dialog"
 							autocomplete="off"
 							autocapitalize="none"
 							spellcheck="false"
@@ -638,7 +656,9 @@
 								: `${uid}-identity-hint`}
 						/>
 						{@render fieldError('identity')}
-						<p class="uf-hint" id="{uid}-identity-hint">{$m.network_username_hint}</p>
+						<p class="uf-hint s-routes-dashboard-config-join-dialog" id="{uid}-identity-hint">
+							{$m.network_username_hint}
+						</p>
 					</div>
 				{/if}
 
@@ -651,12 +671,14 @@
 				{/if}
 
 				{#if enterprise}
-					<div class="uf-field">
-						<label class="uf-label" for="{uid}-server">{$m.network_server_label}</label>
+					<div class="uf-field s-routes-dashboard-config-join-dialog">
+						<label class="uf-label s-routes-dashboard-config-join-dialog" for="{uid}-server"
+							>{$m.network_server_label}</label
+						>
 						<input
 							id="{uid}-server"
 							name="wifi-server"
-							class="uf-input"
+							class="uf-input s-routes-dashboard-config-join-dialog"
 							autocomplete="off"
 							autocapitalize="none"
 							spellcheck="false"
@@ -668,19 +690,22 @@
 								: `${uid}-server-hint`}
 						/>
 						{@render fieldError('serverName')}
-						<p class="uf-hint" id="{uid}-server-hint">{$m.network_server_hint}</p>
+						<p class="uf-hint s-routes-dashboard-config-join-dialog" id="{uid}-server-hint">
+							{$m.network_server_hint}
+						</p>
 					</div>
 
-					<div class="accordion-item join-more">
+					<div class="accordion-item join-more s-routes-dashboard-config-join-dialog">
 						<button
 							type="button"
-							class="accordion-trigger"
+							class="accordion-trigger s-routes-dashboard-config-join-dialog"
 							aria-expanded={moreOpen}
 							aria-controls="{uid}-more"
 							onclick={() => (moreOpen = !moreOpen)}
 						>
 							{$m.network_more_options}
 							<svg
+								class="s-routes-dashboard-config-join-dialog"
 								width="16"
 								height="16"
 								viewBox="0 0 24 24"
@@ -690,17 +715,22 @@
 								aria-hidden="true"
 								style="transform: rotate({moreOpen ? 180 : 0}deg); transition: transform 0.2s ease"
 							>
-								<polyline points="6 9 12 15 18 9" />
+								<polyline class="s-routes-dashboard-config-join-dialog" points="6 9 12 15 18 9" />
 							</svg>
 						</button>
 						{#if moreOpen}
-							<div class="accordion-content join-more-content" id="{uid}-more">
-								<div class="uf-field">
-									<label class="uf-label" for="{uid}-outer">{$m.network_outer_identity}</label>
+							<div
+								class="accordion-content join-more-content s-routes-dashboard-config-join-dialog"
+								id="{uid}-more"
+							>
+								<div class="uf-field s-routes-dashboard-config-join-dialog">
+									<label class="uf-label s-routes-dashboard-config-join-dialog" for="{uid}-outer"
+										>{$m.network_outer_identity}</label
+									>
 									<input
 										id="{uid}-outer"
 										name="wifi-outer-identity"
-										class="uf-input"
+										class="uf-input s-routes-dashboard-config-join-dialog"
 										autocomplete="off"
 										autocapitalize="none"
 										spellcheck="false"
@@ -709,19 +739,29 @@
 										aria-invalid={fieldErrors.anonymousIdentity ? 'true' : undefined}
 									/>
 									{@render fieldError('anonymousIdentity')}
-									<p class="uf-hint">{$m.network_outer_identity_hint}</p>
+									<p class="uf-hint s-routes-dashboard-config-join-dialog">
+										{$m.network_outer_identity_hint}
+									</p>
 								</div>
-								<div class="uf-field">
-									<label class="uf-label" for="{uid}-method">{$m.network_method}</label>
+								<div class="uf-field s-routes-dashboard-config-join-dialog">
+									<label class="uf-label s-routes-dashboard-config-join-dialog" for="{uid}-method"
+										>{$m.network_method}</label
+									>
 									<select
 										id="{uid}-method"
-										class="uf-input"
+										class="uf-input s-routes-dashboard-config-join-dialog"
 										bind:value={method}
 										aria-invalid={fieldErrors.method ? 'true' : undefined}
 									>
-										<option value="peap">{$m.network_method_peap}</option>
-										<option value="ttls-pap">{$m.network_method_ttls_pap}</option>
-										<option value="ttls-mschapv2">{$m.network_method_ttls_mschapv2}</option>
+										<option class="s-routes-dashboard-config-join-dialog" value="peap"
+											>{$m.network_method_peap}</option
+										>
+										<option class="s-routes-dashboard-config-join-dialog" value="ttls-pap"
+											>{$m.network_method_ttls_pap}</option
+										>
+										<option class="s-routes-dashboard-config-join-dialog" value="ttls-mschapv2"
+											>{$m.network_method_ttls_mschapv2}</option
+										>
 									</select>
 									{@render fieldError('method')}
 								</div>
@@ -731,38 +771,56 @@
 				{/if}
 
 				{#if dialogError}
-					<p class="join-error" role="alert" data-dialog-error>{dialogError}</p>
+					<p
+						class="join-error s-routes-dashboard-config-join-dialog"
+						role="alert"
+						data-dialog-error
+					>
+						{dialogError}
+					</p>
 				{/if}
 
-				<div class="offsite-dialog-actions">
+				<div class="offsite-dialog-actions s-routes-dashboard-config-join-dialog">
 					<button
 						type="button"
-						class="unit-btn-ghost"
+						class="unit-btn-ghost s-routes-dashboard-config-join-dialog"
 						onclick={close}
 						disabled={phase === 'sending'}>{$m.common_cancel}</button
 					>
-					<button type="submit" class="unit-btn-save" disabled={phase === 'sending'}>
+					<button
+						type="submit"
+						class="unit-btn-save s-routes-dashboard-config-join-dialog"
+						disabled={phase === 'sending'}
+					>
 						{phase === 'sending' ? $m.config_sending : $m.network_join}
 					</button>
 				</div>
 			</form>
 		{:else if phase === 'joining'}
-			<h2 class="offsite-dialog-title" id="{uid}-title">
+			<h2 class="offsite-dialog-title s-routes-dashboard-config-join-dialog" id="{uid}-title">
 				{@render wifiIcon()}
 				{$m.network_joining_title(network.ssid)}
 			</h2>
-			<div class="offsite-dialog-wait" role="status">
-				<div class="join-spinner" aria-hidden="true"></div>
-				<p class="offsite-dialog-body">{$m.network_joining_body}</p>
+			<div class="offsite-dialog-wait s-routes-dashboard-config-join-dialog" role="status">
+				<div class="join-spinner s-routes-dashboard-config-join-dialog" aria-hidden="true"></div>
+				<p class="offsite-dialog-body s-routes-dashboard-config-join-dialog">
+					{$m.network_joining_body}
+				</p>
 			</div>
 			{#if noAnswer}
-				<p class="offsite-dialog-body offsite-dialog-muted join-small">
+				<p
+					class="offsite-dialog-body offsite-dialog-muted join-small s-routes-dashboard-config-join-dialog"
+				>
 					{$m.network_joining_no_answer}
 				</p>
 			{/if}
 		{:else if phase === 'joined'}
-			<h2 class="offsite-dialog-title success" id="{uid}-title">
+			<h2
+				class="offsite-dialog-title success s-routes-dashboard-config-join-dialog"
+				id="{uid}-title"
+			>
 				<svg
+					class="s-routes-dashboard-config-join-dialog"
 					width="24"
 					height="24"
 					viewBox="0 0 24 24"
@@ -771,21 +829,33 @@
 					stroke-width="2"
 					aria-hidden="true"
 				>
-					<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-					<polyline points="22 4 12 14.01 9 11.01" />
+					<path
+						class="s-routes-dashboard-config-join-dialog"
+						d="M22 11.08V12a10 10 0 1 1-5.93-9.14"
+					/>
+					<polyline class="s-routes-dashboard-config-join-dialog" points="22 4 12 14.01 9 11.01" />
 				</svg>
 				{$m.network_joined_title(network.ssid)}
 			</h2>
-			<p class="offsite-dialog-body">
+			<p class="offsite-dialog-body s-routes-dashboard-config-join-dialog">
 				{joinedAddress ? $m.network_joined_address(joinedAddress) : $m.network_joined_body}
 			</p>
-			<p class="offsite-dialog-body offsite-dialog-muted join-small">{$m.network_joined_saved}</p>
-			<div class="offsite-dialog-actions">
-				<button type="button" class="unit-btn-save" onclick={close}>{$m.common_close}</button>
+			<p
+				class="offsite-dialog-body offsite-dialog-muted join-small s-routes-dashboard-config-join-dialog"
+			>
+				{$m.network_joined_saved}
+			</p>
+			<div class="offsite-dialog-actions s-routes-dashboard-config-join-dialog">
+				<button
+					type="button"
+					class="unit-btn-save s-routes-dashboard-config-join-dialog"
+					onclick={close}>{$m.common_close}</button
+				>
 			</div>
 		{:else if phase === 'failed'}
-			<h2 class="offsite-dialog-title error" id="{uid}-title">
+			<h2 class="offsite-dialog-title error s-routes-dashboard-config-join-dialog" id="{uid}-title">
 				<svg
+					class="s-routes-dashboard-config-join-dialog"
 					width="24"
 					height="24"
 					viewBox="0 0 24 24"
@@ -794,52 +864,89 @@
 					stroke-width="2"
 					aria-hidden="true"
 				>
-					<circle cx="12" cy="12" r="10" />
-					<line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+					<circle class="s-routes-dashboard-config-join-dialog" cx="12" cy="12" r="10" />
+					<line
+						class="s-routes-dashboard-config-join-dialog"
+						x1="4.93"
+						y1="4.93"
+						x2="19.07"
+						y2="19.07"
+					/>
 				</svg>
 				{$m.network_failed_title(network.ssid)}
 			</h2>
-			<p class="offsite-dialog-body">{joinFailureText(problem?.code, $m)}</p>
+			<p class="offsite-dialog-body s-routes-dashboard-config-join-dialog">
+				{joinFailureText(problem?.code, $m)}
+			</p>
 			{#if (problem?.code === 'server_name_mismatch' || problem?.code === 'server_not_trusted') && serverNames.length > 0}
-				<p class="offsite-dialog-body join-small">
+				<p class="offsite-dialog-body join-small s-routes-dashboard-config-join-dialog">
 					{$m.network_fail_server_names(serverNames.join(', '))}
 				</p>
 			{/if}
 			{#if restored === true}
-				<p class="offsite-dialog-body offsite-dialog-muted join-small">
+				<p
+					class="offsite-dialog-body offsite-dialog-muted join-small s-routes-dashboard-config-join-dialog"
+				>
 					{$m.network_restored_true}
 				</p>
 			{:else if restored === false}
-				<p class="offsite-dialog-body offsite-dialog-muted join-small">
+				<p
+					class="offsite-dialog-body offsite-dialog-muted join-small s-routes-dashboard-config-join-dialog"
+				>
 					{$m.network_restored_false}
 				</p>
 			{/if}
-			<div class="offsite-dialog-actions">
-				<button type="button" class="unit-btn-ghost" onclick={close}>{$m.common_close}</button>
-				<button type="button" class="unit-btn-save" onclick={tryAgain}>{$m.common_retry}</button>
+			<div class="offsite-dialog-actions s-routes-dashboard-config-join-dialog">
+				<button
+					type="button"
+					class="unit-btn-ghost s-routes-dashboard-config-join-dialog"
+					onclick={close}>{$m.common_close}</button
+				>
+				<button
+					type="button"
+					class="unit-btn-save s-routes-dashboard-config-join-dialog"
+					onclick={tryAgain}>{$m.common_retry}</button
+				>
 			</div>
 		{:else if phase === 'not_received'}
-			<h2 class="offsite-dialog-title" id="{uid}-title">
+			<h2 class="offsite-dialog-title s-routes-dashboard-config-join-dialog" id="{uid}-title">
 				{@render wifiIcon()}
 				{$m.network_not_received_title}
 			</h2>
-			<p class="offsite-dialog-body">{$m.network_not_received_body}</p>
-			<div class="offsite-dialog-actions">
-				<button type="button" class="unit-btn-ghost" onclick={close}>{$m.common_close}</button>
-				<button type="button" class="unit-btn-save" onclick={tryAgain}>{$m.common_retry}</button>
+			<p class="offsite-dialog-body s-routes-dashboard-config-join-dialog">
+				{$m.network_not_received_body}
+			</p>
+			<div class="offsite-dialog-actions s-routes-dashboard-config-join-dialog">
+				<button
+					type="button"
+					class="unit-btn-ghost s-routes-dashboard-config-join-dialog"
+					onclick={close}>{$m.common_close}</button
+				>
+				<button
+					type="button"
+					class="unit-btn-save s-routes-dashboard-config-join-dialog"
+					onclick={tryAgain}>{$m.common_retry}</button
+				>
 			</div>
 		{:else if phase === 'unknown'}
-			<h2 class="offsite-dialog-title" id="{uid}-title">
+			<h2 class="offsite-dialog-title s-routes-dashboard-config-join-dialog" id="{uid}-title">
 				{@render wifiIcon()}
 				{$m.network_unknown_title}
 			</h2>
-			<p class="offsite-dialog-body">{$m.network_unknown_body}</p>
-			<div class="offsite-dialog-actions">
-				<button type="button" class="unit-btn-save" onclick={close}>{$m.common_close}</button>
+			<p class="offsite-dialog-body s-routes-dashboard-config-join-dialog">
+				{$m.network_unknown_body}
+			</p>
+			<div class="offsite-dialog-actions s-routes-dashboard-config-join-dialog">
+				<button
+					type="button"
+					class="unit-btn-save s-routes-dashboard-config-join-dialog"
+					onclick={close}>{$m.common_close}</button
+				>
 			</div>
 		{:else}
-			<h2 class="offsite-dialog-title error" id="{uid}-title">
+			<h2 class="offsite-dialog-title error s-routes-dashboard-config-join-dialog" id="{uid}-title">
 				<svg
+					class="s-routes-dashboard-config-join-dialog"
 					width="24"
 					height="24"
 					viewBox="0 0 24 24"
@@ -848,213 +955,27 @@
 					stroke-width="2"
 					aria-hidden="true"
 				>
-					<circle cx="12" cy="12" r="10" />
-					<line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+					<circle class="s-routes-dashboard-config-join-dialog" cx="12" cy="12" r="10" />
+					<line
+						class="s-routes-dashboard-config-join-dialog"
+						x1="4.93"
+						y1="4.93"
+						x2="19.07"
+						y2="19.07"
+					/>
 				</svg>
 				{$m.network_lost_title}
 			</h2>
-			<p class="offsite-dialog-body">{$m.network_lost_body}</p>
-			<div class="offsite-dialog-actions">
-				<button type="button" class="unit-btn-save" onclick={close}>{$m.common_close}</button>
+			<p class="offsite-dialog-body s-routes-dashboard-config-join-dialog">
+				{$m.network_lost_body}
+			</p>
+			<div class="offsite-dialog-actions s-routes-dashboard-config-join-dialog">
+				<button
+					type="button"
+					class="unit-btn-save s-routes-dashboard-config-join-dialog"
+					onclick={close}>{$m.common_close}</button
+				>
 			</div>
 		{/if}
 	</div>
 </div>
-
-<style>
-	.offsite-dialog-title svg {
-		flex-shrink: 0;
-	}
-	.offsite-dialog-title.success svg {
-		color: var(--color-success);
-	}
-	.offsite-dialog-title.error svg {
-		color: var(--color-error);
-	}
-
-	.join-form {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		margin: 0;
-	}
-	.join-lead,
-	.join-small {
-		font-size: var(--text-sm);
-	}
-
-	/* The dashboard form fields of users/+page.svelte. */
-	.uf-field {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.uf-label {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-	.uf-input {
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		background-color: var(--color-surface-alt-2);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 9px 12px;
-		outline: none;
-		min-height: var(--touch-target-min);
-		width: 100%;
-		box-sizing: border-box;
-	}
-	.uf-input:focus {
-		border-color: var(--color-primary);
-	}
-	.uf-input[aria-invalid='true'] {
-		border-color: var(--border-color-error);
-	}
-	.uf-input::placeholder {
-		color: var(--color-light-grey);
-		opacity: 0.5;
-	}
-	select.uf-input {
-		appearance: none;
-		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23ABB7B7' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
-		background-repeat: no-repeat;
-		background-position: right 12px center;
-		padding-right: 36px;
-		cursor: pointer;
-	}
-	.password-wrapper {
-		position: relative;
-	}
-	.password-wrapper .uf-input {
-		padding-right: 44px;
-	}
-	.eye-btn {
-		position: absolute;
-		right: 4px;
-		top: 50%;
-		transform: translateY(-50%);
-		width: 40px;
-		height: 40px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		background: none;
-		border: none;
-		color: var(--color-light-grey);
-		cursor: pointer;
-	}
-	.eye-btn:hover {
-		color: var(--color-light);
-	}
-	.uf-hint {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.45;
-	}
-	.uf-hint.is-secret {
-		display: flex;
-		gap: 6px;
-		align-items: flex-start;
-	}
-	.uf-hint.is-secret svg {
-		flex-shrink: 0;
-		margin-top: 3px;
-	}
-	.uf-error {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-error);
-		line-height: 1.45;
-	}
-
-	.join-more {
-		background-color: var(--color-surface-alt-2);
-		margin-bottom: 0;
-	}
-	.join-more .accordion-trigger {
-		font-size: var(--text-sm);
-		padding: 12px 16px;
-	}
-	.join-more-content {
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-	}
-
-	.join-error {
-		margin: 0;
-		padding: 10px 12px;
-		border: 1px solid rgba(214, 103, 74, 0.45);
-		border-radius: var(--radius-md);
-		background-color: var(--color-error-bg);
-		color: var(--color-light);
-		font-size: var(--text-sm);
-		line-height: 1.5;
-	}
-
-	.join-spinner {
-		flex-shrink: 0;
-		width: 28px;
-		height: 28px;
-		border: 3px solid var(--border-color);
-		border-top-color: var(--color-primary);
-		border-radius: 50%;
-		animation: join-spin 0.8s linear infinite;
-	}
-	@keyframes join-spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-
-	/* UnitModeCard's buttons. */
-	.unit-btn-save {
-		min-height: var(--touch-target-min);
-		padding: 0 22px;
-		border: 0;
-		border-radius: var(--radius-md);
-		background-color: var(--color-primary);
-		color: white;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		cursor: pointer;
-		transition: background-color var(--transition-base);
-	}
-	.unit-btn-save:hover:not(:disabled) {
-		background-color: var(--color-primary-hover);
-	}
-	.unit-btn-save:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-	.unit-btn-ghost {
-		min-height: var(--touch-target-min);
-		padding: 0 18px;
-		background: none;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		color: var(--color-light-grey);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		cursor: pointer;
-		transition: all var(--transition-fast);
-	}
-	.unit-btn-ghost:hover:not(:disabled) {
-		color: var(--color-light);
-		border-color: rgba(255, 255, 255, 0.2);
-	}
-	.unit-btn-ghost:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-</style>

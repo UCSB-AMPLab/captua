@@ -138,145 +138,64 @@
 <svelte:window onkeydown={handleKeydown} onkeyup={handleKeyup} />
 <svelte:document onvisibilitychange={handleVisibility} />
 
-<div class="config-section">
-	<h2 class="section-title">{$m.config_section_capture_key}</h2>
-	<div class="config-card">
-		<div class="config-row">
-			<div class="row-info">
-				<span class="row-label">
+<div class="config-section s-routes-dashboard-config-capture-key-section">
+	<h2 class="section-title s-routes-dashboard-config-capture-key-section">
+		{$m.config_section_capture_key}
+	</h2>
+	<div class="config-card s-routes-dashboard-config-capture-key-section">
+		<div class="config-row s-routes-dashboard-config-capture-key-section">
+			<div class="row-info s-routes-dashboard-config-capture-key-section">
+				<span class="row-label s-routes-dashboard-config-capture-key-section">
 					{$m.lv_capture_key_current(describeChords(chords, $m.lv_capture_key_space))}
 				</span>
-				<span class="row-desc">{$m.lv_capture_key_desc}</span>
+				<span class="row-desc s-routes-dashboard-config-capture-key-section"
+					>{$m.lv_capture_key_desc}</span
+				>
 			</div>
-			<div class="key-buttons">
+			<div class="key-buttons s-routes-dashboard-config-capture-key-section">
 				{#if learning}
-					<button type="button" class="key-btn" onclick={stopLearning}>{$m.common_cancel}</button>
+					<button
+						type="button"
+						class="key-btn s-routes-dashboard-config-capture-key-section"
+						onclick={stopLearning}>{$m.common_cancel}</button
+					>
 				{:else}
-					<button type="button" class="key-btn" onclick={startLearning} disabled={saving}
-						>{$m.lv_capture_key_learn}</button
+					<button
+						type="button"
+						class="key-btn s-routes-dashboard-config-capture-key-section"
+						onclick={startLearning}
+						disabled={saving}>{$m.lv_capture_key_learn}</button
 					>
 				{/if}
-				<button type="button" class="key-btn" onclick={useDefault} disabled={saving}
-					>{$m.lv_capture_key_reset}</button
+				<button
+					type="button"
+					class="key-btn s-routes-dashboard-config-capture-key-section"
+					onclick={useDefault}
+					disabled={saving}>{$m.lv_capture_key_reset}</button
 				>
 			</div>
 		</div>
 		{#if learning || learnMessage || saveError}
-			<div class="config-row status-row">
+			<div class="config-row status-row s-routes-dashboard-config-capture-key-section">
 				{#if learning}
-					<p class="status" role="status">{$m.lv_capture_key_learning}</p>
+					<p class="status s-routes-dashboard-config-capture-key-section" role="status">
+						{$m.lv_capture_key_learning}
+					</p>
 				{/if}
 				{#if learnMessage}
-					<p class="status" role="alert">{learnMessage}</p>
+					<p class="status s-routes-dashboard-config-capture-key-section" role="alert">
+						{learnMessage}
+					</p>
 				{/if}
 				{#if saveError}
-					<p class="status status-error" role="alert">{$m.config_capture_key_error}</p>
+					<p class="status status-error s-routes-dashboard-config-capture-key-section" role="alert">
+						{$m.config_capture_key_error}
+					</p>
 				{/if}
 			</div>
 		{/if}
-		<div class="config-row">
-			<p class="row-desc">{$m.lv_capture_key_note}</p>
+		<div class="config-row s-routes-dashboard-config-capture-key-section">
+			<p class="row-desc s-routes-dashboard-config-capture-key-section">{$m.lv_capture_key_note}</p>
 		</div>
 	</div>
 </div>
-
-<style>
-	.config-section {
-		margin-bottom: 32px;
-	}
-
-	.section-title {
-		font-size: var(--text-h3);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0 0 14px;
-	}
-
-	.config-card {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		overflow: hidden;
-	}
-
-	/* The buttons wrap under the text when the body is narrow. */
-	.config-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		padding: 18px 20px;
-		gap: 12px 20px;
-	}
-
-	.config-row + .config-row {
-		border-top: 1px solid var(--border-color);
-	}
-
-	.status-row {
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 4px;
-	}
-
-	.row-info {
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
-		flex: 1 1 240px;
-		min-width: 0;
-	}
-
-	.row-label {
-		font-size: var(--text-base);
-		color: var(--color-light);
-		font-weight: var(--fw-medium);
-	}
-
-	.row-desc {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.4;
-	}
-
-	.key-buttons {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-		min-width: 0;
-	}
-
-	.key-btn {
-		padding: 8px 14px;
-		min-height: var(--touch-target-min);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-semibold);
-		border-radius: var(--radius-md);
-		border: 1px solid var(--border-color);
-		background-color: var(--color-surface-alt);
-		color: var(--color-light);
-		cursor: pointer;
-		transition: background-color var(--transition-fast);
-	}
-
-	.key-btn:hover:not(:disabled) {
-		background-color: rgba(255, 255, 255, 0.05);
-	}
-
-	.key-btn:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
-	}
-
-	.status {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-primary);
-	}
-
-	.status-error {
-		color: var(--color-error);
-	}
-</style>

@@ -133,26 +133,28 @@
 </script>
 
 <div
-	class="cp-backdrop"
+	class="cp-backdrop s-change-password-dialog"
 	use:toBody
 	use:dismissible={{ onDismiss: cancel, escape: !sending, backdrop: false }}
 >
 	<div
-		class="cp-card dialog-fit"
+		class="cp-card dialog-fit s-change-password-dialog"
 		role="dialog"
 		aria-modal="true"
 		tabindex="-1"
 		use:trapFocus={{ returnTo }}
 		aria-labelledby="cp-title"
 	>
-		<form class="cp-form" onsubmit={submit} novalidate>
-			<h2 class="cp-title" id="cp-title">{$m.account_password_title}</h2>
+		<form class="cp-form s-change-password-dialog" onsubmit={submit} novalidate>
+			<h2 class="cp-title s-change-password-dialog" id="cp-title">{$m.account_password_title}</h2>
 
-			<div class="cp-field">
-				<label class="cp-label" for="cp-username">{$m.users_field_username}</label>
+			<div class="cp-field s-change-password-dialog">
+				<label class="cp-label s-change-password-dialog" for="cp-username"
+					>{$m.users_field_username}</label
+				>
 				<input
 					id="cp-username"
-					class="cp-input"
+					class="cp-input s-change-password-dialog"
 					type="text"
 					autocomplete="username"
 					readonly
@@ -186,121 +188,23 @@
 				invalid={invalidField === 'repeat'}
 			/>
 
-			<p class="cp-note">{$m.account_password_signout_note}</p>
+			<p class="cp-note s-change-password-dialog">{$m.account_password_signout_note}</p>
 
 			{#if error}
-				<div class="cp-error" role="alert">{error}</div>
+				<div class="cp-error s-change-password-dialog" role="alert">{error}</div>
 			{/if}
 
-			<div class="cp-actions">
-				<button type="button" class="btn-ghost" onclick={cancel} disabled={sending}
-					>{$m.common_cancel}</button
+			<div class="cp-actions s-change-password-dialog">
+				<button
+					type="button"
+					class="btn-ghost s-change-password-dialog"
+					onclick={cancel}
+					disabled={sending}>{$m.common_cancel}</button
 				>
-				<button type="submit" class="cp-save" disabled={sending}
+				<button type="submit" class="cp-save s-change-password-dialog" disabled={sending}
 					>{sending ? $m.common_saving : $m.common_save}</button
 				>
 			</div>
 		</form>
 	</div>
 </div>
-
-<style>
-	.cp-backdrop {
-		position: fixed;
-		inset: 0;
-		background-color: rgba(0, 0, 0, 0.65);
-		backdrop-filter: blur(4px);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 200;
-		padding: 24px;
-	}
-	.cp-card {
-		background-color: var(--color-surface-alt);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 28px;
-		width: 100%;
-		max-width: 420px;
-		box-shadow: var(--shadow-lg);
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-	}
-	.cp-form {
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-	}
-	.cp-title {
-		font-size: var(--text-h3);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0;
-	}
-	.cp-field {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.cp-label {
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-	.cp-input {
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 9px 12px;
-		outline: none;
-		min-height: var(--touch-target-min);
-		width: 100%;
-	}
-	.cp-note {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0;
-		line-height: 1.4;
-	}
-	.cp-error {
-		padding: 10px 14px;
-		background-color: rgba(214, 103, 74, 0.08);
-		border: 1px solid var(--color-error);
-		border-radius: var(--radius-md);
-		font-size: var(--text-sm);
-		color: var(--color-error);
-		line-height: 1.4;
-	}
-	.cp-actions {
-		display: flex;
-		gap: 12px;
-		padding-top: 4px;
-		border-top: 1px solid var(--border-color);
-	}
-	.cp-actions .btn-ghost {
-		flex: 1;
-	}
-	.cp-save {
-		flex: 1;
-		background-color: var(--color-primary);
-		color: white;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		border: none;
-		border-radius: var(--radius-md);
-		padding: 9px 18px;
-		min-height: var(--touch-target-min);
-		cursor: pointer;
-	}
-	.cp-save:hover {
-		background-color: var(--color-primary-hover);
-	}
-</style>

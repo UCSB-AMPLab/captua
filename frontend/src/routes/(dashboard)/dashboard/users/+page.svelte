@@ -375,15 +375,16 @@
 	]);
 </script>
 
-<div class="page">
+<div class="page s-routes-dashboard-users-page">
 	<!-- Header -->
-	<div class="page-header">
-		<div>
-			<h1 class="page-title">{$m.users_title}</h1>
-			<p class="page-subtitle">{$m.users_subtitle}</p>
+	<div class="page-header s-routes-dashboard-users-page">
+		<div class="s-routes-dashboard-users-page">
+			<h1 class="page-title s-routes-dashboard-users-page">{$m.users_title}</h1>
+			<p class="page-subtitle s-routes-dashboard-users-page">{$m.users_subtitle}</p>
 		</div>
-		<button class="btn-primary" onclick={openCreateModal}>
+		<button class="btn-primary s-routes-dashboard-users-page" onclick={openCreateModal}>
 			<svg
+				class="s-routes-dashboard-users-page"
 				width="15"
 				height="15"
 				viewBox="0 0 24 24"
@@ -391,21 +392,29 @@
 				stroke="currentColor"
 				stroke-width="2.5"
 			>
-				<line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+				<line class="s-routes-dashboard-users-page" x1="12" y1="5" x2="12" y2="19" /><line
+					class="s-routes-dashboard-users-page"
+					x1="5"
+					y1="12"
+					x2="19"
+					y2="12"
+				/>
 			</svg>
 			{$m.users_new}
 		</button>
 	</div>
 
 	{#if passwordSetFor}
-		<p class="page-notice" role="status">{$m.users_password_done(passwordSetFor)}</p>
+		<p class="page-notice s-routes-dashboard-users-page" role="status">
+			{$m.users_password_done(passwordSetFor)}
+		</p>
 	{/if}
 	{#if quickScanError}
-		<p class="users-qs-error" role="alert">{quickScanError}</p>
+		<p class="users-qs-error s-routes-dashboard-users-page" role="alert">{quickScanError}</p>
 	{/if}
 
-	<div class="toolbar">
-		<div class="search-wrapper">
+	<div class="toolbar s-routes-dashboard-users-page">
+		<div class="search-wrapper s-routes-dashboard-users-page">
 			<svg
 				width="15"
 				height="15"
@@ -413,20 +422,27 @@
 				fill="none"
 				stroke="currentColor"
 				stroke-width="2"
-				class="search-icon"
+				class="search-icon s-routes-dashboard-users-page"
 			>
-				<circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+				<circle class="s-routes-dashboard-users-page" cx="11" cy="11" r="8" /><line
+					class="s-routes-dashboard-users-page"
+					x1="21"
+					y1="21"
+					x2="16.65"
+					y2="16.65"
+				/>
 			</svg>
 			<input
 				type="text"
 				placeholder={$m.users_search_placeholder}
 				bind:value={searchQuery}
-				class="search-input"
+				class="search-input s-routes-dashboard-users-page"
 			/>
 		</div>
 
-		<div class="filter-group">
+		<div class="filter-group s-routes-dashboard-users-page">
 			<svg
+				class="s-routes-dashboard-users-page"
 				width="14"
 				height="14"
 				viewBox="0 0 24 24"
@@ -434,19 +450,25 @@
 				stroke="currentColor"
 				stroke-width="2"
 			>
-				<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+				<polygon
+					class="s-routes-dashboard-users-page"
+					points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"
+				/>
 			</svg>
-			<select class="filter-select" bind:value={filterRole}>
-				<option value="">{$m.users_filter_role}</option>
-				<option value="operator">{$m.role_operator}</option>
-				<option value="reviewer">{$m.role_reviewer}</option>
-				<option value="admin">{$m.role_admin}</option>
-				<option value="quick_scan">{$m.role_quick_scan}</option>
+			<select class="filter-select s-routes-dashboard-users-page" bind:value={filterRole}>
+				<option class="s-routes-dashboard-users-page" value="">{$m.users_filter_role}</option>
+				<option class="s-routes-dashboard-users-page" value="operator">{$m.role_operator}</option>
+				<option class="s-routes-dashboard-users-page" value="reviewer">{$m.role_reviewer}</option>
+				<option class="s-routes-dashboard-users-page" value="admin">{$m.role_admin}</option>
+				<option class="s-routes-dashboard-users-page" value="quick_scan"
+					>{$m.role_quick_scan}</option
+				>
 			</select>
 		</div>
 
-		<div class="filter-group">
+		<div class="filter-group s-routes-dashboard-users-page">
 			<svg
+				class="s-routes-dashboard-users-page"
 				width="14"
 				height="14"
 				viewBox="0 0 24 24"
@@ -454,24 +476,29 @@
 				stroke="currentColor"
 				stroke-width="2"
 			>
-				<polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+				<polyline class="s-routes-dashboard-users-page" points="22 12 18 12 15 21 9 3 6 12 2 12" />
 			</svg>
-			<select class="filter-select" bind:value={filterStatus}>
-				<option value="">{$m.common_status}</option>
-				<option value="active">{$m.users_status_active}</option>
-				<option value="inactive">{$m.users_status_inactive}</option>
+			<select class="filter-select s-routes-dashboard-users-page" bind:value={filterStatus}>
+				<option class="s-routes-dashboard-users-page" value="">{$m.common_status}</option>
+				<option class="s-routes-dashboard-users-page" value="active"
+					>{$m.users_status_active}</option
+				>
+				<option class="s-routes-dashboard-users-page" value="inactive"
+					>{$m.users_status_inactive}</option
+				>
 			</select>
 		</div>
 	</div>
 
 	{#if isLoading}
-		<div class="loading-state">
-			<div class="spinner"></div>
-			<span>{$m.users_loading}</span>
+		<div class="loading-state s-routes-dashboard-users-page">
+			<div class="spinner s-routes-dashboard-users-page"></div>
+			<span class="s-routes-dashboard-users-page">{$m.users_loading}</span>
 		</div>
 	{:else if loadError}
-		<div class="load-error">
+		<div class="load-error s-routes-dashboard-users-page">
 			<svg
+				class="s-routes-dashboard-users-page"
 				width="18"
 				height="18"
 				viewBox="0 0 24 24"
@@ -479,16 +506,19 @@
 				stroke="currentColor"
 				stroke-width="2"
 			>
-				<circle cx="12" cy="12" r="10" />
-				<line x1="12" y1="8" x2="12" y2="12" />
-				<line x1="12" y1="16" x2="12.01" y2="16" />
+				<circle class="s-routes-dashboard-users-page" cx="12" cy="12" r="10" />
+				<line class="s-routes-dashboard-users-page" x1="12" y1="8" x2="12" y2="12" />
+				<line class="s-routes-dashboard-users-page" x1="12" y1="16" x2="12.01" y2="16" />
 			</svg>
 			{loadError}
-			<button class="btn-ghost" onclick={loadUsers}>{$m.common_retry}</button>
+			<button class="btn-ghost s-routes-dashboard-users-page" onclick={loadUsers}
+				>{$m.common_retry}</button
+			>
 		</div>
 	{:else if filteredUsers.length === 0}
-		<div class="empty-state">
+		<div class="empty-state s-routes-dashboard-users-page">
 			<svg
+				class="s-routes-dashboard-users-page"
 				width="40"
 				height="40"
 				viewBox="0 0 24 24"
@@ -496,73 +526,83 @@
 				stroke="currentColor"
 				stroke-width="1.5"
 			>
-				<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-				<circle cx="9" cy="7" r="4" />
-				<path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-				<path d="M16 3.13a4 4 0 0 1 0 7.75" />
+				<path class="s-routes-dashboard-users-page" d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+				<circle class="s-routes-dashboard-users-page" cx="9" cy="7" r="4" />
+				<path class="s-routes-dashboard-users-page" d="M23 21v-2a4 4 0 0 0-3-3.87" />
+				<path class="s-routes-dashboard-users-page" d="M16 3.13a4 4 0 0 1 0 7.75" />
 			</svg>
-			<span
+			<span class="s-routes-dashboard-users-page"
 				>{searchQuery || filterRole || filterStatus
 					? $m.users_empty_filtered
 					: $m.users_empty}</span
 			>
 		</div>
 	{:else}
-		<div class="table-wrapper">
-			<table class="users-table">
-				<thead>
-					<tr>
-						<th>{$m.common_user}</th>
-						<th>{$m.users_filter_role}</th>
-						<th>{$m.common_status}</th>
-						<th>{$m.users_col_registered}</th>
-						<th>{$m.users_col_last_sign_in}</th>
-						<th>{$m.users_col_quick_scan}</th>
-						<th class="col-actions">{$m.common_actions}</th>
+		<div class="table-wrapper s-routes-dashboard-users-page">
+			<table class="users-table s-routes-dashboard-users-page">
+				<thead class="s-routes-dashboard-users-page">
+					<tr class="s-routes-dashboard-users-page">
+						<th class="s-routes-dashboard-users-page">{$m.common_user}</th>
+						<th class="s-routes-dashboard-users-page">{$m.users_filter_role}</th>
+						<th class="s-routes-dashboard-users-page">{$m.common_status}</th>
+						<th class="s-routes-dashboard-users-page">{$m.users_col_registered}</th>
+						<th class="s-routes-dashboard-users-page">{$m.users_col_last_sign_in}</th>
+						<th class="s-routes-dashboard-users-page">{$m.users_col_quick_scan}</th>
+						<th class="col-actions s-routes-dashboard-users-page">{$m.common_actions}</th>
 					</tr>
 				</thead>
-				<tbody>
+				<tbody class="s-routes-dashboard-users-page">
 					{#each filteredUsers as user (user.id)}
-						<tr class="table-row">
-							<td>
-								<div class="user-cell">
-									<div class="avatar" style="background: {avatarBg(user.role)}">
+						<tr class="table-row s-routes-dashboard-users-page">
+							<td class="s-routes-dashboard-users-page">
+								<div class="user-cell s-routes-dashboard-users-page">
+									<div
+										class="avatar s-routes-dashboard-users-page"
+										style="background: {avatarBg(user.role)}"
+									>
 										{getInitials(user)}
 									</div>
-									<div class="user-info">
-										<span class="user-fullname">{user.username}</span>
+									<div class="user-info s-routes-dashboard-users-page">
+										<span class="user-fullname s-routes-dashboard-users-page">{user.username}</span>
 										{#if user.email}
-											<span class="user-username">{user.email}</span>
+											<span class="user-username s-routes-dashboard-users-page">{user.email}</span>
 										{/if}
 									</div>
 								</div>
 							</td>
 
-							<td>
-								<span class="role-badge" style={roleBadgeStyle(user.role)}>
+							<td class="s-routes-dashboard-users-page">
+								<span
+									class="role-badge s-routes-dashboard-users-page"
+									style={roleBadgeStyle(user.role)}
+								>
 									{$roleLabel(user.role)}
 								</span>
 							</td>
 
-							<td>
-								<div class="status-cell">
-									<div class="status-dot" class:active={user.is_active}></div>
-									<span class:inactive={!user.is_active}>
+							<td class="s-routes-dashboard-users-page">
+								<div class="status-cell s-routes-dashboard-users-page">
+									<div
+										class="status-dot s-routes-dashboard-users-page"
+										class:active={user.is_active}
+									></div>
+									<span class="s-routes-dashboard-users-page" class:inactive={!user.is_active}>
 										{user.is_active ? $m.users_status_active : $m.users_status_inactive}
 									</span>
 								</div>
 							</td>
 
-							<td class="meta-cell">{formatDate(user.created_at)}</td>
+							<td class="meta-cell s-routes-dashboard-users-page">{formatDate(user.created_at)}</td>
 
-							<td class="meta-cell last-sign-in">
+							<td class="meta-cell last-sign-in s-routes-dashboard-users-page">
 								{user.last_login_at ? formatSignIn(user.last_login_at) : $m.users_never_signed_in}
 							</td>
 
-							<td class="users-qs-cell">
+							<td class="users-qs-cell s-routes-dashboard-users-page">
 								{#if takesQuickScan(user)}
-									<label class="toggle">
+									<label class="toggle s-routes-dashboard-users-page">
 										<input
+											class="s-routes-dashboard-users-page"
 											type="checkbox"
 											role="switch"
 											aria-label={$m.users_quick_scan_for(user.username)}
@@ -570,18 +610,18 @@
 											disabled={quickScanSending !== null}
 											onchange={(e) => setQuickScan(user, e.currentTarget)}
 										/>
-										<span class="toggle-slider"></span>
+										<span class="toggle-slider s-routes-dashboard-users-page"></span>
 									</label>
 								{/if}
 							</td>
 
-							<td class="col-actions">
+							<td class="col-actions s-routes-dashboard-users-page">
 								<!-- The testing account is not edited, deactivated, deleted or
                      given a new password from here: the backend refuses each. -->
 								{#if user.role !== 'testing'}
-									<div class="actions-menu-wrapper">
+									<div class="actions-menu-wrapper s-routes-dashboard-users-page">
 										<button
-											class="btn-actions"
+											class="btn-actions s-routes-dashboard-users-page"
 											onclick={(e) => {
 												e.stopPropagation();
 												menuOpener = e.currentTarget as HTMLElement;
@@ -613,6 +653,7 @@
 											aria-label={$m.common_actions}
 										>
 											<svg
+												class="s-routes-dashboard-users-page"
 												width="16"
 												height="16"
 												viewBox="0 0 24 24"
@@ -620,19 +661,41 @@
 												stroke="currentColor"
 												stroke-width="2"
 											>
-												<circle cx="12" cy="5" r="1.5" fill="currentColor" />
-												<circle cx="12" cy="12" r="1.5" fill="currentColor" />
-												<circle cx="12" cy="19" r="1.5" fill="currentColor" />
+												<circle
+													class="s-routes-dashboard-users-page"
+													cx="12"
+													cy="5"
+													r="1.5"
+													fill="currentColor"
+												/>
+												<circle
+													class="s-routes-dashboard-users-page"
+													cx="12"
+													cy="12"
+													r="1.5"
+													fill="currentColor"
+												/>
+												<circle
+													class="s-routes-dashboard-users-page"
+													cx="12"
+													cy="19"
+													r="1.5"
+													fill="currentColor"
+												/>
 											</svg>
 										</button>
 
 										{#if openMenuId === user.id}
 											<div
-												class="actions-dropdown"
+												class="actions-dropdown s-routes-dashboard-users-page"
 												style="top: {dropdownPos.top}px; right: {dropdownPos.right}px;"
 											>
-												<button class="dropdown-item" onclick={() => openEditModal(user)}>
+												<button
+													class="dropdown-item s-routes-dashboard-users-page"
+													onclick={() => openEditModal(user)}
+												>
 													<svg
+														class="s-routes-dashboard-users-page"
 														width="14"
 														height="14"
 														viewBox="0 0 24 24"
@@ -640,14 +703,24 @@
 														stroke="currentColor"
 														stroke-width="2"
 													>
-														<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-														<path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+														<path
+															class="s-routes-dashboard-users-page"
+															d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"
+														/>
+														<path
+															class="s-routes-dashboard-users-page"
+															d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"
+														/>
 													</svg>
 													{$m.common_edit}
 												</button>
 												{#if canSetPasswordOf(user)}
-													<button class="dropdown-item" onclick={() => openPasswordDialog(user)}>
+													<button
+														class="dropdown-item s-routes-dashboard-users-page"
+														onclick={() => openPasswordDialog(user)}
+													>
 														<svg
+															class="s-routes-dashboard-users-page"
 															width="14"
 															height="14"
 															viewBox="0 0 24 24"
@@ -656,19 +729,31 @@
 															stroke-width="2"
 															aria-hidden="true"
 														>
-															<rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-															<path d="M7 11V7a5 5 0 0 1 10 0v4" />
+															<rect
+																class="s-routes-dashboard-users-page"
+																x="3"
+																y="11"
+																width="18"
+																height="11"
+																rx="2"
+																ry="2"
+															/>
+															<path
+																class="s-routes-dashboard-users-page"
+																d="M7 11V7a5 5 0 0 1 10 0v4"
+															/>
 														</svg>
 														{$m.users_password_action}
 													</button>
 												{/if}
 												{#if !isOwnAccount(user)}
-													<div class="dropdown-sep"></div>
+													<div class="dropdown-sep s-routes-dashboard-users-page"></div>
 													<button
-														class="dropdown-item danger"
+														class="dropdown-item danger s-routes-dashboard-users-page"
 														onclick={() => openDeleteModal(user)}
 													>
 														<svg
+															class="s-routes-dashboard-users-page"
 															width="14"
 															height="14"
 															viewBox="0 0 24 24"
@@ -676,10 +761,19 @@
 															stroke="currentColor"
 															stroke-width="2"
 														>
-															<polyline points="3 6 5 6 21 6" />
-															<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-															<path d="M10 11v6M14 11v6" />
-															<path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+															<polyline
+																class="s-routes-dashboard-users-page"
+																points="3 6 5 6 21 6"
+															/>
+															<path
+																class="s-routes-dashboard-users-page"
+																d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"
+															/>
+															<path class="s-routes-dashboard-users-page" d="M10 11v6M14 11v6" />
+															<path
+																class="s-routes-dashboard-users-page"
+																d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"
+															/>
 														</svg>
 														{$m.common_delete}
 													</button>
@@ -699,31 +793,32 @@
 
 {#if showUserModal}
 	<div
-		class="modal-backdrop"
+		class="modal-backdrop s-routes-dashboard-users-page"
 		use:dismissible={{ onDismiss: () => (showUserModal = false), escape: false }}
 	>
 		<!-- No Escape: it would throw away what was typed. -->
 		<div
-			class="modal-card dialog-fit"
+			class="modal-card dialog-fit s-routes-dashboard-users-page"
 			role="dialog"
 			aria-modal="true"
 			use:trapFocus={{ returnTo: () => menuOpener }}
 		>
-			<div class="modal-header">
-				<div>
-					<h3 class="modal-title">
+			<div class="modal-header s-routes-dashboard-users-page">
+				<div class="s-routes-dashboard-users-page">
+					<h3 class="modal-title s-routes-dashboard-users-page">
 						{isEditMode ? $m.users_modal_edit_title : $m.users_modal_create_title}
 					</h3>
-					<p class="modal-subtitle">
+					<p class="modal-subtitle s-routes-dashboard-users-page">
 						{isEditMode ? $m.users_modal_edit_subtitle : $m.users_modal_create_subtitle}
 					</p>
 				</div>
 				<button
-					class="modal-close"
+					class="modal-close s-routes-dashboard-users-page"
 					onclick={() => (showUserModal = false)}
 					aria-label={$m.common_close}
 				>
 					<svg
+						class="s-routes-dashboard-users-page"
 						width="18"
 						height="18"
 						viewBox="0 0 24 24"
@@ -731,16 +826,22 @@
 						stroke="currentColor"
 						stroke-width="2"
 					>
-						<line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+						<line class="s-routes-dashboard-users-page" x1="18" y1="6" x2="6" y2="18" /><line
+							class="s-routes-dashboard-users-page"
+							x1="6"
+							y1="6"
+							x2="18"
+							y2="18"
+						/>
 					</svg>
 				</button>
 			</div>
 
-			<div class="modal-body">
-				<div class="form-field">
-					<label class="field-label">{$m.users_field_username}</label>
+			<div class="modal-body s-routes-dashboard-users-page">
+				<div class="form-field s-routes-dashboard-users-page">
+					<label class="field-label s-routes-dashboard-users-page">{$m.users_field_username}</label>
 					<input
-						class="field-input"
+						class="field-input s-routes-dashboard-users-page"
 						type="text"
 						placeholder={$m.users_ph_username}
 						bind:value={formUsername}
@@ -750,10 +851,10 @@
 					/>
 				</div>
 
-				<div class="form-field">
-					<label class="field-label">{$m.common_email}</label>
+				<div class="form-field s-routes-dashboard-users-page">
+					<label class="field-label s-routes-dashboard-users-page">{$m.common_email}</label>
 					<input
-						class="field-input"
+						class="field-input s-routes-dashboard-users-page"
 						type="email"
 						placeholder={$m.users_ph_email}
 						bind:value={formEmail}
@@ -763,22 +864,25 @@
 				</div>
 
 				{#if !isEditMode}
-					<div class="form-field">
-						<label class="field-label">{$m.common_password_label}</label>
-						<div class="password-wrapper">
+					<div class="form-field s-routes-dashboard-users-page">
+						<label class="field-label s-routes-dashboard-users-page"
+							>{$m.common_password_label}</label
+						>
+						<div class="password-wrapper s-routes-dashboard-users-page">
 							<input
-								class="field-input"
+								class="field-input s-routes-dashboard-users-page"
 								type={showPassword ? 'text' : 'password'}
 								placeholder={$m.users_ph_password}
 								bind:value={formPassword}
 							/>
 							<button
-								class="eye-btn"
+								class="eye-btn s-routes-dashboard-users-page"
 								onclick={() => (showPassword = !showPassword)}
 								aria-label={showPassword ? $m.common_hide_password : $m.common_show_password}
 							>
 								{#if showPassword}
 									<svg
+										class="s-routes-dashboard-users-page"
 										width="16"
 										height="16"
 										viewBox="0 0 24 24"
@@ -787,12 +891,14 @@
 										stroke-width="2"
 									>
 										<path
+											class="s-routes-dashboard-users-page"
 											d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"
 										/>
-										<line x1="1" y1="1" x2="23" y2="23" />
+										<line class="s-routes-dashboard-users-page" x1="1" y1="1" x2="23" y2="23" />
 									</svg>
 								{:else}
 									<svg
+										class="s-routes-dashboard-users-page"
 										width="16"
 										height="16"
 										viewBox="0 0 24 24"
@@ -800,30 +906,36 @@
 										stroke="currentColor"
 										stroke-width="2"
 									>
-										<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-										<circle cx="12" cy="12" r="3" />
+										<path
+											class="s-routes-dashboard-users-page"
+											d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"
+										/>
+										<circle class="s-routes-dashboard-users-page" cx="12" cy="12" r="3" />
 									</svg>
 								{/if}
 							</button>
 						</div>
 					</div>
 
-					<div class="form-field">
-						<label class="field-label">{$m.common_confirm_password}</label>
-						<div class="password-wrapper">
+					<div class="form-field s-routes-dashboard-users-page">
+						<label class="field-label s-routes-dashboard-users-page"
+							>{$m.common_confirm_password}</label
+						>
+						<div class="password-wrapper s-routes-dashboard-users-page">
 							<input
-								class="field-input"
+								class="field-input s-routes-dashboard-users-page"
 								type={showConfirm ? 'text' : 'password'}
 								placeholder={$m.users_ph_confirm}
 								bind:value={formConfirm}
 							/>
 							<button
-								class="eye-btn"
+								class="eye-btn s-routes-dashboard-users-page"
 								onclick={() => (showConfirm = !showConfirm)}
 								aria-label={showConfirm ? $m.common_hide_password : $m.common_show_password}
 							>
 								{#if showConfirm}
 									<svg
+										class="s-routes-dashboard-users-page"
 										width="16"
 										height="16"
 										viewBox="0 0 24 24"
@@ -832,12 +944,14 @@
 										stroke-width="2"
 									>
 										<path
+											class="s-routes-dashboard-users-page"
 											d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"
 										/>
-										<line x1="1" y1="1" x2="23" y2="23" />
+										<line class="s-routes-dashboard-users-page" x1="1" y1="1" x2="23" y2="23" />
 									</svg>
 								{:else}
 									<svg
+										class="s-routes-dashboard-users-page"
 										width="16"
 										height="16"
 										viewBox="0 0 24 24"
@@ -845,8 +959,11 @@
 										stroke="currentColor"
 										stroke-width="2"
 									>
-										<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-										<circle cx="12" cy="12" r="3" />
+										<path
+											class="s-routes-dashboard-users-page"
+											d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"
+										/>
+										<circle class="s-routes-dashboard-users-page" cx="12" cy="12" r="3" />
 									</svg>
 								{/if}
 							</button>
@@ -855,26 +972,31 @@
 				{/if}
 
 				{#if isEditMode}
-					<div class="form-field">
-						<label class="field-label">{$m.users_field_account_status}</label>
+					<div class="form-field s-routes-dashboard-users-page">
+						<label class="field-label s-routes-dashboard-users-page"
+							>{$m.users_field_account_status}</label
+						>
 						<button
-							class="active-toggle"
+							class="active-toggle s-routes-dashboard-users-page"
 							class:active={formIsActive}
 							disabled={editingOwnAccount}
 							data-autofocus
 							onclick={() => (formIsActive = !formIsActive)}
 						>
-							<div class="toggle-track">
-								<div class="toggle-thumb"></div>
+							<div class="toggle-track s-routes-dashboard-users-page">
+								<div class="toggle-thumb s-routes-dashboard-users-page"></div>
 							</div>
-							<span>{formIsActive ? $m.users_status_active : $m.users_status_inactive}</span>
+							<span class="s-routes-dashboard-users-page"
+								>{formIsActive ? $m.users_status_active : $m.users_status_inactive}</span
+							>
 						</button>
 					</div>
 				{/if}
 
-				<div class="form-field">
-					<label class="field-label">
+				<div class="form-field s-routes-dashboard-users-page">
+					<label class="field-label s-routes-dashboard-users-page">
 						<svg
+							class="s-routes-dashboard-users-page"
 							width="13"
 							height="13"
 							viewBox="0 0 24 24"
@@ -882,21 +1004,25 @@
 							stroke="currentColor"
 							stroke-width="2"
 						>
-							<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+							<path
+								class="s-routes-dashboard-users-page"
+								d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"
+							/>
 						</svg>
 						{$m.users_field_assign_role}
 					</label>
-					<div class="roles-list">
+					<div class="roles-list s-routes-dashboard-users-page">
 						{#each ROLES as roleOpt (roleOpt.value)}
 							<button
-								class="role-option"
+								class="role-option s-routes-dashboard-users-page"
 								class:selected={formRole === roleOpt.value}
 								disabled={editingOwnAccount}
 								onclick={() => (formRole = roleOpt.value)}
 							>
-								<div class="role-option-icon">
+								<div class="role-option-icon s-routes-dashboard-users-page">
 									{#if roleOpt.value === 'quick_scan'}
 										<svg
+											class="s-routes-dashboard-users-page"
 											width="18"
 											height="18"
 											viewBox="0 0 24 24"
@@ -905,12 +1031,14 @@
 											stroke-width="2"
 										>
 											<path
+												class="s-routes-dashboard-users-page"
 												d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
 											/>
-											<circle cx="12" cy="13" r="4" />
+											<circle class="s-routes-dashboard-users-page" cx="12" cy="13" r="4" />
 										</svg>
 									{:else if roleOpt.value === 'operator'}
 										<svg
+											class="s-routes-dashboard-users-page"
 											width="18"
 											height="18"
 											viewBox="0 0 24 24"
@@ -918,11 +1046,15 @@
 											stroke="currentColor"
 											stroke-width="2"
 										>
-											<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-											<circle cx="12" cy="7" r="4" />
+											<path
+												class="s-routes-dashboard-users-page"
+												d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"
+											/>
+											<circle class="s-routes-dashboard-users-page" cx="12" cy="7" r="4" />
 										</svg>
 									{:else}
 										<svg
+											class="s-routes-dashboard-users-page"
 											width="18"
 											height="18"
 											viewBox="0 0 24 24"
@@ -930,17 +1062,25 @@
 											stroke="currentColor"
 											stroke-width="2"
 										>
-											<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+											<path
+												class="s-routes-dashboard-users-page"
+												d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"
+											/>
 										</svg>
 									{/if}
 								</div>
-								<div class="role-option-text">
-									<span class="role-option-label">{roleOpt.label}</span>
-									<span class="role-option-desc">{roleOpt.desc}</span>
+								<div class="role-option-text s-routes-dashboard-users-page">
+									<span class="role-option-label s-routes-dashboard-users-page"
+										>{roleOpt.label}</span
+									>
+									<span class="role-option-desc s-routes-dashboard-users-page">{roleOpt.desc}</span>
 								</div>
-								<div class="radio-circle" class:selected={formRole === roleOpt.value}>
+								<div
+									class="radio-circle s-routes-dashboard-users-page"
+									class:selected={formRole === roleOpt.value}
+								>
 									{#if formRole === roleOpt.value}
-										<div class="radio-dot"></div>
+										<div class="radio-dot s-routes-dashboard-users-page"></div>
 									{/if}
 								</div>
 							</button>
@@ -949,18 +1089,19 @@
 				</div>
 
 				{#if editingOwnAccount}
-					<p class="own-account-note">{$m.users_own_account_note}</p>
+					<p class="own-account-note s-routes-dashboard-users-page">{$m.users_own_account_note}</p>
 				{/if}
 
 				{#if leavesFisquaOperators}
-					<p class="users-qs-fisqua-note" role="status">
+					<p class="users-qs-fisqua-note s-routes-dashboard-users-page" role="status">
 						{$m.users_quick_scan_only_not_operator}
 					</p>
 				{/if}
 
 				{#if formError}
-					<div class="form-error">
+					<div class="form-error s-routes-dashboard-users-page">
 						<svg
+							class="s-routes-dashboard-users-page"
 							width="14"
 							height="14"
 							viewBox="0 0 24 24"
@@ -969,9 +1110,9 @@
 							stroke-width="2"
 							style="flex-shrink:0"
 						>
-							<circle cx="12" cy="12" r="10" />
-							<line x1="12" y1="8" x2="12" y2="12" />
-							<line x1="12" y1="16" x2="12.01" y2="16" />
+							<circle class="s-routes-dashboard-users-page" cx="12" cy="12" r="10" />
+							<line class="s-routes-dashboard-users-page" x1="12" y1="8" x2="12" y2="12" />
+							<line class="s-routes-dashboard-users-page" x1="12" y1="16" x2="12.01" y2="16" />
 						</svg>
 						{formError}
 					</div>
@@ -979,13 +1120,20 @@
 			</div>
 			<!-- /modal-body -->
 
-			<div class="modal-actions">
+			<div class="modal-actions s-routes-dashboard-users-page">
 				<!-- Where the focus starts when nothing above it can be changed. -->
-				<button class="btn-ghost" onclick={() => (showUserModal = false)} data-autofocus
-					>{$m.common_cancel}</button
+				<button
+					class="btn-ghost s-routes-dashboard-users-page"
+					onclick={() => (showUserModal = false)}
+					data-autofocus>{$m.common_cancel}</button
 				>
-				<button class="btn-crear" onclick={handleSaveUser} disabled={isSaving}>
+				<button
+					class="btn-crear s-routes-dashboard-users-page"
+					onclick={handleSaveUser}
+					disabled={isSaving}
+				>
 					<svg
+						class="s-routes-dashboard-users-page"
 						width="14"
 						height="14"
 						viewBox="0 0 24 24"
@@ -993,7 +1141,10 @@
 						stroke="currentColor"
 						stroke-width="2"
 					>
-						<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+						<path
+							class="s-routes-dashboard-users-page"
+							d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"
+						/>
 					</svg>
 					{isSaving ? $m.common_saving : isEditMode ? $m.common_save_changes : $m.users_create_btn}
 				</button>
@@ -1015,7 +1166,7 @@
 
 {#if showDeleteModal && deletingUser}
 	<div
-		class="modal-backdrop"
+		class="modal-backdrop s-routes-dashboard-users-page"
 		use:dismissible={{
 			onDismiss: () => (showDeleteModal = false),
 			escape: !isDeleting,
@@ -1023,812 +1174,50 @@
 		}}
 	>
 		<div
-			class="modal-card modal-confirm dialog-fit"
+			class="modal-card modal-confirm dialog-fit s-routes-dashboard-users-page"
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="user-delete-title"
 			use:trapFocus={{ returnTo: () => menuOpener }}
 		>
-			<h3 class="confirm-title" id="user-delete-title">{$m.users_delete_title}</h3>
+			<h3 class="confirm-title s-routes-dashboard-users-page" id="user-delete-title">
+				{$m.users_delete_title}
+			</h3>
 
-			<p class="confirm-desc">
+			<p class="confirm-desc s-routes-dashboard-users-page">
 				{$m.users_delete_confirm_pre}
-				<strong>{deletingUser.username}</strong>{#if deletingUser.email}
+				<strong class="s-routes-dashboard-users-page">{deletingUser.username}</strong
+				>{#if deletingUser.email}
 					({deletingUser.email}){/if}?
 				{$m.common_irreversible}
 			</p>
 
 			{#if deleteQuickScan}
-				<p class="confirm-desc" data-delete-quick-scan>
+				<p class="confirm-desc s-routes-dashboard-users-page" data-delete-quick-scan>
 					{$m.users_delete_quick_scan(deleteQuickScan.pictures, deleteQuickScan.sessions)}
 				</p>
 			{/if}
 
 			{#if deleteError}
-				<p class="form-error" role="alert">{deleteError}</p>
+				<p class="form-error s-routes-dashboard-users-page" role="alert">{deleteError}</p>
 			{/if}
 
-			<div class="modal-actions">
-				<button class="btn-ghost" onclick={() => (showDeleteModal = false)} disabled={isDeleting}>
+			<div class="modal-actions s-routes-dashboard-users-page">
+				<button
+					class="btn-ghost s-routes-dashboard-users-page"
+					onclick={() => (showDeleteModal = false)}
+					disabled={isDeleting}
+				>
 					{$m.common_cancel}
 				</button>
-				<button class="btn-delete" onclick={handleConfirmDelete} disabled={isDeleting}>
+				<button
+					class="btn-delete s-routes-dashboard-users-page"
+					onclick={handleConfirmDelete}
+					disabled={isDeleting}
+				>
 					{isDeleting ? $m.common_deleting : $m.users_delete_btn}
 				</button>
 			</div>
 		</div>
 	</div>
 {/if}
-
-<style>
-	.page {
-		padding: 32px;
-		max-width: 1200px;
-	}
-
-	/* ── Header ── */
-	.page-header {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		margin-bottom: 28px;
-	}
-
-	.page-title {
-		font-size: var(--text-h2);
-		font-weight: var(--fw-black);
-		color: var(--color-light);
-		margin: 0 0 4px;
-	}
-	.page-subtitle {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0;
-	}
-
-	.page-notice {
-		margin: 0 0 20px;
-		padding: 10px 14px;
-		border: 1px solid rgba(90, 140, 98, 0.4);
-		border-radius: var(--radius-md);
-		background-color: rgba(90, 140, 98, 0.08);
-		color: var(--color-light);
-		font-size: var(--text-sm);
-	}
-
-	/* ── Buttons ── */
-	.btn-primary {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		background-color: var(--color-primary);
-		color: white;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		border: none;
-		border-radius: var(--radius-md);
-		padding: 9px 18px;
-		min-height: var(--touch-target-min);
-		cursor: pointer;
-		transition: background-color var(--transition-base);
-		white-space: nowrap;
-		flex-shrink: 0;
-	}
-
-	.btn-primary:hover {
-		background-color: var(--color-primary-hover);
-	}
-
-	.btn-ghost {
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		background: none;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 9px 18px;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		cursor: pointer;
-		transition: all var(--transition-fast);
-		min-height: var(--touch-target-min);
-		white-space: nowrap;
-	}
-
-	.btn-ghost:hover {
-		color: var(--color-light);
-		border-color: rgba(255, 255, 255, 0.2);
-	}
-
-	/* ── Toolbar ── */
-	.toolbar {
-		display: flex;
-		gap: 12px;
-		margin-bottom: 20px;
-		flex-wrap: wrap;
-	}
-
-	.search-wrapper {
-		position: relative;
-		flex: 1;
-		max-width: 440px;
-	}
-
-	.search-icon {
-		position: absolute;
-		left: 12px;
-		top: 50%;
-		transform: translateY(-50%);
-		color: var(--color-light-grey);
-		pointer-events: none;
-	}
-
-	.search-input {
-		width: 100%;
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 9px 12px 9px 36px;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		outline: none;
-		transition: border-color var(--transition-base);
-		min-height: var(--touch-target-min);
-	}
-
-	.search-input:focus {
-		border-color: var(--color-primary);
-	}
-	.search-input::placeholder {
-		color: var(--color-light-grey);
-		opacity: 0.5;
-	}
-
-	.filter-group {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 0 12px;
-		color: var(--color-light-grey);
-		min-height: var(--touch-target-min);
-	}
-
-	.filter-select {
-		background: none;
-		border: none;
-		outline: none;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		cursor: pointer;
-		padding: 9px 0;
-		min-height: 0;
-	}
-
-	.loading-state,
-	.empty-state {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 12px;
-		padding: 60px 20px;
-		color: var(--color-light-grey);
-		font-size: var(--text-base);
-	}
-
-	.spinner {
-		width: 30px;
-		height: 30px;
-		border: 3px solid var(--border-color);
-		border-top-color: var(--color-primary);
-		border-radius: 50%;
-		animation: spin 0.8s linear infinite;
-	}
-
-	@keyframes spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-
-	.table-wrapper {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		overflow: hidden;
-	}
-
-	.users-table {
-		width: 100%;
-		border-collapse: collapse;
-		font-size: var(--text-sm);
-		text-align: left;
-	}
-
-	.users-table thead tr {
-		background-color: var(--color-surface-alt);
-		border-bottom: 1px solid var(--border-color);
-	}
-
-	.users-table th {
-		padding: 12px 20px;
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		white-space: nowrap;
-	}
-
-	.users-table td {
-		padding: 14px 20px;
-		border-bottom: 1px solid var(--border-color);
-		vertical-align: middle;
-	}
-	.users-table tbody tr:last-child td {
-		border-bottom: none;
-	}
-
-	.table-row {
-		transition: background-color var(--transition-fast);
-	}
-	.table-row:hover {
-		background-color: rgba(255, 255, 255, 0.02);
-	}
-
-	.user-cell {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-	}
-
-	.avatar {
-		width: 38px;
-		height: 38px;
-		border-radius: var(--radius-md);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		font-weight: var(--fw-extrabold);
-		font-size: 13px;
-		color: white;
-		flex-shrink: 0;
-	}
-
-	.user-info {
-		display: flex;
-		flex-direction: column;
-	}
-	.user-fullname {
-		font-weight: var(--fw-semibold);
-		color: var(--color-light);
-	}
-	.user-username {
-		font-size: 11px;
-		color: var(--color-light-grey);
-	}
-
-	.role-badge {
-		display: inline-block;
-		padding: 4px 12px;
-		border-radius: var(--radius-full);
-		font-size: 12px;
-		font-weight: var(--fw-semibold);
-		border: 1px solid transparent;
-		white-space: nowrap;
-	}
-
-	.status-cell {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		color: var(--color-light-grey);
-	}
-
-	.status-dot {
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background-color: var(--color-light-grey);
-		flex-shrink: 0;
-	}
-
-	.status-dot.active {
-		background-color: var(--color-success);
-		box-shadow: 0 0 6px rgba(111, 191, 115, 0.4);
-	}
-
-	.inactive {
-		color: var(--color-light-grey);
-		opacity: 0.6;
-	}
-
-	.meta-cell {
-		color: var(--color-light-grey);
-		font-size: var(--text-sm);
-	}
-
-	.col-actions {
-		text-align: center;
-		width: 80px;
-	}
-
-	.actions-menu-wrapper {
-		position: relative;
-		display: inline-flex;
-		justify-content: center;
-	}
-
-	.btn-actions {
-		width: 36px;
-		height: 36px;
-		border-radius: var(--radius-md);
-		background-color: var(--color-surface-alt);
-		border: 1px solid var(--border-color);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		color: var(--color-light-grey);
-		cursor: pointer;
-		transition: all var(--transition-fast);
-		min-height: 0;
-	}
-
-	.btn-actions:hover {
-		border-color: var(--color-primary);
-		color: var(--color-light);
-	}
-
-	.actions-dropdown {
-		/* position:fixed so the container edge cannot clip it; top/right are
-       computed in the actions button's onclick. */
-		position: fixed;
-		background-color: var(--color-surface-alt);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 4px;
-		min-width: 140px;
-		box-shadow: var(--shadow-md);
-		z-index: 200;
-	}
-
-	.dropdown-item {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		width: 100%;
-		padding: 9px 12px;
-		background: none;
-		border: none;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		cursor: pointer;
-		border-radius: var(--radius-sm);
-		transition: all var(--transition-fast);
-		text-align: left;
-		min-height: 0;
-	}
-
-	.dropdown-item:hover {
-		background-color: rgba(255, 255, 255, 0.05);
-		color: var(--color-light);
-	}
-	.dropdown-item.danger:hover {
-		background-color: rgba(214, 103, 74, 0.1);
-		color: var(--color-error);
-	}
-
-	.dropdown-sep {
-		height: 1px;
-		background-color: var(--border-color);
-		margin: 4px 0;
-	}
-
-	.modal-backdrop {
-		position: fixed;
-		inset: 0;
-		background-color: rgba(0, 0, 0, 0.65);
-		backdrop-filter: blur(4px);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 100;
-		padding: 24px;
-	}
-
-	.modal-card {
-		background-color: var(--color-surface-alt);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 28px;
-		width: 100%;
-		max-width: 420px;
-		box-shadow: var(--shadow-lg);
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-
-	.modal-card::-webkit-scrollbar {
-		width: 3px;
-	}
-	.modal-card::-webkit-scrollbar-thumb {
-		background: var(--border-color);
-		border-radius: 999px;
-	}
-
-	.modal-confirm {
-		max-width: 440px;
-		gap: 12px;
-	}
-
-	.modal-header {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 12px;
-	}
-	.modal-title {
-		font-size: var(--text-h3);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0 0 4px;
-	}
-	.modal-subtitle {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0;
-	}
-
-	.modal-close {
-		width: 30px;
-		height: 30px;
-		background: none;
-		border: none;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		color: var(--color-light-grey);
-		cursor: pointer;
-		border-radius: var(--radius-sm);
-		transition: all var(--transition-fast);
-		flex-shrink: 0;
-	}
-
-	.modal-close:hover {
-		background-color: var(--color-surface);
-		color: var(--color-light);
-	}
-
-	.modal-body {
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-	}
-
-	/* Form fields */
-	.form-field {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-
-	.field-label {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-
-	.field-input {
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 9px 12px;
-		outline: none;
-		transition: border-color var(--transition-base);
-		min-height: var(--touch-target-min);
-		width: 100%;
-	}
-
-	.field-input:focus {
-		border-color: var(--color-primary);
-	}
-	.field-input::placeholder {
-		color: var(--color-light-grey);
-		opacity: 0.5;
-	}
-
-	.password-wrapper {
-		position: relative;
-	}
-	.password-wrapper .field-input {
-		padding-right: 40px;
-	}
-
-	.eye-btn {
-		position: absolute;
-		right: 10px;
-		top: 50%;
-		transform: translateY(-50%);
-		background: none;
-		border: none;
-		color: var(--color-light-grey);
-		cursor: pointer;
-		padding: 4px;
-		display: flex;
-		align-items: center;
-		min-height: 0;
-		transition: color var(--transition-fast);
-	}
-
-	.eye-btn:hover {
-		color: var(--color-light);
-	}
-
-	.roles-list {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-	}
-
-	.role-option {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 12px 14px;
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		cursor: pointer;
-		transition: all var(--transition-fast);
-		text-align: left;
-		width: 100%;
-		min-height: 0;
-	}
-
-	.role-option:hover:not(:disabled) {
-		border-color: rgba(90, 140, 98, 0.4);
-	}
-	/* One's own account: the role and the status are shown as they are. */
-	.role-option:disabled,
-	.active-toggle:disabled {
-		cursor: default;
-		opacity: 0.6;
-	}
-	.own-account-note {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.4;
-	}
-	.role-option.selected {
-		background-color: rgba(90, 140, 98, 0.08);
-		border-color: var(--color-primary);
-	}
-
-	.role-option-icon {
-		width: 36px;
-		height: 36px;
-		border-radius: var(--radius-sm);
-		background-color: var(--color-surface-alt);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		color: var(--color-light-grey);
-		flex-shrink: 0;
-	}
-
-	.role-option.selected .role-option-icon {
-		color: var(--color-primary);
-	}
-
-	.role-option-text {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-	.role-option-label {
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-	.role-option-desc {
-		font-size: 11px;
-		color: var(--color-light-grey);
-	}
-
-	.radio-circle {
-		width: 18px;
-		height: 18px;
-		border-radius: 50%;
-		border: 2px solid var(--border-color);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		flex-shrink: 0;
-		transition: border-color var(--transition-fast);
-	}
-
-	.radio-circle.selected {
-		border-color: var(--color-primary);
-	}
-
-	.radio-dot {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		background-color: var(--color-primary);
-	}
-
-	.form-error {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 10px 14px;
-		background-color: rgba(214, 103, 74, 0.08);
-		border: 1px solid var(--color-error);
-		border-radius: var(--radius-md);
-		font-size: var(--text-sm);
-		color: var(--color-error);
-		line-height: 1.4;
-	}
-
-	.modal-actions {
-		display: flex;
-		gap: 12px;
-		padding-top: 4px;
-		border-top: 1px solid var(--border-color);
-	}
-
-	.btn-crear {
-		flex: 1;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 8px;
-		background-color: var(--color-primary);
-		color: white;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		border: none;
-		border-radius: var(--radius-md);
-		padding: 9px 18px;
-		min-height: var(--touch-target-min);
-		cursor: pointer;
-		transition: background-color var(--transition-base);
-	}
-
-	.btn-crear:hover {
-		background-color: var(--color-primary-hover);
-	}
-	.btn-crear:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	.confirm-title {
-		font-size: var(--text-h3);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0;
-	}
-
-	.confirm-desc {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.6;
-		margin: 0;
-	}
-
-	.confirm-desc strong {
-		color: var(--color-light);
-	}
-
-	.btn-delete {
-		flex: 1;
-		height: 44px;
-		background-color: var(--color-error);
-		color: white;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		border: none;
-		border-radius: var(--radius-md);
-		cursor: pointer;
-		transition: opacity var(--transition-base);
-	}
-
-	.btn-delete:hover {
-		opacity: 0.85;
-	}
-	.btn-delete:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	.field-readonly {
-		opacity: 0.6;
-		cursor: default;
-		background-color: var(--color-surface-alt, rgba(255, 255, 255, 0.03));
-	}
-
-	.active-toggle {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		background: none;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 9px 14px;
-		cursor: pointer;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		transition: all var(--transition-fast);
-		min-height: var(--touch-target-min);
-	}
-
-	.active-toggle.active {
-		border-color: var(--color-primary);
-		color: var(--color-primary);
-	}
-
-	.toggle-track {
-		width: 36px;
-		height: 20px;
-		background-color: var(--border-color);
-		border-radius: 10px;
-		position: relative;
-		transition: background-color var(--transition-fast);
-		flex-shrink: 0;
-	}
-
-	.active-toggle.active .toggle-track {
-		background-color: var(--color-primary);
-	}
-
-	.toggle-thumb {
-		width: 14px;
-		height: 14px;
-		background-color: white;
-		border-radius: 50%;
-		position: absolute;
-		top: 3px;
-		left: 3px;
-		transition: transform var(--transition-fast);
-	}
-
-	.active-toggle.active .toggle-thumb {
-		transform: translateX(16px);
-	}
-
-	.load-error {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 14px 18px;
-		background-color: rgba(214, 103, 74, 0.08);
-		border: 1px solid var(--color-error);
-		border-radius: var(--radius-md);
-		font-size: var(--text-sm);
-		color: var(--color-error);
-	}
-</style>
