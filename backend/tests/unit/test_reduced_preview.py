@@ -256,7 +256,7 @@ def test_the_integrity_scan_does_not_read_it_as_an_unknown_image(db_session, ove
 
 @pytest.mark.unit
 def test_removing_a_testing_volumes_images_names_their_reduced_previews(db_session, override_projects_root):
-    from app.core.testing_space import _row_files
+    from app.core.testing_space_files import _row_files
 
     master = override_projects_root / STEM / "captures" / "f1.jpg"
     files = _row_files(db_session, [(str(master), None, 7)], [str(master)])

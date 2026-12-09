@@ -171,7 +171,7 @@ class ExportJobRegistry:
         changes; otherwise, until the block exits, hold_for_file_changes
         refuses them with a 409 (USB_COPY_MESSAGE), so a move, a rename or
         a delete of their files, and a purge of a testing volume
-        (app.core.testing_space.purge_volume), waits for the copy's end.
+        (app.core.testing_space_purge.purge_volume), waits for the copy's end.
         """
         ids = set(volume_ids)
         with self._lock:

@@ -708,7 +708,7 @@ def _known_root(session: QuickScanSession) -> Optional[str]:
     _known_roots: the default root, and the storage override's when it is
     set and usable).
     """
-    from app.core.testing_space import _known_roots
+    from app.core.testing_space_files import _known_roots
 
     stored = os.path.realpath(session.root)
     for root, problem in _known_roots():

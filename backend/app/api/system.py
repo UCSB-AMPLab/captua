@@ -587,13 +587,13 @@ def clear_testing(
     purge. The testing account and the settings stay. No
     body. Logged `testing_space_cleared`.
     """
-    from app.core import testing_space
+    from app.core import testing_space_purge
 
     try:
-        return testing_space.clear(db, actor=current_user.username)
-    except testing_space.PurgeRunning:
-        raise HTTPException(status_code=409, detail={"code": testing_space.TESTING_PURGE_RUNNING,
-                                                     "message": testing_space.TESTING_PURGE_RUNNING_MESSAGE})
+        return testing_space_purge.clear(db, actor=current_user.username)
+    except testing_space_purge.PurgeRunning:
+        raise HTTPException(status_code=409, detail={"code": testing_space_purge.TESTING_PURGE_RUNNING,
+                                                     "message": testing_space_purge.TESTING_PURGE_RUNNING_MESSAGE})
 
 
 @router.get("/testing/usb")

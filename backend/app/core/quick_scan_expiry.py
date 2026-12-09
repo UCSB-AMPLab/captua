@@ -184,7 +184,7 @@ def pending() -> float:
 
 def _roots_in_use(db: Session) -> list:
     """The stored roots of the sessions and unnamed folders that are a root the unit uses now, as stored."""
-    from app.core.testing_space import _known_roots
+    from app.core.testing_space_files import _known_roots
 
     in_use = {os.path.realpath(str(root)) for root, problem in _known_roots() if problem is None}
     stored = {r for (r,) in db.query(QuickScanSession.root).distinct().all()}
@@ -507,7 +507,7 @@ def remove_unnamed_folders(db: Session) -> int:
     time; one whose record has KEEP_SECONDS is removed; the record of a
     folder a run does not see, or that a session row names, is dropped.
     """
-    from app.core.testing_space import _known_roots
+    from app.core.testing_space_files import _known_roots
 
     named = {sid for (sid,) in db.query(QuickScanSession.id).all()}
     records = {r.id: r for r in db.query(QuickScanUnnamedFolder).all()}

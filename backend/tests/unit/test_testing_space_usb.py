@@ -1240,15 +1240,15 @@ def test_one_copy_at_a_time(unit, drives):
 
 @pytest.mark.unit
 def test_purge_clear_delete_and_moves_leave_a_volume_being_copied(unit, drives):
-    from app.core import testing_space
+    from app.core import testing_space, testing_space_expiry, testing_space_purge
     from app.models.volume import Volume
     project, volume, job_id = _held_copy(unit, drives)
     sources = _sources(unit, volume["id"])
 
-    assert testing_space.purge_volume(unit.db, unit.db.get(Volume, volume["id"])) is False
-    later = testing_space._now() + timedelta(days=4000)
-    assert testing_space.purge_expired(unit.db, later)["skipped"] >= 1
-    result = testing_space.clear(unit.db, actor="u-admin")
+    assert testing_space_purge.purge_volume(unit.db, unit.db.get(Volume, volume["id"])) is False
+    later = testing_space_expiry._now() + timedelta(days=4000)
+    assert testing_space_purge.purge_expired(unit.db, later)["skipped"] >= 1
+    result = testing_space_purge.clear(unit.db, actor="u-admin")
     assert result["skipped"] >= 1 and result["volumes"] == 0, result
     resp = unit.client.delete(f"/volumes/{volume['id']}", headers=unit.headers["testing"])
     _code(resp, 409, "testing_volume_busy")
@@ -1263,7 +1263,7 @@ def test_purge_clear_delete_and_moves_leave_a_volume_being_copied(unit, drives):
 
     drives.gate.set()
     assert _wait(job_id).state == "done"
-    assert testing_space.purge_volume(unit.db, unit.db.get(Volume, volume["id"])) is True
+    assert testing_space_purge.purge_volume(unit.db, unit.db.get(Volume, volume["id"])) is True
 
 
 @pytest.mark.unit

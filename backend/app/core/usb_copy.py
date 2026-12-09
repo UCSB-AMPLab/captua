@@ -45,7 +45,7 @@ What holds:
   volume whether the image is current or not, so an image a retake
   supersedes during the copy stays until the copy ends. A purge, a
   clear or the testing account's delete leaves the volume and counts it as
-  skipped (app.core.testing_space.purge_volume). A volume a purge has
+  skipped (app.core.testing_space_purge.purge_volume). A volume a purge has
   marked takes no copy. The drive and its mountpoint are the copy's while
   it runs: the administrator's storage routes refuse them
   (`usb_copy_running`, UsbCopyRegistry.holds_drive).
@@ -58,7 +58,7 @@ What holds:
   Previews are made only for RAW masters, so a volume of JPEG masters has
   none to copy. Each file must lie at `<projects root>/<the volume's
   stem>/captures/<name>` or `.../previews/<name>` and pass
-  testing_space._testing_place (inside a testing directory of a readable
+  testing_space_files._testing_place (inside a testing directory of a readable
   known root, no symlink below the root); anything else is counted
   `outside` and never opened or probed. A file whose lstat is not a regular
   file is counted `not_regular`, and so is one that opens as something
@@ -619,7 +619,7 @@ def _check_names(paths) -> None:
 
 def _placed(path, roots, stem):
     """(normalised path, path relative to `<stem>/`) when the path passes the check; None otherwise."""
-    from app.core.testing_space import _testing_place
+    from app.core.testing_space_files import _testing_place
 
     norm, directory, refusal = _testing_place(path, roots)
     if refusal is not None or directory is None or os.path.basename(directory) != stem:
@@ -638,7 +638,7 @@ def _sources(db, volume) -> tuple:
     stored names before any file is looked at.
     """
     from app.core.paths import is_raw_suffix, raw_sidecar_of
-    from app.core.testing_space import _known_roots
+    from app.core.testing_space_files import _known_roots
 
     unique, seen = [], set()
     for path, is_master in _named(db, volume):
@@ -1151,7 +1151,7 @@ def _hold_for_copy(db, volume):
     refusals of the row (refuse_volume_being_removed, refuse_real_work).
     """
     from fastapi import HTTPException
-    from app.core import testing_space
+    from app.core import testing_space, testing_space_expiry
     from app.core.export_jobs import FilesChanging, export_jobs
     from app.models.volume import Volume
 
@@ -1164,8 +1164,8 @@ def _hold_for_copy(db, volume):
         row = db.query(Volume).filter(Volume.id == volume.id).populate_existing().first()
         if row is None:
             raise HTTPException(status_code=404, detail=testing_space.not_found_detail())
-        testing_space.refuse_volume_being_removed(row)
-        testing_space.refuse_real_work(row)
+        testing_space_expiry.refuse_volume_being_removed(row)
+        testing_space_expiry.refuse_real_work(row)
     except Exception:
         hold.__exit__(None, None, None)
         raise

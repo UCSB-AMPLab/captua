@@ -69,7 +69,7 @@ def _refuse_capture_without_volume_or_stem(db: Session, volume_id: Optional[int]
 	if volume is None:
 		raise HTTPException(status_code=404, detail=f"Volume {volume_id} not found")
 	# A testing volume a purge is removing takes no capture (app.core.testing_space).
-	from app.core.testing_space import refuse_volume_being_removed
+	from app.core.testing_space_expiry import refuse_volume_being_removed
 	refuse_volume_being_removed(volume)
 	from app.core import adopt_journal
 	if adopt_journal.journal_names_volume(volume_id):

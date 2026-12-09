@@ -233,7 +233,7 @@ def take_filename_index(db: Session, volume_id: int, stem: str, output_dir: Path
     gaps in <nnnn> and forbids reuse.
 
     Into a testing volume, the event sets testing_expires_at on the volume
-    and every ancestor to now plus the term (testing_space.refresh_expiry),
+    and every ancestor to now plus the term (testing_space_expiry.refresh_expiry),
     in the same transaction.
 
     Raises CaptureNameRefused, leaving the rollback to the caller, when the
@@ -257,7 +257,7 @@ def take_filename_index(db: Session, volume_id: int, stem: str, output_dir: Path
         if number not in in_manifest and number not in offsite and not capture_name_taken(output_dir, index):
             # A capture event or an upload into a testing volume keeps it, and
             # every ancestor, for another term (app.core.testing_space).
-            from app.core.testing_space import refresh_expiry
+            from app.core.testing_space_expiry import refresh_expiry
             refresh_expiry(db, volume_id)
             return index
         logger.warning(f"Capture number {number} of volume {volume_id} is already on disk, in the manifest or offsite ({index}); taking the next")

@@ -27,7 +27,7 @@ Where it goes and how long it stays:
   the moment it was put in place, and is the fetch time. A file older than
   that is not shown, and is removed by the next sweep: at every start of the
   backend, and every hour on the scheduler that removes expired testing
-  material (app.core.testing_space.TestingExpiryScheduler).
+  material (app.core.testing_space_purge.TestingExpiryScheduler).
 * Its bytes count in the storage figures (usage, GET /system/storage).
 
 A fetch is refused (refusal) for a person who is neither an administrator

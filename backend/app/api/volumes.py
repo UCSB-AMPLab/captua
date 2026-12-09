@@ -359,7 +359,7 @@ def _refuse_a_change_since_the_decision(db: Session, mode: str, parent_id: Optio
     parent's row, nothing joins a testing tree a purge is removing. Each
     refusal rolls the session back.
     """
-    from app.core import testing_space, unit_mode
+    from app.core import unit_mode, testing_space_expiry
 
     if unit_mode.mode_for_insert(db) != mode or (
             parent_id is not None
@@ -368,7 +368,7 @@ def _refuse_a_change_since_the_decision(db: Session, mode: str, parent_id: Optio
         raise HTTPException(status_code=409, detail=unit_mode.ModeChangedDuringWrite().detail())
     if volume_testing and parent_id is not None:
         try:
-            testing_space.refuse_joining_a_marked_tree(db, parent_id)
+            testing_space_expiry.refuse_joining_a_marked_tree(db, parent_id)
         except HTTPException:
             db.rollback()
             raise
@@ -381,14 +381,14 @@ def _insert_volume(db: Session, volume: Volume, volume_testing: bool) -> None:
     series before anything can capture into it, and is kept for a term
     from now; every capture into it keeps it longer.
     """
-    from app.core import testing_space
+    from app.core import testing_space, testing_space_expiry
 
     try:
         db.add(volume)
         if volume_testing:
             db.flush()
             volume.filename_stem = testing_space.series_stem(volume.id)
-            volume.testing_expires_at = testing_space.expires_at(db)
+            volume.testing_expires_at = testing_space_expiry.expires_at(db)
         db.commit()
     except IntegrityError as e:
         db.rollback()
@@ -1244,9 +1244,9 @@ def _refuse_joining_a_tree_being_removed(db: Session, volume: Volume, new_parent
     """Under the new parent's row: a testing volume joins no testing tree a purge is removing."""
     if new_parent_id is None or new_parent_id == volume.id or not volume.testing:
         return
-    from app.core import testing_space
+    from app.core import testing_space_expiry
     try:
-        testing_space.refuse_joining_a_marked_tree(db, new_parent_id)
+        testing_space_expiry.refuse_joining_a_marked_tree(db, new_parent_id)
     except HTTPException:
         db.rollback()
         raise
@@ -1599,13 +1599,13 @@ def _delete_a_testing_volume(db: Session, target: Volume, user: User) -> None:
 
     The busy message names a USB copy when one is reading the volume.
     """
-    from app.core import testing_space
+    from app.core import testing_space, testing_space_purge
 
     volume_id = target.id
     name, stem = target.name, target.filename_stem
-    if not testing_space.purge_volume(db, target, reason=testing_space.FOR_DELETE):
+    if not testing_space_purge.purge_volume(db, target, reason=testing_space_purge.FOR_DELETE):
         message = (testing_space.TESTING_VOLUME_COPYING_MESSAGE
-                   if testing_space.copy_running_in(db, volume_id)
+                   if testing_space_purge.copy_running_in(db, volume_id)
                    else testing_space.TESTING_VOLUME_BUSY_MESSAGE)
         raise HTTPException(status_code=409, detail={"code": testing_space.TESTING_VOLUME_BUSY,
                                                      "message": message})

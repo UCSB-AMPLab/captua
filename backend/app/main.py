@@ -171,7 +171,7 @@ async def lifespan(app: FastAPI):
     fisqua_status_scheduler.start()
     # Remove expired testing material every hour, whether the testing space
     # is on or off (app.core.testing_space).
-    from app.core.testing_space import testing_expiry_scheduler
+    from app.core.testing_space_purge import testing_expiry_scheduler
 
     testing_expiry_scheduler.start()
     # Remove every hour the quick-scan pictures nobody collected in time
