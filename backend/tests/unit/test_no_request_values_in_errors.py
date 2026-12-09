@@ -146,7 +146,7 @@ def test_a_message_that_would_repeat_the_value_is_replaced_by_the_type():
 
 @pytest.mark.unit
 def test_the_rotation_validator_names_the_allowed_values_and_not_the_one_sent():
-    from app.api.cameras import _validate_rotate_deg
+    from app.api.cameras_capture import _validate_rotate_deg
     with pytest.raises(ValueError) as caught:
         _validate_rotate_deg(45)
     assert "45" not in str(caught.value)

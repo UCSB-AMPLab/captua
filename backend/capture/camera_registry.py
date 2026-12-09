@@ -18,7 +18,7 @@ from .utils import atomic_write
 
 # Serialises every registry mutation across the whole process. A
 # CameraRegistry instance is constructed fresh per request (see
-# _get_camera_registry in app/api/cameras.py) and loads its own snapshot of
+# _get_camera_registry in app/api/cameras_devices.py) and loads its own snapshot of
 # cameras.json at construction time; the file on disk is the only state two
 # such instances share. See CameraRegistry._mutate.
 _REGISTRY_WRITE_LOCK = threading.Lock()

@@ -935,7 +935,7 @@ def take_shot(db: Session, volume_id: int, set_id: int, camera_index: int, user,
     camera in the set replaces the first: its file is replaced, its row
     updated with a new capture id.
     """
-    from app.api.cameras import _put_capture_format
+    from app.api.cameras_capture_records import _put_capture_format
     from app.core import storage_override
     from app.core.paths import CALIBRATION_DIR, PREVIEW_SIDECAR_SUFFIX, is_raw_suffix, preview_sidecar_of, raw_sidecar_of
     from app.models.colour_card import ColourCardShot

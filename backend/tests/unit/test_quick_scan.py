@@ -88,11 +88,11 @@ class _FakeRegistry:
 
 @pytest.fixture
 def cams(monkeypatch):
-    import app.api.cameras as cameras
+    import app.api.cameras_devices as cameras_devices
     b = _FakeBackend()
     monkeypatch.setattr(capture_service, "get_backend", lambda: b)
     monkeypatch.setattr(capture_service, "is_camera_connected", lambda idx: True)
-    monkeypatch.setattr(cameras, "_get_camera_registry", lambda: _FakeRegistry())
+    monkeypatch.setattr(cameras_devices, "_get_camera_registry", lambda: _FakeRegistry())
     monkeypatch.setattr(project_manager_module, "default_camera_config_from_registry",
                         lambda camera_index, resolution="high", registry=None: (
                             {"camera_index": camera_index, "rotate_deg": 0, "image_format": "RAW",
@@ -384,13 +384,13 @@ def test_a_capture_after_the_projects_root_changed_is_refused(client, db_session
 
 @pytest.mark.unit
 def test_a_capture_is_refused_while_the_cameras_need_set_up(client, db_session, people, cams, monkeypatch):
-    import app.api.cameras as cameras
+    import app.api.cameras_devices as cameras_devices
 
     class _NoRoles(_FakeRegistry):
         def get_role_records(self, ids):
             return {i: {} for i in ids}
 
-    monkeypatch.setattr(cameras, "_get_camera_registry", lambda: _NoRoles())
+    monkeypatch.setattr(cameras_devices, "_get_camera_registry", lambda: _NoRoles())
     h = people["operator"][1]
     sid = _start(client, h)["id"]
     resp = _capture(client, h, sid)

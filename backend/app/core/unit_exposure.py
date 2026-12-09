@@ -155,7 +155,7 @@ def exif_exposure_columns(exif_dict: Optional[dict]) -> dict:
     """The shutter speed and aperture a captured file's EXIF records, as camera_settings columns.
 
     `exif_dict` is what the capture stored as raw_exif
-    (app.api.cameras._image_size_and_exif): tag names to text. ExposureTime
+    (app.api.cameras_capture_records._image_size_and_exif): tag names to text. ExposureTime
     (seconds) is named as the camera names its shutter speed choices:
     "1/N" below _FRACTION_BELOW_S, a decimal from it. FNumber is the
     aperture as a number. A tag that is absent, not a number, zero or

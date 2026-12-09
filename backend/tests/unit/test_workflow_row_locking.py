@@ -99,7 +99,7 @@ def test_every_workflow_path_loads_the_record_through_the_locked_loader():
             f"{name} does not take the record row lock"
         )
 
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
 
     for name in ("trigger_capture", "trigger_dual_capture"):
         src = inspect.getsource(getattr(cameras_api, name))
@@ -110,7 +110,9 @@ def test_every_workflow_path_loads_the_record_through_the_locked_loader():
             f"{name} does not take the record row lock"
         )
     # Both routes take the lock through one helper, which calls the locked loader.
-    helper = inspect.getsource(cameras_api._locked_retake_record)
+    from app.api import cameras_capture_records
+
+    helper = inspect.getsource(cameras_capture_records._locked_retake_record)
     assert "_locked_record(db, record_id)" in helper, (
         "_locked_retake_record does not take the record row lock"
     )

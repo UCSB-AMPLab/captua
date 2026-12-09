@@ -166,7 +166,7 @@ def test_with_the_shipped_table_every_setting_is_confirmed_on_an_a2500(monkeypat
 
 @pytest.mark.unit
 def test_the_device_route_carries_settings_unconfirmed():
-    from app.api.cameras import _device_infos
+    from app.api.cameras_devices import _device_infos
 
     rows = _device_infos([
         {"index": 0, "hardware_id": "a", "model": "m", "settings_unconfirmed": ["flash"]},

@@ -2569,8 +2569,8 @@ def test_a_body_without_a_content_type_is_refused_by_the_handler_and_skipped_by_
 IMAGE_PATH_WRITERS = {
     ("app/api/records.py", "add_image_to_record"),      # the upload, into the record's volume
     ("app/api/records.py", "get_image_thumbnail"),      # a thumbnail regenerated beside its source
-    ("app/api/cameras.py", "trigger_capture"),          # the single capture
-    ("app/api/cameras.py", "create_image_record"),      # the dual capture's rows
+    ("app/api/cameras_capture.py", "trigger_capture"),          # the single capture
+    ("app/api/cameras_capture_records.py", "create_image_record"),      # the dual capture's rows
     ("app/core/rebuild_volume.py", "_write_record"),    # a volume rebuilt from its bundle
     ("app/core/storage_ops.py", "relocate_image"),      # a record's files moved with it
     ("app/core/storage_ops.py", "_drop_the_thumbnail"),  # relocate_image's thumbnail, cleared
@@ -2876,7 +2876,7 @@ def test_the_quick_scan_account_reads_the_capture_key_and_what_the_unit_state_ne
 def identified_cameras(monkeypatch):
     """Two bodies with hardware ids, serials, ports and calibration, roles confirmed; one not answering."""
     import capture.service as capture_service
-    from app.api import cameras
+    from app.api import cameras_devices
 
     class Backend:
         def list_devices(self):
@@ -2920,7 +2920,7 @@ def identified_cameras(monkeypatch):
     backend = Backend()
     monkeypatch.setattr(capture_service, "get_backend", lambda: backend)
     monkeypatch.setattr(capture_service, "_backend", backend, raising=False)
-    monkeypatch.setattr(cameras, "_get_camera_registry", lambda: Registry())
+    monkeypatch.setattr(cameras_devices, "_get_camera_registry", lambda: Registry())
     from app.core import camera_kind
     monkeypatch.setattr(camera_kind, "report", lambda b: {"configured": "gphoto2", "source": "stored",
                                                           "detected": "gphoto2", "connected": {"gphoto2": 2},

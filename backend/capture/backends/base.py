@@ -328,7 +328,7 @@ class CameraBackend(ABC):
     # True for a backend that resolves a capture's stored format itself,
     # under its own camera lock, for the body its session holds (gphoto2).
     # The record capture routes then put no stored format into the
-    # capture's configuration (app.api.cameras._put_stored_image_format).
+    # capture's configuration (app.api.cameras_capture_records._put_stored_image_format).
     resolves_capture_format = False
 
     def capture_image_format(self, camera_index: int) -> Optional[str]:

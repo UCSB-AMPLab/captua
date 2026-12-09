@@ -415,7 +415,7 @@ def test_main_calls_the_recovery_before_the_volume_layout_migration():
 def test_capture_into_a_volume_an_unfinished_adoption_names_is_refused(db_session, override_projects_root, tenant, kill):
     from fastapi import HTTPException
 
-    from app.api.cameras import _refuse_capture_without_volume_or_stem
+    from app.api.cameras_capture_checks import _refuse_capture_without_volume_or_stem
     from tests.unit.test_adopt_captures_plan import _volume
 
     root = override_projects_root

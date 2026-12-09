@@ -1,7 +1,7 @@
 """A page capture whose stored format the camera does not take is refused before the shutter (NEH-475).
 
 A capture with stored_format_required set (a page, a retake, a colour card
-shot: app/api/cameras.py and app/core/colour_card.py set it) is taken only
+shot: app/api/cameras_capture_records.py and app/core/colour_card.py set it) is taken only
 in the format stored for the body. Under the camera lock,
 GPhoto2Backend.capture_image:
 

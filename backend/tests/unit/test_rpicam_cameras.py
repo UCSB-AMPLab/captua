@@ -377,7 +377,7 @@ def _api(client):
 
 @pytest.mark.unit
 def test_the_device_list_and_the_page_question(monkeypatch, client, driver, rpicam):
-    from app.api import cameras as cameras_api
+    from app.api import cameras_devices as cameras_api
 
     _serving(monkeypatch, driver)
     api = _api(client)

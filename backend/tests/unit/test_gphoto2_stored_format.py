@@ -264,7 +264,7 @@ def _stored(hardware_id, registry_path):
 def _record_config(monkeypatch, backend, index):
     """The configuration a record capture builds, through the route's helper."""
     import capture.service as capture_service
-    from app.api.cameras import _put_stored_image_format
+    from app.api.cameras_capture_records import _put_stored_image_format
 
     monkeypatch.setattr(capture_service, "_backend", backend)
     config = {"camera_index": index}
@@ -1342,7 +1342,7 @@ def test_a_dual_capture_through_the_route_gives_each_body_its_own_format(
             {"camera_index": camera_index, "rotate_deg": 0}, "hw"),
     )
     # The cameras' pages are taken as set: test_capture_refusals_set_up.py covers that refusal.
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_camera_setup_is_needed", lambda: None)
     api = _installed(client, monkeypatch, backend)
 

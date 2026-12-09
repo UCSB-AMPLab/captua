@@ -1856,7 +1856,7 @@ def update_record_status(
 
 	Formal rejection is not reachable through this endpoint — use POST
 	/{rec_id}/reject, which requires a mandatory predefined_reason (NEH-208).
-	A retake only happens via the capture endpoints in app/api/cameras.py: it
+	A retake only happens via the capture endpoints in app/api/cameras_capture.py: it
 	supersedes the current images, leaves a captured record captured, and
 	returns a rejected one to captured, writing the same rejected > captured
 	history row as the prepare-for-retake transition. The record reaches
@@ -2187,7 +2187,7 @@ def close_missing_record(
 	from app.core.testing_space import is_testing
 	if was_pending and rec.volume_id is not None and not is_testing(db, volume_id=rec.volume_id):
 		# As a retake that leaves its volume with nothing pending
-		# (app.api.cameras._record_turn_events): the record's row, then the
+		# (app.api.cameras_capture_records._record_turn_events): the record's row, then the
 		# volume's, then the turn, and the event in this transaction.
 		volume = locked_volume_query(db, rec.volume_id).first()
 		recapture_turn.lock_turn(db)

@@ -598,13 +598,13 @@ def test_a_request_claiming_right_after_the_original_released_sees_its_row(unit)
 def test_a_refusal_raised_after_the_capture_wrote_is_rolled_back_before_the_id_is_released(unit, monkeypatch, dual):
     """Every exit path ends its transaction before the claim goes: here a 507 raised after the counter was taken."""
     from fastapi import HTTPException
-    from app.api import cameras
+    from app.api import cameras_capture
     from app.core import capture_requests
 
     def refuse(db, user, root):
         raise HTTPException(status_code=507, detail={"code": "storage_reserve", "message": "full"})
 
-    monkeypatch.setattr(cameras, "_refuse_a_real_capture_below_the_storage_reserve", refuse)
+    monkeypatch.setattr(cameras_capture, "_refuse_a_real_capture_below_the_storage_reserve", refuse)
     real_release, seen = capture_requests.release, []
 
     def release(key):
@@ -886,7 +886,7 @@ def _row_saved_elsewhere(unit, cid, same_request):
 
     Its fingerprint is that of _dual(unit, cid) when `same_request`, else that of another request.
     """
-    from app.api.cameras import DualCaptureRequest
+    from app.api.cameras_capture import DualCaptureRequest
     from app.core import capture_requests
     from app.models.capture_request import StoredCaptureRequest
     from app.models.record import RecordImage

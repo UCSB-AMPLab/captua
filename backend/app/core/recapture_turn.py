@@ -52,7 +52,7 @@ means a higher system_logs id, not a later created_at: both events are
 inserted while lock_turn is held, so their ids are in the order the turn
 changed, while created_at defaults to the start of each transaction.
 
-The capture endpoints (app/api/cameras.py) refuse an operator's capture that
+The capture endpoints (app/api/cameras_capture.py) refuse an operator's capture that
 would start a new volume during the recaptures turn; an admin's is let
 through, and a full rescan's is never refused. They take lock_turn before reading the turn or writing either event,
 after the record and volume row locks they already hold, so two operators

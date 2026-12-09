@@ -149,7 +149,7 @@ class Unit:
 
 def _install(monkeypatch, backend):
     # The cameras' pages are taken as set: test_capture_refusals_set_up.py covers that refusal.
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_camera_setup_is_needed", lambda: None)
     monkeypatch.setattr(capture_service, "get_backend", lambda: backend)
     monkeypatch.setattr(capture_service, "_backend", backend)
@@ -417,8 +417,8 @@ def test_a_testing_volume_whose_project_cannot_be_found_captures_jpeg(unit, came
     project = unit.project(capture_format="RAW+JPEG")
     volume = unit.volume(project_id=project["id"])
     monkeypatch.setattr(storage_ops, "resolve_project", lambda db, _volume: None)
-    from app.api import cameras
-    assert cameras._testing_capture_format(unit.db, volume["id"]) == "JPEG"
+    from app.api import cameras_capture_records
+    assert cameras_capture_records._testing_capture_format(unit.db, volume["id"]) == "JPEG"
 
 
 @pytest.mark.unit

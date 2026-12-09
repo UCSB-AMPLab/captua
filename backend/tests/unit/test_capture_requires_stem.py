@@ -68,7 +68,7 @@ def camera_calls(monkeypatch, tmp_path):
     monkeypatch.setattr(capture_service, "dual_capture_image", fake_dual)
     # The cameras' pages are taken as set: test_capture_refusals_set_up.py covers that refusal.
     # Its camera listing is noted as a camera call, so "no camera touched" covers it too.
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_camera_setup_is_needed",
                         lambda: calls.append(("camera_list",)))
     monkeypatch.setattr(project_manager_module,
@@ -399,7 +399,7 @@ def test_an_upload_into_a_volume_with_a_stem_goes_through(client, db_session, te
 
 @pytest.mark.unit
 def test_the_camera_test_takes_no_volume_and_no_database():
-    from app.api.cameras import test_capture
+    from app.api.cameras_preview import test_capture
 
     assert set(inspect.signature(test_capture).parameters) == {
         "camera_index", "resolution", "focus_check", "layout", "page_side", "current_user"}
@@ -457,10 +457,10 @@ def test_sqlite_emits_no_volume_lock(db_session):
 
 @pytest.mark.unit
 def test_every_stem_check_loads_the_volume_through_the_locked_loader():
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture_checks
     from app.core import volume_stem
 
-    for fn in (cameras_api._refuse_capture_without_volume_or_stem, volume_stem.volume_lacks_stem):
+    for fn in (cameras_capture_checks._refuse_capture_without_volume_or_stem, volume_stem.volume_lacks_stem):
         src = inspect.getsource(fn)
         assert "locked_volume_query(db, " in src, f"{fn.__name__} does not lock the volume row"
         assert "db.query(Volume" not in src, f"{fn.__name__} loads the volume without the lock"
@@ -499,9 +499,10 @@ def test_the_upload_locks_the_record_before_the_volume():
 @pytest.mark.unit
 @pytest.mark.parametrize("name", ["trigger_capture", "trigger_dual_capture"])
 def test_a_retake_locks_the_record_before_the_volume(name):
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
 
     src = inspect.getsource(getattr(cameras_api, name))
     assert _before(src, "_locked_retake_record(db, request.record_id)",
                    "_refuse_capture_without_volume_or_stem(db, request.volume_id, retake_record)")
-    assert "_locked_record(db, record_id)" in inspect.getsource(cameras_api._locked_retake_record)
+    from app.api import cameras_capture_records
+    assert "_locked_record(db, record_id)" in inspect.getsource(cameras_capture_records._locked_retake_record)

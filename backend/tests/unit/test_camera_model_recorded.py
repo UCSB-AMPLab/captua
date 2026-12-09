@@ -557,7 +557,7 @@ def _install_capture_fakes(monkeypatch, tmp_path, backend):
     monkeypatch.setattr(capture_service, "single_capture_image", fake_single)
     monkeypatch.setattr(capture_service, "dual_capture_image", fake_dual)
     # The cameras' pages are taken as set: test_capture_refusals_set_up.py covers that refusal.
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_camera_setup_is_needed", lambda: None)
     # No lens reads AF: test_capture_refusal_lens_af.py covers that refusal.
     monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_a_lens_reads_af", lambda indices, allowed: None)

@@ -158,7 +158,7 @@ def checked_capture_format(testing: bool, value: Optional[str]) -> Optional[str]
     project the value is read as capture.backends.base.normalise_image_format
     reads it ("RAW" is RAW+JPEG). JPEG is always taken. Any other format is
     taken only when the cameras offer it: the image formats GET
-    /cameras/capabilities reports (app.api.cameras.offered_capture_formats).
+    /cameras/capabilities reports (app.api.cameras_capture_records.offered_capture_formats).
     A value that names no format, one not offered, and RAW+JPEG while the
     capabilities cannot be read are 422 `capture_format_unavailable`.
     """
@@ -175,7 +175,7 @@ def checked_capture_format(testing: bool, value: Optional[str]) -> Optional[str]
     image_format = normalise_image_format(value)
     if image_format == "JPEG":
         return image_format
-    from app.api.cameras import offered_capture_formats
+    from app.api.cameras_capture_records import offered_capture_formats
 
     offered = offered_capture_formats()
     if image_format is None or offered is None or image_format not in offered:

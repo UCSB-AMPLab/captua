@@ -520,7 +520,7 @@ def installed(monkeypatch, override_projects_root):
     monkeypatch.setattr(capture_service, "get_backend", lambda: backend)
     monkeypatch.setattr(capture_service, "_backend", backend)
     # The cameras' pages are taken as set: test_capture_refusals_set_up.py covers that refusal.
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_camera_setup_is_needed", lambda: None)
     return backend, body
 
@@ -712,7 +712,7 @@ def _thumbnail_dng(path):
 
 @pytest.mark.unit
 def test_a_dng_masters_size_and_exif_come_from_its_preview(tmp_path):
-    from app.api.cameras import _image_size_and_exif
+    from app.api.cameras_capture_records import _image_size_and_exif
 
     master = tmp_path / "p.dng"
     _thumbnail_dng(master)
@@ -727,7 +727,7 @@ def test_a_dng_masters_size_and_exif_come_from_its_preview(tmp_path):
 @pytest.mark.unit
 @pytest.mark.parametrize("preview", [None, b"not a jpeg"])
 def test_a_dng_master_without_a_readable_preview_records_nothing(tmp_path, preview):
-    from app.api.cameras import _image_size_and_exif
+    from app.api.cameras_capture_records import _image_size_and_exif
 
     master = tmp_path / "p.dng"
     _thumbnail_dng(master)
@@ -739,7 +739,7 @@ def test_a_dng_master_without_a_readable_preview_records_nothing(tmp_path, previ
 
 @pytest.mark.unit
 def test_a_jpeg_masters_size_is_read_from_the_master(tmp_path):
-    from app.api.cameras import _image_size_and_exif
+    from app.api.cameras_capture_records import _image_size_and_exif
 
     master = tmp_path / "p.jpg"
     master.write_bytes(_canon_jpeg(1490830))

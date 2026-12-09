@@ -28,7 +28,7 @@ def validate_imports():
         from app.models.record import RecordImage, ExifData
         from app.models.camera import CameraSettings
         from app.models.user import User
-        from app.api.cameras import CaptureRequest, CaptureResponse, DualCaptureRequest
+        from app.api.cameras_capture import CaptureRequest, CaptureResponse, DualCaptureRequest
         from app.schemas.record import RecordRead
         from app.schemas.camera import CameraSettingsRead
         from capture.service import single_capture_image, dual_capture_image, is_camera_connected

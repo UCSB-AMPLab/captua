@@ -180,7 +180,7 @@ def _sides_and_indices(raw_devices: list, cameras: str) -> list:
     409 `quick_scan_camera_missing` when a camera asked for has no connected
     body holding its confirmed role, or is not connected.
     """
-    from app.api.cameras import _get_camera_registry
+    from app.api.cameras_devices import _get_camera_registry
     from capture.camera_roles import confirmed_role, has_identity
     from capture.service import is_camera_connected
 
@@ -254,7 +254,7 @@ def capture(
     (500 `quick_scan_capture_failed`). Every refusal from the reservation on
     clears the in-flight mark.
     """
-    from app.api.cameras import _refuse_a_capture_while_camera_setup_is_needed
+    from app.api.cameras_devices import _refuse_a_capture_while_camera_setup_is_needed
 
     with _refusals():
         session = qs.owned_session(db, current_user, session_id)

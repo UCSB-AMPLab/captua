@@ -125,7 +125,7 @@ def test_a_sidecar_is_in_previews_in_the_stem_layout_and_beside_its_master_other
 
 @pytest.mark.unit
 def test_the_capture_target_names_the_stem_of_a_volume_that_has_one(db_session, capture_settings):
-    from app.api.cameras import _resolve_capture_target
+    from app.api.cameras_capture_records import _resolve_capture_target
     from app.models.volume import Volume
     from app.models.project import Project
 

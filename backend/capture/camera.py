@@ -106,7 +106,7 @@ class CameraConfig:
     image_format_required = False
 
     # Not a dataclass field either. True for a page, a retake and a colour
-    # card shot (app.api.cameras._capture_configs, app.core.colour_card): the
+    # card shot (app.api.cameras_capture_records._capture_configs, app.core.colour_card): the
     # capture is taken only in the format stored for the body. gphoto2 sets
     # that format under the camera lock and refuses before the shutter
     # (CaptureFormatNotSetError) when the camera refuses it or when the body's

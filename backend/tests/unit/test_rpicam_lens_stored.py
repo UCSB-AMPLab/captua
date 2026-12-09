@@ -130,7 +130,7 @@ def test_the_backends_name_their_keys():
     ("lens_position", RAW, False, None),
 ])
 def test_a_device_row_is_calibrated_for_the_built_backends_unit(monkeypatch, key, focus, calibrated, lens_position):
-    from app.api.cameras import _device_infos
+    from app.api.cameras_devices import _device_infos
 
     backend = _backend(key)
     backend.exposure_keys = lambda: ()

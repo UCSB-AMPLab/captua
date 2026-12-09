@@ -125,7 +125,7 @@ def test_the_worker_makes_it_after_the_upload_is_committed(client, db_session, o
 @pytest.mark.unit
 def test_the_capture_routes_hand_each_committed_image_to_the_worker(backend_root):
     """Both capture routes submit their images after the commit, never before it."""
-    text = (backend_root / "app" / "api" / "cameras.py").read_text()
+    text = (backend_root / "app" / "api" / "cameras_capture.py").read_text()
     for kind, call in (("single", "reduced_preview.submit([(img.id, img.file_path)])"),
                        ("dual", "reduced_preview.submit([(img0.id, img0.file_path), (img1.id, img1.file_path)])")):
         commit = text.index(f'stored = _commit_capture(db, request, "{kind}", current_user)')
