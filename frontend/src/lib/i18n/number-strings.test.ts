@@ -8,8 +8,7 @@
 // Version: 0.5.0
 
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { catalogueFiles } from '../test-support/catalogue-files';
 import { es } from './es';
 import { en } from './en';
 
@@ -21,12 +20,14 @@ const HAND_FORMATTING = [
 ];
 
 describe('numbers in the catalogues', () => {
-	for (const file of ['es.ts', 'en.ts']) {
-		it(`${file} formats no number by hand`, () => {
-			const source = readFileSync(join(__dirname, file), 'utf-8');
-			const lines = source.split('\n');
-			const offending = lines
-				.map((line, i) => ({ line: i + 1, text: line.trim() }))
+	for (const locale of ['es', 'en'] as const) {
+		it(`the ${locale} catalogue formats no number by hand`, () => {
+			const files = catalogueFiles(locale);
+			expect(files.length).toBeGreaterThan(1);
+			const offending = files
+				.flatMap(({ file, source }) =>
+					source.split('\n').map((line, i) => ({ file, line: i + 1, text: line.trim() }))
+				)
 				.filter(({ text }) => HAND_FORMATTING.some((pattern) => pattern.test(text)));
 			expect(offending).toEqual([]);
 		});
