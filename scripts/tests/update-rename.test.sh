@@ -541,6 +541,7 @@ SHA_A="$(git -C "$UP/super" rev-parse HEAD)"
 sed "$TESTPATHS" "$SCRIPTS/update.sh" > "$UP/super/scripts/update.sh"
 sed "s/'/\"/g; $TESTPATHS" "$SCRIPTS/captua-names.sh" > "$UP/super/scripts/captua-names.sh"
 sed "$TESTPATHS" "$SCRIPTS/captua-rename.sh" > "$UP/super/scripts/captua-rename.sh"
+sed "$TESTPATHS" "$SCRIPTS/captua-rename-rows.sh" > "$UP/super/scripts/captua-rename-rows.sh"
 sed "$TESTPATHS" "$SCRIPTS/rollback-update.sh" > "$UP/super/scripts/rollback-update.sh"
 cp "$SCRIPTS/captua-env.sh" "$UP/super/scripts/captua-env.sh"
 # The templates keep /home/pi/captua: the install puts the checkout's path in.

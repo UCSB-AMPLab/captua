@@ -155,7 +155,7 @@ THIS_SCRIPT="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"
 
 # CAPTUA_<X> first, then DTK_<X>, as in captua-env.sh. Defined here rather
 # than sourced from it: the kept copy of this script under the state
-# directory carries only captua-names.sh and captua-rename.sh beside it, and
+# directory carries only captua-names.sh and captua-rename.sh (with its part) beside it, and
 # tests/captua-env.test.sh checks that the two definitions stay identical.
 # NOTE(R2): 0.3.2's update rewrites a unit's keys to CAPTUA_ before the new
 # code starts. The fallback goes in the first release after every unit has
@@ -252,7 +252,7 @@ rb_paths() {
     # names was interrupted, so a tree that is part-way there is the
     # expected state and not a refusal (see 1b).
     ROLLBACK_MARKER="$STATE_DIR/rollback-in-progress"
-    # A copy of this script, taken before the move, with the two scripts it
+    # A copy of this script, taken before the move, with the scripts it
     # sources beside it. Afterwards the one in scripts/ is the target's --
     # older, or on some targets absent -- so every "run this again" below
     # names the copy.
@@ -1094,7 +1094,7 @@ if [ -n "$TARGET_SHA" ]; then
     # file the checkout may have removed.
     if [ "$THIS_SCRIPT" -ef "$ROLLBACK_SCRIPT_COPY" ] && [ -f "$ROLLBACK_SCRIPT_COPY" ] && [ ! -L "$ROLLBACK_SCRIPT_COPY" ]; then
         :
-    elif cp "$SCRIPT_DIR/captua-names.sh" "$SCRIPT_DIR/captua-rename.sh" "$STATE_DIR/" 2>/dev/null \
+    elif cp "$SCRIPT_DIR/captua-names.sh" "$SCRIPT_DIR/captua-rename.sh" "$SCRIPT_DIR/captua-rename-rows.sh" "$STATE_DIR/" 2>/dev/null \
             && cp "$THIS_SCRIPT" "$ROLLBACK_SCRIPT_COPY.tmp" 2>/dev/null \
             && chmod 755 "$ROLLBACK_SCRIPT_COPY.tmp" 2>/dev/null \
             && mv -f "$ROLLBACK_SCRIPT_COPY.tmp" "$ROLLBACK_SCRIPT_COPY" 2>/dev/null; then

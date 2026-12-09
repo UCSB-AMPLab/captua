@@ -698,6 +698,7 @@ for sub in backend frontend; do
 done
 sed "$TESTPATHS" "$SCRIPTS/update.sh" > "$MK/scripts/update.sh"
 sed "$TESTPATHS" "$SCRIPTS/captua-rename.sh" > "$MK/scripts/captua-rename.sh"
+sed "$TESTPATHS" "$SCRIPTS/captua-rename-rows.sh" > "$MK/scripts/captua-rename-rows.sh"
 sed "$TESTPATHS" "$SCRIPTS/rollback-update.sh" > "$MK/scripts/rollback-update.sh"
 # captua-names.sh with its new names through the same paths, and its old
 # names (but the old update lock) under the case's state directory, where
