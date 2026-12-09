@@ -317,22 +317,49 @@ restore_database() {
     return 0
 }
 
+# kept_copy_write <entry>: <entry> to ROLLBACK_SCRIPT_COPY, with the scripts
+# it sources beside it, from SCRIPT_DIR. Every file is copied to <name>.tmp
+# beside its destination first (a .tmp left by an earlier run is replaced);
+# only when all of them are there are they renamed into place, each file
+# before the one that loads it and the entry last. A copy that fails, a
+# directory in the way of a .tmp, or a failed chmod removes the .tmp files
+# and leaves the scripts already there as they were. Non-zero on any failure.
+kept_copy_write() {
+    local dir f i ok=1
+    local -a src=() dst=()
+    dir="$(dirname "$ROLLBACK_SCRIPT_COPY")"
+    for f in captua-names.sh captua-rename-rows.sh captua-rename.sh \
+            rollback-update-setup.sh rollback-update-checks.sh rollback-update-move.sh; do
+        src+=("$SCRIPT_DIR/$f"); dst+=("$dir/$f")
+    done
+    src+=("$1"); dst+=("$ROLLBACK_SCRIPT_COPY")
+    for i in "${!src[@]}"; do
+        rm -f "${dst[$i]}.tmp" 2>/dev/null || true
+        if [ -d "${dst[$i]}.tmp" ] || ! cp "${src[$i]}" "${dst[$i]}.tmp" 2>/dev/null; then
+            ok=0; break
+        fi
+    done
+    [ "$ok" -eq 0 ] || chmod 755 "$ROLLBACK_SCRIPT_COPY.tmp" 2>/dev/null || ok=0
+    if [ "$ok" -eq 1 ]; then
+        for i in "${!src[@]}"; do
+            mv -f "${dst[$i]}.tmp" "${dst[$i]}" 2>/dev/null || { ok=0; break; }
+        done
+    fi
+    [ "$ok" -eq 1 ] && return 0
+    for i in "${!dst[@]}"; do
+        [ -d "${dst[$i]}.tmp" ] || rm -f "${dst[$i]}.tmp" 2>/dev/null || true
+    done
+    return 1
+}
+
 # A copy of rollback-update.sh outside the checkout, taken while scripts/ is
 # still the new version's: the manual command printed on a failed restore has
-# to name a script the restore cannot have replaced. Same path and same
-# tmp-and-rename as rollback-update.sh's own copy.
+# to name a script the restore cannot have replaced. Same path, and written
+# the same way (kept_copy_write), as rollback-update.sh's own copy.
 keep_rollback_copy() {
-    # The copy sources the scripts beside it: captua-names.sh, captua-rename.sh
-    # with its part, and its own parts.
-    if cp "$SCRIPT_DIR/captua-names.sh" "$SCRIPT_DIR/captua-rename.sh" "$SCRIPT_DIR/captua-rename-rows.sh" \
-            "$SCRIPT_DIR/rollback-update-setup.sh" "$SCRIPT_DIR/rollback-update-checks.sh" \
-            "$SCRIPT_DIR/rollback-update-move.sh" "$(dirname "$ROLLBACK_SCRIPT_COPY")/" 2>/dev/null \
-            && cp "$SCRIPT_DIR/rollback-update.sh" "$ROLLBACK_SCRIPT_COPY.tmp" 2>/dev/null \
-            && chmod 755 "$ROLLBACK_SCRIPT_COPY.tmp" 2>/dev/null \
-            && mv -f "$ROLLBACK_SCRIPT_COPY.tmp" "$ROLLBACK_SCRIPT_COPY" 2>/dev/null; then
+    if kept_copy_write "$SCRIPT_DIR/rollback-update.sh"; then
         ROLLBACK_CMD="sudo $ROLLBACK_SCRIPT_COPY --project-root=$PROJECT_ROOT --yes $RESTORE_DUMP"
     else
-        rm -f "$ROLLBACK_SCRIPT_COPY.tmp" 2>/dev/null || true
         ROLLBACK_CMD="sudo $SCRIPT_DIR/rollback-update.sh --yes $RESTORE_DUMP"
     fi
 }

@@ -154,6 +154,40 @@ if [ -n "$DUMP_ARG" ] && [ "$DUMP_ARG_BINDING" != none ] && [ "$DUMP_ARG_BINDING
     echo ""
 fi
 
+# kept_copy_write <entry>: <entry> to ROLLBACK_SCRIPT_COPY, with the scripts
+# it sources beside it, from SCRIPT_DIR. Every file is copied to <name>.tmp
+# beside its destination first (a .tmp left by an earlier run is replaced);
+# only when all of them are there are they renamed into place, each file
+# before the one that loads it and the entry last. A copy that fails, a
+# directory in the way of a .tmp, or a failed chmod removes the .tmp files
+# and leaves the scripts already there as they were. Non-zero on any failure.
+kept_copy_write() {
+    local dir f i ok=1
+    local -a src=() dst=()
+    dir="$(dirname "$ROLLBACK_SCRIPT_COPY")"
+    for f in captua-names.sh captua-rename-rows.sh captua-rename.sh \
+            rollback-update-setup.sh rollback-update-checks.sh rollback-update-move.sh; do
+        src+=("$SCRIPT_DIR/$f"); dst+=("$dir/$f")
+    done
+    src+=("$1"); dst+=("$ROLLBACK_SCRIPT_COPY")
+    for i in "${!src[@]}"; do
+        rm -f "${dst[$i]}.tmp" 2>/dev/null || true
+        if [ -d "${dst[$i]}.tmp" ] || ! cp "${src[$i]}" "${dst[$i]}.tmp" 2>/dev/null; then
+            ok=0; break
+        fi
+    done
+    [ "$ok" -eq 0 ] || chmod 755 "$ROLLBACK_SCRIPT_COPY.tmp" 2>/dev/null || ok=0
+    if [ "$ok" -eq 1 ]; then
+        for i in "${!src[@]}"; do
+            mv -f "${dst[$i]}.tmp" "${dst[$i]}" 2>/dev/null || { ok=0; break; }
+        done
+    fi
+    [ "$ok" -eq 1 ] && return 0
+    for i in "${!dst[@]}"; do
+        [ -d "${dst[$i]}.tmp" ] || rm -f "${dst[$i]}.tmp" 2>/dev/null || true
+    done
+    return 1
+}
 # ---------------------------------------------------------------------------
 # 1b. What the code rollback depends on that can be answered without doing
 #     anything: who git runs as, whether git can read the checkout as that
@@ -267,15 +301,9 @@ if [ -n "$TARGET_SHA" ]; then
     # file the checkout may have removed.
     if [ "$THIS_SCRIPT" -ef "$ROLLBACK_SCRIPT_COPY" ] && [ -f "$ROLLBACK_SCRIPT_COPY" ] && [ ! -L "$ROLLBACK_SCRIPT_COPY" ]; then
         :
-    elif cp "$SCRIPT_DIR/captua-names.sh" "$SCRIPT_DIR/captua-rename.sh" "$SCRIPT_DIR/captua-rename-rows.sh" \
-            "$SCRIPT_DIR/rollback-update-setup.sh" "$SCRIPT_DIR/rollback-update-checks.sh" \
-            "$SCRIPT_DIR/rollback-update-move.sh" "$STATE_DIR/" 2>/dev/null \
-            && cp "$THIS_SCRIPT" "$ROLLBACK_SCRIPT_COPY.tmp" 2>/dev/null \
-            && chmod 755 "$ROLLBACK_SCRIPT_COPY.tmp" 2>/dev/null \
-            && mv -f "$ROLLBACK_SCRIPT_COPY.tmp" "$ROLLBACK_SCRIPT_COPY" 2>/dev/null; then
+    elif kept_copy_write "$THIS_SCRIPT"; then
         :
     else
-        rm -f "$ROLLBACK_SCRIPT_COPY.tmp" 2>/dev/null || true
         echo "✗ Could not copy this script to $ROLLBACK_SCRIPT_COPY."
         echo "  The rollback replaces scripts/ along with the rest of the checkout, so"
         echo "  a copy outside it is the only thing a second run can be sure to find."

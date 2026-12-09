@@ -1330,6 +1330,65 @@ head_is "$SHA_A" A
 db_is restored
 no_marker
 
+# ── The kept copy: all of it or none of it ──────────────────────────────────
+# The kept rollback-update.sh and the scripts it sources beside it are
+# written to <name>.tmp and renamed into place only when every copy is there.
+KEPT_FILES="captua-names.sh captua-rename-rows.sh captua-rename.sh rollback-update-setup.sh rollback-update-checks.sh rollback-update-move.sh rollback-update.sh"
+# An earlier kept copy, each file saying which it is, and a directory in the
+# way of captua-rename.sh's .tmp, so that one support file cannot be copied.
+KEPT_OLD='for f in $KEPT_FILES; do echo "old $f" > "$CAPTUA_TEST_STATE/$f"; done
+    chmod 755 "$CAPTUA_TEST_STATE/rollback-update.sh"
+    mkdir -p "$CASE_DIR/kept-before"; cp -p "$CAPTUA_TEST_STATE"/*.sh "$CASE_DIR/kept-before/"
+    mkdir "$CAPTUA_TEST_STATE/captua-rename.sh.tmp"'
+# Stale .tmp files of an interrupted earlier copy: replaced, never counted.
+KEPT_STALE='for f in $KEPT_FILES; do echo "stale $f" > "$CAPTUA_TEST_STATE/$f.tmp"; done'
+kept_unchanged() {  # every kept file byte for byte as before the attempt
+    local f same=1
+    for f in $KEPT_FILES; do cmp -s "$CAPTUA_TEST_STATE/$f" "$CASE_DIR/kept-before/$f" || same=0; done
+    if [ "$same" -eq 1 ]; then ok "the kept copy and the scripts beside it are as they were"; else fail "the kept copy changed: $(cd "$CAPTUA_TEST_STATE" && for f in $KEPT_FILES; do head -c 40 "$f" | head -n 1; done | tr '\n' '|')"; fi
+}
+kept_new() {  # every kept file is the checkout's, and no .tmp is left
+    local f same=1
+    for f in $KEPT_FILES; do cmp -s "$CAPTUA_TEST_STATE/$f" "$UP/super/scripts/$f" || same=0; done
+    if [ "$same" -eq 1 ] && [ -x "$CAPTUA_TEST_STATE/rollback-update.sh" ]; then ok "the kept copy and the scripts beside it are the checkout's"; else fail "the kept copy is not the checkout's"; fi
+    eq "$(find "$CAPTUA_TEST_STATE" -maxdepth 1 -name '*.tmp' | wc -l | tr -d ' ')" 0 "no .tmp file left beside the kept copy"
+}
+tmp_files() {  # the regular .tmp files beside the kept copy
+    find "$CAPTUA_TEST_STATE" -maxdepth 1 -type f -name '*.tmp' | wc -l | tr -d ' '
+}
+
+# update.sh's keep_rollback_copy, on a failed restore.
+FAKE_PRE="$KEPT_OLD" FAKE_MIGRATE_FAIL=1 FAKE_DIRTY_ON_MIGRATE=1 run_case "kept copy: one file cannot be copied" --yes
+eq "$RC" 1 "exit status"
+kept_unchanged
+eq "$(tmp_files)" 0 "no .tmp file left beside the kept copy"
+has "sudo $PROJECT_ROOT/scripts/rollback-update.sh --yes $(dump_name)"
+hasnt "rollback-update.sh --project-root="
+
+FAKE_PRE="$KEPT_STALE" FAKE_MIGRATE_FAIL=1 FAKE_DIRTY_ON_MIGRATE=1 run_case "kept copy: every file copied" --yes
+eq "$RC" 1 "exit status"
+kept_new
+has "sudo $CAPTUA_TEST_STATE/rollback-update.sh --project-root=$PROJECT_ROOT --yes $(dump_name)"
+
+# rollback-update.sh's copy of itself, run from the checkout.
+run_case "self copy: one file cannot be copied" --yes
+eval "$KEPT_OLD"
+CASE="self copy: one file cannot be copied: the rollback"
+run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 1 "exit status"
+has "Could not copy this script to $CAPTUA_TEST_STATE/rollback-update.sh"
+has "Aborting with nothing changed"
+kept_unchanged
+eq "$(tmp_files)" 0 "no .tmp file left beside the kept copy"
+active
+
+run_case "self copy: every file copied" --yes
+eval "$KEPT_STALE"
+CASE="self copy: every file copied: the rollback"
+run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+kept_new
+
 # ── The backend survives the stop: no backup, no migration ──────────────────
 FAKE_PGREP_STUCK=1 FAKE_MIGRATE_FAIL=1 run_case "backend survives the stop" --yes
 eq "$RC" 1 "exit status"
