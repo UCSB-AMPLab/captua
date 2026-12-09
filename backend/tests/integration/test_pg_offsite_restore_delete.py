@@ -195,9 +195,9 @@ def test_a_placement_holding_the_lock_makes_the_delete_remove_the_placed_file(pg
 
 @pytest.mark.integration
 def test_a_delete_holding_the_lock_makes_the_placement_place_nothing(pg, fake_copy, monkeypatch):
-    import app.api.records as records
+    import app.api.records_crud as records_crud
 
-    real = records._image_files_to_unlink
+    real = records_crud._image_files_to_unlink
 
     def slow_under_the_lock(*args, **kwargs):
         # Called by delete_record with the record's lock held, before its commit.
@@ -205,7 +205,7 @@ def test_a_delete_holding_the_lock_makes_the_placement_place_nothing(pg, fake_co
         time.sleep(HOLD)
         return paths
 
-    monkeypatch.setattr(records, "_image_files_to_unlink", slow_under_the_lock)
+    monkeypatch.setattr(records_crud, "_image_files_to_unlink", slow_under_the_lock)
     out = {}
     _both(lambda: _delete(pg, out), lambda: _restore(pg, out))
 

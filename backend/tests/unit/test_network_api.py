@@ -438,7 +438,7 @@ def cookie_admin(api, db_session):
 
 @pytest.mark.unit
 def test_cookie_join_without_csrf_header_is_refused(cookie_admin, nm):
-    from app.api.auth import CSRF_HEADER
+    from app.api.auth_request import CSRF_HEADER
     _join_nm(nm)
     resp = cookie_admin.post("/network/wifi/join", json={"ssid": "Library Guest", "security": "open"})
     assert resp.status_code == 403 and CSRF_HEADER in resp.json()["detail"]
@@ -450,7 +450,7 @@ def test_cookie_join_without_csrf_header_is_refused(cookie_admin, nm):
 
 @pytest.mark.unit
 def test_cookie_forget_without_csrf_header_is_refused(cookie_admin, nm):
-    from app.api.auth import CSRF_HEADER
+    from app.api.auth_request import CSRF_HEADER
     nm.on("nmcli connection delete uuid", rc=0)
     resp = cookie_admin.delete(f"/network/wifi/saved/{EDUROAM_UUID}")
     assert resp.status_code == 403 and CSRF_HEADER in resp.json()["detail"]

@@ -278,11 +278,12 @@ def test_test_capture_rotates_every_path_of_a_multiformat_capture(client, monkey
     _install_backend(monkeypatch, _FakeBackendTupleRotated(recorded))
 
     import capture.service as capture_service_module
+    import capture.service_files as service_files
 
     def spy_apply_rotation(file_path, rotate_deg):
         rotation_calls.append(file_path)
 
-    monkeypatch.setattr(capture_service_module, "_apply_rotation", spy_apply_rotation)
+    monkeypatch.setattr(service_files, "_apply_rotation", spy_apply_rotation)
     api = _client_as(client, "op", "operator")
 
     resp = api.post("/cameras/test-capture/0")
@@ -477,11 +478,12 @@ def test_focus_check_busy_trigger_on_a_dslr_is_a_504(client, monkeypatch, tmp_pa
     # of test_gphoto2_capture_timeout: the body stays busy, the focus check
     # gives up after one attempt and 20 s of (fake) clock, and the route
     # answers 504.
-    import capture.backends.gphoto2_backend as gb
+    import time
+
     from tests.unit import test_gphoto2_capture_timeout as harness
 
     clock = harness._Clock()
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
     script = harness._Script(
         events=[(harness.GP_EVENT_TIMEOUT, None, 0.5)], clock=clock
     )

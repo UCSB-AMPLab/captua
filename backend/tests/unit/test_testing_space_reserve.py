@@ -184,7 +184,7 @@ def test_reserve_gb_absent_leaves_the_stored_value_and_a_change_is_logged(client
 
 @pytest.mark.unit
 def test_the_reserve_bounds_have_one_definition():
-    from app.api.system import TestingUpdate
+    from app.api.system_testing import TestingUpdate
     from app.core import testing_space
     meta = TestingUpdate.model_fields["reserve_gb"].metadata
     ge = [m.ge for m in meta if getattr(m, "ge", None) is not None]

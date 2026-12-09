@@ -1,10 +1,12 @@
 """Preview throttling leaves reset-capable recovery and fast retries available."""
 import logging
 import threading
+import time
 
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_init, gphoto2_ports
 from tests.unit.test_gphoto2_recovery import rig, recovery_state, _session
 from tests.unit.test_gphoto2_capture_timeout import MODEL, PORT, _config
 
@@ -38,13 +40,13 @@ def test_r1_fast_failure_has_no_backoff_and_the_next_poll_calls_init(rig, durati
     for _ in range(2):
         with pytest.raises(rig.gp.GPhoto2Error):
             backend.capture_preview(0)
-    assert rig.inits[PORT] == 2 and not gb._init_backoff
+    assert rig.inits[PORT] == 2 and not gphoto2_init._init_backoff
 
 
 def test_r3_second_reset_is_reachable_at_its_cooldown_even_with_new_backoff(rig, monkeypatch):
     _slow_failure(rig, 1.1)
     rig.reset_error = OSError("reset failed before retry")
-    release = gb._INIT_LOCK.release
+    release = gphoto2_init._INIT_LOCK.release
     first = [True]
 
     def delayed_release():
@@ -53,12 +55,12 @@ def test_r3_second_reset_is_reachable_at_its_cooldown_even_with_new_backoff(rig,
             rig.clock.advance(2)
         release()
 
-    monkeypatch.setattr(gb._INIT_LOCK, "release", delayed_release)
+    monkeypatch.setattr(gphoto2_init._INIT_LOCK, "release", delayed_release)
     backend = gb.GPhoto2Backend(logging.getLogger("test"))
     backend._refresh_port_map()
     backend.list_devices()
     assert len(rig.resets) == 1
-    first_reset = gb._recent_resets["1-1"]
+    first_reset = gphoto2_init._recent_resets["1-1"]
     # Preview back-off expires before the reset cooldown in this schedule.
     rig.clock.advance(first_reset + 18 - rig.clock.now)
     with pytest.raises(rig.gp.GPhoto2Error):
@@ -77,10 +79,10 @@ def test_r4_timeout_names_the_holder_as_the_interface_does(rig, monkeypatch, hol
     backend = gb.GPhoto2Backend(logging.getLogger("test"))
     backend._port_map = {holder_index: (MODEL, PORT), 1: (MODEL, OTHER)}
     backend._serial_by_port = {PORT: "A", OTHER: "B"}
-    backend._roles_by_port[OTHER] = (gb._hardware_id(MODEL, "B"), "right")
+    backend._roles_by_port[OTHER] = (gphoto2_ports._hardware_id(MODEL, "B"), "right")
     if holder_index == 0:
         backend._pins[holder_index] = "A"
-        backend._roles_by_port[PORT] = (gb._hardware_id(MODEL, "A"), "left")
+        backend._roles_by_port[PORT] = (gphoto2_ports._hardware_id(MODEL, "A"), "left")
     entered, release = threading.Event(), threading.Event()
     errors = []
 
@@ -99,7 +101,7 @@ def test_r4_timeout_names_the_holder_as_the_interface_does(rig, monkeypatch, hol
             backend._release_port(holder_index, PORT)
 
     rig.init_hook = native
-    monkeypatch.setattr(gb, "_INIT_LOCK_WAIT_S", .01)
+    monkeypatch.setattr(gphoto2_init, "_INIT_LOCK_WAIT_S", .01)
     worker = threading.Thread(target=holder, daemon=True)
     worker.start()
     try:
@@ -117,9 +119,9 @@ def test_r4_timeout_names_the_holder_as_the_interface_does(rig, monkeypatch, hol
 
 
 def test_r4_no_holder_has_a_complete_generic_message(rig, monkeypatch):
-    monkeypatch.setattr(gb._INIT_LOCK, "acquire_for_port", lambda *a: (False, None))
+    monkeypatch.setattr(gphoto2_init._INIT_LOCK, "acquire_for_port", lambda *a: (False, None))
     with pytest.raises(RuntimeError) as caught:
-        gb._init_camera(MODEL, PORT, rig.attachment(PORT), False)
+        gphoto2_init._init_camera(MODEL, PORT, rig.attachment(PORT), False)
     assert str(caught.value) == "The cameras are busy starting. Wait and try again."
 
 
@@ -130,27 +132,27 @@ def test_r4_preview_pause_names_the_camera_without_a_usb_address(rig, index, exp
     backend._port_map = {index: (MODEL, PORT)}
     backend._serial_by_port[PORT] = "A"
     if index == 0:
-        backend._roles_by_port[PORT] = (gb._hardware_id(MODEL, "A"), "left")
+        backend._roles_by_port[PORT] = (gphoto2_ports._hardware_id(MODEL, "A"), "left")
     with pytest.raises(rig.gp.GPhoto2Error):
         backend._open_claimed(index, MODEL, PORT, False, lambda port:
-            gb._init_camera(MODEL, port, rig.attachment(port), False))
+            gphoto2_init._init_camera(MODEL, port, rig.attachment(port), False))
     with pytest.raises(RuntimeError) as caught:
         backend._open_claimed(index, MODEL, PORT, False, lambda port:
-            gb._init_camera(MODEL, port, rig.attachment(port), False))
+            gphoto2_init._init_camera(MODEL, port, rig.attachment(port), False))
     assert expected in str(caught.value) and "usb:" not in str(caught.value)
 
 
 def test_r5_failed_init_and_entering_backoff_reach_the_journal(rig, caplog, monkeypatch):
     _slow_failure(rig)
-    monkeypatch.setattr(gb.time, "monotonic", rig.clock)
+    monkeypatch.setattr(time, "monotonic", rig.clock)
     backend = gb.GPhoto2Backend(logging.getLogger("test"))
     backend._port_map = {0: (MODEL, PORT)}
     backend._serial_by_port[PORT] = "A"
-    backend._roles_by_port[PORT] = (gb._hardware_id(MODEL, "A"), "left")
+    backend._roles_by_port[PORT] = (gphoto2_ports._hardware_id(MODEL, "A"), "left")
     with caplog.at_level(logging.INFO, logger=gb.__name__):
         with pytest.raises(rig.gp.GPhoto2Error):
             backend._open_claimed(0, MODEL, PORT, False, lambda port:
-                gb._init_camera(MODEL, port, rig.attachment(port), False))
+                gphoto2_init._init_camera(MODEL, port, rig.attachment(port), False))
     lines = [r.message for r in caplog.records if r.name == gb.__name__]
     failed = [s for s in lines if "reason=camera init" in s and "outcome=failed" in s]
     paused = [s for s in lines if "preview init back-off" in s]
@@ -173,9 +175,9 @@ def test_r5_failed_drain_includes_the_exception_text(monkeypatch, caplog):
 @pytest.mark.parametrize("duration,expected", [(.07, 0), (1.0, 0), (1.1, 1)])
 def test_r5_slow_success_is_visible_and_fast_success_is_quiet(rig, caplog, monkeypatch, duration, expected):
     rig.init_hook = lambda port: rig.clock.advance(duration)
-    monkeypatch.setattr(gb.time, "monotonic", rig.clock)
+    monkeypatch.setattr(time, "monotonic", rig.clock)
     with caplog.at_level(logging.INFO, logger=gb.__name__):
-        gb._init_camera(MODEL, PORT, rig.attachment(PORT), False).exit()
+        gphoto2_init._init_camera(MODEL, PORT, rig.attachment(PORT), False).exit()
     lines = [r.message for r in caplog.records if r.name == gb.__name__ and "reason=camera init" in r.message]
     assert len(lines) == expected, lines
     if lines:
@@ -188,7 +190,7 @@ def test_r4_label_preparation_failure_releases_native_resources(rig, monkeypatch
     monkeypatch.setattr(backend, "_open_labels", lambda *a: (_ for _ in ()).throw(ValueError("label preparation")))
     cam = None
     if operation == "finish":
-        cam = gb._new_camera(MODEL, PORT)
+        cam = gphoto2_init._new_camera(MODEL, PORT)
         cam.init()
     with pytest.raises(ValueError, match="label preparation"):
         if operation == "claim":
@@ -206,7 +208,7 @@ def test_r4_labels_use_known_roles_not_index_guesses(rig, role, known, expected)
     backend._port_map = {0: (MODEL, PORT)}
     if known:
         backend._serial_by_port[PORT] = "A"
-    backend._roles_by_port[PORT] = (gb._hardware_id(MODEL, "A"), role)
+    backend._roles_by_port[PORT] = (gphoto2_ports._hardware_id(MODEL, "A"), role)
     labels = backend._open_labels(0, PORT)
     assert labels[PORT] == expected
     assert all(isinstance(label, str) for label in labels.values())
@@ -220,11 +222,11 @@ def test_r4_role_diagnostics_use_memory_without_role_reads(rig, failed):
     reads_while_held = []
 
     def role(key):
-        reads_while_held.append(gb._INIT_LOCK.locked())
+        reads_while_held.append(gphoto2_init._INIT_LOCK.locked())
         return "left"
 
     backend._role_reader = role
-    backend._roles_by_port[PORT] = (gb._hardware_id(MODEL, "A"), "left")
+    backend._roles_by_port[PORT] = (gphoto2_ports._hardware_id(MODEL, "A"), "left")
     rig.init_hook = lambda port: rig.clock.advance(1.1)
     if failed:
         rig.wedged[PORT] = -10
@@ -232,10 +234,10 @@ def test_r4_role_diagnostics_use_memory_without_role_reads(rig, failed):
         if failed:
             with pytest.raises(rig.gp.GPhoto2Error):
                 backend._open_claimed(0, MODEL, PORT, False, lambda port:
-                    gb._init_camera(MODEL, port, rig.attachment(port), False))
+                    gphoto2_init._init_camera(MODEL, port, rig.attachment(port), False))
         else:
             cam, _ = backend._open_claimed(0, MODEL, PORT, False, lambda port:
-                gb._init_camera(MODEL, port, rig.attachment(port), False))
+                gphoto2_init._init_camera(MODEL, port, rig.attachment(port), False))
             cam.exit()
     finally:
         backend._release_port(0, PORT)
@@ -248,16 +250,16 @@ def test_r5_slow_success_log_failure_closes_the_initialized_camera(rig, monkeypa
     backend._port_map = {0: (MODEL, PORT)}
     rig.init_hook = lambda port: rig.clock.advance(1.1)
     error = error_type("init diagnostic interrupted")
-    original = gb._WAIT_LOG.info
+    original = gphoto2_init._WAIT_LOG.info
 
     def info(message, *args, **kwargs):
         if "camera init" in args:
             raise error
         return original(message, *args, **kwargs)
 
-    monkeypatch.setattr(gb._WAIT_LOG, "info", info)
+    monkeypatch.setattr(gphoto2_init._WAIT_LOG, "info", info)
     with pytest.raises(error_type) as caught:
         backend._brief_camera(0, MODEL, PORT)
     assert caught.value is error
     assert rig.script.exit_calls == 1
-    assert not backend._claimed_ports and not gb._INIT_LOCK.locked()
+    assert not backend._claimed_ports and not gphoto2_init._INIT_LOCK.locked()

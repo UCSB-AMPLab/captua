@@ -47,10 +47,10 @@ def _user(username, role):
 
 def _client_as(client, username="op", role="operator"):
     from app.main import app
-    import app.api.volumes as volumes
+    import app.api.volumes_access as volumes_access
 
     user = _user(username, role)
-    for dep in (volumes.allow_contributor, volumes.allow_read_only):
+    for dep in (volumes_access.allow_contributor, volumes_access.allow_read_only):
         app.dependency_overrides[dep] = lambda u=user: u
     return client
 
@@ -1011,7 +1011,7 @@ def test_a_counted_volume_with_no_stem_still_takes_its_first(db_session):
 @pytest.mark.unit
 def test_the_patch_loader_locks_the_volume_row(db_session):
     from sqlalchemy.dialects import postgresql
-    from app.api.volumes import _locked_volume_query
+    from app.api.volumes_create import _locked_volume_query
 
     sql = str(_locked_volume_query(db_session, 1).statement.compile(
         dialect=postgresql.dialect())).upper()
@@ -1021,9 +1021,9 @@ def test_the_patch_loader_locks_the_volume_row(db_session):
 @pytest.mark.unit
 def test_update_volume_loads_through_the_locked_loader():
     import inspect
-    from app.api import volumes as volumes_api
+    from app.api import volumes_update
 
-    src = inspect.getsource(volumes_api.update_volume)
+    src = inspect.getsource(volumes_update.update_volume)
     assert "db.query(Volume).filter(Volume.id == volume_id).first()" not in src
     assert "_locked_volume_query(db, volume_id)" in src
 
@@ -1231,11 +1231,11 @@ STEM_DELETE_MESSAGE = (
 
 def _admin_client(client):
     from app.main import app
-    import app.api.volumes as volumes
+    import app.api.volumes_access as volumes_access
     import app.api.projects as projects
 
     user = _user("adm", "admin")
-    for dep in (volumes.allow_contributor, volumes.allow_read_only, projects.allow_admin):
+    for dep in (volumes_access.allow_contributor, volumes_access.allow_read_only, projects.allow_admin):
         app.dependency_overrides[dep] = lambda u=user: u
     return client
 

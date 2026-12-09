@@ -22,10 +22,10 @@ def _reader():
 @pytest.fixture
 def read_client(client, db_session):
     from app.main import app
-    # volumes.py binds its own allow_read_only RoleChecker instance;
+    # volumes_access.py binds its own allow_read_only RoleChecker instance;
     # override that exact object.
-    import app.api.volumes as volumes
-    app.dependency_overrides[volumes.allow_read_only] = lambda: _reader()
+    import app.api.volumes_access as volumes_access
+    app.dependency_overrides[volumes_access.allow_read_only] = lambda: _reader()
     yield client
 
 

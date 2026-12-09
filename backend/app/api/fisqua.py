@@ -3,7 +3,7 @@
 
 GET /fisqua/descriptions?q= searches Fisqua's descriptions (contract 1.10)
 for the new-volume form's reference-code field, for the one role that can
-create a volume in fisqua mode: an admin. The answers and refusals are unit_mode.search_descriptions's.
+create a volume in fisqua mode: an admin. The answers and refusals are fisqua_lookup.search_descriptions's.
 """
 
 from typing import Optional
@@ -14,12 +14,12 @@ from sqlalchemy.orm import Session
 from app.api.auth import RoleChecker
 from app.api.deps import get_db_dependency
 from app.core import fisqua_contract as fc
-from app.core import unit_mode
+from app.core import fisqua_lookup
 from app.models.user import User
 
 router = APIRouter()
 
-# In fisqua mode only an admin can create a volume (app/api/volumes.py,
+# In fisqua mode only an admin can create a volume (app/api/volumes_create.py,
 # volumes_from_fisqua), so only an admin searches.
 allow_admin = RoleChecker(["admin"])
 
@@ -34,10 +34,10 @@ def search_descriptions(
 
     409 off_in_this_mode or fisqua_not_configured; 400 query_too_short;
     429 rate_limited, with Retry-After when there is one; 503
-    fisqua_unreachable (app.core.unit_mode.search_descriptions).
+    fisqua_unreachable (app.core.fisqua_lookup.search_descriptions).
     """
     try:
-        return unit_mode.search_descriptions(db, q)
-    except unit_mode.SearchRefused as exc:
+        return fisqua_lookup.search_descriptions(db, q)
+    except fisqua_lookup.SearchRefused as exc:
         headers = {fc.RETRY_AFTER_HEADER: str(exc.retry_after)} if exc.retry_after is not None else None
         raise HTTPException(status_code=exc.status, detail=exc.detail(), headers=headers)

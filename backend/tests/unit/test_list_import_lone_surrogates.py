@@ -69,7 +69,7 @@ def test_an_escaped_surrogate_pair_is_one_character_and_accepted(client, db_sess
 
 @pytest.mark.unit
 def test_report_storage_escapes_what_it_cannot_encode(reports_root):
-    from app.core.list_import import store_report
+    from app.core.list_import_files import store_report
 
     path = store_report({"listId": "00000000-0000-4000-8000-0000000000aa", "rejects": [{"referenceCode": "x\ud800"}]})
 

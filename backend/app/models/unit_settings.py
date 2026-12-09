@@ -26,7 +26,7 @@
   takes. Set by the registration that creates the first account and by an
   administrator (PUT /system/unit).
 - `capture_key`: the key that starts a capture on this unit, one chord
-  `{key, ctrl, alt, meta, shift}` (app.api.system.CaptureChord), or
+  `{key, ctrl, alt, meta, shift}` (app.api.system_unit.CaptureChord), or
   null for the frontend's built-in default. Set by an administrator or an
   operator (PUT /system/unit/capture-key).
 - `colour_card_shots`: whether operators are asked for colour card shots

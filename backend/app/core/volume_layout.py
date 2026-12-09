@@ -576,7 +576,7 @@ def _writer_temp(sub: str, name: str) -> bool:
     if sub in (CAPTURES_DIR, PREVIEWS_DIR):
         return _atomic_write_temp(name) or bool(_RENUMBER_TEMP.match(name)) or _move_temp(name)
     if sub == CALIBRATION_DIR:
-        # A colour card shot is written under `<shot stem>.part-<8 hex>.<ext>` (app.core.colour_card.take_shot).
+        # A colour card shot is written under `<shot stem>.part-<8 hex>.<ext>` (app.core.colour_card_shot.take_shot).
         return bool(_COLOUR_CARD_TEMP.match(name)) or _atomic_write_temp(name)
     if sub == THUMBNAILS_DIR:
         return _move_temp(name)

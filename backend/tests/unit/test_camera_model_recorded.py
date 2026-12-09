@@ -99,12 +99,13 @@ def test_the_subprocess_backend_holds_no_model(monkeypatch):
 def gphoto2_backend(monkeypatch, tmp_path):
     from app.core.config import settings
     import capture.backends.gphoto2_backend as gb
+    from capture.backends import gphoto2_init
 
     root = tmp_path / "projects"
     root.mkdir()
     monkeypatch.setattr(settings, "PROJECTS_ROOT", str(root))
-    monkeypatch.setattr(gb, "_GP_AVAILABLE", True)
-    monkeypatch.setattr(gb, "gp", _NoDeviceCalls("gp"))
+    monkeypatch.setattr(gphoto2_init, "_GP_AVAILABLE", True)
+    monkeypatch.setattr(gphoto2_init, "gp", _NoDeviceCalls("gp"))
     return gb.GPhoto2Backend(logging.getLogger("test-gphoto2-model"))
 
 
@@ -236,10 +237,10 @@ _ABSENT = object()
 
 
 def _open_session(monkeypatch, widgets, fetches=None):
-    import capture.backends.gphoto2_backend as gb
+    from capture.backends import gphoto2_init, gphoto2_ptp_session
 
-    monkeypatch.setattr(gb, "gp", _fake_gp_for_session(_base_widgets(widgets), fetches))
-    return gb._PTPSession("usb:001,004", "Canon EOS 1500D", logging.getLogger("t"))
+    monkeypatch.setattr(gphoto2_init, "gp", _fake_gp_for_session(_base_widgets(widgets), fetches))
+    return gphoto2_ptp_session._PTPSession("usb:001,004", "Canon EOS 1500D", logging.getLogger("t"))
 
 
 # Fetches of the whole config tree at session open before NEH-329b, on the
@@ -287,9 +288,9 @@ _ABILITIES = "Canon EOS 1500D"
 
 def _open_and_close(monkeypatch, backend, widgets, index=0):
     """Open a session through the backend's identity path, then close it."""
-    import capture.backends.gphoto2_backend as gb
+    from capture.backends import gphoto2_init
 
-    monkeypatch.setattr(gb, "gp", _fake_gp_for_session(_base_widgets(widgets)))
+    monkeypatch.setattr(gphoto2_init, "gp", _fake_gp_for_session(_base_widgets(widgets)))
     backend._port_map = {index: (_ABILITIES, _PORT)}
     session = backend._open_identified_session(index, _ABILITIES, _PORT)
     backend._sessions[index] = session
@@ -297,7 +298,7 @@ def _open_and_close(monkeypatch, backend, widgets, index=0):
     backend._close_session(index)
     assert index not in backend._sessions
     # From here any use of the library fails the test.
-    monkeypatch.setattr(gb, "gp", _NoDeviceCalls("gp"))
+    monkeypatch.setattr(gphoto2_init, "gp", _NoDeviceCalls("gp"))
     return session
 
 

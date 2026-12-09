@@ -37,6 +37,7 @@ from pathlib import Path
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_ptp_session
 from capture.backends.errors import CaptureFormatUnavailableError
 from tests.unit.test_gphoto2_stored_format import (  # noqa: F401  (rig, registry, system_log, backend are fixtures)
     HW_A, LOGGER, PORT_A, SERIAL_A, _record_capture, _store, _stored, backend, registry, rig, system_log,
@@ -220,13 +221,13 @@ def test_a_failed_write_back_closes_and_drops_the_session_and_the_next_open_sets
 def _failing_shutter(monkeypatch):
     """The shutter fails inside the real _close_failed_capture, which closes the session itself."""
 
-    @gb._close_failed_capture
+    @gphoto2_ptp_session._close_failed_capture
     def failing(self, outpath, retry=None, retry_delay=None, focus_check=False):
         raise gb.CaptureTimeoutError("no file in 30s")
 
-    good = gb._PTPSession.capture
-    monkeypatch.setattr(gb._PTPSession, "capture", failing)
-    return lambda: monkeypatch.setattr(gb._PTPSession, "capture", good)
+    good = gphoto2_ptp_session._PTPSession.capture
+    monkeypatch.setattr(gphoto2_ptp_session._PTPSession, "capture", failing)
+    return lambda: monkeypatch.setattr(gphoto2_ptp_session._PTPSession, "capture", good)
 
 
 # The verifier's bodies: a stored format; nothing stored and a value adopted at

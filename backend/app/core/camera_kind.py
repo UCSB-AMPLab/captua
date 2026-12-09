@@ -372,11 +372,11 @@ def _probe(fn, what: str):
 
 def _real_availability() -> dict:
     """Whether each kind's driver library can be imported here, from the flags the driver modules set at import."""
-    from capture.backends import chdk_wire, gphoto2_backend, picamera2_backend
+    from capture.backends import chdk_wire, gphoto2_init, picamera2_backend
 
     return {
         PICAMERA2: bool(picamera2_backend._PICAMERA2_AVAILABLE and picamera2_backend.Picamera2 is not None),
-        GPHOTO2: bool(gphoto2_backend._GP_AVAILABLE),
+        GPHOTO2: bool(gphoto2_init._GP_AVAILABLE),
         CHDK: bool(chdk_wire._PYCHDK_AVAILABLE),
     }
 

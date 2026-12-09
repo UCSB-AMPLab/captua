@@ -354,7 +354,7 @@ def test_neither_helper_stream_reaches_a_response(client, unit, caplog, outcome)
 def test_concurrent_setters_each_log_their_own_change(unit, monkeypatch):
     """A sets Madrid and is held after the set; B, started meanwhile, sets UTC. Each entry is its own change."""
     import app.main  # noqa: F401  (every model mapped, so User can be built outside a request)
-    import app.api.system as system
+    import app.api.system_unit as system_unit
     from app.core import audit, system_helper, timezone
     from app.models.user import User
 
@@ -377,7 +377,7 @@ def test_concurrent_setters_each_log_their_own_change(unit, monkeypatch):
 
     def setter(name, zone):
         user = User(username=name, email=f"{name}@example.com", hashed_password="x", role="admin", is_active=True)
-        answers[name] = system.put_timezone(system.TimezoneUpdate(zone=zone), current_user=user, db=None)
+        answers[name] = system_unit.put_timezone(system_unit.TimezoneUpdate(zone=zone), current_user=user, db=None)
 
     ta = threading.Thread(target=setter, args=("a", "Europe/Madrid"))
     tb = threading.Thread(target=setter, args=("b", "UTC"))
@@ -397,7 +397,7 @@ def test_concurrent_setters_each_log_their_own_change(unit, monkeypatch):
 def test_a_second_setter_reads_nothing_while_the_first_holds_the_lock(unit, monkeypatch):
     """A is held inside the helper call before the zone changes; B, started meanwhile, reads no zone until A is done."""
     import app.main  # noqa: F401  (every model mapped, so User can be built outside a request)
-    import app.api.system as system
+    import app.api.system_unit as system_unit
     from app.core import audit, system_helper, timezone
     from app.models.user import User
 
@@ -421,7 +421,7 @@ def test_a_second_setter_reads_nothing_while_the_first_holds_the_lock(unit, monk
 
     def setter(name, zone):
         user = User(username=name, email=f"{name}@example.com", hashed_password="x", role="admin", is_active=True)
-        system.put_timezone(system.TimezoneUpdate(zone=zone), current_user=user, db=None)
+        system_unit.put_timezone(system_unit.TimezoneUpdate(zone=zone), current_user=user, db=None)
 
     ta = threading.Thread(target=setter, args=("a", "Europe/Madrid"), name="setter-a")
     tb = threading.Thread(target=setter, args=("b", "UTC"), name="setter-b")

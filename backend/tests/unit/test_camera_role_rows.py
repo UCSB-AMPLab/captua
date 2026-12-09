@@ -11,7 +11,7 @@ Version: 0.3.0
 
 import pytest
 
-import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_ports
 
 from .chdk_fakes import Body, make_backend, make_pychdk
 from tests.unit.test_gphoto2_identity import (
@@ -131,7 +131,7 @@ def sysfs(monkeypatch, tmp_path):
     # PORT_A is usb:001,004 and PORT_B is usb:001,005.
     _sysfs_device(root, "1-1.2", 1, 4)
     _sysfs_device(root, "1-1.3", 1, 5)
-    monkeypatch.setattr(gb, "_SYSFS_USB_DEVICES", str(root))
+    monkeypatch.setattr(gphoto2_ports, "_SYSFS_USB_DEVICES", str(root))
     return root
 
 
@@ -168,7 +168,7 @@ def test_an_unpinned_gphoto2_body_has_no_guess(monkeypatch, projects_root, sysfs
 
 @pytest.mark.unit
 def test_gphoto2_rows_without_sysfs_have_no_socket(monkeypatch, projects_root, tmp_path):
-    monkeypatch.setattr(gb, "_SYSFS_USB_DEVICES", str(tmp_path / "absent"))
+    monkeypatch.setattr(gphoto2_ports, "_SYSFS_USB_DEVICES", str(tmp_path / "absent"))
     backend, *_ = _backend_with(monkeypatch, [(MODEL, PORT_A), (MODEL, PORT_B)])
 
     rows = _rows_by_index(backend.list_devices())
@@ -184,7 +184,7 @@ def test_resolving_the_socket_makes_no_gphoto2_claim(monkeypatch, projects_root,
     backend, claims_with, *_ = _backend_with(monkeypatch, [(MODEL, PORT_A), (MODEL, PORT_B)])
     with_rows = backend.list_devices()
 
-    monkeypatch.setattr(gb, "_SYSFS_USB_DEVICES", str(tmp_path / "absent"))
+    monkeypatch.setattr(gphoto2_ports, "_SYSFS_USB_DEVICES", str(tmp_path / "absent"))
     (projects_root / "camera-bindings.json").unlink(missing_ok=True)
     backend, claims_without, *_ = _backend_with(monkeypatch, [(MODEL, PORT_A), (MODEL, PORT_B)])
     without_rows = backend.list_devices()

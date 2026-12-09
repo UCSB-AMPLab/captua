@@ -30,7 +30,7 @@ from tests.unit.test_unit_mode import _detail, _logs, _project, _unit, _volume
 @pytest.fixture
 def lookups(monkeypatch):
     """The Fisqua check: each call's codes kept; with `refuse`, a call with a code is refused (422 unknown_reference_code)."""
-    from app.core import unit_mode
+    from app.core import fisqua_lookup
 
     class Lookups(list):
         refuse = False
@@ -40,10 +40,10 @@ def lookups(monkeypatch):
     def check(db, codes):
         asked.append(list(codes))
         if asked.refuse and codes:
-            raise unit_mode.CodeRefused(422, "unknown_reference_code", "Fisqua does not know this code.",
+            raise fisqua_lookup.CodeRefused(422, "unknown_reference_code", "Fisqua does not know this code.",
                                         list(codes)[0])
 
-    monkeypatch.setattr(unit_mode, "check_reference_codes", check)
+    monkeypatch.setattr(fisqua_lookup, "check_reference_codes", check)
     return asked
 
 
@@ -62,9 +62,9 @@ def rollbacks(db_session, monkeypatch):
 
 def _changed_before_the_lock(monkeypatch, db_session, volume_id, **committed):
     """Commit *committed* to the volume's row right after the unlocked check, as another request would."""
-    from app.api import volumes
+    from app.api import volumes_update
     from app.models.volume import Volume
-    real = volumes._check_new_codes_before_the_lock
+    real = volumes_update._check_new_codes_before_the_lock
 
     def check_then_change(*args, **kwargs):
         checked = real(*args, **kwargs)
@@ -74,7 +74,7 @@ def _changed_before_the_lock(monkeypatch, db_session, volume_id, **committed):
         db_session.commit()
         return checked
 
-    monkeypatch.setattr(volumes, "_check_new_codes_before_the_lock", check_then_change)
+    monkeypatch.setattr(volumes_update, "_check_new_codes_before_the_lock", check_then_change)
 
 
 def _stored(db_session, volume_id):

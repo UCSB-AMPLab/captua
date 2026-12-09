@@ -319,19 +319,19 @@ def _missing_master(root: Path, owner: int = 5):
 
 
 def _copy_writes(monkeypatch, body: bytes = b"fetched bytes"):
-    from app.core import adopt_repair, offsite_restore
+    from app.core import adopt_refetch, offsite_restore
 
     def copy_result(key, path):
         Path(path).write_bytes(body)
         return 0, None
 
     monkeypatch.setattr(offsite_restore, "_copy_result", copy_result)
-    monkeypatch.setattr(adopt_repair, "_verify", lambda path, m, sha1, sha256, index, code, source_kind=None: index)
+    monkeypatch.setattr(adopt_refetch, "_verify", lambda path, m, sha1, sha256, index, code, source_kind=None: index)
 
 
 @pytest.mark.unit
 def test_a_failed_copy_refuses_and_removes_the_staging_directory(override_projects_root, monkeypatch):
-    from app.core import adopt_repair, offsite_restore
+    from app.core import adopt_refetch, adopt_repair, offsite_restore
     from app.core.adopt_repair import RepairRefused
 
     m = _missing_master(override_projects_root)
@@ -339,7 +339,7 @@ def test_a_failed_copy_refuses_and_removes_the_staging_directory(override_projec
     monkeypatch.setattr(offsite_restore, "_copy_result", lambda key, path: (1, "rclone stopped"))
 
     with pytest.raises(RepairRefused) as refused:
-        adopt_repair._fetch_and_place(True, [m], staging)
+        adopt_refetch._fetch_and_place(True, [m], staging)
 
     assert (refused.value.status_code, refused.value.code, refused.value.message) == (
         503, "repair_copy_failed", adopt_repair.COPY_FAILED_MESSAGE)
@@ -350,7 +350,7 @@ def test_a_failed_copy_refuses_and_removes_the_staging_directory(override_projec
 
 @pytest.mark.unit
 def test_a_destination_taken_meanwhile_refuses_and_places_nothing(override_projects_root, monkeypatch):
-    from app.core import adopt_repair
+    from app.core import adopt_refetch, adopt_repair
     from app.core.adopt_repair import RepairRefused
 
     m = _missing_master(override_projects_root)
@@ -359,7 +359,7 @@ def test_a_destination_taken_meanwhile_refuses_and_places_nothing(override_proje
     _copy_writes(monkeypatch)
 
     with pytest.raises(RepairRefused) as refused:
-        adopt_repair._fetch_and_place(True, [m], staging)
+        adopt_refetch._fetch_and_place(True, [m], staging)
 
     assert (refused.value.status_code, refused.value.code, refused.value.message) == (
         409, "repair_destination_taken", adopt_repair.TAKEN_MESSAGE)
@@ -372,7 +372,7 @@ def test_a_destination_taken_meanwhile_refuses_and_places_nothing(override_proje
 @pytest.mark.unit
 def test_a_placement_that_cannot_be_written_refuses_and_removes_the_staging_directory(override_projects_root,
                                                                                        monkeypatch):
-    from app.core import adopt_repair
+    from app.core import adopt_refetch, adopt_repair
     from app.core.adopt_repair import RepairRefused
 
     m = _missing_master(override_projects_root)
@@ -382,9 +382,9 @@ def test_a_placement_that_cannot_be_written_refuses_and_removes_the_staging_dire
     def place(path, dest):
         raise OSError(errno.EIO, "Input/output error")
 
-    monkeypatch.setattr(adopt_repair, "_place", place)
+    monkeypatch.setattr(adopt_refetch, "_place", place)
     with pytest.raises(RepairRefused) as refused:
-        adopt_repair._fetch_and_place(False, [m], staging)
+        adopt_refetch._fetch_and_place(False, [m], staging)
 
     assert (refused.value.status_code, refused.value.code, refused.value.message, refused.value.extra) == (
         409, "repair_write_failed", adopt_repair.WRITE_MESSAGE, {})
@@ -393,7 +393,7 @@ def test_a_placement_that_cannot_be_written_refuses_and_removes_the_staging_dire
 
 @pytest.mark.unit
 def test_a_thumbnail_is_derived_from_the_master_fetched_with_it(override_projects_root, monkeypatch):
-    from app.core import adopt_repair
+    from app.core import adopt_refetch, adopt_repair
     from app.core.adopt_repair import _Missing
 
     root = override_projects_root
@@ -413,8 +413,8 @@ def test_a_thumbnail_is_derived_from_the_master_fetched_with_it(override_project
         made.write_bytes(b"derived thumbnail")
         return made
 
-    monkeypatch.setattr(adopt_repair, "_derive_thumbnail", derive)
-    placed = adopt_repair._fetch_and_place(True, [thumb, m], staging)
+    monkeypatch.setattr(adopt_refetch, "_derive_thumbnail", derive)
+    placed = adopt_refetch._fetch_and_place(True, [thumb, m], staging)
 
     assert placed == [m, thumb]
     assert sources == [(thumb, b"fetched bytes", staging)]

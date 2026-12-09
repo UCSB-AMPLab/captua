@@ -1,11 +1,11 @@
 """POST /cameras/settings/{camera_index}: the live controls it sends and what it answers.
 
 The route maps the request's fields to the picamera2 control names and
-sends them in one call (capture.service.set_camera_controls), in a fixed
+sends them in one call (capture.service_controls.set_camera_controls), in a fixed
 order: AeEnable, AwbEnable, ExposureValue, ExposureTime, AnalogueGain,
 ColourGains. Colour gains are sent only as a pair. A digital zoom
 (zoom_factor) is applied before the controls through
-capture.service.apply_zoom; a stepped optical zoom (zoom_step) after it,
+capture.service_controls.apply_zoom; a stepped optical zoom (zoom_step) after it,
 and its own refusals are pinned in test_chdk_zoom.py. A camera that is not
 connected (RuntimeError) is a 404 and any other failure a 500, from either
 call. A request with nothing to send answers "No controls specified"; one
@@ -21,6 +21,7 @@ Version: 0.5.0
 import pytest
 
 import capture.service as capture_service
+import capture.service_controls as service_controls
 from tests.unit.test_chdk_zoom import _client_as
 
 
@@ -50,9 +51,9 @@ def sent(client, monkeypatch):
         def get_backend_name(self):
             return "chdk"
 
-    monkeypatch.setattr(capture_service, "set_camera_controls", set_camera_controls)
-    monkeypatch.setattr(capture_service, "apply_zoom", apply_zoom)
-    monkeypatch.setattr(capture_service, "apply_zoom_step", apply_zoom_step)
+    monkeypatch.setattr(service_controls, "set_camera_controls", set_camera_controls)
+    monkeypatch.setattr(service_controls, "apply_zoom", apply_zoom)
+    monkeypatch.setattr(service_controls, "apply_zoom_step", apply_zoom_step)
     monkeypatch.setattr(capture_service, "get_backend", lambda: _Stepped())
     api = _client_as(client, "op", "operator")
     api.calls = calls

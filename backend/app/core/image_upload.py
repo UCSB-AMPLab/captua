@@ -2235,7 +2235,7 @@ class ImageUploadScheduler(StoppableWorker):
             # manifest is never built while this run is changing what it
             # reads (app.core.fisqua_outbox).
             if not self._stop.is_set():
-                from app.core.fisqua_outbox import run_fisqua_outbox
+                from app.core.fisqua_outbox_send import run_fisqua_outbox
 
                 db.rollback()
                 self.last_fisqua_result = run_fisqua_outbox(db, stop=self._stop)

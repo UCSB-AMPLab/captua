@@ -18,6 +18,7 @@ import logging
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_init
 from capture.backends.errors import CameraNotAnsweringError
 from tests.unit.test_gphoto2_recovery import rig, recovery_state  # noqa: F401
 from tests.unit.test_gphoto2_capture_timeout import PORT
@@ -72,7 +73,7 @@ def test_the_row_keeps_the_serial_read_before(rig):
 
 
 def test_a_body_that_fails_in_another_way_is_not_marked(rig):
-    gb._reset_attempts["1-1"] = gb._RESET_LIMIT
+    gphoto2_init._reset_attempts["1-1"] = gphoto2_init._RESET_LIMIT
     rig.wedged[PORT] = -105
     backend = gb.GPhoto2Backend(logging.getLogger("test"))
     rows = backend.list_devices()
@@ -110,7 +111,7 @@ def test_the_mark_clears_once_the_body_opens_again(rig):
     rig.wedged.clear()
     rows = backend.list_devices()
     assert [r["not_answering"] for r in rows] == [False]
-    assert "1-1" not in gb._reset_attempts
+    assert "1-1" not in gphoto2_init._reset_attempts
 
 
 def test_the_mark_clears_after_off_and_on_at_a_new_address(rig):
@@ -123,7 +124,7 @@ def test_the_mark_clears_after_off_and_on_at_a_new_address(rig):
     rig.ports["usb:001,011"] = ("1-1", 11, 124)
     rows = backend.rescan()
     assert [(r["port"], r["not_answering"]) for r in rows] == [("usb:001,011", False)]
-    assert "1-1" not in gb._reset_attempts
+    assert "1-1" not in gphoto2_init._reset_attempts
 
 
 def test_a_body_moved_to_another_socket_is_not_marked(rig):

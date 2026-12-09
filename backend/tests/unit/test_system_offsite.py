@@ -37,12 +37,12 @@ def bodies():
 @pytest.fixture
 def mounts(tmp_path, monkeypatch):
     """The mounts base, with one drive mounted directly under it; the mount itself is stood in for."""
-    from app.api import system
+    from app.api import system_storage
     from app.core import offsite_settings
 
     base = tmp_path / "mounts"
     (base / "STICK").mkdir(parents=True)
-    monkeypatch.setattr(system, "_MOUNT_BASE", base)
+    monkeypatch.setattr(system_storage, "_MOUNT_BASE", base)
     monkeypatch.setattr(offsite_settings, "_mounted", lambda fd, base_fd: True)
     return base
 

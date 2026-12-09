@@ -24,7 +24,7 @@ LONG = 3600
 @pytest.fixture
 def scheduler(monkeypatch):
     """An upload scheduler whose delay and interval are an hour, with the run steps recorded."""
-    from app.core import config, fisqua_outbox, image_upload
+    from app.core import config, fisqua_outbox_send, image_upload
     monkeypatch.setattr(config.settings, "OFFSITE_BACKUP_DELAY_SECONDS", LONG)
     monkeypatch.setattr(config.settings, "OFFSITE_BACKUP_INTERVAL_SECONDS", LONG)
     monkeypatch.setattr(image_upload, "is_enabled", lambda: True)
@@ -46,7 +46,7 @@ def scheduler(monkeypatch):
         return {"status": "done"}
 
     monkeypatch.setattr(image_upload, "run_image_upload", upload)
-    monkeypatch.setattr(fisqua_outbox, "run_fisqua_outbox", outbox)
+    monkeypatch.setattr(fisqua_outbox_send, "run_fisqua_outbox", outbox)
     s = image_upload.ImageUploadScheduler()
     s.calls, s.ran, s.gate = calls, ran, gate
     yield s
@@ -106,7 +106,7 @@ def test_a_wake_with_no_schedule_running_does_nothing(db_session, monkeypatch):
 @pytest.mark.unit
 def test_a_woken_run_under_the_hold_is_the_held_run(db_session, monkeypatch, tmp_path):
     """The hold still wins: the woken run reads it and uploads nothing, as a scheduled one does."""
-    from app.core import config, fisqua_outbox, image_upload
+    from app.core import config, fisqua_outbox_send, image_upload
     monkeypatch.setattr(config.settings, "OFFSITE_BACKUP_DELAY_SECONDS", LONG)
     monkeypatch.setattr(config.settings, "OFFSITE_BACKUP_INTERVAL_SECONDS", LONG)
     monkeypatch.setattr(config.settings, "OFFSITE_REMOTE", "/nonexistent")
@@ -116,7 +116,7 @@ def test_a_woken_run_under_the_hold_is_the_held_run(db_session, monkeypatch, tmp
     monkeypatch.setattr(config.settings, "OFFSITE_HOLD_FILE", str(hold))
     monkeypatch.setattr(image_upload, "sweep_staging", lambda: None)
     done = threading.Event()
-    monkeypatch.setattr(fisqua_outbox, "run_fisqua_outbox", lambda db, stop=None: done.set() or {"status": "disabled"})
+    monkeypatch.setattr(fisqua_outbox_send, "run_fisqua_outbox", lambda db, stop=None: done.set() or {"status": "disabled"})
     s = image_upload.ImageUploadScheduler()
     try:
         assert s.start()

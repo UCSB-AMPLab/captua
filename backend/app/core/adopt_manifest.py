@@ -53,7 +53,7 @@ digests the target's copies give. A master for which the source's capture
 records hold no sha256 gets no relocation record, as relocation_of writes
 none.
 
-Colour card shots (app.core.adopt_captures.ShotRename) are carried the
+Colour card shots (app.core.adopt_shots.ShotRename) are carried the
 same way. The target gets a copy of every `calibration` line
 (capture.manifestHandler.CALIBRATION_RECORD_TYPE) of a planned shot's
 capture id whose paths all map to the shot's renames, each

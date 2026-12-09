@@ -76,7 +76,7 @@ ENVELOPES = [
 @pytest.mark.unit
 @pytest.mark.parametrize("document, expected", [c[1:] for c in ENVELOPES], ids=[c[0] for c in ENVELOPES])
 def test_each_envelope_is_accepted_or_refused_with_its_message(document, expected):
-    from app.core.list_import import ListRefused, check_envelope
+    from app.core.list_import_checks import ListRefused, check_envelope
 
     if isinstance(expected, str):
         with pytest.raises(ListRefused) as refused:
@@ -186,13 +186,13 @@ def test_each_item_gives_its_reason_or_its_exact_column_values(name, item, expec
 @pytest.mark.unit
 def test_stored_lists_reads_only_canonical_list_directories_newest_first(reports_root):  # noqa: F811
     """A directory not named by a canonical UUID, or with neither report nor list file, is not a list."""
-    from app.core import list_import as li
+    import app.core.list_import_files as list_import_files
 
     def write(list_id, name=None, report=None, list_name="Canasta", items=()):
         directory = reports_root / (name or list_id)
         directory.mkdir(parents=True)
         if items is not None:
-            (directory / li.LIST_FILE_NAME).write_text(json.dumps(
+            (directory / list_import_files.LIST_FILE_NAME).write_text(json.dumps(
                 {**_envelope(id=list_id, list={"name": list_name}), "items": list(items)}), encoding="utf-8")
         if report is not None:
             (directory / f"import-report_{list_id}_run0001.json").write_text(
@@ -214,10 +214,10 @@ def test_stored_lists_reads_only_canonical_list_directories_newest_first(reports
     write(ids[5], name="not-a-uuid", report={"listName": "x"})
     write(ids[6], report={"listName": "Otra lista", "importedAt": "2026-11-01T00:00:00.000000Z"},
           list_name="Otra", items=[])
-    (reports_root / ids[6] / li.LIST_FILE_NAME).write_text(
+    (reports_root / ids[6] / list_import_files.LIST_FILE_NAME).write_text(
         json.dumps(_envelope(id=ids[0])), encoding="utf-8")
 
-    got = li.stored_lists()
+    got = list_import_files.stored_lists()
     assert got == [
         {"listId": ids[1], "source": "queue", "listName": "Segunda", "projectId": 5,
          "importedAt": "2026-11-02T00:00:00.000000Z", "listFileMissing": True, "doneMarks": {}, "items": []},

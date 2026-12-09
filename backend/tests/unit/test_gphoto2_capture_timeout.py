@@ -23,6 +23,7 @@ from types import SimpleNamespace
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_formats, gphoto2_init, gphoto2_ptp_session
 
 
 MODEL = "Canon EOS Rebel T7"
@@ -213,9 +214,9 @@ def _make_backend(monkeypatch, script):
     monkeypatch.setattr(gb.GPhoto2Backend, "_load_pins", lambda self: None)
     monkeypatch.setattr(gb.GPhoto2Backend, "_save_pins", lambda self: None)
     fake_gp = _make_fake_gp(script)
-    monkeypatch.setattr(gb, "gp", fake_gp)
-    monkeypatch.setattr(gb, "_GP_AVAILABLE", True)
-    monkeypatch.setattr(gb, "_RAWPY_AVAILABLE", False)
+    monkeypatch.setattr(gphoto2_init, "gp", fake_gp)
+    monkeypatch.setattr(gphoto2_init, "_GP_AVAILABLE", True)
+    monkeypatch.setattr(gphoto2_formats, "_RAWPY_AVAILABLE", False)
     backend = gb.GPhoto2Backend(logging.getLogger("test-gphoto2-capture-timeout"))
     return backend, fake_gp
 
@@ -235,7 +236,7 @@ def test_capture_times_out_when_no_file_event_arrives(monkeypatch, tmp_path):
         events=[(GP_EVENT_TIMEOUT, None, 0.05)],
     )
     backend, _ = _make_backend(monkeypatch, script)
-    monkeypatch.setattr(gb, "_CAPTURE_TIMEOUT_BASE_S", 0.3)
+    monkeypatch.setattr(gphoto2_ptp_session, "_CAPTURE_TIMEOUT_BASE_S", 0.3)
 
     threads_before = threading.active_count()
     t0 = time.monotonic()
@@ -276,7 +277,7 @@ def test_capture_returns_the_file_delivered_by_the_event_loop(monkeypatch, tmp_p
     assert script.deleted == [(FOLDER, NAME)]
     assert script.trigger_calls == 1
     assert script.wait_calls == 2
-    assert script.wait_timeouts_ms == [gb._EVENT_STEP_MS, gb._EVENT_STEP_MS]
+    assert script.wait_timeouts_ms == [gphoto2_ptp_session._EVENT_STEP_MS, gphoto2_ptp_session._EVENT_STEP_MS]
 
 
 # ----------------------------------------------------------------------
@@ -294,7 +295,7 @@ def test_trigger_is_retried_only_after_the_capture_deadline_is_empty(
     # is retried; the FILE_ADDED event after that is picked up by the
     # normal post-trigger wait.
     clock = _Clock()
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
     path = _file_path()
     script = _Script(
         settings={"shutterspeed": "1/125"},
@@ -311,7 +312,7 @@ def test_trigger_is_retried_only_after_the_capture_deadline_is_empty(
     script.triggers = [fake_gp.GPhoto2Error("[-110] I/O in progress"), None]
 
     slept = []
-    monkeypatch.setattr(gb.time, "sleep", lambda s: slept.append(s))
+    monkeypatch.setattr(time, "sleep", lambda s: slept.append(s))
 
     outpath = tmp_path / "page_0002.jpg"
     result = backend.capture_image(outpath, _config())
@@ -323,7 +324,7 @@ def test_trigger_is_retried_only_after_the_capture_deadline_is_empty(
     assert script.deleted == [(FOLDER, NAME)], "exactly one image was taken"
     assert 0 in backend._sessions, "a recovered capture keeps the session open"
 
-    deadline = gb._capture_deadline_s(gb._parse_exposure_seconds("1/125"))
+    deadline = gphoto2_ptp_session._capture_deadline_s(gphoto2_ptp_session._parse_exposure_seconds("1/125"))
     assert script.trigger_times[1] - script.trigger_times[0] >= deadline, (
         "the retry must not fire before the full capture deadline has elapsed "
         "since the previous trigger attempt"
@@ -342,7 +343,7 @@ def test_trigger_retry_returns_the_file_seen_during_the_capture_deadline(
     # inside it but well outside any short fixed settle delay, so the busy
     # trigger error must not cause a second photograph.
     clock = _Clock()
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
     path = _file_path()
     script = _Script(
         settings={"shutterspeed": "30"},
@@ -357,7 +358,7 @@ def test_trigger_retry_returns_the_file_seen_during_the_capture_deadline(
     script.triggers = [fake_gp.GPhoto2Error("[-110] I/O in progress"), None]
 
     slept = []
-    monkeypatch.setattr(gb.time, "sleep", lambda s: slept.append(s))
+    monkeypatch.setattr(time, "sleep", lambda s: slept.append(s))
 
     outpath = tmp_path / "page_0002b.jpg"
     result = backend.capture_image(outpath, _config())
@@ -380,7 +381,7 @@ def test_trigger_retry_returns_the_file_seen_during_the_capture_deadline(
 
 def test_trigger_retry_raises_after_repeated_empty_deadlines(monkeypatch, tmp_path):
     clock = _Clock()
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
     script = _Script(
         settings={"shutterspeed": "1/125"},
         events=[(GP_EVENT_TIMEOUT, None, 5.0)],
@@ -391,7 +392,7 @@ def test_trigger_retry_raises_after_repeated_empty_deadlines(monkeypatch, tmp_pa
     script.triggers = [error, error, error]
 
     slept = []
-    monkeypatch.setattr(gb.time, "sleep", lambda s: slept.append(s))
+    monkeypatch.setattr(time, "sleep", lambda s: slept.append(s))
 
     with pytest.raises(RuntimeError, match="DSLR capture failed"):
         backend.capture_image(tmp_path / "page_busy.jpg", _config())
@@ -400,7 +401,7 @@ def test_trigger_retry_raises_after_repeated_empty_deadlines(monkeypatch, tmp_pa
     assert slept == [], "the wait must poll the event queue, not sleep"
     assert 0 not in backend._sessions, "a failed capture must close the session"
 
-    deadline = gb._capture_deadline_s(gb._parse_exposure_seconds("1/125"))
+    deadline = gphoto2_ptp_session._capture_deadline_s(gphoto2_ptp_session._parse_exposure_seconds("1/125"))
     # Two full deadline windows are waited out (after attempts 1 and 2)
     # before attempt 3 raises without polling again - each retry is spaced
     # by roughly a full capture deadline, not a short fixed settle delay.
@@ -426,7 +427,7 @@ def test_trigger_retry_returns_file_seen_on_the_last_attempts_poll(
     # exactly as ambiguous about whether the shutter fired as one on any
     # earlier attempt, so it gets exactly the same recovery poll.
     clock = _Clock()
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
     path = _file_path()
     script = _Script(
         settings={"shutterspeed": "1/125"},
@@ -439,7 +440,7 @@ def test_trigger_retry_returns_file_seen_on_the_last_attempts_poll(
     script.triggers = [error, error, error]
 
     slept = []
-    monkeypatch.setattr(gb.time, "sleep", lambda s: slept.append(s))
+    monkeypatch.setattr(time, "sleep", lambda s: slept.append(s))
 
     outpath = tmp_path / "page_last_attempt_recovers.jpg"
     result = backend.capture_image(outpath, _config())
@@ -497,13 +498,13 @@ def test_event_wait_error_is_not_retried(monkeypatch, tmp_path):
     ],
 )
 def test_parse_exposure_seconds(shutterspeed, expected):
-    assert gb._parse_exposure_seconds(shutterspeed) == pytest.approx(expected)
+    assert gphoto2_ptp_session._parse_exposure_seconds(shutterspeed) == pytest.approx(expected)
 
 
 def test_unknown_exposure_uses_the_module_constant():
-    assert gb._parse_exposure_seconds("bulb") == gb._UNKNOWN_EXPOSURE_S
-    assert gb._parse_exposure_seconds(None) == gb._UNKNOWN_EXPOSURE_S
-    assert gb._parse_exposure_seconds("garbage") == gb._UNKNOWN_EXPOSURE_S
+    assert gphoto2_ptp_session._parse_exposure_seconds("bulb") == gphoto2_ptp_session._UNKNOWN_EXPOSURE_S
+    assert gphoto2_ptp_session._parse_exposure_seconds(None) == gphoto2_ptp_session._UNKNOWN_EXPOSURE_S
+    assert gphoto2_ptp_session._parse_exposure_seconds("garbage") == gphoto2_ptp_session._UNKNOWN_EXPOSURE_S
 
 
 @pytest.mark.parametrize(
@@ -515,11 +516,11 @@ def test_unknown_exposure_uses_the_module_constant():
     ],
 )
 def test_capture_deadline_scales_with_exposure(exposure, expected):
-    assert gb._capture_deadline_s(exposure) == pytest.approx(expected)
+    assert gphoto2_ptp_session._capture_deadline_s(exposure) == pytest.approx(expected)
 
 
 def test_capture_deadline_base_is_the_module_constant():
-    assert gb._capture_deadline_s(0.0) == gb._CAPTURE_TIMEOUT_BASE_S
+    assert gphoto2_ptp_session._capture_deadline_s(0.0) == gphoto2_ptp_session._CAPTURE_TIMEOUT_BASE_S
 
 
 # ----------------------------------------------------------------------
@@ -541,7 +542,7 @@ def test_unreadable_shutterspeed_gets_the_conservative_deadline(monkeypatch, tmp
         clock=clock,
     )
     backend, _ = _make_backend(monkeypatch, script)
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
 
     # A None shutterspeed maps to _UNKNOWN_EXPOSURE_S (30s), giving the same
     # 75s deadline as an actual 30s exposure, so the file at t=60 still
@@ -572,7 +573,7 @@ def test_long_exposure_is_given_time_to_finish(monkeypatch, tmp_path):
         clock=clock,
     )
     backend, _ = _make_backend(monkeypatch, script)
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
 
     # Deadline for a 30 s exposure is 75 s; the file lands at t = 60 s.
     result = backend.capture_image(tmp_path / "page_0004.jpg", _config())
@@ -591,7 +592,7 @@ def test_short_exposure_times_out_at_the_base_deadline(monkeypatch, tmp_path):
         clock=clock,
     )
     backend, _ = _make_backend(monkeypatch, script)
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
 
     # Deadline is ~15 s, so the first check past it fires on the first step.
     with pytest.raises(RuntimeError, match="timed out|no image after"):
@@ -611,7 +612,7 @@ def _timeout_message(monkeypatch, tmp_path, focusmode, name):
         events=[(GP_EVENT_TIMEOUT, None, 0.02)],
     )
     backend, _ = _make_backend(monkeypatch, script)
-    monkeypatch.setattr(gb, "_CAPTURE_TIMEOUT_BASE_S", 0.1)
+    monkeypatch.setattr(gphoto2_ptp_session, "_CAPTURE_TIMEOUT_BASE_S", 0.1)
 
     with pytest.raises(RuntimeError) as excinfo:
         backend.capture_image(tmp_path / name, _config())
@@ -654,7 +655,7 @@ def test_late_file_is_still_accepted(monkeypatch, tmp_path):
         clock=clock,
     )
     backend, _ = _make_backend(monkeypatch, script)
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
 
     # Deadline is ~15s; the file lands at t=30 (after the 10s TIMEOUT step
     # plus the 20s spent delivering FILE_ADDED) and must still be accepted.
@@ -692,10 +693,10 @@ def test_normal_capture_keeps_the_retry_count_and_deadline(monkeypatch, tmp_path
     # trigger attempts, each busy attempt but the last followed by a poll of
     # the full exposure-sized deadline, and the plain trigger error (not a
     # timeout) once the attempts run out.
-    assert gb._DEFAULT_RETRY == 3
-    assert gb._CAPTURE_TIMEOUT_BASE_S == 15.0
+    assert gphoto2_ptp_session._DEFAULT_RETRY == 3
+    assert gphoto2_ptp_session._CAPTURE_TIMEOUT_BASE_S == 15.0
     clock = _Clock()
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
     script = _busy_script(clock)
     backend, fake_gp = _make_backend(monkeypatch, script)
     error = fake_gp.GPhoto2Error("[-110] I/O in progress")
@@ -708,7 +709,7 @@ def test_normal_capture_keeps_the_retry_count_and_deadline(monkeypatch, tmp_path
     assert not any(
         isinstance(e, gb.CaptureTimeoutError) for e in _cause_chain(excinfo.value)
     ), "a busy trigger outside a focus check stays a trigger error"
-    deadline = gb._capture_deadline_s(gb._parse_exposure_seconds("1/125"))
+    deadline = gphoto2_ptp_session._capture_deadline_s(gphoto2_ptp_session._parse_exposure_seconds("1/125"))
     assert deadline == pytest.approx(15.0 + 2 / 125)
     gaps = [b - a for a, b in zip(script.trigger_times, script.trigger_times[1:])]
     assert all(deadline <= gap < deadline + 0.5 for gap in gaps), gaps
@@ -716,7 +717,7 @@ def test_normal_capture_keeps_the_retry_count_and_deadline(monkeypatch, tmp_path
 
 def test_normal_capture_waits_the_exposure_sized_deadline(monkeypatch, tmp_path):
     clock = _Clock()
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
     script = _Script(
         settings={"shutterspeed": "30"},
         events=[(GP_EVENT_TIMEOUT, None, 0.5)],
@@ -734,7 +735,7 @@ def test_normal_capture_waits_the_exposure_sized_deadline(monkeypatch, tmp_path)
 
 def test_focus_check_false_is_the_normal_capture(monkeypatch, tmp_path):
     clock = _Clock()
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
     script = _busy_script(clock)
     backend, fake_gp = _make_backend(monkeypatch, script)
     error = fake_gp.GPhoto2Error("[-110] I/O in progress")
@@ -747,12 +748,12 @@ def test_focus_check_false_is_the_normal_capture(monkeypatch, tmp_path):
 
 
 def test_focus_check_deadline_is_the_module_constant():
-    assert gb._FOCUS_CHECK_DEADLINE_S == 20.0
+    assert gphoto2_ptp_session._FOCUS_CHECK_DEADLINE_S == 20.0
 
 
 def test_focus_check_returns_the_file(monkeypatch, tmp_path):
     clock = _Clock()
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
     script = _Script(
         events=[(GP_EVENT_TIMEOUT, None, 4.0), (GP_EVENT_FILE_ADDED, _file_path(), 0.0)],
         clock=clock,
@@ -772,7 +773,7 @@ def test_focus_check_times_out_at_20_s_whatever_the_exposure(monkeypatch, tmp_pa
     # A "30" shutterspeed would size a 75 s deadline; the focus check
     # gives up at 20 s from the trigger regardless.
     clock = _Clock()
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
     script = _busy_script(clock, shutterspeed="30")
     backend, _ = _make_backend(monkeypatch, script)
 
@@ -793,7 +794,7 @@ def test_focus_check_times_out_at_20_s_whatever_the_exposure(monkeypatch, tmp_pa
 
 def test_focus_check_busy_trigger_is_one_attempt_then_a_timeout(monkeypatch, tmp_path):
     clock = _Clock()
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
     script = _busy_script(clock)
     backend, fake_gp = _make_backend(monkeypatch, script)
     error = fake_gp.GPhoto2Error("[-110] I/O in progress")
@@ -814,7 +815,7 @@ def test_focus_check_busy_trigger_is_one_attempt_then_a_timeout(monkeypatch, tmp
 
 def test_focus_check_busy_trigger_returns_a_file_that_lands_in_time(monkeypatch, tmp_path):
     clock = _Clock()
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
     script = _busy_script(
         clock,
         events=[(GP_EVENT_TIMEOUT, None, 6.0), (GP_EVENT_FILE_ADDED, _file_path(), 0.0)],
@@ -832,7 +833,7 @@ def test_focus_check_busy_trigger_returns_a_file_that_lands_in_time(monkeypatch,
 
 def test_focus_check_non_busy_trigger_error_is_not_a_timeout(monkeypatch, tmp_path):
     clock = _Clock()
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
     script = _busy_script(clock)
     backend, fake_gp = _make_backend(monkeypatch, script)
     script.triggers = [fake_gp.GPhoto2Error("[-7] I/O problem")]

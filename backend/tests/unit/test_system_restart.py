@@ -98,10 +98,10 @@ def test_capture_in_progress_is_restart_needed(helper):
 
 
 def test_power_route_still_uses_the_same_helper_path():
-    from app.api import system
+    from app.api import system_power
     from app.core import system_helper
 
-    assert system.HELPER == system_helper.HELPER
+    assert system_power.HELPER == system_helper.HELPER
 
 
 # ---------------------------------------------------------------------------
@@ -234,10 +234,10 @@ def test_restart_refusal_names_the_restart_and_how_long_without_captua_restartin
     """The refusal text says what is happening and for how long, with nothing restarting itself, in both places that send it."""
     import re
 
-    from app.api import system
+    from app.api import system_camera_kind
     from app.core import unit_activity
 
-    texts = [unit_activity.REFUSAL_MESSAGE, system._CAMERA_KIND_REFUSALS["backend_restarting"]]
+    texts = [unit_activity.REFUSAL_MESSAGE, system_camera_kind._CAMERA_KIND_REFUSALS["backend_restarting"]]
     assert texts[0] == texts[1]
     for text in texts:
         assert not re.search(r"Captua (is restarting|restarts)", text), text

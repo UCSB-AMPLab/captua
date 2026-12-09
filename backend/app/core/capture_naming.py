@@ -90,7 +90,7 @@ def capture_name_taken(output_dir: Path, name_stem: str) -> bool:
     return bool(files_carrying(output_dir, name_stem, first_only=True))
 
 
-# The resolution part capture.service.image_filename puts after `_c<n>` when asked to.
+# The resolution part capture.service_files.image_filename puts after `_c<n>` when asked to.
 _RESOLUTION_PART = re.compile(r"^_\d+x\d+(?=\.|" + re.escape(PREVIEW_SIDECAR_SUFFIX) + ")")
 
 

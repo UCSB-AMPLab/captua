@@ -35,19 +35,18 @@ from app.core.list_import import (
     ProjectLockUnavailable,
     ListIdReused,
     ListUnverifiable,
-    ListRefused,
+    ProjectNeedsAdmin,
+    import_list,
+)
+from app.core.list_import_checks import ListRefused, ListUnreadable, parse_list_file, stem_is_well_formed
+from app.core.list_import_files import (
     ListItemIdDiffers,
     ListItemIdRequired,
     ListItemNotFound,
-    ListUnreadable,
-    ProjectNeedsAdmin,
     done_key,
-    import_list,
-    parse_list_file,
     latest_report,
     report_filename,
     set_done_mark,
-    stem_is_well_formed,
     stored_lists,
 )
 from app.models.volume import Volume
@@ -63,7 +62,7 @@ logger = logging.getLogger(__name__)
 allow_contributor = RoleChecker(["admin", "operator"])
 allow_read_only = RoleChecker(["admin", "operator", "reviewer"])
 # Confirming that a list item's work is finished is a review decision, as
-# approving a record is (allow_reviewer in app/api/records.py).
+# approving a record is (allow_reviewer in app/api/records_access.py).
 allow_reviewer = RoleChecker(["admin", "reviewer"])
 
 # A list carries a few hundred bytes per item; 10 MB is tens of thousands of
