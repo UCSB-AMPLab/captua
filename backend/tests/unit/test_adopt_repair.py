@@ -478,21 +478,21 @@ def test_without_a_read_remote_the_repair_is_refused(client, db_session, overrid
 
 @pytest.mark.unit
 def test_two_repairs_at_once_one_acts(db_session, override_projects_root, read_remote, kill):
-    from app.core import adopt_repair, offsite_free
+    from app.core import adopt_repair, offsite_restore
     from app.core.adopt_repair import RepairRefused
     from app.core.db import SessionLocal
 
     root = override_projects_root
     _, _, plan, lost = _blocked(db_session, root, kill, bucket=read_remote)
     paused, go = threading.Event(), threading.Event()
-    real = offsite_free._copy_result
+    real = offsite_restore._copy_result
 
     def copy(key, dest):
         paused.set()
         go.wait(30)
         return real(key, dest)
 
-    kill.setattr(offsite_free, "_copy_result", copy)
+    kill.setattr(offsite_restore, "_copy_result", copy)
     outcome = {}
 
     def first():
@@ -855,7 +855,7 @@ def test_the_storage_is_not_switched_while_an_adoption_recovery_or_repair_runs(c
 @pytest.mark.unit
 def test_a_repair_whose_storage_setting_changes_midway_cleans_the_directory_it_used(
         db_session, override_projects_root, read_remote, kill, tmp_path):
-    from app.core import adopt_repair, offsite_free, storage_override
+    from app.core import adopt_repair, storage_override, offsite_restore
     from app.core.adopt_repair import RepairRefused
     from app.core.db import SessionLocal
     from app.core.paths import ADOPTION_REPAIR_STAGING_DIR
@@ -868,14 +868,14 @@ def test_a_repair_whose_storage_setting_changes_midway_cleans_the_directory_it_u
     read_remote.put(key, b"bytes that are not the master's")
     elsewhere = tmp_path / "elsewhere"
     (elsewhere / ADOPTION_REPAIR_STAGING_DIR).mkdir(parents=True)
-    real = offsite_free._copy_result
+    real = offsite_restore._copy_result
 
     def copy(k, dest):
         result = real(k, dest)
         kill.setattr(storage_override, "get_storage_override_or_fallback", lambda: (str(elsewhere), False))
         return result
 
-    kill.setattr(offsite_free, "_copy_result", copy)
+    kill.setattr(offsite_restore, "_copy_result", copy)
     session = SessionLocal()
     try:
         with pytest.raises(RepairRefused) as refused:
@@ -1148,7 +1148,7 @@ def test_a_kill_at_any_point_of_a_cleanup_leaves_a_state_the_next_repair_clears(
                                                                                 read_remote, kill, call, nth):
     """The cleanup after a refused fetch removes the two staged copies (two unlinks) and then the directory (one
     rmdir); a kill at each of those calls leaves a state the next repair clears."""
-    from app.core import adopt_repair, offsite_free
+    from app.core import adopt_repair, offsite_restore
     from app.core.db import SessionLocal
     from app.core.paths import ADOPTION_REPAIR_STAGING_DIR
 
@@ -1164,7 +1164,7 @@ def test_a_kill_at_any_point_of_a_cleanup_leaves_a_state_the_next_repair_clears(
     for r in lost:
         r.new_path.unlink()
     assert _recover()["outcome"] == "unfinished"
-    real_copy = offsite_free._copy_result
+    real_copy = offsite_restore._copy_result
     copies = []
 
     def copy(key, dest):
@@ -1190,7 +1190,7 @@ def test_a_kill_at_any_point_of_a_cleanup_leaves_a_state_the_next_repair_clears(
             return real[name](path, *a, **kw)
         return remove
 
-    kill.setattr(offsite_free, "_copy_result", copy)
+    kill.setattr(offsite_restore, "_copy_result", copy)
     kill.setattr(os, "unlink", removal("unlink"))
     kill.setattr(os, "rmdir", removal("rmdir"))
     session = SessionLocal()

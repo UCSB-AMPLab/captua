@@ -921,7 +921,8 @@ def free_volume(
     bucket listing's both equal its offsite row's; the job's result lists
     the files freed and those refused.
     """
-    from app.core.offsite_free import FreeRefused, start_free
+    from app.core.offsite_free import FreeRefused
+    from app.core.offsite_free_jobs import start_free
 
     try:
         job = start_free(db, volume_id, current_user.username)
@@ -943,7 +944,8 @@ def restore_volume(
     queued or running or its files are being read for upload. Allowed in
     offline mode: it reads from the bucket and sends nothing out.
     """
-    from app.core.offsite_free import FreeRefused, start_restore
+    from app.core.offsite_free import FreeRefused
+    from app.core.offsite_free_jobs import start_restore
 
     try:
         job = start_restore(db, volume_id, current_user.username)
@@ -967,7 +969,7 @@ def offsite_job_status(
     starts, is the admin's alone: an operator is answered 403 for it, with
     nothing of the job.
     """
-    from app.core.offsite_free import offsite_jobs
+    from app.core.offsite_free_jobs import offsite_jobs
 
     job = offsite_jobs.get(job_id)
     if job is None or job.volume_id != volume_id:

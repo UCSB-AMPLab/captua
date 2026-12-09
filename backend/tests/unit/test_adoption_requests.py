@@ -601,20 +601,20 @@ def test_a_recovery_is_reported_running_with_the_journals_request(client, db_ses
 
 @pytest.mark.unit
 def test_a_repair_is_reported_running(client, db_session, override_projects_root, read_remote, kill):
-    from app.core import adopt_repair, offsite_free
+    from app.core import adopt_repair, offsite_restore
     from app.core.db import SessionLocal
 
     root = override_projects_root
     src, tgt, _, _ = _blocked(db_session, root, kill, bucket=read_remote)
     paused, go = threading.Event(), threading.Event()
-    real = offsite_free._copy_result
+    real = offsite_restore._copy_result
 
     def copy(key, dest):
         paused.set()
         go.wait(30)
         return real(key, dest)
 
-    kill.setattr(offsite_free, "_copy_result", copy)
+    kill.setattr(offsite_restore, "_copy_result", copy)
     out = {}
 
     def run():

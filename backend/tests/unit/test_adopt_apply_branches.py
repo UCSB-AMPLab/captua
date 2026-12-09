@@ -319,24 +319,24 @@ def _missing_master(root: Path, owner: int = 5):
 
 
 def _copy_writes(monkeypatch, body: bytes = b"fetched bytes"):
-    from app.core import adopt_repair, offsite_free
+    from app.core import adopt_repair, offsite_restore
 
     def copy_result(key, path):
         Path(path).write_bytes(body)
         return 0, None
 
-    monkeypatch.setattr(offsite_free, "_copy_result", copy_result)
+    monkeypatch.setattr(offsite_restore, "_copy_result", copy_result)
     monkeypatch.setattr(adopt_repair, "_verify", lambda path, m, sha1, sha256, index, code, source_kind=None: index)
 
 
 @pytest.mark.unit
 def test_a_failed_copy_refuses_and_removes_the_staging_directory(override_projects_root, monkeypatch):
-    from app.core import adopt_repair, offsite_free
+    from app.core import adopt_repair, offsite_restore
     from app.core.adopt_repair import RepairRefused
 
     m = _missing_master(override_projects_root)
     staging = adopt_repair.staging_dir()
-    monkeypatch.setattr(offsite_free, "_copy_result", lambda key, path: (1, "rclone stopped"))
+    monkeypatch.setattr(offsite_restore, "_copy_result", lambda key, path: (1, "rclone stopped"))
 
     with pytest.raises(RepairRefused) as refused:
         adopt_repair._fetch_and_place(True, [m], staging)

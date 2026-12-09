@@ -885,7 +885,7 @@ def list_freeable_volumes(
     `volumes_with_unsent_records`; an open missing record and a record
     prepared for a retake do not count.
     """
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     return freeable_volumes(db)
 

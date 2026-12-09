@@ -44,7 +44,7 @@ def _old_layout_image(db, vol, root, name, data, preview=None):
 
 def _hand_freed(db, root):
     """A received old-layout volume whose CR2 master was removed by hand and marked freed; its preview is kept."""
-    from app.core.offsite_free import mark_freed
+    from app.core.offsite_mark_freed import mark_freed
 
     vol = _volume(db)
     img, master = _old_layout_image(db, vol, root, "f1.CR2", b"raw one", preview=b"preview one")

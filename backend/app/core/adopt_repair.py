@@ -960,21 +960,21 @@ def _fetch_and_place(landed: bool, missing: List[_Missing], staging: Path) -> Li
 def _fetch_all(missing: List[_Missing], staging: Path) -> tuple:
     """([(staged path, missing)], {(kind, owner): staged path}, the fixity index) of every file but the thumbnails,
     each fetched into `staging`, verified and synced."""
-    from app.core import offsite_free
+    from app.core import offsite_restore
 
     ready: List[tuple] = []
     fetched = {}
     index = None
     for m in (x for x in missing if x.kind != "thumbnail"):
         path = staging / _staged_name(m)
-        rc, error = offsite_free._copy_result(m.key, path)
+        rc, error = offsite_restore._copy_result(m.key, path)
         if error is not None:
             logger.warning(f"Adoption repair: {error}")
-            if rc in offsite_free.ABSENT_RETURN_CODES:
+            if rc in offsite_restore.ABSENT_RETURN_CODES:
                 raise RepairRefused(409, "repair_object_missing", OBJECT_MISSING_MESSAGE, file=_entry(m))
             raise RepairRefused(503, "repair_copy_failed", COPY_FAILED_MESSAGE, file=_entry(m))
         index = _verify(path, m, m.sha1, m.sha256, index, "repair_digest_mismatch")
-        offsite_free._fsync_file(path)
+        offsite_restore._fsync_file(path)
         fetched[(m.kind, m.owner)] = path
         ready.append((path, m))
     return ready, fetched, index
@@ -994,7 +994,7 @@ def _derive_all(missing: List[_Missing], staging: Path, ready: List[tuple], fetc
 
 def _place_all(ready: List[tuple]) -> None:
     """Refuse a destination taken meanwhile, then rename every staged file into place and sync the directories."""
-    from app.core import offsite_free
+    from app.core import offsite_restore
 
     for _, m in ready:
         if os.path.lexists(m.old) or os.path.lexists(m.new):
@@ -1002,7 +1002,7 @@ def _place_all(ready: List[tuple]) -> None:
     for path, m in ready:
         _place(path, m.dest)
     for directory in sorted({m.dest.parent for _, m in ready}):
-        offsite_free._fsync_dir(directory)
+        offsite_restore._fsync_dir(directory)
 
 
 def _verify(path: Path, m: "_Missing", sha1: Optional[str], sha256: Optional[str], index, code: str,
@@ -1013,7 +1013,7 @@ def _verify(path: Path, m: "_Missing", sha1: Optional[str], sha256: Optional[str
     disk it is repair_not_possible, the thumbnail being
     `thumbnail_source_unverified`.
     """
-    from app.core import offsite_free
+    from app.core import offsite_freeing
     from app.core.integrity import _sha256
 
     def refuse(digest):
@@ -1023,7 +1023,7 @@ def _verify(path: Path, m: "_Missing", sha1: Optional[str], sha256: Optional[str
                                           "why_not": "thumbnail_source_unverified"}])
         raise RepairRefused(409, code, DIGEST_MESSAGE, file=_entry(m), digest=digest)
 
-    if offsite_free._stable_sha1(path) != sha1:
+    if offsite_freeing._stable_sha1(path) != sha1:
         refuse("sha1")
     kind = source_kind or m.kind
     if sha256 is None and kind in _PAGE_KINDS:
@@ -1064,7 +1064,7 @@ def _page_sha256(index, kind: str, m: "_Missing") -> Optional[str]:
 
 def _derive_thumbnail(m: "_Missing", source: Path, staging: Path) -> Path:
     """Make the thumbnail again from verified bytes, written by generate_thumbnail into the staging directory."""
-    from app.core import offsite_free, thumbnail
+    from app.core import thumbnail, offsite_restore
 
     try:
         made = thumbnail.generate_thumbnail(source, staging)
@@ -1073,5 +1073,5 @@ def _derive_thumbnail(m: "_Missing", source: Path, staging: Path) -> Path:
         made = None
     if not made:
         raise RepairRefused(409, "repair_thumbnail_failed", THUMBNAIL_MESSAGE, file=_entry(m))
-    offsite_free._fsync_file(Path(made))
+    offsite_restore._fsync_file(Path(made))
     return Path(made)

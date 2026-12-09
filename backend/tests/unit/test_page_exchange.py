@@ -291,7 +291,7 @@ def test_camera_work_on_the_unit_refuses_the_exchange(client, db_session, captur
 @pytest.mark.parametrize("action", ["free", "restore"])
 def test_a_free_or_restore_of_the_volume_refuses_the_exchange(client, db_session, capture_settings,
                                                               override_projects_root, monkeypatch, action):
-    from app.core.offsite_free import offsite_jobs
+    from app.core.offsite_free_jobs import offsite_jobs
 
     vol = _volume(db_session)
     rec = _record(db_session, vol, 1, [("left", 1, True), ("right", 1, True)], root=override_projects_root)

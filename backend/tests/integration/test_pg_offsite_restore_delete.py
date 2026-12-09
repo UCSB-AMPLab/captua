@@ -1,6 +1,6 @@
 """A restore's placement and a record delete, concurrently, on PostgreSQL.
 
-app.core.offsite_free._place puts a restored file in place and clears its
+app.core.offsite_restore._place puts a restored file in place and clears its
 freed state in one transaction, under the record's row lock, after reading
 the image again. delete_record takes the same lock before it chooses the
 files to unlink, and unlinks them only after its commit. So whichever takes
@@ -123,22 +123,23 @@ def pg(override_projects_root):
 @pytest.fixture
 def fake_copy(monkeypatch):
     """The bucket's copy, written to the staging file without rclone."""
-    import app.core.offsite_free as of
+    from app.core import offsite_restore
 
     def copy(key, dest):
         dest.write_bytes(BYTES)
         return None
 
-    monkeypatch.setattr(of, "_copy_from_bucket", copy)
+    monkeypatch.setattr(offsite_restore, "_copy_from_bucket", copy)
 
 
 def _restore(pg, out):
     import app.core.offsite_free as of
+    from app.core import offsite_restore
 
     out["restore_start"] = time.monotonic()
     with pg["Session"]() as db:
         obj = of._objects(db, pg["volume"], freed=True)[0]
-        entry, refusal = of._restore_one(db, obj)
+        entry, refusal = offsite_restore._restore_one(db, obj)
     out["restore"] = "restored" if entry is not None else refusal["reason"]
     out["restore_done"] = time.monotonic()
 
@@ -171,9 +172,9 @@ def _image_row_exists(pg):
 
 @pytest.mark.integration
 def test_a_placement_holding_the_lock_makes_the_delete_remove_the_placed_file(pg, fake_copy, monkeypatch):
-    import app.core.offsite_free as of
+    from app.core import offsite_restore
 
-    real = of._fsync_dir
+    real = offsite_restore._fsync_dir
 
     def slow_under_the_lock(directory):
         # Called by _place after os.replace and before its commit: the
@@ -181,7 +182,7 @@ def test_a_placement_holding_the_lock_makes_the_delete_remove_the_placed_file(pg
         real(directory)
         time.sleep(HOLD)
 
-    monkeypatch.setattr(of, "_fsync_dir", slow_under_the_lock)
+    monkeypatch.setattr(offsite_restore, "_fsync_dir", slow_under_the_lock)
     out = {}
     _both(lambda: _restore(pg, out), lambda: _delete(pg, out))
 
