@@ -24,13 +24,13 @@ from tests.unit.test_rebuild_volume import (
 
 
 def _load(bundle: Path, stem: str = STEM):
-    from app.core.rebuild_volume import load_bundle
+    from app.core.rebuild_volume_bundle import load_bundle
 
     return load_bundle(str(bundle), stem)
 
 
 def _load_refused(bundle: Path):
-    from app.core.rebuild_volume import RebuildRefused
+    from app.core.rebuild_volume_bundle import RebuildRefused
 
     with pytest.raises(RebuildRefused) as caught:
         _load(bundle)
@@ -263,14 +263,14 @@ def _record(**over) -> dict:
      {"ordinal": 1, "volumeOrder": 1, "reason": "rotate_deg_invalid", "value": 45}),
 ])
 def test_a_plan_record_is_refused_for_its_first_problem(over, problem):
-    from app.core.rebuild_volume import _record_problem
+    from app.core.rebuild_volume_bundle import _record_problem
 
     assert _record_problem(STEM, 1, _record(**over)) == problem
 
 
 @pytest.mark.unit
 def test_a_single_record_with_missing_side_is_refused():
-    from app.core.rebuild_volume import _record_problem
+    from app.core.rebuild_volume_bundle import _record_problem
 
     rec = _record(mode="single", pairId=None, missingSide="left",
                   images=[{"volumeOrder": 1, "filename": _name(1, 0), "role": "single", "rotateDeg": 0}])
@@ -279,7 +279,7 @@ def test_a_single_record_with_missing_side_is_refused():
 
 @pytest.mark.unit
 def test_a_record_named_after_its_offset_index_is_accepted():
-    from app.core.rebuild_volume import _record_problem
+    from app.core.rebuild_volume_bundle import _record_problem
 
     rec = _record(pairId=_pair_id(4), images=[
         {"volumeOrder": 2, "filename": _name(4, 0), "role": "left", "rotateDeg": 270},
@@ -310,7 +310,7 @@ def test_a_counter_above_counter_after_with_a_record_of_the_volumes_own_is_refus
 def test_a_master_put_on_the_card_before_the_counters_raise_is_refused(
         remote, db_session, override_projects_root, tmp_path, monkeypatch):
     from app.core import capture_counter
-    from app.core.rebuild_volume import RebuildRefused
+    from app.core.rebuild_volume_bundle import RebuildRefused
 
     _volume(db_session)
     bundle = _bundle(tmp_path, remote)
