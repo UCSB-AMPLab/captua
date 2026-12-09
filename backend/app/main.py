@@ -161,7 +161,7 @@ async def lifespan(app: FastAPI):
     catalogue_backup_scheduler.start()
     # Schedule the offsite image upload (NEH-227). A no-op on a unit with no
     # offsite remote or no tenant prefix configured.
-    from app.core.image_upload import image_upload_scheduler
+    from app.core.image_upload_schedule import image_upload_scheduler
 
     image_upload_scheduler.start()
     # Poll Fisqua for the status of sent volumes, every ten minutes

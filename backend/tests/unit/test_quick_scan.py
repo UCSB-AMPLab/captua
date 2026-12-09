@@ -430,12 +430,14 @@ def test_nothing_is_written_to_the_volume_tables_or_any_manifest(client, db_sess
 
 @pytest.mark.unit
 def test_nothing_is_offered_for_upload_or_freeing_or_counted_in_activity(client, db_session, people, cams):
-    from app.core import image_upload, offsite_free
+    from app.core import offsite_free
+    from app.core import image_upload_keys
+    from app.core import image_upload_cards
     h = people["operator"][1]
     sid = _start(client, h)["id"]
     assert _capture(client, h, sid).status_code == 200
-    assert image_upload.pending_work(db_session) == []
-    assert image_upload.colour_card_work(db_session) == []
+    assert image_upload_keys.pending_work(db_session) == []
+    assert image_upload_cards.colour_card_work(db_session) == []
     assert offsite_free.freeable_volumes(db_session)["volumes"] == []
     admin_h = people["admin"][1]
     assert all(day.get("captured", 0) == 0 for day in client.get("/activity/daily", headers=admin_h).json())

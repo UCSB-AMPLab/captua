@@ -122,7 +122,7 @@ ordinal order, is written whole or not at all:
    master freed with the listed size, the shared capture id and pair id,
    each image's role and rotation) and a verified offsite row per image at
    the planned key with the planned SHA1, committed through
-   app.core.image_upload._claim, the path adopt-map writes its rows by;
+   app.core.image_upload_rows._claim, the path adopt-map writes its rows by;
 4. after that commit, one line per image in
    `<stem>/metadata/offsite-freed-<UTC>.jsonl`, as mark-freed writes it,
    with `method: "rebuild"`.
@@ -376,7 +376,7 @@ def _freed_entry(image_id: int, record_id: int, file_path: str, key: str, sha1: 
 
 def _offsite_tenant() -> str:
     from app.core import config
-    from app.core.image_upload import ImageUploadMisconfigured, configured_tenant
+    from app.core.image_upload_keys import ImageUploadMisconfigured, configured_tenant
 
     if not config.settings.OFFSITE_REMOTE.strip():
         raise RebuildRefused("offsite is not configured on this unit: CAPTUA_OFFSITE_REMOTE is empty")
@@ -523,7 +523,7 @@ def rebuild_volume(db: Session, stem: str, bundle_dir: str, *, apply: bool = Fal
 def _run(db: Session, *, apply: bool, stem: str, bundle_dir: str, counter_after: int, planned: List[Planned],
          tenant: str, volume_id: int, project_name: str, root: Path, volume_dir: Path) -> dict:
     """The checks on the unit, then (with `apply`) the writes; under _volume_lock when applied."""
-    from app.core.image_upload import capture_key
+    from app.core.image_upload_keys import capture_key
     from app.models.volume import Volume
 
     # Read again here: an applied run reads it under the volume's lock file.
@@ -770,7 +770,7 @@ def _write_record(db: Session, p: Planned, *, volume_id: int, stem: str, project
                   keys: Dict[str, str], paths: Dict[str, str], sizes: Dict[str, int], volume_dir: Path,
                   in_manifest: Dict[str, dict]) -> dict:
     """Write one record whole: its thumbnails, its manifest line, then its rows in one commit (module header)."""
-    from app.core import image_upload
+    from app.core import image_upload_keys, image_upload_rows
     from app.core.volume_stem import locked_volume_query
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
@@ -835,13 +835,13 @@ def _write_record(db: Session, p: Planned, *, volume_id: int, stem: str, project
             db.add(OffsiteObject(record_image_id=image.id, kind="capture", object_key=keys[img.filename],
                                  local_sha1=img.sha1, verified_at=at))
         last, last_image = p.images[-1], images[-1]
-        state = image_upload._image_state(db, last_image.id)
+        state = image_upload_rows._image_state(db, last_image.id)
         try:
-            image_upload._claim(db, None, image_upload.Work(last_image.id, "capture", stem,
+            image_upload_rows._claim(db, None, image_upload_keys.Work(last_image.id, "capture", stem,
                                                             paths[last.filename]),
                                 keys[last.filename], state, local_sha1=last.sha1, verified_at=at)
             committed = True
-        except image_upload._ImageMoved as exc:
+        except image_upload_rows._ImageMoved as exc:
             raise RebuildFailed(f"the record {p.ordinal} ({', '.join(i.filename for i in p.images)}) changed "
                                 "while it was written; it was rolled back") from exc
         result = {"record_id": record.id, "image_ids": [i.id for i in images], "freed_at": at}

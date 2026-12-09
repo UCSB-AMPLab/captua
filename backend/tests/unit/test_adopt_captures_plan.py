@@ -791,11 +791,11 @@ def test_an_image_without_a_verified_capture_or_preview_row_is_refused(db_sessio
 
 @pytest.mark.unit
 def test_a_volume_the_upload_state_does_not_count_as_received_is_refused(db_session, override_projects_root, tenant, monkeypatch):
-    from app.core import image_upload
+    from app.core import image_upload_status
 
     src, tgt, _ = _default(db_session, override_projects_root)
-    real = image_upload.volume_upload_state
-    monkeypatch.setattr(image_upload, "volume_upload_state",
+    real = image_upload_status.volume_upload_state
+    monkeypatch.setattr(image_upload_status, "volume_upload_state",
                         lambda db, c: {**real(db, c), "received": False, "verified": 11})
 
     plan = _plan(db_session, src, tgt)

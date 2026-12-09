@@ -253,9 +253,10 @@ def _keep(client, vid):
 def test_a_keep_committed_before_a_shots_first_claim_stops_its_upload(client, remote, db_session,
                                                                       override_projects_root, monkeypatch):
     from app.core import image_upload
+    from app.core import image_upload_cards
     vol = _volume(db_session)
     _shots(db_session, vol, override_projects_root)
-    real_listed = image_upload.listed_object
+    real_listed = image_upload_cards.listed_object
     kept = []
 
     def listed_after_a_keep(key):
@@ -265,7 +266,7 @@ def test_a_keep_committed_before_a_shots_first_claim_stops_its_upload(client, re
             kept.append(resp)
         return real_listed(key)
 
-    monkeypatch.setattr(image_upload, "listed_object", listed_after_a_keep)
+    monkeypatch.setattr(image_upload_cards, "listed_object", listed_after_a_keep)
     result = image_upload.run_image_upload(db_session)
     assert result["uploaded"] == 0 and remote.calls("copyto") == []
     assert _card_rows(db_session) == {}
@@ -275,16 +276,17 @@ def test_a_keep_committed_before_a_shots_first_claim_stops_its_upload(client, re
 def test_a_keep_during_a_shots_copy_is_refused_and_the_copy_completes(client, remote, db_session,
                                                                       override_projects_root, monkeypatch):
     from app.core import image_upload
+    from app.core import image_upload_cards
     vol = _volume(db_session)
     _shots(db_session, vol, override_projects_root)
     answers = []
-    real_upload = image_upload.upload_file
+    real_upload = image_upload_cards.upload_file
 
     def upload_with_a_keep(local, key):
         answers.append(_keep(client, vol.id))
         return real_upload(local, key)
 
-    monkeypatch.setattr(image_upload, "upload_file", upload_with_a_keep)
+    monkeypatch.setattr(image_upload_cards, "upload_file", upload_with_a_keep)
     result = image_upload.run_image_upload(db_session)
     assert result["uploaded"] == 2, result
     assert answers[0].status_code == 409 and answers[0].json()["detail"]["code"] == "already_left_unit"
@@ -293,10 +295,10 @@ def test_a_keep_during_a_shots_copy_is_refused_and_the_copy_completes(client, re
 @pytest.mark.unit
 def test_a_shots_first_claim_takes_the_volume_row_for_share(remote, db_session, override_projects_root, monkeypatch):
     from sqlalchemy.orm import Query
-    from app.core import image_upload
+    from app.core import image_upload_cards
     vol = _volume(db_session)
     shots = _shots(db_session, vol, override_projects_root)
-    state = image_upload._card_state(db_session, shots[0].id)
+    state = image_upload_cards._card_state(db_session, shots[0].id)
     asked = []
     real = Query.with_for_update
 
@@ -305,7 +307,7 @@ def test_a_shots_first_claim_takes_the_volume_row_for_share(remote, db_session, 
         return real(self, *a, **kw)
 
     monkeypatch.setattr(Query, "with_for_update", spy)
-    image_upload._claim_card(db_session, None, image_upload.CardWork(shots[0].id, "shot"),
+    image_upload_cards._claim_card(db_session, None, image_upload_cards.CardWork(shots[0].id, "shot"),
                              f"{TENANT}/{STEM}/calibration/{shots[0].filename}", state, local_sha1="0" * 40)
     assert asked == [("Volume", {"read": True})]
 
@@ -328,10 +330,10 @@ def _delivery_of(db, shot):
 @pytest.mark.unit
 @pytest.mark.parametrize("path,code", [("_stage", "staging_failed"), ("stable_digests", "file_unstable")])
 def test_each_skip_records_its_reason(remote, db_session, override_projects_root, monkeypatch, path, code):
-    from app.core import image_upload
+    from app.core import image_upload_cards
     vol = _volume(db_session)
     shots = _shots(db_session, vol, override_projects_root)
-    monkeypatch.setattr(image_upload, path, lambda p: None)
+    monkeypatch.setattr(image_upload_cards, path, lambda p: None)
     _run(db_session)
     rows = _card_rows(db_session)
     assert {(k, r.last_skip_reason, r.skip_count, r.refused_at) for k, r in rows.items()} == {
@@ -356,10 +358,11 @@ def test_a_listing_without_a_checksum_records_unverified_then_listed_without_sha
 @pytest.mark.unit
 def test_ten_runs_skipping_for_one_reason_make_the_shot_undeliverable(remote, db_session,
                                                                       override_projects_root, monkeypatch):
-    from app.core import colour_card, image_upload
+    from app.core import colour_card
+    from app.core import image_upload_cards
     vol = _volume(db_session)
     shots = _shots(db_session, vol, override_projects_root)
-    monkeypatch.setattr(image_upload, "_stage", lambda p: None)
+    monkeypatch.setattr(image_upload_cards, "_stage", lambda p: None)
     for n in range(1, 10):
         _run(db_session)
         assert {r.skip_count for r in _card_rows(db_session).values()} == {n}
@@ -379,14 +382,14 @@ def test_ten_runs_skipping_for_one_reason_make_the_shot_undeliverable(remote, db
 
 @pytest.mark.unit
 def test_a_success_resets_the_count(remote, db_session, override_projects_root, monkeypatch):
-    from app.core import image_upload
+    from app.core import image_upload_cards
     vol = _volume(db_session)
     _shots(db_session, vol, override_projects_root)
-    real = image_upload._stage
-    monkeypatch.setattr(image_upload, "_stage", lambda p: None)
+    real = image_upload_cards._stage
+    monkeypatch.setattr(image_upload_cards, "_stage", lambda p: None)
     for _ in range(9):
         _run(db_session)
-    monkeypatch.setattr(image_upload, "_stage", real)
+    monkeypatch.setattr(image_upload_cards, "_stage", real)
     _run(db_session)
     rows = _card_rows(db_session)
     assert {(r.verified_at is not None, r.skip_count, r.last_skip_reason) for r in rows.values()} == {(True, 0, None)}
@@ -394,15 +397,15 @@ def test_a_success_resets_the_count(remote, db_session, override_projects_root, 
 
 @pytest.mark.unit
 def test_another_reason_starts_the_count_again(remote, db_session, override_projects_root, monkeypatch):
-    from app.core import image_upload
+    from app.core import image_upload_cards
     vol = _volume(db_session)
     _shots(db_session, vol, override_projects_root)
-    real = image_upload._stage
-    monkeypatch.setattr(image_upload, "_stage", lambda p: None)
+    real = image_upload_cards._stage
+    monkeypatch.setattr(image_upload_cards, "_stage", lambda p: None)
     for _ in range(5):
         _run(db_session)
-    monkeypatch.setattr(image_upload, "_stage", real)
-    monkeypatch.setattr(image_upload, "stable_digests", lambda p: None)
+    monkeypatch.setattr(image_upload_cards, "_stage", real)
+    monkeypatch.setattr(image_upload_cards, "stable_digests", lambda p: None)
     _run(db_session)
     assert {(r.last_skip_reason, r.skip_count) for r in _card_rows(db_session).values()} == {("file_unstable", 1)}
 
@@ -410,10 +413,10 @@ def test_another_reason_starts_the_count_again(remote, db_session, override_proj
 @pytest.mark.unit
 def test_a_shot_that_was_never_read_does_not_stop_a_keep(client, remote, db_session, override_projects_root,
                                                          monkeypatch):
-    from app.core import image_upload
+    from app.core import image_upload_cards
     vol = _volume(db_session)
     _shots(db_session, vol, override_projects_root)
-    monkeypatch.setattr(image_upload, "_stage", lambda p: None)
+    monkeypatch.setattr(image_upload_cards, "_stage", lambda p: None)
     _run(db_session)
     assert _keep(client, vol.id).status_code == 200
 
@@ -446,15 +449,16 @@ def test_a_keep_before_the_claim_stops_a_shot_that_has_a_skip_row(client, remote
                                                                   override_projects_root, monkeypatch):
     """A row that only records a skip is no evidence the volume was checked: the next claim still checks it."""
     from app.core import image_upload
+    from app.core import image_upload_cards
     vol = _volume(db_session)
     _shots(db_session, vol, override_projects_root)
-    real_stage = image_upload._stage
-    monkeypatch.setattr(image_upload, "_stage", lambda p: None)
+    real_stage = image_upload_cards._stage
+    monkeypatch.setattr(image_upload_cards, "_stage", lambda p: None)
     _run(db_session)
     rows = _card_rows(db_session)
     assert len(rows) == 2 and all(r.local_sha1 is None for r in rows.values())
-    monkeypatch.setattr(image_upload, "_stage", real_stage)
-    real_listed = image_upload.listed_object
+    monkeypatch.setattr(image_upload_cards, "_stage", real_stage)
+    real_listed = image_upload_cards.listed_object
     kept = []
 
     def listed_after_a_keep(key):
@@ -464,7 +468,7 @@ def test_a_keep_before_the_claim_stops_a_shot_that_has_a_skip_row(client, remote
             kept.append(resp)
         return real_listed(key)
 
-    monkeypatch.setattr(image_upload, "listed_object", listed_after_a_keep)
+    monkeypatch.setattr(image_upload_cards, "listed_object", listed_after_a_keep)
     result = image_upload.run_image_upload(db_session)
     assert kept, "the keep was made during the run"
     assert result["uploaded"] == 0 and remote.calls("copyto") == []

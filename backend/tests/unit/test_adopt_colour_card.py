@@ -611,7 +611,7 @@ def test_a_target_whose_shots_are_offsite_only_under_retired_keys_cannot_be_kept
     shots' retired rows, linked by retired_shot_id, say that the volume's files are offsite.
     """
     from app.core import kept_volumes
-    from app.core.image_upload import colour_card_work
+    from app.core.image_upload_cards import colour_card_work
     from app.models.record import Record
     from tests.unit.test_offsite_free import _as
 

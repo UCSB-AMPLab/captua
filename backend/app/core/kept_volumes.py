@@ -43,13 +43,13 @@ parent, keeps it:
 
 While a volume is kept:
 
-* none of its images is copied offsite: image_upload.pending_work leaves it
+* none of its images is copied offsite: image_upload_keys.pending_work leaves it
   out, and a run re-reads the flag with each object before staging it
-  (image_upload._image_state), so a keep committed meanwhile is caught;
+  (image_upload_rows._image_state), so a keep committed meanwhile is caught;
 * none of its Fisqua outbox rows is promoted or sent: a handover still
   queues its `waiting_for_upload` row (enqueue_handover), and the row waits
   there, neither superseded nor refused (fisqua_outbox._promote);
-* it counts as pending nowhere (image_upload.volume_upload_state,
+* it counts as pending nowhere (image_upload_status.volume_upload_state,
   unit_upload_summary);
 * nothing of it can be freed from the card (offsite_free refuses it, code
   `kept_on_unit`), though a kept volume has nothing verified offsite.
@@ -80,7 +80,7 @@ start-up writes it, unit_mode.initialise) mode_for_insert locks nothing.
 Every path here that locks more than one volume row
 takes them in ascending id order: refuse_kept_move (after the records'
 locks), lock_for_reparent, keep() and release(). A path that takes one
-volume row only (image_upload._claim, record FOR UPDATE then its
+volume row only (image_upload_rows._claim, record FOR UPDATE then its
 volume FOR SHARE; the creation paths' parent FOR SHARE) cannot close a
 cycle with them. The switch's include (unit_mode._decide_kept) locks
 every kept row in ascending id order before its UPDATE, so it takes them
@@ -93,7 +93,7 @@ The rows keep(), release() and the include write are locked FOR NO KEY
 UPDATE (_lock, `with_for_update(key_share=True)`). That
 conflicts with every lock the arguments above rely on: FOR SHARE (the
 creation paths' parent, the re-parent's new parent, refuse_kept_move's
-source, image_upload._claim's volume), FOR UPDATE (refuse_kept_move's
+source, image_upload_rows._claim's volume), FOR UPDATE (refuse_kept_move's
 target, record_sequence.next_sequences, the PATCH's own row) and FOR NO
 KEY UPDATE (another keep, release or include). It does not conflict with FOR KEY SHARE, the lock PostgreSQL
 takes implicitly on a volume row for the foreign-key check of every
@@ -219,12 +219,12 @@ def kept_on_create(mode: str, requested: Optional[bool], is_admin: bool) -> bool
 def kept_volumes(db: Session) -> list:
     """Every kept volume but the testing ones as {id, name, files}, in id order; `files` is the count Captua would copy offsite.
 
-    Files are counted as image_upload._object_counts counts a volume's
+    Files are counted as image_upload_status._object_counts counts a volume's
     objects, with its taken colour card shots and their previews
     (colour_card.uploadable_counts); a volume with no stem has none. Testing volumes are kept for
     good and are not listed.
     """
-    from app.core.image_upload import _object_counts
+    from app.core.image_upload_status import _object_counts
     from app.models.volume import Volume
 
     rows = (db.query(Volume.id, Volume.name)
@@ -331,7 +331,7 @@ def _has_left_unit(db: Session, volume) -> bool:
     way it can be told to be this volume's; with no stem or no valid tenant
     such a row cannot be attributed, and is not counted.
     """
-    from app.core.image_upload import configured_tenant_or_none
+    from app.core.image_upload_status import configured_tenant_or_none
     from app.models.fisqua import FisquaOutbox
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
@@ -417,7 +417,7 @@ def keep(db: Session, volume_id: int, actor: Optional[str]):
     refuse_kept_move, lock_for_reparent and the switch's include
     (unit_mode._decide_kept) take theirs in ascending id order too
     (refuse_kept_move after the records', and keep takes no record lock);
-    image_upload._claim takes a record FOR UPDATE and then one volume FOR
+    image_upload_rows._claim takes a record FOR UPDATE and then one volume FOR
     SHARE, and fisqua_outbox._kept_now one volume FOR SHARE, one volume
     row each, so with keep holding no record lock
     no cycle can close. The uploader's claim and a keep take turns on the
@@ -575,7 +575,7 @@ def release(db: Session, volume_id: int, actor: Optional[str], *, check=None,
     again under them; when either changed the locks are let go and the
     whole release starts again, at most LOCK_ATTEMPTS times, then a 409
     kept_volumes_changed. Why the order cannot invert against
-    refuse_kept_move, lock_for_reparent and image_upload._claim: as for
+    refuse_kept_move, lock_for_reparent and image_upload_rows._claim: as for
     keep(). The switch out of offline mode (app.core.unit_mode._decide_kept)
     locks every kept row FOR NO KEY UPDATE in ascending id order before it
     releases them, the same order as here.
@@ -662,7 +662,7 @@ def lock_for_reparent(db: Session, volume_id: int, new_parent_id: Optional[int])
     mode, before this, takes none), so the PATCH never holds the
     higher of the two while it waits for the lower: refuse_kept_move,
     keep() and release() lock in the same ascending order, and
-    image_upload._claim and fisqua_outbox._kept_now lock one volume
+    image_upload_rows._claim and fisqua_outbox._kept_now lock one volume
     row only, so none of them can close a cycle with it.
     """
     from app.models.volume import Volume

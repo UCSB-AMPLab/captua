@@ -275,10 +275,10 @@ def _recipient_valid() -> bool:
 
 def prerequisites() -> dict:
     """The missing prerequisites of `backup` and `fisqua`, as codes, from the configuration alone (no call)."""
-    from app.core import catalogue_backup, fisqua_outbox, image_upload
+    from app.core import catalogue_backup, fisqua_outbox, image_upload_keys
 
     backup = []
-    if not image_upload.is_enabled():
+    if not image_upload_keys.is_enabled():
         backup.append(OFFSITE_NOT_CONFIGURED)
     if not catalogue_backup.is_configured() or not _recipient_valid():
         backup.append(CATALOGUE_DUMP_NOT_CONFIGURED)

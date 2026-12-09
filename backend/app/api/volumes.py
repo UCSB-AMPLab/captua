@@ -650,7 +650,7 @@ def get_volume_offsite_state(
 
 def _offsite_state(db: Session, volume) -> dict:
     from app.core.fisqua_outbox import volume_fisqua_state
-    from app.core.image_upload import volume_upload_state
+    from app.core.image_upload_status import volume_upload_state
     from app.core.offsite_free import restore_available
 
     # `restorable`: whether this unit can restore freed files (NEH-380), so the
@@ -1576,7 +1576,7 @@ def _refuse_moving_records_out_of_reach(db: Session, records: list, volume_id: i
             },
         )
 
-    from app.core.image_upload import records_stored_offsite
+    from app.core.image_upload_status import records_stored_offsite
 
     stored = records_stored_offsite(db, [r.id for r in records])
     if stored and target_volume_id != volume_id:
@@ -1844,7 +1844,7 @@ def mark_missing_openings(
     queued = hand_over_again_after_missing_change(db, volume_id)
     db.commit()
     if queued is not None:
-        from app.core.image_upload import image_upload_scheduler
+        from app.core.image_upload_schedule import image_upload_scheduler
         image_upload_scheduler.wake()
     for rec in made:
         db.refresh(rec)
@@ -2058,7 +2058,7 @@ def promote_volume(
     # After the commit, so the woken worker sees the queued manifest: the
     # volume is uploaded, verified and sent now rather than at the next
     # interval. A no-op when offsite upload is not configured.
-    from app.core.image_upload import image_upload_scheduler
+    from app.core.image_upload_schedule import image_upload_scheduler
     image_upload_scheduler.wake()
 
     log_event(db, level="INFO", category="activity", action=ACTION_VOLUME_PROMOTED,

@@ -272,7 +272,7 @@ def add_record_to_project(
         # volume keeps none here, so only its project changes, as PATCH
         # /records/{id} allows; its way back into a volume is PATCH's.
         if r.volume_id is not None:
-            from app.core.image_upload import STORED_OFFSITE_MESSAGE, records_stored_offsite
+            from app.core.image_upload_status import STORED_OFFSITE_MESSAGE, records_stored_offsite
             if records_stored_offsite(db, [r.id]):
                 raise HTTPException(status_code=409, detail=STORED_OFFSITE_MESSAGE)
             # Out of a volume Captua keeps on the unit (NEH-320): refused.

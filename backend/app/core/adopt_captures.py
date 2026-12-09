@@ -371,7 +371,7 @@ def _plan(db: Session, source_id: int, target_id: int) -> AdoptPlan:
 
 
 def _check_volumes(db: Session, plan: AdoptPlan, source, target) -> None:
-    from app.core.image_upload import configured_tenant_or_none
+    from app.core.image_upload_status import configured_tenant_or_none
 
     _check_volume_flags(db, plan, source, target)
     _check_source_children(db, plan, source)
@@ -553,7 +553,7 @@ class _ImagePlanning:
 
 def _image_planning(db: Session, plan: AdoptPlan, source, target, images: list, rows: dict):
     """The shared state of the images' planning; None, refused as `storage_unavailable`, without a writable root."""
-    from app.core import image_upload
+    from app.core import image_upload_status
     from app.core.storage_ops import volume_image_dir, volume_root_dir
     from app.core.storage_override import StorageUnavailableError
 
@@ -565,7 +565,7 @@ def _image_planning(db: Session, plan: AdoptPlan, source, target, images: list, 
     except StorageUnavailableError:
         plan.refuse("storage_unavailable")
         return None
-    tenant = image_upload.configured_tenant_or_none()
+    tenant = image_upload_status.configured_tenant_or_none()
     return _ImagePlanning(source, target, (src_captures, tgt_captures, src_root, tgt_root), tenant, images, rows)
 
 
@@ -692,7 +692,7 @@ def _image_rename(plan: AdoptPlan, ctx: _ImagePlanning, img, f: _ImageFiles, has
 
 def _rename_sidecars(plan: AdoptPlan, ctx: _ImagePlanning, img, f: _ImageFiles, rename: ImageRename) -> None:
     """The new paths of the image's preview, buffer and thumbnail, and its new keys."""
-    from app.core import image_upload
+    from app.core import image_upload_keys
     from app.core.paths import THUMBNAILS_DIR, preview_sidecar_of, raw_sidecar_of
 
     master, new_master = f.master, rename.new_path
@@ -713,18 +713,18 @@ def _rename_sidecars(plan: AdoptPlan, ctx: _ImagePlanning, img, f: _ImageFiles, 
             in_source = _within(f.thumb, ctx.src_root / THUMBNAILS_DIR)
             rename.new_thumbnail_path = ctx.tgt_root / THUMBNAILS_DIR / f.thumb.name if in_source else f.thumb
     if ctx.tenant is not None:
-        rename.new_keys["capture"] = image_upload.capture_key(ctx.tenant, ctx.tgt_stem, rename.new_name)
+        rename.new_keys["capture"] = image_upload_keys.capture_key(ctx.tenant, ctx.tgt_stem, rename.new_name)
         if f.raw:
-            rename.new_keys["preview"] = image_upload.preview_key(ctx.tenant, ctx.tgt_stem,
+            rename.new_keys["preview"] = image_upload_keys.preview_key(ctx.tenant, ctx.tgt_stem,
                                                                   rename.new_preview_path.name)
 
 
 def _check_upload_state(db: Session, plan: AdoptPlan, source) -> None:
     """With no image refused as unverified, refuse a source whose upload state has received nothing."""
-    from app.core import image_upload
+    from app.core import image_upload_status
 
     if not any(code == "source_not_verified_offsite" for code in plan.refusals):
-        state = image_upload.volume_upload_state(db, source)
+        state = image_upload_status.volume_upload_state(db, source)
         if state["total"] and not state["received"]:
             plan.refuse("source_not_verified_offsite", {"volume": source.id, "total": state["total"],
                                                         "verified": state["verified"]})
@@ -979,7 +979,7 @@ def _read_shots(db: Session, source) -> tuple:
 
 def _plan_shot(plan: AdoptPlan, shot, rows: dict, folders: tuple, pattern, tenant, listings, owned) -> None:
     """Check one shot as an image is checked, add its files to `owned`, and plan its ShotRename."""
-    from app.core import image_upload
+    from app.core import image_upload_cards
     from app.core.colour_card import _shot_files
     from app.core.paths import raw_sidecar_of
 
@@ -1015,9 +1015,9 @@ def _plan_shot(plan: AdoptPlan, shot, rows: dict, folders: tuple, pattern, tenan
         r.new_raw_buffer_path = raw_sidecar_of(new_master).with_name(
             _swap_prefix(buffer.name, master.stem, new_master.stem))
     if tenant is not None:
-        r.new_keys["shot"] = image_upload.calibration_key(tenant, plan.target_stem, new_name)
+        r.new_keys["shot"] = image_upload_cards.calibration_key(tenant, plan.target_stem, new_name)
         if r.new_preview_path is not None:
-            r.new_keys["preview"] = image_upload.calibration_key(tenant, plan.target_stem,
+            r.new_keys["preview"] = image_upload_cards.calibration_key(tenant, plan.target_stem,
                                                                  r.new_preview_path.name)
     plan.shot_bytes += sum(_size(p) for p in (master, preview, buffer))
     plan.shot_renames.append(r)

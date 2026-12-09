@@ -246,7 +246,7 @@ def test_the_way_back_is_refused_into_a_volume_whose_stem_is_a_prefix_of_the_key
 
 @pytest.mark.unit
 def test_a_stranded_record_refused_the_way_back_is_told_the_stem_its_keys_are_under(admin, db_session, tenant):
-    from app.core.image_upload import STORED_OFFSITE_MESSAGE
+    from app.core.image_upload_status import STORED_OFFSITE_MESSAGE
 
     a, b, rec, _ = _setup(db_session)
     _put_outside_every_volume(db_session, rec, a.project_id)
@@ -274,7 +274,7 @@ def test_a_stranded_record_with_keys_under_two_stems_is_told_it_can_go_into_no_v
 
 @pytest.mark.unit
 def test_a_record_leaving_its_volume_still_gets_the_original_message(admin, db_session):
-    from app.core.image_upload import STORED_OFFSITE_MESSAGE
+    from app.core.image_upload_status import STORED_OFFSITE_MESSAGE
 
     a, b, rec, _ = _setup(db_session)
     assert admin.patch(f"/records/{rec.id}", json={"volume_id": b.id}).json()["detail"] == STORED_OFFSITE_MESSAGE

@@ -154,7 +154,7 @@ def get_catalogue_backup_state(
     from app.core import unit_mode
     from app.core.catalogue_backup import is_configured, last_verified_backup
     from app.core.fisqua_outbox import unit_fisqua_summary
-    from app.core.image_upload import unit_upload_summary
+    from app.core.image_upload_status import unit_upload_summary
     from app.core.offsite_hold import hold_state
 
     state = last_verified_backup(db)
@@ -919,21 +919,21 @@ def start_offsite_upload_run(
     process), `upload_running` (a run is going; GET /system/catalogue-backup
     shows it as `images.running`).
     """
-    from app.core import audit, image_upload, offsite_hold, unit_mode
+    from app.core import audit, image_upload_keys, image_upload_schedule, offsite_hold, unit_mode
 
     def refuse(code: str) -> HTTPException:
         return HTTPException(status_code=409, detail={"code": code, "message": UPLOAD_RUN_REFUSALS[code]})
 
-    if not image_upload.is_enabled():
+    if not image_upload_keys.is_enabled():
         raise refuse("offsite_not_configured")
     if not unit_mode.offsite_on(db):
         raise refuse(unit_mode.OFF_STATUS)
     if offsite_hold.is_held():
         raise refuse("offsite_held")
-    outcome = image_upload.image_upload_scheduler.run_now()
-    if outcome == image_upload.RUN_NOT_SCHEDULED:
+    outcome = image_upload_schedule.image_upload_scheduler.run_now()
+    if outcome == image_upload_schedule.RUN_NOT_SCHEDULED:
         raise refuse("upload_not_scheduled")
-    if outcome == image_upload.RUN_RUNNING:
+    if outcome == image_upload_schedule.RUN_RUNNING:
         raise refuse("upload_running")
     audit.log_event(db, level="INFO", category="system", action=UPLOAD_RUN_ACTION,
                     actor=current_user.username, detail="offsite image upload run started on request")

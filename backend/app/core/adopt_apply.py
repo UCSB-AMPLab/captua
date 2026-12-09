@@ -223,12 +223,12 @@ class _OutsideStorage(Exception):
 def bucket_keys_under_stem(tenant: str, stem: str) -> list:
     """Every object key under `<tenant>/<stem>/` in a fresh listing, sorted. Raises VerificationUnavailable.
 
-    The stem's directory is listed first (image_upload._entries), which
+    The stem's directory is listed first (image_upload_keys._entries), which
     reads its absence only on positive evidence; when it is there, it is
     listed recursively, files only.
     """
     from app.core.catalogue_backup import lsjson_rows
-    from app.core.image_upload import _entries, remote_path
+    from app.core.image_upload_keys import _entries, remote_path
 
     prefix = f"{tenant}/{stem}"
     if _entries(prefix, tenant) is None:
@@ -332,7 +332,7 @@ def _refuse_plan(db: Session, plan) -> None:
 
 def _list_target(plan, lister) -> None:
     from app.core.catalogue_backup import VerificationUnavailable
-    from app.core.image_upload import configured_tenant_or_none
+    from app.core.image_upload_status import configured_tenant_or_none
 
     try:
         held = lister(configured_tenant_or_none(), plan.target_stem)
@@ -388,7 +388,7 @@ def _adopt_held(db: Session, source_id: int, target_id: int, *, actor, now: date
     # (d) the sets and shots rows are written beside the records and images; (e) one commit lands all
     # rows, the retirement included; (f) the journal is marked committed and the target's lines
     # (with the shots' calibration lines) appended; (g) the upload queues each shot again on its own,
-    # since a shot with no row is pending (image_upload.colour_card_work), once the commit is visible.
+    # since a shot with no row is pending (image_upload_cards.colour_card_work), once the commit is visible.
     # A failure before (e) puts every renamed file back and rolls back (a) and (d) together; a kill
     # leaves the journal, and recovery decides by the records, checks the images' and the shots'
     # rows against that decision, and renames every listed file forward or back. After (e) a

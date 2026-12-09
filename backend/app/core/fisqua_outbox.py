@@ -167,7 +167,7 @@ def fisqua_environment() -> Optional[str]:
 
 
 def _tenant() -> Optional[str]:
-    from app.core.image_upload import configured_tenant_or_none
+    from app.core.image_upload_status import configured_tenant_or_none
 
     return configured_tenant_or_none()
 
@@ -990,7 +990,7 @@ def _promote(db: Session, row, result: _Run) -> None:
 
 def _waits_for_its_files(db: Session, volume) -> bool:
     """Whether the volume's row waits: kept on the unit, or with objects not yet verified in the bucket."""
-    from app.core.image_upload import volume_upload_state
+    from app.core.image_upload_status import volume_upload_state
 
     if volume.kept_on_unit:
         # Kept on the unit (app.core.kept_volumes): the row waits, whatever the volume's state.
@@ -2189,7 +2189,7 @@ def unit_fisqua_summary(db: Session) -> dict:
     (NEH-319). `db` is the caller's session; none is opened here.
     """
     from app.core import unit_mode
-    from app.core.image_upload import image_upload_scheduler
+    from app.core.image_upload_schedule import image_upload_scheduler
 
     configured = fisqua_configured()
     return {

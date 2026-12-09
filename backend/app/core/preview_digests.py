@@ -38,7 +38,7 @@ gone, has left the volume or names another file by the time it is read
 
 Run as `python -m app.core.image_upload backfill-preview-digests <stem>`,
 a dry run unless `--apply`. It runs in a process of its own, outside the
-backend's read hold. As adoption does (app.core.image_upload.adopt_objects),
+backend's read hold. As adoption does (app.core.image_upload_adopt.adopt_objects),
 the image's row is read again before the hash, and the path and capture id
 come from that read, not from the listing query; the file is identified by
 its inode on both sides of the hash, and the row must read the same
@@ -132,7 +132,7 @@ def _consider(db: Session, img, volume_id: int, volume_dir: Path, index, row) ->
     "already_recorded". `row` is the preview's offsite row, or None. The
     line is set only for "backfilled".
     """
-    from app.core.image_upload import _image_state
+    from app.core.image_upload_rows import _image_state
 
     entry = {"image_id": img.id, "record_id": img.record_id, "current": bool(img.is_current)}
     # The listing query is a snapshot. The row is read again, and only
@@ -204,7 +204,8 @@ def _hash_preview(db: Session, image_id: int, state, preview: Path) -> tuple:
     (unreadable when it differs or the read fails), and the image's row
     must read the same afterwards (changed when it does not).
     """
-    from app.core.image_upload import _image_state, stable_digests
+    from app.core.image_upload_rows import _image_state
+    from app.core.image_upload_keys import stable_digests
 
     try:
         before = preview.stat()
