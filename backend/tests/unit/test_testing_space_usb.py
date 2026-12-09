@@ -1329,7 +1329,7 @@ class _Result:
 @pytest.fixture
 def storage_routes(monkeypatch, drives):
     """The administrator's storage routes with their commands recorded: lsblk's list, the helper, the override."""
-    import app.api.system as system
+    import app.api.system_storage as system_storage
     from app.core import storage_override
 
     recorded = {"run": [], "override": []}
@@ -1339,10 +1339,10 @@ def storage_routes(monkeypatch, drives):
         {"name": "sdb1", "path": "/dev/sdb1", "size": "16G", "fstype": "vfat", "mountpoint": None,
          "label": "OTRA", "removable": True, "type": "part"},
     ]
-    monkeypatch.setattr(system, "_parse_lsblk", lambda: partitions)
-    monkeypatch.setattr(system, "_MOUNT_BASE", drives.base)
+    monkeypatch.setattr(system_storage, "_parse_lsblk", lambda: partitions)
+    monkeypatch.setattr(system_storage, "_MOUNT_BASE", drives.base)
     # The route module's own reference to subprocess, so nothing else's commands are recorded.
-    monkeypatch.setattr(system, "subprocess", SimpleNamespace(
+    monkeypatch.setattr(system_storage, "subprocess", SimpleNamespace(
         run=lambda cmd, **kw: recorded["run"].append(cmd) or _Result(0), DEVNULL=-3))
     monkeypatch.setattr(storage_override, "override_root_problem", lambda root: None)
     monkeypatch.setattr(storage_override, "set_storage_override", lambda path: recorded["override"].append(path))

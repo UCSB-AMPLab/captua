@@ -2662,7 +2662,7 @@ def test_stored_image_paths_are_written_by_the_server_only():
 QUICK_SCAN_ACCOUNT_ROUTES = {
     ("GET", "/users/me"): "its own profile, which every page's session check reads",
     ("PUT", "/users/me/language"): "its own language",
-    ("GET", "/system/unit"): "the capture key; an answer of named keys only (app.api.system.get_unit)",
+    ("GET", "/system/unit"): "the capture key; an answer of named keys only (app.api.system_unit.get_unit)",
     ("GET", "/network/status"): "the unit's name and addresses, for collecting on another device; "
                                 "a reduced answer with no Wi-Fi, gateway, DNS or connection details",
     ("GET", "/cameras/devices"): "which connected body is the left and which the right camera, for the live "

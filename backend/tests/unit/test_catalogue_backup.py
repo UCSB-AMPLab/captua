@@ -605,13 +605,13 @@ def reader_client(client):
     """
     from app.main import app
     from app.models.user import User
-    import app.api.system as system
+    import app.api.system_access as system_access
 
     def _reader():
         return User(username="reader1", email="r@example.com",
                     hashed_password="x", role="reviewer", is_active=True)
 
-    app.dependency_overrides[system.allow_read_only] = _reader
+    app.dependency_overrides[system_access.allow_read_only] = _reader
     yield client
 
 

@@ -950,15 +950,15 @@ def _rewrite_journal(**fields):
 @pytest.mark.unit
 def test_no_drive_is_unmounted_while_an_adoption_runs_whichever_drive(client, db_session, override_projects_root,
                                                                      tmp_path, monkeypatch):
-    from app.api import system
+    from app.api import system_storage
     from app.core import adopt_journal
 
     mounts = tmp_path / "mounts"
     drive = mounts / "sdb1"
     drive.mkdir(parents=True)
-    monkeypatch.setattr(system, "_MOUNT_BASE", mounts)
+    monkeypatch.setattr(system_storage, "_MOUNT_BASE", mounts)
     ran = []
-    monkeypatch.setattr(system.subprocess, "run", lambda argv, **kw: ran.append(argv))
+    monkeypatch.setattr(system_storage.subprocess, "run", lambda argv, **kw: ran.append(argv))
     _as("admin")
     assert adopt_journal.ADOPTION_LOCK.acquire(timeout=5)
     try:
