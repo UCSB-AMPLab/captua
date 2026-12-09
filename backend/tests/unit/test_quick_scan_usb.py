@@ -2,7 +2,7 @@
 
 The copy is the testing volume's copy (app.core.usb_copy) with another
 source: the session's pictures, read through the session's folder opened
-with O_NOFOLLOW (app.core.quick_scan.UsbSource), renumbered densely into
+with O_NOFOLLOW (app.core.quick_scan_usb.UsbSource), renumbered densely into
 one folder named after the session's start, and each read back from the
 drive after its pages were dropped from the cache, and compared with the
 SHA-256 stored when it was taken. The pictures are removed from the unit
@@ -864,16 +864,16 @@ def test_a_picture_taken_and_deleted_during_the_copy_keeps_the_others_though_the
 
 @pytest.mark.unit
 def test_remove_after_usb_copy_refuses_another_revision_with_the_same_rows(client, cams, people, db_session):
-    from app.core import quick_scan as qs
+    from app.core import quick_scan_usb
     from app.models.quick_scan import QuickScanImage, QuickScanSession
     user, h = people["operator"]
     sid = _session_with(client, h)
     db_session.expire_all()
     row = db_session.get(QuickScanSession, sid)
     copied = {i.seq: i.sha256 for i in db_session.query(QuickScanImage).filter(QuickScanImage.session_id == sid)}
-    assert qs.remove_after_usb_copy(db_session, sid, user.id, row.revision - 1, copied, "ana") == \
+    assert quick_scan_usb.remove_after_usb_copy(db_session, sid, user.id, row.revision - 1, copied, "ana") == \
         (None, "quick_scan_changed_during_copy")
     assert sorted(_pictures(db_session, sid)) == [1, 2]
     db_session.expire_all()
     row = db_session.get(QuickScanSession, sid)
-    assert qs.remove_after_usb_copy(db_session, sid, user.id, row.revision, copied, "ana") == (2, None)
+    assert quick_scan_usb.remove_after_usb_copy(db_session, sid, user.id, row.revision, copied, "ana") == (2, None)

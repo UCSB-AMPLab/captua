@@ -109,7 +109,7 @@ What holds:
   once it has been unmounted (DELETE /system/storage/mount) or plugged in
   again; that copy writes a new folder and leaves the cut one as it is.
 
-A quick scan's copy (app.core.quick_scan.UsbSource, started with
+A quick scan's copy (app.core.quick_scan_usb.UsbSource, started with
 UsbCopyRegistry.start_source):
 
 * What is read: the pictures the session's rows name when the job starts,
@@ -137,7 +137,7 @@ UsbCopyRegistry.start_source):
 * What counts as collected: the job ended with every picture written,
   verified, the folders fsynced, and the drive unmounted by the job. Only
   then, still in the job's thread, is removal tried
-  (app.core.quick_scan.remove_after_usb_copy): under the session's row
+  (app.core.quick_scan_usb.remove_after_usb_copy): under the session's row
   lock the revision must be the one read when the copy began and the rows
   the ones copied, with the same digests, and no capture may be in flight;
   the removal itself is remove_session. Any failure of the copy,
@@ -1253,7 +1253,7 @@ class UsbCopyRegistry:
         return job
 
     def start_source(self, db, source, device: str, actor: str, folder: str) -> UsbCopyJob:
-        """Start a copy of `source` (app.core.quick_scan.UsbSource) into `folder`, in a thread; UsbRefused for every refusal.
+        """Start a copy of `source` (app.core.quick_scan_usb.UsbSource) into `folder`, in a thread; UsbRefused for every refusal.
 
         The caller has checked what the source copies. In order: another copy
         (409 usb_copy_busy), a device not offered (422 usb_not_eligible), a

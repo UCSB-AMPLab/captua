@@ -124,7 +124,7 @@ async def lifespan(app: FastAPI):
         # owner can collect or remove what is left (app.core.quick_scan). A
         # failure is logged and the start goes on: the session then waits in
         # `removing` until the next start.
-        from app.core.quick_scan import reopen_interrupted_removals
+        from app.core.quick_scan_removal import reopen_interrupted_removals
         try:
             reopen_interrupted_removals(db)
         except Exception as exc:

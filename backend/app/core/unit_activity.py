@@ -18,7 +18,7 @@ Three kinds are counted, under one lock:
   rclone with the unit's credential; free deletes local files after
   checking the remote copies, and is never interrupted.
 * FILE_COPY: a quick scan's copy to a USB drive (app.core.usb_copy with
-  app.core.quick_scan.UsbSource), counted from the moment its job takes
+  app.core.quick_scan_usb.UsbSource), counted from the moment its job takes
   the unit's copy slot until its thread ends, the removal of the copied
   pictures included. A restart in the middle would leave the drive
   mounted and the pictures on the unit with a copy that was never
