@@ -448,7 +448,7 @@ def _own_copy(job, user: User) -> bool:
 
 @router.get("/usb-drives")
 def usb_drives(request: Request, current_user: User = Depends(allow_own_quick_scan)):
-    """The USB drives a copy may go to (app.core.usb_copy.eligible_drives), with named fields only.
+    """The USB drives a copy may go to (app.core.usb_drives.eligible_drives), with named fields only.
 
     {drives: [{name, label, size, fstype, free_bytes}], active: {session_id,
     job_id} of the caller's own copy while it holds the unit's one copy
@@ -457,14 +457,14 @@ def usb_drives(request: Request, current_user: User = Depends(allow_own_quick_sc
     copy is given. 403 `quick_scan_usb_unit_only` for a request that is not
     from the unit's own screen, before any drive is read.
     """
-    from app.core import usb_copy
+    from app.core import usb_copy_registry, usb_drives
 
     _refuse_unless_on_the_unit(request)
 
-    job = usb_copy.usb_copies.running()
+    job = usb_copy_registry.usb_copies.running()
     active = ({"session_id": job.source.session_id, "job_id": job.id}
               if job is not None and _own_copy(job, current_user) else None)
-    return {"drives": [_drive(d) for d in usb_copy.eligible_drives()], "active": active, "busy": job is not None}
+    return {"drives": [_drive(d) for d in usb_drives.eligible_drives()], "active": active, "busy": job is not None}
 
 
 @router.post("/sessions/{session_id}/usb-copy", status_code=202)
@@ -482,7 +482,7 @@ def start_usb_copy(session_id: str, body: UsbCopyBody, request: Request,
     that wrote, verified and unmounted, and only while the session holds
     the pictures copied.
     """
-    from app.core import usb_copy
+    from app.core import usb_copy, usb_copy_registry
 
     _refuse_unless_on_the_unit(request)
     with _refusals():
@@ -492,7 +492,7 @@ def start_usb_copy(session_id: str, body: UsbCopyBody, request: Request,
                                                      "message": usb_copy.MESSAGES[usb_copy.USB_EMPTY]})
     source = quick_scan_usb.UsbSource(session, current_user.id)
     try:
-        job = usb_copy.usb_copies.start_source(db, source, body.device, current_user.username, source.folder)
+        job = usb_copy_registry.usb_copies.start_source(db, source, body.device, current_user.username, source.folder)
     except usb_copy.UsbRefused as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail())
     return {"job_id": job.id}
@@ -513,9 +513,9 @@ def usb_copy_status(session_id: str, job_id: str, current_user: User = Depends(a
     whether or not the session still exists. The unit keeps the 20 most
     recent finished copies.
     """
-    from app.core import usb_copy
+    from app.core import usb_copy_registry
 
-    job = usb_copy.usb_copies.get(job_id)
+    job = usb_copy_registry.usb_copies.get(job_id)
     if job is None or not _own_copy(job, current_user) or job.source.session_id != session_id:
         raise HTTPException(status_code=404, detail={"code": qs.NOT_FOUND, "message": qs.NOT_FOUND_MESSAGE})
     return job.to_dict()

@@ -84,8 +84,8 @@ def _copy(client, h, sid, device="sda1"):
 
 
 def _wait(job_id):
-    from app.core import usb_copy
-    job = usb_copy.usb_copies.wait(job_id, WAIT_SECONDS)
+    from app.core import usb_copy_registry
+    job = usb_copy_registry.usb_copies.wait(job_id, WAIT_SECONDS)
     assert job is not None and job.state in ("done", "failed"), job and job.to_dict()
     return job
 
@@ -584,18 +584,18 @@ def test_a_session_discarded_during_the_copy_is_reported_and_nothing_else_is_rem
 @pytest.mark.unit
 def test_one_slot_for_quick_scan_and_testing_volume_copies(client, drives, cams, people):
     from types import SimpleNamespace
-    from app.core import usb_copy
+    from app.core import usb_copy, usb_copy_registry
     h = people["operator"][1]
     sid = _session_with(client, h)
     job_id = _held(client, drives, h, sid)
     volume = SimpleNamespace(id=1, testing=True)
     with pytest.raises(usb_copy.UsbRefused) as busy:
-        usb_copy.usb_copies.start(None, volume, "sda1", "admin")
+        usb_copy_registry.usb_copies.start(None, volume, "sda1", "admin")
     assert busy.value.code == "usb_copy_busy"
     other = _session_with(client, people["other"][1])
     resp = _copy(client, people["other"][1], other)
     assert resp.status_code == 409 and resp.json()["detail"]["code"] == "usb_copy_busy", resp.text
-    assert usb_copy.usb_copies.active() == {"volume_id": None, "job_id": job_id}
+    assert usb_copy_registry.usb_copies.active() == {"volume_id": None, "job_id": job_id}
     drives.gate.set()
     _wait(job_id)
 
@@ -635,19 +635,19 @@ def test_a_camera_kind_change_is_refused_while_a_quick_scan_copy_runs(client, dr
 
 @pytest.mark.unit
 def test_no_copy_starts_while_a_restart_is_pending(client, drives, cams, people):
-    from app.core import unit_activity, usb_copy
+    from app.core import unit_activity, usb_copy_registry
     h = people["operator"][1]
     sid = _session_with(client, h)
     assert unit_activity.reserve_restart() is True
     resp = _copy(client, h, sid)
     assert resp.status_code == 503 and resp.json()["detail"]["code"] == "backend_restarting", resp.text
-    assert usb_copy.usb_copies.running() is None and drives.calls == []
+    assert usb_copy_registry.usb_copies.running() is None and drives.calls == []
     assert not unit_activity.in_progress(unit_activity.FILE_COPY)
 
 
 @pytest.mark.unit
 def test_a_thread_that_cannot_start_releases_the_slot_and_the_count(client, drives, cams, people, monkeypatch):
-    from app.core import unit_activity, usb_copy
+    from app.core import unit_activity, usb_copy, usb_copy_registry
     h = people["operator"][1]
     sid = _session_with(client, h)
 
@@ -658,7 +658,7 @@ def test_a_thread_that_cannot_start_releases_the_slot_and_the_count(client, driv
     resp = _kiosk(raise_server_exceptions=False).post(
         f"/quick-scan/sessions/{sid}/usb-copy", headers=h, json={"device": "sda1"})
     assert resp.status_code == 500
-    assert usb_copy.usb_copies.running() is None
+    assert usb_copy_registry.usb_copies.running() is None
     assert not unit_activity.in_progress(unit_activity.FILE_COPY)
 
 
@@ -776,14 +776,14 @@ def test_the_kiosk_page_may_send_the_two_requests_with_its_session_cookie(client
 def test_a_drive_mounted_through_fuse_is_not_written_and_nothing_is_removed(client, drives, cams, people, db_session,
                                                                          monkeypatch):
     """lsblk says exfat for a drive exfat-fuse mounted; the kernel's mount table says fuseblk: refused before writing."""
-    from app.core import usb_copy
-    real = usb_copy._read_mount_table
+    from app.core import usb_drives
+    real = usb_drives._read_mount_table
 
     def fuse_table():
         return "\n".join(line.replace(" vfat ", " fuseblk ") if line.startswith("/dev/sda1 ") else line
                          for line in real().splitlines()) + "\n"
 
-    monkeypatch.setattr(usb_copy, "_read_mount_table", fuse_table)
+    monkeypatch.setattr(usb_drives, "_read_mount_table", fuse_table)
     h = people["operator"][1]
     sid = _session_with(client, h)
     before = _pictures(db_session, sid)
@@ -798,9 +798,9 @@ def test_a_drive_mounted_through_fuse_is_not_written_and_nothing_is_removed(clie
 @pytest.mark.unit
 @pytest.mark.parametrize("fstype", ["vfat", "exfat"])
 def test_a_drive_mounted_by_the_kernel_driver_is_written(client, drives, cams, people, monkeypatch, fstype):
-    from app.core import usb_copy
-    real = usb_copy._read_mount_table
-    monkeypatch.setattr(usb_copy, "_read_mount_table", lambda: real().replace(" vfat ", f" {fstype} "))
+    from app.core import usb_drives
+    real = usb_drives._read_mount_table
+    monkeypatch.setattr(usb_drives, "_read_mount_table", lambda: real().replace(" vfat ", f" {fstype} "))
     h = people["operator"][1]
     sid = _session_with(client, h)
     assert _run(client, h, sid)["removed"] == 2

@@ -613,16 +613,16 @@ def list_testing_usb_drives(
     copies of testing volumes only, and the status route answers only for
     a volume the caller reaches.
     """
-    from app.core import usb_copy
+    from app.core import usb_copy_registry, usb_drives
 
-    return {"drives": usb_copy.eligible_drives(), "active": usb_copy.usb_copies.active()}
+    return {"drives": usb_drives.eligible_drives(), "active": usb_copy_registry.usb_copies.active()}
 
 
 def _refuse_usb_copy_drive(*, device=None, path=None) -> None:
     """HTTPException 409 `usb_copy_running` when a USB copy holds this device or a path at or below its mountpoint."""
-    from app.core import usb_copy
+    from app.core import usb_copy, usb_copy_registry
 
-    if usb_copy.usb_copies.holds_drive(device=device, path=path):
+    if usb_copy_registry.usb_copies.holds_drive(device=device, path=path):
         raise HTTPException(status_code=409, detail={
             "code": usb_copy.USB_COPY_RUNNING, "message": usb_copy.MESSAGES[usb_copy.USB_COPY_RUNNING]})
 
