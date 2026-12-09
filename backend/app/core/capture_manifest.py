@@ -79,7 +79,7 @@ whose files are still on disk.
   otherwise `skipped` (always `skipped`, with no `calibration`, while the
   unit's setting is off). `calibration`, present when not empty, lists the shots of taken sets
   whose objects are verified offsite and that apply to a page of this
-  manifest (colour_card.evaluate): `captureId`, `filename`,
+  manifest (colour_card_manifest.evaluate): `captureId`, `filename`,
   `objectKey` (`<stem>/calibration/<filename>`), `sha256`,
   `previewObjectKey` and `previewSha256` for a RAW shot, `rotateDeg` as
   for a page, `camera` (`c<camera index>`, as in the file names),
@@ -204,7 +204,7 @@ class ManifestRefused(Exception):
 
 
 class CalibrationWaiting(ManifestRefused):
-    """The volume's manifest waits only for colour card shots still to be verified offsite (colour_card.evaluate).
+    """The volume's manifest waits only for colour card shots still to be verified offsite (colour_card_manifest.evaluate).
 
     The outbox leaves the volume waiting for it; the download answers it as
     any refusal, with the rule `calibration_not_uploaded`.
@@ -489,7 +489,7 @@ def _list_records(records, current, ctx: _ImageContext):
     """The records' manifest entries, the image entries written (with their image ids) and the count.
 
     The entries written, each with `_image_id`, are what the colour card
-    shots are placed against (colour_card.evaluate).
+    shots are placed against (colour_card_manifest.evaluate).
     """
     out_records = []
     emitted: List[dict] = []
@@ -537,21 +537,21 @@ def _check_page_keys(page_keys: Dict[str, List[tuple]], found: _Collector) -> No
 def _calibration(db: Session, volume, tenant: Optional[str], stem: Optional[str], emitted: List[dict]):
     """The volume's calibrationStatus, its colour card shots and the problems they raise (contract 1.12 §13).
 
-    One evaluation (app.core.colour_card) gives what is carried, the status,
+    One evaluation (app.core.colour_card_manifest) gives what is carried, the status,
     and what is waited for.
     """
-    from app.core import colour_card
+    from app.core import colour_card_manifest
 
-    evaluated = colour_card.evaluate(db, volume, tenant, emitted)
+    evaluated = colour_card_manifest.evaluate(db, volume, tenant, emitted)
     calibration = evaluated.entries
     problems: List[Problem] = []
     if calibration:
-        key_problems, identity_problems = colour_card.manifest_problems(stem, calibration, emitted)
+        key_problems, identity_problems = colour_card_manifest.manifest_problems(stem, calibration, emitted)
         if key_problems:
             problems.append(Problem(
                 "calibration_key",
                 f"{len(key_problems)} colour card shot(s) are not named as one path segment of at most "
-                f"{colour_card.MAX_NAME_BYTES} bytes under {stem}/calibration/: {'; '.join(key_problems[:_LIST_LIMIT])}. "
+                f"{colour_card_manifest.MAX_NAME_BYTES} bytes under {stem}/calibration/: {'; '.join(key_problems[:_LIST_LIMIT])}. "
                 "Fisqua refuses the volume for it; take the shots again."))
         if identity_problems:
             problems.append(Problem(

@@ -216,7 +216,7 @@ def test_a_shot_whose_name_is_not_one_short_segment_refuses_the_manifest(client,
 
 @pytest.mark.unit
 def test_the_name_rule_is_the_contracts():
-    from app.core.colour_card import name_problem
+    from app.core.colour_card_manifest import name_problem
     assert name_problem("xx-test-001-cal_01_c0.jpg") is None
     assert name_problem("é" * 100) is None            # 200 bytes
     assert name_problem("é" * 100 + "x") is not None  # 201 bytes
@@ -236,31 +236,31 @@ def test_a_shot_sharing_a_pages_capture_id_refuses_the_manifest(client, vol, ask
 
 @pytest.mark.unit
 def test_two_shots_sharing_an_object_key_refuse_the_manifest(client, vol, asked, monkeypatch):
-    from app.core import colour_card
+    from app.core import colour_card_manifest
     card_set(vol)
     vol.record()
-    real = colour_card.evaluate
+    real = colour_card_manifest.evaluate
 
     def doubled(*args, **kwargs):
         result = real(*args, **kwargs)
         result.entries.append(dict(result.entries[0], captureId=str(uuid.uuid4())))
         return result
-    monkeypatch.setattr(colour_card, "evaluate", doubled)
+    monkeypatch.setattr(colour_card_manifest, "evaluate", doubled)
     assert "calibration_identity" in _refusal(_export(client, vol.col))
 
 
 @pytest.mark.unit
 def test_a_shot_preview_key_of_a_page_refuses_the_manifest(client, vol, asked, monkeypatch):
-    from app.core import colour_card
+    from app.core import colour_card_manifest
     card_set(vol, raw=True)
     vol.record(ext="cr2")
-    real = colour_card.evaluate
+    real = colour_card_manifest.evaluate
 
     def clash(db, volume, tenant, pages):
         result = real(db, volume, tenant, pages)
         result.entries[0]["previewObjectKey"] = pages[0]["previewObjectKey"]
         return result
-    monkeypatch.setattr(colour_card, "evaluate", clash)
+    monkeypatch.setattr(colour_card_manifest, "evaluate", clash)
     assert "calibration_identity" in _refusal(_export(client, vol.col))
 
 
