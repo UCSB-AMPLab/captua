@@ -62,6 +62,7 @@ def test_a_startup_after_a_copy_torn_inside_a_character_serves_and_repairs(db_se
 @pytest.mark.unit
 def test_a_pending_journal_whose_volume_manifest_is_torn_inside_a_character_completes(db_session, legacy, monkeypatch):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
     _capture_records(db_session, legacy)
 
@@ -80,7 +81,7 @@ def test_a_pending_journal_whose_volume_manifest_is_torn_inside_a_character_comp
     monkeypatch.setattr(vl, "_move", real)
     own = legacy["root"] / STEMS["a1"] / "metadata" / "manifest.jsonl"
     _write(own, own.read_bytes(), TORN)
-    assert vl.read_layout_journal() is not None
+    assert vlj.read_layout_journal() is not None
 
     report = vl.migrate_volume_layout(db_session)
 

@@ -10,7 +10,7 @@ Version: 0.5.0
 """
 import pytest
 
-import app.core.storage_ops as so
+import app.core.project_rename_recovery as rr
 from app.models.project import Project
 from app.models.record import Record, RecordImage
 
@@ -59,16 +59,16 @@ def test_reconcile_finishes_db_when_files_already_moved(db_session, data_dir):
     db_session.commit()
     _add_image(db_session, rec.id, old_root / "img.jpg")
 
-    so.write_rename_journal(p.id, "old", "new", old_root, new_root)
+    rr.write_rename_journal(p.id, "old", "new", old_root, new_root)
     # The tree moved, and the crash came before the commit.
     old_root.rename(new_root)
-    so.reconcile_pending_rename(db_session)
+    rr.reconcile_pending_rename(db_session)
 
     db_session.refresh(p)
     img = db_session.query(RecordImage).first()
     assert p.name == "new"
     assert img.file_path == str(new_root / "img.jpg")
-    assert so.read_rename_journal() is None
+    assert rr.read_rename_journal() is None
 
 
 @pytest.mark.unit
@@ -79,12 +79,12 @@ def test_reconcile_aborts_when_move_never_happened(db_session, data_dir):
     old_root.mkdir(parents=True)
 
     p = _add_project(db_session, "p")
-    so.write_rename_journal(p.id, "p", "p_ren", old_root, new_root)
-    so.reconcile_pending_rename(db_session)
+    rr.write_rename_journal(p.id, "p", "p_ren", old_root, new_root)
+    rr.reconcile_pending_rename(db_session)
 
     db_session.refresh(p)
     assert p.name == "p"
-    assert so.read_rename_journal() is None
+    assert rr.read_rename_journal() is None
 
 
 @pytest.mark.unit
@@ -96,11 +96,11 @@ def test_reconcile_completes_move_when_db_already_renamed(db_session, data_dir):
     (old_root / "f").write_text("y")
 
     p = _add_project(db_session, "new2")
-    so.write_rename_journal(p.id, "old2", "new2", old_root, new_root)
-    so.reconcile_pending_rename(db_session)
+    rr.write_rename_journal(p.id, "old2", "new2", old_root, new_root)
+    rr.reconcile_pending_rename(db_session)
 
     assert new_root.exists() and not old_root.exists()
-    assert so.read_rename_journal() is None
+    assert rr.read_rename_journal() is None
 
 
 # ---------------------------------------------------------------------------
@@ -117,19 +117,19 @@ def _not_completed(db):
 def test_a_journal_for_a_deleted_project_is_cleared(db_session, data_dir):
     root = data_dir / "projects"
     (root / "a").mkdir(parents=True)
-    so.write_rename_journal(9999, "a", "b", root / "a", root / "b")
-    so.reconcile_pending_rename(db_session)
-    assert so.read_rename_journal() is None
+    rr.write_rename_journal(9999, "a", "b", root / "a", root / "b")
+    rr.reconcile_pending_rename(db_session)
+    assert rr.read_rename_journal() is None
     assert (root / "a").is_dir() and not (root / "b").exists()
     assert _not_completed(db_session) == []
 
 
 @pytest.mark.unit
 def test_an_unreadable_journal_is_discarded(db_session, data_dir):
-    so.write_rename_journal(1, "a", "b", data_dir / "a", data_dir / "b")
-    so._rename_journal_file().write_text("{not json")
-    so.reconcile_pending_rename(db_session)
-    assert not so._rename_journal_file().exists()
+    rr.write_rename_journal(1, "a", "b", data_dir / "a", data_dir / "b")
+    rr._rename_journal_file().write_text("{not json")
+    rr.reconcile_pending_rename(db_session)
+    assert not rr._rename_journal_file().exists()
 
 
 @pytest.mark.unit
@@ -139,10 +139,10 @@ def test_db_renamed_and_both_directories_present_is_left_and_logged(db_session, 
     (old_root / "images").mkdir(parents=True)
     (new_root / "images").mkdir(parents=True)
     p = _add_project(db_session, "new3")
-    so.write_rename_journal(p.id, "old3", "new3", old_root, new_root)
-    so.reconcile_pending_rename(db_session)
+    rr.write_rename_journal(p.id, "old3", "new3", old_root, new_root)
+    rr.reconcile_pending_rename(db_session)
     assert (old_root / "images").is_dir() and (new_root / "images").is_dir()
-    assert so.read_rename_journal() is not None
+    assert rr.read_rename_journal() is not None
     assert _not_completed(db_session) == [
         ("ERR", f"project {p.id}",
          f"both directories exist; the tree is not moved onto the new one; journal kept: {old_root} -> {new_root}")]
@@ -154,15 +154,15 @@ def test_db_renamed_and_the_move_failing_keeps_the_journal_without_a_log(db_sess
     old_root, new_root = root / "old4", root / "new4"
     old_root.mkdir(parents=True)
     p = _add_project(db_session, "new4")
-    so.write_rename_journal(p.id, "old4", "new4", old_root, new_root)
+    rr.write_rename_journal(p.id, "old4", "new4", old_root, new_root)
 
     def refuse(a, b):
         raise OSError("device busy")
 
-    monkeypatch.setattr(so, "move_project_tree", refuse)
-    so.reconcile_pending_rename(db_session)
+    monkeypatch.setattr(rr, "move_project_tree", refuse)
+    rr.reconcile_pending_rename(db_session)
     assert old_root.is_dir() and not new_root.exists()
-    assert so.read_rename_journal() is not None
+    assert rr.read_rename_journal() is not None
     assert _not_completed(db_session) == []
 
 
@@ -173,10 +173,10 @@ def test_db_renamed_and_the_tree_already_moved_clears_the_journal(db_session, da
     old_root, new_root = root / "old5", root / "new5"
     (new_root / "images").mkdir(parents=True)
     p = _add_project(db_session, "new5")
-    so.write_rename_journal(p.id, "old5", "new5", old_root, new_root)
-    so.reconcile_pending_rename(db_session)
+    rr.write_rename_journal(p.id, "old5", "new5", old_root, new_root)
+    rr.reconcile_pending_rename(db_session)
     assert (new_root / "images").is_dir()
-    assert so.read_rename_journal() is None
+    assert rr.read_rename_journal() is None
     assert _not_completed(db_session) == []
 
 
@@ -187,12 +187,12 @@ def test_db_old_and_both_directories_present_changes_nothing_and_clears(db_sessi
     (old_root / "images").mkdir(parents=True)
     (new_root / "images").mkdir(parents=True)
     p = _add_project(db_session, "old6")
-    so.write_rename_journal(p.id, "old6", "new6", old_root, new_root)
-    so.reconcile_pending_rename(db_session)
+    rr.write_rename_journal(p.id, "old6", "new6", old_root, new_root)
+    rr.reconcile_pending_rename(db_session)
     db_session.refresh(p)
     assert p.name == "old6"
     assert (old_root / "images").is_dir() and (new_root / "images").is_dir()
-    assert so.read_rename_journal() is None
+    assert rr.read_rename_journal() is None
     assert _not_completed(db_session) == []
 
 
@@ -202,12 +202,12 @@ def test_a_project_renamed_again_since_has_a_stale_journal(db_session, data_dir)
     old_root, new_root = root / "old7", root / "new7"
     old_root.mkdir(parents=True)
     p = _add_project(db_session, "third")
-    so.write_rename_journal(p.id, "old7", "new7", old_root, new_root)
-    so.reconcile_pending_rename(db_session)
+    rr.write_rename_journal(p.id, "old7", "new7", old_root, new_root)
+    rr.reconcile_pending_rename(db_session)
     db_session.refresh(p)
     assert p.name == "third"
     assert old_root.is_dir() and not new_root.exists()
-    assert so.read_rename_journal() is None
+    assert rr.read_rename_journal() is None
 
 
 @pytest.mark.unit
@@ -221,9 +221,9 @@ def test_finishing_the_db_side_rebases_thumbnails_and_leaves_paths_outside_the_t
     db_session.commit()
     inside = _add_image(db_session, rec.id, old_root / "img.jpg")
     outside = _add_image(db_session, rec.id, data_dir / "uploads" / "u.jpg")
-    so.write_rename_journal(p.id, "old8", "new8", old_root, new_root)
+    rr.write_rename_journal(p.id, "old8", "new8", old_root, new_root)
     old_root.rename(new_root)
-    so.reconcile_pending_rename(db_session)
+    rr.reconcile_pending_rename(db_session)
     db_session.refresh(inside)
     db_session.refresh(outside)
     assert inside.file_path == str(new_root / "img.jpg")

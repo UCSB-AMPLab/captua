@@ -251,13 +251,13 @@ def _rclone_argv(*args: str) -> list[str]:
 
 
 def _tenant() -> Optional[str]:
-    """The tenant prefix (app.core.image_upload.configured_tenant), or None when unset.
+    """The tenant prefix (app.core.image_upload_keys.configured_tenant), or None when unset.
 
     Raises ImageUploadMisconfigured, a BackupError, for a value that is not a
     prefix. Imported here rather than at the top: image_upload imports this
     module.
     """
-    from app.core.image_upload import configured_tenant
+    from app.core.image_upload_keys import configured_tenant
 
     return configured_tenant()
 

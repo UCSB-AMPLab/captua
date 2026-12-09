@@ -479,7 +479,7 @@ def _refuse_moving_offsite_images(db: Session, rec: Record, new_volume_id: Optio
 	both, so its stem cannot change before the commit; next_sequences takes
 	the same row again.
 	"""
-	from app.core.image_upload import (
+	from app.core.image_upload_status import (
 		STORED_OFFSITE_MESSAGE, offsite_keys_under_volume, records_stored_offsite,
 		stranded_offsite_message)
 	if not records_stored_offsite(db, [rec.id]):

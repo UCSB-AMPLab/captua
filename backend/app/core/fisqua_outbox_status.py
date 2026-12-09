@@ -544,7 +544,7 @@ def unit_fisqua_summary(db: Session) -> dict:
     (NEH-319). `db` is the caller's session; none is opened here.
     """
     from app.core import unit_mode
-    from app.core.image_upload import image_upload_scheduler
+    from app.core.image_upload_schedule import image_upload_scheduler
 
     configured = fisqua_outbox.fisqua_configured()
     return {

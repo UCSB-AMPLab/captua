@@ -74,7 +74,7 @@ name and volume give.
 
 `last_skip_reason` and `skip_count` are the reason the uploader last skipped
 the object for and how many consecutive runs skipped it for that reason
-(app.core.image_upload._note_card_skip): `staging_failed`, `file_unstable`,
+(app.core.image_upload_cards._note_card_skip): `staging_failed`, `file_unstable`,
 `listed_without_sha1` or `unverified`. At SKIP_LIMIT runs the object is
 refused with that reason. A run that verifies it clears both. A row written
 only to record a skip has no `local_sha1`: its bytes were never read, and

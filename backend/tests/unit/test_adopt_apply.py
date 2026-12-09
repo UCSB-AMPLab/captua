@@ -111,7 +111,9 @@ def _setup(db, root):
 def test_an_adoption_moves_every_file_and_row_and_the_upload_sends_them_again(remote, db_session, override_projects_root):
     from app.core.adopt_apply import adopt_captures
     from app.core.capture_manifest import build_capture_manifest
-    from app.core.image_upload import pending_work, run_image_upload, volume_upload_state
+    from app.core.image_upload_keys import pending_work
+    from app.core.image_upload import run_image_upload
+    from app.core.image_upload_status import volume_upload_state
     from app.core.integrity import run_integrity_check
     from app.core.offsite_retired import retired_keys
     from app.models.volume import Volume
@@ -525,7 +527,8 @@ def test_an_upload_pass_during_the_adoption_skips_both_volumes(remote, db_sessio
     """Between the commit and the release of the holds, the images are pending under the new keys; none is read."""
     from app.core import adopt_apply
     from app.core.db import SessionLocal
-    from app.core.image_upload import pending_work, run_image_upload
+    from app.core.image_upload_keys import pending_work
+    from app.core.image_upload import run_image_upload
     from app.models.offsite_object import OffsiteObject
 
     root = override_projects_root
@@ -577,7 +580,7 @@ def test_a_volume_whose_files_are_being_read_is_refused(db_session, override_pro
 
 @pytest.mark.unit
 def test_a_record_offsite_only_under_retired_keys_is_still_stored_offsite(db_session, override_projects_root, tenant):
-    from app.core.image_upload import records_stored_offsite
+    from app.core.image_upload_status import records_stored_offsite
     from app.core.offsite_retired import retire_rows
     from app.models.record import RecordImage
 

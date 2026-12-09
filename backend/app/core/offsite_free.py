@@ -16,7 +16,7 @@ never as missing (NEH-248).
 The rules:
 
 * **Only a received volume.** Every uploadable object of the volume must be
-  verified (image_upload.volume_upload_state). Fisqua plays no part, and
+  verified (image_upload_status.volume_upload_state). Fisqua plays no part, and
   review state none beyond the next rule. A volume Captua keeps on the unit
   (app.core.kept_volumes) is refused (`kept_on_unit`), by the free, its dry
   run and mark-freed.
@@ -320,7 +320,7 @@ def _objects(db: Session, volume_id: int, *, freed: bool) -> list:
     in a project's tree, which a rename moves under no hold this one
     excludes. Freeing and restore refuse such an object (_layout_refusal).
     """
-    from app.core.image_upload import local_file
+    from app.core.image_upload_keys import local_file
     from app.core.storage_ops import image_in_old_layout
     from app.models.volume import Volume
     from app.models.offsite_object import OffsiteObject
@@ -370,7 +370,7 @@ class _Listed:
 
 def _listings(keys: Iterable[str]) -> dict:
     """key -> _Listed, from one fresh listing of each key's directory. Raises VerificationUnavailable."""
-    from app.core.image_upload import _entries, configured_tenant
+    from app.core.image_upload_keys import _entries, configured_tenant
 
     tenant = configured_tenant()
     if tenant is None:
@@ -493,7 +493,7 @@ def _stem_volume(db: Session, volume_id: int):
 
 
 def _require_received(db: Session, volume) -> None:
-    from app.core.image_upload import volume_upload_state
+    from app.core.image_upload_status import volume_upload_state
 
     if volume.kept_on_unit:
         # Kept on the unit (app.core.kept_volumes): nothing of it is copied

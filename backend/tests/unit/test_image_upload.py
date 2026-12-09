@@ -197,7 +197,7 @@ def _run(db):
 
 @pytest.mark.unit
 def test_keys_follow_the_contract_layout():
-    from app.core.image_upload import capture_key, preview_key
+    from app.core.image_upload_keys import capture_key, preview_key
 
     assert capture_key("sbmal", STEM, "f.CR2") == f"sbmal/{STEM}/captures/f.CR2"
     assert preview_key("sbmal", STEM, "f_preview.jpg") == f"sbmal/{STEM}/previews/f_preview.jpg"
@@ -220,7 +220,8 @@ def test_a_tenant_longer_than_63_characters_is_refused(db_session, monkeypatch):
     import pytest as _pytest
 
     from app.core import config
-    from app.core.image_upload import ImageUploadMisconfigured, configured_tenant, run_image_upload
+    from app.core.image_upload_keys import ImageUploadMisconfigured, configured_tenant
+    from app.core.image_upload import run_image_upload
 
     longest = "a" * 30 + "-" + "b" * 32
     assert len(longest) == 63
@@ -248,7 +249,7 @@ def test_a_tenant_longer_than_63_characters_is_refused(db_session, monkeypatch):
 def test_a_tenant_outside_fisquas_slug_rule_is_refused(db_session, monkeypatch, bad, why):
     """The rule of Fisqua's tenant slug, as provision-rclone.sh's valid_tenant applies it."""
     from app.core import config
-    from app.core.image_upload import ImageUploadMisconfigured, configured_tenant
+    from app.core.image_upload_keys import ImageUploadMisconfigured, configured_tenant
 
     monkeypatch.setattr(config.settings, "OFFSITE_TENANT", bad)
     with pytest.raises(ImageUploadMisconfigured):
@@ -260,7 +261,7 @@ def test_a_tenant_outside_fisquas_slug_rule_is_refused(db_session, monkeypatch, 
                                   "platform-test", "x" * 63])
 def test_a_tenant_inside_fisquas_slug_rule_is_accepted(db_session, monkeypatch, good):
     from app.core import config
-    from app.core.image_upload import configured_tenant
+    from app.core.image_upload_keys import configured_tenant
 
     monkeypatch.setattr(config.settings, "OFFSITE_TENANT", good)
     assert configured_tenant() == good
@@ -269,7 +270,8 @@ def test_a_tenant_inside_fisquas_slug_rule_is_accepted(db_session, monkeypatch, 
 @pytest.mark.unit
 def test_an_empty_tenant_disables_the_upload(remote, db_session, override_projects_root, monkeypatch):
     from app.core import config
-    from app.core.image_upload import image_upload_scheduler, is_enabled
+    from app.core.image_upload_schedule import image_upload_scheduler
+    from app.core.image_upload_keys import is_enabled
 
     vol = _volume(db_session)
     _image(db_session, vol, override_projects_root, "a.jpg", b"a")
@@ -324,7 +326,7 @@ def test_a_first_run_uploads_captures_and_previews_and_verifies_each(remote, db_
     for call in remote.calls("copyto"):
         assert "--no-check-dest" in call and "--bwlimit" in call
     # No staging link is left behind.
-    from app.core.image_upload import STAGING_DIR_NAME
+    from app.core.image_upload_keys import STAGING_DIR_NAME
     assert not (override_projects_root / STAGING_DIR_NAME).exists()
 
 
@@ -451,23 +453,23 @@ def test_an_unanswered_listing_stops_the_run_and_marks_nothing(remote, db_sessio
 @pytest.mark.unit
 def test_not_found_is_absence_only_when_the_parent_listing_agrees(remote, db_session, override_projects_root, monkeypatch):
     """rclone says the directory is not found while its parent lists it: not an answer."""
-    import app.core.image_upload as iu
+    import app.core.image_upload_keys as iuk
     from app.core.catalogue_backup import VerificationUnavailable
 
     remote.put(f"{TENANT}/{STEM}/captures/x.jpg", b"x")
-    real = iu.lsjson_rows
+    real = iuk.lsjson_rows
 
     def lying(path, **kw):
         if path.rstrip("/").endswith("/captures"):
             return None
         return real(path, **kw)
 
-    monkeypatch.setattr(iu, "lsjson_rows", lying)
+    monkeypatch.setattr(iuk, "lsjson_rows", lying)
     with pytest.raises(VerificationUnavailable):
-        iu.listed_object(f"{TENANT}/{STEM}/captures/x.jpg")
+        iuk.listed_object(f"{TENANT}/{STEM}/captures/x.jpg")
     # A directory that is really absent is absent.
-    monkeypatch.setattr(iu, "lsjson_rows", real)
-    assert iu.listed_object(f"{TENANT}/other/captures/x.jpg").present is False
+    monkeypatch.setattr(iuk, "lsjson_rows", real)
+    assert iuk.listed_object(f"{TENANT}/other/captures/x.jpg").present is False
 
 
 @pytest.mark.unit
@@ -486,7 +488,7 @@ def test_nothing_above_the_tenant_prefix_is_listed(remote, db_session, override_
 @pytest.mark.unit
 def test_a_key_outside_the_tenant_prefix_is_not_listed(remote, db_session):
     from app.core.catalogue_backup import VerificationUnavailable
-    from app.core.image_upload import listed_object
+    from app.core.image_upload_keys import listed_object
 
     with pytest.raises(VerificationUnavailable):
         listed_object("ahr/tomo-6/images/a.CR2")
@@ -590,7 +592,7 @@ def test_an_upload_that_never_arrived_is_uploaded_again_to_the_frozen_key(
 
 @pytest.mark.unit
 def test_a_key_is_unchanged_after_a_move_on_disk_and_a_renumber(remote, db_session, override_projects_root):
-    from app.core.image_upload import volume_upload_state
+    from app.core.image_upload_status import volume_upload_state
     from app.models.record import RecordImage
 
     vol = _volume(db_session)
@@ -650,7 +652,7 @@ def _adoption_fixture(db, root, remote):
 
 @pytest.mark.unit
 def test_adoption_without_apply_writes_nothing(remote, db_session, override_projects_root):
-    from app.core.image_upload import adopt_objects
+    from app.core.image_upload_adopt import adopt_objects
 
     _adoption_fixture(db_session, override_projects_root, remote)
     report = adopt_objects(db_session, "ahr/tomo-6")
@@ -660,7 +662,7 @@ def test_adoption_without_apply_writes_nothing(remote, db_session, override_proj
 
 @pytest.mark.unit
 def test_adoption_records_unique_matches_and_reports_the_rest(remote, db_session, override_projects_root):
-    from app.core.image_upload import adopt_objects
+    from app.core.image_upload_adopt import adopt_objects
 
     a, b, c, d1, d2 = _adoption_fixture(db_session, override_projects_root, remote)
     before = remote.files()
@@ -700,7 +702,7 @@ def test_adoption_records_unique_matches_and_reports_the_rest(remote, db_session
 @pytest.mark.unit
 def test_adoption_of_an_unanswered_listing_raises(remote, db_session, override_projects_root):
     from app.core.catalogue_backup import VerificationUnavailable
-    from app.core.image_upload import adopt_objects
+    from app.core.image_upload_adopt import adopt_objects
 
     _adoption_fixture(db_session, override_projects_root, remote)
     remote.set_modes("listing-refused")
@@ -802,7 +804,7 @@ def _unit_mode(db, mode):
 @pytest.mark.parametrize("mode,allows", [("offline", False), ("backup", True), ("fisqua", True)])
 def test_the_unit_summary_says_whether_the_mode_allows_the_copy(remote, client, db_session, mode, allows):
     """NEH-319: `mode_allows` follows unit_mode.offsite_on; `enabled` stays the configuration's answer."""
-    from app.core.image_upload import unit_upload_summary
+    from app.core.image_upload_status import unit_upload_summary
     _as("reviewer")
     _unit_mode(db_session, mode)
 
@@ -820,7 +822,7 @@ def test_the_unit_summary_says_whether_the_mode_allows_the_copy(remote, client, 
 
 @pytest.mark.unit
 def test_staging_links_the_file_and_the_sweep_clears_leftovers(remote, db_session, override_projects_root):
-    from app.core.image_upload import STAGING_DIR_NAME, _stage, sweep_staging
+    from app.core.image_upload_keys import STAGING_DIR_NAME, _stage, sweep_staging
 
     src = override_projects_root / "f.jpg"
     src.write_bytes(b"x")
@@ -835,7 +837,7 @@ def test_staging_links_the_file_and_the_sweep_clears_leftovers(remote, db_sessio
 
 @pytest.mark.unit
 def test_a_file_that_changes_while_it_is_hashed_is_skipped(tmp_path, monkeypatch):
-    import app.core.image_upload as iu
+    import app.core.image_upload_keys as iuk
 
     f = tmp_path / "f.jpg"
     f.write_bytes(b"x" * 10)
@@ -851,13 +853,14 @@ def test_a_file_that_changes_while_it_is_hashed_is_skipped(tmp_path, monkeypatch
         return result
 
     monkeypatch.setattr(Path, "stat", stat_then_grow)
-    assert iu.stable_sha1(f) is None
+    assert iuk.stable_sha1(f) is None
 
 
 @pytest.mark.unit
 def test_an_adopted_key_may_name_the_file_otherwise_than_the_disk(remote, db_session, override_projects_root):
     """Contract names written in the bucket for images that keep older names on the card."""
-    from app.core.image_upload import adopt_objects, volume_upload_state
+    from app.core.image_upload_adopt import adopt_objects
+    from app.core.image_upload_status import volume_upload_state
     from app.models.record import RecordImage
 
     vol = _volume(db_session)
@@ -995,7 +998,7 @@ def test_a_capture_whose_bytes_are_not_its_capture_records_is_refused(remote, db
 
 @pytest.mark.unit
 def test_a_disk_name_that_is_another_images_key_gets_a_key_of_its_own(remote, db_session, override_projects_root):
-    from app.core.image_upload import volume_upload_state
+    from app.core.image_upload_status import volume_upload_state
 
     vol = _volume(db_session)
     a = _image(db_session, vol, override_projects_root, f"{STEM}-img_0001_c1.jpg", b"AAAA", thumbnail=False)
@@ -1057,16 +1060,16 @@ def test_no_transaction_is_open_while_rclone_runs(remote, db_session, override_p
 
 @pytest.mark.unit
 def test_the_integrity_check_does_not_count_a_staged_link(remote, db_session, override_projects_root):
-    from app.core import image_upload as iu
+    import app.core.image_upload_keys as iuk
     from app.core.integrity import run_integrity_check
 
     vol = _volume(db_session)
     img = _image(db_session, vol, override_projects_root, "f1.jpg", b"one", thumbnail=False)
-    staged = iu._stage(Path(img.file_path))
+    staged = iuk._stage(Path(img.file_path))
     try:
         assert staged.linked
         report = run_integrity_check(db_session, verify_hashes=False)
-        assert iu.STAGING_DIR_NAME not in json.dumps(report, default=str)
+        assert iuk.STAGING_DIR_NAME not in json.dumps(report, default=str)
         assert report["summary"]["orphan_files"] == 0
     finally:
         staged.release()
@@ -1116,7 +1119,9 @@ def test_a_renumber_during_the_run_does_not_refuse_a_good_capture_for_fixity(
 def test_without_a_hard_link_a_private_copy_is_uploaded_and_removed(
         remote, db_session, override_projects_root, monkeypatch):
     import app.core.image_upload as iu
-    from app.core.image_upload import STAGING_DIR_NAME, volume_upload_state
+    import app.core.image_upload_keys as iuk
+    from app.core.image_upload_keys import STAGING_DIR_NAME
+    from app.core.image_upload_status import volume_upload_state
 
     vol = _volume(db_session)
     a = _image(db_session, vol, override_projects_root, f"{STEM}-img_0001_c1.jpg", b"AAAA", thumbnail=False)
@@ -1125,7 +1130,7 @@ def test_without_a_hard_link_a_private_copy_is_uploaded_and_removed(
     def no_link(*_a, **_k):
         raise OSError(1, "Operation not permitted")  # what exFAT answers
 
-    monkeypatch.setattr(iu.os, "link", no_link)
+    monkeypatch.setattr(iuk.os, "link", no_link)
     real = iu.upload_file
     sent = []
 
@@ -1152,12 +1157,12 @@ def test_without_a_hard_link_a_private_copy_is_uploaded_and_removed(
 @pytest.mark.unit
 def test_a_file_that_can_be_neither_linked_nor_copied_is_skipped(
         remote, db_session, override_projects_root, monkeypatch):
-    import app.core.image_upload as iu
+    import app.core.image_upload_keys as iuk
 
     vol = _volume(db_session)
     _image(db_session, vol, override_projects_root, "f1.jpg", b"one", thumbnail=False)
-    monkeypatch.setattr(iu.os, "link", lambda *a, **k: (_ for _ in ()).throw(OSError(1, "no")))
-    monkeypatch.setattr(iu.shutil, "copyfile", lambda *a, **k: (_ for _ in ()).throw(OSError(28, "No space left")))
+    monkeypatch.setattr(iuk.os, "link", lambda *a, **k: (_ for _ in ()).throw(OSError(1, "no")))
+    monkeypatch.setattr(iuk.shutil, "copyfile", lambda *a, **k: (_ for _ in ()).throw(OSError(28, "No space left")))
     result = _run(db_session)
     assert result["skipped"][0]["reason"] == "file could not be staged"
     assert remote.calls("copyto") == [] and _rows(db_session) == {}
@@ -1274,7 +1279,7 @@ def test_a_move_during_the_transfer_is_refused(remote, db_session, override_proj
 @pytest.mark.unit
 def test_the_key_is_reserved_before_the_transfer(remote, db_session, override_projects_root, monkeypatch):
     import app.core.image_upload as iu
-    from app.core.image_upload import records_stored_offsite
+    from app.core.image_upload_status import records_stored_offsite
     from app.models.offsite_object import OffsiteObject
     from sqlalchemy.orm import sessionmaker
 
@@ -1360,13 +1365,13 @@ def test_a_failed_transfer_leaves_the_reservation_pending(remote, db_session, ov
 @pytest.mark.unit
 def test_no_key_is_reserved_for_a_record_that_moved_after_its_file_was_staged(
         remote, db_session, override_projects_root, monkeypatch):
-    import app.core.image_upload as iu
+    import app.core.image_upload_rows as iur
     from app.models.record import Record
 
     vol = _volume(db_session)
     other = _volume(db_session, name="Tomo 2", stem="xx-test-002")
     img = _image(db_session, vol, override_projects_root, "f1.jpg", b"one", thumbnail=False)
-    real = iu.stable_digests
+    real = iur.stable_digests
     done = []
 
     def digest_then_move(path):
@@ -1377,7 +1382,7 @@ def test_no_key_is_reserved_for_a_record_that_moved_after_its_file_was_staged(
             db_session.commit()
         return out
 
-    monkeypatch.setattr(iu, "stable_digests", digest_then_move)
+    monkeypatch.setattr(iur, "stable_digests", digest_then_move)
     result = _run(db_session)
     assert result["skipped"][0]["reason"] == "image changed while it was read"
     assert _rows(db_session) == {} and remote.calls("copyto") == []
@@ -1386,7 +1391,7 @@ def test_no_key_is_reserved_for_a_record_that_moved_after_its_file_was_staged(
 @pytest.mark.unit
 def test_adoption_records_nothing_for_a_record_moved_after_its_check(remote, db_session, override_projects_root, monkeypatch):
     """The move happens while adoption hashes the next candidate, after the moved one passed its check."""
-    import app.core.image_upload as iu
+    import app.core.image_upload_adopt as iua
     from app.models.record import Record
 
     vol = _volume(db_session)
@@ -1396,7 +1401,7 @@ def test_adoption_records_nothing_for_a_record_moved_after_its_check(remote, db_
     remote.put("old/a.jpg", b"AAAA")
     remote.put("old/b.jpg", b"BBBB")
     a_id, a_record, b_id, other_id = a.id, a.record_id, b.id, other.id
-    real = iu.stable_sha1
+    real = iua.stable_sha1
     calls = []
 
     def hash_then_move(path):
@@ -1407,8 +1412,8 @@ def test_adoption_records_nothing_for_a_record_moved_after_its_check(remote, db_
             db_session.commit()
         return out
 
-    monkeypatch.setattr(iu, "stable_sha1", hash_then_move)
-    report = iu.adopt_objects(db_session, "old", apply=True)
+    monkeypatch.setattr(iua, "stable_sha1", hash_then_move)
+    report = iua.adopt_objects(db_session, "old", apply=True)
 
     assert [e["image_id"] for e in report["adopted"]] == [b_id]
     assert [e["image_id"] for e in report["changed"]] == [a_id]
@@ -1424,27 +1429,28 @@ def test_adoption_records_nothing_for_a_record_moved_after_its_check(remote, db_
 def test_adoption_reports_an_unreadable_file_and_a_key_recorded_meanwhile(remote, db_session,
                                                                           override_projects_root, monkeypatch):
     from sqlalchemy.exc import IntegrityError
-    import app.core.image_upload as iu
+    import app.core.image_upload_keys as iuk
+    import app.core.image_upload_adopt as iua
     from app.models.system_log import SystemLog
 
     a, b, c, d1, d2 = _adoption_fixture(db_session, override_projects_root, remote)
     unreadable = Path(c.file_path).resolve()
-    real_sha1 = iu.stable_sha1
-    monkeypatch.setattr(iu, "stable_sha1", lambda path: None if path.resolve() == unreadable else real_sha1(path))
-    real_claim = iu._claim
+    real_sha1 = iua.stable_sha1
+    monkeypatch.setattr(iua, "stable_sha1", lambda path: None if path.resolve() == unreadable else real_sha1(path))
+    real_claim = iua._claim
 
     def clash_on_the_preview(db, row, item, key, state, **fields):
         if item.kind == "preview":
             raise IntegrityError("INSERT", {}, Exception("unique constraint failed"))
         return real_claim(db, row, item, key, state, **fields)
 
-    monkeypatch.setattr(iu, "_claim", clash_on_the_preview)
-    report = iu.adopt_objects(db_session, "ahr/tomo-6", apply=True)
+    monkeypatch.setattr(iua, "_claim", clash_on_the_preview)
+    report = iua.adopt_objects(db_session, "ahr/tomo-6", apply=True)
     assert report["unreadable"] == [str(unreadable)]
     assert report["unmatched"] == 0
     assert [(e["image_id"], e["kind"]) for e in report["adopted"]] == [(a.id, "capture")]
     assert report["key_already_held"] == [{"image_id": a.id, "kind": "preview",
-                                           "local_path": str(iu.local_file("preview", a.file_path)),
+                                           "local_path": str(iuk.local_file("preview", a.file_path)),
                                            "key": "ahr/tomo-6/images/a_preview.jpg", "sha1": _sha1(b"prev a"),
                                            "error": "unique constraint failed"}]
     [log] = db_session.query(SystemLog).filter(SystemLog.action == "image_upload_adopted").all()
@@ -1454,10 +1460,10 @@ def test_adoption_reports_an_unreadable_file_and_a_key_recorded_meanwhile(remote
 
 @pytest.mark.unit
 def test_adoption_lists_the_keys_listed_without_a_sha1(remote, db_session, override_projects_root, monkeypatch):
-    import app.core.image_upload as iu
+    import app.core.image_upload_adopt as iua
 
     _adoption_fixture(db_session, override_projects_root, remote)
-    real = iu.lsjson_rows
+    real = iua.lsjson_rows
 
     def strip_one(path, **kw):
         rows = real(path, **kw)
@@ -1466,7 +1472,7 @@ def test_adoption_lists_the_keys_listed_without_a_sha1(remote, db_session, overr
                 row.pop("Hashes", None)
         return rows
 
-    monkeypatch.setattr(iu, "lsjson_rows", strip_one)
-    report = iu.adopt_objects(db_session, "ahr/tomo-6")
+    monkeypatch.setattr(iua, "lsjson_rows", strip_one)
+    report = iua.adopt_objects(db_session, "ahr/tomo-6")
     assert sorted(report["listed_without_sha1"]) == ["ahr/tomo-6/copia/b.CR2", "ahr/tomo-6/images/b.CR2"]
     assert report["ambiguous_remote"] == [] and report["unmatched"] == 2

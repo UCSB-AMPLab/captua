@@ -28,7 +28,7 @@ from tests.unit.test_relocation_rollback import _as_operator, capture_settings, 
 
 
 def _journal():
-    from app.core.storage_ops import read_rename_journal
+    from app.core.project_rename_recovery import read_rename_journal
     return read_rename_journal()
 
 
@@ -65,9 +65,9 @@ def test_a_rename_moves_the_tree_rebases_every_path_and_clears_the_journal(api, 
 @pytest.mark.unit
 def test_a_rename_that_keeps_the_directory_name_moves_nothing(api, db_session, layout, monkeypatch):
     from app.api import projects
-    from app.core import storage_ops
+    from app.core import project_rename_recovery
     written = []
-    monkeypatch.setattr(storage_ops, "write_rename_journal", lambda *a: written.append(a))
+    monkeypatch.setattr(project_rename_recovery, "write_rename_journal", lambda *a: written.append(a))
     monkeypatch.setattr(projects, "move_project_tree", lambda *a: pytest.fail("the tree was moved"))
     monkeypatch.setattr("capture.project_manager.secure_project_filename", lambda name: "same")
     before = _paths(db_session)
@@ -88,9 +88,9 @@ def test_a_rename_that_keeps_the_directory_name_moves_nothing(api, db_session, l
 def test_a_move_that_fails_answers_and_clears_the_journal(api, db_session, layout, monkeypatch, caplog,
                                                           error, status, detail):
     from app.api import projects
-    from app.core import storage_ops
+    from app.core import project_rename_recovery
     journals = []
-    real_write = storage_ops.write_rename_journal
+    real_write = project_rename_recovery.write_rename_journal
 
     def write(*args):
         real_write(*args)
@@ -99,7 +99,7 @@ def test_a_move_that_fails_answers_and_clears_the_journal(api, db_session, layou
     def move(old_root, new_root):
         raise error
 
-    monkeypatch.setattr(storage_ops, "write_rename_journal", write)
+    monkeypatch.setattr(project_rename_recovery, "write_rename_journal", write)
     monkeypatch.setattr(projects, "move_project_tree", move)
     before = _paths(db_session)
 
@@ -201,7 +201,7 @@ def test_a_move_back_that_fails_after_a_failed_commit_is_logged_and_the_commit_e
 def test_a_move_back_that_fails_leaves_the_journal_for_startup_reconciliation(api, db_session, layout,
                                                                                monkeypatch):
     from capture.project_manager import project_capture_root
-    from app.core.storage_ops import reconcile_pending_rename
+    from app.core.project_rename_recovery import reconcile_pending_rename
     _commit_fails_once(db_session, monkeypatch)
     _move_back_fails(monkeypatch)
 

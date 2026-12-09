@@ -366,7 +366,7 @@ def build_capture_manifest(db: Session, volume, *, now: Optional[datetime] = Non
 
 def _tenant():
     """The configured tenant prefix, and the problem it raises when there is none or it is not a prefix."""
-    from app.core.image_upload import ImageUploadMisconfigured, configured_tenant
+    from app.core.image_upload_keys import ImageUploadMisconfigured, configured_tenant
 
     try:
         tenant = configured_tenant()

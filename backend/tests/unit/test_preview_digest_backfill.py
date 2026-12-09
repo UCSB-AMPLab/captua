@@ -281,9 +281,9 @@ def test_the_command_line(vol, db_session, capsys):
 def _change_before_the_state_read(monkeypatch, db, image_id, sql):
     """Run `sql` on the image's row, on another connection, just before the backfill first reads its state."""
     from sqlalchemy import text
-    import app.core.image_upload as iu
+    import app.core.image_upload_rows as iur
 
-    real = iu._image_state
+    real = iur._image_state
     done = []
 
     def change_then_read(session, iid):
@@ -295,7 +295,7 @@ def _change_before_the_state_read(monkeypatch, db, image_id, sql):
                 conn.execute(text(sql), {"id": image_id})
         return real(session, iid)
 
-    monkeypatch.setattr(iu, "_image_state", change_then_read)
+    monkeypatch.setattr(iur, "_image_state", change_then_read)
 
 
 @pytest.mark.unit
@@ -346,10 +346,10 @@ def test_the_path_and_capture_id_come_from_the_fresh_row(vol, db_session, monkey
 @pytest.mark.unit
 def test_an_image_changed_while_its_preview_is_hashed_is_reported(vol, db_session, monkeypatch):
     from sqlalchemy import text
-    import app.core.image_upload as iu
+    import app.core.image_upload_keys as iuk
 
     img, _ = vol.image()
-    real = iu.stable_digests
+    real = iuk.stable_digests
 
     def hash_then_move(path):
         out = real(path)
@@ -358,7 +358,7 @@ def test_an_image_changed_while_its_preview_is_hashed_is_reported(vol, db_sessio
         db_session.commit()
         return out
 
-    monkeypatch.setattr(iu, "stable_digests", hash_then_move)
+    monkeypatch.setattr(iuk, "stable_digests", hash_then_move)
     report = _backfill(db_session, apply=True)
     assert report["backfilled"] == []
     assert [e["image_id"] for e in report["changed"]] == [img.id]
@@ -428,10 +428,10 @@ def test_a_preview_in_another_volume_is_reported_outside_the_volume(vol, db_sess
 
 @pytest.mark.unit
 def test_a_preview_whose_bytes_change_while_read_is_reported_unreadable(vol, db_session, monkeypatch):
-    import app.core.image_upload as iu
+    import app.core.image_upload_keys as iuk
 
     img, _ = vol.image()
-    monkeypatch.setattr(iu, "stable_digests", lambda path: None)
+    monkeypatch.setattr(iuk, "stable_digests", lambda path: None)
     before = vol.manifest.read_bytes()
     report = _backfill(db_session, apply=True)
     assert _outcomes(report) == _only("unreadable", [img.id])
@@ -440,10 +440,10 @@ def test_a_preview_whose_bytes_change_while_read_is_reported_unreadable(vol, db_
 
 @pytest.mark.unit
 def test_a_preview_replaced_by_another_file_while_read_is_reported_unreadable(vol, db_session, monkeypatch):
-    import app.core.image_upload as iu
+    import app.core.image_upload_keys as iuk
 
     img, _ = vol.image()
-    real = iu.stable_digests
+    real = iuk.stable_digests
 
     def hash_then_replace(path):
         out = real(path)
@@ -452,25 +452,25 @@ def test_a_preview_replaced_by_another_file_while_read_is_reported_unreadable(vo
         tmp.replace(path)
         return out
 
-    monkeypatch.setattr(iu, "stable_digests", hash_then_replace)
+    monkeypatch.setattr(iuk, "stable_digests", hash_then_replace)
     assert _outcomes(_backfill(db_session)) == _only("unreadable", [img.id])
 
 
 @pytest.mark.unit
 def test_a_preview_that_cannot_be_stat_ed_is_reported_unreadable(vol, db_session, monkeypatch):
-    import app.core.image_upload as iu
+    import app.core.image_upload_keys as iuk
 
     img, _ = vol.image()
     preview = vol.preview_path(img)
 
-    real = iu.stable_digests
+    real = iuk.stable_digests
 
     def hash_then_remove(path):
         out = real(path)
         preview.unlink()
         return out
 
-    monkeypatch.setattr(iu, "stable_digests", hash_then_remove)
+    monkeypatch.setattr(iuk, "stable_digests", hash_then_remove)
     assert _outcomes(_backfill(db_session)) == _only("unreadable", [img.id])
 
 

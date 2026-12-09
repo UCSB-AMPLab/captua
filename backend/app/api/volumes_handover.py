@@ -185,7 +185,7 @@ def promote_volume(
     # After the commit, so the woken worker sees the queued manifest: the
     # volume is uploaded, verified and sent now rather than at the next
     # interval. A no-op when offsite upload is not configured.
-    from app.core.image_upload import image_upload_scheduler
+    from app.core.image_upload_schedule import image_upload_scheduler
     image_upload_scheduler.wake()
 
     log_event(db, level="INFO", category="activity", action=ACTION_VOLUME_PROMOTED,

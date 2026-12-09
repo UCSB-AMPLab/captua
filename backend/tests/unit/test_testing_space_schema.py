@@ -588,7 +588,7 @@ def test_including_the_kept_volumes_leaves_the_testing_volumes_kept(client, db_s
 
 @pytest.mark.unit
 def test_the_kept_volumes_listed_and_counted_leave_out_the_testing_volumes(client, db_session):
-    from app.core.image_upload import unit_upload_summary
+    from app.core.image_upload_status import unit_upload_summary
     from app.core.kept_volumes import kept_volumes
     _unit(db_session, "offline")
     _testing_volume(db_session)
@@ -601,7 +601,7 @@ def test_the_kept_volumes_listed_and_counted_leave_out_the_testing_volumes(clien
 
 @pytest.mark.unit
 def test_the_kept_files_count_leaves_out_the_testing_volumes(db_session, monkeypatch):
-    from app.core import image_upload
+    from app.core import image_upload_status
     testing = _testing_volume(db_session)
     kept = _volume(db_session, _project(db_session, "Real"), stem="xx-test-k1", kept_on_unit=True)
 
@@ -611,8 +611,8 @@ def test_the_kept_files_count_leaves_out_the_testing_volumes(db_session, monkeyp
                       "kept_on_unit": True}
                 for cid, n in ((testing.id, 5), (kept.id, 2))}
 
-    monkeypatch.setattr(image_upload, "_object_counts", counts)
-    assert image_upload.unit_upload_summary(db_session)["kept_files"] == 2
+    monkeypatch.setattr(image_upload_status, "_object_counts", counts)
+    assert image_upload_status.unit_upload_summary(db_session)["kept_files"] == 2
 
 
 # ---------------------------------------------------------------------------

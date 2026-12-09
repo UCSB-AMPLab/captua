@@ -113,7 +113,7 @@ def test_the_run_after_the_hold_is_removed_uploads(remote, hold, db_session, ove
 @pytest.mark.unit
 def test_a_hold_created_while_the_scheduler_runs_takes_effect_at_the_next_tick(
         remote, hold, db_session, override_projects_root, ticks_on_test_db):
-    from app.core.image_upload import ImageUploadScheduler
+    from app.core.image_upload_schedule import ImageUploadScheduler
 
     scheduler = ImageUploadScheduler()
     vol = _volume(db_session)
@@ -157,7 +157,7 @@ def test_a_hold_created_during_a_drain_stops_it_after_the_object_in_progress(
 def test_both_schedulers_start_while_the_hold_exists(remote, offsite, hold, monkeypatch):
     from app.core import config
     from app.core.catalogue_backup import CatalogueBackupScheduler
-    from app.core.image_upload import ImageUploadScheduler
+    from app.core.image_upload_schedule import ImageUploadScheduler
 
     monkeypatch.setattr(config.settings, "OFFSITE_BACKUP_DELAY_SECONDS", 3600)
     hold.write_text("")

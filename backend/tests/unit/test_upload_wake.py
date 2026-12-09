@@ -24,11 +24,16 @@ LONG = 3600
 @pytest.fixture
 def scheduler(monkeypatch):
     """An upload scheduler whose delay and interval are an hour, with the run steps recorded."""
-    from app.core import config, fisqua_outbox_send, image_upload
+    from app.core import config, fisqua_outbox_send
+    from app.core import image_upload_keys, image_upload_schedule, image_upload_status
     monkeypatch.setattr(config.settings, "OFFSITE_BACKUP_DELAY_SECONDS", LONG)
     monkeypatch.setattr(config.settings, "OFFSITE_BACKUP_INTERVAL_SECONDS", LONG)
-    monkeypatch.setattr(image_upload, "is_enabled", lambda: True)
-    monkeypatch.setattr(image_upload, "sweep_staging", lambda: None)
+    # is_enabled is read by the schedule, by the upload-run route (image_upload_keys) and by the
+    # unit's summary (image_upload_status).
+    monkeypatch.setattr(image_upload_schedule, "is_enabled", lambda: True)
+    monkeypatch.setattr(image_upload_keys, "is_enabled", lambda: True)
+    monkeypatch.setattr(image_upload_status, "is_enabled", lambda: True)
+    monkeypatch.setattr(image_upload_schedule, "sweep_staging", lambda: None)
     calls = []
     ran = threading.Event()
     gate = {"block": None}
@@ -45,9 +50,9 @@ def scheduler(monkeypatch):
         ran.set()
         return {"status": "done"}
 
-    monkeypatch.setattr(image_upload, "run_image_upload", upload)
+    monkeypatch.setattr(image_upload_schedule, "run_image_upload", upload)
     monkeypatch.setattr(fisqua_outbox_send, "run_fisqua_outbox", outbox)
-    s = image_upload.ImageUploadScheduler()
+    s = image_upload_schedule.ImageUploadScheduler()
     s.calls, s.ran, s.gate = calls, ran, gate
     yield s
     s.stop()
@@ -94,10 +99,10 @@ def test_stop_ends_the_wait_without_a_run(db_session, scheduler):
 
 @pytest.mark.unit
 def test_a_wake_with_no_schedule_running_does_nothing(db_session, monkeypatch):
-    from app.core import image_upload
-    monkeypatch.setattr(image_upload, "is_enabled", lambda: False)
-    monkeypatch.setattr(image_upload, "sweep_staging", lambda: None)
-    s = image_upload.ImageUploadScheduler()
+    from app.core import image_upload_schedule
+    monkeypatch.setattr(image_upload_schedule, "is_enabled", lambda: False)
+    monkeypatch.setattr(image_upload_schedule, "sweep_staging", lambda: None)
+    s = image_upload_schedule.ImageUploadScheduler()
     assert s.start() is False
     s.wake()
     assert not s.is_running()
@@ -106,7 +111,8 @@ def test_a_wake_with_no_schedule_running_does_nothing(db_session, monkeypatch):
 @pytest.mark.unit
 def test_a_woken_run_under_the_hold_is_the_held_run(db_session, monkeypatch, tmp_path):
     """The hold still wins: the woken run reads it and uploads nothing, as a scheduled one does."""
-    from app.core import config, fisqua_outbox_send, image_upload
+    from app.core import config, fisqua_outbox_send
+    from app.core import image_upload_schedule
     monkeypatch.setattr(config.settings, "OFFSITE_BACKUP_DELAY_SECONDS", LONG)
     monkeypatch.setattr(config.settings, "OFFSITE_BACKUP_INTERVAL_SECONDS", LONG)
     monkeypatch.setattr(config.settings, "OFFSITE_REMOTE", "/nonexistent")
@@ -114,10 +120,10 @@ def test_a_woken_run_under_the_hold_is_the_held_run(db_session, monkeypatch, tmp
     hold = tmp_path / "offsite-hold"
     hold.touch()
     monkeypatch.setattr(config.settings, "OFFSITE_HOLD_FILE", str(hold))
-    monkeypatch.setattr(image_upload, "sweep_staging", lambda: None)
+    monkeypatch.setattr(image_upload_schedule, "sweep_staging", lambda: None)
     done = threading.Event()
     monkeypatch.setattr(fisqua_outbox_send, "run_fisqua_outbox", lambda db, stop=None: done.set() or {"status": "disabled"})
-    s = image_upload.ImageUploadScheduler()
+    s = image_upload_schedule.ImageUploadScheduler()
     try:
         assert s.start()
         s.wake()
@@ -133,7 +139,7 @@ def test_a_woken_run_under_the_hold_is_the_held_run(db_session, monkeypatch, tmp
 
 @pytest.mark.unit
 def test_a_handover_wakes_the_upload_after_its_commit(client, db_session, vol, fisqua, monkeypatch):
-    from app.core import image_upload
+    from app.core import image_upload_schedule
     from app.core.db import SessionLocal
     from app.models.fisqua import FisquaOutbox
     seen = []
@@ -145,7 +151,7 @@ def test_a_handover_wakes_the_upload_after_its_commit(client, db_session, vol, f
         finally:
             other.close()
 
-    monkeypatch.setattr(image_upload.image_upload_scheduler, "wake", wake)
+    monkeypatch.setattr(image_upload_schedule.image_upload_scheduler, "wake", wake)
     vol.record(status="captured")
     _handover(client, vol.col)
     assert seen == [1]
@@ -153,9 +159,9 @@ def test_a_handover_wakes_the_upload_after_its_commit(client, db_session, vol, f
 
 @pytest.mark.unit
 def test_a_handover_that_promotes_nothing_wakes_nothing(client, db_session, vol, fisqua, monkeypatch):
-    from app.core import image_upload
+    from app.core import image_upload_schedule
     seen = []
-    monkeypatch.setattr(image_upload.image_upload_scheduler, "wake", lambda: seen.append(1))
+    monkeypatch.setattr(image_upload_schedule.image_upload_scheduler, "wake", lambda: seen.append(1))
     vol.record(status="in_review")
     _handover(client, vol.col)
     assert seen == []
@@ -164,9 +170,9 @@ def test_a_handover_that_promotes_nothing_wakes_nothing(client, db_session, vol,
 @pytest.mark.unit
 def test_a_handover_wakes_the_upload_without_fisqua_too(client, db_session, vol, monkeypatch):
     """The upload is the unit's offsite copy whether or not Fisqua is configured."""
-    from app.core import image_upload
+    from app.core import image_upload_schedule
     seen = []
-    monkeypatch.setattr(image_upload.image_upload_scheduler, "wake", lambda: seen.append(1))
+    monkeypatch.setattr(image_upload_schedule.image_upload_scheduler, "wake", lambda: seen.append(1))
     vol.record(status="captured")
     _handover(client, vol.col)
     assert seen == [1]

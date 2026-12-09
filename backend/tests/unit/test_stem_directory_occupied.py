@@ -73,6 +73,7 @@ def test_a_single_foreign_file_stops_the_move(db_session, legacy, rel):
 def test_the_volumes_own_files_and_manifest_do_not_stop_the_move(db_session, legacy, monkeypatch):
     """Captures made since the stem was set, and a batch's own copies, are the volume's."""
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
     _capture_records(db_session, legacy)
 
@@ -93,7 +94,7 @@ def test_the_volumes_own_files_and_manifest_do_not_stop_the_move(db_session, leg
         vl.migrate_volume_layout(db_session)  # the a1 copy is written, then the crash
     db_session.rollback()
     monkeypatch.setattr(vl, "_move", real)
-    vl.clear_layout_journal()  # as if the journal were gone: the plan sees the copy in <stem>/metadata
+    vlj.clear_layout_journal()  # as if the journal were gone: the plan sees the copy in <stem>/metadata
 
     report = vl.migrate_volume_layout(db_session)
 

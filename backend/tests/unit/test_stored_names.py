@@ -178,6 +178,7 @@ def test_a_journal_left_pending_by_0_4_is_completed_at_start(db_session, legacy,
     keys this release wrote, and the start-up migration completes it.
     """
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
     real_move = vl._move
 
@@ -190,14 +191,14 @@ def test_a_journal_left_pending_by_0_4_is_completed_at_start(db_session, legacy,
     db_session.rollback()
     monkeypatch.setattr(vl, "_move", real_move)
 
-    pending = vl.read_layout_journal()
+    pending = vlj.read_layout_journal()
     old = _as_written_by_0_4(pending, _BATCH_KEYS_0_4)
     old["entries"] = [_as_written_by_0_4(e, _ENTRY_KEYS_0_4) for e in pending["entries"]]
-    vl._journal_file().write_text(json.dumps(old))
+    vlj._journal_file().write_text(json.dumps(old))
 
     vl.migrate_volume_layout_at_startup(db_session)
 
-    assert vl.read_layout_journal() is None
+    assert vlj.read_layout_journal() is None
     _assert_migrated(db_session, legacy)
 
 

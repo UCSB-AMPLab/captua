@@ -265,6 +265,7 @@ def _entry(img, volume, src: Path, dst: Path, **kw) -> dict:
 @pytest.mark.unit
 def test_a_journal_replayed_over_changed_rows_files_and_names(db_session, capture_settings, snap, monkeypatch):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
     from app.models.project import Project
     from app.models.record import RecordImage
 
@@ -331,7 +332,7 @@ def test_a_journal_replayed_over_changed_rows_files_and_names(db_session, captur
     n = _image(db_session, vol, main / "N.CR2", **_freed(preview=True))
     entries.append(_entry(n, vol, main / "N.CR2", cap / "N.CR2", freed=True, preview_freed=True))
     db_session.commit()
-    vl.write_layout_journal({"version": vl.JOURNAL_VERSION, "root": str(root), "collection_id": vol.id,
+    vlj.write_layout_journal({"version": vlj.JOURNAL_VERSION, "root": str(root), "collection_id": vol.id,
                              "entries": entries})
 
     real = vl._move
@@ -377,8 +378,9 @@ def test_a_freed_rename_whose_relocation_record_cannot_be_written(db_session, ca
 @pytest.mark.unit
 def test_a_journal_for_another_root(db_session, legacy, snap):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
-    vl.write_layout_journal({"version": vl.JOURNAL_VERSION, "root": "/media/other", "collection_id": 1,
+    vlj.write_layout_journal({"version": vlj.JOURNAL_VERSION, "root": "/media/other", "collection_id": 1,
                              "entries": []})
     _run(vl, db_session, snap, "run")
 
@@ -390,6 +392,7 @@ def test_a_journal_for_another_root(db_session, legacy, snap):
 @pytest.mark.unit
 def test_pending_sidecars_in_every_state(db_session, capture_settings, snap):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
     from app.models.project import Project
 
     root = snap.root.resolve()
@@ -444,7 +447,7 @@ def test_pending_sidecars_in_every_state(db_session, capture_settings, snap):
     (old / "I_preview.jpg").write_bytes(b"pi")
     (prev / "i_PREVIEW.jpg").write_bytes(b"taken")
     pending(i, old / "I_preview.jpg", prev / "I_preview.jpg")
-    vl._write_pending_sidecars(entries)
+    vlj._write_pending_sidecars(entries)
 
     _run(vl, db_session, snap, "dry run", dry_run=True)
     _run(vl, db_session, snap, "run")
@@ -458,6 +461,8 @@ def test_pending_sidecars_in_every_state(db_session, capture_settings, snap):
 @pytest.mark.unit
 def test_manifests_that_cannot_be_read_or_written(db_session, capture_settings, snap, monkeypatch):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_manifests as vlm
+    import app.core.volume_layout_journal as vlj
     import capture.manifestHandler as mh
     from app.models.project import Project
 
@@ -487,7 +492,7 @@ def test_manifests_that_cannot_be_read_or_written(db_session, capture_settings, 
         _run(vl, db_session, snap, "run")
     _run(vl, db_session, snap, "run with writes")
 
-    copies = vl._records_to_copy(root, {v2.id: (root / "xx-test-m2", set())})
+    copies = vlm._records_to_copy(root, {v2.id: (root / "xx-test-m2", set())})
     assert copies == {v2.id: []}
-    with pytest.raises(vl.VolumeLayoutError, match="The manifest .* is unreadable"):
-        vl._records_to_copy(root, {v1.id: (root / "xx-test-m1", {"cap-a"})})
+    with pytest.raises(vlj.VolumeLayoutError, match="The manifest .* is unreadable"):
+        vlm._records_to_copy(root, {v1.id: (root / "xx-test-m1", {"cap-a"})})

@@ -145,7 +145,7 @@ class ExportJobRegistry:
         hold: they rewrite rows and touch no file. Neither does the delete of
         a superseded image, nor a rename of another project whose tree still
         holds files of a record moved into this volume. The upload's
-        re-reads catch both, and image_upload._claim catches both before a
+        re-reads catch both, and image_upload_rows._claim catches both before a
         first offsite row is written. Meant for a short span (the upload
         holds it to re-read a row and make a hard link), since a request
         refused here is the operator's to retry.

@@ -1,6 +1,6 @@
 """The image upload's key reservation and the record moves, concurrently, on PostgreSQL.
 
-app.core.image_upload._claim writes an object's first offsite_objects row
+app.core.image_upload_rows._claim writes an object's first offsite_objects row
 under the record's row lock, after reading the image again. Both move paths
 take that lock before checking records_stored_offsite. So whichever commits
 first decides: a reservation first makes the move answer 409; a move first
@@ -99,16 +99,17 @@ def pg(monkeypatch):
 
 
 def _reserve(pg, out):
-    import app.core.image_upload as iu
+    import app.core.image_upload_rows as iur
+    import app.core.image_upload_keys as iuk
 
     with pg["Session"]() as db:
-        state = iu._image_state(db, pg["image"])
+        state = iur._image_state(db, pg["image"])
         db.commit()
-        item = iu.Work(pg["image"], "capture", "co-test-v", "/nonexistent/f.jpg")
+        item = iuk.Work(pg["image"], "capture", "co-test-v", "/nonexistent/f.jpg")
         try:
-            iu._claim(db, None, item, "t/co-test-v/captures/f.jpg", state, local_sha1="0" * 40)
+            iur._claim(db, None, item, "t/co-test-v/captures/f.jpg", state, local_sha1="0" * 40)
             out["reserve"] = "reserved"
-        except iu._ImageMoved:
+        except iur._ImageMoved:
             out["reserve"] = "moved"
 
 
@@ -146,9 +147,9 @@ def _state(pg):
 @pytest.mark.integration
 @pytest.mark.parametrize("path", ["patch", "move-records"])
 def test_a_reservation_holding_the_lock_makes_the_move_answer_409(pg, monkeypatch, path):
-    import app.core.image_upload as iu
+    import app.core.image_upload_rows as iur
 
-    real = iu._image_state
+    real = iur._image_state
     calls = []
 
     def slow_under_the_lock(db, image_id):
@@ -159,7 +160,7 @@ def test_a_reservation_holding_the_lock_makes_the_move_answer_409(pg, monkeypatc
                 time.sleep(HOLD)
         return state
 
-    monkeypatch.setattr(iu, "_image_state", slow_under_the_lock)
+    monkeypatch.setattr(iur, "_image_state", slow_under_the_lock)
     out = {}
     _both(lambda: _reserve(pg, out), lambda: _move(pg, out, path))
     assert out == {"reserve": "reserved", "move": 409}, out
@@ -168,9 +169,9 @@ def test_a_reservation_holding_the_lock_makes_the_move_answer_409(pg, monkeypatc
 
 @pytest.mark.integration
 def test_a_move_holding_the_lock_makes_the_reservation_write_nothing(pg, monkeypatch):
-    import app.core.image_upload as iu
+    import app.core.image_upload_status as ius
 
-    real = iu.records_stored_offsite
+    real = ius.records_stored_offsite
 
     def slow_under_the_lock(db, ids):
         found = real(db, ids)
@@ -178,7 +179,7 @@ def test_a_move_holding_the_lock_makes_the_reservation_write_nothing(pg, monkeyp
             time.sleep(HOLD)
         return found
 
-    monkeypatch.setattr(iu, "records_stored_offsite", slow_under_the_lock)
+    monkeypatch.setattr(ius, "records_stored_offsite", slow_under_the_lock)
     out = {}
     _both(lambda: _move(pg, out, "patch"), lambda: _reserve(pg, out))
     assert out == {"move": 200, "reserve": "moved"}, out

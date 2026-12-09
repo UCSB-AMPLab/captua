@@ -170,6 +170,7 @@ def test_a_freed_masters_name_taken_after_planning_gets_the_next_name_as_a_move_
 def _crash_after_the_commit(db, monkeypatch):
     """Run the migration and stop it after the batch commits, before the journal is cleared."""
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
     real = vl.clear_layout_journal
     vl.clear_layout_journal = lambda: None
@@ -177,13 +178,13 @@ def _crash_after_the_commit(db, monkeypatch):
         first = _migrate(db)
     finally:
         vl.clear_layout_journal = real
-    assert vl.read_layout_journal() is not None, "the journal should be left behind"
+    assert vlj.read_layout_journal() is not None, "the journal should be left behind"
     return first
 
 
 @pytest.mark.unit
 def test_replaying_a_committed_freed_batch_changes_nothing(remote, db_session, override_projects_root, monkeypatch):
-    import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
     vol, img, old = _hand_freed(db_session, override_projects_root)
     first = _crash_after_the_commit(db_session, monkeypatch)
@@ -198,7 +199,7 @@ def test_replaying_a_committed_freed_batch_changes_nothing(remote, db_session, o
     assert _image_row(db_session, img.id).file_path == str(new.resolve())
     assert preview.read_bytes() == b"preview one"
     assert sorted(p.name for p in preview.parent.iterdir()) == ["f1_preview.jpg"]
-    assert vl.read_layout_journal() is None
+    assert vlj.read_layout_journal() is None
 
 
 @pytest.mark.unit

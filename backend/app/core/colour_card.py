@@ -429,7 +429,7 @@ def delivery(db: Session, card_set) -> tuple:
     `sent`: every object verified offsite. `waiting`, with the reason the
     uploader last skipped one of its objects for, or None when none was
     skipped. `undeliverable`, with `file_missing` or `upload_refused` (an
-    upload refused, which a skip repeated image_upload.SKIP_LIMIT times
+    upload refused, which a skip repeated image_upload_cards.SKIP_LIMIT times
     becomes).
     """
     if card_set.outcome != TAKEN:

@@ -296,7 +296,7 @@ def test_an_admin_edits_a_kept_volumes_stem_in_fisqua_mode_without_a_lookup(clie
 
 @pytest.mark.unit
 def test_the_upload_work_leaves_a_kept_volume_out_until_it_is_released(db_session, vol):
-    from app.core.image_upload import pending_work
+    from app.core.image_upload_keys import pending_work
     vol.record(upload=False)
     _set_kept(db_session, vol.col)
     assert pending_work(db_session) == []
@@ -306,12 +306,13 @@ def test_the_upload_work_leaves_a_kept_volume_out_until_it_is_released(db_sessio
 
 @pytest.mark.unit
 def test_a_keep_committed_after_the_work_list_is_built_stops_the_object(db_session, vol):
-    from app.core import image_upload
+    from app.core import image_upload_rows
+    from app.core import image_upload_keys
     vol.record(upload=False)
-    [item, *_] = image_upload.pending_work(db_session)
+    [item, *_] = image_upload_keys.pending_work(db_session)
     _set_kept(db_session, vol.col)
-    result = image_upload.RunResult()
-    assert image_upload._read_object(db_session, item, result) is None
+    result = image_upload_rows.RunResult()
+    assert image_upload_rows._read_object(db_session, item, result) is None
     assert result.skipped[0]["reason"] == "volume kept on the unit"
 
 
@@ -336,7 +337,7 @@ def test_a_kept_volumes_manifest_waits_and_is_sent_after_release(client, db_sess
 @pytest.mark.unit
 def test_a_kept_volume_made_in_fisqua_mode_is_neither_uploaded_nor_sent(client, db_session, link,
                                                                       override_projects_root):
-    from app.core.image_upload import pending_work
+    from app.core.image_upload_keys import pending_work
     from tests.unit.test_capture_manifest_export import StagedVolume
     _unit(db_session, "fisqua")
     resp = _create(client, "admin", _project(db_session, "P"), stem="xx-test-700", kept_on_unit=True)
@@ -400,7 +401,7 @@ def test_a_handover_on_an_unconfigured_unit_queues_its_manifest_and_sends_nothin
 
 @pytest.mark.unit
 def test_a_kept_volume_counts_as_pending_nowhere(client, db_session, vol, override_projects_root):
-    from app.core.image_upload import unit_upload_summary
+    from app.core.image_upload_status import unit_upload_summary
     from tests.unit.test_capture_manifest_export import StagedVolume
     vol.record(upload=False)                       # 2 files
     other = StagedVolume(db_session, override_projects_root, stem="xx-test-800", external_id="xx-test-800",
@@ -1031,10 +1032,11 @@ def test_a_first_claim_takes_the_volume_row_for_share_after_the_record(db_sessio
     # lock clause, so what is checked is the order the claim asks for them in.
     from sqlalchemy.orm import Query
 
-    from app.core import image_upload
+    from app.core import image_upload_rows
+    from app.core import image_upload_keys
     vol.record(upload=False)
     img = vol.col.records[0].images[0]
-    state = image_upload._image_state(db_session, img.id)
+    state = image_upload_rows._image_state(db_session, img.id)
     asked = []
     real = Query.with_for_update
 
@@ -1043,7 +1045,7 @@ def test_a_first_claim_takes_the_volume_row_for_share_after_the_record(db_sessio
         return real(self, *a, **kw)
 
     monkeypatch.setattr(Query, "with_for_update", spy)
-    image_upload._claim(db_session, None, image_upload.Work(img.id, "capture", vol.stem, img.file_path),
+    image_upload_rows._claim(db_session, None, image_upload_keys.Work(img.id, "capture", vol.stem, img.file_path),
                         f"{TENANT}/{vol.stem}/captures/{img.filename}", state, local_sha1="0" * 40)
     assert asked == [("Record", {}), ("Volume", {"read": True})]
 

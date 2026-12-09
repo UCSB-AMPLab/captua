@@ -564,7 +564,7 @@ def mark_record_missing_page(
 	db.commit()
 	db.refresh(rec)
 	if queued is not None:
-		from app.core.image_upload import image_upload_scheduler
+		from app.core.image_upload_schedule import image_upload_scheduler
 		image_upload_scheduler.wake()
 	if changed:
 		log_event(db, level="INFO", category="activity", action="missing_page_marked",
@@ -652,7 +652,7 @@ def close_missing_record(
 	queued = hand_over_again_after_missing_change(db, rec.volume_id)
 	db.commit()
 	if queued is not None:
-		from app.core.image_upload import image_upload_scheduler
+		from app.core.image_upload_schedule import image_upload_scheduler
 		image_upload_scheduler.wake()
 	db.refresh(rec)
 	log_event(db, level="INFO", category="activity", action="missing_record_closed",

@@ -750,7 +750,8 @@ def _assert_migrated(db_session, L, manifest: bytes = b"{}\n"):
 
 @pytest.mark.unit
 def test_migration_moves_each_file_into_its_own_rows_volume_stem_layout(db_session, legacy):
-    from app.core.volume_layout import migrate_volume_layout, read_layout_journal
+    from app.core.volume_layout import migrate_volume_layout
+    from app.core.volume_layout_journal import read_layout_journal
 
     report = migrate_volume_layout(db_session)
 
@@ -867,6 +868,7 @@ class _Crash(BaseException):
 def test_a_crash_at_any_move_is_completed_by_the_next_run(db_session, legacy, monkeypatch, crash_at):
     """The legacy layout takes nine moves: five masters, two sidecars, two thumbnails."""
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
     real_move = vl._move
     count = {"n": 0}
@@ -881,14 +883,14 @@ def test_a_crash_at_any_move_is_completed_by_the_next_run(db_session, legacy, mo
     with pytest.raises(_Crash):
         vl.migrate_volume_layout(db_session)
     db_session.rollback()  # the process died: nothing uncommitted survives
-    assert vl.read_layout_journal() is not None
+    assert vlj.read_layout_journal() is not None
 
     monkeypatch.setattr(vl, "_move", real_move)
     report = vl.migrate_volume_layout(db_session)
 
     assert report["completed_journal"] is True
     _assert_migrated(db_session, legacy)
-    assert vl.read_layout_journal() is None
+    assert vlj.read_layout_journal() is None
 
 
 @pytest.mark.unit
@@ -910,6 +912,7 @@ def test_the_legacy_layout_takes_nine_moves(db_session, legacy, monkeypatch):
 @pytest.mark.unit
 def test_a_crash_after_the_commit_is_completed_by_the_next_run(db_session, legacy, monkeypatch):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
     real_clear = vl.clear_layout_journal
 
@@ -921,7 +924,7 @@ def test_a_crash_after_the_commit_is_completed_by_the_next_run(db_session, legac
         vl.migrate_volume_layout(db_session)
     db_session.rollback()
     monkeypatch.setattr(vl, "clear_layout_journal", real_clear)
-    assert vl.read_layout_journal() is not None
+    assert vlj.read_layout_journal() is not None
 
     vl.migrate_volume_layout(db_session)
 
@@ -931,6 +934,7 @@ def test_a_crash_after_the_commit_is_completed_by_the_next_run(db_session, legac
 @pytest.mark.unit
 def test_a_dry_run_with_a_pending_journal_reports_it_and_changes_nothing(db_session, legacy, monkeypatch):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
     real_move = vl._move
     count = {"n": 0}
@@ -946,14 +950,14 @@ def test_a_dry_run_with_a_pending_journal_reports_it_and_changes_nothing(db_sess
         vl.migrate_volume_layout(db_session)
     db_session.rollback()
     monkeypatch.setattr(vl, "_move", real_move)
-    files, rows, journal = _files(legacy["root"]), _rows(db_session), vl.read_layout_journal()
+    files, rows, journal = _files(legacy["root"]), _rows(db_session), vlj.read_layout_journal()
 
     dry = vl.migrate_volume_layout(db_session, dry_run=True)
 
     assert dry["pending_journal"] is True
     assert _files(legacy["root"]) == files
     assert _rows(db_session) == rows
-    assert vl.read_layout_journal() == journal
+    assert vlj.read_layout_journal() == journal
 
 
 @pytest.mark.unit
@@ -1072,6 +1076,7 @@ def test_startup_with_an_unusable_root_logs_and_serves(db_session, legacy, monke
 @pytest.mark.unit
 def test_startup_refuses_to_serve_when_a_journal_cannot_be_completed(db_session, legacy, monkeypatch):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
     real_move = vl._move
     count = {"n": 0}
@@ -1094,7 +1099,7 @@ def test_startup_refuses_to_serve_when_a_journal_cannot_be_completed(db_session,
     monkeypatch.setattr(db_session, "commit", failing_commit)
     with pytest.raises(RuntimeError):
         vl.migrate_volume_layout_at_startup(db_session)
-    assert vl.read_layout_journal() is not None
+    assert vlj.read_layout_journal() is not None
 
 
 @pytest.mark.unit
@@ -1235,6 +1240,7 @@ def test_an_old_layout_row_found_after_a_migrated_startup_is_migrated(db_session
 @pytest.mark.unit
 def test_a_startup_on_a_migrated_unit_touches_no_file_per_row(db_session, legacy, monkeypatch):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_plan as vlp
 
     vl.migrate_volume_layout_at_startup(db_session)
 
@@ -1242,6 +1248,7 @@ def test_a_startup_on_a_migrated_unit_touches_no_file_per_row(db_session, legacy
         raise AssertionError("the startup check looked at the disk")
 
     monkeypatch.setattr(vl, "resolve_within_storage", no_disk)
+    monkeypatch.setattr(vlp, "resolve_within_storage", no_disk)
     monkeypatch.setattr(vl, "_plan", no_disk)
     report = vl.migrate_volume_layout(db_session)
     assert report["out_of_place"] == 0 and report["moved"] == []
@@ -1295,12 +1302,13 @@ def test_a_name_differing_only_in_case_is_taken_and_the_master_gets_its_image_su
 @pytest.mark.unit
 def test_an_unreadable_journal_refuses_to_serve(db_session, legacy, data_dir):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
-    (data_dir / vl.JOURNAL_NAME).write_text('{"version": 2, "root": ', encoding="utf-8")
+    (data_dir / vlj.JOURNAL_NAME).write_text('{"version": 2, "root": ', encoding="utf-8")
 
-    with pytest.raises(vl.VolumeLayoutError):
+    with pytest.raises(vlj.VolumeLayoutError):
         vl.migrate_volume_layout_at_startup(db_session)
-    assert (data_dir / vl.JOURNAL_NAME).exists()
+    assert (data_dir / vlj.JOURNAL_NAME).exists()
 
 
 @pytest.mark.unit

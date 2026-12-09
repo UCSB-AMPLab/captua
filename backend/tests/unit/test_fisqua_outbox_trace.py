@@ -374,7 +374,8 @@ def s_promotion_races(client, db, root, tracer, run, monkeypatch):
     """A keep or a take-back committed while a manifest is built, for each way out of the build."""
     import sqlalchemy as sa
 
-    from app.core import capture_manifest, image_upload
+    from app.core import capture_manifest
+    from app.core import image_upload_status
     from app.models.fisqua import FisquaOutbox
     kept = _handed_over(client, db, root, 1)
     refused_kept = _handed_over(client, db, root, 2, record_digest=False)
@@ -387,7 +388,7 @@ def s_promotion_races(client, db, root, tracer, run, monkeypatch):
                    {"v": f"xx-other-{v.col.id}", "id": v.col.id})
     db.commit()
     real_build = capture_manifest.build_capture_manifest
-    real_state = image_upload.volume_upload_state
+    real_state = image_upload_status.volume_upload_state
 
     def change(volume_id):
         if volume_id in (kept.col.id, refused_kept.col.id, differs.col.id):
@@ -410,7 +411,7 @@ def s_promotion_races(client, db, root, tracer, run, monkeypatch):
         return state
 
     monkeypatch.setattr(capture_manifest, "build_capture_manifest", build)
-    monkeypatch.setattr(image_upload, "volume_upload_state", upload_state)
+    monkeypatch.setattr(image_upload_status, "volume_upload_state", upload_state)
     run.send(_transport(tracer))
 
 
@@ -438,14 +439,15 @@ def s_unreadable_stop_files(client, db, root, tracer, run, monkeypatch):
 
 def s_passes_that_raise(client, db, root, tracer, run, monkeypatch):
     """A send pass and a poll that raise inside their step."""
-    from app.core import fisqua_decisions, image_upload
+    from app.core import fisqua_decisions
+    from app.core import image_upload_status
     _handed_over(client, db, root, 1)
 
     def boom(*args, **kwargs):
         raise RuntimeError("raised in the step")
 
     with monkeypatch.context() as m:
-        m.setattr(image_upload, "volume_upload_state", boom)
+        m.setattr(image_upload_status, "volume_upload_state", boom)
         run.send(_transport(tracer))
     run.send(_transport(tracer, sends=[_result("delivered", external_id="fq-1", response={})]))
     from app.models.fisqua import FisquaOutbox
