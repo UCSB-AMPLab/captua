@@ -489,7 +489,7 @@ def _move_project_tree_for_rename(db: Session, old_name: str, p: Project) -> Opt
     commit.
     """
     from capture.project_manager import secure_project_filename, project_capture_root
-    from app.core.storage_ops import write_rename_journal, clear_rename_journal
+    from app.core.project_rename_recovery import write_rename_journal, clear_rename_journal
 
     if secure_project_filename(old_name) == secure_project_filename(p.name):
         return None
@@ -535,11 +535,11 @@ def _commit_project(db: Session, p: Project, tree: Optional[_TreeMove]) -> None:
                 moved_back = False
                 logger.exception("Failed to roll back project directory move; startup reconciliation will repair")
         if tree is not None and moved_back:
-            from app.core.storage_ops import clear_rename_journal
+            from app.core.project_rename_recovery import clear_rename_journal
             clear_rename_journal()
         raise
     if tree is not None:
-        from app.core.storage_ops import clear_rename_journal
+        from app.core.project_rename_recovery import clear_rename_journal
         clear_rename_journal()
 
 

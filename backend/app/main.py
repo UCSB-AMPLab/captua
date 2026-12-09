@@ -104,7 +104,7 @@ async def lifespan(app: FastAPI):
     camera_backend = assert_camera_backend_configured()
     # Finish or discard any project rename interrupted by a crash/power loss before serving requests
     from app.core.db import SessionLocal
-    from app.core.storage_ops import reconcile_pending_rename
+    from app.core.project_rename_recovery import reconcile_pending_rename
     db = SessionLocal()
     try:
         reconcile_pending_rename(db)

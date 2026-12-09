@@ -1107,7 +1107,7 @@ def test_the_backend_sweeps_dev_shm_at_start_when_it_is_a_directory(tmp_path, mo
 
     import app.core.db as core_db
     import app.core.device_id as device_id
-    import app.core.storage_ops as storage_ops
+    import app.core.project_rename_recovery as project_rename_recovery
     import app.core.unit_mode as unit_mode
     import capture.service as capture_service
     from app import main as app_main
@@ -1116,7 +1116,7 @@ def test_the_backend_sweeps_dev_shm_at_start_when_it_is_a_directory(tmp_path, mo
     monkeypatch.setattr(app_main, "init_db", lambda: None)
     monkeypatch.setattr(app_main, "assert_schema_at_head", lambda: None)
     monkeypatch.setattr(core_db, "SessionLocal", lambda: type("S", (), {"close": lambda self: None})())
-    monkeypatch.setattr(storage_ops, "reconcile_pending_rename", lambda db: None)
+    monkeypatch.setattr(project_rename_recovery, "reconcile_pending_rename", lambda db: None)
     monkeypatch.setattr(unit_mode, "initialise", lambda: None)
     monkeypatch.setattr(device_id, "initialise", lambda: None)
     monkeypatch.setattr(capture_service, "shutdown_backend", lambda: None)

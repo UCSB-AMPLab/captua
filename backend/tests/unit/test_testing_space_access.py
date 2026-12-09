@@ -1979,7 +1979,7 @@ def _journal_world(db, root, data_dir, monkeypatch):
 def test_the_recovery_does_not_give_a_project_a_directory_another_projects_name_maps_to(
         db_session, override_projects_root, tmp_path, monkeypatch):
     """DB at the old name, the new directory there and the old one gone: it is another project's, not a moved tree."""
-    import app.core.storage_ops as so
+    import app.core.project_rename_recovery as rr
     from app.models.system_log import SystemLog
     other, moving = _journal_world(db_session, override_projects_root, tmp_path / "data", monkeypatch)
     old_root, new_root = override_projects_root / "viejo", override_projects_root / "otro"
@@ -1988,14 +1988,14 @@ def test_the_recovery_does_not_give_a_project_a_directory_another_projects_name_
     # The project had a tree when the rename began, and it is gone now: only the other
     # project's name mapping to the new directory tells that the directory there is not this tree.
     old_root.mkdir(parents=True)
-    so.write_rename_journal(moving.id, "Viejo", "OTRO", old_root, new_root)
-    assert so.read_rename_journal()["old_root_existed"] is True
+    rr.write_rename_journal(moving.id, "Viejo", "OTRO", old_root, new_root)
+    assert rr.read_rename_journal()["old_root_existed"] is True
     old_root.rmdir()
-    so.reconcile_pending_rename(db_session)
+    rr.reconcile_pending_rename(db_session)
     db_session.expire_all()
     assert db_session.get(type(moving), moving.id).name == "Viejo"
     assert (new_root / "images" / "a.jpg").read_bytes() == b"other's"
-    assert so.read_rename_journal() is not None
+    assert rr.read_rename_journal() is not None
     [log] = db_session.query(SystemLog).filter(SystemLog.action == "project_rename_not_completed").all()
     assert log.level == "ERR"
 
@@ -2004,13 +2004,13 @@ def test_the_recovery_does_not_give_a_project_a_directory_another_projects_name_
 def test_the_recovery_does_not_complete_onto_a_directory_that_existed_before_the_move(
         db_session, override_projects_root, tmp_path, monkeypatch):
     """The project had no tree when the rename began: a directory at the new name now is not its tree."""
-    import app.core.storage_ops as so
+    import app.core.project_rename_recovery as rr
     from app.models.system_log import SystemLog
     _, moving = _journal_world(db_session, override_projects_root, tmp_path / "data", monkeypatch)
     old_root, new_root = override_projects_root / "viejo", override_projects_root / "nuevo"
-    so.write_rename_journal(moving.id, "Viejo", "Nuevo", old_root, new_root)
+    rr.write_rename_journal(moving.id, "Viejo", "Nuevo", old_root, new_root)
     (new_root / "images").mkdir(parents=True)
-    so.reconcile_pending_rename(db_session)
+    rr.reconcile_pending_rename(db_session)
     db_session.expire_all()
     assert db_session.get(type(moving), moving.id).name == "Viejo"
     assert db_session.query(SystemLog).filter(SystemLog.action == "project_rename_not_completed").count() == 1
@@ -2020,19 +2020,19 @@ def test_the_recovery_does_not_complete_onto_a_directory_that_existed_before_the
 def test_the_recovery_does_not_move_a_tree_into_a_directory_another_projects_name_maps_to(
         db_session, override_projects_root, tmp_path, monkeypatch):
     """DB at the new name and the tree at the old one, while another project's name maps to the new directory."""
-    import app.core.storage_ops as so
+    import app.core.project_rename_recovery as rr
     from app.models.project import Project
     from app.models.system_log import SystemLog
     _, moving = _journal_world(db_session, override_projects_root, tmp_path / "data", monkeypatch)
     old_root, new_root = override_projects_root / "viejo", override_projects_root / "gemelo"
     (old_root / "images").mkdir(parents=True)
-    so.write_rename_journal(moving.id, "Viejo", "Gemelo", old_root, new_root)
+    rr.write_rename_journal(moving.id, "Viejo", "Gemelo", old_root, new_root)
     moving.name = "Gemelo"
     db_session.add(Project(name="GEMELO"))
     db_session.commit()
-    so.reconcile_pending_rename(db_session)
+    rr.reconcile_pending_rename(db_session)
     assert (old_root / "images").exists() and not new_root.exists()
-    assert so.read_rename_journal() is not None
+    assert rr.read_rename_journal() is not None
     assert db_session.query(SystemLog).filter(SystemLog.action == "project_rename_not_completed").count() == 1
 
 
@@ -2574,7 +2574,7 @@ IMAGE_PATH_WRITERS = {
     ("app/core/rebuild_volume.py", "_write_record"),    # a volume rebuilt from its bundle
     ("app/core/storage_ops.py", "relocate_image"),      # a record's files moved with it
     ("app/core/storage_ops.py", "_drop_the_thumbnail"),  # relocate_image's thumbnail, cleared
-    ("app/core/storage_ops.py", "_rebase_the_renamed_project"),  # an interrupted project rename completed
+    ("app/core/project_rename_recovery.py", "_rebase_the_renamed_project"),  # an interrupted project rename completed
     # The move into the stem layout (volume_layout._execute): a row pointed at its adopted or moved file,
     # and at its moved thumbnail.
     ("app/core/volume_layout.py", "_settle_adoption"),

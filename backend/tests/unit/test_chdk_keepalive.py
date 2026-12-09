@@ -590,7 +590,7 @@ def _stub_startup(monkeypatch, backend_name, get_backend):
     """Stub everything in the lifespan but the camera start-up."""
     import app.core.db as core_db
     import app.core.device_id as device_id
-    import app.core.storage_ops as storage_ops
+    import app.core.project_rename_recovery as project_rename_recovery
     import app.core.unit_mode as unit_mode
     from app import main as app_main
     from app.core import restart_latch
@@ -603,7 +603,7 @@ def _stub_startup(monkeypatch, backend_name, get_backend):
         core_db, "SessionLocal",
         lambda: type("S", (), {"close": lambda self: None})(),
     )
-    monkeypatch.setattr(storage_ops, "reconcile_pending_rename", lambda db: None)
+    monkeypatch.setattr(project_rename_recovery, "reconcile_pending_rename", lambda db: None)
     monkeypatch.setattr(unit_mode, "initialise", lambda: None)
     monkeypatch.setattr(device_id, "initialise", lambda: None)
     monkeypatch.setattr(capture_service, "shutdown_backend", lambda: None)

@@ -84,7 +84,7 @@ def test_the_application_lifespan_closes_the_backend_on_the_way_out(monkeypatch)
     import asyncio
 
     import app.core.db as core_db
-    import app.core.storage_ops as storage_ops
+    import app.core.project_rename_recovery as project_rename_recovery
     from app import main as app_main
 
     monkeypatch.setattr(app_main, "init_db", lambda: None)
@@ -92,7 +92,7 @@ def test_the_application_lifespan_closes_the_backend_on_the_way_out(monkeypatch)
     monkeypatch.setattr(
         core_db, "SessionLocal", lambda: type("S", (), {"close": lambda self: None})()
     )
-    monkeypatch.setattr(storage_ops, "reconcile_pending_rename", lambda db: None)
+    monkeypatch.setattr(project_rename_recovery, "reconcile_pending_rename", lambda db: None)
     # The unit's mode is written on a database these stubs do not have.
     import app.core.unit_mode as unit_mode
     monkeypatch.setattr(unit_mode, "initialise", lambda: None)
