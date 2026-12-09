@@ -132,7 +132,7 @@ def test_the_next_capture_number_follows_the_raised_counter(db_session, volume):
 def test_the_raise_takes_the_volume_row_lock_before_it_reads_the_counter(db_session, volume, monkeypatch):
     """The suite runs on SQLite, which emits no FOR UPDATE, so the lock is shown by its call.
 
-    A capture takes the same row through locked_volume_query (app/api/cameras.py)
+    A capture takes the same row through locked_volume_query (app/api/cameras_capture_checks.py)
     before take_filename_index raises the counter, so on Postgres the raise and
     a capture into the volume wait on each other and neither reads a counter
     the other is about to change. The raise locks no record, so it cannot take
@@ -155,10 +155,10 @@ def test_the_raise_takes_the_volume_row_lock_before_it_reads_the_counter(db_sess
 @pytest.mark.unit
 def test_the_capture_path_locks_the_same_row_through_the_same_query():
     import inspect
-    import app.api.cameras as cameras
+    import app.api.cameras_capture_checks as cameras_capture_checks
     import app.core.capture_counter as cc
 
-    assert "locked_volume_query" in inspect.getsource(cameras)
+    assert "locked_volume_query" in inspect.getsource(cameras_capture_checks)
     assert "locked_volume_query(" in inspect.getsource(cc.raise_capture_counter)
     assert "Record" not in inspect.getsource(cc.raise_capture_counter), "the raise locks no record"
 

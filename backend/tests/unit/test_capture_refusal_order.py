@@ -1,7 +1,7 @@
 """The order in which the capture routes run their refusals, and what is marked while they run.
 
 POST /cameras/capture and POST /cameras/capture/dual refuse a page through
-a chain of checks, each in a helper of app.api.cameras, before any number
+a chain of checks, each a helper app.api.cameras_capture calls, before any number
 is taken or shutter fired. When two checks would both refuse, the one
 earlier in the chain answers and the later one is not run. This suite pins
 that chain: the helpers are replaced by recorders that call the real
@@ -29,7 +29,7 @@ Version: 0.5.0
 import pytest
 from fastapi import HTTPException
 
-from app.api import cameras
+from app.api import cameras_capture, cameras_capture_checks
 from app.core import unit_activity
 from tests.unit.test_capture_refusal_lens_af import KINDS, _send, lens  # noqa: F401  (fixture)
 from tests.unit.test_capture_refusals_set_up import _counts, _single_record
@@ -79,7 +79,7 @@ def chain(lens, monkeypatch):
         return run
 
     for name in CHAIN:
-        monkeypatch.setattr(cameras, name, recorder(name, getattr(cameras, name)))
+        monkeypatch.setattr(cameras_capture, name, recorder(name, getattr(cameras_capture, name)))
     lens.calls = calls
     lens.refuse = refuse
     return lens
@@ -210,7 +210,7 @@ def test_a_single_retake_of_a_placeholder_is_refused_before_its_mode_is_compared
         "camera_index": 0, "record_id": chain.real_record_id})
 
     assert resp.status_code == 409, resp.text
-    assert resp.json()["detail"] == cameras.PLACEHOLDER_NEEDS_DUAL_DETAIL
+    assert resp.json()["detail"] == cameras_capture_checks.PLACEHOLDER_NEEDS_DUAL_DETAIL
     assert _names(chain) == CHAIN[:7]
 
 

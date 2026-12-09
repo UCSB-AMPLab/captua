@@ -698,7 +698,7 @@ def test_an_adopted_away_source_takes_no_colour_card_set(db_session, override_pr
 def test_an_adopted_away_source_takes_no_page_capture(db_session, override_projects_root, tenant):
     from fastapi import HTTPException
 
-    from app.api.cameras import _refuse_capture_without_volume_or_stem
+    from app.api.cameras_capture_checks import _refuse_capture_without_volume_or_stem
 
     root = override_projects_root
     src, tgt, _, _ = _setup(db_session, root)
@@ -758,7 +758,7 @@ def test_a_source_closed_by_its_adoption_takes_no_set_even_with_a_key_it_never_a
         client, db_session, override_projects_root, tenant):
     from fastapi import HTTPException
 
-    from app.api.cameras import _refuse_capture_without_volume_or_stem
+    from app.api.cameras_capture_checks import _refuse_capture_without_volume_or_stem
     from app.core import colour_card
     from app.models.volume import Volume
     from app.models.user import User

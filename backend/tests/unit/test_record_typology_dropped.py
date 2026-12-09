@@ -31,11 +31,11 @@ def _user(username, role):
 
 def _client_as(client, username, role):
     from app.main import app
-    import app.api.cameras as cameras
+    import app.api.cameras_access as cameras_access
     import app.api.records as records
 
     user = _user(username, role)
-    for dep in (cameras.allow_contributor, records.allow_contributor,
+    for dep in (cameras_access.allow_contributor, records.allow_contributor,
                 records.allow_read_only):
         app.dependency_overrides[dep] = lambda u=user: u
     # No token is sent, so the camera hold's check (app.core.camera_hold) is left out as well.
@@ -121,7 +121,7 @@ def _install_capture_fakes(monkeypatch, tmp_path):
     monkeypatch.setattr(capture_service, "single_capture_image", fake_single)
     monkeypatch.setattr(capture_service, "dual_capture_image", fake_dual)
     # The cameras' pages are taken as set: test_capture_refusals_set_up.py covers that refusal.
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_camera_setup_is_needed", lambda: None)
     monkeypatch.setattr(project_manager_module,
                         "default_camera_config_from_registry", fake_config)

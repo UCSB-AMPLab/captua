@@ -52,7 +52,7 @@ def _install_capture_fakes(monkeypatch, tmp_path):
     monkeypatch.setattr(capture_service, "dual_capture_image", fake_dual)
     # The cameras' pages are taken as set: test_capture_refusals_set_up.py covers that refusal.
     # Its camera listing is noted as a camera call, so "nothing is captured" covers it too.
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_camera_setup_is_needed",
                         lambda: calls.append("camera_list"))
     monkeypatch.setattr(project_manager_module,

@@ -101,7 +101,7 @@ def volume(db_session, test_project):
 
 @pytest.fixture
 def api(client, monkeypatch, backend):
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     from app.api.auth import get_current_user
     from app.main import app
     from app.models.user import User

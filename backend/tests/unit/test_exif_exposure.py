@@ -71,7 +71,7 @@ class _Db:
 def _settings_row(monkeypatch, path, config):
     """The CameraSettings row _add_capture_settings writes for `path`, taken with `config`."""
     import capture.service as capture_service
-    from app.api.cameras import _add_capture_settings, _image_size_and_exif
+    from app.api.cameras_capture_records import _add_capture_settings, _image_size_and_exif
     from app.models.camera import CameraSettings
 
     monkeypatch.setattr(capture_service, "camera_model", lambda idx: None)

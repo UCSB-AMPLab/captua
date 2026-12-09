@@ -9,7 +9,7 @@ copied server-side into the bucket under contract names, at
 `<tenant>/<stem>/captures/<stem>-img_<nnnn>_c<n>.jpg`, and never come to the
 card. This command gives an empty volume the records it would have had if
 Captua had captured those openings, one dual record per pair, as
-app.api.cameras.trigger_dual_capture writes one, a single record for an
+app.api.cameras_capture.trigger_dual_capture writes one, a single record for an
 image left without a partner, and a dual record with one image for an
 opening only one camera photographed, with each master stored offsite and
 freed from birth, so the volume can be handed over, reviewed in Fisqua and its rejected
@@ -202,7 +202,7 @@ ROTATIONS = (0, 90, 180, 270)
 MODES = ("dual", "single")
 # The roles of a record's images, in the order they are written, and the
 # camera each file name carries: as a dual capture with left_camera_index 0
-# names them (app.api.cameras.trigger_dual_capture), and a single one.
+# names them (app.api.cameras_capture.trigger_dual_capture), and a single one.
 ROLES = {"dual": ("left", "right"), "single": ("single",)}
 CAMERA_FOR_ROLE = {"left": 0, "right": 1, "single": 0}
 # A dual record's missingSide, and the role of its one image.

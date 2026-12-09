@@ -649,7 +649,7 @@ def test_a_start_is_still_refused_while_another_person_holds_or_worked_lately(cl
 def test_a_person_stopped_by_the_camera_set_up_holds_nothing_and_the_operator_who_fixes_it_is_admitted(
         client, unit, monkeypatch):
     from fastapi import HTTPException
-    import app.api.cameras as cameras_api
+    import app.api.cameras_devices as cameras_api
 
     def needed():
         raise HTTPException(status_code=409, detail={"code": "camera_setup_needed", "message": "set up"})

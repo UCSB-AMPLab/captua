@@ -7,8 +7,8 @@ These don't go through the hardware-gated /cameras/capture(/dual) endpoints
 (no mock capture backend exists in this repo — see
 tests/integration/test_capture_integration.py, which skips outright on
 non-Linux). Instead, "capture" and "recapture" are simulated the same way
-cameras.py implements them: RecordImage rows are created directly, and
-recapture calls the same _supersede_current_images helper cameras.py calls
+cameras_capture.py implements them: RecordImage rows are created directly, and
+recapture calls the same _supersede_current_images helper cameras_capture_records.py calls
 before adding the replacement image(s). The mode-mismatch guard and the
 actual capture-endpoint wiring are covered separately by the hardware-gated
 test_camera_capture_recapture_hardware.py.
@@ -54,7 +54,7 @@ def test_full_single_mode_reject_recapture_approve_flow(client, db_session):
     assert resp.json()["status"] == "rejected"
 
     # Recapture: supersede the old image, add the replacement, and return the
-    # record to captured (what cameras.py's trigger_capture does on a rejected
+    # record to captured (what cameras_capture.py's trigger_capture does on a rejected
     # record).
     db_session.refresh(rec)
     _supersede_current_images(rec)

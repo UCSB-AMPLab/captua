@@ -74,7 +74,7 @@ class _Rig:
             a, b = write(cam1_config.camera_index), write(cam2_config.camera_index)
             return a, b, f"cap-{rig.n}", f"pair-{rig.n}"
 
-        from app.api import cameras as cameras_api
+        from app.api import cameras_capture as cameras_api
         monkeypatch.setattr(capture_service, "is_camera_connected", lambda idx: True)
         monkeypatch.setattr(capture_service, "single_capture_image", fake_single)
         monkeypatch.setattr(capture_service, "dual_capture_image", fake_dual)

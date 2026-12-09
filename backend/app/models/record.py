@@ -82,7 +82,7 @@ class Record(Base):
 	# /volumes/{id}/records/missing-opening or a Fisqua request) is a
 	# dual record with no image and "both". The record is pending
 	# (app.core.recapture_turn) until a dual capture into it writes both
-	# images, which clears it (app.api.cameras.trigger_dual_capture), or the
+	# images, which clears it (app.api.cameras_capture.trigger_dual_capture), or the
 	# operator closes it (closed_reason below). An open one stays captured on
 	# the unit when its volume is promoted; a closed one is promoted.
 	missing_side = Column(String(5), nullable=True)

@@ -22,7 +22,7 @@ Version: 0.5.0
 import pytest
 
 import capture.service as capture_service
-from app.api import cameras
+from app.api import cameras_capture_checks
 from tests.unit.test_capture_refusal_lens_af import lens  # noqa: F401  (fixture)
 from tests.unit.test_capture_refusals_set_up import _counts, _dual, _ok
 from tests.unit.test_testing_space_capture import backend, lookups, unit  # noqa: F401  (fixtures)
@@ -58,7 +58,7 @@ def test_an_insert_whose_volume_keeps_changing_is_a_409_rolled_back_before_any_c
         locked.append(volume_id)
         raise VolumeChangedError("records kept being added")
 
-    monkeypatch.setattr(cameras, "lock_volume_records", refused)
+    monkeypatch.setattr(cameras_capture_checks, "lock_volume_records", refused)
     shots, counts, counter = list(lens.backend.requested), _counts(lens), _counter(lens)
 
     resp = _dual(lens, lens.real_volume.id, after_record_id=lens.real_record_id)
@@ -74,7 +74,7 @@ def test_an_insert_whose_volume_keeps_changing_is_a_409_rolled_back_before_any_c
 
 @pytest.mark.unit
 def test_a_dual_capture_that_inserts_nothing_locks_nothing(lens, monkeypatch):
-    monkeypatch.setattr(cameras, "lock_volume_records", lambda db, cid: pytest.fail("the volume was locked"))
+    monkeypatch.setattr(cameras_capture_checks, "lock_volume_records", lambda db, cid: pytest.fail("the volume was locked"))
 
     _ok(_dual(lens, lens.real_volume.id))
 

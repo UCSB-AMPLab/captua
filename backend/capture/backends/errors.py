@@ -5,10 +5,10 @@ A failure that the API layer has to recognise by class - rather than by
 reading a message - cannot live in one backend's module, or the same
 situation on another backend travels as a different class and is handled
 differently. CaptureTimeoutError is the case that matters today: a stalled
-capture becomes a 504 (app/api/cameras.py:_is_capture_timeout), and a DSLR
+capture becomes a 504 (app/api/cameras_preview.py:_is_capture_timeout), and a DSLR
 that never delivers a file and a CHDK body that never delivers its bytes are
 the same event to the operator. The preview route
-(app/api/cameras.py:get_camera_preview) answers 503 for PreviewFrameFailedError
+(app/api/cameras_preview.py:get_camera_preview) answers 503 for PreviewFrameFailedError
 and 404 for CameraNotConnectedError and every other RuntimeError.
 CameraNotAnsweringError is answered 503 with the code camera_not_answering
 by the preview, test-capture and page capture routes. LensNotSetError and

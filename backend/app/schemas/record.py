@@ -54,7 +54,7 @@ RecordStatus = Literal["captured", "in_review", "rejected", "approved", "exclude
 #   (POST /volumes/{id}/take-back) and stays out of the per-record and bulk
 #   paths, so one record cannot be withdrawn from a reviewer on its own.
 # - A retake, which supersedes the current images and is driven entirely by
-#   app/api/cameras.py rather than by a client-chosen status value. It leaves a
+#   app/api/cameras_capture.py rather than by a client-chosen status value. It leaves a
 #   captured record captured, and returns a rejected one to captured.
 #
 # approved -> in_review and rejected -> in_review ARE here: these are the

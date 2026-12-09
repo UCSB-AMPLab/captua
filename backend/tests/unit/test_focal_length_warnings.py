@@ -195,7 +195,7 @@ class _Rig:
             a, b = write(cam1_config.camera_index), write(cam2_config.camera_index)
             return a, b, f"cap-{rig.n}", f"pair-{rig.n}"
 
-        from app.api import cameras as cameras_api
+        from app.api import cameras_capture as cameras_api
         monkeypatch.setattr(capture_service, "is_camera_connected", lambda idx: True)
         monkeypatch.setattr(capture_service, "single_capture_image", fake_single)
         monkeypatch.setattr(capture_service, "dual_capture_image", fake_dual)
@@ -275,7 +275,7 @@ def test_a_dual_capture_stores_each_images_focal_length(api, db_session, test_pr
 
 @pytest.mark.unit
 def test_a_cr2s_exif_is_read_from_its_ifd0_and_exif_sub_ifd(tmp_path):
-    from app.api.cameras import _image_size_and_exif
+    from app.api.cameras_capture_records import _image_size_and_exif
     path = tmp_path / "IMG_0001.CR2"
     path.write_bytes(_cr2_bytes((23, 1)))
     width, height, exif = _image_size_and_exif(path)
@@ -303,7 +303,7 @@ def _exif_with_binary(fmt):
 @pytest.mark.unit
 @pytest.mark.parametrize("name, fmt", [("IMG_0001.CR2", "TIFF"), ("IMG_0001.jpg", "JPEG")])
 def test_a_large_binary_exif_value_is_recorded_by_its_length(tmp_path, name, fmt):
-    from app.api.cameras import _image_size_and_exif
+    from app.api.cameras_capture_records import _image_size_and_exif
     path = tmp_path / name
     path.write_bytes(_exif_with_binary(fmt))
     _w, _h, exif = _image_size_and_exif(path)
