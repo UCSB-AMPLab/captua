@@ -263,7 +263,7 @@ def get_volume_offsite_state(
 
 
 def _offsite_state(db: Session, volume) -> dict:
-    from app.core.fisqua_outbox import volume_fisqua_state
+    from app.core.fisqua_outbox_status import volume_fisqua_state
     from app.core.image_upload import volume_upload_state
     from app.core.offsite_free import restore_available
 

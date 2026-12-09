@@ -166,7 +166,7 @@ async def lifespan(app: FastAPI):
     image_upload_scheduler.start()
     # Poll Fisqua for the status of sent volumes, every ten minutes
     # (app.core.fisqua_outbox). A no-op on a unit with Fisqua not configured.
-    from app.core.fisqua_outbox import fisqua_status_scheduler
+    from app.core.fisqua_outbox_status import fisqua_status_scheduler
 
     fisqua_status_scheduler.start()
     # Remove expired testing material every hour, whether the testing space

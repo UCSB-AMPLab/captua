@@ -324,12 +324,12 @@ def test_a_project_lock_that_cannot_be_taken_stops_the_apply(synced, db_session,
 
 @pytest.mark.unit
 def test_a_project_that_cannot_be_created_skips_every_new_item(synced, db_session, monkeypatch, caplog):
-    from app.core import list_import, unit_mode
+    from app.core import list_import_checks, unit_mode
     calls = []
 
     def refused(db, actor):
         calls.append(actor)
-        raise list_import.ListRefused("no name")
+        raise list_import_checks.ListRefused("no name")
 
     monkeypatch.setattr(unit_mode, "default_project", refused)
     a, b = _qitem("xx-test-901"), _qitem("xx-test-902")
@@ -489,12 +489,12 @@ def test_a_queue_stopped_by_the_project_lock_is_an_error(synced, db_session, mon
 
 @pytest.mark.unit
 def test_a_queue_that_cannot_be_stored_for_cola_is_not_acknowledged(synced, db_session, monkeypatch):
-    from app.core import list_import
+    from app.core import list_import_files
 
     def cannot(list_id, document, report):
         raise OSError("disk full")
 
-    monkeypatch.setattr(list_import, "store_queue_list", cannot)
+    monkeypatch.setattr(list_import_files, "store_queue_list", cannot)
     transport = QueueTransport(queues=[_queue([_qitem()])], acks=[_ok_ack()])
     assert _sync(db_session, transport) == {"status": "store_failed", "operators": "not_due"}
     assert transport.acks_sent == []

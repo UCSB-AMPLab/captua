@@ -145,9 +145,9 @@ def backend(monkeypatch):
 @pytest.fixture
 def lookups(monkeypatch):
     """Every Fisqua reference-code lookup, recorded instead of sent."""
-    from app.core import unit_mode
+    from app.core import fisqua_lookup
     calls = []
-    monkeypatch.setattr(unit_mode, "check_reference_codes", lambda db, codes: calls.append(list(codes)))
+    monkeypatch.setattr(fisqua_lookup, "check_reference_codes", lambda db, codes: calls.append(list(codes)))
     return calls
 
 

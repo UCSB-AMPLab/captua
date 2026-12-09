@@ -78,12 +78,12 @@ def test_a_reimport_of_the_same_file_keeps_the_existing_copy(client, db_session,
 
 @pytest.mark.unit
 def test_a_list_that_cannot_be_kept_does_not_undo_the_import(client, db_session, reports_root, monkeypatch):
-    import app.core.list_import as li
+    import app.core.list_import_files as list_import_files
 
     def fail(list_id, raw):
         raise OSError("disk full")
 
-    monkeypatch.setattr(li, "store_list_file", fail)
+    monkeypatch.setattr(list_import_files, "store_list_file", fail)
     _as("op", "admin")
     resp = _post_fixture(client, VALID)
     assert resp.status_code == 200
@@ -734,17 +734,17 @@ def test_a_done_file_that_cannot_be_written_is_a_503_and_changes_nothing(client,
 
 @pytest.mark.unit
 def test_marking_takes_the_list_lock(client, imported, monkeypatch):
-    import app.core.list_import as li
+    import app.core.list_import_files as list_import_files
 
     taken = []
-    real = li._list_lock
+    real = list_import_files._list_lock
 
     class spy(real):
         def __enter__(self):
             taken.append(self.path)
             return super().__enter__()
 
-    monkeypatch.setattr(li, "_list_lock", spy)
+    monkeypatch.setattr(list_import_files, "_list_lock", spy)
     _as_role("rev", "reviewer")
     _mark(client, 1)
     assert taken == [imported / ".lock"]

@@ -1874,10 +1874,10 @@ def contended(monkeypatch):
     import os
     from sqlalchemy import event
     from sqlalchemy.orm import Session
-    from app.core import list_import
+    from app.core import list_import, list_import_files
     from app.models.project import Project
 
-    path = list_import.reports_dir() / list_import.PROJECT_LOCK_NAME
+    path = list_import_files.reports_dir() / list_import.PROJECT_LOCK_NAME
     path.parent.mkdir(parents=True, exist_ok=True)
     state = {"fd": None, "waited": 0, "flushes": []}
     real_flock = fcntl.flock
@@ -2147,10 +2147,10 @@ def test_a_real_project_is_never_named_in_the_testing_namespace(world, client, c
 def test_a_list_named_in_the_testing_namespace_is_refused_through_the_route(world, client, caller):
     import json as _json
     import uuid as _uuid
-    from app.core import list_import
+    from app.core import list_import_checks
     from app.models.project import Project
     for name in RESERVED:
-        doc = {"contract": list_import.CONTRACT_NAME, "kind": list_import.LIST_KIND, "version": "1.0",
+        doc = {"contract": list_import_checks.CONTRACT_NAME, "kind": list_import_checks.LIST_KIND, "version": "1.0",
                "id": str(_uuid.uuid4()), "list": {"name": name}, "items": []}
         resp = client.post("/imports/digitisation-list", headers=world.headers[caller],
                            files={"file": ("l.json", _json.dumps(doc).encode(), "application/json")})
@@ -2341,13 +2341,13 @@ def test_review_iv_directories_are_unique_in_the_testing_space_and_apart_from_re
 
 @pytest.fixture
 def lookups(monkeypatch):
-    from app.core import unit_mode
+    from app.core import fisqua_lookup
     asked = []
 
     def check(db, codes):
         asked.append(list(codes))
 
-    monkeypatch.setattr(unit_mode, "check_reference_codes", check)
+    monkeypatch.setattr(fisqua_lookup, "check_reference_codes", check)
     return asked
 
 

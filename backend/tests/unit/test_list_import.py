@@ -582,12 +582,12 @@ def test_fetching_a_report_that_does_not_exist(client, db_session, reports_root)
 
 @pytest.mark.unit
 def test_a_report_that_cannot_be_stored_still_returns_and_keeps_the_volumes(client, db_session, reports_root, monkeypatch):
-    import app.core.list_import as li
+    import app.core.list_import_files as list_import_files
 
     def fail(report):
         raise OSError("disk full")
 
-    monkeypatch.setattr(li, "store_report", fail)
+    monkeypatch.setattr(list_import_files, "store_report", fail)
     _as("op", "admin")
     resp = _post_fixture(client, VALID)
     assert resp.status_code == 200
@@ -831,12 +831,12 @@ def test_the_latest_run_is_served_after_the_clock_goes_back(client, db_session, 
 
 @pytest.mark.unit
 def test_a_run_number_taken_meanwhile_is_skipped_not_overwritten(reports_root, monkeypatch):
-    import app.core.list_import as li
+    import app.core.list_import_files as list_import_files
 
     report = {"listId": VALID_ID, "importedAt": "x", "created": 1}
-    monkeypatch.setattr(li, "_next_run_number", lambda directory, list_id: 1)
-    first = li.store_report(report)
-    second = li.store_report({**report, "created": 2})
+    monkeypatch.setattr(list_import_files, "_next_run_number", lambda directory, list_id: 1)
+    first = list_import_files.store_report(report)
+    second = list_import_files.store_report({**report, "created": 2})
     assert first.name.endswith("_run0001.json") and second.name.endswith("_run0002.json")
     assert json.loads(first.read_text())["created"] == 1
     assert not [p for p in (reports_root / VALID_ID).iterdir() if p.name.startswith(".tmp")]
@@ -873,15 +873,15 @@ def test_a_reused_list_id_with_different_content_is_refused_and_nothing_written(
 @pytest.mark.unit
 def test_imports_of_one_list_id_are_serialised_by_the_lock(reports_root):
     import threading
-    import app.core.list_import as li
+    import app.core.list_import_files as list_import_files
 
     entered = threading.Event()
 
     def second():
-        with li._list_lock(VALID_ID):
+        with list_import_files._list_lock(VALID_ID):
             entered.set()
 
-    with li._list_lock(VALID_ID):
+    with list_import_files._list_lock(VALID_ID):
         t = threading.Thread(target=second)
         t.start()
         assert not entered.wait(0.3)
@@ -1046,6 +1046,7 @@ def test_the_first_import_records_the_lists_hash(db_session, reports_root):
 @pytest.mark.parametrize("damage", ["garbage", "chmod000", "not_stored", "no_hash_in_report"])
 def test_a_damaged_earlier_run_still_refuses_different_content(db_session, reports_root, monkeypatch, damage):
     import app.core.list_import as li
+    import app.core.list_import_files as list_import_files
 
     def fail(report):
         raise OSError(28, "No space left on device")
@@ -1053,7 +1054,7 @@ def test_a_damaged_earlier_run_still_refuses_different_content(db_session, repor
     # A context, not monkeypatch.undo(), which would also undo reports_root.
     with monkeypatch.context() as m:
         if damage == "not_stored":
-            m.setattr(li, "store_report", fail)
+            m.setattr(list_import_files, "store_report", fail)
         first = li.import_list(db_session, _list_with([_item()]), "a", True, file_sha256="1" * 64)
     runs = list((reports_root / VALID_ID).glob("*_run*.json"))
     if damage == "garbage":
@@ -1154,7 +1155,7 @@ def test_a_hash_file_that_cannot_be_written_refuses_the_import(client, db_sessio
 def test_taking_the_lock_removes_temporary_files_older_than_an_hour(reports_root):
     import os
     import time
-    import app.core.list_import as li
+    import app.core.list_import_files as list_import_files
 
     d = reports_root / VALID_ID
     d.mkdir(parents=True)
@@ -1172,7 +1173,7 @@ def test_taking_the_lock_removes_temporary_files_older_than_an_hour(reports_root
     other_old.write_text("{}")
     os.utime(other_old, (two_hours_ago, two_hours_ago))
 
-    with li._list_lock(VALID_ID):
+    with list_import_files._list_lock(VALID_ID):
         pass
     assert not old.exists()
     assert fresh.exists() and run.exists()
@@ -1187,13 +1188,14 @@ def test_taking_the_lock_removes_temporary_files_older_than_an_hour(reports_root
 @pytest.mark.parametrize("errno_value", [1, 45, 18])  # EPERM, EOPNOTSUPP (macOS), EXDEV
 def test_runs_are_stored_without_hard_links(reports_root, monkeypatch, errno_value):
     import app.core.list_import as li
+    import app.core.list_import_files as list_import_files
 
     def nolink(src, dst):
         raise OSError(errno_value, "no hard links here")
 
     monkeypatch.setattr(li.os, "link", nolink)
-    first = li.store_report({"listId": VALID_ID, "importedAt": "t", "created": 1})
-    second = li.store_report({"listId": VALID_ID, "importedAt": "t", "created": 2})
+    first = list_import_files.store_report({"listId": VALID_ID, "importedAt": "t", "created": 1})
+    second = list_import_files.store_report({"listId": VALID_ID, "importedAt": "t", "created": 2})
     assert first.name.endswith("_run0001.json") and second.name.endswith("_run0002.json")
     assert json.loads(first.read_text())["created"] == 1
     assert json.loads(second.read_text())["created"] == 2
@@ -1203,14 +1205,15 @@ def test_runs_are_stored_without_hard_links(reports_root, monkeypatch, errno_val
 @pytest.mark.unit
 def test_without_hard_links_a_taken_run_number_is_never_overwritten(reports_root, monkeypatch):
     import app.core.list_import as li
+    import app.core.list_import_files as list_import_files
 
     def nolink(src, dst):
         raise OSError(1, "no hard links here")
 
     monkeypatch.setattr(li.os, "link", nolink)
-    monkeypatch.setattr(li, "_next_run_number", lambda directory, list_id: 1)
-    first = li.store_report({"listId": VALID_ID, "importedAt": "t", "created": 1})
-    second = li.store_report({"listId": VALID_ID, "importedAt": "t", "created": 2})
+    monkeypatch.setattr(list_import_files, "_next_run_number", lambda directory, list_id: 1)
+    first = list_import_files.store_report({"listId": VALID_ID, "importedAt": "t", "created": 1})
+    second = list_import_files.store_report({"listId": VALID_ID, "importedAt": "t", "created": 2})
     assert second.name.endswith("_run0002.json")
     assert json.loads(first.read_text())["created"] == 1
 

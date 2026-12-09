@@ -60,11 +60,11 @@ def _volumes_from_fisqua() -> HTTPException:
 
 def _check_codes_with_fisqua(db: Session, codes) -> None:
     """An admin's new reference codes in fisqua mode, checked with Fisqua (contract 1.8); an HTTPException if refused."""
-    from app.core import unit_mode
+    from app.core import fisqua_lookup
 
     try:
-        unit_mode.check_reference_codes(db, codes)
-    except unit_mode.CodeRefused as exc:
+        fisqua_lookup.check_reference_codes(db, codes)
+    except fisqua_lookup.CodeRefused as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail())
 
 
