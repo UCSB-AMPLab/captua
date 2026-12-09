@@ -69,6 +69,11 @@
 	// (501) still shows it, under the notice that network settings are not
 	// available.
 	//
+	// This file holds the reads, the join and forget logic and their effects,
+	// the Wi-Fi lists and the forget confirmation. Each interface card is
+	// InterfaceCard.svelte, the remote access card RemoteAccessCard.svelte,
+	// and the join dialog JoinDialog.svelte.
+	//
 	// Version: 0.5.0
 
 	import { onMount, untrack } from 'svelte';
@@ -88,16 +93,12 @@
 		watchNetworkStatus,
 		type NetworkReadError
 	} from '$lib/stores/network';
-	import {
-		remoteAccess,
-		remoteAccessView,
-		watchRemoteAccess,
-		type RemoteAccessBadge,
-		type RemoteAccessLine
-	} from '$lib/stores/remote-access';
+	import { watchRemoteAccess } from '$lib/stores/remote-access';
 	import { dismissible, toBody, trapFocus } from '$lib/dialog';
 	import JoinDialog from './JoinDialog.svelte';
 	import SignalBars from './SignalBars.svelte';
+	import InterfaceCard from './InterfaceCard.svelte';
+	import RemoteAccessCard from './RemoteAccessCard.svelte';
 	import {
 		formatReadTime,
 		orderNetworks,
@@ -105,7 +106,6 @@
 		forgetOutcome,
 		type ForgetOutcome,
 		securityLabel,
-		signalWord,
 		statusWarning
 	} from './network-text';
 	import { connectedKey, listLacksConnected, markConnected } from './connected-network';
@@ -304,27 +304,6 @@
 		return { tone: 'off', text: $m.network_badge_not_available };
 	}
 
-	let remote = $derived($remoteAccess.status);
-	let remoteView = $derived(remoteAccessView($remoteAccess));
-
-	function remoteBadgeText(b: RemoteAccessBadge): string {
-		if (b === 'connected') return $m.network_badge_connected;
-		if (b === 'not_connected') return $m.network_badge_not_connected;
-		if (b === 'connecting') return $m.network_badge_connecting;
-		if (b === 'off') return $m.network_badge_off;
-		if (b === 'sign_in') return $m.network_badge_sign_in;
-		if (b === 'not_installed') return $m.network_badge_not_installed;
-		return $m.network_badge_not_available;
-	}
-
-	function remoteLineText(l: RemoteAccessLine): string {
-		if (l === 'not_connected') return $m.network_remote_not_connected;
-		if (l === 'off') return $m.network_remote_off;
-		if (l === 'needs_login') return $m.network_remote_needs_login;
-		if (l === 'not_installed') return $m.network_remote_not_installed;
-		return $m.network_remote_unavailable;
-	}
-
 	function errorText(kind: NetworkReadError | 'no_wifi_device', fallback: string): string {
 		if (kind === 'service_unavailable') return $m.network_service_unavailable;
 		if (kind === 'no_wifi_device') return $m.network_no_wifi_device;
@@ -442,121 +421,6 @@
 	</div>
 {/snippet}
 
-{#snippet remoteCard()}
-	<div class="net-remote s-routes-dashboard-config-network-section">
-		<div class="net-card s-routes-dashboard-config-network-section" data-network-remote>
-			<div class="net-card-head s-routes-dashboard-config-network-section">
-				<span class="icon s-routes-dashboard-config-network-section" aria-hidden="true">
-					<svg
-						class="s-routes-dashboard-config-network-section"
-						width="20"
-						height="20"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-					>
-						<circle class="s-routes-dashboard-config-network-section" cx="12" cy="12" r="10" />
-						<line
-							class="s-routes-dashboard-config-network-section"
-							x1="2"
-							y1="12"
-							x2="22"
-							y2="12"
-						/>
-						<path
-							class="s-routes-dashboard-config-network-section"
-							d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"
-						/>
-					</svg>
-				</span>
-				<span class="net-card-title s-routes-dashboard-config-network-section"
-					>{$m.network_remote_title}</span
-				>
-				{#if remoteView}
-					<span
-						class="status-badge tone-{remoteView.tone} s-routes-dashboard-config-network-section"
-						><span
-							class="status-dot dot-{remoteView.tone} s-routes-dashboard-config-network-section"
-						></span>{remoteBadgeText(remoteView.badge)}</span
-					>
-				{/if}
-			</div>
-			<p class="net-desc s-routes-dashboard-config-network-section">{$m.network_remote_desc}</p>
-
-			{#if !remoteView}
-				<p class="net-loading s-routes-dashboard-config-network-section">
-					{$m.common_loading_ellipsis}
-				</p>
-			{:else}
-				{#if remoteView.warnings > 0}
-					<div
-						class="action-notice s-routes-dashboard-config-network-section"
-						role="status"
-						data-remote-warnings
-					>
-						<svg
-							class="s-routes-dashboard-config-network-section"
-							width="16"
-							height="16"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							aria-hidden="true"
-						>
-							<path
-								class="s-routes-dashboard-config-network-section"
-								d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
-							/>
-							<line
-								class="s-routes-dashboard-config-network-section"
-								x1="12"
-								y1="9"
-								x2="12"
-								y2="13"
-							/>
-							<line
-								class="s-routes-dashboard-config-network-section"
-								x1="12"
-								y1="17"
-								x2="12.01"
-								y2="17"
-							/>
-						</svg>
-						<div class="action-notice-text s-routes-dashboard-config-network-section">
-							{$m.network_remote_warnings(remoteView.warnings)}
-						</div>
-					</div>
-				{/if}
-				{#if remoteView.line}
-					<p class="net-empty s-routes-dashboard-config-network-section" data-remote-body>
-						{remoteLineText(remoteView.line)}
-					</p>
-				{/if}
-				{#if remoteView.facts && remote}
-					<dl class="net-facts s-routes-dashboard-config-network-section">
-						<dt class="s-routes-dashboard-config-network-section">{$m.network_fact_name}</dt>
-						{#if remote.name}<dd class="mono s-routes-dashboard-config-network-section">
-								{remote.name}
-							</dd>{:else}<dd class="missing s-routes-dashboard-config-network-section">
-								{$m.network_fact_none}
-							</dd>{/if}
-						<dt class="s-routes-dashboard-config-network-section">{$m.network_fact_addresses}</dt>
-						{#if remote.addresses.length > 0}<dd
-								class="mono s-routes-dashboard-config-network-section"
-							>
-								{remote.addresses.join(', ')}
-							</dd>{:else}<dd class="missing s-routes-dashboard-config-network-section">
-								{$m.network_fact_none}
-							</dd>{/if}
-					</dl>
-				{/if}
-			{/if}
-		</div>
-	</div>
-{/snippet}
-
 <div class="config-section s-routes-dashboard-config-network-section">
 	<h2 class="section-title s-routes-dashboard-config-network-section">
 		{$m.config_section_network}
@@ -564,7 +428,7 @@
 
 	{#if notAvailable}
 		{@render info($m.network_not_available, 'not_available')}
-		{@render remoteCard()}
+		<RemoteAccessCard />
 	{:else}
 		{#if !mayChange}
 			{@render info($m.network_readonly, 'readonly')}
@@ -600,159 +464,14 @@
 		{#if status}
 			<div class="net-grid s-routes-dashboard-config-network-section">
 				{#each status.interfaces as i (i.device)}
-					{@const b = badge(i)}
-					{@const live = i.state === 'connected' || i.state === 'connecting'}
-					<div class="net-card s-routes-dashboard-config-network-section">
-						<div class="net-card-head s-routes-dashboard-config-network-section">
-							<span class="icon s-routes-dashboard-config-network-section" aria-hidden="true">
-								{#if i.type === 'wifi'}
-									<svg
-										class="s-routes-dashboard-config-network-section"
-										width="20"
-										height="20"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="2"
-									>
-										<path
-											class="s-routes-dashboard-config-network-section"
-											d="M5 12.55a11 11 0 0 1 14.08 0"
-										/>
-										<path
-											class="s-routes-dashboard-config-network-section"
-											d="M1.42 9a16 16 0 0 1 21.16 0"
-										/>
-										<path
-											class="s-routes-dashboard-config-network-section"
-											d="M8.53 16.11a6 6 0 0 1 6.95 0"
-										/>
-										<line
-											class="s-routes-dashboard-config-network-section"
-											x1="12"
-											y1="20"
-											x2="12.01"
-											y2="20"
-										/>
-									</svg>
-								{:else}
-									<svg
-										class="s-routes-dashboard-config-network-section"
-										width="20"
-										height="20"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="2"
-									>
-										<rect
-											class="s-routes-dashboard-config-network-section"
-											x="5"
-											y="3"
-											width="14"
-											height="10"
-											rx="1"
-										/>
-										<path class="s-routes-dashboard-config-network-section" d="M8 13v3h8v-3" />
-										<line
-											class="s-routes-dashboard-config-network-section"
-											x1="12"
-											y1="16"
-											x2="12"
-											y2="21"
-										/>
-										<line
-											class="s-routes-dashboard-config-network-section"
-											x1="9"
-											y1="7"
-											x2="9"
-											y2="9"
-										/>
-										<line
-											class="s-routes-dashboard-config-network-section"
-											x1="12"
-											y1="7"
-											x2="12"
-											y2="9"
-										/>
-										<line
-											class="s-routes-dashboard-config-network-section"
-											x1="15"
-											y1="7"
-											x2="15"
-											y2="9"
-										/>
-									</svg>
-								{/if}
-							</span>
-							<span class="net-card-title s-routes-dashboard-config-network-section"
-								>{cardTitle(i)}</span
-							>
-							<span class="status-badge tone-{b.tone} s-routes-dashboard-config-network-section"
-								><span class="status-dot dot-{b.tone} s-routes-dashboard-config-network-section"
-								></span>{b.text}</span
-							>
-						</div>
-
-						{#each problemsOf(i) as p (p.code)}
-							{@render warning(p.code, i.type === 'wifi')}
-						{/each}
-
-						{#if live}
-							<dl class="net-facts s-routes-dashboard-config-network-section">
-								<dt class="s-routes-dashboard-config-network-section">{$m.network_fact_network}</dt>
-								<dd class="s-routes-dashboard-config-network-section">
-									{i.type === 'wifi' ? (i.ssid ?? i.connection ?? '—') : $m.network_fact_wired}
-								</dd>
-								{#if i.type === 'wifi' && i.signal !== null}
-									<dt class="s-routes-dashboard-config-network-section">
-										{$m.network_fact_signal}
-									</dt>
-									<dd class="s-routes-dashboard-config-network-section">
-										{$m.network_signal_value(i.signal, signalWord(i.signal, $m))}
-									</dd>
-								{/if}
-								<dt class="s-routes-dashboard-config-network-section">{$m.network_fact_ip}</dt>
-								{#if i.ipv4.length > 0}<dd class="mono s-routes-dashboard-config-network-section">
-										{i.ipv4.join(', ')}
-									</dd>{:else}<dd class="missing s-routes-dashboard-config-network-section">
-										{$m.network_fact_none}
-									</dd>{/if}
-								<dt class="s-routes-dashboard-config-network-section">{$m.network_fact_gateway}</dt>
-								{#if i.gateway}<dd class="mono s-routes-dashboard-config-network-section">
-										{i.gateway}
-									</dd>{:else}<dd class="missing s-routes-dashboard-config-network-section">
-										{$m.network_fact_none}
-									</dd>{/if}
-								<dt class="s-routes-dashboard-config-network-section">{$m.network_fact_dns}</dt>
-								{#if i.dns.length > 0}<dd class="mono s-routes-dashboard-config-network-section">
-										{i.dns.join(', ')}
-									</dd>{:else}<dd class="missing s-routes-dashboard-config-network-section">
-										{$m.network_fact_none}
-									</dd>{/if}
-								{#if i.mac}
-									<dt class="s-routes-dashboard-config-network-section">{$m.network_fact_mac}</dt>
-									<dd class="mono s-routes-dashboard-config-network-section">{i.mac}</dd>
-								{/if}
-							</dl>
-						{:else}
-							{#if i.type === 'ethernet' && i.state === 'unavailable'}
-								<p class="net-empty s-routes-dashboard-config-network-section">
-									{$m.network_eth_empty}
-								</p>
-							{:else if i.type === 'wifi'}
-								<p class="net-empty s-routes-dashboard-config-network-section">
-									{canChange ? $m.network_wifi_empty_can : $m.network_wifi_empty_ro}
-								</p>
-							{/if}
-							{#if i.mac}
-								<dl class="net-facts s-routes-dashboard-config-network-section">
-									<dt class="s-routes-dashboard-config-network-section">{$m.network_fact_mac}</dt>
-									<dd class="mono s-routes-dashboard-config-network-section">{i.mac}</dd>
-								</dl>
-							{/if}
-						{/if}
-					</div>
+					<InterfaceCard
+						iface={i}
+						title={cardTitle(i)}
+						badge={badge(i)}
+						problems={problemsOf(i)}
+						{canChange}
+						{warning}
+					/>
 				{/each}
 			</div>
 		{:else if statusError}
@@ -765,7 +484,7 @@
 
 		<!-- The Internet card (reachability, the sign-in page of a captive
          portal) attaches here once the backend reports it. -->
-		{@render remoteCard()}
+		<RemoteAccessCard />
 
 		<h3 class="sub-title s-routes-dashboard-config-network-section">{$m.network_wifi_title}</h3>
 		<div class="config-card s-routes-dashboard-config-network-section">
