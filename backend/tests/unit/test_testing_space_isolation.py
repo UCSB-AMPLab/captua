@@ -15,7 +15,7 @@ queues it to be sent, is run:
   (fisqua_outbox_send.run_fisqua_outbox);
 * the status poll and the decisions pull (fisqua_outbox_status.poll_fisqua_status);
 * the operators list (fisqua_queue.send_operators);
-* the queue sync and its acknowledgement (fisqua_queue.sync_fisqua_queue);
+* the queue sync and its acknowledgement (fisqua_queue_sync.sync_fisqua_queue);
 * the reference code lookup (POST /volumes/ in fisqua mode) and the
   description search (GET /fisqua/descriptions);
 * pairing by a code and its renewal (app.core.fisqua_pairing), with the
@@ -287,7 +287,7 @@ def _data_files(data_dir: Path):
 
 def _run_every_sender(unit, wire, remote, mode, material):  # noqa: F811
     """Run each sender once in `mode`; answers the catalogue dump's argv."""
-    from app.core import catalogue_backup, device_id, fisqua_outbox_send, fisqua_outbox_status, fisqua_pairing, fisqua_queue
+    from app.core import catalogue_backup, device_id, fisqua_outbox_send, fisqua_outbox_status, fisqua_pairing, fisqua_queue, fisqua_queue_sync
     from app.core import image_upload, offsite_free
     db = unit.db
 
@@ -307,7 +307,7 @@ def _run_every_sender(unit, wire, remote, mode, material):  # noqa: F811
     fisqua_outbox_status.poll_fisqua_status(db)
     # The operators list, then the queue and its acknowledgement.
     fisqua_queue.send_operators(db)
-    fisqua_queue.sync_fisqua_queue(db)
+    fisqua_queue_sync.sync_fisqua_queue(db)
 
     # The reference code lookup (an admin's real volume), and the testing account's volume, which looks nothing up.
     resp = unit.post("admin", "/volumes/", {"name": "Otro tomo", "project_id": unit.real_project.id,

@@ -87,7 +87,7 @@ def _ok_ack():
 
 
 def _sync(db, transport, now=None):
-    from app.core.fisqua_queue import sync_fisqua_queue
+    from app.core.fisqua_queue_sync import sync_fisqua_queue
     return sync_fisqua_queue(db, transport=transport, now=now)
 
 
@@ -901,8 +901,8 @@ def test_a_rate_limited_operators_send_takes_the_link_backoff(fisqua, reports_ro
 def test_unknown_item_ids_in_the_ack_answer_are_logged_once_and_not_sent_again(
         synced, db_session, monkeypatch, caplog):
     import logging
-    from app.core import fisqua_queue
-    monkeypatch.setattr(fisqua_queue, "_unknown_item_ids", set())
+    from app.core import fisqua_queue_sync
+    monkeypatch.setattr(fisqua_queue_sync, "_unknown_item_ids", set())
     a, b = _qitem("xx-test-901"), _qitem("xx-test-902")
     transport = QueueTransport(
         queues=[_queue([a, b], "r1"), _queue([a, b], "r2")],

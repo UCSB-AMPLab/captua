@@ -1074,9 +1074,9 @@ def test_the_status_scheduler_polls_on_its_own_interval(fisqua, monkeypatch):
     seen = []
     monkeypatch.setattr(fisqua_outbox_status, "poll_fisqua_status", lambda db: seen.append(1) or {"status": "done"})
     # The queue sync and the users sent at start run in the same thread; no call leaves the test.
-    from app.core import fisqua_queue
+    from app.core import fisqua_queue, fisqua_queue_sync
     queued = []
-    monkeypatch.setattr(fisqua_queue, "sync_fisqua_queue", lambda db: queued.append(1) or {"status": "unchanged"})
+    monkeypatch.setattr(fisqua_queue_sync, "sync_fisqua_queue", lambda db: queued.append(1) or {"status": "unchanged"})
     started = []
     monkeypatch.setattr(fisqua_queue, "send_operators", lambda db: started.append(1) or {"status": "sent"})
     monkeypatch.setattr(config.settings, "OFFSITE_BACKUP_DELAY_SECONDS", 0)
@@ -1574,13 +1574,13 @@ class _Counted:
 
 
 def _paths():
-    from app.core import fisqua_outbox_send, fisqua_outbox_status, fisqua_queue, unit_mode
+    from app.core import fisqua_outbox_send, fisqua_outbox_status, fisqua_queue, fisqua_queue_sync, unit_mode
     return {
         "outbox": lambda db: fisqua_outbox_send.run_fisqua_outbox(db),
         "status poll": lambda db: fisqua_outbox_status.poll_fisqua_status(db),
         "operators": lambda db: fisqua_queue.send_operators(db),
         "operators with a mode": lambda db: fisqua_queue.send_operators_with_mode(db, "fisqua"),
-        "queue": lambda db: fisqua_queue.sync_fisqua_queue(db),
+        "queue": lambda db: fisqua_queue_sync.sync_fisqua_queue(db),
         "reference code": lambda db: unit_mode.check_reference_code(db, "xx-test-901"),
         "description search": lambda db: unit_mode.search_descriptions(db, "tomo"),
     }
@@ -1630,10 +1630,10 @@ def test_a_transport_the_call_builds_is_closed_when_the_call_raises(pool, db_ses
 
 @pytest.mark.unit
 def test_a_transport_the_caller_passes_in_is_left_open(pool, db_session):
-    from app.core import fisqua_queue
+    from app.core import fisqua_queue, fisqua_queue_sync
     given = _Counted(False)
     fisqua_queue.send_operators(db_session, transport=given)
-    fisqua_queue.sync_fisqua_queue(db_session, transport=given)
+    fisqua_queue_sync.sync_fisqua_queue(db_session, transport=given)
     assert pool.opened == []
     assert given.closes == 0
 

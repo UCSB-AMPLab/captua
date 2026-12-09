@@ -465,7 +465,7 @@ class FisquaStatusScheduler(StoppableWorker):
 
     def tick(self) -> Optional[dict]:
         from app.core.db import SessionLocal
-        from app.core.fisqua_queue import sync_fisqua_queue
+        from app.core.fisqua_queue_sync import sync_fisqua_queue
 
         db = SessionLocal()
         try:
