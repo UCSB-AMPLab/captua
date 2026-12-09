@@ -26,6 +26,7 @@ import pytest
 
 import capture.project_manager as project_manager_module
 import capture.service as capture_service
+import capture.service_files as service_files
 
 
 STEM = "co-test-naming"
@@ -153,7 +154,7 @@ def test_the_filename_index_refuses_a_missing_stem_or_a_non_number(stem, number)
 @pytest.mark.unit
 def test_there_is_no_timestamp_fallback():
     with pytest.raises(ValueError):
-        capture_service.image_filename(camera_index=0, index=None)
+        service_files.image_filename(camera_index=0, index=None)
     with pytest.raises(ValueError):
         capture_service.single_capture_image("P", object(), check_camera=False, stem=STEM)
     with pytest.raises(ValueError):

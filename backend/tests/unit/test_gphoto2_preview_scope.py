@@ -6,6 +6,7 @@ import pytest
 
 import capture.backends.gphoto2_backend as gb
 from capture import service
+import capture.service_preview as service_preview
 from capture.backends.errors import CameraNotConnectedError
 from tests.unit.test_gphoto2_recovery import rig, recovery_state, _session
 from tests.unit.test_gphoto2_capture_timeout import MODEL, PORT, GP_EVENT_FILE_ADDED, _file_path
@@ -26,14 +27,14 @@ def test_s1_service_connection_identification_obeys_preview_backoff(rig, monkeyp
     monkeypatch.setattr(service, "get_backend", lambda: backend)
     for _ in range(3):
         with pytest.raises(CameraNotConnectedError):
-            service.capture_preview_frame(1)
+            service_preview.capture_preview_frame(1)
         rig.clock.advance(2)
     assert rig.inits[PORT] == 1, rig.inits
     assert not rig.resets and not backend._claimed_ports
     until = gb._init_backoff["1-1"][1]
     rig.clock.advance(until - rig.clock.now)
     with pytest.raises(CameraNotConnectedError):
-        service.capture_preview_frame(1)
+        service_preview.capture_preview_frame(1)
     assert rig.inits[PORT] == 2 and not rig.resets
     backend.list_devices()
     assert rig.inits[PORT] == 3 and len(rig.resets) == 1
@@ -47,10 +48,10 @@ def test_s1_preview_fallback_cannot_reset_and_leaves_foreground_policy_intact(ri
     backend._refresh_port_map()
     monkeypatch.setattr(service, "get_backend", lambda: backend)
     monkeypatch.setattr(service, "is_camera_connected", lambda index: True)
-    monkeypatch.setattr(service, "_PREVIEW_TMP_DIR", tmp_path)
+    monkeypatch.setattr(service_preview, "_PREVIEW_TMP_DIR", tmp_path)
     monkeypatch.setattr(backend, "capture_preview", lambda index: (_ for _ in ()).throw(NotImplementedError()))
     with pytest.raises(RuntimeError):
-        service.capture_preview_frame(0)
+        service_preview.capture_preview_frame(0)
     assert rig.inits[PORT] == 1 and not rig.resets
     backend.list_devices()
     assert len(rig.resets) == 1 and not backend._claimed_ports

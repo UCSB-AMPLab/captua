@@ -442,7 +442,7 @@ def _refuse_a_capture_while_a_lens_reads_af(camera_indices: List[int], allowed: 
 	"""
 	if allowed:
 		return
-	from capture.service import lens_reads_af
+	from capture.service_controls import lens_reads_af
 	on_af = [i for i in camera_indices if lens_reads_af(i) is True]
 	if on_af:
 		raise HTTPException(status_code=409, detail={

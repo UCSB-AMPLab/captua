@@ -61,7 +61,7 @@ def get_camera_preview(
 	from fastapi.responses import Response
 
 	try:
-		from capture.service import capture_preview_frame
+		from capture.service_preview import capture_preview_frame
 		from capture.backends.errors import CameraNotAnsweringError, PreviewFrameFailedError
 	except ImportError as e:
 		raise HTTPException(status_code=503, detail=f"Capture system not available: {e}")
@@ -96,7 +96,7 @@ def flush_preview_tmp_files(
 	Returns the number of files deleted.
 	"""
 	try:
-		from capture.service import flush_preview_tmp
+		from capture.service_preview import flush_preview_tmp
 	except ImportError as e:
 		raise HTTPException(status_code=503, detail=f"Capture system not available: {e}")
 
@@ -120,7 +120,7 @@ def get_focus(
 ):
 	"""Return the current lens position (dioptres) for the given camera."""
 	try:
-		from capture.service import get_focus as _get_focus
+		from capture.service_controls import get_focus as _get_focus
 	except ImportError as e:
 		raise HTTPException(status_code=503, detail=f"Capture system not available: {e}")
 
@@ -141,7 +141,7 @@ def set_focus(
 ):
 	"""Set manual lens position (dioptres) on the given camera."""
 	try:
-		from capture.service import set_focus as _set_focus
+		from capture.service_controls import set_focus as _set_focus
 	except ImportError as e:
 		raise HTTPException(status_code=503, detail=f"Capture system not available: {e}")
 
@@ -193,7 +193,8 @@ def _run_focus_lock(camera_index: int, lock: bool) -> Optional[int]:
 
 	action = "lock_focus" if lock else "unlock_focus"
 	try:
-		from capture.service import get_backend, lock_focus, unlock_focus
+		from capture.service import get_backend
+		from capture.service_controls import lock_focus, unlock_focus
 		backend = get_backend()
 	except Exception as e:
 		raise HTTPException(status_code=503, detail=f"Capture system not available: {e}")
@@ -254,7 +255,7 @@ def apply_camera_settings(
 	confirmed as "zoom_step".
 	"""
 	try:
-		from capture.service import set_camera_controls
+		from capture.service_controls import set_camera_controls
 	except ImportError as e:
 		raise HTTPException(status_code=503, detail=f"Capture system not available: {e}")
 
@@ -304,7 +305,7 @@ def _picamera2_controls(request: CameraSettingsRequest) -> dict:
 def _apply_zoom_factor(camera_index: int, zoom_factor: float) -> None:
 	"""Apply a digital (ScalerCrop) zoom, which needs the camera's picamera2 instance: 404 for a camera not connected, 500 otherwise."""
 	try:
-		from capture.service import apply_zoom
+		from capture.service_controls import apply_zoom
 		apply_zoom(camera_index, float(zoom_factor))
 	except RuntimeError as e:
 		raise HTTPException(status_code=404, detail=str(e))
@@ -318,7 +319,8 @@ def _apply_zoom_step(camera_index: int, step: int) -> int:
 	from app.core.storage_override import StorageUnavailableError
 
 	try:
-		from capture.service import apply_zoom_step, get_backend
+		from capture.service import get_backend
+		from capture.service_controls import apply_zoom_step
 		backend = get_backend()
 	except Exception as e:
 		raise HTTPException(status_code=503, detail=f"Capture system not available: {e}")
