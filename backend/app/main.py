@@ -58,6 +58,7 @@ def _start_camera_startup_scan(backend_name):
         return None
     from app.core import restart_latch
     from capture import service as capture_service
+    from capture import service_log
 
     def scan():
         try:
@@ -68,7 +69,7 @@ def _start_camera_startup_scan(backend_name):
                 return
             backend.list_devices()
         except Exception as exc:
-            capture_service.subprocess_logger.warning(
+            service_log.subprocess_logger.warning(
                 f"[chdk] start-up camera scan failed ({exc!r}); the cameras "
                 "are opened at the first camera request instead"
             )

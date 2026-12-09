@@ -278,11 +278,12 @@ def test_test_capture_rotates_every_path_of_a_multiformat_capture(client, monkey
     _install_backend(monkeypatch, _FakeBackendTupleRotated(recorded))
 
     import capture.service as capture_service_module
+    import capture.service_files as service_files
 
     def spy_apply_rotation(file_path, rotate_deg):
         rotation_calls.append(file_path)
 
-    monkeypatch.setattr(capture_service_module, "_apply_rotation", spy_apply_rotation)
+    monkeypatch.setattr(service_files, "_apply_rotation", spy_apply_rotation)
     api = _client_as(client, "op", "operator")
 
     resp = api.post("/cameras/test-capture/0")

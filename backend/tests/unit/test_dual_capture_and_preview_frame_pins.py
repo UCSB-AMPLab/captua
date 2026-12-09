@@ -36,6 +36,8 @@ from types import SimpleNamespace
 import pytest
 
 import capture.service as capture_service
+import capture.service_log as service_log
+import capture.service_preview as service_preview
 from capture.backends.errors import CameraNotConnectedError
 from capture.backends.picamera2_backend import Picamera2Backend
 from capture.camera import CameraConfig, IMG_SIZES
@@ -119,9 +121,9 @@ def unit(monkeypatch, tmp_path, events):
     monkeypatch.setattr(capture_service, "generate_manifest_record", generate)
     monkeypatch.setattr(capture_service, "append_manifest_record",
                         lambda root, record: unit.records.append((root, record)))
-    monkeypatch.setattr(capture_service.subprocess_logger, "info",
+    monkeypatch.setattr(service_log.subprocess_logger, "info",
                         lambda msg, *a, **k: unit.infos.append(msg))
-    monkeypatch.setattr(capture_service.subprocess_logger, "warning",
+    monkeypatch.setattr(service_log.subprocess_logger, "warning",
                         lambda msg, *a, **k: unit.warnings.append(msg))
     return unit
 
@@ -447,9 +449,9 @@ class _PiBackend(Picamera2Backend):
 @pytest.fixture
 def preview(monkeypatch, tmp_path):
     state = SimpleNamespace(warnings=[], tmp=tmp_path)
-    monkeypatch.setattr(capture_service, "_PREVIEW_TMP_DIR", tmp_path)
+    monkeypatch.setattr(service_preview, "_PREVIEW_TMP_DIR", tmp_path)
     monkeypatch.setattr(capture_service, "is_camera_connected", lambda idx: True)
-    monkeypatch.setattr(capture_service.subprocess_logger, "warning",
+    monkeypatch.setattr(service_log.subprocess_logger, "warning",
                         lambda msg, *a, **k: state.warnings.append(msg))
 
     def use(backend):
@@ -463,7 +465,7 @@ def preview(monkeypatch, tmp_path):
 @pytest.mark.unit
 def test_preview_unknown_resolution_names_the_known_ones():
     with pytest.raises(ValueError) as exc:
-        capture_service.capture_preview_frame(0, "bogus")
+        service_preview.capture_preview_frame(0, "bogus")
     assert str(exc.value) == (
         f"Unknown resolution 'bogus'; expected one of {sorted(IMG_SIZES)}")
 
@@ -472,7 +474,7 @@ def test_preview_unknown_resolution_names_the_known_ones():
 def test_preview_of_a_camera_not_connected(preview, monkeypatch):
     monkeypatch.setattr(capture_service, "is_camera_connected", lambda idx: False)
     with pytest.raises(CameraNotConnectedError) as exc:
-        capture_service.capture_preview_frame(1)
+        service_preview.capture_preview_frame(1)
     assert str(exc.value) == "Camera 1 is not connected"
 
 
@@ -480,7 +482,7 @@ def test_preview_of_a_camera_not_connected(preview, monkeypatch):
 def test_preview_without_native_falls_back_to_a_small_capture(preview):
     backend = preview.use(_FallbackBackend())
 
-    data = capture_service.capture_preview_frame(1, "high")
+    data = service_preview.capture_preview_frame(1, "high")
 
     assert data == b"\xff\xd8frame"
     assert backend.calls[0] == ("native", 1)
@@ -497,7 +499,7 @@ def test_preview_without_native_falls_back_to_a_small_capture(preview):
 def test_preview_retries_once_resetting_the_camera(preview):
     backend = preview.use(_FallbackBackend(fails=1))
 
-    data = capture_service.capture_preview_frame(0)
+    data = service_preview.capture_preview_frame(0)
 
     assert data == b"\xff\xd8frame"
     assert [c[0] for c in backend.calls] == ["native", "capture", "capture"]
@@ -512,7 +514,7 @@ def test_preview_second_failure_is_raised_chained(preview):
     backend = preview.use(_FallbackBackend(fails=2))
 
     with pytest.raises(RuntimeError) as exc:
-        capture_service.capture_preview_frame(0)
+        service_preview.capture_preview_frame(0)
 
     assert type(exc.value) is RuntimeError
     assert str(exc.value) == "Preview capture failed for camera 0: no frame"
@@ -530,7 +532,7 @@ def test_preview_failure_without_reset_camera_still_retries(preview):
     backend = preview.use(_NoResetBackend(fails=1))
     assert not hasattr(backend, "reset_camera")
 
-    assert capture_service.capture_preview_frame(0) == b"\xff\xd8frame"
+    assert service_preview.capture_preview_frame(0) == b"\xff\xd8frame"
     assert [c[0] for c in backend.calls] == ["native", "capture", "capture"]
 
 
@@ -538,7 +540,7 @@ def test_preview_failure_without_reset_camera_still_retries(preview):
 def test_preview_on_picamera2_rides_on_the_still_and_retries(preview):
     backend = preview.use(_PiBackend(fails=1))
 
-    data = capture_service.capture_preview_frame(0, "low")
+    data = service_preview.capture_preview_frame(0, "low")
 
     assert data == b"\xff\xd8lores"
     tmp = preview.tmp / "captua_preview_c0.jpg"
@@ -554,14 +556,14 @@ def test_preview_holds_the_cameras_lock_while_it_takes_the_frame(preview):
 
     class _LockProbe(_FallbackBackend):
         def capture_image(self, output_path, config, capture_output=False):
-            held.append(capture_service._get_preview_lock(0).locked())
+            held.append(service_preview._get_preview_lock(0).locked())
             return super().capture_image(output_path, config, capture_output)
 
     preview.use(_LockProbe())
-    capture_service.capture_preview_frame(0)
+    service_preview.capture_preview_frame(0)
 
     assert held == [True]
-    assert not capture_service._get_preview_lock(0).locked()
+    assert not service_preview._get_preview_lock(0).locked()
 
 
 @pytest.mark.unit

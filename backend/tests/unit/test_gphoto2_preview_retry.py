@@ -520,6 +520,7 @@ def api(client):
 def _route_with(monkeypatch, raises):
     """The route over a stub capture service; returns the connection checks made."""
     import capture.service as capture_service
+    import capture.service_preview as service_preview
 
     asked = []
 
@@ -528,7 +529,7 @@ def _route_with(monkeypatch, raises):
             return FRAME
         raise raises
 
-    monkeypatch.setattr(capture_service, "capture_preview_frame", frame)
+    monkeypatch.setattr(service_preview, "capture_preview_frame", frame)
     monkeypatch.setattr(
         capture_service, "is_camera_connected",
         lambda index: asked.append(index) or True,

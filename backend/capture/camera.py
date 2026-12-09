@@ -79,12 +79,12 @@ class CameraConfig:
     # camera_index when the request was read, rather than one the caller
     # named: a capture on a backend that identifies bodies at capture then
     # applies the rotation of the body that took the picture instead
-    # (capture.service._capture_with_body_rotation). Set on the instance by
+    # (capture.service_files._capture_with_body_rotation). Set on the instance by
     # the page capture routes.
     rotation_from_body = False
 
     # Not dataclass fields either. Set by
-    # capture.service._capture_with_body_rotation on a backend that
+    # capture.service_files._capture_with_body_rotation on a backend that
     # identifies bodies at capture: body_reported True once the backend has
     # reported, under the camera lock, the body that took the picture, and
     # body_id that body's registry id (its hardware id, or for a body with no
@@ -170,7 +170,7 @@ def recorded_rotation(camera_config) -> Optional[int]:
 
     One of 0, 90, 180, 270, the unit CameraConfig.rotate_deg and the
     registry's per-body `orientation` hold, or None for any other value,
-    which capture.service._apply_rotation does not apply either. Recorded in the capture
+    which capture.service_files._apply_rotation does not apply either. Recorded in the capture
     record's `files` entries, on RecordImage, and in an export's
     metadata.json, because a RAW master does not carry it in its own EXIF.
     """

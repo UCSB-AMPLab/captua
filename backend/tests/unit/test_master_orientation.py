@@ -34,6 +34,7 @@ from sqlalchemy.exc import IntegrityError
 
 import capture.project_manager as project_manager_module
 import capture.service as capture_service
+import capture.service_files as service_files
 
 
 STEM = "co-test-orient"
@@ -219,7 +220,7 @@ def test_a_raw_master_is_not_rewritten_and_not_warned_about(tmp_path, caplog, su
     before = _sha(raw)
     caplog.set_level(logging.DEBUG, logger="capture_service")
 
-    capture_service._apply_rotation(raw, 90)
+    service_files._apply_rotation(raw, 90)
 
     assert _sha(raw) == before
     assert _exif_warnings(caplog) == []
@@ -231,7 +232,7 @@ def test_a_jpeg_that_cannot_take_the_tag_is_warned_about_with_the_exception_type
     bad.write_bytes(b"not a jpeg at all")
     caplog.set_level(logging.WARNING, logger="capture_service")
 
-    capture_service._apply_rotation(bad, 90)
+    service_files._apply_rotation(bad, 90)
 
     [warning] = _exif_warnings(caplog)
     message = warning.getMessage()
