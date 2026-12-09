@@ -872,7 +872,7 @@ def test_a_picture_replaced_by_a_symlink_is_neither_served_nor_zipped(client, db
 
 @pytest.mark.unit
 def test_the_layout_scan_skips_the_quick_scan_folder(client, db_session, people, cams, override_projects_root):
-    from app.core.volume_layout import _unreferenced_in_volume_dirs
+    from app.core.volume_layout_plan import _unreferenced_in_volume_dirs
     h = people["operator"][1]
     sid = _start(client, h)["id"]
     assert _capture(client, h, sid).status_code == 200

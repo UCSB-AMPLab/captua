@@ -1117,7 +1117,7 @@ rename_paths_move() {
             || { echo "✗ Could not rewrite $f."; return 1; }
     fi
     # The backend's memo of captures found in no manifest holds each
-    # manifest's absolute path in its fingerprint (app/core/volume_layout.py,
+    # manifest's absolute path in its fingerprint (app/core/volume_layout_manifests.py,
     # _manifest_fingerprint), which no longer matches once the paths move; the
     # backend searches every manifest again when the memo is absent. One that
     # names the prefix left is removed, and the record says so.

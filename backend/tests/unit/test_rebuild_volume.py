@@ -961,7 +961,7 @@ def test_a_second_run_while_one_holds_the_volume_is_refused(remote, db_session, 
 def test_a_lock_file_a_killed_run_left_is_not_foreign_to_the_layout_pass(remote, db_session, override_projects_root,
                                                                          tmp_path):
     from app.core.rebuild_volume import LOCK_NAME
-    from app.core.volume_layout import _foreign_entries
+    from app.core.volume_layout_plan import _foreign_entries
 
     vol = _volume(db_session)
     _rebuild(db_session, _bundle(tmp_path, remote), apply=True)

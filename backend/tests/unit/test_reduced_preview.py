@@ -224,7 +224,7 @@ def test_deleting_the_image_removes_it(client, db_session, override_projects_roo
 def test_the_layout_migration_owns_a_rows_reduced_preview_and_reads_an_orphan_as_regenerable(
         db_session, override_projects_root):
     from app.core import reduced_preview
-    from app.core.volume_layout import _foreign_entries
+    from app.core.volume_layout_plan import _foreign_entries
 
     vol = _volume(db_session)
     img = _image(db_session, vol, override_projects_root, "f1.jpg", jpeg())

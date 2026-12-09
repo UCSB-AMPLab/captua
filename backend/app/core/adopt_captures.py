@@ -759,7 +759,7 @@ def outside_storage(src_stem: str, tgt_stem: str, renames: list) -> tuple:
     directories, every old path (master, preview, buffer, thumbnail), the
     target's root and its four directories, and every new path. The
     volumes' directories are checked as the volume layout migration checks
-    a volume's (volume_layout._volume_dirs_inside: each resolved, symbolic
+    a volume's (volume_layout_plan._volume_dirs_inside: each resolved, symbolic
     links followed, inside the projects root), and every file path as every
     reader checks a stored one (paths.resolve_within_storage, on the
     resolved path). The plan refuses on either side, and the apply step
@@ -768,7 +768,7 @@ def outside_storage(src_stem: str, tgt_stem: str, renames: list) -> tuple:
     from app.core import config
     from app.core.paths import VOLUME_SUBDIRS, resolve_within_storage
     from app.core.storage_override import writable_projects_dir
-    from app.core.volume_layout import _volume_dirs_inside
+    from app.core.volume_layout_plan import _volume_dirs_inside
 
     root = writable_projects_dir(config.settings).resolve()
 

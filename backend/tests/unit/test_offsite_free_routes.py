@@ -329,7 +329,7 @@ def test_a_kept_preview_of_a_freed_master_is_not_an_orphan(remote, db_session, o
 
 @pytest.mark.unit
 def test_the_run_manifests_are_the_volumes_own(remote, db_session, override_projects_root):
-    from app.core.volume_layout import _foreign_entries
+    from app.core.volume_layout_plan import _foreign_entries
 
     vol, _, _ = _received(db_session, override_projects_root)
     result = _free(db_session, vol)

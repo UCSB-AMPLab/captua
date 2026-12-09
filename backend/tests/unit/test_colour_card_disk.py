@@ -97,7 +97,7 @@ def test_a_rebuild_from_disk_reads_no_shot_as_a_capture(card):
 
 @pytest.mark.unit
 def test_the_layout_migration_owns_the_volumes_shots(card):
-    from app.core.volume_layout import _foreign_entries
+    from app.core.volume_layout_plan import _foreign_entries
     v = _volume(card)
     card.backend.raw = True
     _take_set(card, v.id)
