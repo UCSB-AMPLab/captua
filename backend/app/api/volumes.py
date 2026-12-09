@@ -321,7 +321,8 @@ def _refuse_a_new_volume_outside_its_namespace(volume_testing: bool, payload) ->
 def _default_project_id(db: Session, user: User) -> int:
     """The id of the unit's default project, made when the unit has none (app.core.unit_mode.default_project)."""
     from app.core import unit_mode
-    from app.core.list_import import ListRefused, ProjectLockUnavailable
+    from app.core.list_import_checks import ListRefused
+    from app.core.list_import import ProjectLockUnavailable
     from app.core.project_names import ProjectDirectoryTaken
 
     try:

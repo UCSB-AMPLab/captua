@@ -44,7 +44,7 @@ offsite hold (app.core.fisqua_outbox).
   record's status is ever changed here: rejections arrive only as QC
   decisions (app.core.fisqua_decisions).
 * **Cola**. Each applied revision is stored as the list QUEUE_LIST_ID
-  (list_import.store_queue_list), so GET /imports/digitisation-lists
+  (list_import_files.store_queue_list), so GET /imports/digitisation-lists
   returns it beside file imports, with each item's assignee and withdrawn
   flag, every field of each item kept in its list.json. It is dated by
   when it was applied, so a volume's notes come from the newest of its file
@@ -99,13 +99,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core import fisqua_contract as fc
-from app.core import fisqua_outbox, list_import, offsite_hold, unit_mode
+from app.core import fisqua_outbox, list_import, list_import_checks, list_import_files, offsite_hold, unit_mode
 from app.core.fisqua_outbox import NullTransport, TransportResult
 
 logger = logging.getLogger(__name__)
 
 # The list id the queue is stored under, the same on every unit.
-QUEUE_LIST_ID = list_import.QUEUE_LIST_ID
+QUEUE_LIST_ID = list_import_files.QUEUE_LIST_ID
 QUEUE_CONTRACT_VERSION = "1.7"
 STATE_FILE_NAME = "queue-state.json"
 # created_by of a volume or project the sync creates: no unit user did.
@@ -113,7 +113,7 @@ QUEUE_ACTOR = "fisqua-queue"
 OPERATORS_INTERVAL_SECONDS = 24 * 3600
 ASSIGNEE_MAX_LENGTH = 150
 
-# Skip reasons of the queue's own, beside list_import.REASONS.
+# Skip reasons of the queue's own, beside list_import_checks.REASONS.
 QUEUE_REASONS = {
     "invalid_assignee": f"The assignee is not null or a username of at most {ASSIGNEE_MAX_LENGTH} characters.",
     "withdrawn_not_on_unit": "The item was withdrawn and no volume on this unit has its referenceCode.",
@@ -462,7 +462,7 @@ def notify_operators_changed() -> None:
 # ---------------------------------------------------------------------------
 
 def _state_path():
-    return list_import.reports_dir() / QUEUE_LIST_ID / STATE_FILE_NAME
+    return list_import_files.reports_dir() / QUEUE_LIST_ID / STATE_FILE_NAME
 
 
 def _read_state() -> dict:
@@ -480,7 +480,7 @@ def _read_state() -> dict:
 def _write_state(state: dict) -> None:
     path = _state_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    list_import._replace_file(path, json.dumps(state, ensure_ascii=False, indent=2).encode("utf-8"))
+    list_import_files._replace_file(path, json.dumps(state, ensure_ascii=False, indent=2).encode("utf-8"))
 
 
 # ---------------------------------------------------------------------------
@@ -613,23 +613,23 @@ def _queue_document(body: Any, revision: str) -> tuple[Any, Any, dict]:
     """(listName, items, the list document for Cola) of one queue answer; QueueUnreadable when it is not a queue."""
     if not isinstance(body, dict):
         raise QueueUnreadable("the answer is not an object")
-    if list_import._holds_lone_surrogate(body):
+    if list_import_checks._holds_lone_surrogate(body):
         raise QueueUnreadable("a string in the answer holds a lone surrogate")
     list_name = body.get(fc.F_LIST_NAME)
     items = body.get(fc.F_ITEMS)
     document = {
-        "contract": list_import.CONTRACT_NAME,
-        "kind": list_import.LIST_KIND,
+        "contract": list_import_checks.CONTRACT_NAME,
+        "kind": list_import_checks.LIST_KIND,
         "version": QUEUE_CONTRACT_VERSION,
         "id": QUEUE_LIST_ID,
-        "source": list_import.QUEUE_SOURCE,
+        "source": list_import_files.QUEUE_SOURCE,
         "revision": revision,
         "list": {"name": list_name},
         "items": items,
     }
     try:
-        list_import.check_envelope(document)
-    except list_import.ListRefused as exc:
+        list_import_checks.check_envelope(document)
+    except list_import_checks.ListRefused as exc:
         raise QueueUnreadable(str(exc)) from exc
     return list_name, items, document
 
@@ -736,7 +736,7 @@ class _QueueApply:
             self.project_id = project.id
         except list_import.ProjectLockUnavailable as exc:
             raise QueueRetry(str(exc)) from exc
-        except list_import.ListRefused as exc:
+        except list_import_checks.ListRefused as exc:
             logger.warning("Queue revision %s: the project %r cannot be created: %s", self.revision, self.list_name,
                            exc)
             self.project_refused = True

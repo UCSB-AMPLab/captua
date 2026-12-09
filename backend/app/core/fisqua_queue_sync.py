@@ -27,7 +27,7 @@ from typing import Any, Optional
 from sqlalchemy.orm import Session
 
 from app.core import fisqua_contract as fc
-from app.core import fisqua_outbox, fisqua_queue, list_import, unit_mode
+from app.core import fisqua_outbox, fisqua_queue, list_import_files, unit_mode
 from app.core.fisqua_outbox import NullTransport, TransportResult
 from app.core.fisqua_queue import (
     QUEUE_ACTOR,
@@ -205,7 +205,7 @@ def _apply_and_acknowledge(db: Session, transport, answer: TransportResult, revi
     ack, report, document = applied
 
     try:
-        list_import.store_queue_list(QUEUE_LIST_ID, document, report)
+        list_import_files.store_queue_list(QUEUE_LIST_ID, document, report)
     except OSError:
         logger.exception("Could not store queue revision %s for Cola; not acknowledged, applied again "
                          "at the next tick", fisqua_outbox.scrub(new_revision))

@@ -358,10 +358,10 @@ def test_the_import_refuses_a_differing_pair_before_the_database(client, db_sess
 def test_the_import_reports_a_differing_pair_that_reaches_the_flush(client, db_session, reports_root, monkeypatch):
     """Past the item check (bypassed here), the model's flush listener refuses the
     pair; that item is rolled back and reported, and the rest are created."""
-    import app.core.list_import as list_import
+    import app.core.list_import_checks as list_import_checks
     from app.models.volume import Volume
 
-    real = list_import._check_item
+    real = list_import_checks._check_item
 
     def lenient(position, item, first_code, first_stem):
         reason, values = real(position, item, first_code, first_stem)
@@ -369,7 +369,7 @@ def test_the_import_reports_a_differing_pair_that_reaches_the_flush(client, db_s
             values = dict(values, filename_stem="xx-test-954")
         return reason, values
 
-    monkeypatch.setattr(list_import, "_check_item", lenient)
+    monkeypatch.setattr(list_import_checks, "_check_item", lenient)
     resp = _import(client, [_item("xx-test-953", "xx-test-953"), _item("xx-test-955", "xx-test-955")])
 
     assert resp.status_code == 200, resp.text

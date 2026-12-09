@@ -23,13 +23,13 @@ from tests.unit.test_volume_change_log import operator  # noqa: F401  (fixture)
 
 
 def _refusal(name):
-    from app.core import list_import
+    from app.core import list_import, list_import_checks
     from app.core.project_names import ProjectDirectoryTaken
     return {
         "lock": list_import.ProjectLockUnavailable(list_import.PROJECT_LOCK_UNAVAILABLE_MESSAGE),
         "directory": ProjectDirectoryTaken(),
         "list_directory": list_import.ListProjectDirectoryTaken(),
-        "list": list_import.ListRefused("'default' is a volume's stem directory"),
+        "list": list_import_checks.ListRefused("'default' is a volume's stem directory"),
     }[name]
 
 
