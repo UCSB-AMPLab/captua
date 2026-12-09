@@ -178,7 +178,7 @@ def fisqua_environment() -> Optional[str]:
 
 
 def _tenant() -> Optional[str]:
-    from app.core.image_upload import configured_tenant_or_none
+    from app.core.image_upload_status import configured_tenant_or_none
 
     return configured_tenant_or_none()
 

@@ -20,7 +20,7 @@ plan's images have:
   plan gives the image a new pair id, and `copied_from`: the source's
   manifest relative to the projects root, `<source stem>/metadata/manifest.jsonl`,
   or, for a line that is itself a copy, the original's, as
-  app.core.volume_layout._records_to_copy marks its copies. The fixity index
+  app.core.volume_layout_manifests._records_to_copy marks its copies. The fixity index
   reads a copy as it reads any capture record, so each moved file has its
   digest by its new path and name; the startup repair of a volume's manifest
   counts it as the capture's record; the export bag takes it only for a

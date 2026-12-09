@@ -837,11 +837,12 @@ def test_not_configured_the_step_does_nothing(client, db_session, vol, fisqua, m
 
 @pytest.mark.unit
 def test_the_upload_schedule_runs_the_step_after_each_upload_run(db_session, monkeypatch):
-    from app.core import fisqua_outbox_send, image_upload
+    from app.core import fisqua_outbox_send
+    from app.core import image_upload_schedule
     calls = []
-    monkeypatch.setattr(image_upload, "run_image_upload", lambda db, stop=None: calls.append("upload") or {"status": "done"})
+    monkeypatch.setattr(image_upload_schedule, "run_image_upload", lambda db, stop=None: calls.append("upload") or {"status": "done"})
     monkeypatch.setattr(fisqua_outbox_send, "run_fisqua_outbox", lambda db, stop=None: calls.append("fisqua") or {"status": "done"})
-    scheduler = image_upload.ImageUploadScheduler()
+    scheduler = image_upload_schedule.ImageUploadScheduler()
     assert scheduler.tick() == {"status": "done"}
     assert calls == ["upload", "fisqua"]
     assert scheduler.last_fisqua_result == {"status": "done"}
@@ -849,14 +850,15 @@ def test_the_upload_schedule_runs_the_step_after_each_upload_run(db_session, mon
 
 @pytest.mark.unit
 def test_the_step_runs_even_when_the_upload_run_raised(db_session, monkeypatch):
-    from app.core import fisqua_outbox_send, image_upload
+    from app.core import fisqua_outbox_send
+    from app.core import image_upload_schedule
     calls = []
 
     def boom(db, stop=None):
         raise RuntimeError("upload broke")
-    monkeypatch.setattr(image_upload, "run_image_upload", boom)
+    monkeypatch.setattr(image_upload_schedule, "run_image_upload", boom)
     monkeypatch.setattr(fisqua_outbox_send, "run_fisqua_outbox", lambda db, stop=None: calls.append("fisqua") or {"status": "done"})
-    image_upload.ImageUploadScheduler().tick()
+    image_upload_schedule.ImageUploadScheduler().tick()
     assert calls == ["fisqua"]
 
 

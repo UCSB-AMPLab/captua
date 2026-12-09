@@ -889,7 +889,7 @@ def test_a_volume_with_an_image_outside_its_own_folder_is_not_listed(db_session,
 
 @pytest.mark.unit
 def test_the_list_probes_no_file_of_a_testing_or_kept_volume(db_session, monkeypatch):
-    import app.core.image_upload as image_upload
+    from app.core import image_upload_keys
     from app.core.offsite_freeable import freeable_volumes
 
     kept = _vol(db_session, "Guardado", "xx-kept")
@@ -901,13 +901,13 @@ def test_the_list_probes_no_file_of_a_testing_or_kept_volume(db_session, monkeyp
         _img(db_session, vol, name, 100)  # RAW, no preview row: the shared rule looks for its sidecar
 
     probed = []
-    real_local_file = image_upload.local_file
+    real_local_file = image_upload_keys.local_file
 
     def recording(kind, file_path, *rest):
         probed.append(file_path)
         return real_local_file(kind, file_path, *rest)
 
-    monkeypatch.setattr(image_upload, "local_file", recording)
+    monkeypatch.setattr(image_upload_keys, "local_file", recording)
     listed = freeable_volumes(db_session)
 
     # Which volumes are listed is read from the database only: no file is looked

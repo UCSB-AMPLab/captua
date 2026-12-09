@@ -170,7 +170,7 @@ def get_catalogue_backup_state(
     from app.core import unit_mode
     from app.core.catalogue_backup import is_configured, last_verified_backup
     from app.core.fisqua_outbox_status import unit_fisqua_summary
-    from app.core.image_upload import unit_upload_summary
+    from app.core.image_upload_status import unit_upload_summary
     from app.core.offsite_hold import hold_state
 
     state = last_verified_backup(db)

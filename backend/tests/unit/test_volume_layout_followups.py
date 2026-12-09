@@ -22,7 +22,8 @@ from tests.unit.test_volume_layout_by_stem import STEMS, capture_settings, data_
 @pytest.mark.unit
 def test_a_v1_journal_left_by_the_earlier_commits_is_completed(db_session, legacy, data_dir):
     """Version-1 entries have no "adopt" and no "capture_id". The crash came after the first move."""
-    from app.core.volume_layout import JOURNAL_NAME, migrate_volume_layout_at_startup
+    from app.core.volume_layout import migrate_volume_layout_at_startup
+    from app.core.volume_layout_journal import JOURNAL_NAME
     from app.models.record import RecordImage
 
     i2 = legacy["i2"]
@@ -68,6 +69,7 @@ def _fail_sidecars_once(vl, monkeypatch, db):
 def test_a_pending_sidecar_whose_master_is_renumbered_meanwhile_is_not_silently_dropped(db_session, legacy, monkeypatch):
     """The backend serves while a sidecar is pending, and a file-renaming renumber renamed its master."""
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
     from app.core.paths import preview_sidecar_of
     from app.models.record import RecordImage
     from tests.unit.earlier_renumber import rename_as_an_earlier_renumber
@@ -84,13 +86,14 @@ def test_a_pending_sidecar_whose_master_is_renumbered_meanwhile_is_not_silently_
     assert sidecar.read_bytes() == b"preview of IMG_0001"
     assert not (legacy["shared"] / "IMG_0001_preview.jpg").exists()
     assert {"from": str((legacy["shared"] / "IMG_0001_preview.jpg").resolve()), "to": str(sidecar)} in report["sidecars_moved"]
-    assert all(s["image_id"] != legacy["i1"].id for s in vl._read_pending_sidecars())
+    assert all(s["image_id"] != legacy["i1"].id for s in vlj._read_pending_sidecars())
 
 
 @pytest.mark.unit
 def test_a_pending_sidecar_whose_new_name_is_taken_is_kept_and_logged_with_both_paths(
         db_session, legacy, monkeypatch, caplog):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
     from app.core.paths import preview_sidecar_of
     from app.models.record import RecordImage
     from tests.unit.earlier_renumber import rename_as_an_earlier_renumber
@@ -110,7 +113,7 @@ def test_a_pending_sidecar_whose_new_name_is_taken_is_kept_and_logged_with_both_
     assert taken.read_bytes() == b"someone else's preview"
     assert old.read_bytes() == b"preview of IMG_0001"
     assert [s["from"] for s in report["sidecars_pending"] if s["image_id"] == legacy["i1"].id] == [str(old)]
-    assert any(s["image_id"] == legacy["i1"].id for s in vl._read_pending_sidecars())
+    assert any(s["image_id"] == legacy["i1"].id for s in vlj._read_pending_sidecars())
     assert str(old) in caplog.text and str(taken) in caplog.text
 
 
@@ -123,6 +126,7 @@ def test_a_pending_sidecar_whose_master_row_is_gone_is_reported_once_as_unrefere
     run plan moves too, and the sidecar must still be in that run's report.
     """
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
     from app.models.volume import Volume
     from app.models.record import Record, RecordImage
 
@@ -149,7 +153,7 @@ def test_a_pending_sidecar_whose_master_row_is_gone_is_reported_once_as_unrefere
     assert old.read_bytes() == b"preview of IMG_0001"
     assert str(old) in report["left_unreferenced"]
     assert all(s["image_id"] != legacy["i1"].id for s in report["sidecars_pending"])
-    assert all(s["image_id"] != legacy["i1"].id for s in vl._read_pending_sidecars())
+    assert all(s["image_id"] != legacy["i1"].id for s in vlj._read_pending_sidecars())
     assert sum(str(old) in r.getMessage() and "row is gone" in r.getMessage() for r in caplog.records) == 1
 
     caplog.clear()
@@ -165,6 +169,7 @@ def test_a_dry_run_does_not_say_it_drops_a_pending_sidecar_it_leaves_in_the_list
         db_session, capture_settings, data_dir, override_projects_root, caplog):
     """A dry run writes nothing, so every entry stays for the next run; its log says what a run would do."""
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
     root = override_projects_root.resolve()
     gone = root / "proj" / "low" / "images" / "main" / "Z_preview.jpg"
@@ -177,7 +182,7 @@ def test_a_dry_run_does_not_say_it_drops_a_pending_sidecar_it_leaves_in_the_list
     y = _image(db_session, c.id, root / "xx-test-low" / "captures" / "Y.CR2", b"y")
     entries.append({"image_id": y.id, "master": y.file_path, "from": str(nowhere),
                     "to": str(root / "xx-test-low" / "previews" / "Y_preview.jpg")})
-    vl._write_pending_sidecars(entries)
+    vlj._write_pending_sidecars(entries)
 
     with caplog.at_level("WARNING", logger="app.core.volume_layout"):
         vl.migrate_volume_layout(db_session, dry_run=True)
@@ -185,7 +190,7 @@ def test_a_dry_run_does_not_say_it_drops_a_pending_sidecar_it_leaves_in_the_list
     dropped = [r.getMessage() for r in caplog.records if "retried" in r.getMessage()]
     assert len(dropped) == 2
     assert all("would no longer be retried" in m for m in dropped), dropped
-    assert vl._read_pending_sidecars() == entries
+    assert vlj._read_pending_sidecars() == entries
 
     caplog.clear()
     with caplog.at_level("WARNING", logger="app.core.volume_layout"):
@@ -194,7 +199,7 @@ def test_a_dry_run_does_not_say_it_drops_a_pending_sidecar_it_leaves_in_the_list
     dropped = [r.getMessage() for r in caplog.records if "retried" in r.getMessage()]
     assert len(dropped) == 2
     assert not any("would" in m for m in dropped), dropped
-    assert vl._read_pending_sidecars() == []
+    assert vlj._read_pending_sidecars() == []
 
 
 # ---------------------------------------------------------------------------

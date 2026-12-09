@@ -116,11 +116,13 @@ check "hostname: DTK_ name" "captua-2" "$(read_site "$S" 'UNIT_HOSTNAME=' UNIT_H
 check "hostname: CAPTUA_"   "captua-3" "$(read_site "$S" 'UNIT_HOSTNAME=' UNIT_HOSTNAME CAPTUA_HOSTNAME=captua-3 DTK_HOSTNAME=captua-2)"
 
 echo "== provision-rclone.sh =="
-S="$SCRIPTS/provision-rclone.sh"
-check "key file: DTK_ name" "/k1" "$(read_site "$S" 'OFFSITE_KEY_FILE="$(captua_env' OFFSITE_KEY_FILE DTK_OFFSITE_KEY_FILE=/k1)"
-check "key file: CAPTUA_"   "/k2" "$(read_site "$S" 'OFFSITE_KEY_FILE="$(captua_env' OFFSITE_KEY_FILE CAPTUA_OFFSITE_KEY_FILE=/k2)"
-check "bucket: DTK_ name"   "bk"  "$(read_site "$S" 'B2_BUCKET="$(captua_env' B2_BUCKET DTK_OFFSITE_BUCKET=bk)"
-check "app key: CAPTUA_"    "ak"  "$(read_site "$S" 'B2_APP_KEY="$(captua_env' B2_APP_KEY CAPTUA_B2_APP_KEY=ak)"
+# These lines are in stage_key_material, in provision-rclone-credential.sh,
+# indented one level inside the function.
+S="$SCRIPTS/provision-rclone-credential.sh"
+check "key file: DTK_ name" "/k1" "$(read_site "$S" '    OFFSITE_KEY_FILE="$(captua_env' OFFSITE_KEY_FILE DTK_OFFSITE_KEY_FILE=/k1)"
+check "key file: CAPTUA_"   "/k2" "$(read_site "$S" '    OFFSITE_KEY_FILE="$(captua_env' OFFSITE_KEY_FILE CAPTUA_OFFSITE_KEY_FILE=/k2)"
+check "bucket: DTK_ name"   "bk"  "$(read_site "$S" '    B2_BUCKET="$(captua_env' B2_BUCKET DTK_OFFSITE_BUCKET=bk)"
+check "app key: CAPTUA_"    "ak"  "$(read_site "$S" '    B2_APP_KEY="$(captua_env' B2_APP_KEY CAPTUA_B2_APP_KEY=ak)"
 # The warning must not carry a key even when both names differ.
 out="$(env -i PATH="$PATH" CAPTUA_B2_APP_KEY=secretnew DTK_B2_APP_KEY=secretold bash -c '. "$1"; captua_env B2_APP_KEY' _ "$SCRIPTS/captua-env.sh" 2>&1 >/dev/null)"
 case "$out" in

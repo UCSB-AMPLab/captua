@@ -404,7 +404,7 @@ def test_the_layout_migration_renames_the_raw_with_a_renamed_master(
 @pytest.mark.unit
 def test_a_raw_sidecar_in_captures_is_the_volumes_own(db_session, override_projects_root, layout_data_dir):
     """A JPEG master's `.raw` in its volume's `captures/` is not foreign to the volume."""
-    from app.core.volume_layout import _foreign_entries
+    from app.core.volume_layout_plan import _foreign_entries
     from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
@@ -432,6 +432,7 @@ def test_a_raw_sidecar_in_captures_is_the_volumes_own(db_session, override_proje
 def test_a_raw_buffer_that_could_not_follow_is_retried_beside_its_renamed_master(
         db_session, override_projects_root, layout_data_dir, monkeypatch):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
     root = override_projects_root
     _vol, old, images = _volume_with_old_files(db_session, root, "xx-raw-4", ["f_c0"])
@@ -447,7 +448,7 @@ def test_a_raw_buffer_that_could_not_follow_is_retried_beside_its_renamed_master
     monkeypatch.setattr(vl, "_move", real)
 
     assert first["sidecars_not_moved"] == [{"image_id": images[0].id, "path": str((old / "f_c0.raw").resolve())}]
-    assert [s.get("kind") for s in vl._read_pending_sidecars()] == ["raw"]
+    assert [s.get("kind") for s in vlj._read_pending_sidecars()] == ["raw"]
 
     # The master is renamed while the buffer is pending; the buffer follows the new name.
     db_session.refresh(images[0])
@@ -462,7 +463,7 @@ def test_a_raw_buffer_that_could_not_follow_is_retried_beside_its_renamed_master
     assert _raw_of(renamed).read_bytes() == RAW_BYTES
     assert not (old / "f_c0.raw").exists()
     assert {"from": str((old / "f_c0.raw").resolve()), "to": str(_raw_of(renamed))} in second["sidecars_moved"]
-    assert vl._read_pending_sidecars() == []
+    assert vlj._read_pending_sidecars() == []
 
 
 # ---------------------------------------------------------------------------

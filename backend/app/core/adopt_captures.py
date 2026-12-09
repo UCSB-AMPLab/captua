@@ -52,7 +52,7 @@ Names and paths come from the helpers that build them for capture and
 upload: capture_naming.capture_filename_index for `<stem>-img_<nnnn>`,
 storage_ops.volume_image_dir and volume_root_dir for the volume's
 `captures/` and root, paths.preview_sidecar_of and raw_sidecar_of for the
-sidecars' names, and image_upload.capture_key and preview_key for the keys,
+sidecars' names, and image_upload_keys.capture_key and preview_key for the keys,
 under the configured tenant. A sidecar is looked for in its directory's
 listing, compared case-insensitively, and planned under the name it is
 listed with, its prefix swapped as the master's is. A RAW master's preview
@@ -108,7 +108,7 @@ an image is (`shot_renames`, app.core.adopt_shots.ShotRename): its master
 number and the camera as written, with a RAW master's
 `<master stem>_preview.jpg` and a JPEG master's `.raw` buffer
 (colour_card._shot_files) renamed with it, and its new keys built by
-image_upload.calibration_key. The checks an image has apply to a shot,
+image_upload_cards.calibration_key. The checks an image has apply to a shot,
 with `shot_id` in place of `image_id` in each detail: its name
 (`source_name_not_contract`), its folder (`source_file_outside_own_folder`),
 its files on disk (`source_file_missing`, kinds `colour_card_shot` and
@@ -316,7 +316,7 @@ def _plan(db: Session, source_id: int, target_id: int) -> AdoptPlan:
 
 
 def _check_volumes(db: Session, plan: AdoptPlan, source, target) -> None:
-    from app.core.image_upload import configured_tenant_or_none
+    from app.core.image_upload_status import configured_tenant_or_none
 
     _check_volume_flags(db, plan, source, target)
     _check_source_children(db, plan, source)
@@ -498,7 +498,7 @@ class _ImagePlanning:
 
 def _image_planning(db: Session, plan: AdoptPlan, source, target, images: list, rows: dict):
     """The shared state of the images' planning; None, refused as `storage_unavailable`, without a writable root."""
-    from app.core import image_upload
+    from app.core import image_upload_status
     from app.core.storage_ops import volume_image_dir, volume_root_dir
     from app.core.storage_override import StorageUnavailableError
 
@@ -510,7 +510,7 @@ def _image_planning(db: Session, plan: AdoptPlan, source, target, images: list, 
     except StorageUnavailableError:
         plan.refuse("storage_unavailable")
         return None
-    tenant = image_upload.configured_tenant_or_none()
+    tenant = image_upload_status.configured_tenant_or_none()
     return _ImagePlanning(source, target, (src_captures, tgt_captures, src_root, tgt_root), tenant, images, rows)
 
 
@@ -630,7 +630,7 @@ def _image_rename(plan: AdoptPlan, ctx: _ImagePlanning, img, f: _ImageFiles, has
 
 def _rename_sidecars(plan: AdoptPlan, ctx: _ImagePlanning, img, f: _ImageFiles, rename: ImageRename) -> None:
     """The new paths of the image's preview, buffer and thumbnail, and its new keys."""
-    from app.core import image_upload
+    from app.core import image_upload_keys
     from app.core.paths import THUMBNAILS_DIR, preview_sidecar_of, raw_sidecar_of
 
     master, new_master = f.master, rename.new_path
@@ -651,18 +651,18 @@ def _rename_sidecars(plan: AdoptPlan, ctx: _ImagePlanning, img, f: _ImageFiles, 
             in_source = _within(f.thumb, ctx.src_root / THUMBNAILS_DIR)
             rename.new_thumbnail_path = ctx.tgt_root / THUMBNAILS_DIR / f.thumb.name if in_source else f.thumb
     if ctx.tenant is not None:
-        rename.new_keys["capture"] = image_upload.capture_key(ctx.tenant, ctx.tgt_stem, rename.new_name)
+        rename.new_keys["capture"] = image_upload_keys.capture_key(ctx.tenant, ctx.tgt_stem, rename.new_name)
         if f.raw:
-            rename.new_keys["preview"] = image_upload.preview_key(ctx.tenant, ctx.tgt_stem,
+            rename.new_keys["preview"] = image_upload_keys.preview_key(ctx.tenant, ctx.tgt_stem,
                                                                   rename.new_preview_path.name)
 
 
 def _check_upload_state(db: Session, plan: AdoptPlan, source) -> None:
     """With no image refused as unverified, refuse a source whose upload state has received nothing."""
-    from app.core import image_upload
+    from app.core import image_upload_status
 
     if not any(code == "source_not_verified_offsite" for code in plan.refusals):
-        state = image_upload.volume_upload_state(db, source)
+        state = image_upload_status.volume_upload_state(db, source)
         if state["total"] and not state["received"]:
             plan.refuse("source_not_verified_offsite", {"volume": source.id, "total": state["total"],
                                                         "verified": state["verified"]})
@@ -697,7 +697,7 @@ def outside_storage(src_stem: str, tgt_stem: str, renames: list) -> tuple:
     directories, every old path (master, preview, buffer, thumbnail), the
     target's root and its four directories, and every new path. The
     volumes' directories are checked as the volume layout migration checks
-    a volume's (volume_layout._volume_dirs_inside: each resolved, symbolic
+    a volume's (volume_layout_plan._volume_dirs_inside: each resolved, symbolic
     links followed, inside the projects root), and every file path as every
     reader checks a stored one (paths.resolve_within_storage, on the
     resolved path). The plan refuses on either side, and the apply step
@@ -706,7 +706,7 @@ def outside_storage(src_stem: str, tgt_stem: str, renames: list) -> tuple:
     from app.core import config
     from app.core.paths import VOLUME_SUBDIRS, resolve_within_storage
     from app.core.storage_override import writable_projects_dir
-    from app.core.volume_layout import _volume_dirs_inside
+    from app.core.volume_layout_plan import _volume_dirs_inside
 
     root = writable_projects_dir(config.settings).resolve()
 

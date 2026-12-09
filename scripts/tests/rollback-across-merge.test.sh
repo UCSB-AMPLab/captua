@@ -712,6 +712,10 @@ done
 sed "s/'/\"/g; /|\/run\/dtk-update.lock|/!s#^\(    \"[a-z-]*|\)/#\1@OLD@#; $TESTPATHS; s#@OLD@#\$DTK_TEST_STATE/old-names/#" "$SCRIPTS/captua-names.sh" > "$MK/scripts/captua-names.sh"
 if [ -f "$SCRIPTS/rollback-across-merge.sh" ]; then
     sed "$TESTPATHS" "$SCRIPTS/rollback-across-merge.sh" > "$MK/scripts/rollback-across-merge.sh"
+    # The parts it loads with `.`, beside it, through the same paths.
+    for part in "$SCRIPTS"/rollback-across-merge-*.sh; do
+        sed "$TESTPATHS" "$part" > "$MK/scripts/${part##*/}"
+    done
 fi
 printf '.env\n.pixi/\n' > "$MK/.gitignore"
 echo "C" > "$MK/VERSION"

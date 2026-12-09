@@ -39,8 +39,11 @@ def _until(cond, seconds=1.0):
 @pytest.fixture
 def unit(monkeypatch, scheduler, tmp_path):
     """The route's view of the unit: the scheduler running, the mode on, no hold."""
-    from app.core import config, image_upload, unit_mode
-    monkeypatch.setattr(image_upload, "image_upload_scheduler", scheduler)
+    from app.core import config, unit_mode
+    from app.core import image_upload_schedule, image_upload_status
+    # The route reads the scheduler from image_upload_schedule, the unit's summary from image_upload_status.
+    monkeypatch.setattr(image_upload_schedule, "image_upload_scheduler", scheduler)
+    monkeypatch.setattr(image_upload_status, "image_upload_scheduler", scheduler)
     monkeypatch.setattr(unit_mode, "offsite_on", lambda db: True)
     monkeypatch.setattr(config.settings, "OFFSITE_HOLD_FILE", str(tmp_path / "offsite-hold"))
     assert scheduler.start()
@@ -76,10 +79,10 @@ def test_run_now_during_a_run_starts_nothing_more(db_session, scheduler):
 
 @pytest.mark.unit
 def test_run_now_with_no_schedule_starts_nothing(db_session, monkeypatch):
-    from app.core import image_upload
-    monkeypatch.setattr(image_upload, "is_enabled", lambda: False)
-    monkeypatch.setattr(image_upload, "sweep_staging", lambda: None)
-    s = image_upload.ImageUploadScheduler()
+    from app.core import image_upload_schedule
+    monkeypatch.setattr(image_upload_schedule, "is_enabled", lambda: False)
+    monkeypatch.setattr(image_upload_schedule, "sweep_staging", lambda: None)
+    s = image_upload_schedule.ImageUploadScheduler()
     assert s.start() is False
     assert s.run_now() == "not_scheduled"
     assert not s.run_in_progress()
@@ -155,8 +158,8 @@ def test_the_hold_refuses(client, db_session, unit, tmp_path):
 
 @pytest.mark.unit
 def test_an_unconfigured_upload_refuses(client, db_session, unit, monkeypatch):
-    from app.core import image_upload
-    monkeypatch.setattr(image_upload, "is_enabled", lambda: False)
+    from app.core import image_upload_keys
+    monkeypatch.setattr(image_upload_keys, "is_enabled", lambda: False)
     resp = _as(client, "admin").post(ROUTE)
     assert resp.status_code == 409
     assert resp.json()["detail"]["code"] == "offsite_not_configured"
@@ -164,11 +167,13 @@ def test_an_unconfigured_upload_refuses(client, db_session, unit, monkeypatch):
 
 @pytest.mark.unit
 def test_a_configured_upload_with_no_schedule_refuses(client, db_session, monkeypatch, tmp_path):
-    from app.core import config, image_upload, unit_mode
-    monkeypatch.setattr(image_upload, "is_enabled", lambda: True)
+    from app.core import config, unit_mode
+    from app.core import image_upload_schedule
+    from app.core import image_upload_keys
+    monkeypatch.setattr(image_upload_keys, "is_enabled", lambda: True)
     monkeypatch.setattr(unit_mode, "offsite_on", lambda db: True)
     monkeypatch.setattr(config.settings, "OFFSITE_HOLD_FILE", str(tmp_path / "offsite-hold"))
-    monkeypatch.setattr(image_upload, "image_upload_scheduler", image_upload.ImageUploadScheduler())
+    monkeypatch.setattr(image_upload_schedule, "image_upload_scheduler", image_upload_schedule.ImageUploadScheduler())
     resp = _as(client, "admin").post(ROUTE)
     assert resp.status_code == 409
     assert resp.json()["detail"]["code"] == "upload_not_scheduled"

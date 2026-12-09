@@ -587,7 +587,7 @@ def _adopt_on_disk(db, root, image, vol, new_name):
 @pytest.mark.unit
 def test_an_image_whose_rows_were_retired_is_pending_again_under_its_current_name_and_stem(
         remote, db_session, override_projects_root):
-    from app.core.image_upload import pending_work
+    from app.core.image_upload_keys import pending_work
     from app.core.offsite_retired import retire_rows
 
     old = _volume(db_session)
@@ -616,7 +616,7 @@ def test_an_image_whose_rows_were_retired_is_pending_again_under_its_current_nam
 
 @pytest.mark.unit
 def test_a_volume_is_not_received_until_the_new_rows_verify(remote, db_session, override_projects_root):
-    from app.core.image_upload import volume_upload_state
+    from app.core.image_upload_status import volume_upload_state
     from app.core.offsite_retired import retire_rows
 
     vol = _volume(db_session)
@@ -646,7 +646,7 @@ def test_the_old_stem_stays_reserved_by_its_retired_keys(db_session, override_pr
 @pytest.mark.unit
 def test_an_image_with_only_retired_rows_is_still_stored_offsite(db_session, override_projects_root, monkeypatch):
     from app.core import config
-    from app.core.image_upload import offsite_keys_under_volume, records_stored_offsite
+    from app.core.image_upload_status import offsite_keys_under_volume, records_stored_offsite
 
     monkeypatch.setattr(config.settings, "OFFSITE_TENANT", TENANT)
     vol, a, b = _retired_fixture(db_session, override_projects_root)
@@ -685,7 +685,7 @@ def test_the_capture_manifest_sees_only_attached_rows(db_session, override_proje
 
 @pytest.mark.unit
 def test_a_retired_key_is_never_adopted_again(remote, db_session, override_projects_root):
-    from app.core.image_upload import adopt_objects
+    from app.core.image_upload_adopt import adopt_objects
     from app.core.offsite_retired import retire_rows
 
     vol = _volume(db_session)

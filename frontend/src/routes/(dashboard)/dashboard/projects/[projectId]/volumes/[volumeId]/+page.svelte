@@ -28,6 +28,13 @@
 	// an exchange the page reads its records again, so the pages are shown
 	// exchanged.
 	//
+	// This file holds the page's state, its requests and its dialogs; what
+	// the export dialog, the blockers dialog, the download chooser and the
+	// capture manifest dialog show inside their cards is in
+	// ExportJobStatus.svelte, ExportBlockersList.svelte,
+	// ExportChooserOptions.svelte and ManifestOutcome.svelte, and the reading
+	// of each image's file for the ZIP in image-zip-files.ts.
+	//
 	// Version: 0.5.0
 
 	import { onMount, untrack } from 'svelte';
@@ -40,13 +47,11 @@
 		recordsApi,
 		volumesApi,
 		ApiError,
-		backendFetch,
-		sessionRequestInit,
 		type Record,
 		type RetakeSummaryVolume
 	} from '$lib/api';
 	import { readRetakeSummary } from '$lib/recapture-turn';
-	import { m, locale } from '$lib/i18n';
+	import { m } from '$lib/i18n';
 	import {
 		canCopyToUsb,
 		canHandOver as handsOver,
@@ -54,7 +59,6 @@
 		inTestingSpace,
 		takesPartInWorkflow
 	} from '$lib/unit-mode';
-	import { formatCount } from '$lib/format-count';
 	import JSZip from 'jszip';
 	import { zipArchiveName, zipEntryName } from '$lib/image-zip';
 
@@ -66,6 +70,11 @@
 	import RightToolbar from './RightToolbar.svelte';
 	import UsbCopyDialog from './UsbCopyDialog.svelte';
 	import ThumbnailStrip from './ThumbnailStrip.svelte';
+	import ExportJobStatus from './ExportJobStatus.svelte';
+	import ExportBlockersList from './ExportBlockersList.svelte';
+	import ExportChooserOptions from './ExportChooserOptions.svelte';
+	import ManifestOutcome from './ManifestOutcome.svelte';
+	import { FileNotFound, FreedFromCard, imageForZip } from './image-zip-files';
 	import RecordStatusBar from '$lib/components/RecordStatusBar.svelte';
 	import HandoverControls from '$lib/components/HandoverControls.svelte';
 	import VolumeExchangePages from '$lib/components/VolumeExchangePages.svelte';
@@ -75,7 +84,6 @@
 	import { excludedRefusalText, fileHoldText } from '$lib/volume-refusals';
 	import { freedExportText, freedZipText } from '$lib/offsite-free';
 	import { reconcileInspected, selectionAfterLoad } from '$lib/record-selection';
-	import { freedFromBody } from '$lib/image-display';
 	import {
 		canDownloadCaptureManifest,
 		captureManifestErrorText,
@@ -456,18 +464,6 @@
 		}
 	}
 
-	// A master freed from the card (410 from /file, NEH-248): it is in the
-	// offsite copy, not on the appliance, so it cannot go in the ZIP.
-	class FreedFromCard extends Error {
-		restorable?: boolean;
-		constructor(restorable?: boolean) {
-			super('freed');
-			this.restorable = restorable;
-		}
-	}
-	// A 404 on a file for the testing account: the volume left the testing space or was removed.
-	class FileNotFound extends Error {}
-
 	// Image ZIP built in the browser, without a backend endpoint. Very large
 	// volumes would be better served by one.
 	async function downloadImagesZip() {
@@ -479,7 +475,10 @@
 		try {
 			const zip = new JSZip();
 			for (const [index, { img, r }] of items.entries()) {
-				zip.file(zipEntryName(index, r, img), await imageForZip(img.id));
+				zip.file(
+					zipEntryName(index, r, img),
+					await imageForZip(img.id, () => inTestingSpace($userRole))
+				);
 				zipProgress = Math.round(((index + 1) / items.length) * 100);
 			}
 			const content = await zip.generateAsync({ type: 'blob' });
@@ -498,19 +497,6 @@
 		} finally {
 			isZipping = false;
 		}
-	}
-
-	// One image's file for the ZIP. A master freed from the card, a file gone
-	// from the testing space, and any other failed answer are thrown.
-	async function imageForZip(imageId: number): Promise<Blob> {
-		const res = await backendFetch(recordsApi.getImageFileUrl(imageId), sessionRequestInit());
-		if (res.status === 410) {
-			const freed = freedFromBody(410, await res.json().catch(() => null));
-			if (freed) throw new FreedFromCard(freed.restorable);
-		}
-		if (res.status === 404 && inTestingSpace($userRole)) throw new FileNotFound();
-		if (!res.ok) throw new Error(`HTTP ${res.status}`);
-		return res.blob();
 	}
 
 	function zipErrorText(e: unknown): string {
@@ -820,83 +806,14 @@
 			tabindex="-1"
 			use:trapFocus
 		>
-			{#if isExporting}
-				<div class="spinner s-routes-dashboard-projects-project-id-volumes-volume-id-page"></div>
-				<h3
-					class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-				>
-					{$m.vol_export_generating}
-				</h3>
-				<p
-					class="export-modal-subtitle s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-				>
-					{#if exportProgress && exportProgress.total > 0}
-						{formatCount(exportProgress.done, $locale)} / {formatCount(
-							exportProgress.total,
-							$locale
-						)}
-					{:else}
-						{$m.vol_export_copying}
-					{/if}
-				</p>
-			{:else if exportResult}
-				<span
-					class="material-symbols-outlined icon-lg export-success-icon s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-					>check_circle</span
-				>
-				<h3
-					class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-				>
-					{$m.vol_export_done}
-				</h3>
-				<p
-					class="export-modal-subtitle s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-				>
-					{exportResult.zip_filename}
-				</p>
-				<div
-					class="export-modal-actions s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-				>
-					<a
-						href={volumesApi.getExportDownloadUrl(volumeId)}
-						download
-						class="btn-primary s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-					>
-						<span
-							class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-							>download</span
-						>
-						{$m.vol_download_zip}
-					</a>
-					<button
-						class="btn-secondary s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-						onclick={() => (showExportModal = false)}>{$m.common_close}</button
-					>
-				</div>
-			{:else if exportError}
-				<span
-					class="material-symbols-outlined icon-lg export-error-icon s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-					>error</span
-				>
-				<h3
-					class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-				>
-					{$m.vol_err_export}
-				</h3>
-				<p
-					class="export-modal-subtitle s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-				>
-					{exportError}
-				</p>
-				<div
-					class="export-modal-actions s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-				>
-					<button
-						class="btn-secondary s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-						onclick={() => (showExportModal = false)}>{$m.common_close}</button
-					>
-				</div>
-			{/if}
+			<ExportJobStatus
+				{volumeId}
+				{isExporting}
+				{exportProgress}
+				{exportResult}
+				{exportError}
+				onClose={() => (showExportModal = false)}
+			/>
 		</div>
 	</div>
 {/if}
@@ -947,45 +864,14 @@
 			tabindex="-1"
 			use:trapFocus
 		>
-			<span
-				class="material-symbols-outlined icon-lg export-error-icon s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-				>block</span
-			>
-			<h3 class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page">
-				{$m.vol_export_blocked_title}
-			</h3>
-			<p
-				class="export-modal-subtitle s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-			>
-				{$m.vol_export_blocked_desc}
-			</p>
-			<ul class="blockers-list s-routes-dashboard-projects-project-id-volumes-volume-id-page">
-				{#each blockingRecords as r (r.id)}
-					<li class="s-routes-dashboard-projects-project-id-volumes-volume-id-page">
-						<button
-							class="blocker-item s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-							onclick={() => {
-								showBlockersModal = false;
-								inspectedRecord = r;
-							}}
-						>
-							<span
-								class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-								>image</span
-							>
-							{r.title || $m.record_fallback_title(r.id)}
-						</button>
-					</li>
-				{/each}
-			</ul>
-			<div
-				class="export-modal-actions s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-			>
-				<button
-					class="btn-secondary s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-					onclick={() => (showBlockersModal = false)}>{$m.common_close}</button
-				>
-			</div>
+			<ExportBlockersList
+				{blockingRecords}
+				onInspect={(r) => {
+					showBlockersModal = false;
+					inspectedRecord = r;
+				}}
+				onClose={() => (showBlockersModal = false)}
+			/>
 		</div>
 	</div>
 {/if}
@@ -1001,113 +887,22 @@
 			tabindex="-1"
 			use:trapFocus
 		>
-			<h3 class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page">
-				{$m.vol_download_choose_title}
-			</h3>
-			<p
-				class="export-modal-subtitle s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-			>
-				{$m.vol_download_choose_desc}
-			</p>
-			<div class="chooser-options s-routes-dashboard-projects-project-id-volumes-volume-id-page">
-				<button
-					class="chooser-option s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-					onclick={() => {
-						showChooserModal = false;
-						handleExport();
-					}}
-				>
-					<span
-						class="material-symbols-outlined chooser-icon bagit s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-						>inventory_2</span
-					>
-					<span class="chooser-text s-routes-dashboard-projects-project-id-volumes-volume-id-page">
-						<span
-							class="chooser-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-							>{$m.vol_bagit_option_title}</span
-						>
-						<span class="chooser-desc s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-							>{$m.vol_bagit_option_desc}</span
-						>
-						<span
-							class="chooser-chip amber s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-							><span
-								class="material-symbols-outlined s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-								>lock</span
-							>{$m.vol_bagit_requires_approval}</span
-						>
-					</span>
-				</button>
-				<button
-					class="chooser-option s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-					onclick={() => {
-						showChooserModal = false;
-						downloadImagesZip();
-					}}
-				>
-					<span
-						class="material-symbols-outlined chooser-icon images s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-						>image</span
-					>
-					<span class="chooser-text s-routes-dashboard-projects-project-id-volumes-volume-id-page">
-						<span
-							class="chooser-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-							>{$m.vol_images_option_title}</span
-						>
-						<span class="chooser-desc s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-							>{$m.vol_images_option_desc}</span
-						>
-						<span
-							class="chooser-chip green s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-							><span
-								class="material-symbols-outlined s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-								>check</span
-							>{$m.vol_images_always}</span
-						>
-					</span>
-				</button>
-				{#if canDownloadManifest}
-					<button
-						class="chooser-option s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-						onclick={() => {
-							showChooserModal = false;
-							downloadCaptureManifest();
-						}}
-					>
-						<span
-							class="material-symbols-outlined chooser-icon bagit s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-							>view_list</span
-						>
-						<span
-							class="chooser-text s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-						>
-							<span
-								class="chooser-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-								>{$m.vol_manifest_option_title}</span
-							>
-							<span
-								class="chooser-desc s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-								>{$m.vol_manifest_option_desc}</span
-							>
-							<span
-								class="chooser-chip amber s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-								><span
-									class="material-symbols-outlined s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-									>lock</span
-								>{$m.vol_manifest_requires}</span
-							>
-						</span>
-					</button>
-				{/if}
-			</div>
-			<div
-				class="export-modal-actions s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-			>
-				<button
-					class="btn-secondary s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-					onclick={() => (showChooserModal = false)}>{$m.common_close}</button
-				>
-			</div>
+			<ExportChooserOptions
+				{canDownloadManifest}
+				onChooseBag={() => {
+					showChooserModal = false;
+					handleExport();
+				}}
+				onChooseImages={() => {
+					showChooserModal = false;
+					downloadImagesZip();
+				}}
+				onChooseManifest={() => {
+					showChooserModal = false;
+					downloadCaptureManifest();
+				}}
+				onClose={() => (showChooserModal = false)}
+			/>
 		</div>
 	</div>
 {/if}
@@ -1187,75 +982,13 @@
 			tabindex="-1"
 			use:trapFocus
 		>
-			{#if isManifestLoading}
-				<div class="spinner s-routes-dashboard-projects-project-id-volumes-volume-id-page"></div>
-				<h3
-					class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-				>
-					{$m.vol_manifest_preparing}
-				</h3>
-			{:else if manifestRefusal}
-				<span
-					class="material-symbols-outlined icon-lg export-error-icon s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-					>block</span
-				>
-				<h3
-					class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-				>
-					{$m.vol_manifest_refused_title}
-				</h3>
-				<p
-					class="export-modal-subtitle s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-				>
-					{$m.vol_manifest_refused_body}
-				</p>
-				<ul class="manifest-problems s-routes-dashboard-projects-project-id-volumes-volume-id-page">
-					{#each manifestRefusal.problems as problem, i (i)}
-						<li class="s-routes-dashboard-projects-project-id-volumes-volume-id-page">
-							<span class="s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-								>{problem.text}</span
-							>
-							{#if problem.records}
-								<span
-									class="manifest-problem-records s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-									>{problem.records}</span
-								>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-				<div
-					class="export-modal-actions s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-				>
-					<button
-						class="btn-secondary s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-						onclick={() => (manifestRefusal = null)}>{$m.common_close}</button
-					>
-				</div>
-			{:else if manifestError}
-				<span
-					class="material-symbols-outlined icon-lg export-error-icon s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-					>error</span
-				>
-				<h3
-					class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-				>
-					{$m.vol_manifest_err_title}
-				</h3>
-				<p
-					class="export-modal-subtitle s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-				>
-					{manifestError}
-				</p>
-				<div
-					class="export-modal-actions s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-				>
-					<button
-						class="btn-secondary s-routes-dashboard-projects-project-id-volumes-volume-id-page"
-						onclick={() => (manifestError = null)}>{$m.common_close}</button
-					>
-				</div>
-			{/if}
+			<ManifestOutcome
+				{isManifestLoading}
+				{manifestRefusal}
+				{manifestError}
+				onCloseRefusal={() => (manifestRefusal = null)}
+				onCloseError={() => (manifestError = null)}
+			/>
 		</div>
 	</div>
 {/if}

@@ -184,7 +184,7 @@ def test_the_dry_run_reports_and_writes_nothing(remote, db_session, override_pro
 # ---------------------------------------------------------------------------
 
 def _refused(db, bundle, root, *, match, stem=STEM):
-    from app.core.rebuild_volume import RebuildRefused
+    from app.core.rebuild_volume_bundle import RebuildRefused
 
     before = _snapshot(db, root)
     with pytest.raises(RebuildRefused, match=match) as caught:
@@ -617,7 +617,7 @@ def test_a_rerun_after_an_interruption_between_records_completes_the_rest(
 @pytest.mark.unit
 def test_a_failed_commit_removes_both_thumbnails_and_a_rerun_adds_no_second_manifest_line(
         remote, db_session, override_projects_root, tmp_path, monkeypatch):
-    from app.core import image_upload
+    from app.core import image_upload_rows
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
 
@@ -625,13 +625,13 @@ def test_a_failed_commit_removes_both_thumbnails_and_a_rerun_adds_no_second_mani
     bundle = _bundle(tmp_path, remote)
     root = override_projects_root
 
-    real = image_upload._claim
+    real = image_upload_rows._claim
 
     def refuse(db, *args, **kwargs):
         db.rollback()
-        raise image_upload._ImageMoved()
+        raise image_upload_rows._ImageMoved()
 
-    monkeypatch.setattr(image_upload, "_claim", refuse)
+    monkeypatch.setattr(image_upload_rows, "_claim", refuse)
     with pytest.raises(RuntimeError, match="changed while"):
         _rebuild(db_session, bundle, apply=True)
     db_session.expire_all()
@@ -640,7 +640,7 @@ def test_a_failed_commit_removes_both_thumbnails_and_a_rerun_adds_no_second_mani
     assert _thumbs(root) == []
     assert len(_manifest_lines(root)) == 1  # append-only: the line stays, as a capture's does
 
-    monkeypatch.setattr(image_upload, "_claim", real)
+    monkeypatch.setattr(image_upload_rows, "_claim", real)
     report = _rebuild(db_session, bundle, apply=True)
     assert [c["capture_id"] for c in report["created"]] == [_capture_id(n) for n in (1, 2, 3)]
     assert [line["capture_id"] for line in _manifest_lines(root)] == [_capture_id(n) for n in (1, 2, 3)]
@@ -771,7 +771,8 @@ def test_the_command_reports_a_refused_row_and_exits_2(remote, db_session, overr
                                                        capsys, monkeypatch):
     from sqlalchemy.exc import IntegrityError
 
-    from app.core import image_upload, rebuild_volume
+    from app.core import rebuild_volume
+    from app.core import image_upload_rows
 
     _volume(db_session)
     bundle = _bundle(tmp_path, remote)
@@ -779,7 +780,7 @@ def test_the_command_reports_a_refused_row_and_exits_2(remote, db_session, overr
     def refuse(db, *args, **kwargs):
         raise IntegrityError("INSERT", {}, Exception("UNIQUE constraint failed: offsite_objects.object_key"))
 
-    monkeypatch.setattr(image_upload, "_claim", refuse)
+    monkeypatch.setattr(image_upload_rows, "_claim", refuse)
     assert rebuild_volume.main([STEM, str(bundle), "--apply"]) == 2
     err = capsys.readouterr().err
     assert err.startswith("error: ") and "UNIQUE constraint failed" in err
@@ -795,7 +796,7 @@ def test_a_capture_between_the_checks_and_the_raise_refuses_the_run(remote, db_s
                                                                     tmp_path, monkeypatch):
     """The capture took planned number 1 before the counter was raised; no record is written over it."""
     from app.core import capture_counter
-    from app.core.rebuild_volume import RebuildRefused
+    from app.core.rebuild_volume_bundle import RebuildRefused
     from app.models.offsite_object import OffsiteObject
     from app.models.record import RecordImage
 
@@ -951,7 +952,7 @@ def test_a_second_run_while_one_holds_the_volume_is_refused(remote, db_session, 
     lock.parent.mkdir(parents=True)
     with open(lock, "w") as fh:
         fcntl.flock(fh, fcntl.LOCK_EX)
-        from app.core.rebuild_volume import RebuildRefused
+        from app.core.rebuild_volume_bundle import RebuildRefused
         with pytest.raises(RebuildRefused, match="another rebuild"):
             _rebuild(db_session, bundle, apply=True)
     assert _snapshot(db_session, override_projects_root)["records"] == 0
@@ -961,7 +962,7 @@ def test_a_second_run_while_one_holds_the_volume_is_refused(remote, db_session, 
 def test_a_lock_file_a_killed_run_left_is_not_foreign_to_the_layout_pass(remote, db_session, override_projects_root,
                                                                          tmp_path):
     from app.core.rebuild_volume import LOCK_NAME
-    from app.core.volume_layout import _foreign_entries
+    from app.core.volume_layout_plan import _foreign_entries
 
     vol = _volume(db_session)
     _rebuild(db_session, _bundle(tmp_path, remote), apply=True)
@@ -1120,7 +1121,8 @@ def test_a_rerun_compares_a_done_records_source_key_and_exif_orientation(
 def test_a_leftover_line_that_differs_is_refused(remote, db_session, override_projects_root, tmp_path,
                                                  line_over, fields):
     """A line a failed commit left is reused, not appended again, so it must be the plan's in every field."""
-    from app.core.rebuild_volume import _capture_line, load_bundle
+    from app.core.rebuild_volume import _capture_line
+    from app.core.rebuild_volume_bundle import load_bundle
     from capture.manifestHandler import append_manifest_lines
 
     _volume(db_session)
@@ -1136,7 +1138,8 @@ def test_a_leftover_line_that_differs_is_refused(remote, db_session, override_pr
 
 @pytest.mark.unit
 def test_a_leftover_line_that_is_the_plans_is_reused(remote, db_session, override_projects_root, tmp_path):
-    from app.core.rebuild_volume import _capture_line, load_bundle
+    from app.core.rebuild_volume import _capture_line
+    from app.core.rebuild_volume_bundle import load_bundle
     from capture.manifestHandler import append_manifest_lines
 
     _volume(db_session)

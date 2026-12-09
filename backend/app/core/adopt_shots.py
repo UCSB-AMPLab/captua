@@ -93,7 +93,7 @@ def _read_shots(db: Session, source) -> tuple:
 
 def _plan_shot(plan: AdoptPlan, shot, rows: dict, folders: tuple, pattern, tenant, listings, owned) -> None:
     """Check one shot as an image is checked, add its files to `owned`, and plan its ShotRename."""
-    from app.core import image_upload
+    from app.core import image_upload_cards
     from app.core.colour_card import _shot_files
     from app.core.paths import raw_sidecar_of
 
@@ -129,9 +129,9 @@ def _plan_shot(plan: AdoptPlan, shot, rows: dict, folders: tuple, pattern, tenan
         r.new_raw_buffer_path = raw_sidecar_of(new_master).with_name(
             _swap_prefix(buffer.name, master.stem, new_master.stem))
     if tenant is not None:
-        r.new_keys["shot"] = image_upload.calibration_key(tenant, plan.target_stem, new_name)
+        r.new_keys["shot"] = image_upload_cards.calibration_key(tenant, plan.target_stem, new_name)
         if r.new_preview_path is not None:
-            r.new_keys["preview"] = image_upload.calibration_key(tenant, plan.target_stem,
+            r.new_keys["preview"] = image_upload_cards.calibration_key(tenant, plan.target_stem,
                                                                  r.new_preview_path.name)
     plan.shot_bytes += sum(_size(p) for p in (master, preview, buffer))
     plan.shot_renames.append(r)

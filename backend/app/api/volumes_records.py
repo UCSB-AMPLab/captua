@@ -163,7 +163,7 @@ def _refuse_moving_records_out_of_reach(db: Session, records: list, volume_id: i
             },
         )
 
-    from app.core.image_upload import records_stored_offsite
+    from app.core.image_upload_status import records_stored_offsite
 
     stored = records_stored_offsite(db, [r.id for r in records])
     if stored and target_volume_id != volume_id:
@@ -275,7 +275,7 @@ def mark_missing_openings(
     queued = hand_over_again_after_missing_change(db, volume_id)
     db.commit()
     if queued is not None:
-        from app.core.image_upload import image_upload_scheduler
+        from app.core.image_upload_schedule import image_upload_scheduler
         image_upload_scheduler.wake()
     for rec in made:
         db.refresh(rec)

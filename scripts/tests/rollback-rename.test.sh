@@ -429,6 +429,9 @@ CASE="across the merge"
 FAKE_SETUP="$KEEP" run_case "$CASE" --yes
 installed >/dev/null
 sed "$TESTPATHS" "$SCRIPTS/rollback-across-merge.sh" > "$PROJECT_ROOT/scripts/rollback-across-merge.sh"
+for part in "$SCRIPTS"/rollback-across-merge-*.sh; do
+    sed "$TESTPATHS" "$part" > "$PROJECT_ROOT/scripts/${part##*/}"
+done
 run_again "$PROJECT_ROOT/scripts/rollback-across-merge.sh"
 eq "$RC" 1 "refused"
 has "roll 0.3.3 back first"

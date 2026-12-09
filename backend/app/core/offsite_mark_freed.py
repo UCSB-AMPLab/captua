@@ -126,7 +126,7 @@ def _absent_files(db: Session, volume) -> tuple:
 
 def _absent_file(image_id: int, record_id: int, file_path: str, kind: str, row) -> tuple:
     """(_Object, None) for an absent file its verified `row` accounts for, (None, unaccounted entry), or (None, None) to skip it."""
-    from app.core.image_upload import local_file
+    from app.core.image_upload_keys import local_file
     from app.core.paths import is_raw_suffix
 
     if kind == "preview" and not is_raw_suffix(Path(file_path)):

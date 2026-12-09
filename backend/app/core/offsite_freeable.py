@@ -53,7 +53,7 @@ def freeable_volumes(db: Session) -> dict:
     send are read in one statement for the unit, whose test per record
     (_to_send_clause) is itself a correlated EXISTS on the record's images:
 
-    * image_upload._object_counts, the rule (free_on_offer), on the real
+    * image_upload_status._object_counts, the rule (free_on_offer), on the real
       volumes not kept on the unit only, so no file of a testing or kept
       volume is looked for (three statements of its own);
     * _old_layout_volume_ids, the volumes with any image whose stored path is
@@ -78,7 +78,7 @@ def freeable_volumes(db: Session) -> dict:
     column holds a RAW preview's size, so each preview of a listed volume
     still on the card, and each master of one whose size was not stored,
     is measured with one stat of its file, found by the path rule the free
-    reads it by (image_upload.local_file). Those objects are read in one
+    reads it by (image_upload_keys.local_file). Those objects are read in one
     more query, for all the listed volumes together, and only when some
     volume is listed; nothing is hashed or read. A file that is not there
     or cannot be stat'ed is counted in `files` and in `unmeasured_files` and
@@ -107,7 +107,7 @@ def freeable_volumes(db: Session) -> dict:
     from sqlalchemy.orm import aliased
 
     from app.core import unit_mode
-    from app.core.image_upload import _object_counts
+    from app.core.image_upload_status import _object_counts
     from app.models.volume import Volume
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
@@ -199,7 +199,7 @@ def _measure_on_card(db: Session, volumes: list) -> None:
     The unmeasured objects are the verified ones still on the card that are
     a preview, or a master with no stored `file_size`: the ones the
     aggregate counted in `unmeasured_files`. One query reads them for every
-    listed volume; each file is found by image_upload.local_file, the path
+    listed volume; each file is found by image_upload_keys.local_file, the path
     rule the free reads it by, against the storage roots read once for the
     call (so the storage override file is read once, not once per file), and
     stat'ed. A file that is not there, is not
@@ -221,7 +221,7 @@ def _measure_on_card(db: Session, volumes: list) -> None:
 
     from sqlalchemy import and_, or_
 
-    from app.core.image_upload import local_file
+    from app.core.image_upload_keys import local_file
     from app.core.paths import storage_roots
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage

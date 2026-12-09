@@ -78,7 +78,7 @@ def _map(vol, entries, **over) -> dict:
 
 
 def _adopt(db, rename_map, apply=False):
-    from app.core.image_upload import adopt_rename_map
+    from app.core.image_upload_adopt import adopt_rename_map
 
     return adopt_rename_map(db, rename_map, apply=apply)
 
@@ -470,10 +470,10 @@ def test_a_key_listed_without_a_sha1_records_nothing(masters, db_session, overri
 
 @pytest.mark.unit
 def test_a_present_file_that_cannot_be_hashed_is_unreadable(masters, db_session, override_projects_root, monkeypatch):
-    import app.core.image_upload as iu
+    import app.core.image_upload_adopt as iua
 
     vol, img, entries = _raw_volume(db_session, override_projects_root, masters)
-    monkeypatch.setattr(iu, "stable_sha1", lambda path: None)
+    monkeypatch.setattr(iua, "stable_sha1", lambda path: None)
     report = _adopt(db_session, _map(vol, entries), apply=True)
     assert _reasons(report) == {(img.id, "capture", "unreadable"), (img.id, "preview", "unreadable")}
     assert all("local_path" in r for r in report["refused"])
@@ -484,16 +484,17 @@ def test_a_present_file_that_cannot_be_hashed_is_unreadable(masters, db_session,
 def test_a_row_that_moves_or_is_recorded_meanwhile_is_reported(masters, db_session, override_projects_root,
                                                                monkeypatch):
     from sqlalchemy.exc import IntegrityError
-    import app.core.image_upload as iu
+    import app.core.image_upload_rows as iur
+    import app.core.image_upload_adopt as iua
 
     vol, img, entries = _raw_volume(db_session, override_projects_root, masters)
 
     def refuse(db, row, item, key, state, **fields):
         if item.kind == "capture":
-            raise iu._ImageMoved()
+            raise iur._ImageMoved()
         raise IntegrityError("INSERT", {}, Exception("unique constraint failed"))
 
-    monkeypatch.setattr(iu, "_claim", refuse)
+    monkeypatch.setattr(iua, "_claim", refuse)
     report = _adopt(db_session, _map(vol, entries), apply=True)
     assert _reasons(report) == {(img.id, "capture", "changed"), (img.id, "preview", "recorded_meanwhile")}
     assert [r.get("error") for r in report["refused"]] == [None, "unique constraint failed"]
@@ -504,23 +505,23 @@ def test_a_row_that_moves_or_is_recorded_meanwhile_is_reported(masters, db_sessi
 def test_a_run_cut_short_after_one_row_is_finished_by_the_next(masters, db_session, override_projects_root,
                                                                monkeypatch):
     """Each row is committed as it is written, so a run that stops leaves rows a second run reports as recorded."""
-    import app.core.image_upload as iu
+    import app.core.image_upload_adopt as iua
 
     vol, img, entries = _raw_volume(db_session, override_projects_root, masters)
-    real = iu._claim
+    real = iua._claim
 
     def stop_at_the_preview(db, row, item, key, state, **fields):
         if item.kind == "preview":
             raise RuntimeError("power lost")
         return real(db, row, item, key, state, **fields)
 
-    monkeypatch.setattr(iu, "_claim", stop_at_the_preview)
+    monkeypatch.setattr(iua, "_claim", stop_at_the_preview)
     with pytest.raises(RuntimeError):
         _adopt(db_session, _map(vol, entries), apply=True)
     db_session.rollback()
     assert set(_rows(db_session)) == {(img.id, "capture")}
 
-    monkeypatch.setattr(iu, "_claim", real)
+    monkeypatch.setattr(iua, "_claim", real)
     report = _adopt(db_session, _map(vol, entries), apply=True)
     assert [(a["image_id"], a["kind"]) for a in report["adopted"]] == [(img.id, "preview")]
     assert [(a["image_id"], a["kind"]) for a in report["already_recorded"]] == [(img.id, "capture")]

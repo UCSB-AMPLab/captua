@@ -3,12 +3,14 @@
 # restored database is the dump's, against a real Postgres.
 #
 # The script's own digest code and check are extracted from
-# scripts/rollback-across-merge.sh and run against a throwaway container of
-# the image the unit's Compose file pins, with no network and nothing
-# pulled. The dump comes from a small schema that reproduces both effects a
-# reload has on a real unit: a CHECK constraint over ANY(ARRAY[...]), which
-# Postgres writes back in another, equivalent form, and a circular foreign
-# key, for which pg_dump orders tables differently in its data-only mode.
+# scripts/rollback-across-merge-record.sh, the part of
+# rollback-across-merge.sh that holds them, and run against a throwaway
+# container of the image the unit's Compose file pins, with no network and
+# nothing pulled. The dump comes from a small schema that reproduces both
+# effects a reload has on a real unit: a CHECK constraint over
+# ANY(ARRAY[...]), which Postgres writes back in another, equivalent form,
+# and a circular foreign key, for which pg_dump orders tables differently in
+# its data-only mode.
 #
 # Cases: a dump and its reload pass; a changed row, a deleted row and a
 # changed sequence value each fail, naming both data digests.
@@ -43,9 +45,9 @@ trap 'docker rm -f "$CONTAINER" >/dev/null 2>&1; rm -rf "$WORK"' EXIT
 
 # The script's digest code and check, as the script has them.
 {
-    awk '/^DIGEST_PY=/ { p = 1 } p { print } p && /^'"'"'$/ { exit }' "$SCRIPTS/rollback-across-merge.sh"
+    awk '/^DIGEST_PY=/ { p = 1 } p { print } p && /^'"'"'$/ { exit }' "$SCRIPTS/rollback-across-merge-record.sh"
     for fn in dump_digest db_digest dump_data_digest db_data_digest db_restore_check; do
-        awk -v f="$fn" '$0 ~ "^"f"\\(\\) \\{" { p = 1 } p { print } p && /^}/ { exit }' "$SCRIPTS/rollback-across-merge.sh"
+        awk -v f="$fn" '$0 ~ "^"f"\\(\\) \\{" { p = 1 } p { print } p && /^}/ { exit }' "$SCRIPTS/rollback-across-merge-record.sh"
     done
 } > "$WORK/functions.sh"
 

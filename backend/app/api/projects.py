@@ -268,11 +268,11 @@ def add_record_to_project(
         # A record whose images are in the bucket stays in its volume: their
         # keys are under the volume's stem and never change. Checked under the
         # record's lock, which the uploader takes before it writes a first
-        # offsite row (image_upload._claim). A record already outside every
+        # offsite row (image_upload_rows._claim). A record already outside every
         # volume keeps none here, so only its project changes, as PATCH
         # /records/{id} allows; its way back into a volume is PATCH's.
         if r.volume_id is not None:
-            from app.core.image_upload import STORED_OFFSITE_MESSAGE, records_stored_offsite
+            from app.core.image_upload_status import STORED_OFFSITE_MESSAGE, records_stored_offsite
             if records_stored_offsite(db, [r.id]):
                 raise HTTPException(status_code=409, detail=STORED_OFFSITE_MESSAGE)
             # Out of a volume Captua keeps on the unit (NEH-320): refused.
@@ -489,7 +489,7 @@ def _move_project_tree_for_rename(db: Session, old_name: str, p: Project) -> Opt
     commit.
     """
     from capture.project_manager import secure_project_filename, project_capture_root
-    from app.core.storage_ops import write_rename_journal, clear_rename_journal
+    from app.core.project_rename_recovery import write_rename_journal, clear_rename_journal
 
     if secure_project_filename(old_name) == secure_project_filename(p.name):
         return None
@@ -535,11 +535,11 @@ def _commit_project(db: Session, p: Project, tree: Optional[_TreeMove]) -> None:
                 moved_back = False
                 logger.exception("Failed to roll back project directory move; startup reconciliation will repair")
         if tree is not None and moved_back:
-            from app.core.storage_ops import clear_rename_journal
+            from app.core.project_rename_recovery import clear_rename_journal
             clear_rename_journal()
         raise
     if tree is not None:
-        from app.core.storage_ops import clear_rename_journal
+        from app.core.project_rename_recovery import clear_rename_journal
         clear_rename_journal()
 
 

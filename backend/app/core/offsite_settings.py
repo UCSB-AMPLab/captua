@@ -273,7 +273,7 @@ def template_text() -> str:
 
 
 def _valid_tenant(value: str) -> bool:
-    from app.core.image_upload import TENANT_MAX_LENGTH, TENANT_PATTERN, TENANT_RESERVED
+    from app.core.image_upload_keys import TENANT_MAX_LENGTH, TENANT_PATTERN, TENANT_RESERVED
 
     return (len(value) <= TENANT_MAX_LENGTH and TENANT_PATTERN.fullmatch(value) is not None
             and value not in TENANT_RESERVED)

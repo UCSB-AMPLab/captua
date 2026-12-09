@@ -75,7 +75,8 @@ def test_freeing_its_dry_run_and_restoring_are_refused(db_session, journaled, mo
 
 @pytest.mark.unit
 def test_a_rebuild_of_the_volume_is_refused(db_session, journaled, tmp_path):
-    from app.core.rebuild_volume import RebuildRefused, rebuild_volume
+    from app.core.rebuild_volume import rebuild_volume
+    from app.core.rebuild_volume_bundle import RebuildRefused
 
     with pytest.raises(RebuildRefused, match="adoption"):
         rebuild_volume(db_session, SRC, str(tmp_path))
@@ -196,7 +197,7 @@ def test_an_export_request_that_passed_the_early_check_is_refused_when_the_job_w
 def test_a_rebuild_reads_the_journal_again_before_it_changes_anything(remote, db_session, override_projects_root,
                                                                       tmp_path, monkeypatch):
     """The journal appears after the rebuild's first check: nothing is raised or written."""
-    from app.core import rebuild_volume as rv
+    from app.core import rebuild_volume as rv, rebuild_volume_bundle
     from app.models.volume import Volume
     from app.models.record import Record
     from tests.unit.test_rebuild_volume import STEM, _bundle, _volume as _stem_volume
@@ -213,7 +214,7 @@ def test_a_rebuild_reads_the_journal_again_before_it_changes_anything(remote, db
 
     monkeypatch.setattr(rv, "load_bundle", loaded_then_adopted)
 
-    with pytest.raises(rv.RebuildRefused, match="adoption"):
+    with pytest.raises(rebuild_volume_bundle.RebuildRefused, match="adoption"):
         rv.rebuild_volume(db_session, STEM, str(bundle), apply=True)
 
     db_session.expire_all()
