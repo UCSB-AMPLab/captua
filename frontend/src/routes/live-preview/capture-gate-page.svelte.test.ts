@@ -496,7 +496,7 @@ describe('capture screen: a capture whose outcome is unknown (NEH-401)', () => {
 // moved without being listed here.
 const ENTRY_POINTS = {
 	'live-viewport-capture.svelte.ts': ['the capture button', 'the capture key and pedal'],
-	'+page.svelte': [
+	'capture-screen-capture.svelte.ts': [
 		'Retake and Confirm in the image window',
 		'Retake the last opening, beside the capture button (the same retake)',
 		'Capture in a placeholder',
@@ -614,11 +614,12 @@ describe('capture screen: one gate for starting a capture (NEH-381)', () => {
 			if (n > 0) calls[path.replace('./', '')] = n;
 		}
 		expect(Object.keys(calls).sort()).toEqual(Object.keys(ENTRY_POINTS).sort());
-		// LiveViewport (live-viewport-capture.svelte.ts): single and dual; the page: the retake's two (the image
+		// LiveViewport (live-viewport-capture.svelte.ts): single and dual; the page
+		// (capture-screen-capture.svelte.ts): the retake's two (the image
 		// window's and "Retake the last opening") and Capture another here.
 		expect(calls).toEqual({
 			'live-viewport-capture.svelte.ts': 2,
-			'+page.svelte': 3,
+			'capture-screen-capture.svelte.ts': 3,
 			'CameraCheck.svelte': 1,
 			'RefocusModal.svelte': 1
 		});
