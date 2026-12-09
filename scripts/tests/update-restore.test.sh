@@ -477,6 +477,9 @@ TESTPATHS="$TESTPATHS; s#/usr/local/bin/captua-system-helper#$FAKEBIN/captua-sys
 printf '#!/bin/sh\necho "helper $*" >> "$CASE_DIR/log"\nexit 0\n' > "$FAKEBIN/captua-system-helper"
 chmod +x "$FAKEBIN/captua-system-helper"
 sed "$TESTPATHS" "$SCRIPTS/update.sh" > "$UP/super/scripts/update.sh"
+for p in update-setup.sh update-rename-rows.sh update-rename-phase.sh update-dumps-crossing.sh update-restore.sh update-exit-pull.sh; do
+    sed "$TESTPATHS" "$SCRIPTS/$p" > "$UP/super/scripts/$p"
+done
 sed "$TESTPATHS" "$SCRIPTS/captua-rename.sh" > "$UP/super/scripts/captua-rename.sh"
 sed "$TESTPATHS" "$SCRIPTS/captua-rename-rows.sh" > "$UP/super/scripts/captua-rename-rows.sh"
 sed "$TESTPATHS" "$SCRIPTS/rollback-update.sh" > "$UP/super/scripts/rollback-update.sh"

@@ -37,6 +37,18 @@ TMP_ROOT="${TMPDIR:-/tmp}"
 TMP_ROOT="${TMP_ROOT%/}"
 WORK="$(mktemp -d "$TMP_ROOT/update-page-test.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
+# inlined <script> <prefix>: the script with each part it loads from beside
+# it (a file named <prefix>*, loaded with `. "$SCRIPT_DIR/<part>"`) in place
+# of its `.` line: the text in the order bash runs it.
+inlined() {
+    awk -v d="$(dirname "$1")" -v p="$2" '
+        index($0, ". \"$SCRIPT_DIR/" p) == 1 {
+            f = substr($0, length(". \"$SCRIPT_DIR/") + 1); sub(/"$/, "", f)
+            while ((getline l < (d "/" f)) > 0) print l
+            close(d "/" f); next
+        }
+        { print }' "$1"
+}
 
 PASS=0
 FAIL=0
@@ -290,7 +302,8 @@ expect_nginx_page() {   # expect_nginx_page <present|absent>: absent keeps the d
 }
 
 for script in update.sh rollback-update.sh; do
-    S="$SCRIPTS/$script"
+    S="$WORK/$script"
+    inlined "$SCRIPTS/$script" "${script%.sh}-" > "$S"
 
     case_ "$script: mark_update_page writes the marker and nginx's page, and calls nothing"
     rm -f "$MARKER" "$FLAG"; rm -rf "$NGINX_DIR"
@@ -438,7 +451,7 @@ if grep -qx '      - /run/captua-nginx-page:/captua-update-page:ro' "$SCRIPTS/..
 fi
 
 case_ "update.sh: on_exit calls the exit hook after restore_after_stop, before end_trap"
-BODY="$(lift "$SCRIPTS/update.sh" on_exit)"
+BODY="$(lift "$WORK/update.sh" on_exit)"
 R="$(printf '%s\n' "$BODY" | grep -n '^        restore_after_stop$' | head -n 1 | cut -d: -f1)"
 H="$(printf '%s\n' "$BODY" | grep -n '^        show_update_page_if_unresolved$' | head -n 1 | cut -d: -f1)"
 E="$(printf '%s\n' "$BODY" | grep -n '^        end_trap "\$rc"$' | head -n 1 | cut -d: -f1)"
@@ -447,7 +460,7 @@ if [ -n "$R" ] && [ -n "$H" ] && [ -n "$E" ] && [ "$R" -lt "$H" ] && [ "$H" -lt 
 fi
 
 case_ "update.sh: --resolve-forward --no-start, which leaves captua stopped with the flag cleared, stops the page"
-BODY="$(lift "$SCRIPTS/update.sh" resolve_forward)"
+BODY="$(lift "$WORK/update.sh" resolve_forward)"
 NS="$(printf '%s\n' "$BODY" | grep -n 'RESOLVE_NO_START" -eq 1' | head -n 1 | cut -d: -f1)"
 EP="$(printf '%s\n' "$BODY" | awk -v s="${NS:-0}" 'NR > s && /^        end_update_page$/ { print NR; exit }')"
 RT="$(printf '%s\n' "$BODY" | awk -v s="${NS:-0}" 'NR > s && /^        return 0$/ { print NR; exit }')"

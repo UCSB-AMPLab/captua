@@ -20,6 +20,18 @@ SCRIPTS="$(dirname "$HERE")"
 TMP_ROOT="${TMPDIR:-/tmp}"
 TMP_ROOT="${TMP_ROOT%/}"
 WORK="$(mktemp -d "$TMP_ROOT/captua-env-test.XXXXXX")"
+# inlined <script> <prefix>: the script with each part it loads from beside
+# it (a file named <prefix>*, loaded with `. "$SCRIPT_DIR/<part>"`) in place
+# of its `.` line: the text in the order bash runs it.
+inlined() {
+    awk -v d="$(dirname "$1")" -v p="$2" '
+        index($0, ". \"$SCRIPT_DIR/" p) == 1 {
+            f = substr($0, length(". \"$SCRIPT_DIR/") + 1); sub(/"$/, "", f)
+            while ((getline l < (d "/" f)) > 0) print l
+            close(d "/" f); next
+        }
+        { print }' "$1"
+}
 trap 'rm -rf "$WORK"' EXIT
 
 PASS=0
@@ -89,7 +101,8 @@ check "CAPTUA_ name"        "9"  "$(read_site "$S" 'MAX_TRIES=' MAX_TRIES CAPTUA
 check "sleep: CAPTUA_ wins" "4"  "$(read_site "$S" 'SLEEP_SECS=' SLEEP_SECS CAPTUA_HEALTH_SLEEP_SECS=4 DTK_HEALTH_SLEEP_SECS=8)"
 
 echo "== update.sh =="
-S="$SCRIPTS/update.sh"
+S="$WORK/update.sh"
+inlined "$SCRIPTS/update.sh" update- > "$S"
 check "timeout default"     "300" "$(read_site "$S" 'HEALTH_TIMEOUT=' HEALTH_TIMEOUT)"
 check "timeout: DTK_ name"  "11"  "$(read_site "$S" 'HEALTH_TIMEOUT=' HEALTH_TIMEOUT DTK_UPDATE_HEALTH_TIMEOUT=11)"
 check "poll: CAPTUA_ name"  "2"   "$(read_site "$S" 'HEALTH_POLL=' HEALTH_POLL CAPTUA_UPDATE_HEALTH_POLL=2)"

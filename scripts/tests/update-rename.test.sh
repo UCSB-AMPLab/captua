@@ -539,6 +539,9 @@ SHA_A="$(git -C "$UP/super" rev-parse HEAD)"
 
 # B: this checkout's scripts.
 sed "$TESTPATHS" "$SCRIPTS/update.sh" > "$UP/super/scripts/update.sh"
+for p in update-setup.sh update-rename-rows.sh update-rename-phase.sh update-dumps-crossing.sh update-restore.sh update-exit-pull.sh; do
+    sed "$TESTPATHS" "$SCRIPTS/$p" > "$UP/super/scripts/$p"
+done
 sed "s/'/\"/g; $TESTPATHS" "$SCRIPTS/captua-names.sh" > "$UP/super/scripts/captua-names.sh"
 sed "$TESTPATHS" "$SCRIPTS/captua-rename.sh" > "$UP/super/scripts/captua-rename.sh"
 sed "$TESTPATHS" "$SCRIPTS/captua-rename-rows.sh" > "$UP/super/scripts/captua-rename-rows.sh"
@@ -576,11 +579,12 @@ echo "C" > "$UP/super/VERSION"
 g -C "$UP/super" commit -qam C
 SHA_C="$(git -C "$UP/super" rev-parse HEAD)"
 g -C "$UP/super" checkout -q dev
-# D: B with an update.sh that says which script ran the phase.
+# D: B with an update.sh that says which script ran the phase (rename_phase
+# is in update.sh's part update-rename-phase.sh).
 g -C "$UP/super" checkout -q -b newscript "$SHA_B"
-awk '{ print } /^rename_phase\(\) \{$/ { print "    echo \"the phase runs in D'"'"'s update.sh\" >> \"$CASE_DIR/log\"" }' "$UP/super/scripts/update.sh" > "$WORK/d.sh"
+awk '{ print } /^rename_phase\(\) \{$/ { print "    echo \"the phase runs in D'"'"'s update.sh\" >> \"$CASE_DIR/log\"" }' "$UP/super/scripts/update-rename-phase.sh" > "$WORK/d.sh"
 grep -q "runs in D" "$WORK/d.sh" || { echo "fixture: could not mark D's update.sh"; exit 1; }
-cp "$WORK/d.sh" "$UP/super/scripts/update.sh"
+cp "$WORK/d.sh" "$UP/super/scripts/update-rename-phase.sh"
 g -C "$UP/super" commit -qam D
 SHA_D="$(git -C "$UP/super" rev-parse HEAD)"
 g -C "$UP/super" checkout -q dev

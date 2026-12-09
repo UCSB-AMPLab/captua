@@ -23,7 +23,6 @@ set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(dirname "$HERE")"
-UPDATE="$SCRIPTS/update.sh"
 ROLLBACK="$SCRIPTS/rollback-update.sh"
 SETUP="$SCRIPTS/setup.sh"
 # TMPDIR without the trailing slash it has on macOS, so the paths built
@@ -32,6 +31,20 @@ TMP_ROOT="${TMPDIR:-/tmp}"
 TMP_ROOT="${TMP_ROOT%/}"
 WORK="$(mktemp -d "$TMP_ROOT/update-backups-test.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
+# inlined <script> <prefix>: the script with each part it loads from beside
+# it (a file named <prefix>*, loaded with `. "$SCRIPT_DIR/<part>"`) in place
+# of its `.` line: the text in the order bash runs it.
+inlined() {
+    awk -v d="$(dirname "$1")" -v p="$2" '
+        index($0, ". \"$SCRIPT_DIR/" p) == 1 {
+            f = substr($0, length(". \"$SCRIPT_DIR/") + 1); sub(/"$/, "", f)
+            while ((getline l < (d "/" f)) > 0) print l
+            close(d "/" f); next
+        }
+        { print }' "$1"
+}
+UPDATE="$WORK/update.sh"
+inlined "$SCRIPTS/update.sh" update- > "$UPDATE"
 
 PASS=0
 FAIL=0
