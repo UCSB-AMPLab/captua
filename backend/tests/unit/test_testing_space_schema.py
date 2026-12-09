@@ -821,9 +821,9 @@ def test_patching_a_record_out_of_a_testing_project_to_no_place_is_refused(clien
 # ---------------------------------------------------------------------------
 
 def _no_lookup(monkeypatch):
-    from app.core import unit_mode
+    from app.core import fisqua_lookup
     asked = []
-    monkeypatch.setattr(unit_mode, "check_reference_codes", lambda db, codes: asked.append(list(codes)))
+    monkeypatch.setattr(fisqua_lookup, "check_reference_codes", lambda db, codes: asked.append(list(codes)))
     return asked
 
 

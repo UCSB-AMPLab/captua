@@ -333,10 +333,10 @@ class FisquaTransport(Protocol):
 
     def post_queue_ack(self, body: dict) -> TransportResult: ...
 
-    # Contract 1.8 (app.core.unit_mode.check_reference_code).
+    # Contract 1.8 (app.core.fisqua_lookup.check_reference_code).
     def get_description(self, ref: str) -> TransportResult: ...
 
-    # Contract 1.10 (app.core.unit_mode.search_descriptions).
+    # Contract 1.10 (app.core.fisqua_lookup.search_descriptions).
     def search_descriptions(self, q: str) -> TransportResult: ...
 
 

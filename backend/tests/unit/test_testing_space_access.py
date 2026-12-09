@@ -2341,13 +2341,13 @@ def test_review_iv_directories_are_unique_in_the_testing_space_and_apart_from_re
 
 @pytest.fixture
 def lookups(monkeypatch):
-    from app.core import unit_mode
+    from app.core import fisqua_lookup
     asked = []
 
     def check(db, codes):
         asked.append(list(codes))
 
-    monkeypatch.setattr(unit_mode, "check_reference_codes", check)
+    monkeypatch.setattr(fisqua_lookup, "check_reference_codes", check)
     return asked
 
 

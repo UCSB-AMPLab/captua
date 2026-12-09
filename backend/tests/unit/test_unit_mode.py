@@ -128,10 +128,10 @@ def recipient(monkeypatch):
 @pytest.fixture
 def link(fisqua, monkeypatch):
     """Fisqua configured, the operators already sent, and the link's transport a LinkTransport."""
-    from app.core import fisqua_queue, unit_mode
+    from app.core import fisqua_lookup, fisqua_queue, unit_mode
     transport = LinkTransport()
     monkeypatch.setattr(unit_mode, "get_transport", lambda: transport)
-    monkeypatch.setattr(unit_mode, "get_lookup_transport", lambda: transport)
+    monkeypatch.setattr(fisqua_lookup, "get_lookup_transport", lambda: transport)
     monkeypatch.setattr(fisqua_queue, "get_transport", lambda: transport)
     monkeypatch.setattr(fisqua_queue, "_operators", fisqua_queue._OperatorsState(due=False))
     return transport
@@ -1321,9 +1321,9 @@ def test_put_unit_refuses_unknown_keys(client, db_session):
 
 @pytest.mark.unit
 def test_the_token_never_reaches_the_lookup_refusal_or_the_log(client, db_session, link, monkeypatch, caplog):
-    from app.core import unit_mode
+    from app.core import fisqua_lookup
     server = Server(httpx.ConnectError(f"refused for {TOKEN}"))
-    monkeypatch.setattr(unit_mode, "get_lookup_transport", lambda: _http(server))
+    monkeypatch.setattr(fisqua_lookup, "get_lookup_transport", lambda: _http(server))
     _unit(db_session, "fisqua")
     p = _project(db_session, "P")
     resp = _as(client, "admin").post("/volumes/", json={"name": "T", "project_id": p.id,
@@ -1433,8 +1433,8 @@ def test_only_unit_mode_asks_for_a_bypass(backend_root):
 @pytest.mark.unit
 def test_the_lookup_transport_is_gated_and_the_mode_change_transport_is_not(fisqua):
     """The lookup needs no bypass; only the mode-change PUTs use one."""
-    from app.core import unit_mode
-    assert unit_mode.get_lookup_transport()._bypass_mode is False
+    from app.core import fisqua_lookup, unit_mode
+    assert fisqua_lookup.get_lookup_transport()._bypass_mode is False
     assert unit_mode.get_transport()._bypass_mode is True
 
 

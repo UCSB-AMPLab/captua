@@ -1574,15 +1574,15 @@ class _Counted:
 
 
 def _paths():
-    from app.core import fisqua_outbox_send, fisqua_outbox_status, fisqua_queue, fisqua_queue_sync, unit_mode
+    from app.core import fisqua_lookup, fisqua_outbox_send, fisqua_outbox_status, fisqua_queue, fisqua_queue_sync
     return {
         "outbox": lambda db: fisqua_outbox_send.run_fisqua_outbox(db),
         "status poll": lambda db: fisqua_outbox_status.poll_fisqua_status(db),
         "operators": lambda db: fisqua_queue.send_operators(db),
         "operators with a mode": lambda db: fisqua_queue.send_operators_with_mode(db, "fisqua"),
         "queue": lambda db: fisqua_queue_sync.sync_fisqua_queue(db),
-        "reference code": lambda db: unit_mode.check_reference_code(db, "xx-test-901"),
-        "description search": lambda db: unit_mode.search_descriptions(db, "tomo"),
+        "reference code": lambda db: fisqua_lookup.check_reference_code(db, "xx-test-901"),
+        "description search": lambda db: fisqua_lookup.search_descriptions(db, "tomo"),
     }
 
 

@@ -30,7 +30,7 @@ from tests.unit.test_unit_mode import _detail, _logs, _project, _unit, _volume
 @pytest.fixture
 def lookups(monkeypatch):
     """The Fisqua check: each call's codes kept; with `refuse`, a call with a code is refused (422 unknown_reference_code)."""
-    from app.core import unit_mode
+    from app.core import fisqua_lookup
 
     class Lookups(list):
         refuse = False
@@ -40,10 +40,10 @@ def lookups(monkeypatch):
     def check(db, codes):
         asked.append(list(codes))
         if asked.refuse and codes:
-            raise unit_mode.CodeRefused(422, "unknown_reference_code", "Fisqua does not know this code.",
+            raise fisqua_lookup.CodeRefused(422, "unknown_reference_code", "Fisqua does not know this code.",
                                         list(codes)[0])
 
-    monkeypatch.setattr(unit_mode, "check_reference_codes", check)
+    monkeypatch.setattr(fisqua_lookup, "check_reference_codes", check)
     return asked
 
 
