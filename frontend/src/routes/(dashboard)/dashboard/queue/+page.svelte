@@ -407,13 +407,16 @@
      the counts in visually hidden text beside it. -->
 {#snippet statusBar(item: QueueItem)}
 	{@const segs = item.status ? barSegments(item.status) : []}
-	<div class="pl-bar" aria-hidden="true">
+	<div class="pl-bar s-routes-dashboard-queue-page" aria-hidden="true">
 		{#each segs as seg (seg.status)}
-			<span class="pl-seg seg-{seg.status}" style="width: {seg.percent}%"></span>
+			<span
+				class="pl-seg seg-{seg.status} s-routes-dashboard-queue-page"
+				style="width: {seg.percent}%"
+			></span>
 		{/each}
 	</div>
 	{#if segs.length > 0}
-		<span class="visually-hidden">
+		<span class="visually-hidden s-routes-dashboard-queue-page">
 			{#each segs as seg, i (seg.status)}{statusLabel[seg.status]}: {formatCount(
 					seg.count,
 					$locale
@@ -427,54 +430,68 @@
 	{@const isNext = item.position === nextPosition}
 	{@const projectId = item.projectId}
 	{@const retake = item.volumeId != null ? retakeVolumes.get(item.volumeId) : undefined}
-	<li class="q-row" class:is-next={isNext} class:is-done={done}>
-		<span class="q-order"
-			><span aria-hidden="true">{orderOf(item)}</span><span class="visually-hidden"
+	<li class="q-row s-routes-dashboard-queue-page" class:is-next={isNext} class:is-done={done}>
+		<span class="q-order s-routes-dashboard-queue-page"
+			><span class="s-routes-dashboard-queue-page" aria-hidden="true">{orderOf(item)}</span><span
+				class="visually-hidden s-routes-dashboard-queue-page"
 				>{$m.queue_order_label(orderOf(item))}</span
 			></span
 		>
 
-		<div class="q-main">
-			<div class="q-head">
-				<span class="q-title">{item.title ?? item.referenceCode ?? '—'}</span>
+		<div class="q-main s-routes-dashboard-queue-page">
+			<div class="q-head s-routes-dashboard-queue-page">
+				<span class="q-title s-routes-dashboard-queue-page"
+					>{item.title ?? item.referenceCode ?? '—'}</span
+				>
 				{#if isNext}
-					<span class="q-mark q-mark-next">{$m.queue_next}</span>
+					<span class="q-mark q-mark-next s-routes-dashboard-queue-page">{$m.queue_next}</span>
 				{:else if done}
-					<span class="q-mark q-mark-done">
-						<span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
-						<span>{$m.queue_done}</span>
+					<span class="q-mark q-mark-done s-routes-dashboard-queue-page">
+						<span class="material-symbols-outlined s-routes-dashboard-queue-page" aria-hidden="true"
+							>check_circle</span
+						>
+						<span class="s-routes-dashboard-queue-page">{$m.queue_done}</span>
 					</span>
 				{/if}
 			</div>
-			<div class="q-meta">
-				{#if item.referenceCode}<span class="q-code">{item.referenceCode}</span>{/if}
-				{#if item.action}<span class="q-action">{actionLabel($m, item.action)}</span>{/if}
+			<div class="q-meta s-routes-dashboard-queue-page">
+				{#if item.referenceCode}<span class="q-code s-routes-dashboard-queue-page"
+						>{item.referenceCode}</span
+					>{/if}
+				{#if item.action}<span class="q-action s-routes-dashboard-queue-page"
+						>{actionLabel($m, item.action)}</span
+					>{/if}
 				{#if isQueue}
-					<span class="q-assignee"
+					<span class="q-assignee s-routes-dashboard-queue-page"
 						>{item.assignee ? $m.queue_assignee(item.assignee) : $m.queue_unassigned}</span
 					>
 				{/if}
 			</div>
 			{#if typeof item.notes === 'string' && item.notes.trim()}
-				<p class="q-notes">{item.notes}</p>
+				<p class="q-notes s-routes-dashboard-queue-page">{item.notes}</p>
 			{/if}
 			{#if item.action === 'spot-recapture' && item.retakes && item.retakes.length > 0}
 				{@const pairs = retakePairs(item.retakes, retakeRows)}
-				<div class="q-pairs">
-					<span class="q-pairs-count">{$m.vol_band_title(pairs.length)}</span>
-					<ul class="q-pair-list">
+				<div class="q-pairs s-routes-dashboard-queue-page">
+					<span class="q-pairs-count s-routes-dashboard-queue-page"
+						>{$m.vol_band_title(pairs.length)}</span
+					>
+					<ul class="q-pair-list s-routes-dashboard-queue-page">
 						{#each pairs as pair, i (i)}
 							<!-- The sequence, or the record when the unit does not list it, and the
                    page when Fisqua names one. The record title is the same on every
                    row of a volume, so it is not repeated (NEH-312). -->
-							<li class="q-pair">
-								<span class="q-pair-title"
+							<li class="q-pair s-routes-dashboard-queue-page">
+								<span class="q-pair-title s-routes-dashboard-queue-page"
 									>{pair.sequence !== null
 										? $m.retakes_sequence(pair.sequence)
 										: $m.queue_retake_record(pair.recordId)}</span
 								>
-								{#if pair.side === 'left'}<span class="q-pair-sequence">· {$m.vol_left_page}</span>
-								{:else if pair.side === 'right'}<span class="q-pair-sequence"
+								{#if pair.side === 'left'}<span
+										class="q-pair-sequence s-routes-dashboard-queue-page">· {$m.vol_left_page}</span
+									>
+								{:else if pair.side === 'right'}<span
+										class="q-pair-sequence s-routes-dashboard-queue-page"
 										>· {$m.vol_right_page}</span
 									>{/if}
 							</li>
@@ -483,71 +500,83 @@
 				</div>
 			{/if}
 			{#if item.doneMark}
-				<span class="q-done-note">{markText(item)}</span>
+				<span class="q-done-note s-routes-dashboard-queue-page">{markText(item)}</span>
 			{:else if done}
-				<span class="q-done-note">{$m.queue_done_approved}</span>
+				<span class="q-done-note s-routes-dashboard-queue-page">{$m.queue_done_approved}</span>
 			{/if}
 		</div>
 
-		<div class="q-progress">
+		<div class="q-progress s-routes-dashboard-queue-page">
 			{#if splitByRetakes && retake}
 				{@const progress = retakeProgress(retake)}
 				<!-- The records that miss a side (0.3.2) are pending with the
              others; retakeProgress adds them to the total. -->
-				<span class="q-pending">{$m.retake_pending_of(progress.pending, progress.total)}</span>
-				<div class="q-retake-bar" aria-hidden="true">
-					<span style="width: {progress.donePercent}%"></span>
+				<span class="q-pending s-routes-dashboard-queue-page"
+					>{$m.retake_pending_of(progress.pending, progress.total)}</span
+				>
+				<div class="q-retake-bar s-routes-dashboard-queue-page" aria-hidden="true">
+					<span class="s-routes-dashboard-queue-page" style="width: {progress.donePercent}%"></span>
 				</div>
 			{:else if item.volumeId == null || item.status == null}
-				<span class="q-no-volume">{$m.queue_no_volume}</span>
+				<span class="q-no-volume s-routes-dashboard-queue-page">{$m.queue_no_volume}</span>
 			{:else}
-				<span class="q-stage">{stageTitle[placeVolume(item.status)]}</span>
+				<span class="q-stage s-routes-dashboard-queue-page"
+					>{stageTitle[placeVolume(item.status)]}</span
+				>
 				{@render statusBar(item)}
-				<span class="pl-count">{$m.dash_records_count(recordTotal(item))}</span>
+				<span class="pl-count s-routes-dashboard-queue-page"
+					>{$m.dash_records_count(recordTotal(item))}</span
+				>
 				{@const toRetake = retakeCounts.get(item.volumeId) ?? 0}
 				{#if toRetake > 0}
-					<a class="q-retake" href="/dashboard/retakes?volumeId={item.volumeId}"
-						>{$m.q_to_retake(toRetake)}</a
+					<a
+						class="q-retake s-routes-dashboard-queue-page"
+						href="/dashboard/retakes?volumeId={item.volumeId}">{$m.q_to_retake(toRetake)}</a
 					>
 				{/if}
 			{/if}
 		</div>
 
-		<div class="q-actions">
+		<div class="q-actions s-routes-dashboard-queue-page">
 			{#if splitByRetakes && retake}
 				{#if canOperate}
 					<a
-						class="btn btn-recapture q-recapture"
+						class="btn btn-recapture q-recapture s-routes-dashboard-queue-page"
 						href={retakeUrl(retake.projectId, retake.volumeId, retake.firstPendingRecordId)}
 						>{$m.retake_cta}</a
 					>
 				{/if}
 			{:else if canOperate && item.volumeId != null && projectId != null}
 				<button
-					class="btn ip-btn ip-btn-capture"
+					class="btn ip-btn ip-btn-capture s-routes-dashboard-queue-page"
 					onclick={() => goto(captureUrl(projectId, item.volumeId as number))}
 				>
 					<!-- New material waits for its turn (0.2.0, 0.3.1): the capture screen says why. -->
-					<span class="material-symbols-outlined" style="font-size:18px" aria-hidden="true"
+					<span
+						class="material-symbols-outlined s-routes-dashboard-queue-page"
+						style="font-size:18px"
+						aria-hidden="true"
 						>{isLockedForTurn(item, retakeSet, turn?.state) ? 'lock' : 'photo_camera'}</span
 					>
-					<span>{$m.vol_live_preview}</span>
+					<span class="s-routes-dashboard-queue-page">{$m.vol_live_preview}</span>
 				</button>
 			{/if}
 			{#if canMarkDone && !done}
 				<button
-					class="btn ip-btn ip-btn-mark"
+					class="btn ip-btn ip-btn-mark s-routes-dashboard-queue-page"
 					disabled={markingPosition !== null}
 					onclick={() => setDone(item, true)}
 				>
-					<span class="material-symbols-outlined" style="font-size:18px" aria-hidden="true"
-						>check</span
+					<span
+						class="material-symbols-outlined s-routes-dashboard-queue-page"
+						style="font-size:18px"
+						aria-hidden="true">check</span
 					>
-					<span>{$m.queue_mark_done}</span>
+					<span class="s-routes-dashboard-queue-page">{$m.queue_mark_done}</span>
 				</button>
 			{:else if canMarkDone && item.doneMark}
 				<button
-					class="btn ip-btn ip-btn-unmark"
+					class="btn ip-btn ip-btn-unmark s-routes-dashboard-queue-page"
 					disabled={markingPosition !== null}
 					onclick={() => setDone(item, false)}
 				>
@@ -558,27 +587,30 @@
 	</li>
 {/snippet}
 
-<div class="page">
-	<div class="page-header">
-		<div>
-			<div class="title-row">
-				<h1 class="page-title">{$m.queue_title}</h1>
+<div class="page s-routes-dashboard-queue-page">
+	<div class="page-header s-routes-dashboard-queue-page">
+		<div class="s-routes-dashboard-queue-page">
+			<div class="title-row s-routes-dashboard-queue-page">
+				<h1 class="page-title s-routes-dashboard-queue-page">{$m.queue_title}</h1>
 				{#if $unitState}
-					<span class="unit-mode-pill" class:is-fisqua={$unitState.mode === 'fisqua'}>
-						<span class="unit-mode-dot" aria-hidden="true"></span>
+					<span
+						class="unit-mode-pill s-routes-dashboard-queue-page"
+						class:is-fisqua={$unitState.mode === 'fisqua'}
+					>
+						<span class="unit-mode-dot s-routes-dashboard-queue-page" aria-hidden="true"></span>
 						{$m.queue_unit_mode(modeLabel($unitState.mode, $m))}
 					</span>
 				{/if}
 			</div>
-			<p class="page-subtitle">{$m.queue_subtitle}</p>
+			<p class="page-subtitle s-routes-dashboard-queue-page">{$m.queue_subtitle}</p>
 			{#if $unitState?.mode === 'fisqua'}
-				<p class="unit-fisqua-line">{$m.queue_fisqua_volumes_line}</p>
+				<p class="unit-fisqua-line s-routes-dashboard-queue-page">{$m.queue_fisqua_volumes_line}</p>
 			{/if}
 		</div>
 		{#if canImport}
 			<input
 				bind:this={fileInput}
-				class="visually-hidden"
+				class="visually-hidden s-routes-dashboard-queue-page"
 				type="file"
 				accept="application/json,.json"
 				aria-label={$m.queue_import_file_label}
@@ -587,11 +619,12 @@
 			/>
 			<button
 				bind:this={importButton}
-				class="btn btn-primary"
+				class="btn btn-primary s-routes-dashboard-queue-page"
 				disabled={importing}
 				onclick={() => fileInput?.click()}
 			>
 				<svg
+					class="s-routes-dashboard-queue-page"
 					width="16"
 					height="16"
 					viewBox="0 0 24 24"
@@ -600,9 +633,16 @@
 					stroke-width="2.5"
 					aria-hidden="true"
 				>
-					<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline
-						points="17 8 12 3 7 8"
-					/><line x1="12" y1="3" x2="12" y2="15" />
+					<path
+						class="s-routes-dashboard-queue-page"
+						d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"
+					/><polyline class="s-routes-dashboard-queue-page" points="17 8 12 3 7 8" /><line
+						class="s-routes-dashboard-queue-page"
+						x1="12"
+						y1="3"
+						x2="12"
+						y2="15"
+					/>
 				</svg>
 				{importing ? $m.queue_importing : $m.queue_import}
 			</button>
@@ -610,8 +650,9 @@
 	</div>
 
 	{#if turn?.state === 'recaptures'}
-		<p class="turn-pill is-recaptures" role="status">
+		<p class="turn-pill is-recaptures s-routes-dashboard-queue-page" role="status">
 			<svg
+				class="s-routes-dashboard-queue-page"
 				width="20"
 				height="20"
 				viewBox="0 0 24 24"
@@ -619,52 +660,79 @@
 				stroke="currentColor"
 				stroke-width="2.5"
 				stroke-linecap="round"
-				aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /></svg
+				aria-hidden="true"
+				><path class="s-routes-dashboard-queue-page" d="M3 12a9 9 0 1 0 3-6.7" /><path
+					class="s-routes-dashboard-queue-page"
+					d="M3 4v5h5"
+				/></svg
 			>
-			<strong>{$m.turn_recap_title}</strong>
-			<span>{$m.turn_recap_body}</span>
+			<strong class="s-routes-dashboard-queue-page">{$m.turn_recap_title}</strong>
+			<span class="s-routes-dashboard-queue-page">{$m.turn_recap_body}</span>
 		</p>
 	{:else if turn?.state === 'new'}
-		<p class="turn-pill is-new" role="status">
-			<span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
-			<strong>{$m.turn_new_title}</strong>
-			{#if turn.unlockedBy}<span>{$m.turn_new_body(turn.unlockedBy.name)}</span>{/if}
+		<p class="turn-pill is-new s-routes-dashboard-queue-page" role="status">
+			<span class="material-symbols-outlined s-routes-dashboard-queue-page" aria-hidden="true"
+				>check_circle</span
+			>
+			<strong class="s-routes-dashboard-queue-page">{$m.turn_new_title}</strong>
+			{#if turn.unlockedBy}<span class="s-routes-dashboard-queue-page"
+					>{$m.turn_new_body(turn.unlockedBy.name)}</span
+				>{/if}
 		</p>
 	{/if}
 
 	{#if importError}
-		<p class="notice is-error" role="alert">{importError}</p>
+		<p class="notice is-error s-routes-dashboard-queue-page" role="alert">{importError}</p>
 	{/if}
 
 	<!-- Always present, so that a screen reader announces the report when it
        appears inside. -->
-	<div aria-live="polite">
+	<div class="s-routes-dashboard-queue-page" aria-live="polite">
 		{#if report}
-			<section class="report" aria-labelledby="import-report-title">
-				<div class="report-head">
-					<h2 bind:this={reportHeading} id="import-report-title" class="report-title" tabindex="-1">
+			<section class="report s-routes-dashboard-queue-page" aria-labelledby="import-report-title">
+				<div class="report-head s-routes-dashboard-queue-page">
+					<h2
+						bind:this={reportHeading}
+						id="import-report-title"
+						class="report-title s-routes-dashboard-queue-page"
+						tabindex="-1"
+					>
 						{$m.queue_report_title(report.listName)}
 					</h2>
-					<button class="btn btn-ghost report-close" onclick={() => (report = null)}
-						>{$m.common_close}</button
+					<button
+						class="btn btn-ghost report-close s-routes-dashboard-queue-page"
+						onclick={() => (report = null)}>{$m.common_close}</button
 					>
 				</div>
 				{#if report.projectCreated}
-					<p class="report-line">{$m.queue_report_project_created(report.projectName)}</p>
+					<p class="report-line s-routes-dashboard-queue-page">
+						{$m.queue_report_project_created(report.projectName)}
+					</p>
 				{/if}
-				<p class="report-line">{$m.queue_report_created(report.created)}</p>
-				<p class="report-line">{$m.queue_report_skipped(report.skipped)}</p>
+				<p class="report-line s-routes-dashboard-queue-page">
+					{$m.queue_report_created(report.created)}
+				</p>
+				<p class="report-line s-routes-dashboard-queue-page">
+					{$m.queue_report_skipped(report.skipped)}
+				</p>
 				{#if report.listStored === false}
-					<p class="report-line is-warning">{$m.queue_report_list_not_stored}</p>
+					<p class="report-line is-warning s-routes-dashboard-queue-page">
+						{$m.queue_report_list_not_stored}
+					</p>
 				{/if}
 				{#if report.rejects.length > 0}
-					<ul class="skips">
+					<ul class="skips s-routes-dashboard-queue-page">
 						{#each report.rejects as reject (reject.position)}
-							<li class="skip" class:is-error={!isOnUnitReject(reject)}>
-								<span class="skip-item"
+							<li
+								class="skip s-routes-dashboard-queue-page"
+								class:is-error={!isOnUnitReject(reject)}
+							>
+								<span class="skip-item s-routes-dashboard-queue-page"
 									>{$m.queue_report_item(reject.position, reject.referenceCode)}</span
 								>
-								<span class="skip-reason">{importReasonText($m, reject.reason)}</span>
+								<span class="skip-reason s-routes-dashboard-queue-page"
+									>{importReasonText($m, reject.reason)}</span
+								>
 							</li>
 						{/each}
 					</ul>
@@ -674,33 +742,38 @@
 	</div>
 
 	{#if markError}
-		<p class="notice is-error" role="alert">{markError}</p>
+		<p class="notice is-error s-routes-dashboard-queue-page" role="alert">{markError}</p>
 	{/if}
 	{#if refreshError}
-		<p class="notice is-error" role="status">{$m.queue_refresh_error}</p>
+		<p class="notice is-error s-routes-dashboard-queue-page" role="status">
+			{$m.queue_refresh_error}
+		</p>
 	{/if}
 
 	{#if loadError}
-		<p class="notice is-error" role="status">{$m.queue_load_error}</p>
+		<p class="notice is-error s-routes-dashboard-queue-page" role="status">{$m.queue_load_error}</p>
 	{:else if lists === null}
-		<p class="notice" role="status">{$m.common_loading_ellipsis}</p>
+		<p class="notice s-routes-dashboard-queue-page" role="status">{$m.common_loading_ellipsis}</p>
 	{:else if lists.length === 0}
-		<p class="empty">{$m.queue_empty}</p>
+		<p class="empty s-routes-dashboard-queue-page">{$m.queue_empty}</p>
 	{:else if list}
-		<div class="toolbar">
+		<div class="toolbar s-routes-dashboard-queue-page">
 			{#if lists.length > 1}
-				<label class="picker">
-					<span class="picker-label">{$m.queue_list_label}</span>
-					<select class="picker-select" bind:value={selectedListId}>
+				<label class="picker s-routes-dashboard-queue-page">
+					<span class="picker-label s-routes-dashboard-queue-page">{$m.queue_list_label}</span>
+					<select class="picker-select s-routes-dashboard-queue-page" bind:value={selectedListId}>
 						{#each lists as l (l.listId)}
-							<option value={l.listId}>{listOption(l)}</option>
+							<option class="s-routes-dashboard-queue-page" value={l.listId}>{listOption(l)}</option
+							>
 						{/each}
 					</select>
 				</label>
 			{:else}
-				<p class="list-name">
-					<strong>{isQueue ? $m.queue_fisqua_name(list.listName) : list.listName}</strong>
-					{#if list.importedAt}<span
+				<p class="list-name s-routes-dashboard-queue-page">
+					<strong class="s-routes-dashboard-queue-page"
+						>{isQueue ? $m.queue_fisqua_name(list.listName) : list.listName}</strong
+					>
+					{#if list.importedAt}<span class="s-routes-dashboard-queue-page"
 							>{isQueue
 								? $m.queue_updated_at(formatDate(list.importedAt))
 								: $m.queue_imported_at(formatDate(list.importedAt))}</span
@@ -709,11 +782,15 @@
 			{/if}
 
 			{#if showAssigneeFilter}
-				<div class="view-switch" role="group" aria-label={$m.queue_assignee_filter_label}>
+				<div
+					class="view-switch s-routes-dashboard-queue-page"
+					role="group"
+					aria-label={$m.queue_assignee_filter_label}
+				>
 					{#each assigneeOptions as option (option.value)}
 						<button
 							type="button"
-							class="view-btn"
+							class="view-btn s-routes-dashboard-queue-page"
 							aria-pressed={assigneeFilter === option.value}
 							onclick={() => (assigneeFilter = option.value)}
 						>
@@ -724,10 +801,14 @@
 			{/if}
 
 			{#if actions.length > 0}
-				<div class="view-switch" role="group" aria-label={$m.queue_filter_label}>
+				<div
+					class="view-switch s-routes-dashboard-queue-page"
+					role="group"
+					aria-label={$m.queue_filter_label}
+				>
 					<button
 						type="button"
-						class="view-btn"
+						class="view-btn s-routes-dashboard-queue-page"
 						aria-pressed={!actions.includes(actionFilter ?? '')}
 						onclick={() => (actionFilter = null)}
 					>
@@ -736,7 +817,7 @@
 					{#each actions as action (action)}
 						<button
 							type="button"
-							class="view-btn"
+							class="view-btn s-routes-dashboard-queue-page"
 							aria-pressed={actionFilter === action}
 							onclick={() => (actionFilter = action)}
 						>
@@ -748,35 +829,40 @@
 		</div>
 
 		{#if list.listFileMissing}
-			<p class="empty">{$m.queue_list_file_missing}</p>
+			<p class="empty s-routes-dashboard-queue-page">{$m.queue_list_file_missing}</p>
 		{:else}
 			{#if nextHidden}
-				<p class="notice" role="status">{$m.queue_next_hidden}</p>
+				<p class="notice s-routes-dashboard-queue-page" role="status">{$m.queue_next_hidden}</p>
 			{/if}
 			{#if queueEmptyText}
-				<p class="empty">{queueEmptyText}</p>
+				<p class="empty s-routes-dashboard-queue-page">{queueEmptyText}</p>
 			{:else}
 				{#each sectioned.sections as section (section.key)}
 					{@const locked = section.key === 'new' && newVolumeLocked}
 					<section
-						class="q-section q-{section.key}"
+						class="q-section q-{section.key} s-routes-dashboard-queue-page"
 						class:q-first={section.ordinal === 1}
 						class:is-locked={locked}
 						aria-labelledby="q-{section.key}-title"
 					>
-						<div class="q-section-head">
-							<h2 id="q-{section.key}-title" class="q-section-title">
+						<div class="q-section-head s-routes-dashboard-queue-page">
+							<h2 id="q-{section.key}-title" class="q-section-title s-routes-dashboard-queue-page">
 								{sectionText[section.key].title(section.ordinal)}
 							</h2>
 							{#if locked}
-								<span class="q-locked">
-									<span class="material-symbols-outlined" aria-hidden="true">lock</span>
-									<span>{$m.q_new_locked}</span>
+								<span class="q-locked s-routes-dashboard-queue-page">
+									<span
+										class="material-symbols-outlined s-routes-dashboard-queue-page"
+										aria-hidden="true">lock</span
+									>
+									<span class="s-routes-dashboard-queue-page">{$m.q_new_locked}</span>
 								</span>
 							{/if}
 						</div>
-						<p class="q-section-sub">{sectionText[section.key].sub}</p>
-						<ol class="queue">
+						<p class="q-section-sub s-routes-dashboard-queue-page">
+							{sectionText[section.key].sub}
+						</p>
+						<ol class="queue s-routes-dashboard-queue-page">
 							{#each section.items as item (item.position)}
 								{@render queueRow(item)}
 							{/each}
@@ -785,7 +871,7 @@
 				{/each}
 				{#if sectioned.done.length > 0}
 					<!-- The done items, below the sections and in none. -->
-					<ol class="queue q-done-list">
+					<ol class="queue q-done-list s-routes-dashboard-queue-page">
 						{#each sectioned.done as item (item.position)}
 							{@render queueRow(item)}
 						{/each}
@@ -795,601 +881,3 @@
 		{/if}
 	{/if}
 </div>
-
-<style>
-	.page {
-		padding: 32px;
-		max-width: 1200px;
-	}
-
-	/* Same values as the users page header. */
-	.page-header {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 12px 16px;
-		margin-bottom: 24px;
-	}
-	.page-title {
-		font-size: var(--text-h2);
-		font-weight: var(--fw-black);
-		color: var(--color-light);
-		margin: 0 0 4px;
-	}
-	.page-subtitle {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0;
-	}
-
-	/* The unit's mode beside the title (NEH-311). */
-	.title-row {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 8px 16px;
-		margin-bottom: 4px;
-	}
-	.title-row .page-title {
-		margin: 0;
-	}
-	.unit-mode-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		padding: 6px 12px;
-		border-radius: var(--radius-full);
-		background-color: var(--color-surface-alt-2);
-		border: 1px solid var(--border-color);
-	}
-	.unit-mode-dot {
-		width: 8px;
-		height: 8px;
-		border-radius: var(--radius-full);
-		background-color: var(--color-light-grey);
-	}
-	.unit-mode-pill.is-fisqua .unit-mode-dot {
-		background-color: var(--color-secondary);
-	}
-	.unit-fisqua-line {
-		margin: 8px 0 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.5;
-		max-width: 820px;
-	}
-
-	.visually-hidden {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-		border: 0;
-	}
-
-	.notice {
-		margin: 0 0 16px;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-	.notice.is-error {
-		color: var(--color-error);
-	}
-	.empty {
-		margin: 0;
-		padding: 24px;
-		border: 1px dashed var(--border-color);
-		border-radius: var(--radius-md);
-		color: var(--color-light-grey);
-		font-size: var(--text-sm);
-		line-height: 1.5;
-	}
-
-	/* ── Import report ── */
-	.report {
-		margin-bottom: 24px;
-		padding: 16px;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		background-color: var(--color-surface);
-	}
-	.report-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		margin-bottom: 8px;
-	}
-	.report-title {
-		margin: 0;
-		font-size: var(--text-base);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		overflow-wrap: anywhere;
-	}
-	.report-close {
-		padding: 6px 14px;
-		font-size: var(--text-sm);
-	}
-	.report-line {
-		margin: 0 0 4px;
-		font-size: var(--text-sm);
-		color: var(--color-light);
-	}
-	.report-line.is-warning {
-		color: var(--color-warning);
-	}
-	.skips {
-		list-style: none;
-		margin: 12px 0 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.skip {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 2px 12px;
-		padding: 8px 12px;
-		border-radius: var(--radius-sm);
-		border-left: 3px solid var(--color-light-grey);
-		background-color: var(--color-surface-alt);
-		font-size: var(--text-sm);
-	}
-	.skip.is-error {
-		border-left-color: var(--color-error);
-	}
-	.skip-item {
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-	.skip-reason {
-		color: var(--color-light-grey);
-		overflow-wrap: anywhere;
-	}
-	.skip.is-error .skip-reason {
-		color: var(--color-error);
-	}
-
-	/* ── Toolbar: list picker and action filter ── */
-	.toolbar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 12px 16px;
-		margin-bottom: 16px;
-	}
-	.picker {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-	}
-	.picker-label {
-		font-size: var(--text-xs);
-		font-weight: var(--fw-bold);
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
-		color: var(--color-light-grey);
-	}
-	.picker-select {
-		min-height: var(--touch-target-min);
-		max-width: 100%;
-		padding: 0 12px;
-		border-radius: var(--radius-md);
-		border: 1px solid var(--border-color);
-		background-color: var(--color-surface-alt-2);
-		color: var(--color-light);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-	}
-	.list-name {
-		margin: 0;
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 12px;
-		align-items: baseline;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-	.list-name strong {
-		color: var(--color-light);
-		font-size: var(--text-base);
-	}
-
-	/* Same switch as "Digitalizaciones en curso". */
-	.view-switch {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
-		padding: 4px;
-		border-radius: var(--radius-lg);
-		background-color: var(--color-surface-alt-2);
-		border: 1px solid var(--border-color);
-	}
-	.view-btn {
-		min-height: var(--touch-target-min);
-		padding: 0 16px;
-		border: none;
-		border-radius: var(--radius-full);
-		background: transparent;
-		color: var(--color-light-grey);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		cursor: pointer;
-		transition:
-			background-color var(--transition-fast),
-			color var(--transition-fast);
-	}
-	.view-btn:hover {
-		color: var(--color-light);
-	}
-	.view-btn[aria-pressed='true'] {
-		background-color: var(--color-light);
-		color: var(--color-bg);
-	}
-	.view-btn:focus-visible {
-		outline: 2px solid var(--color-primary-focus);
-		outline-offset: 2px;
-	}
-
-	/* ── The list ── */
-	.queue {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		overflow: hidden;
-		container-type: inline-size;
-	}
-	.q-row {
-		display: grid;
-		grid-template-columns: 3rem minmax(0, 1fr) minmax(9rem, 14rem) max-content;
-		gap: 8px 20px;
-		align-items: center;
-		padding: 14px 16px;
-	}
-	.q-row + .q-row {
-		border-top: 1px solid var(--border-color);
-	}
-	.q-row.is-next {
-		background-color: rgba(90, 140, 98, 0.12);
-		box-shadow: inset 3px 0 0 var(--color-primary);
-	}
-	.q-row.is-done .q-title {
-		color: var(--color-light-grey);
-	}
-
-	.q-order {
-		align-self: start;
-		font-size: var(--text-lead);
-		font-weight: var(--fw-black);
-		color: var(--color-light-grey);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.q-main {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		min-width: 0;
-	}
-	.q-head {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 4px 10px;
-	}
-	.q-title {
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		overflow-wrap: anywhere;
-	}
-	.q-mark {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		font-size: var(--text-xs);
-		font-weight: var(--fw-bold);
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
-	}
-	.q-mark-next {
-		padding: 2px 8px;
-		border-radius: var(--radius-full);
-		background-color: var(--color-primary);
-		color: var(--color-light);
-	}
-	.q-mark-done {
-		color: var(--color-success);
-	}
-	.q-mark-done .material-symbols-outlined {
-		font-size: 15px;
-	}
-	.q-meta {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 12px;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-	.q-code {
-		overflow-wrap: anywhere;
-	}
-	.q-assignee {
-		overflow-wrap: anywhere;
-	}
-	.q-action {
-		color: var(--color-highlight);
-		font-weight: var(--fw-bold);
-	}
-	/* Folio lists are read in full: they wrap, never cut. */
-	.q-notes {
-		margin: 2px 0 0;
-		font-size: var(--text-sm);
-		line-height: 1.5;
-		color: var(--color-light);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-	}
-
-	/* A spot recapture's page pairs (contract 1.7), as Por recapturar names them. */
-	.q-pairs {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		margin-top: 2px;
-	}
-	.q-pairs-count {
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		color: var(--color-highlight);
-	}
-	.q-pair-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 16px;
-	}
-	.q-pair {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 8px;
-		font-size: var(--text-sm);
-		color: var(--color-light);
-	}
-	.q-pair-sequence {
-		color: var(--color-light-grey);
-	}
-
-	.q-progress {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		min-width: 0;
-	}
-	.q-stage {
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-	.q-retake {
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		color: var(--color-error);
-	}
-	.q-retake:hover,
-	.q-retake:focus-visible {
-		text-decoration: underline;
-	}
-	.q-done-note {
-		font-size: var(--text-xs);
-		color: var(--color-success);
-	}
-	.q-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-	}
-	.q-no-volume {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.4;
-	}
-
-	/* ── The recapture turn (0.2.0) ── */
-	.turn-pill {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 4px 12px;
-		width: fit-content;
-		max-width: 100%;
-		margin: 0 0 20px;
-		padding: 10px 16px;
-		border-radius: var(--radius-lg);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-semibold);
-	}
-	.turn-pill strong {
-		font-weight: var(--fw-black);
-	}
-	.turn-pill .material-symbols-outlined {
-		font-size: 20px;
-	}
-	.turn-pill.is-recaptures {
-		background-color: var(--color-highlight);
-		color: var(--color-bg);
-	}
-	.turn-pill.is-new {
-		border: 1px solid var(--color-success);
-		color: var(--color-success);
-		background-color: var(--color-success-bg);
-	}
-
-	.q-section {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		margin-bottom: 24px;
-	}
-	.q-first {
-		padding: 20px;
-		border-radius: var(--radius-lg);
-		border: 2px solid var(--color-highlight);
-		background-color: rgba(225, 183, 120, 0.08);
-	}
-	.q-section-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 4px 12px;
-	}
-	.q-section-title {
-		margin: 0;
-		font-size: var(--text-h3);
-		font-weight: var(--fw-extrabold);
-		color: var(--color-light);
-	}
-	.q-first .q-section-title {
-		color: var(--color-highlight);
-	}
-	.q-section-sub {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light);
-	}
-	.q-locked {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-	.q-locked .material-symbols-outlined {
-		font-size: 18px;
-	}
-	.q-section.is-locked .queue {
-		opacity: 0.6;
-	}
-	.q-first .queue {
-		background-color: var(--color-surface);
-	}
-	.q-recapture {
-		padding: 8px 18px;
-		font-size: var(--text-sm);
-	}
-	.q-pending {
-		font-size: var(--text-sm);
-		font-weight: var(--fw-extrabold);
-		color: var(--color-highlight);
-	}
-	.q-retake-bar {
-		width: 100%;
-		height: 6px;
-		border-radius: var(--radius-full);
-		background-color: var(--color-surface-alt-2);
-		overflow: hidden;
-	}
-	.q-retake-bar span {
-		display: block;
-		height: 100%;
-		background-color: var(--color-highlight);
-	}
-
-	/* ── Stacked status bar, as in InProgress.svelte ── */
-	.pl-bar {
-		display: flex;
-		width: 100%;
-		height: 8px;
-		border-radius: var(--radius-full);
-		overflow: hidden;
-		background-color: var(--color-surface-alt-2);
-	}
-	.pl-seg {
-		display: block;
-		height: 100%;
-	}
-	.pl-seg.seg-captured {
-		background-color: var(--color-primary);
-	}
-	.pl-seg.seg-rejected {
-		background-color: var(--color-error);
-	}
-	.pl-seg.seg-in_review {
-		background-color: var(--color-warning);
-	}
-	.pl-seg.seg-approved {
-		background-color: var(--color-success);
-	}
-	.pl-count {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		white-space: nowrap;
-	}
-
-	/* The capture button of "Digitalizaciones en curso". */
-	.ip-btn {
-		padding: 8px 14px;
-		font-size: var(--text-sm);
-		background-color: transparent;
-	}
-	.ip-btn-capture {
-		border-color: var(--color-primary);
-		color: var(--color-primary);
-	}
-	.ip-btn-capture:hover,
-	.ip-btn-capture:focus-visible {
-		background-color: var(--color-primary);
-		color: var(--color-light);
-	}
-	.ip-btn-mark {
-		border-color: var(--color-success);
-		color: var(--color-success);
-	}
-	.ip-btn-mark:hover,
-	.ip-btn-mark:focus-visible {
-		background-color: var(--color-success);
-		color: var(--color-bg);
-	}
-	.ip-btn-unmark {
-		border-color: var(--color-light-grey);
-		color: var(--color-light-grey);
-	}
-	.ip-btn-unmark:hover,
-	.ip-btn-unmark:focus-visible {
-		border-color: var(--color-light);
-		color: var(--color-light);
-	}
-	.report-title:focus {
-		outline: none;
-	}
-	.report-title:focus-visible {
-		outline: 2px solid var(--color-primary-focus);
-		outline-offset: 2px;
-	}
-
-	/* Narrow (the Pi's 800x480 screen with the sidebar open): order number
-     beside the text, and progress and button underneath. */
-	@container (max-width: 44rem) {
-		.q-row {
-			grid-template-columns: 2.5rem minmax(0, 1fr);
-		}
-		.q-progress,
-		.q-actions {
-			grid-column: 2;
-		}
-	}
-</style>

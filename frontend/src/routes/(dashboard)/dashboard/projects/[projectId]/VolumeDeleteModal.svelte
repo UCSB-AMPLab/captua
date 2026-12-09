@@ -144,17 +144,29 @@
 </script>
 
 <div
-	class="modal-backdrop"
+	class="modal-backdrop s-routes-dashboard-projects-project-id-volume-delete-modal"
 	use:dismissible={{ onDismiss: onClose, escape: !isDeletingCol, backdrop: !isDeletingCol }}
 >
-	<div class="modal-card delete-modal-card dialog-fit" role="dialog" aria-modal="true">
-		<div class="modal-header">
-			<div>
-				<h3 class="modal-title">{$m.pd_delete_volume_title}</h3>
-				<p class="modal-subtitle">{deletingCol.name}</p>
+	<div
+		class="modal-card delete-modal-card dialog-fit s-routes-dashboard-projects-project-id-volume-delete-modal"
+		role="dialog"
+		aria-modal="true"
+	>
+		<div class="modal-header s-routes-dashboard-projects-project-id-volume-delete-modal">
+			<div class="s-routes-dashboard-projects-project-id-volume-delete-modal">
+				<h3 class="modal-title s-routes-dashboard-projects-project-id-volume-delete-modal">
+					{$m.pd_delete_volume_title}
+				</h3>
+				<p class="modal-subtitle s-routes-dashboard-projects-project-id-volume-delete-modal">
+					{deletingCol.name}
+				</p>
 			</div>
-			<button class="modal-close" onclick={onClose}>
+			<button
+				class="modal-close s-routes-dashboard-projects-project-id-volume-delete-modal"
+				onclick={onClose}
+			>
 				<svg
+					class="s-routes-dashboard-projects-project-id-volume-delete-modal"
 					width="18"
 					height="18"
 					viewBox="0 0 24 24"
@@ -162,73 +174,122 @@
 					stroke="currentColor"
 					stroke-width="2"
 				>
-					<line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+					<line
+						class="s-routes-dashboard-projects-project-id-volume-delete-modal"
+						x1="18"
+						y1="6"
+						x2="6"
+						y2="18"
+					/><line
+						class="s-routes-dashboard-projects-project-id-volume-delete-modal"
+						x1="6"
+						y1="6"
+						x2="18"
+						y2="18"
+					/>
 				</svg>
 			</button>
 		</div>
 
 		{#if stemRefused}
 			<!-- The backend refuses this delete (409); nothing is moved first. -->
-			<div class="delete-warning" role="note">
-				<div class="delete-warning-icon">
-					<span class="material-symbols-outlined icon-md">lock</span>
+			<div
+				class="delete-warning s-routes-dashboard-projects-project-id-volume-delete-modal"
+				role="note"
+			>
+				<div class="delete-warning-icon s-routes-dashboard-projects-project-id-volume-delete-modal">
+					<span
+						class="material-symbols-outlined icon-md s-routes-dashboard-projects-project-id-volume-delete-modal"
+						>lock</span
+					>
 				</div>
-				<p class="delete-warning-body">{$m.pd_delete_stem_reserved}</p>
+				<p class="delete-warning-body s-routes-dashboard-projects-project-id-volume-delete-modal">
+					{$m.pd_delete_stem_reserved}
+				</p>
 			</div>
 		{:else if testing}
-			<p class="delete-confirm-text">{$m.testing_delete_volume_confirm}</p>
+			<p class="delete-confirm-text s-routes-dashboard-projects-project-id-volume-delete-modal">
+				{$m.testing_delete_volume_confirm}
+			</p>
 		{:else if deleteBlockedBySubvolumes}
 			<!-- No target select: the error below says why the delete is refused. -->
 		{:else if isLoadingDeleteColInfo}
-			<div class="delete-loading">
-				<div class="spinner"></div>
+			<div class="delete-loading s-routes-dashboard-projects-project-id-volume-delete-modal">
+				<div class="spinner s-routes-dashboard-projects-project-id-volume-delete-modal"></div>
 				{$m.pd_delete_loading}
 			</div>
 		{:else if deleteColRecordCount > 0}
-			<div class="delete-warning">
-				<div class="delete-warning-icon">
-					<span class="material-symbols-outlined icon-md">warning</span>
+			<div class="delete-warning s-routes-dashboard-projects-project-id-volume-delete-modal">
+				<div class="delete-warning-icon s-routes-dashboard-projects-project-id-volume-delete-modal">
+					<span
+						class="material-symbols-outlined icon-md s-routes-dashboard-projects-project-id-volume-delete-modal"
+						>warning</span
+					>
 				</div>
-				<div>
-					<p class="delete-warning-title">{$m.pd_col_not_empty}</p>
-					<p class="delete-warning-body">
-						{$m.proj_contains_pre}<strong>{$m.pd_records_count(deleteColRecordCount)}</strong>.
+				<div class="s-routes-dashboard-projects-project-id-volume-delete-modal">
+					<p
+						class="delete-warning-title s-routes-dashboard-projects-project-id-volume-delete-modal"
+					>
+						{$m.pd_col_not_empty}
+					</p>
+					<p class="delete-warning-body s-routes-dashboard-projects-project-id-volume-delete-modal">
+						{$m.proj_contains_pre}<strong
+							class="s-routes-dashboard-projects-project-id-volume-delete-modal"
+							>{$m.pd_records_count(deleteColRecordCount)}</strong
+						>.
 						{$m.pd_delete_warning}
 					</p>
 				</div>
 			</div>
 
-			<div class="delete-move-section">
+			<div class="delete-move-section s-routes-dashboard-projects-project-id-volume-delete-modal">
 				<!-- The backend refuses to delete a volume that still has records,
              so a target is required and the empty option is a placeholder. -->
-				<label class="field-label" for="delete-move-target">{$m.pd_move_label}</label>
+				<label
+					class="field-label s-routes-dashboard-projects-project-id-volume-delete-modal"
+					for="delete-move-target">{$m.pd_move_label}</label
+				>
 				<select
 					id="delete-move-target"
-					class="field-input"
+					class="field-input s-routes-dashboard-projects-project-id-volume-delete-modal"
 					bind:value={deleteMoveColTarget}
 					required
 					aria-required="true"
 				>
-					<option value="" disabled>{$m.pd_move_none}</option>
+					<option
+						class="s-routes-dashboard-projects-project-id-volume-delete-modal"
+						value=""
+						disabled>{$m.pd_move_none}</option
+					>
 					{#each moveTargets.filter((c) => c.id !== deletingCol.id) as c (c.id)}
-						<option value={c.id}>{c.name}</option>
+						<option class="s-routes-dashboard-projects-project-id-volume-delete-modal" value={c.id}
+							>{c.name}</option
+						>
 					{/each}
 				</select>
 				{#if deleteMoveColTarget === ''}
-					<p class="delete-move-hint">{$m.pd_move_hint_none}</p>
+					<p class="delete-move-hint s-routes-dashboard-projects-project-id-volume-delete-modal">
+						{$m.pd_move_hint_none}
+					</p>
 				{:else}
-					<p class="delete-move-hint">{$m.pd_move_hint_selected}</p>
+					<p class="delete-move-hint s-routes-dashboard-projects-project-id-volume-delete-modal">
+						{$m.pd_move_hint_selected}
+					</p>
 				{/if}
 			</div>
 		{:else}
-			<p class="delete-confirm-text">
-				{$m.pd_delete_confirm_pre}<strong>"{deletingCol.name}"</strong>? {$m.common_irreversible}
+			<p class="delete-confirm-text s-routes-dashboard-projects-project-id-volume-delete-modal">
+				{$m.pd_delete_confirm_pre}<strong
+					class="s-routes-dashboard-projects-project-id-volume-delete-modal"
+					>"{deletingCol.name}"</strong
+				>? {$m.common_irreversible}
 			</p>
 		{/if}
 
 		{#if deleteColError}
-			<div class="create-error">
+			<div class="create-error s-routes-dashboard-projects-project-id-volume-delete-modal">
 				<svg
+					class="s-routes-dashboard-projects-project-id-volume-delete-modal"
 					width="14"
 					height="14"
 					viewBox="0 0 24 24"
@@ -237,18 +298,31 @@
 					stroke-width="2"
 					style="flex-shrink:0"
 				>
-					<circle cx="12" cy="12" r="10" /><line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+					<circle
+						class="s-routes-dashboard-projects-project-id-volume-delete-modal"
+						cx="12"
+						cy="12"
+						r="10"
+					/><line
+						class="s-routes-dashboard-projects-project-id-volume-delete-modal"
+						x1="4.93"
+						y1="4.93"
+						x2="19.07"
+						y2="19.07"
+					/>
 				</svg>
 				{deleteColError}
 			</div>
 		{/if}
 
-		<div class="modal-actions">
-			<button class="btn-ghost" onclick={onClose} disabled={isDeletingCol}
-				>{$m.common_cancel}</button
+		<div class="modal-actions s-routes-dashboard-projects-project-id-volume-delete-modal">
+			<button
+				class="btn-ghost s-routes-dashboard-projects-project-id-volume-delete-modal"
+				onclick={onClose}
+				disabled={isDeletingCol}>{$m.common_cancel}</button
 			>
 			<button
-				class="btn-danger"
+				class="btn-danger s-routes-dashboard-projects-project-id-volume-delete-modal"
 				onclick={executeDeleteCol}
 				disabled={isDeletingCol ||
 					isLoadingDeleteColInfo ||
@@ -256,7 +330,10 @@
 					deleteBlockedBySubvolumes ||
 					(!testing && deleteColRecordCount > 0 && deleteMoveColTarget === '')}
 			>
-				<span class="material-symbols-outlined icon-sm">delete</span>
+				<span
+					class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volume-delete-modal"
+					>delete</span
+				>
 				{isDeletingCol
 					? $m.common_deleting
 					: deleteMoveColTarget !== ''
@@ -266,248 +343,3 @@
 		</div>
 	</div>
 </div>
-
-<style>
-	/* As the project page drew it. */
-	.modal-backdrop {
-		position: fixed;
-		inset: 0;
-		background-color: rgba(0, 0, 0, 0.65);
-		backdrop-filter: blur(4px);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 100;
-		padding: 24px;
-	}
-
-	.modal-card {
-		background-color: var(--color-surface-alt);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 24px;
-		width: 100%;
-		max-width: 420px;
-		box-shadow: var(--shadow-lg);
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-
-	.modal-header {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-start;
-	}
-	.modal-title {
-		font-size: var(--text-h3);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0 0 4px;
-	}
-	.modal-subtitle {
-		font-size: var(--text-sm);
-		color: var(--color-secondary);
-		margin: 0;
-	}
-
-	.modal-close {
-		width: 28px;
-		height: 28px;
-		background: none;
-		border: none;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		color: var(--color-light-grey);
-		cursor: pointer;
-		border-radius: var(--radius-sm);
-		transition: all var(--transition-fast);
-		flex-shrink: 0;
-	}
-
-	.modal-close:hover {
-		background-color: var(--color-surface);
-		color: var(--color-light);
-	}
-
-	.field-label {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-
-	.field-input {
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 9px 12px;
-		outline: none;
-		transition: border-color var(--transition-base);
-		width: 100%;
-	}
-
-	.field-input {
-		min-height: var(--touch-target-min);
-	}
-	.field-input:focus {
-		border-color: var(--color-primary);
-	}
-
-	.create-error {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 10px 14px;
-		background-color: var(--color-error-bg);
-		border: 1px solid var(--color-error);
-		border-radius: var(--radius-md);
-		font-size: var(--text-sm);
-		color: var(--color-error);
-		line-height: 1.4;
-	}
-
-	.modal-actions {
-		display: flex;
-		gap: 12px;
-		justify-content: flex-end;
-		padding-top: 4px;
-		border-top: 1px solid var(--border-color);
-	}
-
-	.btn-ghost {
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		background: none;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 9px 14px;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		cursor: pointer;
-		transition: all var(--transition-fast);
-		min-height: var(--touch-target-min);
-		white-space: nowrap;
-	}
-
-	.btn-ghost:hover {
-		color: var(--color-light);
-		border-color: rgba(255, 255, 255, 0.2);
-	}
-
-	.spinner {
-		width: 30px;
-		height: 30px;
-		border: 3px solid var(--border-color);
-		border-top-color: var(--color-primary);
-		border-radius: 50%;
-		animation: spin 0.8s linear infinite;
-	}
-
-	@keyframes spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-
-	/* ── Delete volume modal ─────────────────────────────── */
-	.delete-modal-card {
-		max-width: 460px;
-	}
-
-	.delete-loading {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 12px 0;
-		color: var(--color-light-grey);
-		font-size: var(--text-sm);
-	}
-
-	.delete-warning {
-		display: flex;
-		gap: 14px;
-		align-items: flex-start;
-		background: rgba(220, 80, 60, 0.08);
-		border: 1px solid rgba(220, 80, 60, 0.25);
-		border-radius: var(--radius-md);
-		padding: 14px 16px;
-	}
-
-	.delete-warning-icon {
-		color: var(--color-error);
-		flex-shrink: 0;
-		display: flex;
-		align-items: center;
-		padding-top: 1px;
-	}
-
-	.delete-warning-title {
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		color: var(--color-error);
-		margin: 0 0 4px;
-	}
-
-	.delete-warning-body {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0;
-		line-height: 1.5;
-	}
-
-	.delete-move-section {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-
-	.delete-move-hint {
-		font-size: 12px;
-		color: var(--color-light-grey);
-		margin: 0;
-		line-height: 1.4;
-	}
-
-	.delete-confirm-text {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0;
-		line-height: 1.5;
-	}
-
-	.btn-danger {
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		background-color: var(--color-error);
-		color: white;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		border: none;
-		border-radius: var(--radius-md);
-		padding: 9px 18px;
-		min-height: var(--touch-target-min);
-		cursor: pointer;
-		transition: filter var(--transition-base);
-	}
-
-	.btn-danger:hover:not(:disabled) {
-		filter: brightness(1.15);
-	}
-	.btn-danger:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-</style>

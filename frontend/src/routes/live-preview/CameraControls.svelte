@@ -780,15 +780,16 @@
 	}
 </script>
 
-<div class="sidebar-wrapper">
+<div class="sidebar-wrapper s-routes-live-preview-camera-controls">
 	{#if !sidebarOpen}
-		<div class="icon-strip">
+		<div class="icon-strip s-routes-live-preview-camera-controls">
 			<button
-				class="strip-btn toggle"
+				class="strip-btn toggle s-routes-live-preview-camera-controls"
 				onclick={() => setSidebarOpen(true)}
 				aria-label={$m.cam_panel_expand_aria}
 			>
 				<svg
+					class="s-routes-live-preview-camera-controls"
 					width="18"
 					height="18"
 					viewBox="0 0 24 24"
@@ -796,19 +797,20 @@
 					stroke="currentColor"
 					stroke-width="2"
 				>
-					<circle cx="12" cy="12" r="3" />
+					<circle class="s-routes-live-preview-camera-controls" cx="12" cy="12" r="3" />
 					<path
+						class="s-routes-live-preview-camera-controls"
 						d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
 					/>
 				</svg>
 			</button>
 		</div>
 	{:else}
-		<div class="controls-panel">
-			<div class="panel-header">
-				<h2 class="panel-title">{$m.cam_panel_title}</h2>
+		<div class="controls-panel s-routes-live-preview-camera-controls">
+			<div class="panel-header s-routes-live-preview-camera-controls">
+				<h2 class="panel-title s-routes-live-preview-camera-controls">{$m.cam_panel_title}</h2>
 				<button
-					class="collapse-btn"
+					class="collapse-btn s-routes-live-preview-camera-controls"
 					onclick={() => {
 						setSidebarOpen(false);
 						onSettingsClosed?.();
@@ -816,6 +818,7 @@
 					aria-label={$m.cam_panel_collapse}
 				>
 					<svg
+						class="s-routes-live-preview-camera-controls"
 						width="16"
 						height="16"
 						viewBox="0 0 24 24"
@@ -823,32 +826,34 @@
 						stroke="currentColor"
 						stroke-width="2"
 					>
-						<polyline points="15 18 9 12 15 6" />
+						<polyline class="s-routes-live-preview-camera-controls" points="15 18 9 12 15 6" />
 					</svg>
 				</button>
 			</div>
 
-			<div class="panel-body">
-				<div class="camera-mode-row">
-					<label class="radio-label">
+			<div class="panel-body s-routes-live-preview-camera-controls">
+				<div class="camera-mode-row s-routes-live-preview-camera-controls">
+					<label class="radio-label s-routes-live-preview-camera-controls">
 						<div
-							class="radio-circle"
+							class="radio-circle s-routes-live-preview-camera-controls"
 							class:active={cameraMode === 'single'}
 							style="border-color: {cameraMode === 'single'
 								? 'var(--color-light)'
 								: 'var(--color-light-grey)'}"
 						>
 							{#if cameraMode === 'single'}<div
-									class="radio-dot"
+									class="radio-dot s-routes-live-preview-camera-controls"
 									style="background: var(--color-light)"
 								></div>{/if}
 						</div>
 						<span
+							class="s-routes-live-preview-camera-controls"
 							style="color: {cameraMode === 'single'
 								? 'var(--color-light)'
 								: 'var(--color-light-grey)'}; font-size: 12px;">{$m.cam_mode_single}</span
 						>
 						<input
+							class="s-routes-live-preview-camera-controls"
 							type="radio"
 							style="display:none"
 							checked={cameraMode === 'single'}
@@ -856,24 +861,26 @@
 						/>
 					</label>
 
-					<label class="radio-label">
+					<label class="radio-label s-routes-live-preview-camera-controls">
 						<div
-							class="radio-circle"
+							class="radio-circle s-routes-live-preview-camera-controls"
 							style="border-color: {cameraMode === 'double'
 								? 'var(--color-primary)'
 								: 'var(--color-light-grey)'}"
 						>
 							{#if cameraMode === 'double'}<div
-									class="radio-dot"
+									class="radio-dot s-routes-live-preview-camera-controls"
 									style="background: var(--color-primary)"
 								></div>{/if}
 						</div>
 						<span
+							class="s-routes-live-preview-camera-controls"
 							style="color: {cameraMode === 'double'
 								? 'var(--color-light)'
 								: 'var(--color-light-grey)'}; font-size: 12px;">{$m.cam_mode_double}</span
 						>
 						<input
+							class="s-routes-live-preview-camera-controls"
 							type="radio"
 							style="display:none"
 							checked={cameraMode === 'double'}
@@ -882,13 +889,14 @@
 					</label>
 				</div>
 
-				<div class="relative">
+				<div class="relative s-routes-live-preview-camera-controls">
 					<button
-						class="camera-selector"
+						class="camera-selector s-routes-live-preview-camera-controls"
 						onclick={() => cameraMode === 'double' && (showCameraDropdown = !showCameraDropdown)}
 						style="cursor: {cameraMode === 'double' ? 'pointer' : 'default'}"
 					>
 						<svg
+							class="s-routes-live-preview-camera-controls"
 							width="16"
 							height="16"
 							viewBox="0 0 24 24"
@@ -897,18 +905,22 @@
 							stroke-width="2"
 						>
 							<path
+								class="s-routes-live-preview-camera-controls"
 								d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
 							/>
-							<circle cx="12" cy="13" r="4" />
+							<circle class="s-routes-live-preview-camera-controls" cx="12" cy="13" r="4" />
 						</svg>
-						<span class="camera-name">
+						<span class="camera-name s-routes-live-preview-camera-controls">
 							{cameraDisplayName}
 						</span>
 						{#if selectedDevice?.calibrated}
-							<span class="cal-dot" title={$m.cam_calibrated}>✓</span>
+							<span class="cal-dot s-routes-live-preview-camera-controls" title={$m.cam_calibrated}
+								>✓</span
+							>
 						{/if}
 						{#if cameraMode === 'double'}
 							<svg
+								class="s-routes-live-preview-camera-controls"
 								width="14"
 								height="14"
 								viewBox="0 0 24 24"
@@ -916,7 +928,7 @@
 								stroke="currentColor"
 								stroke-width="2"
 							>
-								<polyline points="6 9 12 15 18 9" />
+								<polyline class="s-routes-live-preview-camera-controls" points="6 9 12 15 18 9" />
 							</svg>
 						{/if}
 					</button>
@@ -924,11 +936,14 @@
 					{#if showCameraDropdown && cameraMode === 'double'}
 						<!-- svelte-ignore a11y_click_events_have_key_events -->
 						<!-- svelte-ignore a11y_no_static_element_interactions -->
-						<div class="fixed-backdrop" onclick={() => (showCameraDropdown = false)}></div>
-						<div class="camera-dropdown">
+						<div
+							class="fixed-backdrop s-routes-live-preview-camera-controls"
+							onclick={() => (showCameraDropdown = false)}
+						></div>
+						<div class="camera-dropdown s-routes-live-preview-camera-controls">
 							{#each devices as device (device.index)}
 								<button
-									class="camera-option"
+									class="camera-option s-routes-live-preview-camera-controls"
 									class:selected={selectedCameraIndex === device.index}
 									onclick={() => {
 										selectedCameraIndex = device.index;
@@ -936,6 +951,7 @@
 									}}
 								>
 									<svg
+										class="s-routes-live-preview-camera-controls"
 										width="14"
 										height="14"
 										viewBox="0 0 24 24"
@@ -944,18 +960,25 @@
 										stroke-width="2"
 									>
 										<path
+											class="s-routes-live-preview-camera-controls"
 											d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
 										/>
-										<circle cx="12" cy="13" r="4" />
+										<circle class="s-routes-live-preview-camera-controls" cx="12" cy="13" r="4" />
 									</svg>
 									{`${device.label || device.model || $m.cam_fallback_name} [${device.index}]`}
 									{#if device.calibrated}
-										<span class="cal-dot" title={$m.cam_calibrated}>✓</span>
+										<span
+											class="cal-dot s-routes-live-preview-camera-controls"
+											title={$m.cam_calibrated}>✓</span
+										>
 									{/if}
 								</button>
 							{/each}
 							{#if devices.length === 0}
-								<div class="camera-option" style="opacity:0.5; cursor:default">
+								<div
+									class="camera-option s-routes-live-preview-camera-controls"
+									style="opacity:0.5; cursor:default"
+								>
 									{$m.cam_none_detected}
 								</div>
 							{/if}
@@ -963,37 +986,52 @@
 					{/if}
 				</div>
 
-				<div class="camera-status-row">
+				<div class="camera-status-row s-routes-live-preview-camera-controls">
 					<span
-						class="status-dot"
+						class="status-dot s-routes-live-preview-camera-controls"
 						class:dot-connected={selectedDevice !== undefined}
 						class:dot-disconnected={selectedDevice === undefined}
 					></span>
 					{#if selectedDevice !== undefined}
-						<span class="status-label">{$m.cam_connected}</span>
+						<span class="status-label s-routes-live-preview-camera-controls"
+							>{$m.cam_connected}</span
+						>
 					{:else}
-						<span class="status-label status-warn">{$m.camera_not_detected}</span>
+						<span class="status-label status-warn s-routes-live-preview-camera-controls"
+							>{$m.camera_not_detected}</span
+						>
 					{/if}
 				</div>
 
 				{#if setupControls}
 					<!-- ── Reconnect cameras (NEH-229) ── -->
-					<div class="reconnect-row">
-						<button class="btn-reconnect" disabled={rescanInFlight} onclick={rescanCameras}>
+					<div class="reconnect-row s-routes-live-preview-camera-controls">
+						<button
+							class="btn-reconnect s-routes-live-preview-camera-controls"
+							disabled={rescanInFlight}
+							onclick={rescanCameras}
+						>
 							{$m.cam_reconnect}
 						</button>
 						{#if rescanFailed}
-							<p class="text-error focus-result-msg">
+							<p class="text-error focus-result-msg s-routes-live-preview-camera-controls">
 								{$m.cam_reconnect_error}{#if rescanHeld}: {rescanHeld}{/if}
 							</p>
 						{/if}
 					</div>
 
-					<div class="accordion-block">
-						<button class="accordion-trigger" onclick={() => toggleSection('basic')}>
-							<div class="acc-left">
-								<span>{$m.cam_section_basic}</span>
-								<span class="info-wrap" title={$m.cam_section_basic_info} aria-hidden="true">
+					<div class="accordion-block s-routes-live-preview-camera-controls">
+						<button
+							class="accordion-trigger s-routes-live-preview-camera-controls"
+							onclick={() => toggleSection('basic')}
+						>
+							<div class="acc-left s-routes-live-preview-camera-controls">
+								<span class="s-routes-live-preview-camera-controls">{$m.cam_section_basic}</span>
+								<span
+									class="info-wrap s-routes-live-preview-camera-controls"
+									title={$m.cam_section_basic_info}
+									aria-hidden="true"
+								>
 									<svg
 										width="12"
 										height="12"
@@ -1001,9 +1039,21 @@
 										fill="none"
 										stroke="currentColor"
 										stroke-width="2"
-										class="info-icon"
+										class="info-icon s-routes-live-preview-camera-controls"
 									>
-										<circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line
+										<circle
+											class="s-routes-live-preview-camera-controls"
+											cx="12"
+											cy="12"
+											r="10"
+										/><line
+											class="s-routes-live-preview-camera-controls"
+											x1="12"
+											y1="8"
+											x2="12"
+											y2="12"
+										/><line
+											class="s-routes-live-preview-camera-controls"
 											x1="12"
 											y1="16"
 											x2="12.01"
@@ -1019,24 +1069,27 @@
 								fill="none"
 								stroke="currentColor"
 								stroke-width="2"
-								class="chevron"
+								class="chevron s-routes-live-preview-camera-controls"
 								class:rotated={openSections.includes('basic')}
 							>
-								<polyline points="6 9 12 15 18 9" />
+								<polyline class="s-routes-live-preview-camera-controls" points="6 9 12 15 18 9" />
 							</svg>
 						</button>
 
 						{#if openSections.includes('basic')}
-							<div class="accordion-content">
-								<div class="control-row">
-									<span class="control-label">{$m.cam_orientation}</span>
-									<div class="orientation-row">
+							<div class="accordion-content s-routes-live-preview-camera-controls">
+								<div class="control-row s-routes-live-preview-camera-controls">
+									<span class="control-label s-routes-live-preview-camera-controls"
+										>{$m.cam_orientation}</span
+									>
+									<div class="orientation-row s-routes-live-preview-camera-controls">
 										<button
-											class="rotate-step-btn"
+											class="rotate-step-btn s-routes-live-preview-camera-controls"
 											onclick={() => stepRotation(-90)}
 											aria-label={$m.cam_rotate_ccw}
 										>
 											<svg
+												class="s-routes-live-preview-camera-controls"
 												width="14"
 												height="14"
 												viewBox="0 0 24 24"
@@ -1044,17 +1097,23 @@
 												stroke="currentColor"
 												stroke-width="2.5"
 											>
-												<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-												<path d="M3 3v5h5" />
+												<path
+													class="s-routes-live-preview-camera-controls"
+													d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"
+												/>
+												<path class="s-routes-live-preview-camera-controls" d="M3 3v5h5" />
 											</svg>
 										</button>
-										<span class="orientation-label">{rotateDeg[selectedCameraIndex] ?? 0}°</span>
+										<span class="orientation-label s-routes-live-preview-camera-controls"
+											>{rotateDeg[selectedCameraIndex] ?? 0}°</span
+										>
 										<button
-											class="rotate-step-btn"
+											class="rotate-step-btn s-routes-live-preview-camera-controls"
 											onclick={() => stepRotation(90)}
 											aria-label={$m.cam_rotate_cw}
 										>
 											<svg
+												class="s-routes-live-preview-camera-controls"
 												width="14"
 												height="14"
 												viewBox="0 0 24 24"
@@ -1062,28 +1121,41 @@
 												stroke="currentColor"
 												stroke-width="2.5"
 											>
-												<path d="M21 12a9 9 0 1 1-9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
-												<path d="M21 3v5h-5" />
+												<path
+													class="s-routes-live-preview-camera-controls"
+													d="M21 12a9 9 0 1 1-9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"
+												/>
+												<path class="s-routes-live-preview-camera-controls" d="M21 3v5h-5" />
 											</svg>
 										</button>
 									</div>
 								</div>
 
 								{#if capabilitiesFailed}
-									<p class="controls-unavailable" role="alert">{$m.cam_capabilities_failed}</p>
+									<p
+										class="controls-unavailable s-routes-live-preview-camera-controls"
+										role="alert"
+									>
+										{$m.cam_capabilities_failed}
+									</p>
 								{:else if capabilities}
 									{#if hasExposurePickers}
-										<div class="control-row">
-											<span class="control-label">{$m.cam_shutter}</span>
+										<div class="control-row s-routes-live-preview-camera-controls">
+											<span class="control-label s-routes-live-preview-camera-controls"
+												>{$m.cam_shutter}</span
+											>
 											<!-- `bind:this` gives `openBasicDropdown` the button's position -->
 											<button
 												bind:this={shutterBtnEl}
-												class="control-btn"
+												class="control-btn s-routes-live-preview-camera-controls"
 												class:open={openDropdown === 'shutter'}
 												onclick={() => openBasicDropdown('shutter')}
 											>
-												<span>{cameraShutter[selectedCameraIndex] ?? '1/125s'}</span>
+												<span class="s-routes-live-preview-camera-controls"
+													>{cameraShutter[selectedCameraIndex] ?? '1/125s'}</span
+												>
 												<svg
+													class="s-routes-live-preview-camera-controls"
 													width="14"
 													height="14"
 													viewBox="0 0 24 24"
@@ -1094,21 +1166,27 @@
 														? 180
 														: 0}deg); transition: transform 0.2s"
 												>
-													<polyline points="6 9 12 15 18 9" />
+													<polyline
+														class="s-routes-live-preview-camera-controls"
+														points="6 9 12 15 18 9"
+													/>
 												</svg>
 											</button>
 										</div>
 
-										<div class="control-row">
-											<span class="control-label">ISO</span>
+										<div class="control-row s-routes-live-preview-camera-controls">
+											<span class="control-label s-routes-live-preview-camera-controls">ISO</span>
 											<button
 												bind:this={isoBtnEl}
-												class="control-btn"
+												class="control-btn s-routes-live-preview-camera-controls"
 												class:open={openDropdown === 'iso'}
 												onclick={() => openBasicDropdown('iso')}
 											>
-												<span>{cameraIso[selectedCameraIndex] ?? '100'}</span>
+												<span class="s-routes-live-preview-camera-controls"
+													>{cameraIso[selectedCameraIndex] ?? '100'}</span
+												>
 												<svg
+													class="s-routes-live-preview-camera-controls"
 													width="14"
 													height="14"
 													viewBox="0 0 24 24"
@@ -1119,27 +1197,33 @@
 														? 180
 														: 0}deg); transition: transform 0.2s"
 												>
-													<polyline points="6 9 12 15 18 9" />
+													<polyline
+														class="s-routes-live-preview-camera-controls"
+														points="6 9 12 15 18 9"
+													/>
 												</svg>
 											</button>
 										</div>
 									{/if}
 
 									{#if selectedDevice?.has_aperture_control}
-										<div class="control-row">
-											<span class="control-label">{$m.cam_aperture}</span>
+										<div class="control-row s-routes-live-preview-camera-controls">
+											<span class="control-label s-routes-live-preview-camera-controls"
+												>{$m.cam_aperture}</span
+											>
 											<button
 												bind:this={apertureBtnEl}
-												class="control-btn"
+												class="control-btn s-routes-live-preview-camera-controls"
 												class:open={openDropdown === 'aperture'}
 												onclick={() => openBasicDropdown('aperture')}
 											>
-												<span
+												<span class="s-routes-live-preview-camera-controls"
 													>{isDSLR
 														? (cameraDslrAperture[selectedCameraIndex] ?? '5.6')
 														: aperture}</span
 												>
 												<svg
+													class="s-routes-live-preview-camera-controls"
 													width="14"
 													height="14"
 													viewBox="0 0 24 24"
@@ -1150,7 +1234,10 @@
 														? 180
 														: 0}deg); transition: transform 0.2s"
 												>
-													<polyline points="6 9 12 15 18 9" />
+													<polyline
+														class="s-routes-live-preview-camera-controls"
+														points="6 9 12 15 18 9"
+													/>
 												</svg>
 											</button>
 										</div>
@@ -1159,16 +1246,19 @@
 									{#if hasFormatChoice}
 										{@const selectedFormat = cameraDslrFormat[selectedCameraIndex] ?? 'JPEG'}
 										{@const note = formatNote(selectedFormat)}
-										<div class="control-row">
-											<span class="control-label">{$m.cam_format}</span>
+										<div class="control-row s-routes-live-preview-camera-controls">
+											<span class="control-label s-routes-live-preview-camera-controls"
+												>{$m.cam_format}</span
+											>
 											<button
 												bind:this={formatBtnEl}
-												class="control-btn"
+												class="control-btn s-routes-live-preview-camera-controls"
 												class:open={openDropdown === 'format'}
 												onclick={() => openBasicDropdown('format')}
 											>
-												<span>{selectedFormat}</span>
+												<span class="s-routes-live-preview-camera-controls">{selectedFormat}</span>
 												<svg
+													class="s-routes-live-preview-camera-controls"
 													width="14"
 													height="14"
 													viewBox="0 0 24 24"
@@ -1179,12 +1269,15 @@
 														? 180
 														: 0}deg); transition: transform 0.2s"
 												>
-													<polyline points="6 9 12 15 18 9" />
+													<polyline
+														class="s-routes-live-preview-camera-controls"
+														points="6 9 12 15 18 9"
+													/>
 												</svg>
 											</button>
 										</div>
 										{#if note}
-											<p class="dslr-note">{note}</p>
+											<p class="dslr-note s-routes-live-preview-camera-controls">{note}</p>
 										{/if}
 									{/if}
 								{/if}
@@ -1192,11 +1285,18 @@
 						{/if}
 					</div>
 
-					<div class="accordion-block">
-						<button class="accordion-trigger" onclick={() => toggleSection('focus')}>
-							<div class="acc-left">
-								<span>{$m.cam_section_focus}</span>
-								<span class="info-wrap" title={$m.cam_section_focus_info} aria-hidden="true">
+					<div class="accordion-block s-routes-live-preview-camera-controls">
+						<button
+							class="accordion-trigger s-routes-live-preview-camera-controls"
+							onclick={() => toggleSection('focus')}
+						>
+							<div class="acc-left s-routes-live-preview-camera-controls">
+								<span class="s-routes-live-preview-camera-controls">{$m.cam_section_focus}</span>
+								<span
+									class="info-wrap s-routes-live-preview-camera-controls"
+									title={$m.cam_section_focus_info}
+									aria-hidden="true"
+								>
 									<svg
 										width="12"
 										height="12"
@@ -1204,9 +1304,21 @@
 										fill="none"
 										stroke="currentColor"
 										stroke-width="2"
-										class="info-icon"
+										class="info-icon s-routes-live-preview-camera-controls"
 									>
-										<circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line
+										<circle
+											class="s-routes-live-preview-camera-controls"
+											cx="12"
+											cy="12"
+											r="10"
+										/><line
+											class="s-routes-live-preview-camera-controls"
+											x1="12"
+											y1="8"
+											x2="12"
+											y2="12"
+										/><line
+											class="s-routes-live-preview-camera-controls"
 											x1="12"
 											y1="16"
 											x2="12.01"
@@ -1222,18 +1334,22 @@
 								fill="none"
 								stroke="currentColor"
 								stroke-width="2"
-								class="chevron"
+								class="chevron s-routes-live-preview-camera-controls"
 								class:rotated={openSections.includes('focus')}
 							>
-								<polyline points="6 9 12 15 18 9" />
+								<polyline class="s-routes-live-preview-camera-controls" points="6 9 12 15 18 9" />
 							</svg>
 						</button>
 
 						{#if openSections.includes('focus')}
-							<div class="accordion-content">
+							<div class="accordion-content s-routes-live-preview-camera-controls">
 								{#snippet calibrationButton(label: string)}
 									<!-- Autofocus -->
-									<button class="btn-autofocus" onclick={handleAutoFocus} disabled={isFocusing}>
+									<button
+										class="btn-autofocus s-routes-live-preview-camera-controls"
+										onclick={handleAutoFocus}
+										disabled={isFocusing}
+									>
 										{#if isFocusing}
 											<svg
 												width="14"
@@ -1242,9 +1358,12 @@
 												fill="none"
 												stroke="currentColor"
 												stroke-width="2"
-												class="spin-icon"
+												class="spin-icon s-routes-live-preview-camera-controls"
 											>
-												<path d="M21 12a9 9 0 1 1-6.219-8.56" />
+												<path
+													class="s-routes-live-preview-camera-controls"
+													d="M21 12a9 9 0 1 1-6.219-8.56"
+												/>
 											</svg>
 											{$m.cam_focusing}
 										{:else}
@@ -1255,27 +1374,34 @@
 										<p
 											class:text-success={focusResultOk}
 											class:text-error={!focusResultOk}
-											class="focus-result-msg"
+											class="focus-result-msg s-routes-live-preview-camera-controls"
 										>
 											{focusResultMsg}
 										</p>
 									{/if}
 								{/snippet}
 								{#if capabilitiesFailed}
-									<p class="controls-unavailable" role="alert">{$m.cam_capabilities_failed}</p>
+									<p
+										class="controls-unavailable s-routes-live-preview-camera-controls"
+										role="alert"
+									>
+										{$m.cam_capabilities_failed}
+									</p>
 								{:else if hasFocusControl}
 									{@render calibrationButton($m.cam_autofocus)}
 
-									<div class="zoom-row">
-										<div class="zoom-header">
-											<span class="zoom-row-label">{$m.cam_manual_focus}</span>
-											<span class="zoom-value"
+									<div class="zoom-row s-routes-live-preview-camera-controls">
+										<div class="zoom-header s-routes-live-preview-camera-controls">
+											<span class="zoom-row-label s-routes-live-preview-camera-controls"
+												>{$m.cam_manual_focus}</span
+											>
+											<span class="zoom-value s-routes-live-preview-camera-controls"
 												>{formatDecimal(lensPosition ?? 0, $locale, 1, 1)} dpt</span
 											>
 										</div>
 										<input
 											type="range"
-											class="zoom-slider"
+											class="zoom-slider s-routes-live-preview-camera-controls"
 											min="0"
 											max="10"
 											step="0.1"
@@ -1284,21 +1410,26 @@
 												handleFocusSlider(Number((e.target as HTMLInputElement).value))}
 											aria-label={$m.cam_focus_slider_aria}
 										/>
-										<div class="zoom-ticks">
-											<span title={$m.cam_focus_infinity}>∞</span>
-											<span>5 dpt</span>
-											<span title={$m.cam_focus_macro}>10cm</span>
+										<div class="zoom-ticks s-routes-live-preview-camera-controls">
+											<span
+												class="s-routes-live-preview-camera-controls"
+												title={$m.cam_focus_infinity}>∞</span
+											>
+											<span class="s-routes-live-preview-camera-controls">5 dpt</span>
+											<span class="s-routes-live-preview-camera-controls" title={$m.cam_focus_macro}
+												>10cm</span
+											>
 										</div>
 									</div>
 
-									<div class="zoom-row">
-										<div class="zoom-header">
-											<span class="zoom-row-label">Zoom</span>
-											<span class="zoom-value">
+									<div class="zoom-row s-routes-live-preview-camera-controls">
+										<div class="zoom-header s-routes-live-preview-camera-controls">
+											<span class="zoom-row-label s-routes-live-preview-camera-controls">Zoom</span>
+											<span class="zoom-value s-routes-live-preview-camera-controls">
 												{formatDecimal(cameraZoom[selectedCameraIndex] ?? 1, $locale, 1, 1)}×
 												{#if (cameraZoom[selectedCameraIndex] ?? 1) > 1}
 													<button
-														class="zoom-reset-btn"
+														class="zoom-reset-btn s-routes-live-preview-camera-controls"
 														onclick={() => handleZoomSlider(1)}
 														aria-label={$m.cam_zoom_reset_aria}>{$m.cam_zoom_reset}</button
 													>
@@ -1307,7 +1438,7 @@
 										</div>
 										<input
 											type="range"
-											class="zoom-slider"
+											class="zoom-slider s-routes-live-preview-camera-controls"
 											min="1"
 											max="4"
 											step="0.5"
@@ -1316,22 +1447,27 @@
 												handleZoomSlider(Number((e.target as HTMLInputElement).value))}
 											aria-label={$m.cam_zoom_slider_aria}
 										/>
-										<div class="zoom-ticks">
-											<span>1×</span>
-											<span>2×</span>
-											<span>3×</span>
-											<span>4×</span>
+										<div class="zoom-ticks s-routes-live-preview-camera-controls">
+											<span class="s-routes-live-preview-camera-controls">1×</span>
+											<span class="s-routes-live-preview-camera-controls">2×</span>
+											<span class="s-routes-live-preview-camera-controls">3×</span>
+											<span class="s-routes-live-preview-camera-controls">4×</span>
 										</div>
 									</div>
 								{:else if hasLensCalibration}
 									{@render calibrationButton($m.cam_calibrate_focus)}
 								{:else if isDSLR}
-									<p class="dslr-note">
-										{$m.cam_dslr_note_p1}<strong>MF</strong>{$m.cam_dslr_note_p2}
+									<p class="dslr-note s-routes-live-preview-camera-controls">
+										{$m.cam_dslr_note_p1}<strong class="s-routes-live-preview-camera-controls"
+											>MF</strong
+										>{$m.cam_dslr_note_p2}
 										{$m.cam_dslr_note_p3}
 									</p>
 									{#if describeFocusMode(cameraFocusMode[selectedCameraIndex]) === 'auto'}
-										<p class="dslr-note is-warning" role="status">
+										<p
+											class="dslr-note is-warning s-routes-live-preview-camera-controls"
+											role="status"
+										>
 											{$m.cam_dslr_af_warning(cameraFocusMode[selectedCameraIndex] ?? '')}
 										</p>
 									{/if}
@@ -1340,11 +1476,18 @@
 						{/if}
 					</div>
 
-					<div class="accordion-block">
-						<button class="accordion-trigger" onclick={() => toggleSection('settings')}>
-							<div class="acc-left">
-								<span>{$m.cam_section_settings}</span>
-								<span class="info-wrap" title={$m.cam_section_settings_info} aria-hidden="true">
+					<div class="accordion-block s-routes-live-preview-camera-controls">
+						<button
+							class="accordion-trigger s-routes-live-preview-camera-controls"
+							onclick={() => toggleSection('settings')}
+						>
+							<div class="acc-left s-routes-live-preview-camera-controls">
+								<span class="s-routes-live-preview-camera-controls">{$m.cam_section_settings}</span>
+								<span
+									class="info-wrap s-routes-live-preview-camera-controls"
+									title={$m.cam_section_settings_info}
+									aria-hidden="true"
+								>
 									<svg
 										width="12"
 										height="12"
@@ -1352,9 +1495,21 @@
 										fill="none"
 										stroke="currentColor"
 										stroke-width="2"
-										class="info-icon"
+										class="info-icon s-routes-live-preview-camera-controls"
 									>
-										<circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line
+										<circle
+											class="s-routes-live-preview-camera-controls"
+											cx="12"
+											cy="12"
+											r="10"
+										/><line
+											class="s-routes-live-preview-camera-controls"
+											x1="12"
+											y1="8"
+											x2="12"
+											y2="12"
+										/><line
+											class="s-routes-live-preview-camera-controls"
 											x1="12"
 											y1="16"
 											x2="12.01"
@@ -1370,45 +1525,52 @@
 								fill="none"
 								stroke="currentColor"
 								stroke-width="2"
-								class="chevron"
+								class="chevron s-routes-live-preview-camera-controls"
 								class:rotated={openSections.includes('settings')}
 							>
-								<polyline points="6 9 12 15 18 9" />
+								<polyline class="s-routes-live-preview-camera-controls" points="6 9 12 15 18 9" />
 							</svg>
 						</button>
 
 						{#if openSections.includes('settings')}
-							<div class="accordion-content settings-content">
+							<div class="accordion-content settings-content s-routes-live-preview-camera-controls">
 								{#if capabilitiesFailed}
-									<p class="controls-unavailable" role="alert">{$m.cam_capabilities_failed}</p>
+									<p
+										class="controls-unavailable s-routes-live-preview-camera-controls"
+										role="alert"
+									>
+										{$m.cam_capabilities_failed}
+									</p>
 								{:else if hasLiveControls}
 									<!-- White Balance -->
-									<div class="settings-block">
-										<span class="settings-label">
+									<div class="settings-block s-routes-live-preview-camera-controls">
+										<span class="settings-label s-routes-live-preview-camera-controls">
 											{$m.cam_wb}
 										</span>
-										<div class="wb-row">
+										<div class="wb-row s-routes-live-preview-camera-controls">
 											<!-- wb_auto: auto white balance calibration -->
 											<button
-												class="wb-pipette"
+												class="wb-pipette s-routes-live-preview-camera-controls"
 												onclick={handleWbCalibration}
 												disabled={isWbCalibrating}
 												aria-label={$m.cam_wb_calibrate_aria}
 												title={$m.cam_wb_calibrate_aria}
 											>
 												{#if isWbCalibrating}
-													<span class="material-symbols-outlined icon-sm" aria-hidden="true"
-														>sync</span
+													<span
+														class="material-symbols-outlined icon-sm s-routes-live-preview-camera-controls"
+														aria-hidden="true">sync</span
 													>
 												{:else}
-													<span class="material-symbols-outlined icon-sm" aria-hidden="true"
-														>wb_auto</span
+													<span
+														class="material-symbols-outlined icon-sm s-routes-live-preview-camera-controls"
+														aria-hidden="true">wb_auto</span
 													>
 												{/if}
 											</button>
 											<!-- colorize: click-to-neutralize (experimental) -->
 											<button
-												class="wb-pipette wb-picker-btn"
+												class="wb-pipette wb-picker-btn s-routes-live-preview-camera-controls"
 												class:wb-picker-active={isWbPickerActive}
 												onclick={handleWbPicker}
 												disabled={isWbCalibrating}
@@ -1418,17 +1580,19 @@
 												title={isWbPickerActive ? $m.cam_wb_cancel_aria : $m.cam_wb_sample_aria}
 												aria-pressed={isWbPickerActive}
 											>
-												<span class="material-symbols-outlined icon-sm" aria-hidden="true"
-													>colorize</span
+												<span
+													class="material-symbols-outlined icon-sm s-routes-live-preview-camera-controls"
+													aria-hidden="true">colorize</span
 												>
-												<span class="wb-exp-badge">exp</span>
+												<span class="wb-exp-badge s-routes-live-preview-camera-controls">exp</span>
 											</button>
 										</div>
 										{#if isWbPickerActive}
-											<p class="wb-picker-hint">
+											<p class="wb-picker-hint s-routes-live-preview-camera-controls">
 												{$m.cam_wb_hint}
-												<button class="wb-picker-cancel" onclick={handleWbPicker}
-													>{$m.common_cancel}</button
+												<button
+													class="wb-picker-cancel s-routes-live-preview-camera-controls"
+													onclick={handleWbPicker}>{$m.common_cancel}</button
 												>
 											</p>
 										{/if}
@@ -1436,23 +1600,25 @@
 											<p
 												class:text-success={wbResultOk}
 												class:text-error={!wbResultOk}
-												class="focus-result-msg"
+												class="focus-result-msg s-routes-live-preview-camera-controls"
 											>
 												{wbResultMsg}
 											</p>
 										{/if}
 									</div>
 
-									<div class="settings-block">
-										<span class="settings-label">{$m.cam_temperature}</span>
-										<div class="slider-row">
-											<div class="slider-track-wrapper temp">
+									<div class="settings-block s-routes-live-preview-camera-controls">
+										<span class="settings-label s-routes-live-preview-camera-controls"
+											>{$m.cam_temperature}</span
+										>
+										<div class="slider-row s-routes-live-preview-camera-controls">
+											<div class="slider-track-wrapper temp s-routes-live-preview-camera-controls">
 												<input
 													type="range"
 													min="-100"
 													max="100"
 													bind:value={temperature}
-													class="styled-range"
+													class="styled-range s-routes-live-preview-camera-controls"
 													oninput={() =>
 														applySettings({
 															awb_enable: false,
@@ -1460,20 +1626,24 @@
 														})}
 												/>
 											</div>
-											<div class="slider-val">{temperature}</div>
+											<div class="slider-val s-routes-live-preview-camera-controls">
+												{temperature}
+											</div>
 										</div>
 									</div>
 
-									<div class="settings-block">
-										<span class="settings-label">{$m.cam_tint}</span>
-										<div class="slider-row">
-											<div class="slider-track-wrapper tint">
+									<div class="settings-block s-routes-live-preview-camera-controls">
+										<span class="settings-label s-routes-live-preview-camera-controls"
+											>{$m.cam_tint}</span
+										>
+										<div class="slider-row s-routes-live-preview-camera-controls">
+											<div class="slider-track-wrapper tint s-routes-live-preview-camera-controls">
 												<input
 													type="range"
 													min="-100"
 													max="100"
 													bind:value={tint}
-													class="styled-range"
+													class="styled-range s-routes-live-preview-camera-controls"
 													oninput={() =>
 														applySettings({
 															awb_enable: false,
@@ -1481,13 +1651,18 @@
 														})}
 												/>
 											</div>
-											<div class="slider-val">{tint}</div>
+											<div class="slider-val s-routes-live-preview-camera-controls">{tint}</div>
 										</div>
 									</div>
 
-									<div class="settings-block exposure-block">
-										<span class="settings-label">{$m.cam_exposure}</span>
-										<div class="exposure-val" class:nonzero={exposure !== 0}>
+									<div class="settings-block exposure-block s-routes-live-preview-camera-controls">
+										<span class="settings-label s-routes-live-preview-camera-controls"
+											>{$m.cam_exposure}</span
+										>
+										<div
+											class="exposure-val s-routes-live-preview-camera-controls"
+											class:nonzero={exposure !== 0}
+										>
 											{exposure > 0 ? `+${exposure}` : exposure}
 										</div>
 										<input
@@ -1496,15 +1671,20 @@
 											max="3"
 											step="1"
 											bind:value={exposure}
-											class="styled-range exposure-range"
+											class="styled-range exposure-range s-routes-live-preview-camera-controls"
 											oninput={() => applySettings({ ae_enable: true, exposure_value: exposure })}
 										/>
-										<div class="exposure-marks">
+										<div class="exposure-marks s-routes-live-preview-camera-controls">
 											{#each [-3, -2, -1, 0, 1, 2, 3] as mark (mark)}
-												<div class="e-mark" class:active={mark === exposure}>
-													<div class="e-tick"></div>
+												<div
+													class="e-mark s-routes-live-preview-camera-controls"
+													class:active={mark === exposure}
+												>
+													<div class="e-tick s-routes-live-preview-camera-controls"></div>
 													{#if Math.abs(mark) === 3 || mark === 0}
-														<span>{mark > 0 ? `+${mark}` : mark}</span>
+														<span class="s-routes-live-preview-camera-controls"
+															>{mark > 0 ? `+${mark}` : mark}</span
+														>
 													{/if}
 												</div>
 											{/each}
@@ -1514,18 +1694,27 @@
 									<!-- An empty section is what NEH-152 reported. A failed
                  capabilities request has its own message above; this one
                  covers a camera that lacks the controls. -->
-									<p class="controls-unavailable">{$m.cam_live_controls_unavailable}</p>
+									<p class="controls-unavailable s-routes-live-preview-camera-controls">
+										{$m.cam_live_controls_unavailable}
+									</p>
 								{/if}
 							</div>
 						{/if}
 					</div>
 				{/if}
 
-				<div class="accordion-block">
-					<button class="accordion-trigger" onclick={() => toggleSection('histogram')}>
-						<div class="acc-left">
-							<span>{$m.cam_histogram}</span>
-							<span class="info-wrap" title={$m.cam_histogram_info} aria-hidden="true">
+				<div class="accordion-block s-routes-live-preview-camera-controls">
+					<button
+						class="accordion-trigger s-routes-live-preview-camera-controls"
+						onclick={() => toggleSection('histogram')}
+					>
+						<div class="acc-left s-routes-live-preview-camera-controls">
+							<span class="s-routes-live-preview-camera-controls">{$m.cam_histogram}</span>
+							<span
+								class="info-wrap s-routes-live-preview-camera-controls"
+								title={$m.cam_histogram_info}
+								aria-hidden="true"
+							>
 								<svg
 									width="12"
 									height="12"
@@ -1533,9 +1722,21 @@
 									fill="none"
 									stroke="currentColor"
 									stroke-width="2"
-									class="info-icon"
+									class="info-icon s-routes-live-preview-camera-controls"
 								>
-									<circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line
+									<circle
+										class="s-routes-live-preview-camera-controls"
+										cx="12"
+										cy="12"
+										r="10"
+									/><line
+										class="s-routes-live-preview-camera-controls"
+										x1="12"
+										y1="8"
+										x2="12"
+										y2="12"
+									/><line
+										class="s-routes-live-preview-camera-controls"
 										x1="12"
 										y1="16"
 										x2="12.01"
@@ -1551,10 +1752,10 @@
 							fill="none"
 							stroke="currentColor"
 							stroke-width="2"
-							class="chevron"
+							class="chevron s-routes-live-preview-camera-controls"
 							class:rotated={openSections.includes('histogram')}
 						>
-							<polyline points="6 9 12 15 18 9" />
+							<polyline class="s-routes-live-preview-camera-controls" points="6 9 12 15 18 9" />
 						</svg>
 					</button>
 
@@ -1566,29 +1767,38 @@
              into the first bin and normalizes it to 100, so all zeros happen
              only when no frame has arrived. -->
 						{@const hasData = hist.r.some((v) => v > 0)}
-						<div class="accordion-content">
+						<div class="accordion-content s-routes-live-preview-camera-controls">
 							{#if hasData}
-								<div class="histogram">
+								<div class="histogram s-routes-live-preview-camera-controls">
 									{#each { length: 30 } as _, i (i)}
-										<div class="bar-group">
-											<div class="bar red" style="height:{hist.r[i] ?? 0}%"></div>
-											<div class="bar green" style="height:{hist.g[i] ?? 0}%"></div>
-											<div class="bar blue" style="height:{hist.b[i] ?? 0}%"></div>
+										<div class="bar-group s-routes-live-preview-camera-controls">
+											<div
+												class="bar red s-routes-live-preview-camera-controls"
+												style="height:{hist.r[i] ?? 0}%"
+											></div>
+											<div
+												class="bar green s-routes-live-preview-camera-controls"
+												style="height:{hist.g[i] ?? 0}%"
+											></div>
+											<div
+												class="bar blue s-routes-live-preview-camera-controls"
+												style="height:{hist.b[i] ?? 0}%"
+											></div>
 										</div>
 									{/each}
 								</div>
-								<div class="hist-legend">
-									<div class="leg">
-										<div class="leg-dot r"></div>
-										<span>R</span>
+								<div class="hist-legend s-routes-live-preview-camera-controls">
+									<div class="leg s-routes-live-preview-camera-controls">
+										<div class="leg-dot r s-routes-live-preview-camera-controls"></div>
+										<span class="s-routes-live-preview-camera-controls">R</span>
 									</div>
-									<div class="leg">
-										<div class="leg-dot g"></div>
-										<span>G</span>
+									<div class="leg s-routes-live-preview-camera-controls">
+										<div class="leg-dot g s-routes-live-preview-camera-controls"></div>
+										<span class="s-routes-live-preview-camera-controls">G</span>
 									</div>
-									<div class="leg">
-										<div class="leg-dot b"></div>
-										<span>B</span>
+									<div class="leg s-routes-live-preview-camera-controls">
+										<div class="leg-dot b s-routes-live-preview-camera-controls"></div>
+										<span class="s-routes-live-preview-camera-controls">B</span>
 									</div>
 								</div>
 							{:else}
@@ -1597,7 +1807,9 @@
                  no box, like the one in the Settings section: the box belongs
                  to the chart, and with no chart there is no box. The R/G/B
                  legend is hidden too while there are no bars to explain. -->
-								<p class="controls-unavailable">{$m.cam_histogram_empty}</p>
+								<p class="controls-unavailable s-routes-live-preview-camera-controls">
+									{$m.cam_histogram_empty}
+								</p>
 							{/if}
 						</div>
 					{/if}
@@ -1616,15 +1828,19 @@
 	<!-- Invisible backdrop: a click outside the dropdown closes it -->
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="global-backdrop" onclick={() => (openDropdown = null)}></div>
+	<div
+		class="global-backdrop s-routes-live-preview-camera-controls"
+		onclick={() => (openDropdown = null)}
+	></div>
 
 	<div
-		class="global-dropdown"
+		class="global-dropdown s-routes-live-preview-camera-controls"
 		style="top: {dropdownPos.top}px; left: {dropdownPos.left}px; width: {dropdownPos.width}px"
 	>
 		{#if openDropdown === 'shutter'}
 			{#each isDSLR ? dsrlShutterOptions : shutterOptions as opt (opt)}
 				<button
+					class="s-routes-live-preview-camera-controls"
 					class:selected={opt ===
 						(cameraShutter[selectedCameraIndex] ?? (isDSLR ? '1/125' : '1/125s'))}
 					onclick={() => {
@@ -1642,6 +1858,7 @@
 		{:else if openDropdown === 'iso'}
 			{#each isDSLR ? dsrlIsoOptions : isoOptions as opt (opt)}
 				<button
+					class="s-routes-live-preview-camera-controls"
 					class:selected={opt === (cameraIso[selectedCameraIndex] ?? '100')}
 					onclick={() => {
 						cameraIso = { ...cameraIso, [selectedCameraIndex]: opt };
@@ -1658,6 +1875,7 @@
 		{:else if openDropdown === 'aperture'}
 			{#each isDSLR ? dsrlApertureOptions : apertureOptions as opt (opt)}
 				<button
+					class="s-routes-live-preview-camera-controls"
 					class:selected={opt ===
 						(isDSLR ? (cameraDslrAperture[selectedCameraIndex] ?? '5.6') : aperture)}
 					onclick={() => {
@@ -1674,6 +1892,7 @@
 		{:else if openDropdown === 'format'}
 			{#each formatOptions as opt (opt)}
 				<button
+					class="s-routes-live-preview-camera-controls"
 					class:selected={opt === (cameraDslrFormat[selectedCameraIndex] ?? 'JPEG')}
 					onclick={() => {
 						cameraDslrFormat = { ...cameraDslrFormat, [selectedCameraIndex]: opt };
@@ -1685,854 +1904,3 @@
 		{/if}
 	</div>
 {/if}
-
-<style>
-	/* ── Sidebar wrapper ── */
-	.sidebar-wrapper {
-		height: 100%;
-		display: flex;
-		flex-shrink: 0;
-	}
-
-	.icon-strip {
-		width: 48px;
-		height: 100%;
-		background-color: var(--color-surface-alt);
-		border-right: 1px solid var(--border-color);
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		padding: 8px 0;
-		gap: 4px;
-		flex-shrink: 0;
-	}
-
-	.strip-btn {
-		width: 36px;
-		height: 36px;
-		border: none;
-		background: none;
-		color: var(--color-light-grey);
-		border-radius: var(--radius-sm);
-		cursor: pointer;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		transition:
-			background 0.15s,
-			color 0.15s;
-		padding: 0;
-		flex-shrink: 0;
-	}
-
-	.strip-btn:hover {
-		background: rgba(255, 255, 255, 0.08);
-		color: var(--color-light);
-	}
-
-	.strip-btn.toggle {
-		color: var(--color-primary);
-	}
-
-	.collapse-btn {
-		position: absolute;
-		right: 8px;
-		top: 50%;
-		transform: translateY(-50%);
-		width: 28px;
-		height: 28px;
-		border: none;
-		background: none;
-		color: var(--color-light-grey);
-		border-radius: var(--radius-sm);
-		cursor: pointer;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		transition:
-			background 0.15s,
-			color 0.15s;
-		padding: 0;
-	}
-
-	.collapse-btn:hover {
-		background: rgba(255, 255, 255, 0.08);
-		color: var(--color-light);
-	}
-
-	.spin-icon {
-		animation: spin 1s linear infinite;
-	}
-
-	@keyframes spin {
-		from {
-			transform: rotate(0deg);
-		}
-		to {
-			transform: rotate(360deg);
-		}
-	}
-
-	/* ── Zoom slider (horizontal, per-camera ScalerCrop) ── */
-	.zoom-row {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		padding: 6px 0 2px;
-	}
-
-	.zoom-header {
-		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-	}
-
-	.zoom-row-label {
-		font-size: 11px;
-		color: var(--color-light-grey);
-		user-select: none;
-	}
-
-	.zoom-value {
-		font-size: 11px;
-		font-variant-numeric: tabular-nums;
-		color: var(--color-light);
-		display: flex;
-		align-items: baseline;
-		gap: 4px;
-	}
-
-	.zoom-reset-btn {
-		font-size: 9px;
-		font-family: var(--font-family);
-		color: var(--color-light-grey);
-		background: none;
-		border: none;
-		padding: 0;
-		cursor: pointer;
-		text-decoration: underline;
-	}
-	.zoom-reset-btn:hover {
-		color: var(--color-primary);
-	}
-
-	.zoom-slider {
-		width: 100%;
-		accent-color: var(--color-primary);
-		cursor: pointer;
-	}
-
-	.zoom-ticks {
-		display: flex;
-		justify-content: space-between;
-		font-size: 9px;
-		color: var(--color-light-grey);
-		padding: 0 2px;
-		user-select: none;
-	}
-
-	.cal-dot {
-		font-size: 10px;
-		color: var(--color-success, #4ade80);
-		line-height: 1;
-	}
-
-	.controls-panel {
-		width: 280px;
-		background-color: var(--color-surface-alt);
-		height: 100%;
-		display: flex;
-		flex-direction: column;
-		border-right: 1px solid var(--border-color);
-		overflow-y: auto;
-		overflow-x: visible; /* computes to auto beside overflow-y: auto; the Basic dropdowns escape through position: fixed */
-		flex-shrink: 0;
-		z-index: 20;
-	}
-
-	.controls-panel::-webkit-scrollbar {
-		width: 3px;
-	}
-	.controls-panel::-webkit-scrollbar-thumb {
-		background: var(--border-color);
-		border-radius: 999px;
-	}
-
-	.panel-header {
-		padding: 14px 16px;
-		border-bottom: 1px solid var(--border-color);
-		flex-shrink: 0;
-		text-align: center;
-		position: relative;
-	}
-
-	.panel-title {
-		font-size: var(--text-base);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0;
-	}
-
-	.panel-body {
-		padding: 14px 16px;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-
-	/* ── Radio buttons ── */
-	.camera-mode-row {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 16px;
-	}
-
-	.radio-label {
-		display: flex;
-		align-items: center;
-		gap: 7px;
-		cursor: pointer;
-		user-select: none;
-	}
-
-	.radio-circle {
-		width: 16px;
-		height: 16px;
-		border-radius: 50%;
-		border: 2px solid;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		flex-shrink: 0;
-		transition: border-color 0.15s;
-	}
-
-	.radio-dot {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-	}
-
-	.camera-selector {
-		width: 100%;
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 0 10px 0 12px;
-		height: 38px;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		color: var(--color-light-grey);
-		transition: border-color var(--transition-base);
-		font-family: var(--font-family);
-	}
-
-	.camera-selector:hover {
-		border-color: rgba(255, 255, 255, 0.2);
-	}
-
-	.camera-name {
-		flex: 1;
-		text-align: center;
-		font-weight: var(--fw-bold);
-		font-size: 12px;
-		color: var(--color-light);
-	}
-
-	.relative {
-		position: relative;
-	}
-
-	/* Backdrop for the camera dropdown, which stays inside the panel */
-	.fixed-backdrop {
-		position: fixed;
-		inset: 0;
-		z-index: 29;
-	}
-
-	.camera-dropdown {
-		position: absolute;
-		top: calc(100% + 4px);
-		left: 0;
-		right: 0;
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		overflow: hidden;
-		z-index: 30;
-		box-shadow: var(--shadow-md);
-	}
-
-	.camera-option {
-		width: 100%;
-		padding: 10px 14px;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		font-family: var(--font-family);
-		font-size: 12px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		background: none;
-		border: none;
-		cursor: pointer;
-		transition: background-color var(--transition-fast);
-		min-height: var(--touch-target-min);
-	}
-
-	.camera-option:hover {
-		background-color: var(--color-primary);
-		color: white;
-	}
-	.camera-option.selected {
-		background-color: var(--color-primary);
-		color: white;
-	}
-
-	.camera-status-row {
-		display: flex;
-		align-items: center;
-		gap: 7px;
-	}
-
-	.status-dot {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		flex-shrink: 0;
-	}
-
-	.dot-connected {
-		background-color: #5a8c62;
-		box-shadow: 0 0 8px rgba(90, 140, 98, 0.5);
-	}
-
-	.dot-disconnected {
-		background-color: #e07830;
-		box-shadow: 0 0 8px rgba(224, 120, 48, 0.4);
-	}
-
-	.status-label {
-		font-size: 12px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-
-	.status-warn {
-		color: #e07830;
-	}
-
-	.reconnect-row {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-	}
-
-	.btn-reconnect {
-		height: 36px;
-		background: none;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		font-family: var(--font-family);
-		font-size: 12px;
-		color: var(--color-light-grey);
-		cursor: pointer;
-		transition: all var(--transition-fast);
-	}
-
-	.btn-reconnect:hover {
-		border-color: var(--color-primary);
-		color: var(--color-light);
-	}
-	.btn-reconnect:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	/* ── Auto Focus ── */
-	.btn-autofocus {
-		width: 100%;
-		background-color: var(--color-primary);
-		color: var(--color-light);
-		font-family: var(--font-family);
-		font-size: 12px;
-		font-weight: var(--fw-bold);
-		border: none;
-		border-radius: var(--radius-md);
-		height: 42px;
-		cursor: pointer;
-		transition: background-color var(--transition-base);
-		box-shadow: 0 4px 12px rgba(90, 140, 98, 0.2);
-	}
-
-	.btn-autofocus:hover {
-		background-color: var(--color-primary-hover);
-	}
-	.btn-autofocus:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
-	}
-	.btn-autofocus:disabled:hover {
-		background-color: var(--color-primary);
-	}
-
-	.accordion-block {
-		background-color: var(--color-surface-alt);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		overflow: visible;
-	}
-
-	.accordion-trigger {
-		width: 100%;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 12px 14px;
-		background: none;
-		border: none;
-		cursor: pointer;
-		min-height: var(--touch-target-min);
-		transition: background-color var(--transition-fast);
-		border-radius: var(--radius-md);
-	}
-
-	.accordion-trigger:hover {
-		background-color: rgba(255, 255, 255, 0.03);
-	}
-	.accordion-trigger:disabled {
-		cursor: default;
-	}
-
-	.acc-left {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		font-family: var(--font-family);
-		font-size: 12px;
-		font-weight: var(--fw-semibold);
-		color: var(--color-light);
-	}
-
-	/* The title sits on the <span>, not on the <svg>, because browsers do not
-     reliably show a title on an inline svg. aria-hidden: the screen reader
-     already reads the section name and does not need the visual help text
-     as well. */
-	.info-wrap {
-		display: inline-flex;
-	}
-	.info-icon {
-		color: var(--color-light-grey);
-		opacity: 0.4;
-	}
-
-	.chevron {
-		color: var(--color-light-grey);
-		transition: transform var(--transition-base);
-		flex-shrink: 0;
-	}
-
-	.chevron.rotated {
-		transform: rotate(180deg);
-	}
-
-	.accordion-content {
-		padding: 12px 14px;
-		background-color: var(--color-bg);
-		border-top: 1px solid var(--border-color);
-		border-radius: 0 0 var(--radius-md) var(--radius-md);
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		overflow: visible;
-	}
-
-	.control-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-	}
-
-	.control-label {
-		font-size: 11px;
-		font-weight: var(--fw-medium);
-		color: var(--color-light-grey);
-		white-space: nowrap;
-		flex: 1;
-	}
-
-	.control-btn {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-sm);
-		padding: 0 10px;
-		min-height: var(--touch-target-min);
-		width: 110px;
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		font-family: var(--font-family);
-		font-size: 12px;
-		font-weight: var(--fw-semibold);
-		color: var(--color-light);
-		cursor: pointer;
-		transition: border-color var(--transition-base);
-		position: relative;
-		z-index: 1;
-	}
-
-	.control-btn:hover,
-	.control-btn.open {
-		border-color: var(--color-highlight);
-	}
-
-	/* ── Basic dropdowns (rendered outside the panel, position: fixed) ── */
-
-	.global-backdrop {
-		position: fixed;
-		inset: 0;
-		z-index: 998;
-	}
-
-	.global-dropdown {
-		position: fixed;
-		background-color: var(--color-surface);
-		border: 1px solid var(--color-highlight);
-		border-radius: var(--radius-sm);
-		max-height: 132px; /* 3 items × 44px */
-		overflow-y: auto;
-		z-index: 999;
-		box-shadow: var(--shadow-md);
-	}
-
-	.global-dropdown::-webkit-scrollbar {
-		width: 3px;
-	}
-	.global-dropdown::-webkit-scrollbar-thumb {
-		background: var(--border-color);
-		border-radius: 999px;
-	}
-
-	.global-dropdown button {
-		width: 100%;
-		min-height: 44px;
-		padding: 0 14px;
-		text-align: left;
-		font-family: var(--font-family);
-		font-size: 13px;
-		font-weight: var(--fw-semibold);
-		color: var(--color-light);
-		background: none;
-		border: none;
-		cursor: pointer;
-		display: flex;
-		align-items: center;
-		transition: background-color var(--transition-fast);
-	}
-
-	.global-dropdown button:hover {
-		background-color: rgba(188, 130, 60, 0.2);
-	}
-	.global-dropdown button.selected {
-		background-color: var(--color-highlight);
-		color: white;
-	}
-
-	/* ── Settings ── */
-	.settings-content {
-		gap: 14px;
-	}
-
-	.settings-block {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-
-	.settings-label {
-		font-size: 12px;
-		font-weight: var(--fw-medium);
-		color: var(--color-light);
-	}
-
-	/* White Balance */
-	.wb-row {
-		display: flex;
-		gap: 8px;
-	}
-
-	.wb-pipette {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-sm);
-		min-height: var(--touch-target-min);
-		min-width: var(--touch-target-min);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		color: var(--color-light-grey);
-		cursor: pointer;
-		transition: all var(--transition-base);
-		flex-shrink: 0;
-	}
-
-	.wb-pipette:hover {
-		background-color: var(--color-highlight);
-		color: white;
-	}
-
-	/* ── Gradient sliders (temperature and tint) ── */
-	.slider-row {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-	}
-
-	.slider-track-wrapper {
-		flex: 1;
-		height: 44px;
-		display: flex;
-		align-items: center;
-		border-radius: var(--radius-sm);
-		overflow: hidden;
-		position: relative;
-	}
-
-	.slider-track-wrapper.temp {
-		background: linear-gradient(to right, #4a7ec4, #d4a944);
-		border-radius: 4px;
-		height: 8px;
-		overflow: visible;
-	}
-
-	.slider-track-wrapper.tint {
-		background: linear-gradient(to right, #5a8c62, #9a6c94);
-		border-radius: 4px;
-		height: 8px;
-		overflow: visible;
-	}
-
-	/* The range input sits over the gradient track */
-	.styled-range {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 44px;
-		-webkit-appearance: none;
-		background: transparent;
-		cursor: pointer;
-		margin: 0;
-		top: 50%;
-		transform: translateY(-50%);
-	}
-
-	.styled-range::-webkit-slider-thumb {
-		-webkit-appearance: none;
-		width: 24px;
-		height: 24px;
-		border-radius: 50%;
-		background-color: white;
-		border: 2px solid rgba(0, 0, 0, 0.15);
-		cursor: grab;
-		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-		transition: transform 0.15s;
-	}
-
-	.styled-range::-webkit-slider-thumb:active {
-		transform: scale(1.1);
-		cursor: grabbing;
-	}
-
-	.exposure-block {
-		align-items: center;
-	}
-
-	.exposure-val {
-		font-size: 12px;
-		font-weight: var(--fw-semibold);
-		color: var(--color-light-grey);
-		transition: color var(--transition-fast);
-		text-align: center;
-	}
-
-	.exposure-val.nonzero {
-		color: var(--color-primary);
-	}
-
-	.exposure-range {
-		width: 100%;
-		height: 44px;
-		-webkit-appearance: none;
-		background: transparent;
-		cursor: pointer;
-		position: relative;
-		z-index: 1;
-	}
-
-	.exposure-range::-webkit-slider-runnable-track {
-		height: 4px;
-		background-color: var(--color-surface);
-		border-radius: 999px;
-	}
-
-	.exposure-range::-webkit-slider-thumb {
-		-webkit-appearance: none;
-		width: 20px;
-		height: 20px;
-		border-radius: 50%;
-		background-color: var(--color-primary);
-		border: 2px solid rgba(0, 0, 0, 0.15);
-		cursor: grab;
-		box-shadow: 0 0 8px rgba(90, 140, 98, 0.4);
-		margin-top: -8px;
-		transition: transform 0.15s;
-	}
-
-	.exposure-range::-webkit-slider-thumb:active {
-		transform: scale(1.15);
-		cursor: grabbing;
-	}
-
-	.exposure-marks {
-		display: flex;
-		justify-content: space-between;
-		width: 100%;
-		margin-top: -4px;
-	}
-
-	.e-mark {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 2px;
-		min-width: 0;
-	}
-
-	.e-tick {
-		width: 1px;
-		height: 3px;
-		background-color: var(--color-light-grey);
-		opacity: 0.5;
-	}
-
-	.e-mark.active .e-tick {
-		height: 6px;
-		background-color: var(--color-primary);
-		opacity: 1;
-	}
-	.e-mark span {
-		font-size: 9px;
-		color: var(--color-light-grey);
-	}
-	.e-mark.active span {
-		color: var(--color-primary);
-	}
-
-	.histogram {
-		height: 90px;
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 6px;
-		display: flex;
-		align-items: flex-end;
-		gap: 1px;
-	}
-
-	.bar-group {
-		flex: 1;
-		min-width: 2px;
-		max-width: 6px;
-		height: 100%;
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		justify-content: flex-end;
-	}
-
-	.bar {
-		position: absolute;
-		bottom: 0;
-		width: 100%;
-		border-radius: 1px 1px 0 0;
-	}
-
-	.bar.red {
-		background-color: rgba(192, 90, 68, 0.6);
-	}
-	.bar.green {
-		background-color: rgba(90, 140, 98, 0.6);
-	}
-	.bar.blue {
-		background-color: rgba(74, 112, 144, 0.6);
-	}
-
-	.hist-legend {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 14px;
-		padding-top: 6px;
-	}
-
-	.leg {
-		display: flex;
-		align-items: center;
-		gap: 5px;
-		cursor: pointer;
-	}
-
-	.leg span {
-		font-size: 11px;
-		color: var(--color-light-grey);
-	}
-
-	.leg-dot {
-		width: 10px;
-		height: 10px;
-		border-radius: 50%;
-	}
-
-	.leg-dot.r {
-		background-color: #c05a44;
-	}
-	.leg-dot.g {
-		background-color: var(--color-primary);
-	}
-	.leg-dot.b {
-		background-color: #4a7090;
-	}
-
-	.slider-val {
-		min-width: 48px;
-		height: 36px;
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-sm);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		font-size: 12px;
-		font-weight: var(--fw-semibold);
-		color: var(--color-light);
-		flex-shrink: 0;
-	}
-
-	.controls-unavailable {
-		margin: 0;
-		color: var(--color-light-grey);
-		font-size: var(--text-sm);
-		line-height: 1.4;
-	}
-
-	.dslr-note.is-warning {
-		color: var(--color-warning);
-		margin-top: 6px;
-	}
-</style>

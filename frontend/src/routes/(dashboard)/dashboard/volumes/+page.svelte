@@ -152,17 +152,17 @@
 	}
 </script>
 
-<div class="page">
-	<div class="page-header">
-		<div>
-			<h1 class="page-title">{$m.nav_volumes}</h1>
+<div class="page s-routes-dashboard-volumes-page">
+	<div class="page-header s-routes-dashboard-volumes-page">
+		<div class="s-routes-dashboard-volumes-page">
+			<h1 class="page-title s-routes-dashboard-volumes-page">{$m.nav_volumes}</h1>
 			{#if !isLoading && !loadError}
-				<p class="page-subtitle">{$m.vols_count(volumes.length)}</p>
+				<p class="page-subtitle s-routes-dashboard-volumes-page">{$m.vols_count(volumes.length)}</p>
 			{/if}
 		</div>
 		{#if canCreate}
 			<button
-				class="btn-primary"
+				class="btn-primary s-routes-dashboard-volumes-page"
 				data-tour="nuevo-volumen"
 				onclick={() => {
 					editingVolume = null;
@@ -170,6 +170,7 @@
 				}}
 			>
 				<svg
+					class="s-routes-dashboard-volumes-page"
 					width="14"
 					height="14"
 					viewBox="0 0 24 24"
@@ -178,66 +179,79 @@
 					stroke-width="2.5"
 					aria-hidden="true"
 				>
-					<line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+					<line class="s-routes-dashboard-volumes-page" x1="12" y1="5" x2="12" y2="19" /><line
+						class="s-routes-dashboard-volumes-page"
+						x1="5"
+						y1="12"
+						x2="19"
+						y2="12"
+					/>
 				</svg>
 				{$m.pd_new_volume}
 			</button>
 		{/if}
 	</div>
 
-	<div class="toolbar">
-		<label class="tool-field tool-search">
-			<span class="tool-label">{$m.vols_search_label}</span>
+	<div class="toolbar s-routes-dashboard-volumes-page">
+		<label class="tool-field tool-search s-routes-dashboard-volumes-page">
+			<span class="tool-label s-routes-dashboard-volumes-page">{$m.vols_search_label}</span>
 			<input
 				type="search"
-				class="tool-input"
+				class="tool-input s-routes-dashboard-volumes-page"
 				placeholder={$m.vols_search_placeholder}
 				bind:value={searchQuery}
 			/>
 		</label>
-		<label class="tool-field">
-			<span class="tool-label">{$m.vols_stage_label}</span>
-			<select class="tool-input" bind:value={stageFilter}>
-				<option value="">{$m.vols_stage_all}</option>
+		<label class="tool-field s-routes-dashboard-volumes-page">
+			<span class="tool-label s-routes-dashboard-volumes-page">{$m.vols_stage_label}</span>
+			<select class="tool-input s-routes-dashboard-volumes-page" bind:value={stageFilter}>
+				<option class="s-routes-dashboard-volumes-page" value="">{$m.vols_stage_all}</option>
 				{#each PIPELINE_STAGES as stage (stage)}
-					<option value={stage}>{stageTitle[stage]}</option>
+					<option class="s-routes-dashboard-volumes-page" value={stage}>{stageTitle[stage]}</option>
 				{/each}
 			</select>
 		</label>
 	</div>
 
 	{#if isLoading}
-		<div class="loading">
-			<div class="spinner"></div>
-			<span>{$m.pd_loading}</span>
+		<div class="loading s-routes-dashboard-volumes-page">
+			<div class="spinner s-routes-dashboard-volumes-page"></div>
+			<span class="s-routes-dashboard-volumes-page">{$m.pd_loading}</span>
 		</div>
 	{:else if loadError}
-		<p class="empty-state" role="alert">{$m.vols_load_error}</p>
+		<p class="empty-state s-routes-dashboard-volumes-page" role="alert">{$m.vols_load_error}</p>
 	{:else if filtered.length === 0}
-		<p class="empty-state">{searchQuery || stageFilter ? $m.pd_empty_search : $m.vols_empty}</p>
+		<p class="empty-state s-routes-dashboard-volumes-page">
+			{searchQuery || stageFilter ? $m.pd_empty_search : $m.vols_empty}
+		</p>
 	{:else}
-		<div class="table-wrapper">
-			<table class="volumes-table">
-				<thead>
-					<tr>
-						<th>{$m.pd_col_volume}</th>
-						<th>{$m.vols_col_stem}</th>
-						<th class="text-right">{$m.pd_col_records}</th>
-						<th>{$m.vols_stage_label}</th>
-						{#if canEdit}<th class="text-right">{$m.common_actions}</th>{/if}
+		<div class="table-wrapper s-routes-dashboard-volumes-page">
+			<table class="volumes-table s-routes-dashboard-volumes-page">
+				<thead class="s-routes-dashboard-volumes-page">
+					<tr class="s-routes-dashboard-volumes-page">
+						<th class="s-routes-dashboard-volumes-page">{$m.pd_col_volume}</th>
+						<th class="s-routes-dashboard-volumes-page">{$m.vols_col_stem}</th>
+						<th class="text-right s-routes-dashboard-volumes-page">{$m.pd_col_records}</th>
+						<th class="s-routes-dashboard-volumes-page">{$m.vols_stage_label}</th>
+						{#if canEdit}<th class="text-right s-routes-dashboard-volumes-page"
+								>{$m.common_actions}</th
+							>{/if}
 					</tr>
 				</thead>
-				<tbody>
+				<tbody class="s-routes-dashboard-volumes-page">
 					{#each filtered as volume (volume.id)}
 						{@const stage = stageOf(volume)}
-						<tr class="table-row" onclick={() => openVolume(volume)}>
-							<td>
-								<span class="vol-name">{volume.name}</span>
+						<tr
+							class="table-row s-routes-dashboard-volumes-page"
+							onclick={() => openVolume(volume)}
+						>
+							<td class="s-routes-dashboard-volumes-page">
+								<span class="vol-name s-routes-dashboard-volumes-page">{volume.name}</span>
 								{#if needsStem(volume)}
 									{#if canEdit}
 										<button
 											type="button"
-											class="no-stem-badge"
+											class="no-stem-badge s-routes-dashboard-volumes-page"
 											title={$m.pd_no_stem_title}
 											onclick={(e) => {
 												e.stopPropagation();
@@ -245,24 +259,32 @@
 											}}>{$m.pd_no_stem_badge}</button
 										>
 									{:else}
-										<span class="no-stem-badge" title={$m.pd_no_stem_title}
-											>{$m.pd_no_stem_badge}</span
+										<span
+											class="no-stem-badge s-routes-dashboard-volumes-page"
+											title={$m.pd_no_stem_title}>{$m.pd_no_stem_badge}</span
 										>
 									{/if}
 								{/if}
 								<ColourCardFlag summary={volume.colour_card} volumeId={volume.id} />
 							</td>
-							<td><span class="vol-stem">{volume.filename_stem ?? '—'}</span></td>
-							<td class="text-right">{formatCount(volume.record_count ?? 0, $locale)}</td>
-							<td>
+							<td class="s-routes-dashboard-volumes-page"
+								><span class="vol-stem s-routes-dashboard-volumes-page"
+									>{volume.filename_stem ?? '—'}</span
+								></td
+							>
+							<td class="text-right s-routes-dashboard-volumes-page"
+								>{formatCount(volume.record_count ?? 0, $locale)}</td
+							>
+							<td class="s-routes-dashboard-volumes-page">
 								{#if stage}
-									<span class="status-badge" style={stageBadgeStyle(stage)}
-										>{stageTitle[stage]}</span
+									<span
+										class="status-badge s-routes-dashboard-volumes-page"
+										style={stageBadgeStyle(stage)}>{stageTitle[stage]}</span
 									>
 								{/if}
 							</td>
 							{#if canEdit}
-								<td class="text-right">
+								<td class="text-right s-routes-dashboard-volumes-page">
 									<VolumeRowMenu
 										{volume}
 										onEdit={openEdit}
@@ -289,7 +311,7 @@
 
 {#if deletingVolume}
 	<!-- The focus trap is the caller's, as on the project page. -->
-	<div use:trapFocus={{ returnTo: volumeMenuTrigger }}>
+	<div class="s-routes-dashboard-volumes-page" use:trapFocus={{ returnTo: volumeMenuTrigger }}>
 		<VolumeDeleteModal
 			volume={deletingVolume}
 			moveTargets={volumes}
@@ -298,208 +320,3 @@
 		/>
 	</div>
 {/if}
-
-<style>
-	/* The project page's list styles, for the same rows. */
-	.page {
-		padding: 32px;
-		max-width: 1200px;
-	}
-
-	.page-header {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 12px 16px;
-		margin-bottom: 24px;
-	}
-	.page-title {
-		font-size: var(--text-h2);
-		font-weight: var(--fw-black);
-		color: var(--color-light);
-		margin: 0 0 4px;
-	}
-	.page-subtitle {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0;
-	}
-
-	.btn-primary {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		background-color: var(--color-primary);
-		color: white;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		border: none;
-		border-radius: var(--radius-md);
-		padding: 9px 18px;
-		min-height: var(--touch-target-min);
-		cursor: pointer;
-		transition: background-color var(--transition-base);
-	}
-	.btn-primary:hover {
-		background-color: var(--color-primary-hover);
-	}
-
-	.toolbar {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 12px 16px;
-		margin-bottom: 20px;
-	}
-	.tool-field {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.tool-search {
-		flex: 1;
-		min-width: 220px;
-		max-width: 420px;
-	}
-	.tool-label {
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-	.tool-input {
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 9px 12px;
-		min-height: var(--touch-target-min);
-		outline: none;
-		transition: border-color var(--transition-base);
-	}
-	.tool-input:focus {
-		border-color: var(--color-primary);
-	}
-	.tool-input::placeholder {
-		color: var(--color-light-grey);
-		opacity: 0.5;
-	}
-
-	.loading,
-	.empty-state {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 12px;
-		padding: 48px 24px;
-		margin: 0;
-		color: var(--color-light-grey);
-		font-size: var(--text-sm);
-	}
-	.spinner {
-		width: 20px;
-		height: 20px;
-		border: 2px solid var(--border-color);
-		border-top-color: var(--color-primary);
-		border-radius: 50%;
-		animation: spin 0.8s linear infinite;
-	}
-	@keyframes spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-
-	.table-wrapper {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		/* Visible, as on the project page, so the last row's menu is not cut. */
-		overflow: visible;
-	}
-	/* Round corners without overflow: hidden, as the project page does. */
-	.volumes-table tbody tr:last-child td:first-child {
-		border-bottom-left-radius: var(--radius-xl);
-	}
-	.volumes-table tbody tr:last-child td:last-child {
-		border-bottom-right-radius: var(--radius-xl);
-	}
-	.volumes-table {
-		width: 100%;
-		border-collapse: collapse;
-		font-size: var(--text-sm);
-	}
-	.volumes-table th {
-		padding: 12px 20px;
-		text-align: left;
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		border-bottom: 1px solid var(--border-color);
-		white-space: nowrap;
-	}
-	.volumes-table td {
-		padding: 14px 20px;
-		border-bottom: 1px solid var(--border-color);
-		vertical-align: middle;
-		color: var(--color-light-grey);
-	}
-	.volumes-table tbody tr:last-child td {
-		border-bottom: none;
-	}
-	.text-right {
-		text-align: right;
-	}
-
-	.table-row {
-		cursor: pointer;
-		transition: background-color var(--transition-fast);
-	}
-	.table-row:hover {
-		background-color: rgba(255, 255, 255, 0.02);
-	}
-
-	.vol-name {
-		font-weight: var(--fw-semibold);
-		color: var(--color-light);
-	}
-	.vol-stem {
-		font-family: monospace;
-		font-size: var(--text-sm);
-	}
-
-	.no-stem-badge {
-		display: inline-block;
-		margin-left: 6px;
-		padding: 1px 8px;
-		font-family: var(--font-family);
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-highlight);
-		background: rgba(225, 183, 120, 0.12);
-		border: 1px solid rgba(225, 183, 120, 0.4);
-		border-radius: var(--radius-md);
-		vertical-align: middle;
-	}
-	button.no-stem-badge {
-		cursor: pointer;
-	}
-	button.no-stem-badge:hover {
-		background: rgba(225, 183, 120, 0.22);
-	}
-
-	.status-badge {
-		display: inline-block;
-		font-size: 12px;
-		font-weight: var(--fw-semibold);
-		padding: 3px 10px;
-		border-radius: var(--radius-full);
-		white-space: nowrap;
-	}
-</style>

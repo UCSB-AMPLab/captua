@@ -106,9 +106,9 @@
 
 {#if enabled}
 	{#if canOpen}
-		<button type="button" class="vcc-open" onclick={show}>
-			{#if flag}<ColourCardFlag {summary} {volumeId} />{:else}<span class="vcc-plain"
-					>{$m.cc_sets_open}</span
+		<button type="button" class="vcc-open s-volume-colour-card" onclick={show}>
+			{#if flag}<ColourCardFlag {summary} {volumeId} />{:else}<span
+					class="vcc-plain s-volume-colour-card">{$m.cc_sets_open}</span
 				>{/if}
 		</button>
 	{:else}
@@ -117,42 +117,46 @@
 {/if}
 
 {#if open}
-	<div class="vcc-backdrop" use:toBody use:dismissible={{ onDismiss: close }}>
+	<div class="vcc-backdrop s-volume-colour-card" use:toBody use:dismissible={{ onDismiss: close }}>
 		<div
-			class="vcc-card dialog-fit"
+			class="vcc-card dialog-fit s-volume-colour-card"
 			role="dialog"
 			aria-modal="true"
 			tabindex="-1"
 			aria-labelledby="vcc-title"
 			use:trapFocus
 		>
-			<h3 class="vcc-title" id="vcc-title">{$m.cc_sets_title}</h3>
+			<h3 class="vcc-title s-volume-colour-card" id="vcc-title">{$m.cc_sets_title}</h3>
 			{#if failed}
-				<p class="vcc-error" role="alert">{$m.cc_err_unread}</p>
+				<p class="vcc-error s-volume-colour-card" role="alert">{$m.cc_err_unread}</p>
 			{:else if sets === null}
-				<p class="vcc-note" role="status">{$m.common_loading_ellipsis}</p>
+				<p class="vcc-note s-volume-colour-card" role="status">{$m.common_loading_ellipsis}</p>
 			{:else if sets.length === 0}
-				<p class="vcc-note">{$m.cc_sets_empty}</p>
+				<p class="vcc-note s-volume-colour-card">{$m.cc_sets_empty}</p>
 			{:else}
-				<ul class="vcc-sets">
+				<ul class="vcc-sets s-volume-colour-card">
 					{#each sets as set (set.id)}
 						{@const delivery = deliveryText(set, $m)}
 						{@const by = set.completed_by ?? set.opened_by}
-						<li class="vcc-set" data-cc-set={set.number}>
-							<div class="vcc-set-head">
-								<span class="vcc-set-title">{$m.cc_set_heading(set.number, when(set))}</span>
-								<span class="vcc-outcome" class:is-taken={set.outcome === 'taken'}
-									>{outcome(set)}</span
+						<li class="vcc-set s-volume-colour-card" data-cc-set={set.number}>
+							<div class="vcc-set-head s-volume-colour-card">
+								<span class="vcc-set-title s-volume-colour-card"
+									>{$m.cc_set_heading(set.number, when(set))}</span
+								>
+								<span
+									class="vcc-outcome s-volume-colour-card"
+									class:is-taken={set.outcome === 'taken'}>{outcome(set)}</span
 								>
 							</div>
-							{#if by}<p class="vcc-line">{$m.cc_set_by(by)}</p>{/if}
-							{#if delivery}<p class="vcc-line">{delivery}</p>{/if}
+							{#if by}<p class="vcc-line s-volume-colour-card">{$m.cc_set_by(by)}</p>{/if}
+							{#if delivery}<p class="vcc-line s-volume-colour-card">{delivery}</p>{/if}
 							{#if set.shots.length > 0}
-								<div class="vcc-shots">
+								<div class="vcc-shots s-volume-colour-card">
 									{#each set.shots as shot (shot.id)}
-										<figure class="vcc-shot">
+										<figure class="vcc-shot s-volume-colour-card">
 											{#if shot.preview && !unshown[shot.capture_id]}
 												<img
+													class="s-volume-colour-card"
 													src={colourCardApi.shotImageUrl(volumeId, shot)}
 													alt={$m.cc_shot_camera(shot.camera_index + 1)}
 													loading="lazy"
@@ -160,11 +164,13 @@
 													onerror={() => (unshown = { ...unshown, [shot.capture_id]: true })}
 												/>
 											{:else}
-												<p class="vcc-noimg">
+												<p class="vcc-noimg s-volume-colour-card">
 													{shot.preview ? $m.cc_shot_unshown : $m.cc_shot_raw}
 												</p>
 											{/if}
-											<figcaption>{$m.cc_shot_camera(shot.camera_index + 1)}</figcaption>
+											<figcaption class="s-volume-colour-card">
+												{$m.cc_shot_camera(shot.camera_index + 1)}
+											</figcaption>
 										</figure>
 									{/each}
 								</div>
@@ -173,171 +179,17 @@
 					{/each}
 				</ul>
 			{/if}
-			<div class="vcc-actions">
+			<div class="vcc-actions s-volume-colour-card">
 				{#if failed}
-					<button class="btn btn-secondary" disabled={loading} onclick={() => void load()}
-						>{$m.common_retry}</button
+					<button
+						class="btn btn-secondary s-volume-colour-card"
+						disabled={loading}
+						onclick={() => void load()}>{$m.common_retry}</button
 					>
 				{/if}
-				<button class="btn btn-ghost" onclick={close}>{$m.common_close}</button>
+				<button class="btn btn-ghost s-volume-colour-card" onclick={close}>{$m.common_close}</button
+				>
 			</div>
 		</div>
 	</div>
 {/if}
-
-<style>
-	.vcc-open {
-		display: inline-flex;
-		align-items: center;
-		min-height: var(--touch-target-min);
-		padding: 0;
-		border: none;
-		background: none;
-		font-family: var(--font-family);
-		cursor: pointer;
-		flex-shrink: 0;
-	}
-	.vcc-open :global([data-colour-card-flag]) {
-		margin-left: 0;
-	}
-	.vcc-plain {
-		font-size: var(--text-xs);
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-decoration: underline;
-		white-space: nowrap;
-	}
-	.vcc-open:hover .vcc-plain,
-	.vcc-open:focus-visible .vcc-plain {
-		color: var(--color-light);
-	}
-
-	.vcc-backdrop {
-		position: fixed;
-		inset: 0;
-		background-color: rgba(0, 0, 0, 0.6);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 210;
-		padding: 24px;
-	}
-	.vcc-card {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		background-color: var(--color-surface-alt);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 20px 24px;
-		width: 100%;
-		max-width: 640px;
-		box-shadow: var(--shadow-lg);
-		box-sizing: border-box;
-	}
-	.vcc-title {
-		margin: 0;
-		font-size: var(--text-h4);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-	.vcc-note,
-	.vcc-line {
-		margin: 0;
-		font-size: var(--text-sm);
-		line-height: 1.4;
-		color: var(--color-light-grey);
-	}
-	.vcc-error {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-error);
-	}
-	.vcc-sets {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	.vcc-set {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		padding: 10px 12px;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		background-color: var(--color-surface);
-	}
-	.vcc-set-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 4px 10px;
-	}
-	.vcc-set-title {
-		font-size: var(--text-base);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-	.vcc-outcome {
-		font-size: 12px;
-		font-weight: var(--fw-semibold);
-		padding: 2px 8px;
-		border-radius: var(--radius-full);
-		color: var(--color-highlight);
-		border: 1px solid rgba(225, 183, 120, 0.4);
-	}
-	.vcc-outcome.is-taken {
-		color: var(--color-success);
-		border-color: var(--color-success);
-	}
-	.vcc-shots {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 10px;
-		margin-top: 4px;
-	}
-	.vcc-shot {
-		margin: 0;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 4px;
-		width: 132px;
-	}
-	.vcc-shot img {
-		width: 132px;
-		height: 96px;
-		object-fit: contain;
-		border-radius: var(--radius-sm);
-		background: #0a0a0a;
-	}
-	.vcc-noimg {
-		margin: 0;
-		width: 132px;
-		min-height: 96px;
-		box-sizing: border-box;
-		padding: 6px;
-		display: flex;
-		align-items: center;
-		font-size: 12px;
-		line-height: 1.35;
-		color: var(--color-light-grey);
-		background: var(--color-surface-alt);
-		border-radius: var(--radius-sm);
-	}
-	.vcc-shot figcaption {
-		font-size: 12px;
-		color: var(--color-light-grey);
-	}
-	.vcc-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 10px;
-	}
-	.vcc-actions .btn {
-		min-height: var(--touch-target-min);
-	}
-</style>

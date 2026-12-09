@@ -6,7 +6,7 @@
 	// power confirmation are AccountMenu's, which the dashboard sidebar's user
 	// row opens too; this file adds the avatar trigger and the identity header.
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { authStore } from '$lib/stores/auth';
 	import { roleLabel } from '$lib/i18n';
@@ -23,7 +23,7 @@
 <AccountMenu>
 	{#snippet trigger({ open, toggle })}
 		<button
-			class="user-avatar"
+			class="user-avatar s-user-menu"
 			aria-label={label}
 			aria-haspopup="menu"
 			aria-expanded={open}
@@ -34,55 +34,9 @@
 	{/snippet}
 
 	{#snippet identity()}
-		<div class="menu-identity">
-			<span class="menu-name">{user?.username ?? '—'}</span>
-			<span class="menu-role">{$roleLabel(user?.role)}</span>
+		<div class="menu-identity s-user-menu">
+			<span class="menu-name s-user-menu">{user?.username ?? '—'}</span>
+			<span class="menu-role s-user-menu">{$roleLabel(user?.role)}</span>
 		</div>
 	{/snippet}
 </AccountMenu>
-
-<style>
-	/* 44px, the touch minimum. Both bars are 72px tall, so it fits without
-     stretching them. */
-	.user-avatar {
-		width: var(--touch-target-min);
-		height: var(--touch-target-min);
-		border-radius: var(--radius-full);
-		background-color: var(--color-primary);
-		border: 1px solid rgba(255, 255, 255, 0.1);
-		color: var(--color-light);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		cursor: pointer;
-		padding: 0;
-		transition: background-color var(--transition-base);
-	}
-	.user-avatar:hover,
-	.user-avatar[aria-expanded='true'] {
-		background-color: var(--color-primary-hover);
-	}
-
-	.menu-identity {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		padding: 10px 12px;
-		min-width: 0;
-	}
-	.menu-name {
-		color: var(--color-light);
-		font-size: var(--text-base);
-		font-weight: var(--fw-bold);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.menu-role {
-		color: var(--color-light-grey);
-		font-size: var(--text-sm);
-	}
-</style>

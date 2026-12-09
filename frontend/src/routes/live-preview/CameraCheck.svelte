@@ -524,23 +524,27 @@
 <svelte:window onkeydown={handleKeydown} />
 
 {#snippet zoomControl(which: 'both' | Side, value: number | null)}
-	<div class="zc" data-zoom={which}>
+	<div class="zc s-routes-live-preview-camera-check" data-zoom={which}>
 		<button
-			class="btn btn-secondary ck-icon-btn"
+			class="btn btn-secondary ck-icon-btn s-routes-live-preview-camera-check"
 			data-dir="out"
 			aria-label={$m.camcheck_zoom_out(which)}
 			title={$m.camcheck_zoom_out(which)}
 			disabled={zoomDisabled || value == null || value <= 0}
 			onclick={() => (which === 'both' ? zoomBoth(-1) : zoomOne(which, -1))}>−</button
 		>
-		<span class="zc-num">
-			<span class="zc-val" class:is-off={which === 'right' && stepsDiffer} aria-live="polite"
-				>{value ?? '—'}</span
+		<span class="zc-num s-routes-live-preview-camera-check">
+			<span
+				class="zc-val s-routes-live-preview-camera-check"
+				class:is-off={which === 'right' && stepsDiffer}
+				aria-live="polite">{value ?? '—'}</span
 			>
-			{#if lastStep !== null}<span class="zc-of">{$m.camcheck_zoom_of(lastStep)}</span>{/if}
+			{#if lastStep !== null}<span class="zc-of s-routes-live-preview-camera-check"
+					>{$m.camcheck_zoom_of(lastStep)}</span
+				>{/if}
 		</span>
 		<button
-			class="btn btn-secondary ck-icon-btn"
+			class="btn btn-secondary ck-icon-btn s-routes-live-preview-camera-check"
 			data-dir="in"
 			aria-label={$m.camcheck_zoom_in(which)}
 			title={$m.camcheck_zoom_in(which)}
@@ -551,7 +555,7 @@
 {/snippet}
 
 <div
-	class="ck-view"
+	class="ck-view s-routes-live-preview-camera-check"
 	bind:this={viewEl}
 	data-camera-check
 	role="dialog"
@@ -562,73 +566,108 @@
 	use:trapFocus
 	use:dismissible={{ onDismiss: close, escape: closesOnEscape, backdrop: false }}
 >
-	<div class="topbar">
-		<div class="topbar-left">
-			<div class="topbar-title">
-				<span class="ck-name" id="ck-title">{$m.camcheck_title}</span>
+	<div class="topbar s-routes-live-preview-camera-check">
+		<div class="topbar-left s-routes-live-preview-camera-check">
+			<div class="topbar-title s-routes-live-preview-camera-check">
+				<span class="ck-name s-routes-live-preview-camera-check" id="ck-title"
+					>{$m.camcheck_title}</span
+				>
 				{#if projectName || volumeName}
-					<nav class="breadcrumb" aria-label={$m.tb_breadcrumb_nav}>
-						{#if projectName}<span class="bc-item">{projectName}</span>{/if}
-						{#if projectName && volumeName}<span class="bc-item bc-sep" aria-hidden="true">/</span
+					<nav
+						class="breadcrumb s-routes-live-preview-camera-check"
+						aria-label={$m.tb_breadcrumb_nav}
+					>
+						{#if projectName}<span class="bc-item s-routes-live-preview-camera-check"
+								>{projectName}</span
 							>{/if}
-						{#if volumeName}<span class="bc-item bc-volume">{volumeName}</span>{/if}
+						{#if projectName && volumeName}<span
+								class="bc-item bc-sep s-routes-live-preview-camera-check"
+								aria-hidden="true">/</span
+							>{/if}
+						{#if volumeName}<span class="bc-item bc-volume s-routes-live-preview-camera-check"
+								>{volumeName}</span
+							>{/if}
 					</nav>
 				{/if}
 			</div>
 		</div>
 
-		<div class="ck-status" role="group" aria-label={$m.camcheck_details_title}>
+		<div
+			class="ck-status s-routes-live-preview-camera-check"
+			role="group"
+			aria-label={$m.camcheck_details_title}
+		>
 			{#each SIDES as side (side)}
 				{@const conn = reach(side)}
 				<button
-					class="cs-btn"
+					class="cs-btn s-routes-live-preview-camera-check"
 					data-chip={side}
 					aria-label={$m.camcheck_chip_aria(side)}
 					title={sideLabel(side)}
 					onclick={() => (detailsOpen = true)}
 				>
 					<span
-						class="cam-badge"
+						class="cam-badge s-routes-live-preview-camera-check"
 						class:ok={conn === 'ok' && !notAnswering(side)}
 						class:err={conn === 'down' || notAnswering(side)}
 					>
 						{#if conn === 'ok' && !notAnswering(side)}
-							<span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+							<span
+								class="material-symbols-outlined s-routes-live-preview-camera-check"
+								aria-hidden="true">check_circle</span
+							>
 						{:else if conn === 'down' || notAnswering(side)}
-							<span class="material-symbols-outlined" aria-hidden="true">error</span>
+							<span
+								class="material-symbols-outlined s-routes-live-preview-camera-check"
+								aria-hidden="true">error</span
+							>
 						{/if}
-						<span
-							><span class="material-symbols-outlined cs-cam" aria-hidden="true">photo_camera</span
+						<span class="s-routes-live-preview-camera-check"
+							><span
+								class="material-symbols-outlined cs-cam s-routes-live-preview-camera-check"
+								aria-hidden="true">photo_camera</span
 							>{chipCamera(side)} · {chipTerm(side)}</span
 						>
 						{#if conn === 'ok' && notAnswering(side)}
-							<span>· {$m.camcheck_not_answering}</span>
+							<span class="s-routes-live-preview-camera-check">· {$m.camcheck_not_answering}</span>
 						{:else if conn === 'ok' && deviceOf(side)?.model}
-							<span class="cs-model">· {deviceOf(side)?.model}</span>
+							<span class="cs-model s-routes-live-preview-camera-check"
+								>· {deviceOf(side)?.model}</span
+							>
 						{:else if conn === 'down'}
-							<span>· {$m.camcheck_not_reachable}</span>
+							<span class="s-routes-live-preview-camera-check">· {$m.camcheck_not_reachable}</span>
 						{/if}
-						<span class="material-symbols-outlined cs-more" aria-hidden="true">expand_more</span>
+						<span
+							class="material-symbols-outlined cs-more s-routes-live-preview-camera-check"
+							aria-hidden="true">expand_more</span
+						>
 					</span>
 				</button>
 			{/each}
 		</div>
 
-		<div class="topbar-right">
-			<button class="btn-review" onclick={close} disabled={operating}>
-				<span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
-				<span>{$m.camcheck_back}</span>
+		<div class="topbar-right s-routes-live-preview-camera-check">
+			<button
+				class="btn-review s-routes-live-preview-camera-check"
+				onclick={close}
+				disabled={operating}
+			>
+				<span
+					class="material-symbols-outlined s-routes-live-preview-camera-check"
+					aria-hidden="true">arrow_back</span
+				>
+				<span class="s-routes-live-preview-camera-check">{$m.camcheck_back}</span>
 			</button>
 		</div>
 	</div>
 
-	<div class="sf">
-		<div class="sf-body">
-			<div class="sf-board">
+	<div class="sf s-routes-live-preview-camera-check">
+		<div class="sf-body s-routes-live-preview-camera-check">
+			<div class="sf-board s-routes-live-preview-camera-check">
 				{#each SIDES as side, i (side)}
 					{@const shot = shotOf(side)}
 					<div
-						class="sf-frame"
+						class="sf-frame s-routes-live-preview-camera-check"
 						class:empty={shot.status !== 'ok'}
 						data-frame={side}
 						data-stale={stale && shot.status === 'ok' ? '' : undefined}
@@ -637,7 +676,7 @@
 					>
 						{#if shot.status === 'ok' && shot.url}
 							<img
-								class="ck-img"
+								class="ck-img s-routes-live-preview-camera-check"
 								src={shot.url}
 								alt={sideLabel(side)}
 								draggable="false"
@@ -646,21 +685,28 @@
 								style={panes.imageStyle(i)}
 							/>
 						{:else if shot.status === 'busy'}
-							<p class="empty-msg" role="status">
-								<span class="img-viewer-spinner" aria-hidden="true"></span>{$m.camcheck_taking}
+							<p class="empty-msg s-routes-live-preview-camera-check" role="status">
+								<span
+									class="img-viewer-spinner s-routes-live-preview-camera-check"
+									aria-hidden="true"
+								></span>{$m.camcheck_taking}
 							</p>
 						{:else if reach(side) === 'down'}
-							<p class="empty-msg is-error">
-								<span class="material-symbols-outlined" aria-hidden="true">error</span
+							<p class="empty-msg is-error s-routes-live-preview-camera-check">
+								<span
+									class="material-symbols-outlined s-routes-live-preview-camera-check"
+									aria-hidden="true">error</span
 								>{$m.camcheck_frame_unreachable}
 							</p>
 						{:else if shot.status === 'error'}
-							<p class="empty-msg is-error" role="alert">
-								<span class="material-symbols-outlined" aria-hidden="true">error</span
+							<p class="empty-msg is-error s-routes-live-preview-camera-check" role="alert">
+								<span
+									class="material-symbols-outlined s-routes-live-preview-camera-check"
+									aria-hidden="true">error</span
 								>{$m.camcheck_test_failed(shot.detail)}
 							</p>
 						{:else}
-							<p class="empty-msg">{$m.camcheck_no_capture}</p>
+							<p class="empty-msg s-routes-live-preview-camera-check">{$m.camcheck_no_capture}</p>
 						{/if}
 						<PageCameraLabel
 							role={side}
@@ -669,7 +715,7 @@
 						/>
 						{#if onRotateDegChange}
 							<button
-								class="float-btn ck-turn"
+								class="float-btn ck-turn s-routes-live-preview-camera-check"
 								data-turn
 								aria-label={$m.camcheck_turn_aria(side)}
 								title={$m.camcheck_turn_title}
@@ -678,6 +724,7 @@
 							>
 								<!-- The mock-up's "turn" icon: the app's icon font has none. -->
 								<svg
+									class="s-routes-live-preview-camera-check"
 									width="22"
 									height="22"
 									viewBox="0 0 24 24"
@@ -688,150 +735,195 @@
 									stroke-linejoin="round"
 									aria-hidden="true"
 								>
-									<path d="M4 12a8 8 0 1 0 2.3-5.6" />
-									<path d="M4 4v4h4" />
+									<path class="s-routes-live-preview-camera-check" d="M4 12a8 8 0 1 0 2.3-5.6" />
+									<path class="s-routes-live-preview-camera-check" d="M4 4v4h4" />
 								</svg>
 							</button>
 						{/if}
 						{#if shot.status === 'ok'}
 							<button
-								class="float-btn ck-full"
+								class="float-btn ck-full s-routes-live-preview-camera-check"
 								aria-label={$m.camcheck_full_size_aria(side)}
 								title={$m.vol_zoom_actual}
 								onclick={() => (viewerOpen = true)}
-								><span class="ck-glyph" aria-hidden="true">1:1</span></button
+								><span class="ck-glyph s-routes-live-preview-camera-check" aria-hidden="true"
+									>1:1</span
+								></button
 							>
 						{/if}
 					</div>
 				{/each}
 			</div>
 
-			<div class="ck-col">
-				<p class="sf-small ck-correct">{$m.camcheck_right_page_hint}</p>
+			<div class="ck-col s-routes-live-preview-camera-check">
+				<p class="sf-small ck-correct s-routes-live-preview-camera-check">
+					{$m.camcheck_right_page_hint}
+				</p>
 				{#if devicesFailed}
-					<div class="action-notice is-error" role="alert">
-						<span class="material-symbols-outlined" aria-hidden="true">error</span>
-						<span class="action-notice-text">{$m.camcheck_devices_failed}</span>
+					<div class="action-notice is-error s-routes-live-preview-camera-check" role="alert">
+						<span
+							class="material-symbols-outlined s-routes-live-preview-camera-check"
+							aria-hidden="true">error</span
+						>
+						<span class="action-notice-text s-routes-live-preview-camera-check"
+							>{$m.camcheck_devices_failed}</span
+						>
 					</div>
 				{/if}
 				{#each unreachable as side (side)}
-					<div class="action-notice is-error" role="alert">
-						<span class="material-symbols-outlined" aria-hidden="true">error</span>
-						<span class="action-notice-text"
-							><strong>{$m.camcheck_unreachable_title(side)}</strong>
+					<div class="action-notice is-error s-routes-live-preview-camera-check" role="alert">
+						<span
+							class="material-symbols-outlined s-routes-live-preview-camera-check"
+							aria-hidden="true">error</span
+						>
+						<span class="action-notice-text s-routes-live-preview-camera-check"
+							><strong class="s-routes-live-preview-camera-check"
+								>{$m.camcheck_unreachable_title(side)}</strong
+							>
 							{$m.camcheck_unreachable_body}</span
 						>
 					</div>
 				{/each}
 				{#each silent as side (side)}
-					<div class="action-notice is-error ck-silent" role="alert">
-						<span class="material-symbols-outlined" aria-hidden="true">error</span>
-						<span class="action-notice-text"
+					<div
+						class="action-notice is-error ck-silent s-routes-live-preview-camera-check"
+						role="alert"
+					>
+						<span
+							class="material-symbols-outlined s-routes-live-preview-camera-check"
+							aria-hidden="true">error</span
+						>
+						<span class="action-notice-text s-routes-live-preview-camera-check"
 							>{$m.lv_camera_not_answering($m.lv_camera_in_sentence({ role: side }))}</span
 						>
-						<button class="btn btn-secondary" onclick={() => power?.ask('reboot')}
-							>{$m.config_reboot_label}</button
+						<button
+							class="btn btn-secondary s-routes-live-preview-camera-check"
+							onclick={() => power?.ask('reboot')}>{$m.config_reboot_label}</button
 						>
 					</div>
 				{/each}
 				{#if !hasPicture && !capturing && unreachable.length === 0}
-					<div class="ck-result">
-						<span class="material-symbols-outlined" aria-hidden="true">photo_camera</span>
-						<span>{$m.camcheck_idle}</span>
+					<div class="ck-result s-routes-live-preview-camera-check">
+						<span
+							class="material-symbols-outlined s-routes-live-preview-camera-check"
+							aria-hidden="true">photo_camera</span
+						>
+						<span class="s-routes-live-preview-camera-check">{$m.camcheck_idle}</span>
 					</div>
 				{/if}
 
 				{#if stepped && zoomControls}
-					<section class="ck-sec">
-						<span class="ck-label">{linked ? $m.camcheck_zoom_both : $m.camcheck_zoom_each}</span>
+					<section class="ck-sec s-routes-live-preview-camera-check">
+						<span class="ck-label s-routes-live-preview-camera-check"
+							>{linked ? $m.camcheck_zoom_both : $m.camcheck_zoom_each}</span
+						>
 						{#if linked}
-							<div class="ck-row">
+							<div class="ck-row s-routes-live-preview-camera-check">
 								{@render zoomControl('both', stepOf('left'))}
-								<span class="ck-spacer"></span>
-								<button class="btn btn-ghost" onclick={() => (linked = false)} disabled={operating}
-									>{$m.camcheck_adjust_separately}</button
+								<span class="ck-spacer s-routes-live-preview-camera-check"></span>
+								<button
+									class="btn btn-ghost s-routes-live-preview-camera-check"
+									onclick={() => (linked = false)}
+									disabled={operating}>{$m.camcheck_adjust_separately}</button
 								>
 							</div>
 						{:else}
-							<div class="zc-pair">
+							<div class="zc-pair s-routes-live-preview-camera-check">
 								{#each SIDES as side (side)}
-									<div class="zc-cam">
-										<span class="sf-small">{sideLabel(side)}</span>
+									<div class="zc-cam s-routes-live-preview-camera-check">
+										<span class="sf-small s-routes-live-preview-camera-check"
+											>{sideLabel(side)}</span
+										>
 										{@render zoomControl(side, stepOf(side))}
 									</div>
 								{/each}
 							</div>
-							<div class="ck-row">
+							<div class="ck-row s-routes-live-preview-camera-check">
 								{#if stepsDiffer}
-									<button class="btn btn-secondary" onclick={match} disabled={zoomDisabled}
-										>{$m.camcheck_match}</button
+									<button
+										class="btn btn-secondary s-routes-live-preview-camera-check"
+										onclick={match}
+										disabled={zoomDisabled}>{$m.camcheck_match}</button
 									>
 								{/if}
-								<button class="btn btn-ghost" onclick={together} disabled={stepsDiffer || operating}
-									>{$m.camcheck_adjust_together}</button
+								<button
+									class="btn btn-ghost s-routes-live-preview-camera-check"
+									onclick={together}
+									disabled={stepsDiffer || operating}>{$m.camcheck_adjust_together}</button
 								>
 							</div>
 						{/if}
 						{#if !stepsKnown}
-							<p class="sf-small">{$m.camcheck_zoom_first}</p>
+							<p class="sf-small s-routes-live-preview-camera-check">{$m.camcheck_zoom_first}</p>
 						{/if}
 						{#if zoomError}
-							<p class="ck-error" role="alert">{zoomError}</p>
+							<p class="ck-error s-routes-live-preview-camera-check" role="alert">{zoomError}</p>
 						{/if}
 						{#if stale}
-							<p class="ck-stale">
-								<span class="material-symbols-outlined" aria-hidden="true">refresh</span>
-								<span>{$m.camcheck_stale}</span>
+							<p class="ck-stale s-routes-live-preview-camera-check">
+								<span
+									class="material-symbols-outlined s-routes-live-preview-camera-check"
+									aria-hidden="true">refresh</span
+								>
+								<span class="s-routes-live-preview-camera-check">{$m.camcheck_stale}</span>
 							</p>
 						{/if}
 					</section>
 				{:else if dslr}
-					<section class="ck-sec">
-						<span class="ck-label">{$m.camcheck_zoom}</span>
+					<section class="ck-sec s-routes-live-preview-camera-check">
+						<span class="ck-label s-routes-live-preview-camera-check">{$m.camcheck_zoom}</span>
 						{#if focals}
-							<div class="fl-pair">
+							<div class="fl-pair s-routes-live-preview-camera-check">
 								{#each SIDES as side (side)}
-									<div class="fl-cam">
-										<span class="sf-small">{sideLabel(side)}</span>
+									<div class="fl-cam s-routes-live-preview-camera-check">
+										<span class="sf-small s-routes-live-preview-camera-check"
+											>{sideLabel(side)}</span
+										>
 										<span
-											class="fl-val"
+											class="fl-val s-routes-live-preview-camera-check"
 											class:is-off={side === 'right' && focals.mismatch !== null}
 											data-focal={side}
-											>{$m.camcheck_focal_value(focals[side])}<span class="fl-unit"
-												>{$m.camcheck_mm}</span
+											>{$m.camcheck_focal_value(focals[side])}<span
+												class="fl-unit s-routes-live-preview-camera-check">{$m.camcheck_mm}</span
 											></span
 										>
 									</div>
 								{/each}
 							</div>
 							{#if focals.mismatch}
-								<div class="action-notice" role="status">
-									<span class="material-symbols-outlined" aria-hidden="true">warning</span>
-									<span class="action-notice-text"
-										><strong>{$m.camcheck_focal_differ_title}</strong>
+								<div class="action-notice s-routes-live-preview-camera-check" role="status">
+									<span
+										class="material-symbols-outlined s-routes-live-preview-camera-check"
+										aria-hidden="true">warning</span
+									>
+									<span class="action-notice-text s-routes-live-preview-camera-check"
+										><strong class="s-routes-live-preview-camera-check"
+											>{$m.camcheck_focal_differ_title}</strong
+										>
 										{$m.camcheck_focal_differ_body}</span
 									>
 								</div>
 							{:else}
-								<p class="sf-small">{$m.camcheck_focal_read}</p>
+								<p class="sf-small s-routes-live-preview-camera-check">{$m.camcheck_focal_read}</p>
 							{/if}
 						{:else}
-							<p class="sf-small">{$m.camcheck_focal_hint}</p>
+							<p class="sf-small s-routes-live-preview-camera-check">{$m.camcheck_focal_hint}</p>
 						{/if}
 					</section>
 				{/if}
 
-				<section class="ck-sec">
-					<span class="ck-label">{$m.camcheck_focus}</span>
-					<div class="ck-row ck-focus">
-						<p class="sf-small">{$m.camcheck_focus_hint}</p>
+				<section class="ck-sec s-routes-live-preview-camera-check">
+					<span class="ck-label s-routes-live-preview-camera-check">{$m.camcheck_focus}</span>
+					<div class="ck-row ck-focus s-routes-live-preview-camera-check">
+						<p class="sf-small s-routes-live-preview-camera-check">{$m.camcheck_focus_hint}</p>
 						{#if dslr}
 							<button
-								class="btn btn-secondary"
+								class="btn btn-secondary s-routes-live-preview-camera-check"
 								onclick={() => (refocusOpen = true)}
 								disabled={operating}
 							>
 								<svg
+									class="s-routes-live-preview-camera-check"
 									width="18"
 									height="18"
 									viewBox="0 0 24 24"
@@ -842,11 +934,12 @@
 									aria-hidden="true"
 								>
 									<path
+										class="s-routes-live-preview-camera-check"
 										d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"
 									/>
-									<circle cx="12" cy="12" r="3" />
+									<circle class="s-routes-live-preview-camera-check" cx="12" cy="12" r="3" />
 								</svg>
-								<span>{$m.focus_refocus}</span>
+								<span class="s-routes-live-preview-camera-check">{$m.focus_refocus}</span>
 							</button>
 						{/if}
 					</div>
@@ -854,17 +947,26 @@
 			</div>
 		</div>
 
-		<div class="sf-foot">
-			<span class="sf-small">{$m.camcheck_discarded}</span>
-			<span class="ck-spacer"></span>
+		<div class="sf-foot s-routes-live-preview-camera-check">
+			<span class="sf-small s-routes-live-preview-camera-check">{$m.camcheck_discarded}</span>
+			<span class="ck-spacer s-routes-live-preview-camera-check"></span>
 			{#if onChangeRoles}
-				<button class="btn btn-ghost" onclick={changeRoles} disabled={operating}
-					>{$m.camwhich_open}</button
+				<button
+					class="btn btn-ghost s-routes-live-preview-camera-check"
+					onclick={changeRoles}
+					disabled={operating}>{$m.camwhich_open}</button
 				>
 			{/if}
-			<button class="btn btn-primary" onclick={takePictures} disabled={operating}>
-				<span class="material-symbols-outlined" aria-hidden="true">photo_camera</span>
-				<span>{$m.camcheck_take}</span>
+			<button
+				class="btn btn-primary s-routes-live-preview-camera-check"
+				onclick={takePictures}
+				disabled={operating}
+			>
+				<span
+					class="material-symbols-outlined s-routes-live-preview-camera-check"
+					aria-hidden="true">photo_camera</span
+				>
+				<span class="s-routes-live-preview-camera-check">{$m.camcheck_take}</span>
 			</button>
 		</div>
 	</div>
@@ -891,52 +993,62 @@
 	{/if}
 
 	{#if detailsOpen}
-		<div class="modal-backdrop" use:dismissible={{ onDismiss: () => (detailsOpen = false) }}>
+		<div
+			class="modal-backdrop s-routes-live-preview-camera-check"
+			use:dismissible={{ onDismiss: () => (detailsOpen = false) }}
+		>
 			<div
-				class="modal-card cd-card dialog-fit"
+				class="modal-card cd-card dialog-fit s-routes-live-preview-camera-check"
 				role="dialog"
 				aria-modal="true"
 				tabindex="-1"
 				aria-labelledby="cd-title"
 				use:trapFocus
 			>
-				<h3 class="modal-title" id="cd-title">{$m.camcheck_details_title}</h3>
-				<div class="cd-grid">
+				<h3 class="modal-title s-routes-live-preview-camera-check" id="cd-title">
+					{$m.camcheck_details_title}
+				</h3>
+				<div class="cd-grid s-routes-live-preview-camera-check">
 					{#each SIDES as side (side)}
 						{@const device = deviceOf(side)}
 						{@const conn = reach(side)}
-						<div class="cd-cam" data-details={side}>
-							<span class="ck-label">{$m.camcheck_details_camera(side)}</span>
-							<dl>
-								<dt>{$m.camcheck_connection}</dt>
-								<dd class:is-error={conn === 'down'}>
+						<div class="cd-cam s-routes-live-preview-camera-check" data-details={side}>
+							<span class="ck-label s-routes-live-preview-camera-check"
+								>{$m.camcheck_details_camera(side)}</span
+							>
+							<dl class="s-routes-live-preview-camera-check">
+								<dt class="s-routes-live-preview-camera-check">{$m.camcheck_connection}</dt>
+								<dd class="s-routes-live-preview-camera-check" class:is-error={conn === 'down'}>
 									{conn === 'ok'
 										? $m.camcheck_connected
 										: conn === 'down'
 											? $m.camcheck_cannot_reach
 											: '—'}
 								</dd>
-								<dt>{$m.camcheck_model}</dt>
-								<dd>{device?.model || '—'}</dd>
+								<dt class="s-routes-live-preview-camera-check">{$m.camcheck_model}</dt>
+								<dd class="s-routes-live-preview-camera-check">{device?.model || '—'}</dd>
 								<ExposureDetails {device} />
 							</dl>
 						</div>
 					{/each}
 				</div>
-				<div class="modal-actions">
+				<div class="modal-actions s-routes-live-preview-camera-check">
 					<button
-						class="modal-btn change"
+						class="modal-btn change s-routes-live-preview-camera-check"
 						bind:this={alignmentButton}
 						onclick={() => (alignmentOpen = true)}
 						disabled={operating}>{$m.align_check_open}</button
 					>
 					{#if onChangeRoles}
-						<button class="modal-btn change" onclick={changeRoles} disabled={operating}
-							>{$m.camwhich_open}</button
+						<button
+							class="modal-btn change s-routes-live-preview-camera-check"
+							onclick={changeRoles}
+							disabled={operating}>{$m.camwhich_open}</button
 						>
 					{/if}
-					<button class="modal-btn cancel" onclick={() => (detailsOpen = false)}
-						>{$m.common_close}</button
+					<button
+						class="modal-btn cancel s-routes-live-preview-camera-check"
+						onclick={() => (detailsOpen = false)}>{$m.common_close}</button
 					>
 				</div>
 			</div>
@@ -950,598 +1062,3 @@
 
 <!-- "Restart the unit" for a camera that is not answering (NEH-418). -->
 <PowerControl bind:this={power} />
-
-<style>
-	/* Over the whole capture screen, under the dialogs that open over it
-     (the image viewer's 200, the Refocus dialog's too). */
-	.ck-view {
-		position: fixed;
-		/* Below the banner for a unit that is not answering, while it shows. */
-		inset: var(--banner-h, 0px) 0 0 0;
-		z-index: 150;
-		display: flex;
-		flex-direction: column;
-		background-color: var(--color-bg);
-		overflow: hidden;
-	}
-
-	/* ── Top bar: TopBar.svelte's, with the screen's name over the breadcrumb ── */
-	.topbar {
-		height: 72px;
-		width: 100%;
-		background-color: var(--color-surface-alt);
-		border-bottom: 2px solid var(--color-primary);
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		padding: 0 32px;
-		flex-shrink: 0;
-	}
-	.topbar-left,
-	.topbar-right {
-		display: flex;
-		align-items: center;
-		gap: 16px;
-	}
-	.topbar-left {
-		min-width: 0;
-		flex: 1;
-	}
-	.topbar-right {
-		justify-content: flex-end;
-		flex-shrink: 0;
-	}
-	.ck-name {
-		font-size: var(--text-base);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		line-height: 1.2;
-		white-space: nowrap;
-	}
-	.breadcrumb {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		font-size: 13px;
-		min-width: 0;
-	}
-	.bc-item {
-		color: var(--color-light-grey);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.bc-sep {
-		flex-shrink: 0;
-	}
-	.bc-volume {
-		color: var(--color-light);
-		font-weight: var(--fw-bold);
-	}
-	.btn-review {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		padding: 10px 20px;
-		min-height: var(--touch-target-min);
-		border-radius: var(--radius-full);
-		border: none;
-		background-color: var(--color-primary);
-		color: var(--color-light);
-		font-family: var(--font-family);
-		font-size: 13px;
-		font-weight: var(--fw-bold);
-		cursor: pointer;
-		white-space: nowrap;
-		transition: background-color var(--transition-base);
-	}
-	.btn-review:hover {
-		background-color: var(--color-primary-hover);
-	}
-	.btn-review:disabled {
-		opacity: 0.4;
-		cursor: not-allowed;
-	}
-	.btn-review .material-symbols-outlined {
-		font-size: 20px;
-	}
-
-	/* The camera chips: the dashboard's .cam-badge, pressable */
-	.ck-status {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		flex-shrink: 0;
-	}
-	.cs-btn {
-		min-height: var(--touch-target-min);
-		display: inline-flex;
-		align-items: center;
-		background: none;
-		border: none;
-		padding: 0 2px;
-		cursor: pointer;
-		font-family: var(--font-family);
-	}
-	.cam-badge {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		font-size: 12px;
-		font-weight: var(--fw-bold);
-		padding: 4px 6px 4px 8px;
-		border-radius: var(--radius-full);
-		background-color: rgba(171, 183, 183, 0.1);
-		color: var(--color-light-grey);
-		border: 1px solid var(--border-color);
-		white-space: nowrap;
-	}
-	.cam-badge.ok {
-		background-color: rgba(90, 140, 98, 0.15);
-		color: var(--color-primary);
-		border-color: var(--color-primary);
-	}
-	.cam-badge.err {
-		background-color: var(--color-error-bg);
-		color: var(--color-error);
-		border-color: var(--color-error);
-	}
-	.cam-badge .material-symbols-outlined {
-		font-size: 15px;
-	}
-	.cam-badge .cs-more {
-		font-size: 16px;
-		opacity: 0.8;
-	}
-	.cam-badge .cs-cam {
-		font-size: 14px;
-		vertical-align: -2px;
-		margin-right: 1px;
-	}
-	.cs-model {
-		font-weight: var(--fw-semibold);
-	}
-
-	@media (max-width: 900px) {
-		.topbar {
-			padding: 0 16px;
-		}
-		.topbar-left,
-		.topbar-right {
-			gap: 10px;
-		}
-		.btn-review {
-			padding: 10px 14px;
-		}
-		.cs-model {
-			display: none;
-		}
-	}
-
-	/* ── Body: the pair on the left, the check column on the right ── */
-	.sf {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-	}
-	.sf-body {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		gap: 16px;
-		padding: 10px 16px;
-		overflow: hidden;
-	}
-	.sf-foot {
-		flex-shrink: 0;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 10px 16px;
-		background-color: var(--color-surface);
-		border-top: 1px solid var(--border-color);
-	}
-	.sf-small {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.4;
-	}
-	/* What a correct pair looks like, in the text colour: it is an instruction. */
-	.ck-correct {
-		color: var(--color-light);
-	}
-	.sf-board {
-		position: relative;
-		flex: 1;
-		min-width: 0;
-		min-height: 0;
-		background-color: #2c2920;
-		border-radius: var(--radius-sm);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-		padding: 8px;
-	}
-	.sf-frame {
-		position: relative;
-		height: 100%;
-		aspect-ratio: 2 / 3;
-		max-width: calc(50% - 3px);
-		background: #0a0a0a;
-		border: 1px solid rgba(90, 140, 98, 0.2);
-		overflow: hidden;
-	}
-	.sf-frame.empty {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-	}
-	/* A Canon T7's test capture carries the camera's own EXIF orientation tag
-     (6 was seen on the unit), and a browser turns an <img> by it by default.
-     Only the saved orientation may turn the pixels here (panes.imageStyle). */
-	.ck-img {
-		width: 100%;
-		height: 100%;
-		object-fit: contain;
-		display: block;
-		image-orientation: none;
-	}
-	.empty-msg {
-		margin: 0;
-		padding: 12px;
-		font-size: var(--text-sm);
-		line-height: 1.4;
-		color: var(--color-light-grey);
-		text-align: center;
-	}
-	.empty-msg .material-symbols-outlined {
-		display: block;
-		margin: 0 auto 6px;
-		font-size: 28px;
-	}
-	.empty-msg.is-error {
-		color: var(--color-light);
-	}
-	.empty-msg.is-error .material-symbols-outlined {
-		color: var(--color-error);
-	}
-
-	/* LiveViewport.svelte's .feed-label, at the frame's size. Global because
-     the label is PageCameraLabel's element. */
-	.sf-frame :global(.feed-label) {
-		position: absolute;
-		top: 6px;
-		left: 6px;
-		background: rgba(19, 17, 16, 0.75);
-		border: 1px solid rgba(255, 255, 255, 0.1);
-		border-radius: 4px;
-		padding: 2px 8px;
-		font-size: 12px;
-		font-weight: 700;
-		color: var(--color-light);
-		pointer-events: none;
-		z-index: 5;
-		white-space: nowrap;
-	}
-	.sf-frame :global(.feed-label.right) {
-		left: auto;
-		right: 6px;
-	}
-
-	/* LiveViewport.svelte's .float-btn, in the Refocus dialog's 1:1 look */
-	.float-btn {
-		width: var(--touch-target-min);
-		height: var(--touch-target-min);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		border-radius: var(--radius-md);
-		cursor: pointer;
-	}
-	.ck-full {
-		position: absolute;
-		bottom: 4px;
-		right: 4px;
-		z-index: 5;
-		background-color: rgba(26, 24, 21, 0.9);
-		border: 1px solid rgba(90, 140, 98, 0.3);
-		color: var(--color-light);
-	}
-	/* The mock-up's turn button, in the corner the 1:1 button leaves free */
-	.ck-turn {
-		position: absolute;
-		bottom: 4px;
-		left: 4px;
-		z-index: 5;
-		background-color: rgba(26, 24, 21, 0.9);
-		border: 1px solid rgba(90, 140, 98, 0.3);
-		color: var(--color-light);
-	}
-	.ck-turn:disabled {
-		opacity: 0.4;
-		cursor: not-allowed;
-	}
-	.ck-glyph {
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-	}
-	.ck-icon-btn {
-		width: var(--touch-target-min);
-		padding: 0;
-		font-size: 20px;
-		font-weight: var(--fw-bold);
-	}
-
-	/* ── The check column ── */
-	.ck-col {
-		width: 320px;
-		flex-shrink: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		overflow-y: auto;
-		overscroll-behavior: contain;
-	}
-	@media (min-width: 1100px) {
-		.ck-col {
-			width: 380px;
-		}
-	}
-	.ck-col > * {
-		flex-shrink: 0;
-	}
-	.ck-col .action-notice {
-		margin: 0;
-		padding: 8px 12px;
-		line-height: 1.45;
-	}
-	.action-notice .material-symbols-outlined {
-		font-size: 18px;
-		color: var(--color-warning);
-		flex-shrink: 0;
-	}
-	.action-notice.is-error .material-symbols-outlined {
-		color: var(--color-error);
-	}
-	.action-notice strong {
-		font-weight: var(--fw-bold);
-	}
-	/* CaptureInstruction.svelte's small uppercase label */
-	.ck-label {
-		font-size: var(--text-xs);
-		font-weight: var(--fw-bold);
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
-		color: var(--color-light-grey);
-	}
-	.ck-sec {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.ck-sec + .ck-sec,
-	.ck-result + .ck-sec {
-		border-top: 1px solid var(--border-color);
-		padding-top: 6px;
-	}
-	.ck-result {
-		display: flex;
-		align-items: flex-start;
-		gap: 6px;
-		font-size: 14px;
-		font-weight: var(--fw-bold);
-		line-height: 1.35;
-		color: var(--color-light);
-	}
-	.ck-result .material-symbols-outlined {
-		font-size: 18px;
-		flex-shrink: 0;
-		margin-top: 1px;
-		color: var(--color-light-grey);
-	}
-	.ck-stale {
-		display: flex;
-		gap: 6px;
-		align-items: flex-start;
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.4;
-	}
-	.ck-stale .material-symbols-outlined {
-		font-size: 16px;
-		flex-shrink: 0;
-	}
-	.ck-error {
-		margin: 0;
-		font-size: var(--text-sm);
-		line-height: 1.4;
-		color: var(--color-error);
-	}
-	.ck-row {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		flex-wrap: wrap;
-	}
-	.ck-focus {
-		flex-wrap: nowrap;
-	}
-	.ck-focus p {
-		flex: 1;
-		min-width: 0;
-	}
-	.ck-spacer {
-		flex: 1;
-	}
-	.ck-col .btn {
-		font-size: 13px;
-		padding: 8px 12px;
-	}
-	.ck-col .btn.ck-icon-btn {
-		font-size: 20px;
-		padding: 0;
-	}
-	.ck-col .btn svg {
-		flex-shrink: 0;
-	}
-
-	/* Zoom: minus, the step and its range, plus */
-	.zc {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-	}
-	.zc-num {
-		display: inline-flex;
-		flex-direction: column;
-		align-items: center;
-		min-width: 48px;
-	}
-	.zc-val {
-		font-size: var(--text-h3);
-		font-weight: var(--fw-black);
-		line-height: 1;
-		font-variant-numeric: tabular-nums;
-		color: var(--color-light);
-	}
-	.zc-val.is-off {
-		color: var(--color-warning);
-	}
-	.zc-of {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.2;
-		white-space: nowrap;
-	}
-	.zc-pair {
-		display: flex;
-		gap: 12px;
-	}
-	.zc-cam {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-
-	/* Focal lengths read from the test captures (DSLR) */
-	.fl-pair {
-		display: flex;
-		gap: 24px;
-	}
-	.fl-cam {
-		display: flex;
-		flex-direction: column;
-	}
-	.fl-val {
-		font-size: var(--text-h3);
-		font-weight: var(--fw-black);
-		line-height: 1.1;
-		font-variant-numeric: tabular-nums;
-		color: var(--color-light);
-	}
-	.fl-unit {
-		font-size: var(--text-base);
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		margin-left: 3px;
-	}
-	.fl-val.is-off {
-		color: var(--color-warning);
-	}
-
-	/* ── The camera details: LiveViewport.svelte's modal ── */
-	.modal-backdrop {
-		position: fixed;
-		inset: 0;
-		background-color: rgba(0, 0, 0, 0.6);
-		backdrop-filter: blur(4px);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 210;
-		padding: 24px;
-	}
-	.modal-card {
-		background-color: var(--color-surface-alt);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 20px 24px;
-		width: 100%;
-		max-width: 540px;
-		box-shadow: var(--shadow-lg);
-	}
-	.modal-title {
-		font-size: var(--text-h3);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0 0 6px;
-	}
-	.modal-actions {
-		display: flex;
-		gap: 12px;
-	}
-	.modal-btn {
-		flex: 1;
-		height: 44px;
-		border-radius: var(--radius-md);
-		font-family: var(--font-family);
-		font-size: var(--text-base);
-		font-weight: var(--fw-bold);
-		cursor: pointer;
-		border: 1px solid var(--border-color);
-	}
-	.modal-btn.cancel {
-		background-color: var(--color-surface);
-		color: var(--color-light-grey);
-	}
-	.modal-btn.change {
-		background-color: transparent;
-		border-color: var(--color-secondary);
-		color: var(--color-secondary);
-		padding: 0 12px;
-	}
-	.modal-btn:disabled {
-		opacity: 0.4;
-		cursor: not-allowed;
-	}
-	.cd-grid {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 16px;
-		margin: 12px 0 20px;
-	}
-	.cd-cam {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		padding: 10px 12px;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		background-color: var(--color-surface-alt-2);
-		min-width: 0;
-	}
-	.cd-cam dl {
-		display: grid;
-		grid-template-columns: auto 1fr;
-		gap: 2px 10px;
-		margin: 0;
-		font-size: var(--text-sm);
-	}
-	.cd-cam dt {
-		color: var(--color-light-grey);
-	}
-	.cd-cam dd {
-		margin: 0;
-		color: var(--color-light);
-		font-weight: var(--fw-semibold);
-		overflow-wrap: anywhere;
-	}
-	.cd-cam dd.is-error {
-		color: var(--color-error);
-	}
-</style>

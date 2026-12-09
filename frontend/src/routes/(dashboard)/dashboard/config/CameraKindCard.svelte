@@ -132,26 +132,36 @@
 		choice === 'follow' ? $m.camera_kind_follow : kindName(choice, $m);
 </script>
 
-<div class="kind" data-kind-state={$cameraKind.status}>
+<div class="kind s-routes-dashboard-config-camera-kind-card" data-kind-state={$cameraKind.status}>
 	{#if $cameraKind.status === 'failed'}
-		<p class="kind-error" role="alert">{$m.camera_kind_err_load}</p>
+		<p class="kind-error s-routes-dashboard-config-camera-kind-card" role="alert">
+			{$m.camera_kind_err_load}
+		</p>
 	{:else if report}
-		<p class="kind-desc">{$m.camera_kind_desc}</p>
-		<div class="kind-card">
-			<div class="kind-row" data-kind-in-use>
-				<span class="kind-label">{$m.camera_kind_in_use}</span>
-				<span class="kind-value">{kindName(report.configured, $m)}</span>
+		<p class="kind-desc s-routes-dashboard-config-camera-kind-card">{$m.camera_kind_desc}</p>
+		<div class="kind-card s-routes-dashboard-config-camera-kind-card">
+			<div class="kind-row s-routes-dashboard-config-camera-kind-card" data-kind-in-use>
+				<span class="kind-label s-routes-dashboard-config-camera-kind-card"
+					>{$m.camera_kind_in_use}</span
+				>
+				<span class="kind-value s-routes-dashboard-config-camera-kind-card"
+					>{kindName(report.configured, $m)}</span
+				>
 				{#if sourceText(report.source, $m)}
-					<span class="kind-note">{sourceText(report.source, $m)}</span>
+					<span class="kind-note s-routes-dashboard-config-camera-kind-card"
+						>{sourceText(report.source, $m)}</span
+					>
 				{/if}
 			</div>
-			<div class="kind-row" data-kind-connected>
-				<span class="kind-label">{$m.camera_kind_connected}</span>
-				<ul class="kind-counts">
+			<div class="kind-row s-routes-dashboard-config-camera-kind-card" data-kind-connected>
+				<span class="kind-label s-routes-dashboard-config-camera-kind-card"
+					>{$m.camera_kind_connected}</span
+				>
+				<ul class="kind-counts s-routes-dashboard-config-camera-kind-card">
 					{#each CAMERA_KINDS as kind (kind)}
-						<li>
-							<span>{kindName(kind, $m)}</span>
-							<span class="kind-count"
+						<li class="s-routes-dashboard-config-camera-kind-card">
+							<span class="s-routes-dashboard-config-camera-kind-card">{kindName(kind, $m)}</span>
+							<span class="kind-count s-routes-dashboard-config-camera-kind-card"
 								>{report.connected[kind] ?? $m.camera_kind_count_unknown}</span
 							>
 						</li>
@@ -161,8 +171,8 @@
 			<CameraKindNotice action={false} />
 
 			{#if report.pendingRestart && !restartNeeded}
-				<div class="kind-pending" role="status">
-					<span
+				<div class="kind-pending s-routes-dashboard-config-camera-kind-card" role="status">
+					<span class="s-routes-dashboard-config-camera-kind-card"
 						>{report.stored
 							? $m.camera_kind_pending(kindName(report.stored, $m))
 							: $m.camera_kind_pending_follow}</span
@@ -170,7 +180,7 @@
 					{#if canChoose}
 						<button
 							type="button"
-							class="kind-btn-ghost"
+							class="kind-btn-ghost s-routes-dashboard-config-camera-kind-card"
 							disabled={saving}
 							onclick={() => ask('restart-now')}>{$m.camera_kind_restart_now}</button
 						>
@@ -180,17 +190,20 @@
 		</div>
 
 		{#if canChoose}
-			<div class="kind-card">
-				<fieldset class="kind-options">
-					<legend class="kind-legend">{$m.camera_kind_choose_legend}</legend>
+			<div class="kind-card s-routes-dashboard-config-camera-kind-card">
+				<fieldset class="kind-options s-routes-dashboard-config-camera-kind-card">
+					<legend class="kind-legend s-routes-dashboard-config-camera-kind-card"
+						>{$m.camera_kind_choose_legend}</legend
+					>
 					{#each CHOICES as choice (choice)}
 						{@const lacks = choice !== 'follow' && !report.available[choice]}
 						<label
-							class="kind-option"
+							class="kind-option s-routes-dashboard-config-camera-kind-card"
 							class:is-selected={selected === choice}
 							class:is-disabled={lacks}
 						>
 							<input
+								class="s-routes-dashboard-config-camera-kind-card"
 								type="radio"
 								name="camera-kind"
 								value={choice}
@@ -198,12 +211,18 @@
 								disabled={saving || lacks}
 								onchange={() => (picked = choice)}
 							/>
-							<span class="kind-option-text">
-								<span class="kind-option-name">{optionName(choice)}</span>
+							<span class="kind-option-text s-routes-dashboard-config-camera-kind-card">
+								<span class="kind-option-name s-routes-dashboard-config-camera-kind-card"
+									>{optionName(choice)}</span
+								>
 								{#if lacks}
-									<span class="kind-option-desc">{$m.camera_kind_lacks_driver}</span>
+									<span class="kind-option-desc s-routes-dashboard-config-camera-kind-card"
+										>{$m.camera_kind_lacks_driver}</span
+									>
 								{:else if choice === 'follow'}
-									<span class="kind-option-desc">{$m.camera_kind_follow_desc}</span>
+									<span class="kind-option-desc s-routes-dashboard-config-camera-kind-card"
+										>{$m.camera_kind_follow_desc}</span
+									>
 								{/if}
 							</span>
 						</label>
@@ -211,26 +230,36 @@
 				</fieldset>
 
 				{#if refusal}
-					<p class="kind-error" role="alert">{kindRefusalText(refusal, $m)}</p>
+					<p class="kind-error s-routes-dashboard-config-camera-kind-card" role="alert">
+						{kindRefusalText(refusal, $m)}
+					</p>
 				{/if}
 				{#if readFailed}
-					<p class="kind-error" role="alert">{$m.camera_kind_err_load}</p>
+					<p class="kind-error s-routes-dashboard-config-camera-kind-card" role="alert">
+						{$m.camera_kind_err_load}
+					</p>
 				{/if}
 				{#if restartNeeded}
-					<div class="kind-pending" role="status">
-						<span>{$m.camera_kind_restart_needed}</span>
-						<button type="button" class="kind-btn-ghost" onclick={() => power?.ask('reboot')}
-							>{$m.config_reboot_btn}</button
+					<div class="kind-pending s-routes-dashboard-config-camera-kind-card" role="status">
+						<span class="s-routes-dashboard-config-camera-kind-card"
+							>{$m.camera_kind_restart_needed}</span
+						>
+						<button
+							type="button"
+							class="kind-btn-ghost s-routes-dashboard-config-camera-kind-card"
+							onclick={() => power?.ask('reboot')}>{$m.config_reboot_btn}</button
 						>
 					</div>
 					{#if powerError}
-						<p class="kind-error" role="alert">{powerError}</p>
+						<p class="kind-error s-routes-dashboard-config-camera-kind-card" role="alert">
+							{powerError}
+						</p>
 					{/if}
 				{/if}
-				<div class="kind-actions">
+				<div class="kind-actions s-routes-dashboard-config-camera-kind-card">
 					<button
 						type="button"
-						class="kind-btn-save"
+						class="kind-btn-save s-routes-dashboard-config-camera-kind-card"
 						disabled={!canSave}
 						onclick={() => ask('save')}
 					>
@@ -243,23 +272,41 @@
 </div>
 
 {#if confirming}
-	<div class="modal-backdrop" use:toBody use:dismissible={{ onDismiss: () => (confirming = null) }}>
+	<div
+		class="modal-backdrop s-routes-dashboard-config-camera-kind-card"
+		use:toBody
+		use:dismissible={{ onDismiss: () => (confirming = null) }}
+	>
 		<div
-			class="modal-card dialog-fit"
+			class="modal-card dialog-fit s-routes-dashboard-config-camera-kind-card"
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="camera-kind-confirm-title"
 			aria-describedby="camera-kind-confirm-desc"
 			use:trapFocus={{ returnTo: () => asker }}
 		>
-			<h3 class="confirm-title" id="camera-kind-confirm-title">{$m.camera_kind_confirm_title}</h3>
-			<p class="confirm-desc" id="camera-kind-confirm-desc">{$m.camera_kind_confirm_body}</p>
-			<div class="modal-actions">
-				<button type="button" class="kind-btn-ghost" onclick={() => (confirming = null)}
-					>{$m.common_cancel}</button
+			<h3
+				class="confirm-title s-routes-dashboard-config-camera-kind-card"
+				id="camera-kind-confirm-title"
+			>
+				{$m.camera_kind_confirm_title}
+			</h3>
+			<p
+				class="confirm-desc s-routes-dashboard-config-camera-kind-card"
+				id="camera-kind-confirm-desc"
+			>
+				{$m.camera_kind_confirm_body}
+			</p>
+			<div class="modal-actions s-routes-dashboard-config-camera-kind-card">
+				<button
+					type="button"
+					class="kind-btn-ghost s-routes-dashboard-config-camera-kind-card"
+					onclick={() => (confirming = null)}>{$m.common_cancel}</button
 				>
-				<button type="button" class="kind-btn-save" onclick={() => confirming && send(confirming)}
-					>{$m.camera_kind_confirm_btn}</button
+				<button
+					type="button"
+					class="kind-btn-save s-routes-dashboard-config-camera-kind-card"
+					onclick={() => confirming && send(confirming)}>{$m.camera_kind_confirm_btn}</button
 				>
 			</div>
 		</div>
@@ -269,237 +316,3 @@
 {#if canChoose}
 	<PowerControl bind:this={power} onError={(message) => (powerError = message)} />
 {/if}
-
-<style>
-	.kind {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		max-width: 860px;
-		min-width: 0;
-	}
-	.kind-desc {
-		margin: -6px 0 2px;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.5;
-	}
-	.kind-error {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-error);
-	}
-
-	.kind-card {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 16px 20px;
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		min-width: 0;
-	}
-
-	.kind-row {
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
-		min-width: 0;
-	}
-	.kind-label {
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-	.kind-value {
-		font-size: var(--text-base);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-	.kind-note {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.45;
-	}
-	.kind-counts {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 20px;
-		font-size: var(--text-sm);
-		color: var(--color-light);
-	}
-	.kind-counts li {
-		display: flex;
-		gap: 8px;
-	}
-	.kind-count {
-		font-weight: var(--fw-bold);
-	}
-
-	.kind-pending {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px 16px;
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		line-height: 1.45;
-	}
-	.kind-pending span {
-		flex: 1 1 240px;
-		min-width: 0;
-	}
-
-	.kind-options {
-		border: 0;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		min-width: 0;
-	}
-	.kind-legend {
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		padding-bottom: 6px;
-	}
-	.kind-option {
-		display: flex;
-		gap: 14px;
-		align-items: center;
-		min-height: var(--touch-target-min);
-		padding: 8px 14px;
-		border-radius: var(--radius-md);
-		border: 1px solid var(--border-color);
-		background-color: var(--color-surface-alt-2);
-		cursor: pointer;
-		box-sizing: border-box;
-	}
-	.kind-option.is-selected {
-		border-color: var(--color-selected);
-		box-shadow: var(--selected-ring);
-	}
-	.kind-option.is-disabled {
-		opacity: 0.55;
-		cursor: not-allowed;
-	}
-	.kind-option input {
-		width: 20px;
-		height: 20px;
-		flex-shrink: 0;
-		accent-color: var(--color-selected);
-		cursor: inherit;
-	}
-	.kind-option-text {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-	}
-	.kind-option-name {
-		font-size: var(--text-base);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-	.kind-option-desc {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.4;
-	}
-
-	.kind-actions {
-		display: flex;
-		justify-content: flex-end;
-	}
-	.kind-btn-save {
-		min-height: var(--touch-target-min);
-		padding: 0 22px;
-		border: 0;
-		border-radius: var(--radius-md);
-		background-color: var(--color-primary);
-		color: white;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		cursor: pointer;
-	}
-	.kind-btn-save:hover:not(:disabled) {
-		background-color: var(--color-primary-hover);
-	}
-	.kind-btn-save:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-	.kind-btn-ghost {
-		min-height: var(--touch-target-min);
-		padding: 0 18px;
-		background: none;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		color: var(--color-light);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		cursor: pointer;
-		flex-shrink: 0;
-	}
-	.kind-btn-ghost:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	/* The confirmation, as PowerControl's. */
-	.modal-backdrop {
-		position: fixed;
-		inset: 0;
-		background-color: rgba(0, 0, 0, 0.65);
-		backdrop-filter: blur(4px);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 100;
-		padding: 24px;
-	}
-	.modal-card {
-		background-color: var(--color-surface-alt);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 28px;
-		width: 100%;
-		max-width: 440px;
-		box-shadow: var(--shadow-lg);
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-	}
-	.confirm-title {
-		font-size: var(--text-h3);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0;
-	}
-	.confirm-desc {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.6;
-		margin: 0;
-	}
-	.modal-actions {
-		display: flex;
-		gap: 12px;
-		padding-top: 12px;
-		border-top: 1px solid var(--border-color);
-	}
-	.modal-actions button {
-		flex: 1;
-	}
-</style>

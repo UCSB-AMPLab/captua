@@ -53,32 +53,40 @@
 	}
 </script>
 
-<div class="right-toolbar">
+<div class="right-toolbar s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar">
 	<button
-		class="tool-btn"
+		class="tool-btn s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
 		class:active={viewMode === 'list'}
 		onclick={() => onViewModeChange('list')}
 		title={$m.vol_view_list}
 		aria-label={$m.vol_view_list}
 	>
 		{#if viewMode === 'list'}
-			<div class="active-indicator"></div>
+			<div
+				class="active-indicator s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+			></div>
 		{/if}
-		<span class="material-symbols-outlined icon-md">view_list</span>
+		<span
+			class="material-symbols-outlined icon-md s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+			>view_list</span
+		>
 	</button>
 
 	<button
-		class="tool-btn"
+		class="tool-btn s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
 		class:active={viewMode === 'spread'}
 		onclick={() => onViewModeChange('spread')}
 		title={$m.vol_view_spread}
 		aria-label={$m.vol_view_spread_aria}
 	>
 		{#if viewMode === 'spread'}
-			<div class="active-indicator"></div>
+			<div
+				class="active-indicator s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+			></div>
 		{/if}
 		<!-- Book icon -->
 		<svg
+			class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
 			width="24"
 			height="24"
 			viewBox="0 0 24 24"
@@ -86,23 +94,32 @@
 			stroke="currentColor"
 			stroke-width="2"
 		>
-			<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-			<path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+			<path
+				class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+				d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"
+			/>
+			<path
+				class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+				d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"
+			/>
 		</svg>
 	</button>
 
 	<button
-		class="tool-btn"
+		class="tool-btn s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
 		class:active={viewMode === 'grid'}
 		onclick={() => onViewModeChange('grid')}
 		title={$m.vol_view_grid}
 		aria-label={$m.vol_view_grid}
 	>
 		{#if viewMode === 'grid'}
-			<div class="active-indicator"></div>
+			<div
+				class="active-indicator s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+			></div>
 		{/if}
 		<!-- Grid icon -->
 		<svg
+			class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
 			width="24"
 			height="24"
 			viewBox="0 0 24 24"
@@ -110,24 +127,51 @@
 			stroke="currentColor"
 			stroke-width="2"
 		>
-			<rect x="3" y="3" width="7" height="7" />
-			<rect x="14" y="3" width="7" height="7" />
-			<rect x="14" y="14" width="7" height="7" />
-			<rect x="3" y="14" width="7" height="7" />
+			<rect
+				class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+				x="3"
+				y="3"
+				width="7"
+				height="7"
+			/>
+			<rect
+				class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+				x="14"
+				y="3"
+				width="7"
+				height="7"
+			/>
+			<rect
+				class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+				x="14"
+				y="14"
+				width="7"
+				height="7"
+			/>
+			<rect
+				class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+				x="3"
+				y="14"
+				width="7"
+				height="7"
+			/>
 		</svg>
 	</button>
 
 	{#if viewMode === 'spread'}
-		<div class="divider"></div>
+		<div
+			class="divider s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+		></div>
 
 		<!-- Zoom in -->
 		<button
-			class="tool-btn"
+			class="tool-btn s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
 			onclick={handleZoomIn}
 			title={$m.vol_zoom_in}
 			aria-label={$m.vol_zoom_in}
 		>
 			<svg
+				class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
 				width="24"
 				height="24"
 				viewBox="0 0 24 24"
@@ -135,21 +179,45 @@
 				stroke="currentColor"
 				stroke-width="2"
 			>
-				<circle cx="11" cy="11" r="8" />
-				<line x1="21" y1="21" x2="16.65" y2="16.65" />
-				<line x1="11" y1="8" x2="11" y2="14" />
-				<line x1="8" y1="11" x2="14" y2="11" />
+				<circle
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+					cx="11"
+					cy="11"
+					r="8"
+				/>
+				<line
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+					x1="21"
+					y1="21"
+					x2="16.65"
+					y2="16.65"
+				/>
+				<line
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+					x1="11"
+					y1="8"
+					x2="11"
+					y2="14"
+				/>
+				<line
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+					x1="8"
+					y1="11"
+					x2="14"
+					y2="11"
+				/>
 			</svg>
 		</button>
 
 		<!-- Zoom out -->
 		<button
-			class="tool-btn"
+			class="tool-btn s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
 			onclick={handleZoomOut}
 			title={$m.vol_zoom_out}
 			aria-label={$m.vol_zoom_out}
 		>
 			<svg
+				class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
 				width="24"
 				height="24"
 				viewBox="0 0 24 24"
@@ -157,20 +225,38 @@
 				stroke="currentColor"
 				stroke-width="2"
 			>
-				<circle cx="11" cy="11" r="8" />
-				<line x1="21" y1="21" x2="16.65" y2="16.65" />
-				<line x1="8" y1="11" x2="14" y2="11" />
+				<circle
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+					cx="11"
+					cy="11"
+					r="8"
+				/>
+				<line
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+					x1="21"
+					y1="21"
+					x2="16.65"
+					y2="16.65"
+				/>
+				<line
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+					x1="8"
+					y1="11"
+					x2="14"
+					y2="11"
+				/>
 			</svg>
 		</button>
 
 		<!-- Fit to screen -->
 		<button
-			class="tool-btn"
+			class="tool-btn s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
 			onclick={handleFitScreen}
 			title={$m.vol_fit_screen}
 			aria-label={$m.vol_fit_screen_aria}
 		>
 			<svg
+				class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
 				width="24"
 				height="24"
 				viewBox="0 0 24 24"
@@ -179,146 +265,94 @@
 				stroke-width="2"
 			>
 				<path
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
 					d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"
 				/>
 			</svg>
 		</button>
 
 		<button
-			class="tool-btn"
+			class="tool-btn s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
 			onclick={handleActualSize}
 			title={$m.vol_zoom_actual}
 			aria-label={$m.vol_zoom_actual_aria}
 		>
-			<span class="one-to-one-glyph">1:1</span>
+			<span
+				class="one-to-one-glyph s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+				>1:1</span
+			>
 		</button>
 	{/if}
 
 	{#if onExport}
-		<div class="divider"></div>
+		<div
+			class="divider s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+		></div>
 		<button
-			class="tool-btn"
+			class="tool-btn s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
 			class:export-ready={canExport}
 			data-tour="exportar"
 			onclick={onExport}
 			title={canExport ? $m.vol_export_available : $m.vol_export_unavailable}
 			aria-label={$m.vol_export}
 		>
-			<span class="material-symbols-outlined icon-md">archive</span>
+			<span
+				class="material-symbols-outlined icon-md s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+				>archive</span
+			>
 		</button>
 	{/if}
 
 	{#if onDownloadPictures}
-		<div class="divider"></div>
+		<div
+			class="divider s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+		></div>
 		<button
-			class="tool-btn"
+			class="tool-btn s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
 			onclick={onDownloadPictures}
 			title={$m.testing_download_pictures}
 			aria-label={$m.testing_download_pictures}
 		>
-			<span class="material-symbols-outlined icon-md">download</span>
+			<span
+				class="material-symbols-outlined icon-md s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+				>download</span
+			>
 		</button>
 	{/if}
 
 	{#if onCopyToUsb}
-		{#if !onDownloadPictures}<div class="divider"></div>{/if}
+		{#if !onDownloadPictures}<div
+				class="divider s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+			></div>{/if}
 		<button
-			class="tool-btn"
+			class="tool-btn s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
 			onclick={onCopyToUsb}
 			title={$m.testing_usb_copy}
 			aria-label={$m.testing_usb_copy}
 		>
-			<span class="material-symbols-outlined icon-md">usb</span>
+			<span
+				class="material-symbols-outlined icon-md s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+				>usb</span
+			>
 		</button>
 	{/if}
 
 	{#if onExchangePages}
-		{#if !onExport && !onDownloadPictures && !onCopyToUsb}<div class="divider"></div>{/if}
+		{#if !onExport && !onDownloadPictures && !onCopyToUsb}<div
+				class="divider s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+			></div>{/if}
 		<button
-			class="tool-btn"
+			class="tool-btn s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
 			data-exchange-pages
 			onclick={onExchangePages}
 			title={$m.pgx_action}
 			aria-label={$m.pgx_action}
 			aria-haspopup="dialog"
 		>
-			<span class="material-symbols-outlined icon-md">swap_horiz</span>
+			<span
+				class="material-symbols-outlined icon-md s-routes-dashboard-projects-project-id-volumes-volume-id-right-toolbar"
+				>swap_horiz</span
+			>
 		</button>
 	{/if}
 </div>
-
-<style>
-	.right-toolbar {
-		width: 80px;
-		background-color: var(--color-surface-alt);
-		border-left: 1px solid var(--border-color);
-		height: 100%;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		padding: 16px 0;
-		flex-shrink: 0;
-		z-index: 10;
-		overflow-y: auto;
-	}
-
-	.right-toolbar::-webkit-scrollbar {
-		width: 0;
-	}
-
-	.tool-btn {
-		position: relative;
-		width: 64px;
-		height: 64px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		background: none;
-		border: none;
-		cursor: pointer;
-		color: var(--color-light-grey);
-		border-radius: var(--radius-md);
-		margin: 0 8px 4px;
-		transition:
-			color var(--transition-fast),
-			background-color var(--transition-fast);
-		min-height: 0;
-	}
-
-	.tool-btn:hover {
-		color: var(--color-light);
-		background-color: var(--color-surface);
-	}
-
-	.tool-btn.active {
-		background-color: var(--color-surface);
-		color: var(--color-primary);
-	}
-
-	.active-indicator {
-		position: absolute;
-		left: 0;
-		top: 50%;
-		transform: translateY(-50%);
-		width: 3px;
-		height: 32px;
-		background-color: var(--color-primary);
-		border-radius: 0 3px 3px 0;
-	}
-
-	/* The 1:1 button uses a text glyph: there is no spare Material icon for
-     actual size, and the `fit_screen` shape is taken by the Fit to screen
-     button. */
-	.one-to-one-glyph {
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-	}
-
-	.divider {
-		width: 48px;
-		height: 1px;
-		background-color: var(--border-color);
-		margin: 12px auto;
-		flex-shrink: 0;
-	}
-</style>

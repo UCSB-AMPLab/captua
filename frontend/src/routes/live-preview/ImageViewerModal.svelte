@@ -348,7 +348,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-	class="img-viewer-backdrop"
+	class="img-viewer-backdrop s-routes-live-preview-image-viewer-modal"
 	onclick={handleClose}
 	use:dismissible={{
 		onDismiss: () => {
@@ -362,7 +362,7 @@
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class="img-viewer-content"
+		class="img-viewer-content s-routes-live-preview-image-viewer-modal"
 		role="dialog"
 		aria-modal="true"
 		tabindex="-1"
@@ -370,71 +370,95 @@
 		onclick={(e) => e.stopPropagation()}
 		use:trapFocus
 	>
-		<div class="img-viewer-header">
-			<span class="img-viewer-title" id="lv-img-viewer-title">
+		<div class="img-viewer-header s-routes-live-preview-image-viewer-modal">
+			<span
+				class="img-viewer-title s-routes-live-preview-image-viewer-modal"
+				id="lv-img-viewer-title"
+			>
 				{record.title || $m.record_fallback_title(record.id)}
 			</span>
 			{#if record.closed_reason}<MissingPill {record} />{/if}
 			<button
-				class="img-viewer-close-btn"
+				class="img-viewer-close-btn s-routes-live-preview-image-viewer-modal"
 				onclick={handleClose}
 				disabled={locked}
 				aria-label={$m.common_close}
 			>
-				<span class="material-symbols-outlined icon-md" aria-hidden="true">close</span>
+				<span
+					class="material-symbols-outlined icon-md s-routes-live-preview-image-viewer-modal"
+					aria-hidden="true">close</span
+				>
 			</button>
 		</div>
 
-		<div class="img-viewer-middle">
+		<div class="img-viewer-middle s-routes-live-preview-image-viewer-modal">
 			{#if guide}{@render guide(retaking)}{/if}
 
 			{#if captureNote}
-				<div class="img-viewer-capture-note" role="status">
-					<span class="material-symbols-outlined icon-sm" aria-hidden="true">sync</span>
-					<span>{captureNote}</span>
+				<div class="img-viewer-capture-note s-routes-live-preview-image-viewer-modal" role="status">
+					<span
+						class="material-symbols-outlined icon-sm s-routes-live-preview-image-viewer-modal"
+						aria-hidden="true">sync</span
+					>
+					<span class="s-routes-live-preview-image-viewer-modal">{captureNote}</span>
 				</div>
 			{/if}
 
 			<!-- Retake error; the record keeps its original images -->
 			{#if retakeError}
-				<div class="img-viewer-retake-error">
-					<span class="material-symbols-outlined icon-sm">error</span>
-					<span>{retakeErrorBare ? retakeError : $m.lvm_retake_error(retakeError)}</span>
+				<div class="img-viewer-retake-error s-routes-live-preview-image-viewer-modal">
+					<span class="material-symbols-outlined icon-sm s-routes-live-preview-image-viewer-modal"
+						>error</span
+					>
+					<span class="s-routes-live-preview-image-viewer-modal"
+						>{retakeErrorBare ? retakeError : $m.lvm_retake_error(retakeError)}</span
+					>
 				</div>
 			{/if}
 
 			{#if isExcluded}
-				<div class="lv-excluded">
+				<div class="lv-excluded s-routes-live-preview-image-viewer-modal">
 					<ExcludedNotice {record} />
 				</div>
 			{/if}
 
 			<!-- Why the record was rejected, as on the Por recapturar page -->
 			{#if rejection}
-				<div class="lv-rejection" data-testid="lv-rejection">
-					<div class="lv-rejection-reason">
+				<div
+					class="lv-rejection s-routes-live-preview-image-viewer-modal"
+					data-testid="lv-rejection"
+				>
+					<div class="lv-rejection-reason s-routes-live-preview-image-viewer-modal">
 						{#if rejectionReason}
-							<span class="status-badge status-rejected">{rejectionReason.label}</span>
-							{#if rejectionReason.gloss}<span class="lv-rejection-gloss"
+							<span class="status-badge status-rejected s-routes-live-preview-image-viewer-modal"
+								>{rejectionReason.label}</span
+							>
+							{#if rejectionReason.gloss}<span
+									class="lv-rejection-gloss s-routes-live-preview-image-viewer-modal"
 									>{rejectionReason.gloss}</span
 								>{/if}
 						{:else}
-							<span class="lv-rejection-gloss">{$m.retakes_no_reason}</span>
+							<span class="lv-rejection-gloss s-routes-live-preview-image-viewer-modal"
+								>{$m.retakes_no_reason}</span
+							>
 						{/if}
-						{#if rejection.side}<span class="lv-rejection-side" data-rejection-side={rejection.side}
+						{#if rejection.side}<span
+								class="lv-rejection-side s-routes-live-preview-image-viewer-modal"
+								data-rejection-side={rejection.side}
 								>{$m.retakes_rejected_side(rejection.side)}</span
 							>{/if}
 					</div>
 					{#if rejection.comment}
-						<p class="lv-rejection-comment">
-							<span class="visually-hidden">{$m.retakes_comment_label}:</span
+						<p class="lv-rejection-comment s-routes-live-preview-image-viewer-modal">
+							<span class="visually-hidden s-routes-live-preview-image-viewer-modal"
+								>{$m.retakes_comment_label}:</span
 							>&#32;{rejection.comment}
 						</p>
 					{/if}
 					{#if rejection.rejected_at}
 						{@const when = formatWhen(rejection.rejected_at)}
 						<time
-							class="lv-rejection-when"
+							class="lv-rejection-when s-routes-live-preview-image-viewer-modal"
 							datetime={parseApiDate(rejection.rejected_at).toISOString()}
 						>
 							{rejection.rejected_by
@@ -448,14 +472,19 @@
 			{#if isPlaceholder && placeholder}
 				{@render placeholder(retaking)}
 			{:else}
-				<div class="img-viewer-images">
+				<div class="img-viewer-images s-routes-live-preview-image-viewer-modal">
 					{#if missingSide === 'left' || missingSide === 'both'}
-						<div class="img-viewer-frame" data-missing-side="left"><MissingPage side="left" /></div>
+						<div
+							class="img-viewer-frame s-routes-live-preview-image-viewer-modal"
+							data-missing-side="left"
+						>
+							<MissingPage side="left" />
+						</div>
 					{/if}
 					{#each images as img, i (img.id)}
 						<!-- svelte-ignore a11y_no_static_element_interactions -->
 						<div
-							class="img-viewer-frame"
+							class="img-viewer-frame s-routes-live-preview-image-viewer-modal"
 							class:lv-pannable={fullSize}
 							class:dragging={dragIndex === i}
 							bind:clientWidth={frameW[i]}
@@ -470,22 +499,25 @@
 								<!-- Role `left` is the even/verso page, photographed by the right
                  camera; role `right` the odd/recto page, by the left camera. -->
 								<span
-									class="img-viewer-badge"
+									class="img-viewer-badge s-routes-live-preview-image-viewer-modal"
 									aria-hidden="true"
 									title={img.role === 'left' ? $m.cam_page_even : $m.cam_page_odd}
 								>
-									<span class="material-symbols-outlined badge-cam" aria-hidden="true"
-										>photo_camera</span
-									><span class="badge-letter"
+									<span
+										class="material-symbols-outlined badge-cam s-routes-live-preview-image-viewer-modal"
+										aria-hidden="true">photo_camera</span
+									><span class="badge-letter s-routes-live-preview-image-viewer-modal"
 										>{img.role === 'left' ? $m.badge_cam_right : $m.badge_cam_left}</span
-									><span class="page-term badge-term"
+									><span class="page-term badge-term s-routes-live-preview-image-viewer-modal"
 										>{img.role === 'left' ? $m.page_term_even : $m.page_term_odd}</span
 									>
 								</span>
 							{/if}
 
 							{#if formatOf(img)}
-								<span class="img-viewer-format" title={$m.lvm_saved_file(img.filename)}
+								<span
+									class="img-viewer-format s-routes-live-preview-image-viewer-modal"
+									title={$m.lvm_saved_file(img.filename)}
 									>{$m.lvm_saved_format(formatOf(img).toUpperCase(), isRawImage(img))}</span
 								>
 							{/if}
@@ -500,7 +532,7 @@
 											{src}
 											{onerror}
 											alt={imageAlt(img)}
-											class="img-viewer-img"
+											class="img-viewer-img s-routes-live-preview-image-viewer-modal"
 											draggable="false"
 											bind:naturalWidth={naturalW[i]}
 											bind:naturalHeight={naturalH[i]}
@@ -508,9 +540,9 @@
 										/>
 									{/snippet}
 								</RecordImageDisplay>
-								<div class="lv-zoom-controls">
+								<div class="lv-zoom-controls s-routes-live-preview-image-viewer-modal">
 									<button
-										class="lv-zoom-btn"
+										class="lv-zoom-btn s-routes-live-preview-image-viewer-modal"
 										onclick={(e) => {
 											e.stopPropagation();
 											handleFit();
@@ -518,12 +550,13 @@
 										title={$m.vol_fit_screen}
 										aria-label={$m.vol_fit_screen_aria}
 									>
-										<span class="material-symbols-outlined icon-sm" aria-hidden="true"
-											>fit_screen</span
+										<span
+											class="material-symbols-outlined icon-sm s-routes-live-preview-image-viewer-modal"
+											aria-hidden="true">fit_screen</span
 										>
 									</button>
 									<button
-										class="lv-zoom-btn"
+										class="lv-zoom-btn s-routes-live-preview-image-viewer-modal"
 										onclick={(e) => {
 											e.stopPropagation();
 											handleActualSize();
@@ -531,11 +564,15 @@
 										title={$m.vol_zoom_actual}
 										aria-label={$m.vol_zoom_actual_aria}
 									>
-										<span class="lv-one-to-one-glyph">1:1</span>
+										<span class="lv-one-to-one-glyph s-routes-live-preview-image-viewer-modal"
+											>1:1</span
+										>
 									</button>
 								</div>
 							{:else if thumbFailed[img.id]}
-								<span style="--c: var(--color-light-grey)" class="material-symbols-outlined icon-lg"
+								<span
+									style="--c: var(--color-light-grey)"
+									class="material-symbols-outlined icon-lg s-routes-live-preview-image-viewer-modal"
 									>image_not_supported</span
 								>
 							{:else}
@@ -543,21 +580,26 @@
 									src={recordsApi.getImageThumbnailUrl(img.id)}
 									onerror={() => (thumbFailed[img.id] = true)}
 									alt={imageAlt(img)}
-									class="img-viewer-img lv-thumb-img"
+									class="img-viewer-img lv-thumb-img s-routes-live-preview-image-viewer-modal"
 									draggable="false"
 								/>
 							{/if}
 						</div>
 					{/each}
 					{#if missingSide === 'right' || missingSide === 'both'}
-						<div class="img-viewer-frame" data-missing-side="right">
+						<div
+							class="img-viewer-frame s-routes-live-preview-image-viewer-modal"
+							data-missing-side="right"
+						>
 							<MissingPage side="right" />
 						</div>
 					{/if}
 
 					{#if images.length === 0 && missingSide !== 'both'}
-						<div class="img-viewer-frame">
-							<span style="--c: var(--color-light-grey)" class="material-symbols-outlined icon-lg"
+						<div class="img-viewer-frame s-routes-live-preview-image-viewer-modal">
+							<span
+								style="--c: var(--color-light-grey)"
+								class="material-symbols-outlined icon-lg s-routes-live-preview-image-viewer-modal"
 								>image_not_supported</span
 							>
 						</div>
@@ -566,56 +608,94 @@
 			{/if}
 		</div>
 
-		<div class="img-viewer-footer">
+		<div class="img-viewer-footer s-routes-live-preview-image-viewer-modal">
 			{#if retaking}
-				<span class="img-viewer-confirm-msg">
-					<span class="img-viewer-spinner"></span>
+				<span class="img-viewer-confirm-msg s-routes-live-preview-image-viewer-modal">
+					<span class="img-viewer-spinner s-routes-live-preview-image-viewer-modal"></span>
 					{$m.lvm_retaking}
 				</span>
 			{:else if isPlaceholder}
-				<button class="btn btn-secondary" onclick={handleClose} disabled={busy}>
-					<span class="material-symbols-outlined icon-sm" aria-hidden="true">close</span>
+				<button
+					class="btn btn-secondary s-routes-live-preview-image-viewer-modal"
+					onclick={handleClose}
+					disabled={busy}
+				>
+					<span
+						class="material-symbols-outlined icon-sm s-routes-live-preview-image-viewer-modal"
+						aria-hidden="true">close</span
+					>
 					{$m.common_close}
 				</button>
 				{#if offerCapture}
-					<button class="btn btn-recapture" onclick={confirmAndRetake} disabled={captureLocked}>
-						<span class="material-symbols-outlined icon-sm" aria-hidden="true">photo_camera</span>
+					<button
+						class="btn btn-recapture s-routes-live-preview-image-viewer-modal"
+						onclick={confirmAndRetake}
+						disabled={captureLocked}
+					>
+						<span
+							class="material-symbols-outlined icon-sm s-routes-live-preview-image-viewer-modal"
+							aria-hidden="true">photo_camera</span
+						>
 						{$m.retakes_capture}
 					</button>
 				{/if}
 			{:else if !confirmRetake || isExcluded}
-				<button class="btn btn-secondary" onclick={handleClose}>
-					<span class="material-symbols-outlined icon-sm" aria-hidden="true">close</span>
+				<button
+					class="btn btn-secondary s-routes-live-preview-image-viewer-modal"
+					onclick={handleClose}
+				>
+					<span
+						class="material-symbols-outlined icon-sm s-routes-live-preview-image-viewer-modal"
+						aria-hidden="true">close</span
+					>
 					{$m.common_close}
 				</button>
 				{#if images.length > 0}
-					<button class="btn btn-secondary" onclick={toggleFullSize} data-view-toggle>
-						<span class="material-symbols-outlined icon-sm" aria-hidden="true"
-							>{fullSize ? 'grid_view' : 'image'}</span
+					<button
+						class="btn btn-secondary s-routes-live-preview-image-viewer-modal"
+						onclick={toggleFullSize}
+						data-view-toggle
+					>
+						<span
+							class="material-symbols-outlined icon-sm s-routes-live-preview-image-viewer-modal"
+							aria-hidden="true">{fullSize ? 'grid_view' : 'image'}</span
 						>
 						{fullSize ? $m.lvm_thumbnails : $m.lvm_full_size}
 					</button>
 				{/if}
 				{#if !isExcluded}
 					<button
-						class="btn btn-danger"
+						class="btn btn-danger s-routes-live-preview-image-viewer-modal"
 						onclick={() => (confirmRetake = true)}
 						disabled={captureLocked}
 					>
-						<span class="material-symbols-outlined icon-sm" aria-hidden="true">refresh</span>
+						<span
+							class="material-symbols-outlined icon-sm s-routes-live-preview-image-viewer-modal"
+							aria-hidden="true">refresh</span
+						>
 						{$m.lvm_retake}
 					</button>
 				{/if}
 			{:else}
-				<span class="img-viewer-confirm-msg">
+				<span class="img-viewer-confirm-msg s-routes-live-preview-image-viewer-modal">
 					{$m.lvm_retake_confirm}
 				</span>
-				<div class="img-viewer-confirm-btns">
-					<button class="btn btn-secondary" onclick={() => (confirmRetake = false)}>
+				<div class="img-viewer-confirm-btns s-routes-live-preview-image-viewer-modal">
+					<button
+						class="btn btn-secondary s-routes-live-preview-image-viewer-modal"
+						onclick={() => (confirmRetake = false)}
+					>
 						{$m.common_cancel}
 					</button>
-					<button class="btn btn-danger" onclick={confirmAndRetake} disabled={captureLocked}>
-						<span class="material-symbols-outlined icon-sm" aria-hidden="true">check</span>
+					<button
+						class="btn btn-danger s-routes-live-preview-image-viewer-modal"
+						onclick={confirmAndRetake}
+						disabled={captureLocked}
+					>
+						<span
+							class="material-symbols-outlined icon-sm s-routes-live-preview-image-viewer-modal"
+							aria-hidden="true">check</span
+						>
 						{$m.common_confirm}
 					</button>
 				</div>
@@ -623,142 +703,3 @@
 		</div>
 	</div>
 </div>
-
-<style>
-	/* Everything between the header and the footer: one column that scrolls. */
-	.img-viewer-middle {
-		flex: 1 1 auto;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-		overflow-y: auto;
-		overscroll-behavior: contain;
-	}
-	/* The frames keep their 200px (app.css) plus the box's padding. */
-	.img-viewer-middle > .img-viewer-images {
-		flex: 1 0 auto;
-		min-height: calc(200px + 1.5rem);
-	}
-	/* The line about the capture in progress: the retake error's shape, in neutral colours. */
-	.img-viewer-capture-note {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0 1rem;
-		padding: 0.625rem 0.75rem;
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--color-light-grey);
-		font-size: var(--text-sm);
-	}
-
-	.lv-pannable {
-		touch-action: none;
-		cursor: grab;
-	}
-	.lv-pannable.dragging {
-		cursor: grabbing;
-	}
-	/* A thumbnail is 600 px at most: it fills its frame, contained. */
-	.lv-thumb-img {
-		width: 100%;
-		height: 100%;
-	}
-	/* Fit and 1:1 (NEH-230), as in the gallery modal: 32px, translucent dark. */
-	/* The format of the file saved (NEH-74), at the frame's foot, clear of the badge and the zoom controls. */
-	.img-viewer-format {
-		position: absolute;
-		bottom: 6px;
-		left: 6px;
-		background: rgba(0, 0, 0, 0.7);
-		color: var(--color-light);
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		padding: 2px 6px;
-		border-radius: var(--radius-sm);
-		z-index: 1;
-	}
-	.lv-zoom-controls {
-		position: absolute;
-		top: 8px;
-		right: 8px;
-		display: flex;
-		gap: 4px;
-		z-index: 6;
-	}
-	.lv-zoom-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 32px;
-		height: 32px;
-		padding: 0;
-		border: none;
-		border-radius: var(--radius-sm);
-		background: rgba(0, 0, 0, 0.55);
-		color: var(--color-light);
-		cursor: pointer;
-		transition: background-color var(--transition-fast);
-	}
-	.lv-zoom-btn:hover {
-		background: var(--color-primary);
-	}
-	.lv-one-to-one-glyph {
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-	}
-	.lv-excluded {
-		padding: 8px 16px;
-		flex-shrink: 0;
-	}
-	.lv-rejection {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		padding: 8px 16px;
-		flex-shrink: 0;
-	}
-	.lv-rejection-reason {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-	.lv-rejection-gloss {
-		font-size: var(--text-sm);
-		line-height: 1.4;
-		color: var(--color-light-grey);
-	}
-	.lv-rejection-side {
-		font-size: var(--text-sm);
-		font-weight: var(--fw-semibold);
-		line-height: 1.4;
-		color: var(--color-light);
-	}
-	.lv-rejection-comment {
-		margin: 0;
-		padding: 6px 10px;
-		border-left: 3px solid var(--color-error);
-		background-color: var(--color-surface-alt);
-		border-radius: var(--radius-sm);
-		font-size: var(--text-sm);
-		line-height: 1.4;
-		color: var(--color-light);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-	}
-	.lv-rejection-when {
-		font-size: var(--text-xs);
-		color: var(--color-light-grey);
-	}
-
-	/* The camera symbol and the page term inside a picture's badge. */
-	.badge-cam {
-		font-size: 1.1em;
-		vertical-align: -0.15em;
-		margin-right: 2px;
-	}
-
-	.badge-term {
-		font-weight: normal;
-		margin-left: 4px;
-	}
-</style>

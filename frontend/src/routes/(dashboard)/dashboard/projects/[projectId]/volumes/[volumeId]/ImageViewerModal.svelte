@@ -212,7 +212,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-	class="img-viewer-backdrop"
+	class="img-viewer-backdrop s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
 	onclick={onClose}
 	use:dismissible={{
 		onDismiss: () => {
@@ -226,7 +226,7 @@
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class="img-viewer-content"
+		class="img-viewer-content s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
 		role="dialog"
 		aria-modal="true"
 		tabindex="-1"
@@ -234,36 +234,57 @@
 		use:trapFocus
 		onclick={(e) => e.stopPropagation()}
 	>
-		<div class="img-viewer-header">
-			<div class="img-viewer-header-title-group">
-				<span class="img-viewer-title" id="img-viewer-title">
+		<div
+			class="img-viewer-header s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+		>
+			<div
+				class="img-viewer-header-title-group s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+			>
+				<span
+					class="img-viewer-title s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+					id="img-viewer-title"
+				>
 					{record.title || $m.record_fallback_title(record.id)}
 				</span>
 				<StatusBadge status={record.status} />
 				<MissingPill {record} />
 				<FocalLengthPill {record} />
 			</div>
-			<button class="img-viewer-close-btn" onclick={onClose} aria-label={$m.common_close}>
-				<span class="material-symbols-outlined icon-md">close</span>
+			<button
+				class="img-viewer-close-btn s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+				onclick={onClose}
+				aria-label={$m.common_close}
+			>
+				<span
+					class="material-symbols-outlined icon-md s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+					>close</span
+				>
 			</button>
 		</div>
 
 		{#if record.status === 'excluded'}
-			<div class="img-viewer-excluded">
+			<div
+				class="img-viewer-excluded s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+			>
 				<ExcludedNotice {record} />
 			</div>
 		{/if}
 
-		<div class="img-viewer-images">
+		<div
+			class="img-viewer-images s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+		>
 			{#if missingSide === 'left' || missingSide === 'both'}
-				<div class="img-viewer-frame missing-frame" data-missing-side="left">
+				<div
+					class="img-viewer-frame missing-frame s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+					data-missing-side="left"
+				>
 					<MissingPage side="left" />
 				</div>
 			{/if}
 			{#each images() as img, i (img.id)}
 				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<div
-					class="img-viewer-frame"
+					class="img-viewer-frame s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
 					class:dragging={dragIndex === i}
 					bind:clientWidth={frameW[i]}
 					bind:clientHeight={frameH[i]}
@@ -277,15 +298,18 @@
 						<!-- Role `left` is the even/verso page, photographed by the right
                  camera; role `right` the odd/recto page, by the left camera. -->
 						<span
-							class="img-viewer-badge"
+							class="img-viewer-badge s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
 							aria-hidden="true"
 							title={img.role === 'left' ? $m.cam_page_even : $m.cam_page_odd}
 						>
-							<span class="material-symbols-outlined badge-cam" aria-hidden="true"
-								>photo_camera</span
-							><span class="badge-letter"
+							<span
+								class="material-symbols-outlined badge-cam s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+								aria-hidden="true">photo_camera</span
+							><span
+								class="badge-letter s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
 								>{img.role === 'left' ? $m.badge_cam_right : $m.badge_cam_left}</span
-							><span class="page-term badge-term"
+							><span
+								class="page-term badge-term s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
 								>{img.role === 'left' ? $m.page_term_even : $m.page_term_odd}</span
 							>
 						</span>
@@ -303,7 +327,7 @@
 								{src}
 								{onerror}
 								alt={imageAlt(img)}
-								class="img-viewer-img"
+								class="img-viewer-img s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
 								draggable="false"
 								bind:naturalWidth={naturalW[i]}
 								bind:naturalHeight={naturalH[i]}
@@ -311,9 +335,11 @@
 							/>
 						{/snippet}
 					</RecordImageDisplay>
-					<div class="img-viewer-zoom-controls">
+					<div
+						class="img-viewer-zoom-controls s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+					>
 						<button
-							class="img-viewer-zoom-btn"
+							class="img-viewer-zoom-btn s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
 							onclick={(e) => {
 								e.stopPropagation();
 								handleFit();
@@ -321,10 +347,13 @@
 							title={$m.vol_fit_screen}
 							aria-label={$m.vol_fit_screen_aria}
 						>
-							<span class="material-symbols-outlined icon-sm">fit_screen</span>
+							<span
+								class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+								>fit_screen</span
+							>
 						</button>
 						<button
-							class="img-viewer-zoom-btn"
+							class="img-viewer-zoom-btn s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
 							onclick={(e) => {
 								e.stopPropagation();
 								handleActualSize();
@@ -332,51 +361,80 @@
 							title={$m.vol_zoom_actual}
 							aria-label={$m.vol_zoom_actual_aria}
 						>
-							<span class="one-to-one-glyph">1:1</span>
+							<span
+								class="one-to-one-glyph s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+								>1:1</span
+							>
 						</button>
 					</div>
 					<!-- NEH-248: a master freed from the card is not on the scanner to
                download, whether the record says so or a 410 did -->
 					{#if !img.master_freed_at && !masterFreedById[img.id]}
 						<a
-							class="img-viewer-download"
+							class="img-viewer-download s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
 							href={recordsApi.getImageFileUrl(img.id)}
 							download
 							title={$m.vol_download_image}
 							aria-label={$m.vol_download_image}
 							onclick={(e) => e.stopPropagation()}
 						>
-							<span class="material-symbols-outlined icon-sm">download</span>
+							<span
+								class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+								>download</span
+							>
 						</a>
 					{/if}
 				</div>
 			{/each}
 			{#if missingSide === 'right' || missingSide === 'both'}
-				<div class="img-viewer-frame missing-frame" data-missing-side="right">
+				<div
+					class="img-viewer-frame missing-frame s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+					data-missing-side="right"
+				>
 					<MissingPage side="right" />
 				</div>
 			{/if}
 
 			{#if images().length === 0 && missingSide !== 'both'}
-				<div class="img-viewer-frame">
-					<span class="material-symbols-outlined icon-lg" style="--c: var(--color-light-grey)">
+				<div
+					class="img-viewer-frame s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+				>
+					<span
+						class="material-symbols-outlined icon-lg s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+						style="--c: var(--color-light-grey)"
+					>
 						image_not_supported
 					</span>
 				</div>
 			{/if}
 		</div>
 
-		<div class="img-viewer-footer">
+		<div
+			class="img-viewer-footer s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+		>
 			{#if confirmAction === null}
-				<button class="btn btn-secondary" onclick={onClose}>
-					<span class="material-symbols-outlined icon-sm">close</span>
+				<button
+					class="btn btn-secondary s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+					onclick={onClose}
+				>
+					<span
+						class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+						>close</span
+					>
 					{$m.common_close}
 				</button>
-				<div class="img-viewer-actions">
+				<div
+					class="img-viewer-actions s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+				>
 					{#if isLocked && userRole !== 'admin'}
 						{#if record.status !== 'excluded'}
-							<span class="img-viewer-locked-msg">
-								<span class="material-symbols-outlined icon-sm">lock</span>
+							<span
+								class="img-viewer-locked-msg s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+							>
+								<span
+									class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+									>lock</span
+								>
 								{$m.vol_record_locked(
 									record.status === 'in_review'
 										? $m.vol_status_in_review_lc
@@ -386,52 +444,84 @@
 						{/if}
 					{:else}
 						{#if !isLocked}
-							<button class="btn btn-warning" onclick={() => (confirmAction = 'retake')}>
-								<span class="material-symbols-outlined icon-sm">refresh</span>
+							<button
+								class="btn btn-warning s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+								onclick={() => (confirmAction = 'retake')}
+							>
+								<span
+									class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+									>refresh</span
+								>
 								{$m.vol_retake}
 							</button>
 						{/if}
-						<button class="btn btn-danger" onclick={() => (confirmAction = 'delete')}>
-							<span class="material-symbols-outlined icon-sm">delete</span>
+						<button
+							class="btn btn-danger s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+							onclick={() => (confirmAction = 'delete')}
+						>
+							<span
+								class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+								>delete</span
+							>
 							{$m.common_delete}
 						</button>
 					{/if}
 				</div>
 			{:else if confirmAction === 'retake'}
-				<span class="img-viewer-confirm-msg">
+				<span
+					class="img-viewer-confirm-msg s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+				>
 					{$m.vol_retake_confirm}
 				</span>
-				<div class="img-viewer-confirm-btns">
-					<button class="btn btn-secondary" onclick={() => (confirmAction = null)}>
+				<div
+					class="img-viewer-confirm-btns s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+				>
+					<button
+						class="btn btn-secondary s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+						onclick={() => (confirmAction = null)}
+					>
 						{$m.common_cancel}
 					</button>
 					<button
-						class="btn btn-warning"
+						class="btn btn-warning s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
 						onclick={() => {
 							confirmAction = null;
 							onRetake(record);
 						}}
 					>
-						<span class="material-symbols-outlined icon-sm">check</span>
+						<span
+							class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+							>check</span
+						>
 						{$m.common_confirm}
 					</button>
 				</div>
 			{:else if confirmAction === 'delete'}
-				<span class="img-viewer-confirm-msg">
+				<span
+					class="img-viewer-confirm-msg s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+				>
 					{$m.vol_delete_record_confirm}
 				</span>
-				<div class="img-viewer-confirm-btns">
-					<button class="btn btn-secondary" onclick={() => (confirmAction = null)}>
+				<div
+					class="img-viewer-confirm-btns s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+				>
+					<button
+						class="btn btn-secondary s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+						onclick={() => (confirmAction = null)}
+					>
 						{$m.common_cancel}
 					</button>
 					<button
-						class="btn btn-danger"
+						class="btn btn-danger s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
 						onclick={() => {
 							confirmAction = null;
 							onDelete(record);
 						}}
 					>
-						<span class="material-symbols-outlined icon-sm">check</span>
+						<span
+							class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal"
+							>check</span
+						>
 						{$m.common_delete}
 					</button>
 				</div>
@@ -439,110 +529,3 @@
 		</div>
 	</div>
 </div>
-
-<style>
-	.img-viewer-excluded {
-		padding: 0.5rem 1rem;
-		border-bottom: 1px solid var(--border-color);
-		flex-shrink: 0;
-	}
-
-	.img-viewer-frame {
-		position: relative;
-		touch-action: none;
-		cursor: grab;
-	}
-	.img-viewer-frame.dragging {
-		cursor: grabbing;
-	}
-	/* The missing page has nothing to pan. */
-	.img-viewer-frame.missing-frame {
-		cursor: default;
-	}
-
-	.img-viewer-download {
-		position: absolute;
-		top: 8px;
-		right: 8px;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 32px;
-		height: 32px;
-		border-radius: var(--radius-sm);
-		background: rgba(0, 0, 0, 0.55);
-		color: var(--color-light);
-		text-decoration: none;
-		transition: background-color var(--transition-fast);
-	}
-	.img-viewer-download:hover {
-		background: var(--color-primary);
-	}
-
-	/* Fit/1:1 group (NEH-230), just left of the download button, with the
-     same size and style (32px, translucent dark). */
-	.img-viewer-zoom-controls {
-		position: absolute;
-		top: 8px;
-		right: 48px;
-		display: flex;
-		gap: 4px;
-	}
-	.img-viewer-zoom-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 32px;
-		height: 32px;
-		padding: 0;
-		border: none;
-		border-radius: var(--radius-sm);
-		background: rgba(0, 0, 0, 0.55);
-		color: var(--color-light);
-		cursor: pointer;
-		transition: background-color var(--transition-fast);
-	}
-	.img-viewer-zoom-btn:hover {
-		background: var(--color-primary);
-	}
-	.one-to-one-glyph {
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-	}
-	/* Retake and delete. They wrap onto a second row when the footer is too
-     narrow for both, instead of pushing past the modal at phone width. */
-	.img-viewer-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-	}
-	.btn-warning {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		padding: 8px 14px;
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--color-warning, #d97706);
-		background: transparent;
-		color: var(--color-warning, #d97706);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-medium);
-		cursor: pointer;
-		transition: background-color var(--transition-fast);
-	}
-	.btn-warning:hover {
-		background-color: rgba(217, 119, 6, 0.12);
-	}
-
-	/* The camera symbol and the page term inside a picture's badge. */
-	.badge-cam {
-		font-size: 1.1em;
-		vertical-align: -0.15em;
-		margin-right: 2px;
-	}
-
-	.badge-term {
-		font-weight: normal;
-		margin-left: 4px;
-	}
-</style>

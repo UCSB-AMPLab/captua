@@ -102,54 +102,77 @@
 	const indexOf = (week: number, row: number) => week * 7 + row - lead;
 </script>
 
-<div class="activity">
-	<div class="act-head">
-		<div class="act-titles">
-			<h2 class="act-title">{$m.dash_cal_title}</h2>
-			<p class="act-subtitle">
+<div class="activity s-routes-dashboard-activity-calendar">
+	<div class="act-head s-routes-dashboard-activity-calendar">
+		<div class="act-titles s-routes-dashboard-activity-calendar">
+			<h2 class="act-title s-routes-dashboard-activity-calendar">{$m.dash_cal_title}</h2>
+			<p class="act-subtitle s-routes-dashboard-activity-calendar">
 				{view === 'captures' ? $m.dash_cal_subtitle_captures : $m.dash_cal_subtitle_reviews}
 			</p>
 		</div>
-		<div class="act-switch" role="group" aria-label={$m.dash_cal_view}>
+		<div
+			class="act-switch s-routes-dashboard-activity-calendar"
+			role="group"
+			aria-label={$m.dash_cal_view}
+		>
 			<button
+				class="s-routes-dashboard-activity-calendar"
 				type="button"
 				aria-pressed={view === 'captures'}
 				onclick={() => chooseView('captures')}
 			>
 				{$m.dash_cal_view_captures}
 			</button>
-			<button type="button" aria-pressed={view === 'reviews'} onclick={() => chooseView('reviews')}>
+			<button
+				class="s-routes-dashboard-activity-calendar"
+				type="button"
+				aria-pressed={view === 'reviews'}
+				onclick={() => chooseView('reviews')}
+			>
 				{$m.dash_cal_view_reviews}
 			</button>
 		</div>
 	</div>
 
 	{#if failed}
-		<div class="act-card act-error" role="alert">
-			<span>{$m.dash_cal_error}</span>
-			<button type="button" class="btn btn-ghost" onclick={load}>{$m.common_retry}</button>
+		<div class="act-card act-error s-routes-dashboard-activity-calendar" role="alert">
+			<span class="s-routes-dashboard-activity-calendar">{$m.dash_cal_error}</span>
+			<button
+				type="button"
+				class="btn btn-ghost s-routes-dashboard-activity-calendar"
+				onclick={load}>{$m.common_retry}</button
+			>
 		</div>
 	{:else if loading}
-		<div class="act-card act-loading" role="status">{$m.common_loading_ellipsis}</div>
+		<div class="act-card act-loading s-routes-dashboard-activity-calendar" role="status">
+			{$m.common_loading_ellipsis}
+		</div>
 	{:else}
-		<div class="act-card">
-			<div class="act-scroll">
-				<div class="act-map">
-					<div class="act-months" aria-hidden="true">
+		<div class="act-card s-routes-dashboard-activity-calendar">
+			<div class="act-scroll s-routes-dashboard-activity-calendar">
+				<div class="act-map s-routes-dashboard-activity-calendar">
+					<div class="act-months s-routes-dashboard-activity-calendar" aria-hidden="true">
 						{#each grid.months as mo (mo.column)}
-							<span style="grid-column: {mo.column + 1}" class:at-end={mo.column === WEEKS - 1}
-								>{monthName(mo.year, mo.month)}</span
+							<span
+								class="s-routes-dashboard-activity-calendar"
+								style="grid-column: {mo.column + 1}"
+								class:at-end={mo.column === WEEKS - 1}>{monthName(mo.year, mo.month)}</span
 							>
 						{/each}
 					</div>
-					<div class="act-body">
-						<div class="act-weekdays" aria-hidden="true">
-							<span>{$m.dash_cal_weekday_mon}</span><span></span>
-							<span>{$m.dash_cal_weekday_wed}</span><span></span>
-							<span>{$m.dash_cal_weekday_fri}</span><span></span><span></span>
+					<div class="act-body s-routes-dashboard-activity-calendar">
+						<div class="act-weekdays s-routes-dashboard-activity-calendar" aria-hidden="true">
+							<span class="s-routes-dashboard-activity-calendar">{$m.dash_cal_weekday_mon}</span
+							><span class="s-routes-dashboard-activity-calendar"></span>
+							<span class="s-routes-dashboard-activity-calendar">{$m.dash_cal_weekday_wed}</span
+							><span class="s-routes-dashboard-activity-calendar"></span>
+							<span class="s-routes-dashboard-activity-calendar">{$m.dash_cal_weekday_fri}</span
+							><span class="s-routes-dashboard-activity-calendar"></span><span
+								class="s-routes-dashboard-activity-calendar"
+							></span>
 						</div>
 						<div
-							class="act-grid"
+							class="act-grid s-routes-dashboard-activity-calendar"
 							role="grid"
 							tabindex="-1"
 							bind:this={gridEl}
@@ -160,14 +183,14 @@
 							}}
 						>
 							{#each [0, 1, 2, 3, 4, 5, 6] as row (row)}
-								<div class="act-row" role="row">
+								<div class="act-row s-routes-dashboard-activity-calendar" role="row">
 									{#each grid.weeks as week, w (w)}
 										{@const day = week[row]}
 										{#if day}
 											{@const i = indexOf(w, row)}
 											<div
 												role="gridcell"
-												class="act-cell level-{day.level}"
+												class="act-cell level-{day.level} s-routes-dashboard-activity-calendar"
 												class:is-shown={i === shown}
 												data-index={i}
 												data-date={day.date}
@@ -178,7 +201,11 @@
 												onkeydown={(e) => onKeydown(e, i)}
 											></div>
 										{:else}
-											<div role="gridcell" class="act-cell is-empty" aria-hidden="true"></div>
+											<div
+												role="gridcell"
+												class="act-cell is-empty s-routes-dashboard-activity-calendar"
+												aria-hidden="true"
+											></div>
 										{/if}
 									{/each}
 								</div>
@@ -188,256 +215,35 @@
 				</div>
 			</div>
 
-			<div class="act-foot">
-				<p class="act-day">{dayLine(shown)}</p>
-				<div class="act-legend" aria-hidden="true">
-					<span>{$m.dash_cal_less}</span>
-					{#each [0, 1, 2, 3, 4] as level (level)}<span class="act-swatch act-cell level-{level}"
+			<div class="act-foot s-routes-dashboard-activity-calendar">
+				<p class="act-day s-routes-dashboard-activity-calendar">{dayLine(shown)}</p>
+				<div class="act-legend s-routes-dashboard-activity-calendar" aria-hidden="true">
+					<span class="s-routes-dashboard-activity-calendar">{$m.dash_cal_less}</span>
+					{#each [0, 1, 2, 3, 4] as level (level)}<span
+							class="act-swatch act-cell level-{level} s-routes-dashboard-activity-calendar"
 						></span>{/each}
-					<span>{$m.dash_cal_more}</span>
+					<span class="s-routes-dashboard-activity-calendar">{$m.dash_cal_more}</span>
 				</div>
 			</div>
 		</div>
 
-		<div class="act-figures">
-			<div class="act-card act-figure">
-				<span class="act-figure-label"
+		<div class="act-figures s-routes-dashboard-activity-calendar">
+			<div class="act-card act-figure s-routes-dashboard-activity-calendar">
+				<span class="act-figure-label s-routes-dashboard-activity-calendar"
 					>{view === 'captures' ? $m.dash_cal_days_captures : $m.dash_cal_days_reviews}</span
 				>
-				<span class="act-figure-number">{formatCount(grid.activeDays, $locale)}</span>
+				<span class="act-figure-number s-routes-dashboard-activity-calendar"
+					>{formatCount(grid.activeDays, $locale)}</span
+				>
 			</div>
-			<div class="act-card act-figure">
-				<span class="act-figure-label"
+			<div class="act-card act-figure s-routes-dashboard-activity-calendar">
+				<span class="act-figure-label s-routes-dashboard-activity-calendar"
 					>{view === 'captures' ? $m.dash_cal_total_captures : $m.dash_cal_total_reviews}</span
 				>
-				<span class="act-figure-number">{formatCount(grid.total, $locale)}</span>
+				<span class="act-figure-number s-routes-dashboard-activity-calendar"
+					>{formatCount(grid.total, $locale)}</span
+				>
 			</div>
 		</div>
 	{/if}
 </div>
-
-<style>
-	.activity {
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-	.act-head {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 16px;
-		flex-wrap: wrap;
-	}
-	.act-titles {
-		min-width: 0;
-	}
-	.act-title {
-		font-size: var(--text-h3);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0 0 4px;
-	}
-	.act-subtitle {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-
-	.act-switch {
-		display: flex;
-		gap: 4px;
-		padding: 4px;
-		border-radius: var(--radius-full);
-		background-color: var(--color-surface-alt-2);
-		border: 1px solid var(--border-color);
-	}
-	.act-switch button {
-		min-height: var(--touch-target-min);
-		padding: 0 16px;
-		border: none;
-		border-radius: var(--radius-full);
-		background: transparent;
-		color: var(--color-light-grey);
-		font: inherit;
-		font-weight: var(--fw-bold);
-		cursor: pointer;
-	}
-	.act-switch button[aria-pressed='true'] {
-		background-color: var(--color-light);
-		color: var(--color-bg);
-	}
-	.act-switch button:focus-visible {
-		outline: 2px solid var(--color-primary-focus);
-		outline-offset: 2px;
-	}
-
-	.act-card {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		padding: 20px;
-		border-radius: var(--radius-md);
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-	}
-	.act-error {
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		color: var(--color-error);
-	}
-	.act-loading {
-		color: var(--color-light-grey);
-	}
-
-	/* The map scrolls inside its card, never the page. */
-	.act-scroll {
-		overflow-x: auto;
-		padding-bottom: 4px;
-	}
-	.act-map {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		width: max-content;
-	}
-	.act-months,
-	.act-grid {
-		--cell: 18px;
-		--gap: 4px;
-	}
-	.act-months {
-		display: grid;
-		grid-template-columns: repeat(26, var(--cell));
-		column-gap: var(--gap);
-		margin-left: 36px;
-		height: 16px;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-	.act-months span {
-		white-space: nowrap;
-	}
-	/* Most month names are wider than a column. In the last column such a
-	   label would run past the map's right edge, so it ends at that edge. */
-	.act-months span.at-end {
-		justify-self: end;
-	}
-	.act-body {
-		display: flex;
-		gap: 8px;
-	}
-	.act-weekdays {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		width: 28px;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-	.act-weekdays span {
-		height: 18px;
-		line-height: 18px;
-	}
-	.act-grid {
-		display: flex;
-		flex-direction: column;
-		gap: var(--gap);
-	}
-	.act-row {
-		display: flex;
-		gap: var(--gap);
-	}
-
-	.act-cell {
-		width: 18px;
-		height: 18px;
-		flex-shrink: 0;
-		border-radius: 4px;
-		box-sizing: border-box;
-	}
-	.act-cell.is-empty {
-		background: transparent;
-	}
-	.level-0 {
-		background-color: var(--color-surface-alt-2);
-		border: 1px solid var(--border-color);
-	}
-	.level-1 {
-		background-color: color-mix(in srgb, var(--color-primary) 25%, transparent);
-	}
-	.level-2 {
-		background-color: color-mix(in srgb, var(--color-primary) 45%, transparent);
-	}
-	.level-3 {
-		background-color: color-mix(in srgb, var(--color-primary) 70%, transparent);
-	}
-	.level-4 {
-		background-color: var(--color-primary);
-	}
-	.act-grid .act-cell:not(.is-empty) {
-		cursor: default;
-	}
-	.act-cell.is-shown {
-		box-shadow: 0 0 0 2px var(--color-selected);
-	}
-	.act-cell:focus-visible {
-		outline: 2px solid var(--color-selected);
-		outline-offset: 2px;
-	}
-	.act-swatch {
-		width: 14px;
-		height: 14px;
-		border-radius: 3px;
-	}
-
-	.act-foot {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 16px;
-		flex-wrap: wrap;
-	}
-	.act-day {
-		margin: 0;
-		font-weight: var(--fw-bold);
-	}
-	.act-legend {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-	.act-legend span:first-child {
-		margin-right: 4px;
-	}
-	.act-legend span:last-child {
-		margin-left: 4px;
-	}
-
-	.act-figures {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 16px;
-		max-width: 560px;
-	}
-	.act-figure {
-		gap: 4px;
-		padding: 16px;
-	}
-	.act-figure-label {
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--color-light-grey);
-	}
-	.act-figure-number {
-		font-size: 28px;
-		font-weight: var(--fw-black);
-		font-variant-numeric: tabular-nums;
-	}
-</style>

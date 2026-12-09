@@ -2255,7 +2255,7 @@
 </script>
 
 <!-- Full screen, without the dashboard sidebar -->
-<div class="live-preview-wrapper">
+<div class="live-preview-wrapper s-routes-live-preview-page">
 	<!-- No project name while the unit hides projects (NEH-313). -->
 	<TopBar
 		projectName={projectsShownIn($unitState) ? projectName : ''}
@@ -2276,60 +2276,92 @@
 	<CaptureInstruction {instruction} />
 
 	{#if unlockShown && retakeSummary}
-		<section class="turn-unlock" aria-labelledby="turn-unlock-title">
-			<span class="material-symbols-outlined turn-unlock-icon" aria-hidden="true">check</span>
-			<div class="turn-unlock-text">
-				<h2 id="turn-unlock-title" class="turn-unlock-title">{$m.unlock_title}</h2>
+		<section class="turn-unlock s-routes-live-preview-page" aria-labelledby="turn-unlock-title">
+			<span
+				class="material-symbols-outlined turn-unlock-icon s-routes-live-preview-page"
+				aria-hidden="true">check</span
+			>
+			<div class="turn-unlock-text s-routes-live-preview-page">
+				<h2 id="turn-unlock-title" class="turn-unlock-title s-routes-live-preview-page">
+					{$m.unlock_title}
+				</h2>
 				{#if retakeSummary.turn.unlockedBy}
-					<p class="turn-unlock-body">{$m.unlock_body(retakeSummary.turn.unlockedBy.name)}</p>
+					<p class="turn-unlock-body s-routes-live-preview-page">
+						{$m.unlock_body(retakeSummary.turn.unlockedBy.name)}
+					</p>
 				{/if}
 			</div>
-			<button class="btn btn-primary btn-lg" onclick={() => (unlockDismissed = true)}
-				>{$m.unlock_cta}</button
+			<button
+				class="btn btn-primary btn-lg s-routes-live-preview-page"
+				onclick={() => (unlockDismissed = true)}>{$m.unlock_cta}</button
 			>
 		</section>
 	{/if}
 
 	{#if setupBlocked}
-		<div class="turn-stage">
-			<section class="turn-block setup-blocked" aria-labelledby="setup-blocked-title">
-				<div class="turn-block-head">
-					<span class="material-symbols-outlined turn-block-icon" aria-hidden="true"
-						>photo_camera</span
+		<div class="turn-stage s-routes-live-preview-page">
+			<section
+				class="turn-block setup-blocked s-routes-live-preview-page"
+				aria-labelledby="setup-blocked-title"
+			>
+				<div class="turn-block-head s-routes-live-preview-page">
+					<span
+						class="material-symbols-outlined turn-block-icon s-routes-live-preview-page"
+						aria-hidden="true">photo_camera</span
 					>
-					<p id="setup-blocked-title" class="turn-block-body">{$m.testing_cameras_not_set_up}</p>
+					<p id="setup-blocked-title" class="turn-block-body s-routes-live-preview-page">
+						{$m.testing_cameras_not_set_up}
+					</p>
 				</div>
-				<div class="turn-block-actions">
-					<button class="btn btn-ghost" onclick={handleBack}>{$m.camwhich_leave}</button>
+				<div class="turn-block-actions s-routes-live-preview-page">
+					<button class="btn btn-ghost s-routes-live-preview-page" onclick={handleBack}
+						>{$m.camwhich_leave}</button
+					>
 				</div>
 			</section>
 		</div>
 	{:else if guidePaused}
-		<div class="turn-stage">
-			<section class="guide-end guide-paused" aria-labelledby="guide-paused-title">
-				<span class="material-symbols-outlined guide-paused-icon" aria-hidden="true">error</span>
-				{#if volumeName}<p class="guide-end-volume">{volumeName}</p>{/if}
-				<p id="guide-paused-title" class="guide-end-title" role="alert">{$m.retakes_load_error}</p>
-				<div class="turn-actions">
-					<button class="btn btn-recapture btn-lg" disabled={guideRetrying} onclick={retryGuide}
-						>{$m.common_retry}</button
+		<div class="turn-stage s-routes-live-preview-page">
+			<section
+				class="guide-end guide-paused s-routes-live-preview-page"
+				aria-labelledby="guide-paused-title"
+			>
+				<span
+					class="material-symbols-outlined guide-paused-icon s-routes-live-preview-page"
+					aria-hidden="true">error</span
+				>
+				{#if volumeName}<p class="guide-end-volume s-routes-live-preview-page">{volumeName}</p>{/if}
+				<p id="guide-paused-title" class="guide-end-title s-routes-live-preview-page" role="alert">
+					{$m.retakes_load_error}
+				</p>
+				<div class="turn-actions s-routes-live-preview-page">
+					<button
+						class="btn btn-recapture btn-lg s-routes-live-preview-page"
+						disabled={guideRetrying}
+						onclick={retryGuide}>{$m.common_retry}</button
 					>
 				</div>
 			</section>
 		</div>
 	{:else if guideEnd}
-		<div class="turn-stage">
-			<section class="guide-end" aria-labelledby="guide-end-title">
-				<span class="material-symbols-outlined guide-end-icon" aria-hidden="true">check_circle</span
+		<div class="turn-stage s-routes-live-preview-page">
+			<section class="guide-end s-routes-live-preview-page" aria-labelledby="guide-end-title">
+				<span
+					class="material-symbols-outlined guide-end-icon s-routes-live-preview-page"
+					aria-hidden="true">check_circle</span
 				>
-				{#if volumeName}<p class="guide-end-volume">{volumeName}</p>{/if}
-				<h2 id="guide-end-title" class="guide-end-title">{$m.guide_done(guideEnd.turnNew)}</h2>
-				<div class="turn-actions">
-					<a class="btn btn-primary btn-lg" href="/dashboard/queue">{$m.guide_done_queue}</a>
+				{#if volumeName}<p class="guide-end-volume s-routes-live-preview-page">{volumeName}</p>{/if}
+				<h2 id="guide-end-title" class="guide-end-title s-routes-live-preview-page">
+					{$m.guide_done(guideEnd.turnNew)}
+				</h2>
+				<div class="turn-actions s-routes-live-preview-page">
+					<a class="btn btn-primary btn-lg s-routes-live-preview-page" href="/dashboard/queue"
+						>{$m.guide_done_queue}</a
+					>
 					{#if guideEnd.other}
 						<!-- Another volume on the same route: a full load, so the page reads its new address. -->
 						<a
-							class="btn btn-recapture btn-lg"
+							class="btn btn-recapture btn-lg s-routes-live-preview-page"
 							data-sveltekit-reload
 							href={retakeUrl(
 								guideEnd.other.projectId,
@@ -2342,16 +2374,22 @@
 			</section>
 		</div>
 	{:else if blocked}
-		<div class="turn-stage">
-			<section class="turn-block" aria-labelledby="turn-block-title">
-				<div class="turn-block-head">
-					<span class="material-symbols-outlined turn-block-icon" aria-hidden="true">lock</span>
-					<h2 id="turn-block-title" class="turn-block-title">{$m.block_title}</h2>
+		<div class="turn-stage s-routes-live-preview-page">
+			<section class="turn-block s-routes-live-preview-page" aria-labelledby="turn-block-title">
+				<div class="turn-block-head s-routes-live-preview-page">
+					<span
+						class="material-symbols-outlined turn-block-icon s-routes-live-preview-page"
+						aria-hidden="true">lock</span
+					>
+					<h2 id="turn-block-title" class="turn-block-title s-routes-live-preview-page">
+						{$m.block_title}
+					</h2>
 				</div>
-				<p class="turn-block-body">{$m.block_body}</p>
+				<p class="turn-block-body s-routes-live-preview-page">{$m.block_body}</p>
 				{#if blockNext}
-					<p class="turn-block-next">
+					<p class="turn-block-next s-routes-live-preview-page">
 						<svg
+							class="s-routes-live-preview-page"
 							width="28"
 							height="28"
 							viewBox="0 0 24 24"
@@ -2359,16 +2397,22 @@
 							stroke="currentColor"
 							stroke-width="2"
 							stroke-linecap="round"
-							aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /></svg
+							aria-hidden="true"
+							><path class="s-routes-live-preview-page" d="M3 12a9 9 0 1 0 3-6.7" /><path
+								class="s-routes-live-preview-page"
+								d="M3 4v5h5"
+							/></svg
 						>
-						<span>{$m.block_next(blockNext.name, blockNext.pending)}</span>
+						<span class="s-routes-live-preview-page"
+							>{$m.block_next(blockNext.name, blockNext.pending)}</span
+						>
 					</p>
 				{/if}
-				<div class="turn-actions">
+				<div class="turn-actions s-routes-live-preview-page">
 					{#if blockNext}
 						<!-- Another volume on the same route: a full load, so the page reads its new address. -->
 						<a
-							class="btn btn-recapture btn-lg"
+							class="btn btn-recapture btn-lg s-routes-live-preview-page"
 							data-sveltekit-reload
 							href={retakeUrl(
 								blockNext.projectId,
@@ -2377,17 +2421,20 @@
 							)}>{$m.block_cta(blockNext.name)}</a
 						>
 					{/if}
-					<a class="btn btn-ghost btn-lg" href="/dashboard/queue">{$m.block_back}</a>
+					<a class="btn btn-ghost btn-lg s-routes-live-preview-page" href="/dashboard/queue"
+						>{$m.block_back}</a
+					>
 					{#if isAdmin}
-						<button class="btn btn-ghost turn-block-admin" onclick={() => (turnOverride = true)}
-							>{$m.block_admin}</button
+						<button
+							class="btn btn-ghost turn-block-admin s-routes-live-preview-page"
+							onclick={() => (turnOverride = true)}>{$m.block_admin}</button
 						>
 					{/if}
 				</div>
 			</section>
 		</div>
 	{:else}
-		<div class="content-area">
+		<div class="content-area s-routes-live-preview-page">
 			<CameraControls
 				{cameraMode}
 				{shutterSpeed}
@@ -2408,7 +2455,7 @@
 				setupControls={canSetUp}
 			/>
 
-			<div class="center-column">
+			<div class="center-column s-routes-live-preview-page">
 				<LiveViewport
 					{cameraMode}
 					{projectId}
@@ -2453,10 +2500,12 @@
 				/>
 
 				{#each orientationFailedCams as cam (cam)}
-					<div class="lv-orientation-failed" role="alert">
-						<p class="ph-error">{$m.lv_orientation_save_failed(orientationCameraName(cam))}</p>
+					<div class="lv-orientation-failed s-routes-live-preview-page" role="alert">
+						<p class="ph-error s-routes-live-preview-page">
+							{$m.lv_orientation_save_failed(orientationCameraName(cam))}
+						</p>
 						<button
-							class="btn btn-secondary"
+							class="btn btn-secondary s-routes-live-preview-page"
 							disabled={savingOrientation[cam]}
 							onclick={() => retryOrientation(cam)}>{$m.common_retry}</button
 						>
@@ -2464,22 +2513,30 @@
 				{/each}
 
 				{#if upsideDownShown}
-					<div class="lv-orientation-failed lv-upside-down" role="status">
-						<p class="lv-upside-down-text">{$m.lv_upside_down}</p>
-						<button class="btn btn-secondary" onclick={() => (whichByHand = true)}
-							>{$m.camwhich_open}</button
+					<div
+						class="lv-orientation-failed lv-upside-down s-routes-live-preview-page"
+						role="status"
+					>
+						<p class="lv-upside-down-text s-routes-live-preview-page">{$m.lv_upside_down}</p>
+						<button
+							class="btn btn-secondary s-routes-live-preview-page"
+							onclick={() => (whichByHand = true)}>{$m.camwhich_open}</button
 						>
-						<button class="btn btn-ghost" onclick={() => (upsideDownCams = [])}
-							>{$m.common_close}</button
+						<button
+							class="btn btn-ghost s-routes-live-preview-page"
+							onclick={() => (upsideDownCams = [])}>{$m.common_close}</button
 						>
 					</div>
 				{/if}
 
 				{#if recordsUnread}
-					<div class="lv-orientation-failed lv-records-unread" role="alert">
-						<p class="ph-error">{$m.lv_records_unread}</p>
+					<div
+						class="lv-orientation-failed lv-records-unread s-routes-live-preview-page"
+						role="alert"
+					>
+						<p class="ph-error s-routes-live-preview-page">{$m.lv_records_unread}</p>
 						<button
-							class="btn btn-secondary"
+							class="btn btn-secondary s-routes-live-preview-page"
 							disabled={isLoading}
 							onclick={() => void loadRecords()}>{$m.common_retry}</button
 						>
@@ -2487,9 +2544,11 @@
 				{/if}
 
 				{#if !volumeChosen}
-					<p class="setup-view-note" role="status">{$m.lv_setup_no_volume}</p>
+					<p class="setup-view-note s-routes-live-preview-page" role="status">
+						{$m.lv_setup_no_volume}
+					</p>
 				{:else}
-					<div class="thumbnail-area">
+					<div class="thumbnail-area s-routes-live-preview-page">
 						<ThumbnailStrip
 							{records}
 							{selectedRecordId}
@@ -2516,27 +2575,31 @@
 {#snippet guideBar(retaking: boolean)}
 	{#if guide && inspectedRecord}
 		{@const total = guide.total}
-		<div class="lv-guide">
-			<p class="lv-guide-title" id="lv-guide-title">
+		<div class="lv-guide s-routes-live-preview-page">
+			<p class="lv-guide-title s-routes-live-preview-page" id="lv-guide-title">
 				{$m.guide_header(guidePosition, total, volumeName)}
 			</p>
 			<div
-				class="lv-guide-progress"
+				class="lv-guide-progress s-routes-live-preview-page"
 				role="progressbar"
 				aria-labelledby="lv-guide-title"
 				aria-valuemin="0"
 				aria-valuemax={total}
 				aria-valuenow={guideDone}
 			>
-				<span style="width: {total > 0 ? (guideDone / total) * 100 : 0}%"></span>
+				<span
+					class="s-routes-live-preview-page"
+					style="width: {total > 0 ? (guideDone / total) * 100 : 0}%"
+				></span>
 			</div>
-			<div class="lv-guide-row">
+			<div class="lv-guide-row s-routes-live-preview-page">
 				<button
-					class="btn btn-ghost"
+					class="btn btn-ghost s-routes-live-preview-page"
 					disabled={retaking || filled !== null || anotherBusy || leaving}
 					onclick={skipGuided}>{$m.guide_skip}</button
 				>
-				{#if guideNextFolios}<span class="lv-guide-next">{$m.guide_next(guideNextFolios)}</span
+				{#if guideNextFolios}<span class="lv-guide-next s-routes-live-preview-page"
+						>{$m.guide_next(guideNextFolios)}</span
 					>{/if}
 			</div>
 		</div>
@@ -2544,19 +2607,19 @@
 {/snippet}
 
 {#snippet neighbourSpread(record: ApiRecord)}
-	<div class="ph-spread">
-		<div class="ph-pages">
+	<div class="ph-spread s-routes-live-preview-page">
+		<div class="ph-pages s-routes-live-preview-page">
 			<!-- Left before right, then images without a role, as the grid and the strip. -->
 			{#each [...(record.images ?? [])].sort((a, b) => sideOrder(a.role) - sideOrder(b.role) || a.id - b.id) as img (img.id)}
 				<img
-					class="ph-thumb"
+					class="ph-thumb s-routes-live-preview-page"
 					src={recordsApi.getImageThumbnailUrl(img.id)}
 					alt=""
 					draggable="false"
 				/>
 			{/each}
 		</div>
-		{#if record.sequence != null}<span class="ph-caption"
+		{#if record.sequence != null}<span class="ph-caption s-routes-live-preview-page"
 				>{$m.retakes_sequence(record.sequence)}</span
 			>{/if}
 	</div>
@@ -2565,20 +2628,26 @@
 {#snippet placeholderPanel(retaking: boolean)}
 	{#if inspectedRecord}
 		{@const hole = inspectedRecord}
-		<div class="ph-panel">
+		<div class="ph-panel s-routes-live-preview-page">
 			{#if !refreshFailed}
-				<h2 class="ph-title">{$m.cap_title(afterSequence)}</h2>
+				<h2 class="ph-title s-routes-live-preview-page">{$m.cap_title(afterSequence)}</h2>
 
-				<div class="ph-where" role="group" aria-labelledby="ph-where-label">
-					<span class="ph-label" id="ph-where-label">{$m.cap_where}</span>
-					<div class="ph-row">
+				<div
+					class="ph-where s-routes-live-preview-page"
+					role="group"
+					aria-labelledby="ph-where-label"
+				>
+					<span class="ph-label s-routes-live-preview-page" id="ph-where-label">{$m.cap_where}</span
+					>
+					<div class="ph-row s-routes-live-preview-page">
 						{#if neighbours.prev}{@render neighbourSpread(neighbours.prev)}{/if}
-						<div class="ph-spread ph-this">
-							<div class="ph-pages">
-								<div class="ph-empty"><MissingPage side="left" /></div>
-								<div class="ph-empty"><MissingPage side="right" /></div>
+						<div class="ph-spread ph-this s-routes-live-preview-page">
+							<div class="ph-pages s-routes-live-preview-page">
+								<div class="ph-empty s-routes-live-preview-page"><MissingPage side="left" /></div>
+								<div class="ph-empty s-routes-live-preview-page"><MissingPage side="right" /></div>
 							</div>
-							{#if !filled && hole.sequence != null}<span class="ph-caption"
+							{#if !filled && hole.sequence != null}<span
+									class="ph-caption s-routes-live-preview-page"
 									>{$m.retakes_sequence(hole.sequence)}</span
 								>{/if}
 						</div>
@@ -2588,38 +2657,45 @@
 			{/if}
 
 			{#if hole.missing_note || hole.missing_expected}
-				<div class="ph-note">
-					{#if hole.missing_request_id}<span class="ph-label">{$m.cap_from_review}</span>{/if}
-					{#if hole.missing_note}<p class="ph-note-text">{hole.missing_note}</p>{/if}
-					{#if hole.missing_expected}<p class="ph-expected">{hole.missing_expected}</p>{/if}
+				<div class="ph-note s-routes-live-preview-page">
+					{#if hole.missing_request_id}<span class="ph-label s-routes-live-preview-page"
+							>{$m.cap_from_review}</span
+						>{/if}
+					{#if hole.missing_note}<p class="ph-note-text s-routes-live-preview-page">
+							{hole.missing_note}
+						</p>{/if}
+					{#if hole.missing_expected}<p class="ph-expected s-routes-live-preview-page">
+							{hole.missing_expected}
+						</p>{/if}
 				</div>
 			{/if}
 
 			{#if filled}
-				<section class="ph-after" aria-labelledby="ph-after-label">
-					<span class="ph-label" id="ph-after-label">{$m.cap_after}</span>
-					<p class="ph-after-q" role="status">{$m.cap_another_q}</p>
-					{#if anotherError}<p class="ph-error" role="alert">
+				<section class="ph-after s-routes-live-preview-page" aria-labelledby="ph-after-label">
+					<span class="ph-label s-routes-live-preview-page" id="ph-after-label">{$m.cap_after}</span
+					>
+					<p class="ph-after-q s-routes-live-preview-page" role="status">{$m.cap_another_q}</p>
+					{#if anotherError}<p class="ph-error s-routes-live-preview-page" role="alert">
 							{$m.lvm_retake_error(anotherError)}
 						</p>{/if}
 					{#if refreshFailed}
-						<p class="ph-error" role="alert">{$m.cap_refresh_error}</p>
+						<p class="ph-error s-routes-live-preview-page" role="alert">{$m.cap_refresh_error}</p>
 					{/if}
-					<div class="ph-actions">
+					<div class="ph-actions s-routes-live-preview-page">
 						{#if refreshFailed}
 							<button
-								class="btn btn-secondary"
+								class="btn btn-secondary s-routes-live-preview-page"
 								disabled={refreshing || leaving}
 								onclick={retryRefresh}>{$m.common_retry}</button
 							>
 						{/if}
 						<button
-							class="btn btn-recapture"
+							class="btn btn-recapture s-routes-live-preview-page"
 							disabled={anotherBusy || leaving || refreshFailed || refreshing || captureLocked}
 							onclick={captureAnother}>{$m.cap_another}</button
 						>
 						<button
-							class="btn btn-secondary"
+							class="btn btn-secondary s-routes-live-preview-page"
 							disabled={anotherBusy || leaving}
 							onclick={continueAfterCapture}>{$m.cap_last}</button
 						>
@@ -2627,11 +2703,13 @@
 				</section>
 			{/if}
 
-			{#if !refreshFailed}<p class="ph-order">{$m.cap_order_note(afterSequence, null)}</p>{/if}
+			{#if !refreshFailed}<p class="ph-order s-routes-live-preview-page">
+					{$m.cap_order_note(afterSequence, null)}
+				</p>{/if}
 
 			{#if !filled}
 				<button
-					class="ph-nothing"
+					class="ph-nothing s-routes-live-preview-page"
 					disabled={retaking || leaving}
 					onclick={() => (closingPlaceholder = true)}>{$m.cap_nothing_link}</button
 				>
@@ -2759,361 +2837,3 @@
 		onClosed={handlePlaceholderClosed}
 	/>
 {/if}
-
-<style>
-	/* ── The recapture turn (0.2.0) ── */
-	.turn-stage {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		padding: 24px;
-		overflow-y: auto;
-		background: repeating-linear-gradient(
-			135deg,
-			var(--color-bg) 0 22px,
-			var(--color-surface) 22px 44px
-		);
-	}
-	.turn-block,
-	.guide-end {
-		width: min(720px, 100%);
-		box-sizing: border-box;
-		padding: 32px;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-		background-color: var(--color-surface);
-		border-radius: var(--radius-xl);
-	}
-	.turn-block {
-		border: 2px solid var(--color-highlight);
-	}
-	.turn-block-head {
-		display: flex;
-		align-items: center;
-		gap: 14px;
-	}
-	.turn-block-icon {
-		font-size: 40px;
-		color: var(--color-highlight);
-	}
-	.turn-block-title {
-		margin: 0;
-		font-size: var(--text-h2);
-		font-weight: var(--fw-black);
-		color: var(--color-light);
-	}
-	.turn-block-body {
-		margin: 0;
-		font-size: var(--text-lead);
-		line-height: 1.5;
-		color: var(--color-light);
-	}
-	.turn-block-next {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		margin: 0;
-		padding: 14px 16px;
-		border-radius: var(--radius-md);
-		background-color: var(--color-surface-alt-2);
-		border: 1px solid rgba(225, 183, 120, 0.5);
-		font-size: var(--text-base);
-		line-height: 1.5;
-		color: var(--color-light);
-	}
-	.turn-block-next svg {
-		flex-shrink: 0;
-		color: var(--color-highlight);
-	}
-	.turn-actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 12px;
-	}
-	.turn-block-admin {
-		margin-left: auto;
-		border-style: dashed;
-		color: var(--color-light-grey);
-	}
-
-	.turn-unlock {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 12px 20px;
-		padding: 16px 24px;
-		background-color: var(--color-success-bg);
-		border-bottom: 2px solid var(--color-success);
-		flex-shrink: 0;
-	}
-	.turn-unlock-icon {
-		font-size: 32px;
-		color: var(--color-success);
-	}
-	.turn-unlock-text {
-		flex: 1;
-		min-width: 16rem;
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-	}
-	.turn-unlock-title {
-		margin: 0;
-		font-size: var(--text-lead);
-		font-weight: var(--fw-extrabold);
-		color: var(--color-light);
-	}
-	.turn-unlock-body {
-		margin: 0;
-		font-size: var(--text-base);
-		line-height: 1.5;
-		color: var(--color-light);
-	}
-
-	.guide-end {
-		align-items: center;
-		text-align: center;
-		border: 1px solid var(--border-color);
-		border-top: 3px solid var(--color-success);
-	}
-	.guide-end-icon {
-		font-size: 56px;
-		color: var(--color-success);
-	}
-	.guide-end-volume {
-		margin: 0;
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-	}
-	.guide-end-title {
-		margin: 0;
-		font-size: var(--text-h3);
-		font-weight: var(--fw-extrabold);
-		line-height: 1.3;
-		color: var(--color-light);
-	}
-	.guide-end .turn-actions {
-		justify-content: center;
-	}
-	.guide-paused {
-		border-top-color: var(--color-error);
-	}
-	.guide-paused-icon {
-		font-size: 56px;
-		color: var(--color-error);
-	}
-
-	/* The guide inside the retake modal. */
-	.lv-guide {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		padding: 10px 16px;
-		border-bottom: 2px solid var(--color-highlight);
-		flex-shrink: 0;
-	}
-	.lv-guide-title {
-		margin: 0;
-		font-size: var(--text-lead);
-		font-weight: var(--fw-extrabold);
-		color: var(--color-light);
-	}
-	.lv-guide-progress {
-		height: 8px;
-		border-radius: var(--radius-full);
-		background-color: var(--color-surface-alt-2);
-		overflow: hidden;
-	}
-	.lv-guide-progress span {
-		display: block;
-		height: 100%;
-		background-color: var(--color-highlight);
-	}
-	.lv-guide-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px 12px;
-	}
-	.lv-guide-next {
-		margin-left: auto;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-
-	/* Capturing into a placeholder (NEH-317). */
-	.ph-panel {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-		padding: 16px;
-	}
-	.ph-title {
-		margin: 0;
-		font-size: var(--text-h3);
-		font-weight: var(--fw-extrabold);
-		color: var(--color-light);
-	}
-	.ph-label {
-		font-size: var(--text-xs);
-		font-weight: var(--fw-bold);
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
-		color: var(--color-light-grey);
-	}
-	.ph-where {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-	}
-	.ph-row {
-		display: flex;
-		align-items: flex-start;
-		gap: 16px;
-		flex-wrap: wrap;
-	}
-	.ph-spread {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 4px;
-	}
-	.ph-pages {
-		display: flex;
-		gap: 4px;
-		height: 140px;
-	}
-	.ph-thumb {
-		height: 100%;
-		width: auto;
-		max-width: 110px;
-		object-fit: contain;
-		border-radius: var(--radius-sm);
-		background-color: var(--color-surface-alt);
-	}
-	.ph-empty {
-		width: 105px;
-		height: 100%;
-	}
-	.ph-this .ph-pages {
-		padding: 4px;
-		border: 1px dashed var(--color-warning);
-		border-radius: var(--radius-md);
-	}
-	.ph-caption {
-		font-size: var(--text-xs);
-		color: var(--color-light-grey);
-	}
-	.ph-note {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		padding: 8px 12px;
-		border-left: 3px solid var(--color-warning);
-		border-radius: var(--radius-sm);
-		background-color: var(--color-surface-alt);
-	}
-	.ph-note-text {
-		margin: 0;
-		font-size: var(--text-sm);
-		line-height: 1.4;
-		color: var(--color-light);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-	}
-	.ph-expected {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		overflow-wrap: anywhere;
-	}
-	.ph-after {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		padding: 12px;
-		border: 2px solid var(--color-highlight);
-		border-radius: var(--radius-md);
-	}
-	.ph-after-q {
-		margin: 0;
-		font-size: var(--text-lead);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-	.ph-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 12px;
-	}
-	.ph-error {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-error);
-	}
-	/* NEH-351: the set-up view's line, where the thumbnail strip goes. */
-	.setup-view-note {
-		flex-shrink: 0;
-		margin: 0;
-		padding: 12px 16px;
-		border-top: 1px solid var(--border-color);
-		font-size: var(--text-base);
-		line-height: 1.4;
-		color: var(--color-light);
-	}
-	/* A failed orientation save, under the viewer. */
-	.lv-orientation-failed {
-		flex-shrink: 0;
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 8px 12px;
-		border-left: 3px solid var(--color-error);
-		background-color: var(--color-surface-alt);
-	}
-	.lv-upside-down {
-		flex-wrap: wrap;
-		border-left-color: var(--color-warning);
-	}
-	.lv-upside-down-text {
-		flex: 1 1 16rem;
-		margin: 0;
-		font-size: var(--text-sm);
-		line-height: 1.4;
-		color: var(--color-light);
-	}
-	.lv-orientation-failed .ph-error {
-		flex: 1;
-		line-height: 1.4;
-	}
-	.ph-order {
-		margin: 0;
-		font-size: var(--text-sm);
-		line-height: 1.5;
-		color: var(--color-light-grey);
-	}
-	.ph-nothing {
-		align-self: flex-start;
-		min-height: var(--touch-target-min);
-		padding: 0;
-		border: none;
-		background: none;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-secondary);
-		text-decoration: underline;
-		cursor: pointer;
-	}
-	.ph-nothing:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-</style>

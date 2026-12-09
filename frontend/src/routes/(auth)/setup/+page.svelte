@@ -357,14 +357,14 @@
 </script>
 
 {#if step === 'language'}
-	<div class="splash">
-		<div class="main">
-			<div class="header">
+	<div class="splash s-routes-setup-page">
+		<div class="main s-routes-setup-page">
+			<div class="header s-routes-setup-page">
 				<!-- The logo is the page's heading. Stacked on screens 600px tall
 				     or more, side by side on the 800x480 screen; the hidden one is
 				     display: none, so only one is announced. -->
-				<h1 class="logo-heading">
-					<span class="logo-stacked">
+				<h1 class="logo-heading s-routes-setup-page">
+					<span class="logo-stacked s-routes-setup-page">
 						<CaptuaLogo
 							wordmark="descriptor"
 							weight="thin"
@@ -372,7 +372,7 @@
 							class="brand-logo-stacked"
 						/>
 					</span>
-					<span class="logo-beside">
+					<span class="logo-beside s-routes-setup-page">
 						<CaptuaLogo wordmark="descriptor" weight="thin" class="brand-logo-xl" />
 					</span>
 				</h1>
@@ -380,11 +380,20 @@
 
 			<!-- One column per language: the greeting over its button, a group
 			     named by its greeting. -->
-			<div class="starts">
+			<div class="starts s-routes-setup-page">
 				{#each STARTS as start (start.code)}
-					<div class="start" lang={start.code} role="group" aria-labelledby="greeting-{start.code}">
-						<h2 class="title" id="greeting-{start.code}">{start.greeting}</h2>
-						<button class="btn" lang={start.code} onclick={() => chooseLanguage(start.code)}>
+					<div
+						class="start s-routes-setup-page"
+						lang={start.code}
+						role="group"
+						aria-labelledby="greeting-{start.code}"
+					>
+						<h2 class="title s-routes-setup-page" id="greeting-{start.code}">{start.greeting}</h2>
+						<button
+							class="btn s-routes-setup-page"
+							lang={start.code}
+							onclick={() => chooseLanguage(start.code)}
+						>
 							{start.label}
 						</button>
 					</div>
@@ -394,47 +403,58 @@
 
 		<!-- The credit is English whatever the interface language, like the
 		     start labels; "Credits / Créditos" is bilingual for the same reason. -->
-		<footer class="credit">
-			<img src={nehSeal} alt="National Endowment for the Humanities" class="seal" />
-			<p lang="en">
+		<footer class="credit s-routes-setup-page">
+			<img
+				src={nehSeal}
+				alt="National Endowment for the Humanities"
+				class="seal s-routes-setup-page"
+			/>
+			<p class="s-routes-setup-page" lang="en">
 				Captua is developed at the Archives, Memory, and Preservation Lab of the University of
 				California, Santa Barbara, and at the University of Texas at Austin. It has been made
 				possible in part by a major grant from the National Endowment for the Humanities: Democracy
 				demands wisdom (NEH Award HAA-304052-25).
 			</p>
-			<a href="/credits" class="credits-link">Credits / <span lang="es">Créditos</span></a>
+			<a href="/credits" class="credits-link s-routes-setup-page"
+				>Credits / <span class="s-routes-setup-page" lang="es">Créditos</span></a
+			>
 		</footer>
 	</div>
 {:else if step === 'account'}
-	<div class="wizard" onkeydown={handleKeydown} role="main">
-		<div class="card" class:is-loading={busy}>
-			<header class="card-head">
+	<div class="wizard s-routes-setup-page" onkeydown={handleKeydown} role="main">
+		<div class="card s-routes-setup-page" class:is-loading={busy}>
+			<header class="card-head s-routes-setup-page">
 				<CaptuaLogo class="head-logo" />
-				<div class="head-text">
-					<p class="step">{$m.setup_step(2, STEPS)}</p>
-					<h1 class="card-title">{$m.setup_title}</h1>
-					<p class="card-subtitle">{$m.setup_subtitle}</p>
+				<div class="head-text s-routes-setup-page">
+					<p class="step s-routes-setup-page">{$m.setup_step(2, STEPS)}</p>
+					<h1 class="card-title s-routes-setup-page">{$m.setup_title}</h1>
+					<p class="card-subtitle s-routes-setup-page">{$m.setup_subtitle}</p>
 				</div>
 			</header>
 
 			{#if signInFailed || otherAccount}
-				<div class="alert alert-error" role="alert">
+				<div class="alert alert-error s-routes-setup-page" role="alert">
 					{otherAccount ? $m.setup_other_account : $m.setup_err_signin}
 				</div>
-				<div class="actions">
-					<button type="button" class="btn-primary" onclick={() => goto('/login')} disabled={busy}>
+				<div class="actions s-routes-setup-page">
+					<button
+						type="button"
+						class="btn-primary s-routes-setup-page"
+						onclick={() => goto('/login')}
+						disabled={busy}
+					>
 						{$m.setup_go_to_login}
 					</button>
 				</div>
 			{:else if noAnswer}
-				<div class="alert alert-error" role="alert">{$m.setup_no_answer}</div>
+				<div class="alert alert-error s-routes-setup-page" role="alert">{$m.setup_no_answer}</div>
 				{#if checkFailed}
-					<p class="checking" role="status">{$m.setup_check_failed}</p>
+					<p class="checking s-routes-setup-page" role="status">{$m.setup_check_failed}</p>
 				{/if}
-				<div class="actions">
+				<div class="actions s-routes-setup-page">
 					<button
 						type="button"
-						class="btn-primary"
+						class="btn-primary s-routes-setup-page"
 						onclick={checkAccount}
 						disabled={busy}
 						aria-busy={busy}
@@ -443,15 +463,17 @@
 					</button>
 				</div>
 			{:else if local === null}
-				<p class="checking" role="status">{$m.common_loading}…</p>
+				<p class="checking s-routes-setup-page" role="status">{$m.common_loading}…</p>
 			{:else}
-				<div class="fields">
-					<div class="field">
-						<label class="field-label" for="su-username">{$m.common_username_label}</label>
+				<div class="fields s-routes-setup-page">
+					<div class="field s-routes-setup-page">
+						<label class="field-label s-routes-setup-page" for="su-username"
+							>{$m.common_username_label}</label
+						>
 						<input
 							id="su-username"
 							type="text"
-							class="field-input"
+							class="field-input s-routes-setup-page"
 							placeholder={$m.setup_ph_username}
 							bind:value={username}
 							disabled={busy}
@@ -461,19 +483,19 @@
 							spellcheck="false"
 						/>
 					</div>
-					<div class="field">
-						<label class="field-label" for="su-email">{$m.common_email}</label>
+					<div class="field s-routes-setup-page">
+						<label class="field-label s-routes-setup-page" for="su-email">{$m.common_email}</label>
 						<input
 							id="su-email"
 							type="email"
-							class="field-input"
+							class="field-input s-routes-setup-page"
 							placeholder={$m.setup_ph_email}
 							bind:value={email}
 							disabled={busy}
 							autocomplete="email"
 						/>
 					</div>
-					<div class="field">
+					<div class="field s-routes-setup-page">
 						<PasswordField
 							id="su-password"
 							label={$m.common_password_label}
@@ -481,9 +503,9 @@
 							autocomplete="new-password"
 							disabled={busy}
 						/>
-						<span class="hint">{$m.setup_ph_password}</span>
+						<span class="hint s-routes-setup-page">{$m.setup_ph_password}</span>
 					</div>
-					<div class="field">
+					<div class="field s-routes-setup-page">
 						<PasswordField
 							id="su-confirm"
 							label={$m.common_confirm_password}
@@ -493,12 +515,14 @@
 						/>
 					</div>
 					{#if !local}
-						<div class="field">
-							<label class="field-label" for="su-token">{$m.setup_token_label}</label>
+						<div class="field s-routes-setup-page">
+							<label class="field-label s-routes-setup-page" for="su-token"
+								>{$m.setup_token_label}</label
+							>
 							<input
 								id="su-token"
 								type="text"
-								class="field-input"
+								class="field-input s-routes-setup-page"
 								placeholder={$m.setup_ph_token}
 								bind:value={bootstrapToken}
 								disabled={busy}
@@ -509,24 +533,24 @@
 							/>
 						</div>
 						<!-- Beside the token field, which it explains. -->
-						<p class="note">{$m.setup_not_local}</p>
+						<p class="note s-routes-setup-page">{$m.setup_not_local}</p>
 					{/if}
 				</div>
 
 				{#if errorMessage}
-					<div class="alert alert-error" role="alert">{errorMessage}</div>
+					<div class="alert alert-error s-routes-setup-page" role="alert">{errorMessage}</div>
 				{/if}
 
-				<div class="actions">
+				<div class="actions s-routes-setup-page">
 					<button
 						type="button"
-						class="btn-secondary"
+						class="btn-secondary s-routes-setup-page"
 						onclick={() => (step = 'language')}
 						disabled={busy}>{$m.setup_change_language}</button
 					>
 					<button
 						type="button"
-						class="btn-primary"
+						class="btn-primary s-routes-setup-page"
 						onclick={handleSubmit}
 						disabled={busy}
 						aria-busy={busy}
@@ -538,37 +562,37 @@
 		</div>
 	</div>
 {:else if step === 'network'}
-	<div class="network-step">
-		<header class="network-head">
-			<p class="step">{$m.setup_step(3, STEPS)}</p>
-			<h1 class="card-title">{$m.setup_network_title}</h1>
-			<p class="card-subtitle">{$m.setup_network_desc}</p>
+	<div class="network-step s-routes-setup-page">
+		<header class="network-head s-routes-setup-page">
+			<p class="step s-routes-setup-page">{$m.setup_step(3, STEPS)}</p>
+			<h1 class="card-title s-routes-setup-page">{$m.setup_network_title}</h1>
+			<p class="card-subtitle s-routes-setup-page">{$m.setup_network_desc}</p>
 		</header>
-		<div class="network-body">
+		<div class="network-body s-routes-setup-page">
 			<NetworkSection role="admin" />
 		</div>
-		<footer class="network-foot">
-			<button type="button" class="btn-secondary" onclick={toTimeZone}
+		<footer class="network-foot s-routes-setup-page">
+			<button type="button" class="btn-secondary s-routes-setup-page" onclick={toTimeZone}
 				>{$m.setup_network_later}</button
 			>
-			<button type="button" class="btn-primary" onclick={toTimeZone}
+			<button type="button" class="btn-primary s-routes-setup-page" onclick={toTimeZone}
 				>{$m.setup_network_continue}</button
 			>
 		</footer>
 	</div>
 {:else}
-	<div class="network-step">
-		<header class="network-head">
-			<p class="step">{$m.setup_step(4, STEPS)}</p>
-			<h1 class="card-title">{$m.setup_tz_title}</h1>
-			<p class="card-subtitle">{$m.setup_tz_desc}</p>
+	<div class="network-step s-routes-setup-page">
+		<header class="network-head s-routes-setup-page">
+			<p class="step s-routes-setup-page">{$m.setup_step(4, STEPS)}</p>
+			<h1 class="card-title s-routes-setup-page">{$m.setup_tz_title}</h1>
+			<p class="card-subtitle s-routes-setup-page">{$m.setup_tz_desc}</p>
 		</header>
-		<div class="network-body tz-body">
-			<label class="field-label" for="setup-tz">{$m.this_unit_tz_label}</label>
+		<div class="network-body tz-body s-routes-setup-page">
+			<label class="field-label s-routes-setup-page" for="setup-tz">{$m.this_unit_tz_label}</label>
 			{#if tzReady}
 				<select
 					id="setup-tz"
-					class="tz-select"
+					class="tz-select s-routes-setup-page"
 					value={tzChosen}
 					disabled={!tzReady.canSet || tzBusy}
 					onchange={(e) => {
@@ -577,29 +601,34 @@
 					}}
 				>
 					{#if tzKnown === null}
-						<option value="" disabled>{$m.this_unit_tz_unknown}</option>
+						<option class="s-routes-setup-page" value="" disabled>{$m.this_unit_tz_unknown}</option>
 					{/if}
 					{#each tzReady.zones as zone (zone)}
-						<option value={zone}>{zone}</option>
+						<option class="s-routes-setup-page" value={zone}>{zone}</option>
 					{/each}
 				</select>
 				{#if !tzReady.canSet}
-					<p class="tz-error">{$m.this_unit_tz_err_unavailable}</p>
+					<p class="tz-error s-routes-setup-page">{$m.this_unit_tz_err_unavailable}</p>
 				{/if}
 			{:else if tz !== null}
-				<p class="tz-value">{tz !== 'failed' && tz.zone ? tz.zone : $m.this_unit_tz_unknown}</p>
+				<p class="tz-value s-routes-setup-page">
+					{tz !== 'failed' && tz.zone ? tz.zone : $m.this_unit_tz_unknown}
+				</p>
 			{/if}
 			{#if tzError}
-				<p class="tz-error" role="alert">{tzError}</p>
+				<p class="tz-error s-routes-setup-page" role="alert">{tzError}</p>
 			{/if}
 		</div>
-		<footer class="network-foot">
-			<button type="button" class="btn-secondary" onclick={laterTimeZone} disabled={tzBusy}
-				>{$m.setup_tz_later}</button
+		<footer class="network-foot s-routes-setup-page">
+			<button
+				type="button"
+				class="btn-secondary s-routes-setup-page"
+				onclick={laterTimeZone}
+				disabled={tzBusy}>{$m.setup_tz_later}</button
 			>
 			<button
 				type="button"
-				class="btn-primary"
+				class="btn-primary s-routes-setup-page"
 				onclick={continueTimeZone}
 				disabled={tzBusy || !tzRead}
 				aria-busy={tzBusy}>{$m.setup_tz_continue}</button
@@ -607,429 +636,3 @@
 		</footer>
 	</div>
 {/if}
-
-<style>
-	/* Step 1: the splash, as the welcome screen had it. */
-	.splash {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		min-height: 100vh;
-		background-color: var(--color-bg);
-	}
-
-	.main {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-	}
-
-	.credit {
-		display: flex;
-		align-items: center;
-		gap: 16px;
-		box-sizing: border-box;
-		width: 100%;
-		padding: 8px 24px;
-		border-top: 1px solid var(--border-color);
-	}
-
-	.seal {
-		height: 52px;
-		width: auto;
-		flex: none;
-	}
-
-	.credit p {
-		flex: 1;
-		margin: 0;
-		font-family: var(--font-family);
-		font-size: 11px;
-		line-height: 1.45;
-		color: var(--color-light-grey);
-	}
-
-	.credits-link {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		min-height: var(--touch-target-min);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		color: var(--color-secondary);
-	}
-
-	@media (max-width: 639px) {
-		.credit {
-			flex-direction: column;
-			gap: 8px;
-			padding: 16px 16px 8px;
-			text-align: center;
-		}
-
-		.credit p {
-			flex: none;
-		}
-
-		.seal {
-			height: 72px;
-		}
-
-		.main {
-			padding: 0 16px;
-		}
-	}
-
-	.logo-heading > .logo-stacked {
-		display: none;
-	}
-
-	@media (min-height: 600px) {
-		.logo-heading > .logo-stacked {
-			display: block;
-		}
-		.logo-heading > .logo-beside {
-			display: none;
-		}
-	}
-
-	.header {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 12px;
-		margin-bottom: 24px;
-	}
-
-	.title {
-		font-family: var(--font-family);
-		font-size: var(--text-h2);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0 0 24px;
-		text-align: center;
-	}
-
-	.starts {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		gap: 16px;
-	}
-
-	.start {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-	}
-
-	.logo-heading {
-		margin: 0;
-		font-size: inherit;
-	}
-
-	.logo-heading > span {
-		display: block;
-	}
-
-	.btn {
-		font-family: var(--font-family);
-		font-size: var(--text-base);
-		font-weight: var(--fw-semibold);
-		color: var(--color-secondary);
-		background: transparent;
-		border: 1.5px solid var(--color-secondary);
-		border-radius: var(--radius-md);
-		padding: 10px 24px;
-		min-height: var(--touch-target-min);
-		cursor: pointer;
-		transition: background-color var(--transition-base);
-	}
-
-	.btn:hover {
-		background-color: rgba(150, 177, 240, 0.1);
-	}
-	.btn:active {
-		transform: scale(0.97);
-	}
-
-	/* Step 2: the account form, two fields a row from 600px wide. */
-	.wizard {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-height: 100vh;
-		box-sizing: border-box;
-		background-color: var(--color-bg);
-		padding: 12px 16px;
-	}
-
-	.card {
-		width: 100%;
-		max-width: 640px;
-		box-sizing: border-box;
-		background-color: var(--color-surface);
-		border-radius: var(--radius-xl);
-		box-shadow: var(--shadow-lg);
-		padding: 16px 24px;
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-	}
-
-	/* The unit's 800x480 screen: the form from another device, with the
-	   token field and its note, still fits. */
-	@media (max-height: 520px) {
-		.wizard {
-			padding: 8px 16px;
-		}
-		.card {
-			padding: 12px 20px;
-			gap: 10px;
-		}
-	}
-
-	.card.is-loading .fields {
-		pointer-events: none;
-		opacity: 0.5;
-	}
-
-	.card-head {
-		display: flex;
-		align-items: center;
-		gap: 20px;
-	}
-
-	.card-head :global(.head-logo) {
-		width: 150px;
-		height: auto;
-		flex: none;
-	}
-
-	.head-text {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-	}
-
-	.step {
-		margin: 0;
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-
-	.card-title {
-		margin: 0;
-		font-size: var(--text-h5);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-
-	.card-subtitle {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.4;
-	}
-
-	.note {
-		margin: 0;
-		align-self: end;
-		padding: 6px 10px;
-		border-radius: var(--radius-md);
-		border: 1px solid var(--border-color);
-		background-color: var(--color-surface-alt);
-		font-size: 12px;
-		color: var(--color-light);
-		line-height: 1.35;
-	}
-
-	.checking {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-
-	.fields {
-		display: grid;
-		grid-template-columns: 1fr;
-		gap: 10px 16px;
-	}
-
-	@media (min-width: 600px) {
-		.fields {
-			grid-template-columns: 1fr 1fr;
-		}
-	}
-
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		min-width: 0;
-	}
-
-	/* The look of PasswordField's label and input, so the four fields match. */
-	.field-label {
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-
-	.field-input {
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 9px 12px;
-		outline: none;
-		min-height: var(--touch-target-min);
-		width: 100%;
-		box-sizing: border-box;
-		transition: border-color var(--transition-base);
-	}
-
-	.field-input:focus {
-		border-color: var(--color-primary);
-	}
-
-	.hint {
-		font-size: 11px;
-		color: var(--color-light-grey);
-	}
-
-	.alert {
-		padding: 8px 12px;
-		border-radius: var(--radius-md);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-medium);
-	}
-
-	.alert-error {
-		background-color: var(--color-error-bg);
-		border: 1px solid var(--color-error);
-		color: var(--color-error);
-	}
-
-	.actions {
-		display: flex;
-		justify-content: flex-end;
-		flex-wrap: wrap;
-		gap: 12px;
-	}
-
-	.btn-primary,
-	.btn-secondary {
-		font-family: var(--font-family);
-		font-size: var(--text-base);
-		font-weight: var(--fw-semibold);
-		border-radius: var(--radius-md);
-		padding: 10px 20px;
-		min-height: var(--touch-target-min);
-		cursor: pointer;
-		transition: background-color var(--transition-base);
-	}
-
-	.btn-primary {
-		color: var(--color-light);
-		background-color: var(--color-primary);
-		border: none;
-	}
-	.btn-primary:hover:not(:disabled) {
-		background-color: var(--color-primary-hover);
-	}
-
-	.btn-secondary {
-		color: var(--color-light);
-		background-color: transparent;
-		border: 1px solid var(--border-color);
-	}
-	.btn-secondary:hover:not(:disabled) {
-		background-color: rgba(255, 255, 255, 0.05);
-	}
-
-	.btn-primary:disabled,
-	.btn-secondary:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
-	}
-
-	/* Steps 3 and 4: the body scrolls between a fixed head and foot. */
-	.network-step {
-		display: flex;
-		flex-direction: column;
-		height: 100vh;
-		box-sizing: border-box;
-		background-color: var(--color-bg);
-	}
-
-	.network-head {
-		flex: none;
-		padding: 12px 24px 8px;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-
-	.network-body {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		padding: 8px 24px;
-	}
-
-	.tz-body {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		max-width: 480px;
-	}
-
-	.tz-select {
-		min-height: var(--touch-target-min);
-		max-width: 100%;
-		padding: 0 12px;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		background-color: var(--color-surface-alt-2);
-		color: var(--color-light);
-		font-family: var(--font-family);
-		font-size: var(--text-base);
-	}
-
-	.tz-select:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
-	}
-
-	.tz-value {
-		margin: 0;
-		font-size: var(--text-base);
-		color: var(--color-light-grey);
-	}
-
-	.tz-error {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-error);
-	}
-
-	.network-foot {
-		flex: none;
-		display: flex;
-		justify-content: flex-end;
-		gap: 12px;
-		padding: 10px 24px;
-		border-top: 1px solid var(--border-color);
-	}
-</style>

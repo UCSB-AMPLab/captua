@@ -259,13 +259,13 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<span class="handover-controls" bind:this={controlsEl}>
+<span class="handover-controls s-handover-controls" bind:this={controlsEl}>
 	{#if trigger}
 		{@render trigger(() => openDialog('send'), busy)}
 	{:else}
 		{#if offer.takeBack}
 			<button
-				class="btn btn-ghost handover-btn"
+				class="btn btn-ghost handover-btn s-handover-controls"
 				disabled={busy}
 				onclick={() => openDialog('take-back')}
 			>
@@ -273,23 +273,27 @@
 			</button>
 		{/if}
 		{#if lockCount > 0}
-			<span class="handover-blocked">
+			<span class="handover-blocked s-handover-controls">
 				<button
-					class="btn btn-primary handover-btn"
+					class="btn btn-primary handover-btn s-handover-controls"
 					data-tour="entregar"
 					disabled
 					aria-describedby="handover-hint"
 				>
-					<span class="material-symbols-outlined" style="font-size:16px" aria-hidden="true"
-						>lock</span
+					<span
+						class="material-symbols-outlined s-handover-controls"
+						style="font-size:16px"
+						aria-hidden="true">lock</span
 					>
 					{$m.vol_handover_disabled(lockCount)}
 				</button>
-				<span id="handover-hint" class="handover-hint">{$m.vol_handover_hint}</span>
+				<span id="handover-hint" class="handover-hint s-handover-controls"
+					>{$m.vol_handover_hint}</span
+				>
 			</span>
 		{:else if offer.send}
 			<button
-				class="btn btn-primary handover-btn"
+				class="btn btn-primary handover-btn s-handover-controls"
 				data-tour="entregar"
 				disabled={busy}
 				onclick={() => openDialog('send')}
@@ -302,11 +306,11 @@
 
 {#if dialog}
 	<div
-		class="handover-backdrop"
+		class="handover-backdrop s-handover-controls"
 		use:dismissible={{ onDismiss: closeDialog, escape: !busy, backdrop: !busy }}
 	>
 		<div
-			class="handover-card dialog-fit"
+			class="handover-card dialog-fit s-handover-controls"
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="handover-title"
@@ -315,44 +319,60 @@
 			use:focusOnOpen
 		>
 			{#if dialog === 'send'}
-				<h3 id="handover-title" class="handover-title">{$m.vol_handover_confirm_title}</h3>
-				<p class="handover-body">{$m.vol_handover_confirm_body(sendCount)}</p>
-				<p class="handover-body">{$m.vol_handover_confirm_undo(sendCount)}</p>
-				<div class="handover-actions">
-					<button class="btn btn-ghost" disabled={busy} onclick={closeDialog}
+				<h3 id="handover-title" class="handover-title s-handover-controls">
+					{$m.vol_handover_confirm_title}
+				</h3>
+				<p class="handover-body s-handover-controls">{$m.vol_handover_confirm_body(sendCount)}</p>
+				<p class="handover-body s-handover-controls">{$m.vol_handover_confirm_undo(sendCount)}</p>
+				<div class="handover-actions s-handover-controls">
+					<button class="btn btn-ghost s-handover-controls" disabled={busy} onclick={closeDialog}
 						>{$m.common_cancel}</button
 					>
-					<button class="btn btn-primary" disabled={busy} onclick={confirmSend}
+					<button class="btn btn-primary s-handover-controls" disabled={busy} onclick={confirmSend}
 						>{$m.vol_handover_confirm_submit}</button
 					>
 				</div>
 			{:else if dialog === 'take-back'}
-				<h3 id="handover-title" class="handover-title">{$m.vol_takeback_confirm_title}</h3>
-				<p class="handover-body">{$m.vol_takeback_confirm_body(counts.inReview)}</p>
+				<h3 id="handover-title" class="handover-title s-handover-controls">
+					{$m.vol_takeback_confirm_title}
+				</h3>
+				<p class="handover-body s-handover-controls">
+					{$m.vol_takeback_confirm_body(counts.inReview)}
+				</p>
 				{#if counts.approved + counts.rejected > 0}
-					<p class="handover-body">
+					<p class="handover-body s-handover-controls">
 						{$m.vol_takeback_confirm_kept(counts.approved, counts.rejected)}
 					</p>
 				{/if}
-				<div class="handover-actions">
-					<button class="btn btn-ghost" disabled={busy} onclick={closeDialog}
+				<div class="handover-actions s-handover-controls">
+					<button class="btn btn-ghost s-handover-controls" disabled={busy} onclick={closeDialog}
 						>{$m.common_cancel}</button
 					>
-					<button class="btn btn-primary" disabled={busy} onclick={confirmTakeBack}
-						>{$m.vol_takeback_confirm_submit}</button
+					<button
+						class="btn btn-primary s-handover-controls"
+						disabled={busy}
+						onclick={confirmTakeBack}>{$m.vol_takeback_confirm_submit}</button
 					>
 				</div>
 			{:else if dialog === 'refused'}
-				<h3 id="handover-title" class="handover-title">{$m.vol_handover_refused_title}</h3>
-				<p class="handover-body">{$m.vol_handover_refused_body(blockers.length)}</p>
-				<ul class="handover-blockers">
+				<h3 id="handover-title" class="handover-title s-handover-controls">
+					{$m.vol_handover_refused_title}
+				</h3>
+				<p class="handover-body s-handover-controls">
+					{$m.vol_handover_refused_body(blockers.length)}
+				</p>
+				<ul class="handover-blockers s-handover-controls">
 					{#each blockerTitles as title, i (i)}
-						<li>{title}</li>
+						<li class="s-handover-controls">{title}</li>
 					{/each}
 				</ul>
-				<p class="handover-body handover-muted">{$m.vol_handover_refused_unchanged}</p>
-				<div class="handover-actions">
-					<button class="btn btn-ghost" onclick={closeDialog}>{$m.common_close}</button>
+				<p class="handover-body handover-muted s-handover-controls">
+					{$m.vol_handover_refused_unchanged}
+				</p>
+				<div class="handover-actions s-handover-controls">
+					<button class="btn btn-ghost s-handover-controls" onclick={closeDialog}
+						>{$m.common_close}</button
+					>
 				</div>
 			{/if}
 		</div>
@@ -362,145 +382,20 @@
 {#if notice}
 	<!-- The live region is the message alone, so a screen reader does not
        read the icon's ligature name or the close button with it. -->
-	<div class="handover-notice {notice.kind}">
-		<span class="material-symbols-outlined" aria-hidden="true"
+	<div class="handover-notice {notice.kind} s-handover-controls">
+		<span class="material-symbols-outlined s-handover-controls" aria-hidden="true"
 			>{notice.kind === 'error' ? 'error' : 'check_circle'}</span
 		>
-		<span class="handover-notice-text" role={notice.kind === 'error' ? 'alert' : 'status'}
-			>{notice.text}</span
+		<span
+			class="handover-notice-text s-handover-controls"
+			role={notice.kind === 'error' ? 'alert' : 'status'}>{notice.text}</span
 		>
 		<button
-			class="handover-notice-close"
+			class="handover-notice-close s-handover-controls"
 			onclick={() => (notice = null)}
 			aria-label={$m.common_close}
 		>
-			<span class="material-symbols-outlined" aria-hidden="true">close</span>
+			<span class="material-symbols-outlined s-handover-controls" aria-hidden="true">close</span>
 		</button>
 	</div>
 {/if}
-
-<style>
-	/* The wrapper adds no box: the buttons sit in the top bar's own row. */
-	.handover-controls {
-		display: contents;
-	}
-
-	/* Same pill shape as the camera button beside it in the top bar. */
-	.handover-btn {
-		border-radius: var(--radius-full);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-	}
-
-	/* The disabled send button with its hint underneath (0.2.0). */
-	.handover-blocked {
-		display: inline-flex;
-		flex-direction: column;
-		align-items: flex-end;
-		gap: 4px;
-	}
-	.handover-hint {
-		max-width: 22rem;
-		font-size: var(--text-xs);
-		line-height: 1.3;
-		color: var(--color-light-grey);
-		text-align: right;
-	}
-
-	.handover-backdrop {
-		position: fixed;
-		inset: 0;
-		background-color: rgba(0, 0, 0, 0.65);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 300;
-		padding: 24px;
-	}
-	.handover-card {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 28px;
-		width: 100%;
-		max-width: 480px;
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		box-shadow: var(--shadow-lg);
-		outline: none;
-	}
-	.handover-title {
-		font-size: var(--text-h4);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0;
-	}
-	.handover-body {
-		font-size: var(--text-base);
-		color: var(--color-light);
-		line-height: 1.5;
-		margin: 0;
-	}
-	.handover-muted {
-		color: var(--color-light-grey);
-	}
-	.handover-blockers {
-		margin: 0;
-		padding: 0 0 0 20px;
-		max-height: 200px;
-		overflow-y: auto;
-		color: var(--color-light);
-	}
-	.handover-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 8px;
-		margin-top: 8px;
-	}
-
-	.handover-notice {
-		position: fixed;
-		top: 84px;
-		right: 16px;
-		z-index: 350;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		max-width: 420px;
-		padding: 8px 8px 8px 16px;
-		border-radius: var(--radius-md);
-		border: 1px solid;
-		font-size: var(--text-base);
-		color: var(--color-light);
-		box-shadow: var(--shadow-md);
-	}
-	.handover-notice.success {
-		background-color: var(--color-surface);
-		border-color: var(--color-success);
-	}
-	.handover-notice.success .material-symbols-outlined:first-child {
-		color: var(--color-success);
-	}
-	.handover-notice.error {
-		background-color: var(--color-surface);
-		border-color: var(--color-error);
-	}
-	.handover-notice.error .material-symbols-outlined:first-child {
-		color: var(--color-error);
-	}
-	.handover-notice-text {
-		flex: 1;
-	}
-	.handover-notice-close {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-width: var(--touch-target-min);
-		min-height: var(--touch-target-min);
-		border: none;
-		background: none;
-		color: var(--color-light-grey);
-		cursor: pointer;
-	}
-</style>

@@ -601,9 +601,12 @@
 	{/key}
 {/snippet}
 
-<div class="gallery-wrapper">
+<div class="gallery-wrapper s-routes-dashboard-projects-project-id-volumes-volume-id-page">
 	{#if followsWorkflow && pendingCount > 0 && firstPendingId !== null}
-		<section class="retake-band" aria-labelledby="retake-band-title">
+		<section
+			class="retake-band s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+			aria-labelledby="retake-band-title"
+		>
 			<svg
 				width="28"
 				height="28"
@@ -613,14 +616,25 @@
 				stroke-width="2"
 				stroke-linecap="round"
 				aria-hidden="true"
-				class="retake-band-icon"
+				class="retake-band-icon s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 			>
-				<path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" />
+				<path
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+					d="M3 12a9 9 0 1 0 3-6.7"
+				/><path
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+					d="M3 4v5h5"
+				/>
 			</svg>
-			<h2 id="retake-band-title" class="retake-band-title">{$m.vol_band_title(pendingCount)}</h2>
+			<h2
+				id="retake-band-title"
+				class="retake-band-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+			>
+				{$m.vol_band_title(pendingCount)}
+			</h2>
 			{#if canHandOver}
 				<a
-					class="btn btn-recapture retake-band-cta"
+					class="btn btn-recapture retake-band-cta s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 					href={retakeUrl(projectId, volumeId, firstPendingId)}>{$m.vol_band_cta}</a
 				>
 			{/if}
@@ -633,32 +647,48 @@
 	{/if}
 
 	{#if reorderNotice}
-		<div class="action-notice" role="alert">
-			<span class="action-notice-text">{reorderNotice}</span>
+		<div
+			class="action-notice s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+			role="alert"
+		>
+			<span class="action-notice-text s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>{reorderNotice}</span
+			>
 			<button
-				class="action-notice-close"
+				class="action-notice-close s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 				onclick={() => (reorderNotice = null)}
 				aria-label={$m.common_close}
 			>
-				<span class="material-symbols-outlined icon-sm">close</span>
+				<span
+					class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+					>close</span
+				>
 			</button>
 		</div>
 	{/if}
 
 	{#if renumberedCount !== null}
-		<div class="action-notice is-success" role="status">
-			<span class="action-notice-text">{$m.vol_renumber_done(renumberedCount)}</span>
+		<div
+			class="action-notice is-success s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+			role="status"
+		>
+			<span class="action-notice-text s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>{$m.vol_renumber_done(renumberedCount)}</span
+			>
 			<button
-				class="action-notice-close"
+				class="action-notice-close s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 				onclick={() => (renumberedCount = null)}
 				aria-label={$m.common_close}
 			>
-				<span class="material-symbols-outlined icon-sm">close</span>
+				<span
+					class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+					>close</span
+				>
 			</button>
 		</div>
 	{/if}
 
-	<div class="content-area">
+	<div class="content-area s-routes-dashboard-projects-project-id-volumes-volume-id-page">
 		{#if viewMode === 'spread'}
 			<LeftSidebar
 				{viewMode}
@@ -678,11 +708,13 @@
 			/>
 		{/if}
 
-		<div class="center-column">
+		<div class="center-column s-routes-dashboard-projects-project-id-volumes-volume-id-page">
 			{#if isLoading}
-				<div class="loading-state">
-					<div class="spinner"></div>
-					<span>{$m.vol_loading_images}</span>
+				<div class="loading-state s-routes-dashboard-projects-project-id-volumes-volume-id-page">
+					<div class="spinner s-routes-dashboard-projects-project-id-volumes-volume-id-page"></div>
+					<span class="s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+						>{$m.vol_loading_images}</span
+					>
 				</div>
 			{:else if viewMode === 'grid'}
 				<GridView
@@ -724,7 +756,7 @@
 					onOneToOneChange={(z) => (oneToOne = z)}
 					restorable={volumeRestorable}
 				/>
-				<div class="thumbnail-area">
+				<div class="thumbnail-area s-routes-dashboard-projects-project-id-volumes-volume-id-page">
 					<ThumbnailStrip {records} {selectedRecordId} {viewMode} onSelect={handleSelect} />
 				</div>
 			{/if}
@@ -774,7 +806,7 @@
 
 {#if showExportModal}
 	<div
-		class="export-modal-backdrop"
+		class="export-modal-backdrop s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 		use:dismissible={{
 			onDismiss: () => (showExportModal = false),
 			escape: !isExporting,
@@ -782,16 +814,22 @@
 		}}
 	>
 		<div
-			class="export-modal-card dialog-fit"
+			class="export-modal-card dialog-fit s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 			role="dialog"
 			aria-modal="true"
 			tabindex="-1"
 			use:trapFocus
 		>
 			{#if isExporting}
-				<div class="spinner"></div>
-				<h3 class="export-modal-title">{$m.vol_export_generating}</h3>
-				<p class="export-modal-subtitle">
+				<div class="spinner s-routes-dashboard-projects-project-id-volumes-volume-id-page"></div>
+				<h3
+					class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					{$m.vol_export_generating}
+				</h3>
+				<p
+					class="export-modal-subtitle s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
 					{#if exportProgress && exportProgress.total > 0}
 						{formatCount(exportProgress.done, $locale)} / {formatCount(
 							exportProgress.total,
@@ -802,25 +840,60 @@
 					{/if}
 				</p>
 			{:else if exportResult}
-				<span class="material-symbols-outlined icon-lg export-success-icon">check_circle</span>
-				<h3 class="export-modal-title">{$m.vol_export_done}</h3>
-				<p class="export-modal-subtitle">{exportResult.zip_filename}</p>
-				<div class="export-modal-actions">
-					<a href={volumesApi.getExportDownloadUrl(volumeId)} download class="btn-primary">
-						<span class="material-symbols-outlined icon-sm">download</span>
+				<span
+					class="material-symbols-outlined icon-lg export-success-icon s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+					>check_circle</span
+				>
+				<h3
+					class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					{$m.vol_export_done}
+				</h3>
+				<p
+					class="export-modal-subtitle s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					{exportResult.zip_filename}
+				</p>
+				<div
+					class="export-modal-actions s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					<a
+						href={volumesApi.getExportDownloadUrl(volumeId)}
+						download
+						class="btn-primary s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+					>
+						<span
+							class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+							>download</span
+						>
 						{$m.vol_download_zip}
 					</a>
-					<button class="btn-secondary" onclick={() => (showExportModal = false)}
-						>{$m.common_close}</button
+					<button
+						class="btn-secondary s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+						onclick={() => (showExportModal = false)}>{$m.common_close}</button
 					>
 				</div>
 			{:else if exportError}
-				<span class="material-symbols-outlined icon-lg export-error-icon">error</span>
-				<h3 class="export-modal-title">{$m.vol_err_export}</h3>
-				<p class="export-modal-subtitle">{exportError}</p>
-				<div class="export-modal-actions">
-					<button class="btn-secondary" onclick={() => (showExportModal = false)}
-						>{$m.common_close}</button
+				<span
+					class="material-symbols-outlined icon-lg export-error-icon s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+					>error</span
+				>
+				<h3
+					class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					{$m.vol_err_export}
+				</h3>
+				<p
+					class="export-modal-subtitle s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					{exportError}
+				</p>
+				<div
+					class="export-modal-actions s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					<button
+						class="btn-secondary s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+						onclick={() => (showExportModal = false)}>{$m.common_close}</button
 					>
 				</div>
 			{/if}
@@ -829,22 +902,34 @@
 {/if}
 {#if deleteRecordError}
 	<div
-		class="export-modal-backdrop"
+		class="export-modal-backdrop s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 		use:dismissible={{ onDismiss: () => (deleteRecordError = null) }}
 	>
 		<div
-			class="export-modal-card dialog-fit"
+			class="export-modal-card dialog-fit s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 			role="dialog"
 			aria-modal="true"
 			tabindex="-1"
 			use:trapFocus
 		>
-			<span class="material-symbols-outlined icon-lg export-error-icon">error</span>
-			<h3 class="export-modal-title">{$m.vol_delete_record_error_title}</h3>
-			<p class="export-modal-subtitle">{deleteRecordError}</p>
-			<div class="export-modal-actions">
-				<button class="btn-secondary" onclick={() => (deleteRecordError = null)}
-					>{$m.common_close}</button
+			<span
+				class="material-symbols-outlined icon-lg export-error-icon s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>error</span
+			>
+			<h3 class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page">
+				{$m.vol_delete_record_error_title}
+			</h3>
+			<p
+				class="export-modal-subtitle s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+			>
+				{deleteRecordError}
+			</p>
+			<div
+				class="export-modal-actions s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+			>
+				<button
+					class="btn-secondary s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+					onclick={() => (deleteRecordError = null)}>{$m.common_close}</button
 				>
 			</div>
 		</div>
@@ -852,38 +937,53 @@
 {/if}
 {#if showBlockersModal}
 	<div
-		class="export-modal-backdrop"
+		class="export-modal-backdrop s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 		use:dismissible={{ onDismiss: () => (showBlockersModal = false) }}
 	>
 		<div
-			class="export-modal-card dialog-fit"
+			class="export-modal-card dialog-fit s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 			role="dialog"
 			aria-modal="true"
 			tabindex="-1"
 			use:trapFocus
 		>
-			<span class="material-symbols-outlined icon-lg export-error-icon">block</span>
-			<h3 class="export-modal-title">{$m.vol_export_blocked_title}</h3>
-			<p class="export-modal-subtitle">{$m.vol_export_blocked_desc}</p>
-			<ul class="blockers-list">
+			<span
+				class="material-symbols-outlined icon-lg export-error-icon s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>block</span
+			>
+			<h3 class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page">
+				{$m.vol_export_blocked_title}
+			</h3>
+			<p
+				class="export-modal-subtitle s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+			>
+				{$m.vol_export_blocked_desc}
+			</p>
+			<ul class="blockers-list s-routes-dashboard-projects-project-id-volumes-volume-id-page">
 				{#each blockingRecords as r (r.id)}
-					<li>
+					<li class="s-routes-dashboard-projects-project-id-volumes-volume-id-page">
 						<button
-							class="blocker-item"
+							class="blocker-item s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 							onclick={() => {
 								showBlockersModal = false;
 								inspectedRecord = r;
 							}}
 						>
-							<span class="material-symbols-outlined icon-sm">image</span>
+							<span
+								class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+								>image</span
+							>
 							{r.title || $m.record_fallback_title(r.id)}
 						</button>
 					</li>
 				{/each}
 			</ul>
-			<div class="export-modal-actions">
-				<button class="btn-secondary" onclick={() => (showBlockersModal = false)}
-					>{$m.common_close}</button
+			<div
+				class="export-modal-actions s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+			>
+				<button
+					class="btn-secondary s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+					onclick={() => (showBlockersModal = false)}>{$m.common_close}</button
 				>
 			</div>
 		</div>
@@ -891,74 +991,121 @@
 {/if}
 {#if showChooserModal}
 	<div
-		class="export-modal-backdrop"
+		class="export-modal-backdrop s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 		use:dismissible={{ onDismiss: () => (showChooserModal = false) }}
 	>
 		<div
-			class="export-modal-card dialog-fit"
+			class="export-modal-card dialog-fit s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 			role="dialog"
 			aria-modal="true"
 			tabindex="-1"
 			use:trapFocus
 		>
-			<h3 class="export-modal-title">{$m.vol_download_choose_title}</h3>
-			<p class="export-modal-subtitle">{$m.vol_download_choose_desc}</p>
-			<div class="chooser-options">
+			<h3 class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page">
+				{$m.vol_download_choose_title}
+			</h3>
+			<p
+				class="export-modal-subtitle s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+			>
+				{$m.vol_download_choose_desc}
+			</p>
+			<div class="chooser-options s-routes-dashboard-projects-project-id-volumes-volume-id-page">
 				<button
-					class="chooser-option"
+					class="chooser-option s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 					onclick={() => {
 						showChooserModal = false;
 						handleExport();
 					}}
 				>
-					<span class="material-symbols-outlined chooser-icon bagit">inventory_2</span>
-					<span class="chooser-text">
-						<span class="chooser-title">{$m.vol_bagit_option_title}</span>
-						<span class="chooser-desc">{$m.vol_bagit_option_desc}</span>
-						<span class="chooser-chip amber"
-							><span class="material-symbols-outlined">lock</span
+					<span
+						class="material-symbols-outlined chooser-icon bagit s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+						>inventory_2</span
+					>
+					<span class="chooser-text s-routes-dashboard-projects-project-id-volumes-volume-id-page">
+						<span
+							class="chooser-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+							>{$m.vol_bagit_option_title}</span
+						>
+						<span class="chooser-desc s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+							>{$m.vol_bagit_option_desc}</span
+						>
+						<span
+							class="chooser-chip amber s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+							><span
+								class="material-symbols-outlined s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+								>lock</span
 							>{$m.vol_bagit_requires_approval}</span
 						>
 					</span>
 				</button>
 				<button
-					class="chooser-option"
+					class="chooser-option s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 					onclick={() => {
 						showChooserModal = false;
 						downloadImagesZip();
 					}}
 				>
-					<span class="material-symbols-outlined chooser-icon images">image</span>
-					<span class="chooser-text">
-						<span class="chooser-title">{$m.vol_images_option_title}</span>
-						<span class="chooser-desc">{$m.vol_images_option_desc}</span>
-						<span class="chooser-chip green"
-							><span class="material-symbols-outlined">check</span>{$m.vol_images_always}</span
+					<span
+						class="material-symbols-outlined chooser-icon images s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+						>image</span
+					>
+					<span class="chooser-text s-routes-dashboard-projects-project-id-volumes-volume-id-page">
+						<span
+							class="chooser-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+							>{$m.vol_images_option_title}</span
+						>
+						<span class="chooser-desc s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+							>{$m.vol_images_option_desc}</span
+						>
+						<span
+							class="chooser-chip green s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+							><span
+								class="material-symbols-outlined s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+								>check</span
+							>{$m.vol_images_always}</span
 						>
 					</span>
 				</button>
 				{#if canDownloadManifest}
 					<button
-						class="chooser-option"
+						class="chooser-option s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 						onclick={() => {
 							showChooserModal = false;
 							downloadCaptureManifest();
 						}}
 					>
-						<span class="material-symbols-outlined chooser-icon bagit">view_list</span>
-						<span class="chooser-text">
-							<span class="chooser-title">{$m.vol_manifest_option_title}</span>
-							<span class="chooser-desc">{$m.vol_manifest_option_desc}</span>
-							<span class="chooser-chip amber"
-								><span class="material-symbols-outlined">lock</span>{$m.vol_manifest_requires}</span
+						<span
+							class="material-symbols-outlined chooser-icon bagit s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+							>view_list</span
+						>
+						<span
+							class="chooser-text s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+						>
+							<span
+								class="chooser-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+								>{$m.vol_manifest_option_title}</span
+							>
+							<span
+								class="chooser-desc s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+								>{$m.vol_manifest_option_desc}</span
+							>
+							<span
+								class="chooser-chip amber s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+								><span
+									class="material-symbols-outlined s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+									>lock</span
+								>{$m.vol_manifest_requires}</span
 							>
 						</span>
 					</button>
 				{/if}
 			</div>
-			<div class="export-modal-actions">
-				<button class="btn-secondary" onclick={() => (showChooserModal = false)}
-					>{$m.common_close}</button
+			<div
+				class="export-modal-actions s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+			>
+				<button
+					class="btn-secondary s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+					onclick={() => (showChooserModal = false)}>{$m.common_close}</button
 				>
 			</div>
 		</div>
@@ -966,7 +1113,7 @@
 {/if}
 {#if isZipping || zipError}
 	<div
-		class="export-modal-backdrop"
+		class="export-modal-backdrop s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 		use:dismissible={{
 			onDismiss: () => (zipError = null),
 			escape: !isZipping,
@@ -974,23 +1121,47 @@
 		}}
 	>
 		<div
-			class="export-modal-card dialog-fit"
+			class="export-modal-card dialog-fit s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 			role="dialog"
 			aria-modal="true"
 			tabindex="-1"
 			use:trapFocus
 		>
 			{#if isZipping}
-				<div class="spinner"></div>
-				<h3 class="export-modal-title">{$m.vol_zip_generating}</h3>
-				<p class="export-modal-subtitle">{zipProgress}%</p>
+				<div class="spinner s-routes-dashboard-projects-project-id-volumes-volume-id-page"></div>
+				<h3
+					class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					{$m.vol_zip_generating}
+				</h3>
+				<p
+					class="export-modal-subtitle s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					{zipProgress}%
+				</p>
 			{:else if zipError}
-				<span class="material-symbols-outlined icon-lg export-error-icon">error</span>
-				<h3 class="export-modal-title">{$m.vol_zip_error}</h3>
+				<span
+					class="material-symbols-outlined icon-lg export-error-icon s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+					>error</span
+				>
+				<h3
+					class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					{$m.vol_zip_error}
+				</h3>
 				<!-- The generic failure is the title alone. -->
-				{#if zipError !== $m.vol_zip_error}<p class="export-modal-subtitle">{zipError}</p>{/if}
-				<div class="export-modal-actions">
-					<button class="btn-secondary" onclick={() => (zipError = null)}>{$m.common_close}</button>
+				{#if zipError !== $m.vol_zip_error}<p
+						class="export-modal-subtitle s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+					>
+						{zipError}
+					</p>{/if}
+				<div
+					class="export-modal-actions s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					<button
+						class="btn-secondary s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+						onclick={() => (zipError = null)}>{$m.common_close}</button
+					>
 				</div>
 			{/if}
 		</div>
@@ -999,7 +1170,7 @@
 
 {#if isManifestLoading || manifestRefusal || manifestError}
 	<div
-		class="export-modal-backdrop"
+		class="export-modal-backdrop s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 		use:dismissible={{
 			onDismiss: () => {
 				manifestRefusal = null;
@@ -1010,211 +1181,81 @@
 		}}
 	>
 		<div
-			class="export-modal-card dialog-fit"
+			class="export-modal-card dialog-fit s-routes-dashboard-projects-project-id-volumes-volume-id-page"
 			role="dialog"
 			aria-modal="true"
 			tabindex="-1"
 			use:trapFocus
 		>
 			{#if isManifestLoading}
-				<div class="spinner"></div>
-				<h3 class="export-modal-title">{$m.vol_manifest_preparing}</h3>
+				<div class="spinner s-routes-dashboard-projects-project-id-volumes-volume-id-page"></div>
+				<h3
+					class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					{$m.vol_manifest_preparing}
+				</h3>
 			{:else if manifestRefusal}
-				<span class="material-symbols-outlined icon-lg export-error-icon">block</span>
-				<h3 class="export-modal-title">{$m.vol_manifest_refused_title}</h3>
-				<p class="export-modal-subtitle">{$m.vol_manifest_refused_body}</p>
-				<ul class="manifest-problems">
+				<span
+					class="material-symbols-outlined icon-lg export-error-icon s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+					>block</span
+				>
+				<h3
+					class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					{$m.vol_manifest_refused_title}
+				</h3>
+				<p
+					class="export-modal-subtitle s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					{$m.vol_manifest_refused_body}
+				</p>
+				<ul class="manifest-problems s-routes-dashboard-projects-project-id-volumes-volume-id-page">
 					{#each manifestRefusal.problems as problem, i (i)}
-						<li>
-							<span>{problem.text}</span>
+						<li class="s-routes-dashboard-projects-project-id-volumes-volume-id-page">
+							<span class="s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+								>{problem.text}</span
+							>
 							{#if problem.records}
-								<span class="manifest-problem-records">{problem.records}</span>
+								<span
+									class="manifest-problem-records s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+									>{problem.records}</span
+								>
 							{/if}
 						</li>
 					{/each}
 				</ul>
-				<div class="export-modal-actions">
-					<button class="btn-secondary" onclick={() => (manifestRefusal = null)}
-						>{$m.common_close}</button
+				<div
+					class="export-modal-actions s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					<button
+						class="btn-secondary s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+						onclick={() => (manifestRefusal = null)}>{$m.common_close}</button
 					>
 				</div>
 			{:else if manifestError}
-				<span class="material-symbols-outlined icon-lg export-error-icon">error</span>
-				<h3 class="export-modal-title">{$m.vol_manifest_err_title}</h3>
-				<p class="export-modal-subtitle">{manifestError}</p>
-				<div class="export-modal-actions">
-					<button class="btn-secondary" onclick={() => (manifestError = null)}
-						>{$m.common_close}</button
+				<span
+					class="material-symbols-outlined icon-lg export-error-icon s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+					>error</span
+				>
+				<h3
+					class="export-modal-title s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					{$m.vol_manifest_err_title}
+				</h3>
+				<p
+					class="export-modal-subtitle s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					{manifestError}
+				</p>
+				<div
+					class="export-modal-actions s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+				>
+					<button
+						class="btn-secondary s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+						onclick={() => (manifestError = null)}>{$m.common_close}</button
 					>
 				</div>
 			{/if}
 		</div>
 	</div>
 {/if}
-
-<style>
-	@keyframes spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-
-	.chooser-options {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		width: 100%;
-		margin: 6px 0 4px;
-	}
-	.chooser-option {
-		display: flex;
-		gap: 14px;
-		text-align: left;
-		width: 100%;
-		padding: 14px;
-		border: 1px solid var(--border-color);
-		border-radius: 12px;
-		background: var(--color-surface);
-		color: var(--color-light);
-		cursor: pointer;
-		font-family: var(--font-family);
-		transition:
-			background-color var(--transition-fast),
-			border-color var(--transition-fast);
-	}
-	.chooser-option:hover {
-		background: var(--color-surface-alt-2);
-		border-color: var(--color-primary);
-	}
-	.chooser-icon {
-		flex-shrink: 0;
-		width: 42px;
-		height: 42px;
-		border-radius: 10px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-	}
-	.chooser-icon.bagit {
-		background: rgba(90, 140, 98, 0.16);
-		color: var(--color-primary);
-	}
-	.chooser-icon.images {
-		background: rgba(150, 177, 240, 0.15);
-		color: var(--color-secondary);
-	}
-	.chooser-text {
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
-		min-width: 0;
-	}
-	.chooser-title {
-		font-size: 15px;
-		font-weight: var(--fw-semibold);
-	}
-	.chooser-desc {
-		font-size: 12.5px;
-		color: var(--color-light-grey);
-		line-height: 1.5;
-	}
-	.chooser-chip {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		margin-top: 6px;
-		font-size: 11px;
-		padding: 3px 9px;
-		border-radius: var(--radius-full);
-		width: fit-content;
-	}
-	.chooser-chip .material-symbols-outlined {
-		font-size: 13px;
-	}
-	.chooser-chip.amber {
-		color: var(--color-highlight);
-		background: rgba(225, 183, 120, 0.14);
-	}
-	.chooser-chip.green {
-		color: var(--color-primary);
-		background: rgba(90, 140, 98, 0.14);
-	}
-	.blockers-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		max-height: 240px;
-		overflow-y: auto;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		width: 100%;
-	}
-	.blocker-item {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		width: 100%;
-		padding: 10px 12px;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		background: var(--color-surface);
-		color: var(--color-light);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		text-align: left;
-		cursor: pointer;
-		transition: background-color var(--transition-fast);
-	}
-	.blocker-item:hover {
-		background: var(--color-surface-alt-2);
-	}
-	.manifest-problems {
-		margin: 0;
-		padding: 0 0 0 20px;
-		max-height: 280px;
-		overflow-y: auto;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		width: 100%;
-		text-align: left;
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		line-height: 1.5;
-	}
-	.manifest-problems li {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-	.manifest-problem-records {
-		color: var(--color-light-grey);
-		font-size: 12.5px;
-	}
-	/* Rejected records waiting for a retake (0.2.0). */
-	.retake-band {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px 16px;
-		padding: 12px 24px;
-		background-color: rgba(225, 183, 120, 0.12);
-		border-bottom: 2px solid var(--color-highlight);
-		flex-shrink: 0;
-	}
-	.retake-band-icon {
-		flex-shrink: 0;
-		color: var(--color-highlight);
-	}
-	.retake-band-title {
-		flex: 1;
-		margin: 0;
-		font-size: var(--text-lead);
-		font-weight: var(--fw-extrabold);
-		color: var(--color-light);
-	}
-	.retake-band-cta {
-		flex-shrink: 0;
-	}
-</style>

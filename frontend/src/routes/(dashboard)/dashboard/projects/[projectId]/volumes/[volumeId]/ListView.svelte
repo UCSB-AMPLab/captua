@@ -140,10 +140,11 @@
 	}
 </script>
 
-<div class="list-view">
+<div class="list-view s-routes-dashboard-projects-project-id-volumes-volume-id-list-view">
 	{#if records.length === 0}
-		<div class="empty-state">
+		<div class="empty-state s-routes-dashboard-projects-project-id-volumes-volume-id-list-view">
 			<svg
+				class="s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
 				width="40"
 				height="40"
 				viewBox="0 0 24 24"
@@ -151,18 +152,36 @@
 				stroke="currentColor"
 				stroke-width="1.5"
 			>
-				<rect x="3" y="3" width="18" height="18" rx="2" />
-				<circle cx="8.5" cy="8.5" r="1.5" />
-				<polyline points="21 15 16 10 5 21" />
+				<rect
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+					x="3"
+					y="3"
+					width="18"
+					height="18"
+					rx="2"
+				/>
+				<circle
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+					cx="8.5"
+					cy="8.5"
+					r="1.5"
+				/>
+				<polyline
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+					points="21 15 16 10 5 21"
+				/>
 			</svg>
-			<span>{$m.vol_empty_volume}</span>
+			<span class="s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+				>{$m.vol_empty_volume}</span
+			>
 		</div>
 	{:else}
 		<!-- Reorder toggle and status counts. Unlike GridView there are no
          filters here to clear when reorder mode starts. -->
-		<div class="list-toolbar">
-			<div class="reorder-group">
+		<div class="list-toolbar s-routes-dashboard-projects-project-id-volumes-volume-id-list-view">
+			<div class="reorder-group s-routes-dashboard-projects-project-id-volumes-volume-id-list-view">
 				<svg
+					class="s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
 					width="16"
 					height="16"
 					viewBox="0 0 24 24"
@@ -174,13 +193,19 @@
 						: 'var(--color-light-grey)'}; flex-shrink:0"
 				>
 					<path
+						class="s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
 						d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"
 					/>
 					<path
+						class="s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
 						d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"
 					/>
 				</svg>
-				<button class="reorder-btn" class:active={isReorderMode} onclick={toggleReorderMode}>
+				<button
+					class="reorder-btn s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+					class:active={isReorderMode}
+					onclick={toggleReorderMode}
+				>
 					{isReorderMode ? $m.vol_reorder_done : $m.vol_reorder}
 				</button>
 			</div>
@@ -188,15 +213,26 @@
 			<RecordStatusBar {records} variant="inline" />
 		</div>
 
-		<div class="list-header">
-			<span class="col-thumb">{$m.vol_col_images}</span>
-			<span class="col-title">{$m.vol_col_title}</span>
-			<span class="col-status">{$m.common_status}</span>
-			<span class="col-count">{$m.vol_col_captures}</span>
-			<span class="col-date">{$m.vol_col_captured_at}</span>
+		<div class="list-header s-routes-dashboard-projects-project-id-volumes-volume-id-list-view">
+			<span class="col-thumb s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+				>{$m.vol_col_images}</span
+			>
+			<span class="col-title s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+				>{$m.vol_col_title}</span
+			>
+			<span class="col-status s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+				>{$m.common_status}</span
+			>
+			<span class="col-count s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+				>{$m.vol_col_captures}</span
+			>
+			<span class="col-date s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+				>{$m.vol_col_captured_at}</span
+			>
 		</div>
 
 		<div
+			class="s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
 			use:dndzone={{
 				items: localRecords,
 				dragDisabled: !isReorderMode,
@@ -212,20 +248,24 @@
 
 				<!-- svelte-ignore a11y_click_events_have_key_events -->
 				<div
-					class="list-row"
+					class="list-row s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
 					class:alt={i % 2 !== 0}
 					onclick={() => onRecordClick(record)}
 					role="button"
 					tabindex="0"
 				>
-					<div class="col-thumb thumb-group">
+					<div
+						class="col-thumb thumb-group s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+					>
 						{#each imgs.slice(0, 2) as img (img.id)}
 							{@const role = imageRole(img)}
-							<div class="thumb-wrap">
+							<div
+								class="thumb-wrap s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+							>
 								<img
 									src={recordsApi.getImageThumbnailUrl(img.id)}
 									alt={role ? `${record.title} · ${pageLabel(role)}` : record.title}
-									class="row-thumb"
+									class="row-thumb s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
 									onerror={(e) => {
 										(e.target as HTMLImageElement).style.display = 'none';
 									}}
@@ -234,24 +274,33 @@
 									<!-- The picture's alt carries both facts; the badge and the
                      term repeat them for the eye. -->
 									<span
-										class="role-badge"
+										class="role-badge s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
 										class:right={role === 'right'}
 										title={pageLabel(role)}
 										aria-hidden="true"
 									>
-										<span class="material-symbols-outlined badge-cam" aria-hidden="true"
-											>photo_camera</span
-										><span class="badge-letter">{cameraLetter(role)}</span>
+										<span
+											class="material-symbols-outlined badge-cam s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+											aria-hidden="true">photo_camera</span
+										><span
+											class="badge-letter s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+											>{cameraLetter(role)}</span
+										>
 									</span>
-									<span class="page-term" class:right={role === 'right'} aria-hidden="true"
-										>{pageTerm(role)}</span
+									<span
+										class="page-term s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+										class:right={role === 'right'}
+										aria-hidden="true">{pageTerm(role)}</span
 									>
 								{/if}
 							</div>
 						{/each}
 						{#if imgs.length === 0}
-							<div class="thumb-placeholder">
+							<div
+								class="thumb-placeholder s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+							>
 								<svg
+									class="s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
 									width="18"
 									height="18"
 									viewBox="0 0 24 24"
@@ -259,258 +308,59 @@
 									stroke="currentColor"
 									stroke-width="1.5"
 								>
-									<rect x="3" y="3" width="18" height="18" rx="2" />
-									<polyline points="21 15 16 10 5 21" />
+									<rect
+										class="s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+										x="3"
+										y="3"
+										width="18"
+										height="18"
+										rx="2"
+									/>
+									<polyline
+										class="s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+										points="21 15 16 10 5 21"
+									/>
 								</svg>
 							</div>
 						{/if}
 					</div>
 
-					<span class="col-title row-title-cell">
-						<span class="row-title"
+					<span
+						class="col-title row-title-cell s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+					>
+						<span
+							class="row-title s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
 							>{imgs.length > 0
 								? imgs.map((img) => img.filename).join(' | ')
 								: record.title || $m.record_fallback_title(record.id)}</span
 						>
 					</span>
 
-					<span class="col-status">
+					<span
+						class="col-status s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+					>
 						<StatusBadge status={record.status} />
 					</span>
 
-					<span class="col-count row-count">{formatCount(imgs.length, $locale)}</span>
+					<span
+						class="col-count row-count s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+						>{formatCount(imgs.length, $locale)}</span
+					>
 
-					<span class="col-date row-captured">
-						<span class="row-date">{formatDate(capturedAt(record, imgs))}</span>
-						<span class="row-user">{capturedBy(record, imgs)}</span>
+					<span
+						class="col-date row-captured s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+					>
+						<span
+							class="row-date s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+							>{formatDate(capturedAt(record, imgs))}</span
+						>
+						<span
+							class="row-user s-routes-dashboard-projects-project-id-volumes-volume-id-list-view"
+							>{capturedBy(record, imgs)}</span
+						>
 					</span>
 				</div>
 			{/each}
 		</div>
 	{/if}
 </div>
-
-<style>
-	.list-view {
-		flex: 1;
-		overflow-y: auto;
-		min-height: 0;
-		padding: 0 16px 16px;
-	}
-
-	.list-view::-webkit-scrollbar {
-		width: 4px;
-	}
-	.list-view::-webkit-scrollbar-thumb {
-		background: var(--border-color);
-		border-radius: 999px;
-	}
-
-	.empty-state {
-		flex: 1;
-		height: 100%;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 16px;
-		color: var(--color-light-grey);
-		opacity: 0.4;
-		padding: 80px 0;
-	}
-
-	/* Reorder mode bar — same styles as in GridView (NEH-137) */
-	.list-toolbar {
-		display: flex;
-		align-items: center;
-		gap: 16px;
-		justify-content: space-between;
-		padding: 8px 12px;
-		border-bottom: 1px solid var(--border-color);
-	}
-
-	.reorder-group {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-	}
-
-	.reorder-btn {
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-semibold);
-		color: var(--color-light-grey);
-		background: none;
-		border: none;
-		cursor: pointer;
-		padding: 4px 0;
-		transition: color var(--transition-fast);
-		white-space: nowrap;
-		min-height: 0;
-	}
-
-	.reorder-btn:hover {
-		color: var(--color-light);
-	}
-	.reorder-btn.active {
-		color: var(--color-primary);
-	}
-
-	.list-header {
-		display: grid;
-		grid-template-columns: 160px minmax(120px, 1fr) 140px 70px 120px;
-		padding: 10px 12px;
-		border-bottom: 1px solid var(--border-color);
-		font-size: var(--text-xs);
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		position: sticky;
-		top: 0;
-		background-color: var(--color-bg);
-		z-index: 1;
-	}
-
-	.list-row {
-		display: grid;
-		grid-template-columns: 160px minmax(120px, 1fr) 140px 70px 120px;
-		align-items: center;
-		padding: 8px 12px;
-		border-radius: var(--radius-sm);
-		cursor: pointer;
-		transition: background-color var(--transition-fast);
-		gap: 0;
-	}
-
-	.list-row:hover {
-		background-color: rgba(255, 255, 255, 0.04);
-	}
-	.list-row.alt {
-		background-color: rgba(255, 255, 255, 0.015);
-	}
-	.list-row.alt:hover {
-		background-color: rgba(255, 255, 255, 0.05);
-	}
-
-	.thumb-group {
-		display: flex;
-		gap: 6px;
-		align-items: center;
-		padding: 2px 0;
-	}
-
-	.thumb-wrap {
-		position: relative;
-		width: 64px;
-		height: 48px;
-		flex-shrink: 0;
-		border-radius: var(--radius-sm);
-		overflow: hidden;
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-	}
-
-	.row-thumb {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-		display: block;
-	}
-
-	.role-badge {
-		position: absolute;
-		bottom: 2px;
-		left: 3px;
-		background: rgba(0, 0, 0, 0.75);
-		border-radius: 3px;
-		padding: 1px 4px;
-		font-size: 9px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		line-height: 1.4;
-	}
-	.role-badge.right {
-		left: auto;
-		right: 3px;
-	}
-
-	.badge-cam {
-		font-size: 10px;
-		vertical-align: -1px;
-		margin-right: 1px;
-	}
-
-	.page-term {
-		position: absolute;
-		top: 2px;
-		left: 3px;
-		background: rgba(19, 17, 16, 0.8);
-		border-radius: 3px;
-		padding: 0 4px;
-		font-size: 8px;
-		color: var(--color-light);
-		line-height: 1.4;
-		pointer-events: none;
-		z-index: 2;
-	}
-
-	.page-term.right {
-		left: auto;
-		right: 3px;
-	}
-
-	.thumb-placeholder {
-		width: 64px;
-		height: 48px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		color: var(--color-light-grey);
-		opacity: 0.3;
-		border: 1px dashed var(--border-color);
-		border-radius: var(--radius-sm);
-	}
-
-	.row-title-cell {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-		padding-right: 16px;
-	}
-
-	.row-title {
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-
-	.row-captured {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-	}
-
-	.row-user {
-		font-size: var(--text-xs);
-		color: var(--color-light-grey);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-
-	.row-count {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		text-align: center;
-	}
-
-	.row-date {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-</style>

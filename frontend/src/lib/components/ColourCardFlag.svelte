@@ -31,25 +31,10 @@
 </script>
 
 {#if flag}
-	<span class="cc-flag" data-colour-card-flag title={sentToFisqua ? $m.cc_flag_title : undefined}
+	<span
+		class="cc-flag s-colour-card-flag"
+		data-colour-card-flag
+		title={sentToFisqua ? $m.cc_flag_title : undefined}
 		>{flag === 'none' ? $m.cc_flag_none : $m.cc_flag_skipped}</span
 	>
 {/if}
-
-<style>
-	/* The "No stem" badge's look (.no-stem-badge). */
-	.cc-flag {
-		display: inline-block;
-		margin-left: 6px;
-		padding: 1px 8px;
-		font-family: var(--font-family);
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-highlight);
-		background: rgba(225, 183, 120, 0.12);
-		border: 1px solid rgba(225, 183, 120, 0.4);
-		border-radius: var(--radius-md);
-		vertical-align: middle;
-		white-space: nowrap;
-	}
-</style>
