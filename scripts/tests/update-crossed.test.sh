@@ -34,6 +34,18 @@ SCRIPTS="$(dirname "$HERE")"
 TMP_ROOT="${TMPDIR:-/tmp}"
 TMP_ROOT="${TMP_ROOT%/}"
 WORK="$(mktemp -d "$TMP_ROOT/update-crossed-test.XXXXXX")"
+# inlined <script> <prefix>: the script with each part it loads from beside
+# it (a file named <prefix>*, loaded with `. "$SCRIPT_DIR/<part>"`) in place
+# of its `.` line: the text in the order bash runs it.
+inlined() {
+    awk -v d="$(dirname "$1")" -v p="$2" '
+        index($0, ". \"$SCRIPT_DIR/" p) == 1 {
+            f = substr($0, length(". \"$SCRIPT_DIR/") + 1); sub(/"$/, "", f)
+            while ((getline l < (d "/" f)) > 0) print l
+            close(d "/" f); next
+        }
+        { print }' "$1"
+}
 trap '[ -n "${KEEP_WORK:-}" ] || rm -rf "$WORK"' EXIT
 
 PASS=0
@@ -466,8 +478,15 @@ TESTPATHS="$TESTPATHS; s#^CROSS_GEN_READER=\"ioctl\"#CROSS_GEN_READER=\"fake\"#"
 printf '#!/bin/sh\necho "helper $*" >> "$CASE_DIR/log"\nexit 0\n' > "$FAKEBIN/captua-system-helper"
 chmod +x "$FAKEBIN/captua-system-helper"
 sed "$TESTPATHS" "$SCRIPTS/update.sh" > "$UP/super/scripts/update.sh"
+for p in update-setup.sh update-rename-rows.sh update-rename-phase.sh update-dumps-crossing.sh update-restore.sh update-exit-pull.sh; do
+    sed "$TESTPATHS" "$SCRIPTS/$p" > "$UP/super/scripts/$p"
+done
 sed "$TESTPATHS" "$SCRIPTS/captua-rename.sh" > "$UP/super/scripts/captua-rename.sh"
+sed "$TESTPATHS" "$SCRIPTS/captua-rename-rows.sh" > "$UP/super/scripts/captua-rename-rows.sh"
 sed "$TESTPATHS" "$SCRIPTS/rollback-update.sh" > "$UP/super/scripts/rollback-update.sh"
+for p in rollback-update-setup.sh rollback-update-checks.sh rollback-update-move.sh; do
+    sed "$TESTPATHS" "$SCRIPTS/$p" > "$UP/super/scripts/$p"
+done
 cp "$SCRIPTS/captua-env.sh" "$UP/super/scripts/captua-env.sh"
 # captua-names.sh with its new names through the same paths, and its old
 # names (but the old update lock) under the case's state directory, where
@@ -738,7 +757,7 @@ rollback_refused_crossing() {
 
 # ── Part 1: one repository, no submodule command ───────────────────────────
 CASE="update.sh"
-eq "$(grep -n 'submodule' "$SCRIPTS/update.sh")" "" "no 'submodule' in scripts/update.sh"
+eq "$(inlined "$SCRIPTS/update.sh" update- | grep -n 'submodule')" "" "no 'submodule' in scripts/update.sh and its parts"
 
 # ── No record: an ordinary update, C to D ───────────────────────────────────
 setup_unit "no record: ordinary update" ordinary
