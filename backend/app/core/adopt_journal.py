@@ -132,7 +132,7 @@ def last_recovery() -> Optional[dict]:
 
 
 # What holds ADOPTION_LOCK now, for app.core.adopt_repair.report, which never takes the lock: an adoption
-# (adopt_apply.adopt_captures), a recovery (recover_adoption_at_startup) or a repair (adopt_repair.repair)
+# (adopt_apply.adopt_captures), a recovery (recover_adoption_at_startup) or a repair (adopt_refetch.repair)
 # publishes itself right after it takes the lock and withdraws right before it releases it. A storage switch
 # (storage_switch_guard) holds the lock and publishes nothing. The snapshot is a dict replaced whole, never
 # changed once published, under _RUNNING_LOCK, which is held for nothing but the replacement or the copy.
@@ -664,7 +664,7 @@ def recover_adoption_at_startup(db: Session) -> Optional[dict]:
             # What a killed repair staged goes first, with or without a journal (app.core.adopt_repair); a
             # sweep that fails is logged and startup goes on.
             try:
-                from app.core.adopt_repair import sweep_staging_at_startup
+                from app.core.adopt_refetch import sweep_staging_at_startup
 
                 sweep_staging_at_startup()
             except Exception:
