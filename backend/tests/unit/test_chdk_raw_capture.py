@@ -22,7 +22,7 @@ from pathlib import Path
 import piexif
 import pytest
 
-import capture.backends.chdk_backend as cb
+from capture.backends import chdk_capture, chdk_errors
 import capture.project_manager as project_manager_module
 import capture.service as capture_service
 from app.core.paths import preview_sidecar_of
@@ -169,7 +169,7 @@ def test_raw_on_the_pinned_library_names_the_version_it_needs(monkeypatch, tmp_p
     with pytest.raises(RuntimeError) as exc:
         backend.capture_image(tmp_path / "p.jpg", _config("RAW+JPEG"))
 
-    assert f"pychdk {cb._PYCHDK_DNG_VERSION}" in str(exc.value)
+    assert f"pychdk {chdk_capture._PYCHDK_DNG_VERSION}" in str(exc.value)
     assert body.shots == []
     assert body.scripts == sent_before, "nothing is sent to the camera"
     assert list(tmp_path.iterdir()) == []
@@ -192,7 +192,7 @@ def test_a_dng_without_a_tiff_signature_is_refused(monkeypatch, tmp_path):
     body = _raw_body(dng=b"\x00" * len(DNG))
     backend, _ = _backend(monkeypatch, body)
 
-    with pytest.raises(cb.IncompleteCaptureError) as exc:
+    with pytest.raises(chdk_errors.IncompleteCaptureError) as exc:
         backend.capture_image(tmp_path / "p.jpg", _config("RAW+JPEG"))
 
     _assert_refused_and_drained(body, tmp_path, exc)
@@ -206,7 +206,7 @@ def test_a_dng_holding_little_more_than_a_header_is_refused(monkeypatch, tmp_pat
     body = _raw_body(dng=b"II*\x00\x08\x00\x00\x00" + bytes(38_200))
     backend, _ = _backend(monkeypatch, body)
 
-    with pytest.raises(cb.IncompleteCaptureError) as exc:
+    with pytest.raises(chdk_errors.IncompleteCaptureError) as exc:
         backend.capture_image(tmp_path / "p.jpg", _config("RAW+JPEG"))
 
     _assert_refused_and_drained(body, tmp_path, exc)
@@ -217,7 +217,7 @@ def test_a_raw_capture_whose_jpeg_is_not_whole_stores_nothing(monkeypatch, tmp_p
     body = _raw_body(image=_canon_jpeg(1490830)[:-2])
     backend, _ = _backend(monkeypatch, body)
 
-    with pytest.raises(cb.IncompleteCaptureError) as exc:
+    with pytest.raises(chdk_errors.IncompleteCaptureError) as exc:
         backend.capture_image(tmp_path / "p.jpg", _config("RAW+JPEG"))
 
     _assert_refused_and_drained(body, tmp_path, exc)
@@ -231,7 +231,7 @@ def test_a_dng_the_library_cannot_assemble_is_refused_and_drained(monkeypatch, t
     )
     backend, _ = _backend(monkeypatch, body)
 
-    with pytest.raises(cb.IncompleteCaptureError) as exc:
+    with pytest.raises(chdk_errors.IncompleteCaptureError) as exc:
         backend.capture_image(tmp_path / "p.jpg", _config("RAW+JPEG"))
 
     _assert_refused_and_drained(body, tmp_path, exc)
@@ -244,13 +244,13 @@ def test_the_preview_is_written_before_the_master(monkeypatch, tmp_path):
     body = _raw_body()
     backend, _ = _backend(monkeypatch, body)
     written = []
-    real = cb.atomic_write
+    real = chdk_capture.atomic_write
 
     def recording(dest, write):
         real(dest, write)
         written.append(Path(dest).name)
 
-    monkeypatch.setattr(cb, "atomic_write", recording)
+    monkeypatch.setattr(chdk_capture, "atomic_write", recording)
 
     backend.capture_image(tmp_path / "p.jpg", _config("RAW+JPEG"))
 
@@ -263,14 +263,14 @@ def test_a_master_that_cannot_be_written_takes_its_preview_with_it(
 ):
     body = _raw_body()
     backend, _ = _backend(monkeypatch, body)
-    real = cb.atomic_write
+    real = chdk_capture.atomic_write
 
     def failing_on_master(dest, write):
         if Path(dest).suffix == ".dng":
             raise OSError(28, "No space left on device")
         real(dest, write)
 
-    monkeypatch.setattr(cb, "atomic_write", failing_on_master)
+    monkeypatch.setattr(chdk_capture, "atomic_write", failing_on_master)
 
     with pytest.raises(OSError):
         backend.capture_image(tmp_path / "p.jpg", _config("RAW+JPEG"))

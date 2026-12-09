@@ -19,7 +19,7 @@ import logging
 
 import pytest
 
-import capture.backends.chdk_backend as cb
+from capture.backends import chdk_open_settings
 from capture.backends.errors import CaptureTimeoutError
 from capture.camera import CameraConfig
 
@@ -29,8 +29,8 @@ from .chdk_fakes import Body, make_backend, make_pychdk
 EVEN_CARD = b"EVEN\nid=aaaaaaaaaaaa\n"
 JPEG = b"\xff\xd8\xff\xe0 page \xff\xd9"
 
-ND = cb._OpenSetting("nd_filter", "test_set_nd(2)", "return (test_get_nd())", 2)
-FLASH = cb._OpenSetting("flash", "test_set_flash(2)", "return (test_get_flash())", 2)
+ND = chdk_open_settings._OpenSetting("nd_filter", "test_set_nd(2)", "return (test_get_nd())", 2)
+FLASH = chdk_open_settings._OpenSetting("flash", "test_set_flash(2)", "return (test_get_flash())", 2)
 
 
 def _config(index=0):
@@ -60,7 +60,7 @@ def _body(values, refuse=()):
 
 
 def _backend(monkeypatch, body, table=(ND, FLASH)):
-    monkeypatch.setattr(cb, "_OPEN_SETTINGS", table)
+    monkeypatch.setattr(chdk_open_settings, "_OPEN_SETTINGS", table)
     backend = make_backend(monkeypatch, make_pychdk(body))
     backend.list_devices()
     return backend
@@ -145,11 +145,11 @@ def test_a_timeout_fails_the_operation_and_sends_nothing_more(monkeypatch, tmp_p
 def test_the_shipped_table_puts_the_mode_first_and_holds_one_entry_per_key():
     # Every entry's Lua and value were read off two A2500s; the values sent
     # are pinned in test_chdk_a2500_settings.py.
-    assert [s.key for s in cb._OPEN_SETTINGS] == list(cb._OPEN_SETTING_KEYS)
-    assert cb._OPEN_SETTING_KEYS == (
+    assert [s.key for s in chdk_open_settings._OPEN_SETTINGS] == list(chdk_open_settings._OPEN_SETTING_KEYS)
+    assert chdk_open_settings._OPEN_SETTING_KEYS == (
         "shooting_mode", "nd_filter", "flash", "jpeg_quality", "picture_size"
     )
-    assert all(s.set_lua and s.read_lua and s.wanted is not None for s in cb._OPEN_SETTINGS)
+    assert all(s.set_lua and s.read_lua and s.wanted is not None for s in chdk_open_settings._OPEN_SETTINGS)
 
 
 @pytest.mark.unit

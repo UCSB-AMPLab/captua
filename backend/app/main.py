@@ -43,7 +43,7 @@ def _start_camera_startup_scan(backend_name):
 
     The backend is otherwise built on the first camera request, so until
     someone opens the dashboard no body is open and the keep-alive has no
-    backend to run in (capture/backends/chdk_backend.py, _KEEPALIVE_INTERVAL_S).
+    backend to run in (capture/backends/chdk_keepalive.py, _KEEPALIVE_INTERVAL_S).
     Start-up does not wait for the cameras, and a failure is logged at
     WARNING and is not fatal. Nothing is done for the other backends.
 

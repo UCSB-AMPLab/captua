@@ -14,7 +14,7 @@ import struct
 
 import pytest
 
-import capture.backends.chdk_backend as cb
+from capture.backends import chdk_live_view
 
 pytestmark = pytest.mark.unit
 
@@ -40,14 +40,14 @@ def _frame(rows_bytes=6, buffer_width=4, visible_width=4, visible_height=1,
 
 def _refused(data):
     with pytest.raises(ValueError) as info:
-        cb.parse_live_view(data)
+        chdk_live_view.parse_live_view(data)
     return str(info.value)
 
 
 def test_a_good_frame_gives_every_field():
     data = _frame(rows_bytes=12 * 2, buffer_width=8, visible_width=4, visible_height=2,
                   margins=(1, 2, 3, 4))
-    assert cb.parse_live_view(data) == {
+    assert chdk_live_view.parse_live_view(data) == {
         "version_major": 2, "version_minor": 1, "lcd_aspect_ratio": 1,
         "palette_type": 3, "palette_data_start": 7, "vp_desc_start": 28, "bm_desc_start": 99,
         "fb_type": 0, "data_start": 64, "buffer_width": 8, "visible_width": 4,
@@ -112,7 +112,7 @@ def test_a_screen_past_the_bound(margins, screen):
 
 
 def test_a_screen_at_the_bound_is_read():
-    info = cb.parse_live_view(_frame(margins=(4092, 4095, 0, 0)))
+    info = chdk_live_view.parse_live_view(_frame(margins=(4092, 4095, 0, 0)))
     assert info["margin_left"] == 4092
 
 
@@ -129,4 +129,4 @@ def test_a_viewport_past_the_end():
 def test_a_viewport_that_ends_at_the_end_is_read():
     data = _frame(rows_bytes=6)
     assert len(data) == 70
-    assert cb.parse_live_view(data)["row_bytes"] == 6
+    assert chdk_live_view.parse_live_view(data)["row_bytes"] == 6

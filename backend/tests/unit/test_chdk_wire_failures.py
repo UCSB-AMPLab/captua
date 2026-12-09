@@ -18,7 +18,7 @@ Version: 0.5.0
 
 import pytest
 
-import capture.backends.chdk_backend as cb
+from capture.backends import chdk_open_settings, chdk_record_mode
 
 from capture.backends.errors import CaptureTimeoutError
 from capture.camera import CameraConfig
@@ -284,10 +284,10 @@ def test_the_mode_is_confirmed_once_and_then_trusted(monkeypatch, tmp_path):
     # default, so no other zoom script follows. The clock is read once after
     # it; the fake's clock agrees with the unit's. The opening settings are
     # set and read back once after the clock.
-    opening = [lua for s in cb._OPEN_SETTINGS for lua in (s.set_lua, s.read_lua)]
+    opening = [lua for s in chdk_open_settings._OPEN_SETTINGS for lua in (s.set_lua, s.read_lua)]
     assert body.lua_calls == [
-        "enter_alt()", cb._MODE_LUA, "set_aflock(0)",
-        "return get_zoom_steps()", cb._READ_CLOCK_LUA, *opening, "enter_alt()",
+        "enter_alt()", chdk_record_mode._MODE_LUA, "set_aflock(0)",
+        "return get_zoom_steps()", chdk_record_mode._READ_CLOCK_LUA, *opening, "enter_alt()",
     ], "get_mode is asked once; ALT mode is asserted on every capture"
     assert len(body.shots) == 2
 
