@@ -1,11 +1,19 @@
-// Every request path in api.ts that reaches a route the backend declares as
-// "/" ends with a slash. The expected paths are written out by hand, each
-// with the backend declaration it comes from; a literal that names the same
-// prefix without the slash fails the second test.
+// Every request path in the API client (api.ts and its modules under api/)
+// that reaches a route the backend declares as "/" ends with a slash. The
+// expected paths are written out by hand, each with the backend declaration
+// it comes from; a literal that names the same prefix without the slash
+// fails the bare-prefix test.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, expect, it } from 'vitest';
-import source from './api.ts?raw';
+
+// The source of the API client: api.ts and every module under api/.
+const sources = import.meta.glob(['./api.ts', './api/*.ts'], {
+	query: '?raw',
+	import: 'default',
+	eager: true
+}) as Record<string, string>;
+const source = Object.values(sources).join('\n');
 
 // [method, full path, backend declaration]. Cameras' "/" routes (POST and GET
 // /cameras/, app/api/cameras.py) are not called from the frontend.
@@ -40,7 +48,12 @@ const SLASH_ROUTES: [string, string, string][] = [
 const literal = (path: string) =>
 	new RegExp("['`]" + path.replace(/\//g, '\\/') + "(?:['`?]|\\$\\{)", 'g');
 
-describe('api.ts request paths', () => {
+describe('API client request paths', () => {
+	it('reads api.ts and its modules', () => {
+		expect(Object.keys(sources)).toContain('./api.ts');
+		expect(Object.keys(sources)).toContain('./api/client.ts');
+	});
+
 	it.each(SLASH_ROUTES)('%s %s is requested with its slash (%s)', (_method, path) => {
 		expect(source.match(literal(path))?.length ?? 0).toBeGreaterThan(0);
 	});
