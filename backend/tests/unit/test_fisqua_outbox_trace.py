@@ -192,11 +192,11 @@ class Run:
         self.tracer = tracer
 
     def send(self, transport, now=NOW):
-        from app.core.fisqua_outbox import run_fisqua_outbox
+        from app.core.fisqua_outbox_send import run_fisqua_outbox
         return self._step("send", lambda: run_fisqua_outbox(self.db, transport=transport, now=now))
 
     def poll(self, transport, now=NOW):
-        from app.core.fisqua_outbox import poll_fisqua_status
+        from app.core.fisqua_outbox_status import poll_fisqua_status
         return self._step("poll", lambda: poll_fisqua_status(self.db, transport=transport, now=now))
 
     def _step(self, kind, call):
@@ -468,7 +468,7 @@ def s_retest_skips_what_it_cannot_send(client, db, root, tracer, run, monkeypatc
     wait = timedelta(seconds=config.settings.FISQUA_RETRY_MAX_SECONDS + 1)
     tracer.events.append(["step", "send with no transport"])
     tracer.on = True
-    from app.core.fisqua_outbox import run_fisqua_outbox
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     tracer.events.append(["result", run_fisqua_outbox(db, transport=NullTransport(), now=NOW + wait)])
     tracer.on = False
     run.send(_transport(tracer, sends=[_result("delivered", external_id="fq-2", response={})] * 3),
@@ -480,7 +480,8 @@ def s_early_returns(client, db, root, tracer, run, monkeypatch):
     from pydantic import SecretStr
 
     from app.core import config
-    from app.core.fisqua_outbox import NullTransport, poll_fisqua_status
+    from app.core.fisqua_outbox import NullTransport
+    from app.core.fisqua_outbox_status import poll_fisqua_status
     _handed_over(client, db, root, 1)
     run.send(_transport(tracer, sends=[_result("delivered", external_id="fq-1", response={})]))
     tracer.events.append(["step", "poll with no transport"])

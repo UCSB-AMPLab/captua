@@ -388,7 +388,7 @@ def test_a_handover_on_an_unconfigured_unit_queues_its_manifest_and_sends_nothin
     assert _run(db_session, transport)["status"] == "disabled"
     assert transport.sent == []
     # The volume's answer, the poll and the unit summary still say nothing of it.
-    from app.core.fisqua_outbox import unit_fisqua_summary, volume_fisqua_state, volumes_to_poll
+    from app.core.fisqua_outbox_status import unit_fisqua_summary, volume_fisqua_state, volumes_to_poll
     assert volume_fisqua_state(db_session, vol.col.id) is None
     assert volumes_to_poll(db_session) == {}
     assert unit_fisqua_summary(db_session)["configured"] is False

@@ -39,10 +39,10 @@ def fisqua(monkeypatch, tenant, tmp_path):
     # The unit-level auth error is a file in the data directory.
     monkeypatch.setattr(config.settings, "DATA_DIR", str(tmp_path / "data"))
     # The call budget is process-wide; each test starts with a full one.
-    from app.core import fisqua_outbox
+    from app.core import fisqua_outbox, fisqua_outbox_status
     monkeypatch.setattr(fisqua_outbox, "call_budget", fisqua_outbox.CallBudget())
-    monkeypatch.setattr(fisqua_outbox, "_status_cursor", None)
-    monkeypatch.setattr(fisqua_outbox, "_decisions_cursor", None)
+    monkeypatch.setattr(fisqua_outbox_status, "_status_cursor", None)
+    monkeypatch.setattr(fisqua_outbox_status, "_decisions_cursor", None)
     return ENV
 
 
@@ -115,12 +115,12 @@ def _take_back(client, col):
 
 
 def _run(db, transport, now=None):
-    from app.core.fisqua_outbox import run_fisqua_outbox
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     return run_fisqua_outbox(db, transport=transport, now=now)
 
 
 def _poll(db, transport, now=None):
-    from app.core.fisqua_outbox import poll_fisqua_status
+    from app.core.fisqua_outbox_status import poll_fisqua_status
     return poll_fisqua_status(db, transport=transport, now=now)
 
 
@@ -152,7 +152,7 @@ def test_the_amended_volume_states_are_known_and_not_final():
 
 @pytest.mark.unit
 def test_a_volume_fisqua_reports_approved_is_polled_again(client, db_session, vol, fisqua):
-    from app.core.fisqua_outbox import volumes_to_poll
+    from app.core.fisqua_outbox_status import volumes_to_poll
     vol.record(status="captured")
     _handover(client, vol.col)
     _run(db_session, FakeTransport(sends=[_delivered()]))
@@ -271,7 +271,8 @@ def test_a_volume_with_no_recorded_reference_code_is_sent_and_polled_under_its_s
 @pytest.mark.unit
 def test_the_poll_takes_the_stem_when_no_reference_code_is_recorded(
         client, db_session, override_projects_root, fisqua):
-    from app.core.fisqua_outbox import _now, volumes_to_poll
+    from app.core.fisqua_outbox import _now
+    from app.core.fisqua_outbox_status import volumes_to_poll
     from app.models.fisqua import FisquaOutbox
     v = StagedVolume(db_session, override_projects_root, external_id=None)
     db_session.add(FisquaOutbox(volume_id=v.col.id, manifest_id="m-1", stem=v.stem, state="delivered",
@@ -620,7 +621,8 @@ def test_a_transport_error_fails_the_row_and_retries_after_a_backoff(client, db_
 def test_the_backoff_runs_from_when_the_answer_came_not_from_the_start_of_the_pass(
         client, db_session, vol, fisqua, monkeypatch):
     from app.core import config
-    from app.core.fisqua_outbox import TransportResult, run_fisqua_outbox
+    from app.core.fisqua_outbox import TransportResult
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     monkeypatch.setattr(config.settings, "FISQUA_RETRY_BASE_SECONDS", 60)
     vol.record(status="captured")
     _handover(client, vol.col)
@@ -641,7 +643,7 @@ def test_the_backoff_runs_from_when_the_answer_came_not_from_the_start_of_the_pa
 
 @pytest.mark.unit
 def test_delivered_at_is_when_the_answer_came(client, db_session, vol, fisqua):
-    from app.core.fisqua_outbox import run_fisqua_outbox
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     vol.record(status="captured")
     _handover(client, vol.col)
     t0 = datetime(2026, 10, 24, 12, 0, 0)
@@ -717,7 +719,8 @@ def test_a_row_left_sending_by_a_crash_is_retried(client, db_session, vol, fisqu
 
 @pytest.mark.unit
 def test_the_null_transport_leaves_ready_rows_ready(client, db_session, vol, fisqua):
-    from app.core.fisqua_outbox import NullTransport, run_fisqua_outbox
+    from app.core.fisqua_outbox import NullTransport
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     vol.record(status="captured")
     _handover(client, vol.col)
     result = run_fisqua_outbox(db_session, transport=NullTransport())
@@ -758,7 +761,7 @@ def test_a_well_formed_token_is_not_reported_invalid(client, fisqua):
 @pytest.mark.parametrize("mode,allows", [("offline", False), ("backup", False), ("fisqua", True)])
 def test_the_unit_summary_says_whether_the_mode_allows_the_link(client, db_session, fisqua, mode, allows):
     """NEH-319: `mode_allows` follows unit_mode.link_on; `configured` stays the configuration's answer."""
-    from app.core.fisqua_outbox import unit_fisqua_summary
+    from app.core.fisqua_outbox_status import unit_fisqua_summary
     from app.models.unit_settings import UnitSettings
     db_session.add(UnitSettings(id=1, mode=mode, projects_enabled=False))
     db_session.commit()
@@ -834,10 +837,10 @@ def test_not_configured_the_step_does_nothing(client, db_session, vol, fisqua, m
 
 @pytest.mark.unit
 def test_the_upload_schedule_runs_the_step_after_each_upload_run(db_session, monkeypatch):
-    from app.core import fisqua_outbox, image_upload
+    from app.core import fisqua_outbox_send, image_upload
     calls = []
     monkeypatch.setattr(image_upload, "run_image_upload", lambda db, stop=None: calls.append("upload") or {"status": "done"})
-    monkeypatch.setattr(fisqua_outbox, "run_fisqua_outbox", lambda db, stop=None: calls.append("fisqua") or {"status": "done"})
+    monkeypatch.setattr(fisqua_outbox_send, "run_fisqua_outbox", lambda db, stop=None: calls.append("fisqua") or {"status": "done"})
     scheduler = image_upload.ImageUploadScheduler()
     assert scheduler.tick() == {"status": "done"}
     assert calls == ["upload", "fisqua"]
@@ -846,13 +849,13 @@ def test_the_upload_schedule_runs_the_step_after_each_upload_run(db_session, mon
 
 @pytest.mark.unit
 def test_the_step_runs_even_when_the_upload_run_raised(db_session, monkeypatch):
-    from app.core import fisqua_outbox, image_upload
+    from app.core import fisqua_outbox_send, image_upload
     calls = []
 
     def boom(db, stop=None):
         raise RuntimeError("upload broke")
     monkeypatch.setattr(image_upload, "run_image_upload", boom)
-    monkeypatch.setattr(fisqua_outbox, "run_fisqua_outbox", lambda db, stop=None: calls.append("fisqua") or {"status": "done"})
+    monkeypatch.setattr(fisqua_outbox_send, "run_fisqua_outbox", lambda db, stop=None: calls.append("fisqua") or {"status": "done"})
     image_upload.ImageUploadScheduler().tick()
     assert calls == ["fisqua"]
 
@@ -986,7 +989,8 @@ def test_the_poll_candidates_are_found_in_one_query_without_loading_manifests(
         client, db_session, override_projects_root, fisqua):
     import sqlalchemy as sa
 
-    from app.core.fisqua_outbox import _now, volumes_to_poll
+    from app.core.fisqua_outbox import _now
+    from app.core.fisqua_outbox_status import volumes_to_poll
     from app.models.fisqua import FisquaOutbox, FisquaStatus
     vols = [StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}") for n in range(1, 6)]
@@ -1065,10 +1069,10 @@ def test_the_poll_batches_at_most_100_refs_per_call(client, db_session, override
 
 @pytest.mark.unit
 def test_the_status_scheduler_polls_on_its_own_interval(fisqua, monkeypatch):
-    from app.core import config, fisqua_outbox
+    from app.core import config, fisqua_outbox_status
     assert config.settings.FISQUA_POLL_INTERVAL_SECONDS == 600
     seen = []
-    monkeypatch.setattr(fisqua_outbox, "poll_fisqua_status", lambda db: seen.append(1) or {"status": "done"})
+    monkeypatch.setattr(fisqua_outbox_status, "poll_fisqua_status", lambda db: seen.append(1) or {"status": "done"})
     # The queue sync and the users sent at start run in the same thread; no call leaves the test.
     from app.core import fisqua_queue
     queued = []
@@ -1078,7 +1082,7 @@ def test_the_status_scheduler_polls_on_its_own_interval(fisqua, monkeypatch):
     monkeypatch.setattr(config.settings, "OFFSITE_BACKUP_DELAY_SECONDS", 0)
     monkeypatch.setattr(config.settings, "FISQUA_POLL_INTERVAL_SECONDS", 0.05)
     import time
-    scheduler = fisqua_outbox.FisquaStatusScheduler()
+    scheduler = fisqua_outbox_status.FisquaStatusScheduler()
     assert scheduler.start()
     time.sleep(0.3)
     scheduler.stop()
@@ -1089,10 +1093,10 @@ def test_the_status_scheduler_polls_on_its_own_interval(fisqua, monkeypatch):
 
 @pytest.mark.unit
 def test_the_status_scheduler_does_not_start_unconfigured(monkeypatch):
-    from app.core import fisqua_outbox
+    from app.core import fisqua_outbox_status
     from app.core import config
     monkeypatch.setattr(config.settings, "FISQUA_ENV", "")
-    assert fisqua_outbox.FisquaStatusScheduler().start() is False
+    assert fisqua_outbox_status.FisquaStatusScheduler().start() is False
 
 
 # ---------------------------------------------------------------------------
@@ -1499,7 +1503,7 @@ def test_a_reference_code_set_to_the_stem_while_uploads_wait_is_sent(
 def test_a_shutdown_stops_a_pass_with_waiting_manifests(client, db_session, vol, fisqua):
     import threading
 
-    from app.core.fisqua_outbox import run_fisqua_outbox
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     vol.record(status="captured")
     _handover(client, vol.col)
     shutdown = threading.Event()
@@ -1516,7 +1520,8 @@ def test_a_non_version_configuration_error_with_a_waiting_manifest_takes_the_con
         client, db_session, vol, fisqua):
     import threading
 
-    from app.core.fisqua_outbox import record_config_error, run_fisqua_outbox, _now
+    from app.core.fisqua_outbox import record_config_error, _now
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     vol.record(status="captured")
     _handover(client, vol.col)
     record_config_error(401, "token", _now())
@@ -1569,10 +1574,10 @@ class _Counted:
 
 
 def _paths():
-    from app.core import fisqua_outbox, fisqua_queue, unit_mode
+    from app.core import fisqua_outbox_send, fisqua_outbox_status, fisqua_queue, unit_mode
     return {
-        "outbox": lambda db: fisqua_outbox.run_fisqua_outbox(db),
-        "status poll": lambda db: fisqua_outbox.poll_fisqua_status(db),
+        "outbox": lambda db: fisqua_outbox_send.run_fisqua_outbox(db),
+        "status poll": lambda db: fisqua_outbox_status.poll_fisqua_status(db),
         "operators": lambda db: fisqua_queue.send_operators(db),
         "operators with a mode": lambda db: fisqua_queue.send_operators_with_mode(db, "fisqua"),
         "queue": lambda db: fisqua_queue.sync_fisqua_queue(db),

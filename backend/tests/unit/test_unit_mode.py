@@ -416,13 +416,13 @@ def _no_rclone(monkeypatch):
 
 @pytest.mark.unit
 def test_offline_sends_nothing_offsite_and_makes_no_fisqua_call(db_session, link, monkeypatch):
-    from app.core import catalogue_backup, fisqua_outbox, fisqua_queue, image_upload
+    from app.core import catalogue_backup, fisqua_outbox_send, fisqua_outbox_status, fisqua_queue, image_upload
     calls = _no_rclone(monkeypatch)
     _unit(db_session, "offline")
     assert image_upload.run_image_upload(db_session)["status"] == "off_in_this_mode"
     assert catalogue_backup.run_catalogue_backup(db_session)["status"] == "off_in_this_mode"
-    assert fisqua_outbox.run_fisqua_outbox(db_session, transport=link)["status"] == "off_in_this_mode"
-    assert fisqua_outbox.poll_fisqua_status(db_session, transport=link)["status"] == "off_in_this_mode"
+    assert fisqua_outbox_send.run_fisqua_outbox(db_session, transport=link)["status"] == "off_in_this_mode"
+    assert fisqua_outbox_status.poll_fisqua_status(db_session, transport=link)["status"] == "off_in_this_mode"
     assert fisqua_queue.sync_fisqua_queue(db_session, transport=link)["status"] == "off_in_this_mode"
     fisqua_queue.mark_operators_due()
     assert fisqua_queue.send_operators(db_session, transport=link)["status"] == "off_in_this_mode"
@@ -432,14 +432,14 @@ def test_offline_sends_nothing_offsite_and_makes_no_fisqua_call(db_session, link
 
 @pytest.mark.unit
 def test_backup_uploads_and_dumps_but_makes_no_fisqua_call(db_session, link, monkeypatch):
-    from app.core import catalogue_backup, fisqua_outbox, fisqua_queue, image_upload
+    from app.core import catalogue_backup, fisqua_outbox_send, fisqua_outbox_status, fisqua_queue, image_upload
     calls = _no_rclone(monkeypatch)
     _unit(db_session, "backup")
     assert image_upload.run_image_upload(db_session)["status"] == "done"
     assert catalogue_backup.run_catalogue_backup(db_session)["status"] == "up-to-date"
     assert calls == ["listed", "dump"]
-    assert fisqua_outbox.run_fisqua_outbox(db_session, transport=link)["status"] == "off_in_this_mode"
-    assert fisqua_outbox.poll_fisqua_status(db_session, transport=link)["status"] == "off_in_this_mode"
+    assert fisqua_outbox_send.run_fisqua_outbox(db_session, transport=link)["status"] == "off_in_this_mode"
+    assert fisqua_outbox_status.poll_fisqua_status(db_session, transport=link)["status"] == "off_in_this_mode"
     assert fisqua_queue.sync_fisqua_queue(db_session, transport=link)["status"] == "off_in_this_mode"
     fisqua_queue.mark_operators_due()
     assert fisqua_queue.send_operators(db_session, transport=link)["status"] == "off_in_this_mode"
@@ -1075,7 +1075,7 @@ def _ready_row(db, vol, manifest_id):
 
 @pytest.mark.unit
 def test_a_switch_down_stops_the_outbox_between_sends(db_session, link):
-    from app.core import fisqua_outbox
+    from app.core import fisqua_outbox_send
     from app.models.fisqua import FisquaOutbox
     _unit(db_session, "fisqua")
     p = _project(db_session, "P")
@@ -1089,7 +1089,7 @@ def test_a_switch_down_stops_the_outbox_between_sends(db_session, link):
             _unit(db_session, "backup")
             return _result("delivered", external_id="fq-1", response={"volumeId": "fq-1"})
 
-    result = fisqua_outbox.run_fisqua_outbox(db_session, transport=Switching())
+    result = fisqua_outbox_send.run_fisqua_outbox(db_session, transport=Switching())
     assert sent == ["m-1"]
     assert result["status"] == "off_in_this_mode"
     db_session.expire_all()
@@ -1098,10 +1098,10 @@ def test_a_switch_down_stops_the_outbox_between_sends(db_session, link):
 
 @pytest.mark.unit
 def test_a_switch_down_stops_the_poll_between_batches(db_session, link, monkeypatch):
-    from app.core import fisqua_contract, fisqua_outbox
+    from app.core import fisqua_contract, fisqua_outbox_status
     _unit(db_session, "fisqua")
     monkeypatch.setattr(fisqua_contract, "MAX_REFS_PER_CALL", 1)
-    monkeypatch.setattr(fisqua_outbox, "volumes_to_poll", lambda db: {"xx-a": (1, "m-a"), "xx-b": (2, "m-b")})
+    monkeypatch.setattr(fisqua_outbox_status, "volumes_to_poll", lambda db: {"xx-a": (1, "m-a"), "xx-b": (2, "m-b")})
     asked = []
 
     class Switching(LinkTransport):
@@ -1110,7 +1110,7 @@ def test_a_switch_down_stops_the_poll_between_batches(db_session, link, monkeypa
             _unit(db_session, "offline")
             return _result("status", volumes=[])
 
-    result = fisqua_outbox.poll_fisqua_status(db_session, transport=Switching())
+    result = fisqua_outbox_status.poll_fisqua_status(db_session, transport=Switching())
     assert asked == [["xx-a"]]
     assert result["status"] == "off_in_this_mode"
 
@@ -1441,14 +1441,14 @@ def test_the_lookup_transport_is_gated_and_the_mode_change_transport_is_not(fisq
 @pytest.mark.unit
 def test_a_send_refused_by_the_gate_leaves_the_row_ready_without_an_attempt(db_session, fisqua, monkeypatch):
     """With the run's own mode checks out of the way, the transport still sends nothing."""
-    from app.core import fisqua_outbox, unit_mode
+    from app.core import fisqua_outbox_send, unit_mode
     from app.models.fisqua import FisquaOutbox
     p = _project(db_session, "P")
     _ready_row(db_session, _volume(db_session, p, stem="xx-test-801"), "m-1")
     _unit(db_session, "offline")
     monkeypatch.setattr(unit_mode, "link_on", lambda db: True)
     server = Server()
-    result = fisqua_outbox.run_fisqua_outbox(db_session, transport=_http(server))
+    result = fisqua_outbox_send.run_fisqua_outbox(db_session, transport=_http(server))
     assert server.requests == []
     assert result["status"] == "off_in_this_mode"
     db_session.expire_all()
@@ -1537,11 +1537,11 @@ def test_offline_allows_the_free_dry_run(client, db_session, link):
 @pytest.mark.unit
 def test_a_retest_stopped_by_a_switch_is_labelled_off_in_this_mode(db_session, link, monkeypatch):
     from datetime import datetime
-    from app.core import fisqua_outbox, unit_mode
+    from app.core import fisqua_outbox, fisqua_outbox_send, unit_mode
     fisqua_outbox.record_config_error(400, "version", datetime(2020, 1, 1))
     answers = iter([True])
     monkeypatch.setattr(unit_mode, "link_on", lambda db: next(answers, False))
-    result = fisqua_outbox.run_fisqua_outbox(db_session, transport=link)
+    result = fisqua_outbox_send.run_fisqua_outbox(db_session, transport=link)
     assert result["status"] == "off_in_this_mode"
 
 

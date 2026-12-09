@@ -51,7 +51,7 @@ class Fisqua:
 
 
 def _poll(db, fake):
-    from app.core.fisqua_outbox import poll_fisqua_status
+    from app.core.fisqua_outbox_status import poll_fisqua_status
     return poll_fisqua_status(db, transport=_transport(fake))
 
 
@@ -427,7 +427,7 @@ def test_applying_a_set_is_logged_with_its_counts(db_session, handed):
 @pytest.mark.unit
 def test_retakes_requested_is_not_final(db_session, handed):
     from app.core import fisqua_contract as fc
-    from app.core.fisqua_outbox import volumes_to_poll
+    from app.core.fisqua_outbox_status import volumes_to_poll
     vol, (a, b), row, fake = handed
     assert "retakes_requested" in fc.STATES and "retakes_requested" not in fc.FINAL_STATES
     _decide(fake, row, [_reject(a)])
@@ -567,7 +567,7 @@ def test_the_images_compared_are_those_of_the_decided_manifest(db_session, hande
 
 @pytest.mark.unit
 def test_a_final_volume_stays_polled_until_its_offered_set_is_read(client, db_session, handed):
-    from app.core.fisqua_outbox import volumes_to_poll
+    from app.core.fisqua_outbox_status import volumes_to_poll
     vol, (a, b), row, fake = handed
     _decide(fake, row, [_approve(a), _approve(b)])
     fake.status["state"] = "published"
@@ -584,7 +584,7 @@ def test_a_final_volume_stays_polled_until_its_offered_set_is_read(client, db_se
 
 @pytest.mark.unit
 def test_a_final_volume_whose_offered_set_is_stale_is_not_polled_again(client, db_session, handed):
-    from app.core.fisqua_outbox import volumes_to_poll
+    from app.core.fisqua_outbox_status import volumes_to_poll
     vol, (a, b), row, fake = handed
     _decide(fake, row, [_approve(a)])
     fake.decisions["manifestId"] = "an-earlier-manifest"

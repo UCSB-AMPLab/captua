@@ -7,7 +7,7 @@ image's rotation. A set may also carry `requests` (1.9): openings Fisqua
 asks the unit to add as placeholders. Fisqua is
 authoritative for this second layer, so its decision is applied over a local
 one through the undo transitions. The status poll
-(app.core.fisqua_outbox.poll_fisqua_status) reads a volume's set when its
+(app.core.fisqua_outbox_status.poll_fisqua_status) reads a volume's set when its
 `decisionsId` is new, and hands it here.
 
 A set is applied only when its `manifestId` is the volume's current
