@@ -221,7 +221,7 @@ def kept_volumes(db: Session) -> list:
 
     Files are counted as image_upload._object_counts counts a volume's
     objects, with its taken colour card shots and their previews
-    (colour_card.uploadable_counts); a volume with no stem has none. Testing volumes are kept for
+    (colour_card_manifest.uploadable_counts); a volume with no stem has none. Testing volumes are kept for
     good and are not listed.
     """
     from app.core.image_upload import _object_counts
@@ -232,7 +232,7 @@ def kept_volumes(db: Session) -> list:
             .order_by(Volume.id).all())
     if not rows:
         return []
-    from app.core.colour_card import uploadable_counts
+    from app.core.colour_card_manifest import uploadable_counts
 
     counts = _object_counts(db, [cid for cid, _ in rows])
     # Its taken colour card shots are copied too once it is released.

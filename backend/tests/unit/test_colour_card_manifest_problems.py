@@ -1,5 +1,5 @@
-"""The key and identity problems colour_card.manifest_problems finds in a volume's calibration entries."""
-from app.core.colour_card import manifest_problems
+"""The key and identity problems colour_card_manifest.manifest_problems finds in a volume's calibration entries."""
+from app.core.colour_card_manifest import manifest_problems
 
 STEM = "s"
 

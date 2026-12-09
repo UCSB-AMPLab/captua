@@ -63,11 +63,12 @@ def repair_unfinished_adoption(
 
     Answers {"result": "finished" | "reverted" | "unfinished", "source",
     "target", ...}, or 409 with a code when it changed nothing
-    (app.core.adopt_repair.repair). With `run_id` (the report's
+    (app.core.adopt_refetch.repair). With `run_id` (the report's
     `unfinished.run_id`), a journal with another run id, or none, is
     refused with 409 `journal_changed` and nothing is repaired.
     """
-    from app.core.adopt_repair import RepairRefused, repair
+    from app.core.adopt_refetch import repair
+    from app.core.adopt_repair import RepairRefused
 
     try:
         return repair(db, actor=current_user.username, run_id=body.run_id if body is not None else None)

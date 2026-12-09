@@ -1,6 +1,6 @@
 // NEH-253: the join form's checks before sending (joinFormProblems) refuse
-// what the backend's join_problems refuses (app/core/network.py), with the
-// same code and in the same order: the SSID by its UTF-8 length and line
+// what the backend's join_problems refuses (app/core/network_credentials.py),
+// with the same code and in the same order: the SSID by its UTF-8 length and line
 // breaks; a WPA2/WPA3 password by any ASCII control character and by its
 // UTF-8 length; an institutional password, username and outer identity by
 // line breaks only; the sign-in server name by the backend's host-name rule.

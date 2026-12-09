@@ -1026,7 +1026,7 @@ def _build_under_hold(db: Session, row, volume) -> Optional[dict]:
         return None
     except capture_manifest.CalibrationWaiting:
         # Its colour card shots are still being uploaded: the evaluation that
-        # builds the manifest is the one that holds it (colour_card.evaluate).
+        # builds the manifest is the one that holds it (colour_card_manifest.evaluate).
         db.rollback()
         return None
 

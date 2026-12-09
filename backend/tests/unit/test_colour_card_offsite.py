@@ -356,7 +356,7 @@ def test_a_listing_without_a_checksum_records_unverified_then_listed_without_sha
 @pytest.mark.unit
 def test_ten_runs_skipping_for_one_reason_make_the_shot_undeliverable(remote, db_session,
                                                                       override_projects_root, monkeypatch):
-    from app.core import colour_card, image_upload
+    from app.core import colour_card_manifest, image_upload
     vol = _volume(db_session)
     shots = _shots(db_session, vol, override_projects_root)
     monkeypatch.setattr(image_upload, "_stage", lambda p: None)
@@ -370,7 +370,7 @@ def test_ten_runs_skipping_for_one_reason_make_the_shot_undeliverable(remote, db
     assert _delivery_of(db_session, shots[0]) == ("undeliverable", "upload_refused")
     # Nothing is waited for any more: the volume can be sent, `skipped`.
     db_session.expire_all()
-    result = colour_card.evaluate(db_session, vol, TENANT, [{"_image_id": 10 ** 6, "captureId": "p"}])
+    result = colour_card_manifest.evaluate(db_session, vol, TENANT, [{"_image_id": 10 ** 6, "captureId": "p"}])
     assert result.waiting == 0 and result.status == "skipped"
     calls = len(remote.calls())
     _run(db_session)

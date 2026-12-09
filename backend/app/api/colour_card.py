@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.api.auth import RoleChecker
 from app.api.deps import get_db_dependency
 from app.core import colour_card as cc
+from app.core import colour_card_shot
 from app.core import camera_hold
 from app.core import unit_activity
 from app.models.volume import Volume
@@ -99,7 +100,7 @@ def take_colour_card_shot(
     db: Session = Depends(get_db_dependency),
 ):
     """Photograph the colour card with one camera of an open set; a second shot replaces the first."""
-    shot = cc.take_shot(db, volume_id, set_id, body.camera_index, current_user, body.resolution)
+    shot = colour_card_shot.take_shot(db, volume_id, set_id, body.camera_index, current_user, body.resolution)
     return cc.shot_dict(shot, volume_id)
 
 

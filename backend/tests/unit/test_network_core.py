@@ -241,7 +241,7 @@ def _journal_after(nm, seconds, text):
 
 @pytest.mark.unit
 def test_split_terse_unescapes_colons_and_backslashes():
-    from app.core.network import split_terse
+    from app.core.network_terse import split_terse
     assert split_terse(r"wlan0:wifi:connected:Back\\slash\:Net") == ["wlan0", "wifi", "connected", "Back\\slash:Net"]
     assert split_terse(r"GENERAL.HWADDR:DC\:A6\:32\:01\:02\:03", maxsplit=1) == ["GENERAL.HWADDR", "DC:A6:32:01:02:03"]
     assert split_terse(" ::30:WPA2") == [" ", "", "30", "WPA2"]
@@ -249,7 +249,7 @@ def test_split_terse_unescapes_colons_and_backslashes():
 
 @pytest.mark.unit
 def test_parse_fields_collects_multi_value_fields():
-    from app.core.network import parse_fields
+    from app.core.network_terse import parse_fields
     fields = parse_fields(fixture("nmcli-device-show-wlan0.txt"))
     assert fields["IP4.DNS"] == ["192.168.1.1", "8.8.8.8"]
     assert fields["IP4.ADDRESS"] == ["192.168.1.23/24"]
@@ -490,14 +490,14 @@ SERVER = {
 
 @pytest.mark.unit
 def test_classify_wrong_password():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = fixture("journal-wrong-password.txt").splitlines()
     assert classify(lines, "wlan2", "captua-eap-test") == {"code": "wrong_credentials", "detail": None, "server": None}
 
 
 @pytest.mark.unit
 def test_classify_server_name_mismatch():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = fixture("journal-server-name-mismatch.txt").splitlines()
     assert classify(lines, "wlan2", "captua-eap-test") == {"code": "server_name_mismatch", "detail": None,
                                                           "server": SERVER}
@@ -506,7 +506,7 @@ def test_classify_server_name_mismatch():
 @pytest.mark.unit
 @pytest.mark.parametrize("name", ["journal-untrusted-ca.txt", "journal-ca-not-in-system-store.txt"])
 def test_classify_untrusted_certificate(name):
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = fixture(name).splitlines()
     assert classify(lines, "wlan2", "captua-eap-test") == {
         "code": "server_not_trusted", "detail": "self-signed certificate in certificate chain", "server": SERVER,
@@ -517,7 +517,7 @@ def test_classify_untrusted_certificate(name):
 @pytest.mark.parametrize("name", ["journal-wrong-password.txt", "journal-server-name-mismatch.txt",
                                   "journal-untrusted-ca.txt", "journal-ca-not-in-system-store.txt"])
 def test_classify_ignores_lines_for_another_device(name):
-    from app.core.network import classify
+    from app.core.network_journal import classify
     assert classify(fixture(name).splitlines(), "wlan0", "captua-eap-test") is None
     assert classify(fixture(name).splitlines(), "wlan", "captua-eap-test") is None
     assert classify(fixture(name).splitlines(), "wlan0", "captua-eap-test", final=True) is None
@@ -526,7 +526,7 @@ def test_classify_ignores_lines_for_another_device(name):
 @pytest.mark.unit
 def test_classify_reads_cat_output():
     """`-o cat` gives the message alone, as journalctl prints it to the join."""
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = [l.split("wpa_supplicant[855]: ", 1)[1] for l in fixture("journal-server-name-mismatch.txt").splitlines()
              if "wpa_supplicant[855]: " in l]
     assert classify(lines, "wlan2", "captua-eap-test")["code"] == "server_name_mismatch"
@@ -534,7 +534,7 @@ def test_classify_reads_cat_output():
 
 @pytest.mark.unit
 def test_classify_wrong_key_once_decides_only_at_the_end():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = ["wlan0: SME: Trying to authenticate with 02:00:00:00:01:00 (SSID='Home' freq=2412 MHz)",
              "wlan0: CTRL-EVENT-SSID-TEMP-DISABLED id=0 ssid=\"Home\" auth_failures=1 duration=10 reason=WRONG_KEY"]
     assert classify(lines, "wlan0", "Home") is None
@@ -555,7 +555,7 @@ _HOME_CONNECTED = "wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:01:00
 def test_a_soft_failure_at_the_threshold_is_cleared_by_a_later_connection(final):
     """Two soft lines then CTRL-EVENT-CONNECTED in one snapshot: authentication
     recovered, so the join must not be stopped and its profile deleted."""
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = [_HOME_ANCHOR, _HOME_WRONG_KEY, _HOME_WRONG_KEY, _HOME_CONNECTED]
     assert classify(lines, "wlan0", "Home", final=final) is None
 
@@ -563,7 +563,7 @@ def test_a_soft_failure_at_the_threshold_is_cleared_by_a_later_connection(final)
 @pytest.mark.unit
 @pytest.mark.parametrize("final", [False, True])
 def test_a_soft_failure_at_the_threshold_after_the_connection_is_returned(final):
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = [_HOME_ANCHOR, _HOME_WRONG_KEY, _HOME_WRONG_KEY, _HOME_CONNECTED, _HOME_WRONG_KEY, _HOME_WRONG_KEY]
     assert classify(lines, "wlan0", "Home", final=final) == {"code": "wrong_password", "detail": None,
                                                               "server": None}
@@ -572,7 +572,7 @@ def test_a_soft_failure_at_the_threshold_after_the_connection_is_returned(final)
 @pytest.mark.unit
 @pytest.mark.parametrize("final", [False, True])
 def test_a_soft_failure_at_the_threshold_without_a_connection_is_returned(final):
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = [_HOME_ANCHOR, _HOME_WRONG_KEY, _HOME_WRONG_KEY]
     assert classify(lines, "wlan0", "Home", final=final) == {"code": "wrong_password", "detail": None,
                                                               "server": None}
@@ -581,7 +581,7 @@ def test_a_soft_failure_at_the_threshold_without_a_connection_is_returned(final)
 @pytest.mark.unit
 @pytest.mark.parametrize("final", [False, True])
 def test_the_soft_failure_that_reached_the_threshold_first_is_returned(final):
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = [_HOME_ANCHOR, _HOME_AUTH_FAILED, _HOME_WRONG_KEY, _HOME_WRONG_KEY, _HOME_AUTH_FAILED]
     assert classify(lines, "wlan0", "Home", final=final)["code"] == "wrong_password"
     lines = [_HOME_ANCHOR, _HOME_WRONG_KEY, _HOME_AUTH_FAILED, _HOME_AUTH_FAILED, _HOME_WRONG_KEY]
@@ -590,7 +590,7 @@ def test_the_soft_failure_that_reached_the_threshold_first_is_returned(final):
 
 @pytest.mark.unit
 def test_a_hard_failure_still_returns_at_once_after_a_soft_threshold():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = [_HOME_ANCHOR, _HOME_WRONG_KEY, _HOME_WRONG_KEY,
              "wlan0: EAP-MSCHAPV2: failure message: 'E=691 R=1 C=00 V=3 M=bad' (retry allowed) error 691",
              _HOME_CONNECTED]
@@ -599,7 +599,7 @@ def test_a_hard_failure_still_returns_at_once_after_a_soft_threshold():
 
 @pytest.mark.unit
 def test_classify_nothing_decisive():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = fixture("journal-wrong-password.txt").splitlines()[:35]
     assert classify(lines, "wlan2", "captua-eap-test") is None
     assert classify(lines, "wlan2", "captua-eap-test", final=True) is None
@@ -608,7 +608,7 @@ def test_classify_nothing_decisive():
 
 @pytest.mark.unit
 def test_a_certificate_error_outranks_the_failure_that_follows():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = [
         "wlan0: Trying to associate with 02:00:00:00:00:00 (SSID='eduroam' freq=2437 MHz)",
         "wlan0: CTRL-EVENT-EAP-STARTED EAP authentication started",
@@ -630,7 +630,7 @@ def test_a_certificate_error_outranks_the_failure_that_follows():
     ("ttls", "mschapv2", None),
 ])
 def test_enterprise_args_always_validate_the_server(method, inner, anon):
-    from app.core.network import enterprise_args
+    from app.core.network_credentials import enterprise_args
     args = enterprise_args(method=method, inner_method=inner, identity=IDENTITY,
                            anonymous_identity=anon, server_name="radius.example.edu")
     pairs = dict(zip(args[::2], args[1::2]))
@@ -646,7 +646,7 @@ def test_enterprise_args_always_validate_the_server(method, inner, anon):
 @pytest.mark.unit
 @pytest.mark.parametrize("server_name", [None, "", "   ", "localhost", "bad name.edu"])
 def test_enterprise_args_refuse_without_a_valid_server_name(server_name):
-    from app.core.network import enterprise_args
+    from app.core.network_credentials import enterprise_args
     with pytest.raises(ValueError) as exc:
         enterprise_args(method="peap", inner_method=None, identity=IDENTITY,
                         anonymous_identity=None, server_name=server_name)
@@ -677,7 +677,7 @@ def test_enterprise_args_refuse_without_a_valid_server_name(server_name):
           password=PASSWORD, serverName="radius.example.edu"), []),
 ])
 def test_join_problems(fields, codes):
-    from app.core.network import join_problems
+    from app.core.network_credentials import join_problems
     kwargs = dict(password=None, identity=None, method=None, innerMethod=None, serverName=None)
     kwargs.update(fields)
     assert join_problems(ssid=kwargs["ssid"], security=kwargs["security"], password=kwargs["password"],
@@ -1131,7 +1131,7 @@ def test_scan_allows_twenty_seconds(nm, rescan, listed):
 
 @pytest.mark.unit
 def test_classify_wrong_psk_from_the_bench():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = fixture("journal-psk-wrong-key.txt").splitlines()
     assert classify(lines, "wlan6", "captua-B") == {"code": "wrong_password", "detail": None, "server": None}
     # One 4-Way Handshake line, or one attempt (4-Way plus WRONG_KEY), is not
@@ -1151,7 +1151,7 @@ def test_classify_wrong_psk_from_the_bench():
 
 @pytest.mark.unit
 def test_classify_wrong_eap_password_from_the_bench():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = fixture("journal-eap-wrong-password-stdin.txt").splitlines()
     assert classify(lines, "wlan2", "captua-E") == {"code": "wrong_credentials", "detail": None, "server": None}
     # The first MSCHAPv2 error 691 line decides at once.
@@ -1163,7 +1163,7 @@ def test_classify_wrong_eap_password_from_the_bench():
 
 @pytest.mark.unit
 def test_classify_auth_failed_or_eap_failure_decides_on_the_second():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = fixture("journal-eap-wrong-password-stdin.txt").splitlines()
     anchor = next(l for l in lines if "Trying to authenticate" in l)
     for marker in ("reason=AUTH_FAILED", "CTRL-EVENT-EAP-FAILURE"):
@@ -1178,7 +1178,7 @@ def test_classify_auth_failed_or_eap_failure_decides_on_the_second():
 @pytest.mark.unit
 @pytest.mark.parametrize("name", ["journal-sae-joined.txt", "journal-not-in-range.txt"])
 def test_classify_finds_nothing_in_a_join_or_a_network_out_of_range(name):
-    from app.core.network import classify
+    from app.core.network_journal import classify
     assert classify(fixture(name).splitlines(), "wlan6", "captua-S") is None
     assert classify(fixture(name).splitlines(), "wlan6", "captua-S", final=True) is None
 
@@ -1351,7 +1351,7 @@ def test_no_argv_carries_the_password(nm, join, path, extra):
     (dict(security="enterprise", password=PASSWORD, identity="a@b.edu\n802-1x.password:x"), ["identity_invalid"]),
 ])
 def test_join_refuses_line_breaks_in_secrets(fields, codes):
-    from app.core.network import join_problems
+    from app.core.network_credentials import join_problems
     kwargs = dict(identity=None)
     kwargs.update(fields)
     assert join_problems(ssid="eduroam", method="peap", inner_method=None, server_name="radius.example.edu",
@@ -1361,7 +1361,7 @@ def test_join_refuses_line_breaks_in_secrets(fields, codes):
 @pytest.mark.unit
 @pytest.mark.parametrize("password, identity", [("a\nb-cdefgh", IDENTITY), (PASSWORD, "x\ny")])
 def test_secrets_text_refuses_line_breaks(password, identity):
-    from app.core.network import _secrets_text
+    from app.core.network_credentials import _secrets_text
     with pytest.raises(ValueError) as exc:
         _secrets_text(security="enterprise", password=password, identity=identity)
     assert password not in str(exc.value) and identity not in str(exc.value)
@@ -1421,7 +1421,7 @@ JOINED_LINES = [
 
 @pytest.mark.unit
 def test_lines_before_the_anchor_are_not_this_joins():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     assert classify(PREVIOUS_NET_FAILURES, "wlan0", "Captua Lab") is None
     assert classify(PREVIOUS_NET_FAILURES, "wlan0", "Captua Lab", final=True) is None
     assert classify(PREVIOUS_NET_FAILURES + JOINED_LINES, "wlan0", "Captua Lab", final=True) is None
@@ -1429,7 +1429,7 @@ def test_lines_before_the_anchor_are_not_this_joins():
 
 @pytest.mark.unit
 def test_the_anchor_is_an_attempt_on_the_target_ssid():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = journal_for("journal-psk-wrong-key.txt", ssid="Previous Net").splitlines()
     assert classify(lines, "wlan0", "Captua Lab", final=True) is None
     assert classify(lines, "wlan0", "Previous Net")["code"] == "wrong_password"
@@ -1440,14 +1440,14 @@ def test_the_anchor_is_an_attempt_on_the_target_ssid():
 
 @pytest.mark.unit
 def test_temp_disabled_for_another_network_after_the_anchor_is_ignored():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = JOINED_LINES[:1] + [PREVIOUS_NET_FAILURES[2], PREVIOUS_NET_FAILURES[4]]
     assert classify(lines, "wlan0", "Captua Lab", final=True) is None
 
 
 @pytest.mark.unit
 def test_the_anchor_matches_the_whole_ssid():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = ["wlan0: Trying to associate with 02:00:00:00:01:00 (SSID='Captua Lab 2' freq=2412 MHz)",
              "wlan0: EAP-MSCHAPV2: failure message: 'FAILED' (retry not allowed, error 691)"]
     assert classify(lines, "wlan0", "Captua Lab") is None
@@ -1464,7 +1464,7 @@ def test_the_anchor_matches_the_whole_ssid():
 ])
 def test_definitive_lines_decide_at_their_first_occurrence(name, ssid, code):
     """Certificate errors and MSCHAPv2 error 691: the first one stops the join."""
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = fixture(name).splitlines()
     marker = "CTRL-EVENT-EAP-TLS-CERT-ERROR" if code.startswith("server") else "error 691"
     first = next(i for i, l in enumerate(lines) if marker in l)
@@ -1474,7 +1474,7 @@ def test_definitive_lines_decide_at_their_first_occurrence(name, ssid, code):
 
 @pytest.mark.unit
 def test_a_failure_then_connected_is_not_stopped():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = journal_for("journal-psk-wrong-key.txt").splitlines()
     one_attempt = lines[: next(i for i, l in enumerate(lines) if "reason=WRONG_KEY" in l) + 1]
     sequence = one_attempt + JOINED_LINES
@@ -1587,7 +1587,7 @@ def test_an_ssid_is_split_only_at_line_ends(nm):
     ("radius.example.edu.", False), ("radius..edu", False),
 ])
 def test_server_name_validation(server_name, ok):
-    from app.core.network import enterprise_args, join_problems
+    from app.core.network_credentials import enterprise_args, join_problems
     codes = join_problems(ssid="eduroam", security="enterprise", password=PASSWORD, identity=IDENTITY,
                           method="peap", inner_method=None, server_name=server_name)
     assert codes == ([] if ok else ["server_name_invalid"])
@@ -1600,7 +1600,7 @@ def test_server_name_validation(server_name, ok):
 @pytest.mark.unit
 @pytest.mark.parametrize("ssid", ["Captua\nLab", "Captua\rLab", "Captua\x00Lab"])
 def test_ssid_with_a_line_break_or_nul_is_invalid(ssid):
-    from app.core.network import join_problems
+    from app.core.network_credentials import join_problems
     assert join_problems(ssid=ssid, security="open", password=None, identity=None, method=None,
                          inner_method=None, server_name=None) == ["ssid_invalid"]
 
@@ -1608,7 +1608,7 @@ def test_ssid_with_a_line_break_or_nul_is_invalid(ssid):
 @pytest.mark.unit
 @pytest.mark.parametrize("anon", ["anon\n@example.edu", "anon\r", "a\x00b"])
 def test_anonymous_identity_with_a_line_break_or_nul_is_invalid(anon):
-    from app.core.network import join_problems
+    from app.core.network_credentials import join_problems
     assert join_problems(ssid="eduroam", security="enterprise", password=PASSWORD, identity=IDENTITY,
                          method="peap", inner_method=None, server_name="radius.example.edu",
                          anonymous_identity=anon) == ["anonymous_identity_invalid"]
@@ -1616,7 +1616,7 @@ def test_anonymous_identity_with_a_line_break_or_nul_is_invalid(anon):
 
 @pytest.mark.unit
 def test_enterprise_without_a_method_is_method_required():
-    from app.core.network import join_problems
+    from app.core.network_credentials import join_problems
     assert join_problems(ssid="eduroam", security="enterprise", password=PASSWORD, identity=IDENTITY,
                          method=None, inner_method=None, server_name="radius.example.edu") == ["method_required"]
 
@@ -1683,7 +1683,7 @@ def test_the_bench_captures_begin_with_the_local_disconnect():
 def test_rejoining_the_same_ssid_ignores_the_old_profiles_lines():
     """The old profile's anchor and failure come before the local disconnect
     that `connection up` causes; they do not count toward the new join."""
-    from app.core.network import classify
+    from app.core.network_journal import classify
     one = _one_attempt()
     assert classify(OLD_PROFILE_LINES + one, "wlan0", "Captua Lab") is None
     assert classify(OLD_PROFILE_LINES + one, "wlan0", "Captua Lab", final=True)["code"] == "wrong_password"
@@ -1693,7 +1693,7 @@ def test_rejoining_the_same_ssid_ignores_the_old_profiles_lines():
 
 @pytest.mark.unit
 def test_old_profile_lines_alone_give_no_outcome():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     disconnect = journal_for("journal-psk-wrong-key.txt").splitlines()[0]
     lines = OLD_PROFILE_LINES + [disconnect] + JOINED_LINES[:2]
     assert classify(lines, "wlan0", "Captua Lab", final=True) is None
@@ -1701,7 +1701,7 @@ def test_old_profile_lines_alone_give_no_outcome():
 
 @pytest.mark.unit
 def test_eap_capture_with_old_lines_before_it_classifies_from_the_new_attempt():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     old = [l.replace("Captua Lab", "eduroam") for l in OLD_PROFILE_LINES]
     lines = journal_for("journal-eap-wrong-password-stdin.txt", ssid="eduroam").splitlines()
     assert classify(old + lines, "wlan0", "eduroam")["code"] == "wrong_credentials"
@@ -1716,7 +1716,7 @@ def _unix(lines, start, step=0.1):
 
 @pytest.mark.unit
 def test_lines_stamped_before_the_start_are_skipped():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = journal_for("journal-psk-wrong-key.txt").splitlines()[1:]   # without the local disconnect
     second = [i for i, l in enumerate(lines) if "4-Way Handshake failed" in l][1]
     stamped = _unix(lines[: second + 1], 1794419003.0)
@@ -1745,10 +1745,10 @@ def test_since_is_taken_just_before_connection_up(nm, monkeypatch):
 
 @pytest.mark.unit
 def test_an_ssid_may_end_with_a_carriage_return(nm):
-    from app.core import network
+    from app.core import network, network_terse
     nm.on(WIFI_LIST_SCAN, stdout=" :Net\r:40:WPA2\n :Other:30:\n")
     assert [n["ssid"] for n in network.scan()["networks"]] == ["Net\r", "Other"]
-    assert network.split_terse(network._lines("a:b\r\n")[0]) == ["a", "b\r"]
+    assert network_terse.split_terse(network_terse._lines("a:b\r\n")[0]) == ["a", "b\r"]
 
 
 @pytest.mark.unit
@@ -1758,14 +1758,14 @@ def test_an_ssid_with_a_carriage_return_inside_is_listed_whole(nm):
     split the row in two and the network would be dropped (NEH-383). Joining
     it is still refused (ssid_invalid), since its passwd-file line could not
     hold it."""
-    from app.core import network
+    from app.core import network, network_credentials
     nm.on(WIFI_LIST_SCAN, stdout=" :Cap\rtua:40:WPA2\n*:Captua Lab:72:WPA2\n")
     networks = network.scan()["networks"]
     assert [n["ssid"] for n in networks] == ["Captua Lab", "Cap\rtua"]
     assert networks[1] == {"ssid": "Cap\rtua", "signal": 40, "security": "password", "inUse": False,
                            "saved": False}
-    assert network.join_problems(ssid="Cap\rtua", security="password", password=PASSWORD, identity=None,
-                                 method=None, inner_method=None, server_name=None) == ["ssid_invalid"]
+    assert network_credentials.join_problems(ssid="Cap\rtua", security="password", password=PASSWORD, identity=None,
+                                             method=None, inner_method=None, server_name=None) == ["ssid_invalid"]
 
 
 @pytest.mark.unit
@@ -1808,7 +1808,7 @@ FORM_UUIDS = [f"0000000{i}-1111-4222-8333-444444444444" for i in range(len(SSID_
 @pytest.mark.unit
 @pytest.mark.parametrize("ssid, tabular", SSID_FORMS)
 def test_multiline_values_are_raw_and_tabular_values_unescaped(ssid, tabular):
-    from app.core.network import parse_fields, split_terse
+    from app.core.network_terse import parse_fields, split_terse
     assert parse_fields(f"802-11-wireless.ssid:{ssid}\n")["802-11-wireless.ssid"] == [ssid]
     assert split_terse(f"{tabular}:{FORM_UUIDS[0]}:802-11-wireless:no", maxsplit=3)[0] == ssid
 
@@ -1909,7 +1909,7 @@ def test_other_detail_failures_still_raise(nm, rc, stderr):
 
 @pytest.mark.unit
 def test_classify_wrong_sae_password_from_the_unit():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = fixture("journal-sae-wrong-password.txt").splitlines()
     rejects = [i for i, l in enumerate(lines) if "CTRL-EVENT-AUTH-REJECT" in l]
     assert len(rejects) == 3 and not any("WRONG_KEY" in l or "4-Way" in l for l in lines)
@@ -1922,7 +1922,7 @@ def test_classify_wrong_sae_password_from_the_unit():
 
 @pytest.mark.unit
 def test_an_auth_reject_that_is_not_sae_is_not_counted():
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = [l.replace("auth_type=3", "auth_type=0") for l in fixture("journal-sae-wrong-password.txt").splitlines()]
     assert classify(lines, "wlan9", "cap-sae", final=True) is None
 
@@ -1979,7 +1979,7 @@ def _stdin_values(text):
     ("        ", "\\ " * 8),
 ])
 def test_secrets_text_encodes_edge_whitespace_and_backslashes(password, encoded):
-    from app.core.network import _secrets_text
+    from app.core.network_credentials import _secrets_text
     text = _secrets_text(security="password", password=password, identity=None)
     assert text == f"802-11-wireless-security.psk:{encoded}\n"
     assert _stdin_values(text) == {"802-11-wireless-security.psk": password}
@@ -2019,7 +2019,7 @@ def test_stdin_decodes_to_the_values_and_argv_holds_no_password(nm, join, path):
 @pytest.mark.parametrize("password", ["\tTab-lead-pass", "Tab-trail-pass\t", "in\x01side-pass", "del\x7fete-pass",
                                       "esc\x1bape-pass", "x\x1f-unit-sep"])
 def test_a_passphrase_with_a_control_character_is_invalid(password):
-    from app.core.network import join_problems
+    from app.core.network_credentials import join_problems
     assert join_problems(ssid="Captua Lab", security="password", password=password, identity=None,
                          method=None, inner_method=None, server_name=None) == ["password_invalid"]
 
@@ -2027,7 +2027,7 @@ def test_a_passphrase_with_a_control_character_is_invalid(password):
 @pytest.mark.unit
 @pytest.mark.parametrize("password", ["contraseña-éè", "space inside ok", "cáp-\U0001F600-key", "~!@#$%^&*()"])
 def test_a_passphrase_with_non_ascii_or_printable_characters_is_allowed(password):
-    from app.core.network import join_problems
+    from app.core.network_credentials import join_problems
     assert join_problems(ssid="Captua Lab", security="password", password=password, identity=None,
                          method=None, inner_method=None, server_name=None) == []
 
@@ -2043,7 +2043,7 @@ def test_a_passphrase_with_non_ascii_or_printable_characters_is_allowed(password
     ("\U0001F600" * 16, ["password_length"]),  # 64 bytes
 ])
 def test_a_passphrase_is_measured_in_utf8_bytes(password, codes):
-    from app.core.network import join_problems
+    from app.core.network_credentials import join_problems
     assert join_problems(ssid="Captua Lab", security="password", password=password, identity=None,
                          method=None, inner_method=None, server_name=None) == codes
 
@@ -2051,7 +2051,7 @@ def test_a_passphrase_is_measured_in_utf8_bytes(password, codes):
 @pytest.mark.unit
 @pytest.mark.parametrize("password", ["\tTab-lead-pw", "tab\tinside", "trail\t", "del\x7fete"])
 def test_an_8021x_password_may_hold_tabs_and_control_characters(password):
-    from app.core.network import join_problems
+    from app.core.network_credentials import join_problems
     assert join_problems(ssid="eduroam", security="enterprise", password=password, identity=IDENTITY,
                          method="peap", inner_method=None, server_name="radius.example.edu") == []
 
@@ -2081,7 +2081,7 @@ def test_backslash_ssid_from_the_units_listing_and_detail_read(nm):
 def test_sae_single_reject_from_the_unit():
     """The unit's capture: the local disconnect, about 20 s, one SAE reject;
     nmcli then ended with exit 4 and the module reported wrong_password."""
-    from app.core.network import classify
+    from app.core.network_journal import classify
     lines = fixture("journal-sae-wrong-password-one-reject.txt").splitlines()
     assert "locally_generated=1" in lines[0] and sum("AUTH-REJECT" in l for l in lines) == 1
     assert classify(lines, "wlan9", "cap-sae") is None

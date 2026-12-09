@@ -441,10 +441,10 @@ def test_a_shot_below_the_storage_reserve_is_refused(card, monkeypatch):
 
 @pytest.mark.unit
 def test_a_camera_already_taking_a_shot_is_busy(card):
-    from app.core import colour_card
+    from app.core import colour_card_shot
     v = _volume(card)
     s = _ok(_open(card, v.id))
-    guard = colour_card._camera_guard(0)
+    guard = colour_card_shot._camera_guard(0)
     assert guard.acquire(timeout=5)
     try:
         _code(_shot(card, v.id, s["id"], 0), 409, "camera_busy")

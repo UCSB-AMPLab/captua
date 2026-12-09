@@ -228,7 +228,7 @@ class AdoptRenameRead(BaseModel):
 
 
 class AdoptShotRenameRead(BaseModel):
-    """One source colour card shot's names before and after an adoption (app.core.adopt_captures.ShotRename)."""
+    """One source colour card shot's names before and after an adoption (app.core.adopt_shots.ShotRename)."""
     shot_id: int
     set_id: int
     camera_index: int
