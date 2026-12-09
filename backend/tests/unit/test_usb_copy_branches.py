@@ -298,12 +298,12 @@ def test_a_stored_file_that_cannot_be_looked_at_is_usb_read_before_any_mount(uni
 def test_a_start_for_a_volume_not_there_is_not_found_and_holds_nothing(unit, drives):
     from fastapi import HTTPException
 
-    from app.core import usb_copy
+    from app.core import usb_copy_registry
     from app.core.export_jobs import export_jobs
 
     gone = SimpleNamespace(id=987654, testing=True)
     with pytest.raises(HTTPException) as caught:
-        usb_copy.usb_copies.start(unit.db, gone, "sda1", "testing")
+        usb_copy_registry.usb_copies.start(unit.db, gone, "sda1", "testing")
     assert caught.value.status_code == 404
-    assert usb_copy.usb_copies.running() is None
+    assert usb_copy_registry.usb_copies.running() is None
     assert export_jobs.copying([gone.id]) is False

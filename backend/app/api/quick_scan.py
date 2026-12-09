@@ -43,7 +43,7 @@ writes a project, volume, record, image or manifest.
 * POST /sessions/{session_id}/usb-copy: copy the pictures to a USB drive
   plugged into the unit; once every picture was written, read back with
   its stored digest and the drive unmounted, they are removed from the
-  unit (app.core.usb_copy, app.core.quick_scan.UsbSource).
+  unit (app.core.usb_copy, app.core.quick_scan_usb.UsbSource).
 * GET /sessions/{session_id}/usb-copy/status/{job_id}: that copy's status,
   for the person who started it only.
 
@@ -79,7 +79,7 @@ from sqlalchemy.orm import Session
 from app.api.auth import RoleChecker
 from app.api.deps import get_db_dependency
 from app.core import camera_hold
-from app.core import quick_scan as qs
+from app.core import quick_scan as qs, quick_scan_download, quick_scan_removal, quick_scan_usb
 from app.core import unit_activity
 from app.models.quick_scan import QuickScanImage
 from app.models.user import User
@@ -383,7 +383,7 @@ def delete_image(session_id: str, seq: int, current_user: User = Depends(allow_o
                  db: Session = Depends(get_db_dependency)):
     with _refusals():
         session = qs.owned_session(db, current_user, session_id, lock=True)
-        qs.remove_picture(db, session, seq, current_user.username)
+        quick_scan_removal.remove_picture(db, session, seq, current_user.username)
     return qs.session_summary(db, session)
 
 
@@ -393,9 +393,9 @@ def download(session_id: str, current_user: User = Depends(allow_own_quick_scan)
     """The session's pictures as a ZIP, streamed; downloaded_at is set once the last byte has been handed on."""
     with _refusals():
         session = qs.owned_session(db, current_user, session_id)
-        chunks = qs.zip_stream(session)
-    name = qs.download_name(session)
-    return StreamingResponse(qs.counted_stream(session_id, chunks), media_type="application/zip",
+        chunks = quick_scan_download.zip_stream(session)
+    name = quick_scan_download.download_name(session)
+    return StreamingResponse(quick_scan_download.counted_stream(session_id, chunks), media_type="application/zip",
                              headers={"Content-Disposition": f'attachment; filename="{name}"',
                                       "Cache-Control": "no-store"})
 
@@ -408,7 +408,7 @@ def collected(session_id: str, current_user: User = Depends(allow_own_quick_scan
         session = qs.owned_session(db, current_user, session_id, lock=True)
         if session.downloaded_at is None:
             raise qs.QuickScanRefused(409, qs.NOT_DOWNLOADED, qs.NOT_DOWNLOADED_MESSAGE)
-        removed = qs.remove_session(db, session, "download", current_user.username)
+        removed = quick_scan_removal.remove_session(db, session, "download", current_user.username)
     return {"removed": removed}
 
 
@@ -418,7 +418,7 @@ def discard(session_id: str, current_user: User = Depends(allow_own_quick_scan),
     """The pictures are removed from the unit without being collected."""
     with _refusals():
         session = qs.owned_session(db, current_user, session_id, lock=True)
-        removed = qs.remove_session(db, session, "discard", current_user.username)
+        removed = quick_scan_removal.remove_session(db, session, "discard", current_user.username)
     return {"removed": removed}
 
 
@@ -442,13 +442,13 @@ def _refuse_unless_on_the_unit(request: Request) -> None:
 
 
 def _own_copy(job, user: User) -> bool:
-    from app.core.quick_scan import UsbSource
+    from app.core.quick_scan_usb import UsbSource
     return isinstance(job.source, UsbSource) and job.source.owner_id == user.id
 
 
 @router.get("/usb-drives")
 def usb_drives(request: Request, current_user: User = Depends(allow_own_quick_scan)):
-    """The USB drives a copy may go to (app.core.usb_copy.eligible_drives), with named fields only.
+    """The USB drives a copy may go to (app.core.usb_drives.eligible_drives), with named fields only.
 
     {drives: [{name, label, size, fstype, free_bytes}], active: {session_id,
     job_id} of the caller's own copy while it holds the unit's one copy
@@ -457,14 +457,14 @@ def usb_drives(request: Request, current_user: User = Depends(allow_own_quick_sc
     copy is given. 403 `quick_scan_usb_unit_only` for a request that is not
     from the unit's own screen, before any drive is read.
     """
-    from app.core import usb_copy
+    from app.core import usb_copy_registry, usb_drives
 
     _refuse_unless_on_the_unit(request)
 
-    job = usb_copy.usb_copies.running()
+    job = usb_copy_registry.usb_copies.running()
     active = ({"session_id": job.source.session_id, "job_id": job.id}
               if job is not None and _own_copy(job, current_user) else None)
-    return {"drives": [_drive(d) for d in usb_copy.eligible_drives()], "active": active, "busy": job is not None}
+    return {"drives": [_drive(d) for d in usb_drives.eligible_drives()], "active": active, "busy": job is not None}
 
 
 @router.post("/sessions/{session_id}/usb-copy", status_code=202)
@@ -482,7 +482,7 @@ def start_usb_copy(session_id: str, body: UsbCopyBody, request: Request,
     that wrote, verified and unmounted, and only while the session holds
     the pictures copied.
     """
-    from app.core import usb_copy
+    from app.core import usb_copy, usb_copy_registry
 
     _refuse_unless_on_the_unit(request)
     with _refusals():
@@ -490,9 +490,9 @@ def start_usb_copy(session_id: str, body: UsbCopyBody, request: Request,
     if db.query(QuickScanImage).filter(QuickScanImage.session_id == session.id).first() is None:
         raise HTTPException(status_code=409, detail={"code": usb_copy.USB_EMPTY,
                                                      "message": usb_copy.MESSAGES[usb_copy.USB_EMPTY]})
-    source = qs.UsbSource(session, current_user.id)
+    source = quick_scan_usb.UsbSource(session, current_user.id)
     try:
-        job = usb_copy.usb_copies.start_source(db, source, body.device, current_user.username, source.folder)
+        job = usb_copy_registry.usb_copies.start_source(db, source, body.device, current_user.username, source.folder)
     except usb_copy.UsbRefused as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail())
     return {"job_id": job.id}
@@ -500,7 +500,7 @@ def start_usb_copy(session_id: str, body: UsbCopyBody, request: Request,
 
 @router.get("/sessions/{session_id}/usb-copy/status/{job_id}")
 def usb_copy_status(session_id: str, job_id: str, current_user: User = Depends(allow_own_quick_scan)):
-    """The copy's status, with named fields only (app.core.quick_scan.UsbSource.answer).
+    """The copy's status, with named fields only (app.core.quick_scan_usb.UsbSource.answer).
 
     {job_id, state (queued, running, done, failed), done, total (pictures),
     bytes_done, bytes_total, error (a failure code or null), folder (the
@@ -513,9 +513,9 @@ def usb_copy_status(session_id: str, job_id: str, current_user: User = Depends(a
     whether or not the session still exists. The unit keeps the 20 most
     recent finished copies.
     """
-    from app.core import usb_copy
+    from app.core import usb_copy_registry
 
-    job = usb_copy.usb_copies.get(job_id)
+    job = usb_copy_registry.usb_copies.get(job_id)
     if job is None or not _own_copy(job, current_user) or job.source.session_id != session_id:
         raise HTTPException(status_code=404, detail={"code": qs.NOT_FOUND, "message": qs.NOT_FOUND_MESSAGE})
     return job.to_dict()

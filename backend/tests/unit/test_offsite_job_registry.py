@@ -1,4 +1,4 @@
-"""The registry of free and restore jobs (app.core.offsite_free.OffsiteJobRegistry).
+"""The registry of free and restore jobs (app.core.offsite_free_jobs.OffsiteJobRegistry).
 
 A finished job is kept for FINISHED_JOB_TTL after it ends, so the page that
 started it can read its result, and then dropped, so the registry does not
@@ -37,7 +37,7 @@ def _finish(registry, job, work=lambda: {}):
 
 @pytest.mark.unit
 def test_a_finished_job_is_dropped_once_it_is_older_than_the_ttl():
-    from app.core.offsite_free import FINISHED_JOB_TTL, OffsiteJobRegistry
+    from app.core.offsite_free_jobs import FINISHED_JOB_TTL, OffsiteJobRegistry
 
     registry = OffsiteJobRegistry()
     old = _finish(registry, registry.reserve(1, "free"))
@@ -54,7 +54,7 @@ def test_a_finished_job_is_dropped_once_it_is_older_than_the_ttl():
 
 @pytest.mark.unit
 def test_a_queued_or_running_job_is_never_dropped():
-    from app.core.offsite_free import FINISHED_JOB_TTL, OffsiteJobRegistry
+    from app.core.offsite_free_jobs import FINISHED_JOB_TTL, OffsiteJobRegistry
 
     registry = OffsiteJobRegistry()
     queued = registry.reserve(1, "free")
@@ -79,7 +79,7 @@ def test_a_queued_or_running_job_is_never_dropped():
 
 @pytest.mark.unit
 def test_storage_unavailable_fails_the_job_with_its_message_and_one_warning(caplog):
-    from app.core.offsite_free import OffsiteJobRegistry
+    from app.core.offsite_free_jobs import OffsiteJobRegistry
     from app.core.storage_override import StorageUnavailableError
 
     def work():
@@ -100,7 +100,7 @@ def test_storage_unavailable_fails_the_job_with_its_message_and_one_warning(capl
 def test_every_reservation_is_released_by_run_or_discard():
     """No exit leaves an offsite job counted: a finished run, a failed run, a discarded reservation."""
     from app.core import unit_activity
-    from app.core.offsite_free import OffsiteJobRegistry
+    from app.core.offsite_free_jobs import OffsiteJobRegistry
 
     registry = OffsiteJobRegistry()
     assert not unit_activity.in_progress(unit_activity.OFFSITE_JOB)
@@ -115,12 +115,12 @@ def test_every_reservation_is_released_by_run_or_discard():
 
 @pytest.mark.unit
 def test_start_restore_releases_the_reservation_when_preparing_fails(monkeypatch):
-    from app.core import offsite_free, unit_activity
+    from app.core import offsite_free, unit_activity, offsite_free_jobs, offsite_restore
 
     def refuse(db, volume_id):
         raise offsite_free.FreeRefused("no read remote")
 
-    monkeypatch.setattr(offsite_free, "_prepare_restore", refuse)
+    monkeypatch.setattr(offsite_restore, "_prepare_restore", refuse)
     with pytest.raises(offsite_free.FreeRefused):
-        offsite_free.start_restore(None, 99, "admin1")
+        offsite_free_jobs.start_restore(None, 99, "admin1")
     assert not unit_activity.in_progress(unit_activity.OFFSITE_JOB)

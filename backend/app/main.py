@@ -125,7 +125,7 @@ async def lifespan(app: FastAPI):
         # owner can collect or remove what is left (app.core.quick_scan). A
         # failure is logged and the start goes on: the session then waits in
         # `removing` until the next start.
-        from app.core.quick_scan import reopen_interrupted_removals
+        from app.core.quick_scan_removal import reopen_interrupted_removals
         try:
             reopen_interrupted_removals(db)
         except Exception as exc:
@@ -172,7 +172,7 @@ async def lifespan(app: FastAPI):
     fisqua_status_scheduler.start()
     # Remove expired testing material every hour, whether the testing space
     # is on or off (app.core.testing_space).
-    from app.core.testing_space import testing_expiry_scheduler
+    from app.core.testing_space_purge import testing_expiry_scheduler
 
     testing_expiry_scheduler.start()
     # Remove every hour the quick-scan pictures nobody collected in time

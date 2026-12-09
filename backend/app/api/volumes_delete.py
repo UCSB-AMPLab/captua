@@ -26,17 +26,17 @@ from app.api.volumes_create import _locked_volume_query
 
 
 def _delete_a_testing_volume(db: Session, target: Volume, user: User) -> None:
-    """Remove a testing volume completely (testing_space.purge_volume) and log it; 409 testing_volume_busy when it cannot be removed now.
+    """Remove a testing volume completely (testing_space_purge.purge_volume) and log it; 409 testing_volume_busy when it cannot be removed now.
 
     The busy message names a USB copy when one is reading the volume.
     """
-    from app.core import testing_space
+    from app.core import testing_space, testing_space_purge
 
     volume_id = target.id
     name, stem = target.name, target.filename_stem
-    if not testing_space.purge_volume(db, target, reason=testing_space.FOR_DELETE):
+    if not testing_space_purge.purge_volume(db, target, reason=testing_space_purge.FOR_DELETE):
         message = (testing_space.TESTING_VOLUME_COPYING_MESSAGE
-                   if testing_space.copy_running_in(db, volume_id)
+                   if testing_space_purge.copy_running_in(db, volume_id)
                    else testing_space.TESTING_VOLUME_BUSY_MESSAGE)
         raise HTTPException(status_code=409, detail={"code": testing_space.TESTING_VOLUME_BUSY,
                                                      "message": message})
@@ -109,7 +109,7 @@ def delete_volume(
 
     A testing volume (which only the testing account reaches here) is
     removed completely, captured or not, with its sub-volumes, records,
-    images, files and manifest (app.core.testing_space.purge_volume): its
+    images, files and manifest (app.core.testing_space_purge.purge_volume): its
     stem is its own id in the reserved series and is never given out
     again, so it reserves nothing. 409 `testing_volume_busy`, with no row
     removed, while it cannot be removed now: a capture holds it, a USB copy

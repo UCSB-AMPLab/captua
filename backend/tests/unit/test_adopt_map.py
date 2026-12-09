@@ -121,7 +121,7 @@ def test_a_present_file_is_adopted_under_the_maps_key(masters, db_session, overr
 
 @pytest.mark.unit
 def test_an_absent_file_is_adopted_and_mark_freed_then_marks_it(masters, db_session, override_projects_root):
-    from app.core.offsite_free import mark_freed
+    from app.core.offsite_mark_freed import mark_freed
     from app.models.record import RecordImage
 
     vol, img, entries = _raw_volume(db_session, override_projects_root, masters)

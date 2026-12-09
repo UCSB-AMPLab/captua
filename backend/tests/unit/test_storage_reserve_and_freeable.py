@@ -216,7 +216,7 @@ def _world(db):
 
 @pytest.mark.unit
 def test_the_list_holds_only_the_volumes_freeing_is_on_offer_for_largest_first(db_session):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     a, b, half = _world(db_session)
 
@@ -236,7 +236,7 @@ def test_the_list_holds_only_the_volumes_freeing_is_on_offer_for_largest_first(d
 
 @pytest.mark.unit
 def test_a_volume_with_a_record_not_sent_to_review_is_left_out_and_counted(db_session):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     a, b, half = _world(db_session)
     unsent = _vol(db_session, "Sin enviar", "xx-unsent")
@@ -260,7 +260,7 @@ def test_a_volume_with_a_record_not_sent_to_review_is_left_out_and_counted(db_se
 def test_only_a_record_sending_would_send_holds_a_volume_out_of_the_list(db_session):
     """An open missing record and a record prepared for a retake stay captured when the volume is sent, so they do
     not hold it back; a closed missing record still captured is sent, so it does."""
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     open_missing = _vol(db_session, "Falta abierta", "xx-open")
     _img(db_session, open_missing, "om1.jpg", 30)
@@ -320,7 +320,7 @@ def _raw_on_card(db, root, vol, name, *, master: bytes = None, preview: bytes = 
 @pytest.mark.unit
 def test_a_volume_whose_masters_are_freed_lists_the_bytes_of_its_previews_on_the_card(
         db_session, override_projects_root):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     vol = _vol(db_session, "Previas", "xx-previews")
     _raw_on_card(db_session, override_projects_root, vol, "p1.CR2", preview=b"x" * 1000, freed=True)
@@ -333,7 +333,7 @@ def test_a_volume_whose_masters_are_freed_lists_the_bytes_of_its_previews_on_the
 
 @pytest.mark.unit
 def test_a_mixed_volume_lists_its_masters_and_its_previews(db_session, override_projects_root):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     vol = _vol(db_session, "Mixto", "xx-mixed")
     _raw_on_card(db_session, override_projects_root, vol, "m1.CR2", master=b"m" * 500, preview=b"p" * 700)
@@ -353,14 +353,14 @@ def test_a_mixed_volume_lists_its_masters_and_its_previews(db_session, override_
 def test_a_preview_restored_between_the_aggregate_and_the_measurement_is_not_counted(
         db_session, override_projects_root, monkeypatch):
     """A row changed between the two reads: the measurement adds no file the aggregate did not count."""
-    import app.core.offsite_free as of
+    from app.core import offsite_freeable
     from app.models.record import RecordImage
 
     vol = _vol(db_session, "Restaurada", "xx-restored")
     img = _raw_on_card(db_session, override_projects_root, vol, "r1.CR2", master=b"m" * 500, preview=b"p" * 300)
     img.preview_freed_at, img.preview_freed_bytes = _NOW, 300
     db_session.commit()
-    real = of._measure_on_card
+    real = offsite_freeable._measure_on_card
 
     def restore_then_measure(db, volumes):
         # A restore of the preview commits between the aggregate and this read.
@@ -369,16 +369,16 @@ def test_a_preview_restored_between_the_aggregate_and_the_measurement_is_not_cou
         db.commit()
         real(db, volumes)
 
-    monkeypatch.setattr(of, "_measure_on_card", restore_then_measure)
+    monkeypatch.setattr(offsite_freeable, "_measure_on_card", restore_then_measure)
 
-    row, = of.freeable_volumes(db_session)["volumes"]
+    row, = offsite_freeable.freeable_volumes(db_session)["volumes"]
 
     assert (row["files"], row["bytes"], row["unmeasured_files"]) == (1, 500, 0)
 
 
 @pytest.mark.unit
 def test_a_preview_or_master_not_on_the_card_stays_unmeasured(db_session, override_projects_root):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     vol = _vol(db_session, "Falta", "xx-missing")
     _raw_on_card(db_session, override_projects_root, vol, "f1.CR2", master=b"m" * 100)  # no preview file
@@ -408,7 +408,7 @@ def drive(tmp_path, monkeypatch):
 @pytest.mark.unit
 def test_the_list_reads_the_storage_override_once_however_many_files_it_measures(db_session, drive, monkeypatch):
     """The storage roots are resolved once for the measurement, not once per file (NEH-495)."""
-    import app.core.offsite_free as of
+    from app.core import offsite_freeable
     from app.core import storage_override
 
     vol = _vol(db_session, "Muchas previas", "xx-many")
@@ -423,16 +423,16 @@ def test_the_list_reads_the_storage_override_once_however_many_files_it_measures
 
     monkeypatch.setattr(storage_override, "get_storage_override", counting_read)
     during = []
-    real_measure = of._measure_on_card
+    real_measure = offsite_freeable._measure_on_card
 
     def measure(db, volumes):
         before = len(reads)
         real_measure(db, volumes)
         during.append(len(reads) - before)
 
-    monkeypatch.setattr(of, "_measure_on_card", measure)
+    monkeypatch.setattr(offsite_freeable, "_measure_on_card", measure)
 
-    row, = of.freeable_volumes(db_session)["volumes"]
+    row, = offsite_freeable.freeable_volumes(db_session)["volumes"]
 
     assert (row["files"], row["bytes"], row["unmeasured_files"]) == (6, 60, 0)
     assert during == [1]
@@ -441,7 +441,7 @@ def test_the_list_reads_the_storage_override_once_however_many_files_it_measures
 @pytest.mark.unit
 def test_the_list_measures_no_file_outside_storage_through_dots_or_a_symlink(db_session, drive, tmp_path):
     """A stored path that leaves the storage roots is not measured, with the roots resolved once (NEH-495)."""
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     outside = tmp_path / "outside"
     outside.mkdir()
@@ -466,7 +466,7 @@ def test_the_list_measures_no_file_outside_storage_through_dots_or_a_symlink(db_
 @pytest.mark.unit
 def test_a_previews_only_volume_sorts_by_its_measured_size_and_the_total_adds_up(
         db_session, override_projects_root):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     small = _vol(db_session, "Pequeño", "xx-small")
     _img(db_session, small, "s1.jpg", 900)
@@ -481,7 +481,7 @@ def test_a_previews_only_volume_sorts_by_its_measured_size_and_the_total_adds_up
 
 @pytest.mark.unit
 def test_a_master_with_no_recorded_size_is_counted_as_unmeasured(db_session):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     vol = _vol(db_session, "Tomo", "xx-c")
     _img(db_session, vol, "c1.jpg", None)
@@ -493,7 +493,7 @@ def test_a_master_with_no_recorded_size_is_counted_as_unmeasured(db_session):
 
 @pytest.mark.unit
 def test_the_list_is_empty_on_a_unit_with_nothing_to_free(db_session):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     listed = freeable_volumes(db_session)
     assert (listed["volumes"], listed["total"]) == ([], {"volumes": 0, "files": 0, "bytes": 0, "unmeasured_files": 0})
@@ -523,7 +523,7 @@ class _Statements:
 @pytest.mark.unit
 def test_the_list_takes_the_same_few_queries_however_many_volumes_and_objects(db_session, tmp_path,
                                                                              override_projects_root):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     _world(db_session)
     on_card = _vol(db_session, "En la tarjeta", "xx-on-card")
@@ -866,7 +866,8 @@ def _img_at(db, vol, path, size):
 
 @pytest.mark.unit
 def test_a_volume_with_an_image_outside_its_own_folder_is_not_listed(db_session, override_projects_root):
-    from app.core.offsite_free import FreeRefused, NOT_IN_OWN_FOLDER_MESSAGE, freeable_volumes, plan_free
+    from app.core.offsite_free import FreeRefused, NOT_IN_OWN_FOLDER_MESSAGE, plan_free
+    from app.core.offsite_freeable import freeable_volumes
 
     root = override_projects_root
     own = _vol(db_session, "Propio", "xx-own")
@@ -889,7 +890,7 @@ def test_a_volume_with_an_image_outside_its_own_folder_is_not_listed(db_session,
 @pytest.mark.unit
 def test_the_list_probes_no_file_of_a_testing_or_kept_volume(db_session, monkeypatch):
     from app.core import image_upload_keys
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     kept = _vol(db_session, "Guardado", "xx-kept")
     kept.kept_on_unit = True
@@ -919,7 +920,8 @@ def test_the_list_probes_no_file_of_a_testing_or_kept_volume(db_session, monkeyp
 @pytest.mark.unit
 def test_restorable_is_whether_a_read_remote_is_configured(db_session, monkeypatch):
     from app.core import config
-    from app.core.offsite_free import freeable_volumes, restore_available
+    from app.core.offsite_freeable import freeable_volumes
+    from app.core.offsite_free import restore_available
 
     monkeypatch.setattr(config.settings, "OFFSITE_READ_REMOTE", "")
     assert restore_available() is False
@@ -1044,7 +1046,8 @@ def test_a_non_canonical_root_and_its_resolved_spelling_are_one_root(db_session,
     """Configured `<root>/cache/..`: an image stored under that spelling in `<stem>/` is in its own folder,
     as the free reads it; one outside `<stem>/` under both spellings is not. The list and the free agree."""
     from app.core import storage_override
-    from app.core.offsite_free import FreeRefused, NOT_IN_OWN_FOLDER_MESSAGE, _stem_volume, freeable_volumes
+    from app.core.offsite_free import FreeRefused, NOT_IN_OWN_FOLDER_MESSAGE, _stem_volume
+    from app.core.offsite_freeable import freeable_volumes
 
     root = override_projects_root
     (root / "cache").mkdir()
@@ -1073,7 +1076,7 @@ def test_the_old_layout_volumes_are_read_once_for_the_unit_and_no_null_empties_t
         db_session, override_projects_root):
     """The old-layout volumes are one set for the unit. A volume with no stem whose images are under the root, and a
     record outside every volume with its image there, neither enter the set nor empty the list."""
-    from app.core.offsite_free import _old_layout_volume_ids, freeable_volumes
+    from app.core.offsite_freeable import _old_layout_volume_ids, freeable_volumes
     from app.models.record import Record, RecordImage
 
     root = override_projects_root
@@ -1106,7 +1109,7 @@ def test_the_aggregate_correlates_nothing_and_the_statements_do_not_grow_with_th
     """The per-volume aggregate is one SELECT with no subquery: the old-layout and records-to-send volumes are sets read
     once for the unit, not subqueries correlated with each volume (EXISTS, IN (SELECT ...) or a scalar subquery). A
     correlated subquery adds no statement, so the count alone cannot show it."""
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     small = _vol(db_session, "Uno", "xx-one")
     _img(db_session, small, "u1.jpg", 10)
@@ -1145,7 +1148,7 @@ def _raw_without_preview_row(db, root, vol, name, *, sidecar: bool):
 @pytest.mark.unit
 @pytest.mark.parametrize("sidecar", [False, True], ids=["no-sidecar", "sidecar-on-disk"])
 def test_a_volume_with_a_raw_image_and_no_preview_row_is_not_listed(db_session, override_projects_root, sidecar):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     root = override_projects_root
     jpg = _vol(db_session, "Con JPEG", "xx-jpg")
@@ -1208,7 +1211,7 @@ def test_the_list_route_touches_no_file_under_the_projects_root(client, db_sessi
 
 @pytest.mark.unit
 def test_the_list_reports_the_free_jobs_in_progress_and_no_restore_job(client, db_session):
-    from app.core.offsite_free import offsite_jobs
+    from app.core.offsite_free_jobs import offsite_jobs
 
     a = _vol(db_session, "Tomo A", "xx-ja")
     b = _vol(db_session, "Tomo B", "xx-jb")

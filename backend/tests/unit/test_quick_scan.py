@@ -430,7 +430,7 @@ def test_nothing_is_written_to_the_volume_tables_or_any_manifest(client, db_sess
 
 @pytest.mark.unit
 def test_nothing_is_offered_for_upload_or_freeing_or_counted_in_activity(client, db_session, people, cams):
-    from app.core import offsite_free
+    from app.core import offsite_freeable
     from app.core import image_upload_keys
     from app.core import image_upload_cards
     h = people["operator"][1]
@@ -438,7 +438,7 @@ def test_nothing_is_offered_for_upload_or_freeing_or_counted_in_activity(client,
     assert _capture(client, h, sid).status_code == 200
     assert image_upload_keys.pending_work(db_session) == []
     assert image_upload_cards.colour_card_work(db_session) == []
-    assert offsite_free.freeable_volumes(db_session)["volumes"] == []
+    assert offsite_freeable.freeable_volumes(db_session)["volumes"] == []
     admin_h = people["admin"][1]
     assert all(day.get("captured", 0) == 0 for day in client.get("/activity/daily", headers=admin_h).json())
     assert client.get("/activity/volumes", headers=admin_h).json() == []
@@ -493,13 +493,13 @@ def test_the_zip_renumbers_densely_and_sets_downloaded_at_when_complete(client, 
 
 @pytest.mark.unit
 def test_an_interrupted_stream_leaves_downloaded_at_unset(client, db_session, people, cams):
-    from app.core import quick_scan
+    from app.core import quick_scan_download
     from app.models.quick_scan import QuickScanSession
     h = people["operator"][1]
     sid = _start(client, h)["id"]
     assert _capture(client, h, sid).status_code == 200
     session = db_session.get(QuickScanSession, sid)
-    stream = quick_scan.zip_stream(session, chunk_size=16)
+    stream = quick_scan_download.zip_stream(session, chunk_size=16)
     next(stream)
     stream.close()
     db_session.expire_all()
@@ -663,11 +663,11 @@ def test_a_deletion_after_a_download_needs_another_download(client, db_session, 
 
 @pytest.mark.unit
 def test_a_capture_while_a_stream_is_open_leaves_the_download_unrecorded(client, db_session, people, cams):
-    from app.core import quick_scan as qs
+    from app.core import quick_scan_download
     h = people["operator"][1]
     sid = _start(client, h)["id"]
     assert _capture(client, h, sid).status_code == 200
-    stream = qs.zip_stream(_session_row(db_session, sid), chunk_size=16)
+    stream = quick_scan_download.zip_stream(_session_row(db_session, sid), chunk_size=16)
     next(stream)
     assert _capture(client, h, sid).status_code == 200
     for _ in stream:
@@ -852,7 +852,7 @@ def test_a_folder_replaced_by_a_symlink_is_never_followed(client, db_session, pe
 @pytest.mark.unit
 def test_a_picture_replaced_by_a_symlink_is_neither_served_nor_zipped(client, db_session, people, cams,
                                                                      override_projects_root, tmp_path):
-    from app.core import quick_scan as qs
+    from app.core import quick_scan as qs, quick_scan_download
     h = people["operator"][1]
     sid = _start(client, h)["id"]
     assert _capture(client, h, sid).status_code == 200
@@ -866,7 +866,7 @@ def test_a_picture_replaced_by_a_symlink_is_neither_served_nor_zipped(client, db
     assert resp.status_code == 409 and resp.json()["detail"]["code"] == "quick_scan_picture_unreadable"
     assert b"NOT A QUICK SCAN PICTURE" not in resp.content
     with pytest.raises(qs.QuickScanRefused):
-        qs.zip_stream(_session_row(db_session, sid))
+        quick_scan_download.zip_stream(_session_row(db_session, sid))
     assert _session_row(db_session, sid).downloaded_at is None
 
 
@@ -887,14 +887,14 @@ def test_the_layout_scan_skips_the_quick_scan_folder(client, db_session, people,
 def test_a_session_left_removing_is_open_again_at_start(client, db_session, people, cams):
     import inspect
     import app.main as main
-    from app.core import quick_scan as qs
+    from app.core import quick_scan_removal
     h = people["operator"][1]
     sid = _start(client, h)["id"]
     row = _session_row(db_session, sid)
     row.state = "removing"
     db_session.commit()
     assert client.get("/quick-scan/session", headers=h).json() == {"session": None}
-    assert qs.reopen_interrupted_removals(db_session) == 1
+    assert quick_scan_removal.reopen_interrupted_removals(db_session) == 1
     assert client.get("/quick-scan/session", headers=h).json()["session"]["id"] == sid
     assert "reopen_interrupted_removals" in inspect.getsource(main.lifespan)
 

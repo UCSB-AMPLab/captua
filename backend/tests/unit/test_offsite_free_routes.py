@@ -144,18 +144,19 @@ def test_the_route_refusals_are_409_with_plain_messages(remote, client, db_sessi
 @pytest.mark.unit
 def test_a_second_free_while_one_runs_is_refused(remote, client, db_session, override_projects_root, monkeypatch):
     import app.core.offsite_free as of
+    from app.core import offsite_freeing
 
     _as("admin")
     vol, _, _ = _received(db_session, override_projects_root)
     started, release = threading.Event(), threading.Event()
-    real = of._free_work
+    real = offsite_freeing._free_work
 
     def slow(*args, **kwargs):
         started.set()
         release.wait(10)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(of, "_free_work", slow)
+    monkeypatch.setattr(offsite_freeing, "_free_work", slow)
     first = client.post(f"/volumes/{vol.id}/offsite/free")
     assert first.status_code == 202
     assert started.wait(10)
@@ -205,7 +206,7 @@ def test_a_freed_file_answers_410_with_its_key_and_the_thumbnail_still_works(
 
 @pytest.mark.unit
 def test_a_raw_master_freed_by_hand_still_shows_its_preview(remote, client, db_session, override_projects_root):
-    from app.core.offsite_free import mark_freed
+    from app.core.offsite_mark_freed import mark_freed
 
     _as("reviewer")
     vol, raw, _ = _received(db_session, override_projects_root)
@@ -310,7 +311,7 @@ def test_the_integrity_scan_counts_freed_files_apart_from_missing_ones(remote, d
 @pytest.mark.unit
 def test_a_kept_preview_of_a_freed_master_is_not_an_orphan(remote, db_session, override_projects_root):
     from app.core.integrity import run_integrity_check
-    from app.core.offsite_free import mark_freed
+    from app.core.offsite_mark_freed import mark_freed
 
     vol, raw, _ = _received(db_session, override_projects_root)
     _paths(override_projects_root, "f1.CR2")[0].unlink()

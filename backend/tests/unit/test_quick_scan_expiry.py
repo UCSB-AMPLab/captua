@@ -283,14 +283,14 @@ def test_a_session_with_a_capture_in_flight_is_left_for_the_next_run(client, db_
 @pytest.mark.unit
 def test_a_capture_that_reserves_after_the_run_set_removing_is_refused(client, db_session, people, cams,
                                                                        monkeypatch):
-    from app.core import quick_scan as qs
+    from app.core import quick_scan as qs, quick_scan_removal
     from app.core.db import SessionLocal
     from app.models.quick_scan import QuickScanSession
     _boot()
     h, sid = _session_with_pictures(client, people)
     _set(db_session, sid, kept_since_capture=8 * DAY)
     refusals = []
-    real = qs._remove_files
+    real = quick_scan_removal._remove_files
 
     def capture_arrives(folder, image, left):
         x = SessionLocal()
@@ -302,7 +302,7 @@ def test_a_capture_that_reserves_after_the_run_set_removing_is_refused(client, d
             x.close()
         return real(folder, image, left)
 
-    monkeypatch.setattr(qs, "_remove_files", capture_arrives)
+    monkeypatch.setattr(quick_scan_removal, "_remove_files", capture_arrives)
     assert _run()["expired"] == 1
     assert refusals and set(refusals) == {"quick_scan_removing"}
 
@@ -354,7 +354,7 @@ def test_a_refused_session_folder_is_logged_once_per_process(client, db_session,
 def test_one_failing_session_does_not_stop_the_others_or_the_sweep(client, db_session, people, cams, clocks,
                                                                    monkeypatch, override_projects_root):
     """The verifier's probe: the first removal raises; the second session goes, the sweep runs, one log line."""
-    from app.core import quick_scan as qs
+    from app.core import quick_scan_removal
     from app.core import quick_scan_expiry as qe
     _boot()
     ana = people["operator"][1]
@@ -368,14 +368,14 @@ def test_one_failing_session_does_not_stop_the_others_or_the_sweep(client, db_se
     _run()
     _set(db_session, a, kept_since_capture=8 * DAY)
     _set(db_session, b, kept_since_capture=8 * DAY)
-    real = qs.remove_session
+    real = quick_scan_removal.remove_session
 
     def flaky(db, session, *args, **kw):
         if session.id == a:
             raise RuntimeError("database went away")
         return real(db, session, *args, **kw)
 
-    monkeypatch.setattr(qs, "remove_session", flaky)
+    monkeypatch.setattr(quick_scan_removal, "remove_session", flaky)
     clocks.advance(7 * DAY)
     out = qe.quick_scan_expiry_scheduler.tick()
     assert out == {"expired": 1, "skipped": 1, "unnamed": 1}
@@ -957,8 +957,8 @@ def test_the_kept_time_migration_starts_existing_counters_at_zero_and_adds_no_cl
 # ---------------------------------------------------------------------------
 
 def _zip_chunks_of(db_session, sid, record=True):
-    from app.core import quick_scan as qs
-    return qs.counted_stream(sid, qs.zip_stream(_row(db_session, sid), chunk_size=16, record=record))
+    from app.core import quick_scan_download
+    return quick_scan_download.counted_stream(sid, quick_scan_download.zip_stream(_row(db_session, sid), chunk_size=16, record=record))
 
 
 @pytest.mark.unit

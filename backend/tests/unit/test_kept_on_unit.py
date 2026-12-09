@@ -364,16 +364,16 @@ def test_a_kept_volume_made_in_fisqua_mode_is_neither_uploaded_nor_sent(client, 
 
 @pytest.mark.unit
 def test_a_kept_volume_cannot_be_freed_or_marked_freed(db_session, vol, fisqua):
-    from app.core import offsite_free
+    from app.core import offsite_free, offsite_free_jobs, offsite_mark_freed
     vol.record()  # every object verified
     _set_kept(db_session, vol.col)
     with pytest.raises(offsite_free.FreeRefused) as refused:
         offsite_free.plan_free(db_session, vol.col.id)
     assert refused.value.detail["code"] == "kept_on_unit"
     with pytest.raises(offsite_free.FreeRefused):
-        offsite_free.start_free(db_session, vol.col.id, "boss")
+        offsite_free_jobs.start_free(db_session, vol.col.id, "boss")
     with pytest.raises(ValueError, match="keeps"):
-        offsite_free.mark_freed(db_session, vol.stem)
+        offsite_mark_freed.mark_freed(db_session, vol.stem)
 
 
 # ---------------------------------------------------------------------------

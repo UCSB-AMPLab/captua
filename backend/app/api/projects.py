@@ -653,14 +653,14 @@ def _remove_project_files(db: Session, p: Project, project_name: str, project_di
             # Only the files a testing project's directory holds by name (its
             # manifests), on every projects root the unit knows, then the
             # directory when it is empty (app.core.testing_space).
-            from app.core import testing_space
+            from app.core import testing_space_files
             from app.core.storage_override import StorageUnavailableError
-            left = testing_space.remove_project_directory(db, project_name)
+            left = testing_space_files.remove_project_directory(db, project_name)
             if left is None:
                 raise StorageUnavailableError(
                     "A storage drive that holds testing files cannot be read now. Reconnect it, then delete "
                     "the project again.")
-            testing_space.log_files_left(db, left)
+            testing_space_files.log_files_left(db, left)
         else:
             remove_tree(project_dir)
     except OSError as e:
@@ -685,7 +685,7 @@ def delete_project(
     removed, never retired, and its directory removed when empty, on every
     projects root the unit knows: only the files it holds by name are
     deleted, and a directory that still holds anything else stays and is
-    logged (app.core.testing_space.remove_project_directory).
+    logged (app.core.testing_space_files.remove_project_directory).
 
     Refuses with a detail {"code", "message"}: 409 project_not_empty (with the
     counts `volumes` and `records`) if the project still has volumes

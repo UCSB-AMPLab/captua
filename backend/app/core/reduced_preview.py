@@ -34,7 +34,7 @@ When it is made:
 * When an image is shown and its reduced preview is missing while its
   source is on the card (ensure, from GET /records/images/{id}/reduced).
   This is how images captured before this release get one.
-* By a free, before any file is removed (app.core.offsite_free._free_work),
+* By a free, before any file is removed (app.core.offsite_freeing._free_work),
   for every image whose master or preview the free is about to remove.
   An image that cannot have one is still freed; the result counts it.
 

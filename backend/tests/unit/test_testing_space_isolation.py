@@ -288,7 +288,7 @@ def _data_files(data_dir: Path):
 def _run_every_sender(unit, wire, remote, mode, material):  # noqa: F811
     """Run each sender once in `mode`; answers the catalogue dump's argv."""
     from app.core import catalogue_backup, device_id, fisqua_outbox_send, fisqua_outbox_status, fisqua_pairing, fisqua_queue, fisqua_queue_sync
-    from app.core import image_upload, offsite_free
+    from app.core import image_upload, offsite_free, offsite_free_jobs, offsite_restore
     db = unit.db
 
     # The offsite image upload.
@@ -339,8 +339,8 @@ def _run_every_sender(unit, wire, remote, mode, material):  # noqa: F811
 
     # Freeing and restoring the testing volume's files: refused before anything is listed.
     for call in (lambda: offsite_free.plan_free(db, material.volume_id),
-                 lambda: offsite_free.start_free(db, material.volume_id, "u-admin"),
-                 lambda: offsite_free.restore_volume(db, material.volume_id, "u-admin")):
+                 lambda: offsite_free_jobs.start_free(db, material.volume_id, "u-admin"),
+                 lambda: offsite_restore.restore_volume(db, material.volume_id, "u-admin")):
         with pytest.raises(Exception):
             call()
     db.rollback()

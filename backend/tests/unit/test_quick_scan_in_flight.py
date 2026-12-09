@@ -230,12 +230,12 @@ def test_a_reservation_on_a_removed_session_is_not_found(client, db_session, peo
 def test_a_capture_with_the_same_timestamp_during_a_stream_leaves_the_download_unrecorded(
         client, db_session, people, cams, monkeypatch):
     from datetime import datetime
-    from app.core import quick_scan as qs
+    from app.core import quick_scan as qs, quick_scan_download
     monkeypatch.setattr(qs, "utcnow", lambda: datetime(2026, 12, 4, 12, 0, 0))
     h = people["operator"][1]
     sid = _start(client, h)["id"]
     assert _capture(client, h, sid).status_code == 200
-    stream = qs.zip_stream(_row(db_session, sid), chunk_size=16)
+    stream = quick_scan_download.zip_stream(_row(db_session, sid), chunk_size=16)
     next(stream)
     assert _capture(client, h, sid).status_code == 200
     assert _row(db_session, sid).last_activity_at == datetime(2026, 12, 4, 12, 0, 0)

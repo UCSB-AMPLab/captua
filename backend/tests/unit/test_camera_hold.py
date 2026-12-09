@@ -59,7 +59,7 @@ import pytest
 import capture.service as capture_service
 import capture.service_preview as service_preview
 from app.core import camera_hold
-from app.core import quick_scan as qs
+from app.core import quick_scan as qs, quick_scan_removal
 from tests.unit.test_quick_scan import _capture, _start, _user, cams, people  # noqa: F401  (fixtures)
 
 # Every route that drives a camera for a volume, refused during another person's hold.
@@ -767,7 +767,7 @@ def test_a_session_marked_removing_holds_nothing_even_if_the_removal_stops_part_
     def fail(*args, **kwargs):
         raise OSError("the drive went away")
 
-    monkeypatch.setattr(qs, "_remove_files", fail)
+    monkeypatch.setattr(quick_scan_removal, "_remove_files", fail)
     resp = client.post(f"/quick-scan/sessions/{sid}/discard", headers=unit["other"][1])
     assert resp.status_code >= 400, resp.text
     assert sid not in camera_hold._holds

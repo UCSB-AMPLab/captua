@@ -156,7 +156,7 @@ def _object_counts(db: Session, volume_ids: Optional[Iterable[int]] = None, *,
     whose preview has no row counts its preview as one more object still to
     upload, so its volume is not received; a RAW image that is not current
     and has no preview row counts no preview. This is the database-only
-    reading of the list of volumes that can be freed (offsite_free.freeable_volumes).
+    reading of the list of volumes that can be freed (offsite_freeable.freeable_volumes).
     """
     q, objects, stemmed = _object_count_queries(db, volume_ids, real_released_only)
     images = q.all()

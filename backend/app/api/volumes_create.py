@@ -321,7 +321,7 @@ def _refuse_a_change_since_the_decision(db: Session, mode: str, parent_id: Optio
     parent's row, nothing joins a testing tree a purge is removing. Each
     refusal rolls the session back.
     """
-    from app.core import testing_space, unit_mode
+    from app.core import unit_mode, testing_space_expiry
 
     if unit_mode.mode_for_insert(db) != mode or (
             parent_id is not None
@@ -330,7 +330,7 @@ def _refuse_a_change_since_the_decision(db: Session, mode: str, parent_id: Optio
         raise HTTPException(status_code=409, detail=unit_mode.ModeChangedDuringWrite().detail())
     if volume_testing and parent_id is not None:
         try:
-            testing_space.refuse_joining_a_marked_tree(db, parent_id)
+            testing_space_expiry.refuse_joining_a_marked_tree(db, parent_id)
         except HTTPException:
             db.rollback()
             raise
@@ -343,14 +343,14 @@ def _insert_volume(db: Session, volume: Volume, volume_testing: bool) -> None:
     series before anything can capture into it, and is kept for a term
     from now; every capture into it keeps it longer.
     """
-    from app.core import testing_space
+    from app.core import testing_space, testing_space_expiry
 
     try:
         db.add(volume)
         if volume_testing:
             db.flush()
             volume.filename_stem = testing_space.series_stem(volume.id)
-            volume.testing_expires_at = testing_space.expires_at(db)
+            volume.testing_expires_at = testing_space_expiry.expires_at(db)
         db.commit()
     except IntegrityError as e:
         db.rollback()

@@ -440,7 +440,7 @@ def main(argv: Optional[list] = None) -> int:
     db = SessionLocal()
     try:
         if args.command == "mark-freed":
-            from app.core.offsite_free import mark_freed
+            from app.core.offsite_mark_freed import mark_freed
 
             report = mark_freed(db, args.stem, apply=args.apply)
         elif args.command == "backfill-preview-digests":

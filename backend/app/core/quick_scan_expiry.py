@@ -48,7 +48,7 @@ that no session's row names.
 * The hourly run (QuickScanExpiryScheduler, started and stopped by the
   application's lifespan beside the testing material's). After the
   accounting, each open session that is due is read again under its row
-  lock and removed through app.core.quick_scan.remove_session, as a
+  lock and removed through app.core.quick_scan_removal.remove_session, as a
   person's own removal is: a session with a capture in flight is refused
   there (`quick_scan_capture_running`) and left for the next run; a
   capture that starts afterwards finds the session `removing` or gone when
@@ -91,7 +91,7 @@ interval again, at most one interval (about an hour) more than passed.
 
 A restore of the database from a dump older than a session's newest
 pictures leaves those pictures with no rows: they are removed with the
-session, as files no row names (app.core.quick_scan._remove_orphans, run by
+session, as files no row names (app.core.quick_scan_removal._remove_orphans, run by
 remove_session), when the session is collected, discarded or expires.
 
 The clocks are `_monotonic` (time.monotonic), which the accounting reads,
@@ -119,7 +119,7 @@ from typing import Optional
 from sqlalchemy import case
 from sqlalchemy.orm import Session
 
-from app.core import quick_scan as qs
+from app.core import quick_scan as qs, quick_scan_removal
 from app.core.audit import log_event
 from app.core.paths import QUICK_SCAN_DIR, THUMBNAILS_DIR
 from app.core.scheduler_control import StoppableWorker
@@ -184,7 +184,7 @@ def pending() -> float:
 
 def _roots_in_use(db: Session) -> list:
     """The stored roots of the sessions and unnamed folders that are a root the unit uses now, as stored."""
-    from app.core.testing_space import _known_roots
+    from app.core.testing_space_files import _known_roots
 
     in_use = {os.path.realpath(str(root)) for root, problem in _known_roots() if problem is None}
     stored = {r for (r,) in db.query(QuickScanSession.root).distinct().all()}
@@ -349,7 +349,7 @@ def _expire_one(db: Session, sid: str) -> str:
                   subject=owner, detail=refused.code)
         return "skipped"
     try:
-        qs.remove_session(db, session, "expired", None, WHY[why])
+        quick_scan_removal.remove_session(db, session, "expired", None, WHY[why])
     except qs.QuickScanRefused as refused:
         db.rollback()
         logger.info(f"Quick scan {sid} is due and was left this run ({refused.code})")
@@ -507,7 +507,7 @@ def remove_unnamed_folders(db: Session) -> int:
     time; one whose record has KEEP_SECONDS is removed; the record of a
     folder a run does not see, or that a session row names, is dropped.
     """
-    from app.core.testing_space import _known_roots
+    from app.core.testing_space_files import _known_roots
 
     named = {sid for (sid,) in db.query(QuickScanSession.id).all()}
     records = {r.id: r for r in db.query(QuickScanUnnamedFolder).all()}

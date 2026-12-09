@@ -29,7 +29,7 @@ same refusal of a session with a capture in flight.
   each read writes `quick_scan_picture_opened_by_admin`, with who, whose
   and the picture's number.
 * GET /sessions/{session_id}/admin/download: the session's pictures as a
-  ZIP, streamed and built as the owner's (app.core.quick_scan.zip_stream),
+  ZIP, streamed and built as the owner's (app.core.quick_scan_download.zip_stream),
   but a copy for recovery: downloaded_at is not set, the revision is not
   read, nothing is removed. Logged as `quick_scan_downloaded_by_admin`,
   with who, whose and how many pictures. Counted as a stream in progress
@@ -67,7 +67,7 @@ from sqlalchemy.orm import Session
 from app.api.auth import RoleChecker
 from app.api.deps import get_db_dependency
 from app.api.quick_scan import _file, _refusals
-from app.core import quick_scan as qs
+from app.core import quick_scan as qs, quick_scan_download, quick_scan_removal
 from app.models.quick_scan import QuickScanImage
 from app.models.user import User
 
@@ -205,8 +205,8 @@ def download(session_id: str, current_user: User = Depends(allow_admin),
     with _refusals():
         session = qs.any_session(db, session_id)
         count = db.query(QuickScanImage).filter(QuickScanImage.session_id == session.id).count()
-        chunks = qs.zip_stream(session, record=False)
-    name = qs.download_name(session)
+        chunks = quick_scan_download.zip_stream(session, record=False)
+    name = quick_scan_download.download_name(session)
     try:
         _ensure_opening(db, current_user, session)
         if not _own(current_user, session):
@@ -214,7 +214,7 @@ def download(session_id: str, current_user: User = Depends(allow_admin),
     except HTTPException:
         chunks.close()
         raise
-    return StreamingResponse(qs.counted_stream(session_id, chunks), media_type="application/zip",
+    return StreamingResponse(quick_scan_download.counted_stream(session_id, chunks), media_type="application/zip",
                              headers={"Content-Disposition": f'attachment; filename="{name}"',
                                       "Cache-Control": "no-store"})
 
@@ -225,5 +225,5 @@ def delete_session(session_id: str, current_user: User = Depends(allow_admin),
     """The session's pictures are removed from the unit; logged with who deleted whose."""
     with _refusals():
         session = qs.any_session(db, session_id, lock=True)
-        removed = qs.remove_session(db, session, "admin", current_user.username)
+        removed = quick_scan_removal.remove_session(db, session, "admin", current_user.username)
     return {"removed": removed}

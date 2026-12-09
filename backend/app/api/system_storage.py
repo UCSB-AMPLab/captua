@@ -182,14 +182,14 @@ def list_freeable_volumes(
 ):
     """The real volumes freeing is on offer for, largest first, with what freeing each would remove.
 
-    From the database only (app.core.offsite_free.freeable_volumes): no
+    From the database only (app.core.offsite_freeable.freeable_volumes): no
     call to the bucket and no file read. `mode_allows` is false in offline
     mode, where freeing is refused (`off_in_this_mode`). A volume with a
     record that sending to review would send is left out, and counted in
     `volumes_with_unsent_records`; an open missing record and a record
     prepared for a retake do not count.
     """
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     return freeable_volumes(db)
 

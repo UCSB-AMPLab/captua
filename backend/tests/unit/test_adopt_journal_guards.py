@@ -54,23 +54,23 @@ def test_the_one_helper_answers_for_the_two_volumes_only(db_session, journaled):
 
 @pytest.mark.unit
 def test_freeing_its_dry_run_and_restoring_are_refused(db_session, journaled, monkeypatch):
-    from app.core import offsite_free
+    from app.core import offsite_free, offsite_freeing, offsite_mark_freed, offsite_restore
 
     from app.core import unit_mode
 
     # The unit's mode is not what is tested.
-    monkeypatch.setattr(offsite_free, "_refuse_offline", lambda db: None)
+    monkeypatch.setattr(offsite_freeing, "_refuse_offline", lambda db: None)
     monkeypatch.setattr(unit_mode, "offsite_on", lambda db: True)
 
     src, tgt, _ = journaled
-    for call in (offsite_free.plan_free, offsite_free._prepare_free, offsite_free._prepare_restore):
+    for call in (offsite_free.plan_free, offsite_freeing._prepare_free, offsite_restore._prepare_restore):
         with pytest.raises(offsite_free.FreeRefused) as refused:
             call(db_session, src.id)
         assert refused.value.detail["code"] == "adoption_unfinished"
     with pytest.raises(offsite_free.FreeRefused):
-        offsite_free._free_work(db_session, src.id, SRC, "admin")
+        offsite_freeing._free_work(db_session, src.id, SRC, "admin")
     with pytest.raises(ValueError, match="adoption"):
-        offsite_free.mark_freed(db_session, SRC)
+        offsite_mark_freed.mark_freed(db_session, SRC)
 
 
 @pytest.mark.unit
@@ -229,7 +229,7 @@ def test_a_free_that_passed_its_check_frees_nothing_while_a_journal_with_unchang
     kept; the free resumes. Nothing is freed, every file is on disk at one of its names, and recovery reverts."""
     import hashlib
 
-    from app.core import adopt_apply, offsite_free, unit_mode
+    from app.core import adopt_apply, offsite_free, unit_mode, offsite_freeing
     from app.core.adopt_journal import recover_adoption_at_startup
     from app.core.db import SessionLocal
     from app.models.offsite_object import OffsiteObject
@@ -238,7 +238,7 @@ def test_a_free_that_passed_its_check_frees_nothing_while_a_journal_with_unchang
     class Killed(BaseException):
         pass
 
-    monkeypatch.setattr(offsite_free, "_refuse_offline", lambda db: None)
+    monkeypatch.setattr(offsite_freeing, "_refuse_offline", lambda db: None)
     monkeypatch.setattr(unit_mode, "offsite_on", lambda db: True)
     root = override_projects_root
     src, tgt, _, plan = _setup(db_session, root)
@@ -272,7 +272,7 @@ def test_a_free_that_passed_its_check_frees_nothing_while_a_journal_with_unchang
     monkeypatch.setattr(offsite_free, "_listings", listed_then_killed_adoption)
 
     with pytest.raises(offsite_free.FreeRefused) as refused:
-        offsite_free._free_work(db_session, src_id, SRC, "admin")
+        offsite_freeing._free_work(db_session, src_id, SRC, "admin")
 
     assert refused.value.detail["code"] == "adoption_unfinished"
     db_session.expire_all()
@@ -320,11 +320,11 @@ def test_a_free_cut_short_by_the_guard_logs_what_it_freed(remote, db_session, ov
                                                          monkeypatch):
     """The first file is freed; a journal then names the volume; the run is refused at the next file: its summary
     is logged at WARN with the one file freed and the manifest's name."""
-    from app.core import offsite_free, unit_mode
+    from app.core import offsite_free, unit_mode, offsite_freeing
     from app.models.offsite_object import OffsiteObject
     from app.models.system_log import SystemLog
 
-    monkeypatch.setattr(offsite_free, "_refuse_offline", lambda db: None)
+    monkeypatch.setattr(offsite_freeing, "_refuse_offline", lambda db: None)
     monkeypatch.setattr(unit_mode, "offsite_on", lambda db: True)
     root = override_projects_root
     src, tgt, _, _ = _setup(db_session, root)
@@ -346,7 +346,7 @@ def test_a_free_cut_short_by_the_guard_logs_what_it_freed(remote, db_session, ov
     monkeypatch.setattr(offsite_free, "_set_freed", freed_then_adoption)
 
     with pytest.raises(offsite_free.FreeRefused):
-        offsite_free._free_work(db_session, src_id, SRC, "admin")
+        offsite_freeing._free_work(db_session, src_id, SRC, "admin")
 
     db_session.expire_all()
     [entry] = db_session.query(SystemLog).filter(SystemLog.action == offsite_free.FREED_ACTION).all()

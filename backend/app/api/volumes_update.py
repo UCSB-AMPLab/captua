@@ -227,9 +227,9 @@ def _refuse_joining_a_tree_being_removed(db: Session, volume: Volume, new_parent
     """Under the new parent's row: a testing volume joins no testing tree a purge is removing."""
     if new_parent_id is None or new_parent_id == volume.id or not volume.testing:
         return
-    from app.core import testing_space
+    from app.core import testing_space_expiry
     try:
-        testing_space.refuse_joining_a_marked_tree(db, new_parent_id)
+        testing_space_expiry.refuse_joining_a_marked_tree(db, new_parent_id)
     except HTTPException:
         db.rollback()
         raise

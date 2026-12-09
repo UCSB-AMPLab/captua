@@ -152,13 +152,13 @@ def start_usb_copy(
     volume's files; 404 `not_found` for a volume a purge is removing. The
     copy itself (app.core.usb_copy) reports its result in the status.
     """
-    from app.core import testing_space, usb_copy
+    from app.core import testing_space, usb_copy, usb_copy_registry
 
     volume = db.query(Volume).filter(Volume.id == volume_id).first()
     if volume is None:
         raise HTTPException(status_code=404, detail=testing_space.not_found_detail())
     try:
-        job = usb_copy.usb_copies.start(db, volume, body.device, current_user.username)
+        job = usb_copy_registry.usb_copies.start(db, volume, body.device, current_user.username)
     except usb_copy.UsbRefused as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail())
     return {"job_id": job.id}
@@ -180,9 +180,9 @@ def usb_copy_status(
     mounted)}. The registry keeps the 20 most recent finished copies; an
     older one is 404.
     """
-    from app.core import usb_copy
+    from app.core import usb_copy_registry
 
-    job = usb_copy.usb_copies.get(job_id)
+    job = usb_copy_registry.usb_copies.get(job_id)
     if job is None or job.volume_id != volume_id:
         raise HTTPException(status_code=404, detail="USB copy not found")
     return job.to_dict()
