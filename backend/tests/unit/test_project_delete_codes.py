@@ -118,9 +118,9 @@ def test_files_that_cannot_be_removed_are_project_files_remove_failed(client, db
 
 @pytest.mark.unit
 def test_an_unreadable_drive_for_a_testing_project_stays_a_503_with_a_string_detail(client, db_session, monkeypatch):
-    from app.core import testing_space
+    from app.core import testing_space, testing_space_files
     p = _project(db_session, name=testing_space.TESTING_PROJECT_PREFIX + "Pruebas", testing=True)
-    monkeypatch.setattr(testing_space, "remove_project_directory", lambda db, name: None)
+    monkeypatch.setattr(testing_space_files, "remove_project_directory", lambda db, name: None)
     resp = _delete(client, p)
     assert resp.status_code == 503, resp.text
     assert "cannot be read now" in resp.json()["detail"]

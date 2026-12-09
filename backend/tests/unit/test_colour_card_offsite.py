@@ -132,7 +132,8 @@ def test_an_object_already_at_the_key_with_other_bytes_is_never_overwritten(remo
 @pytest.mark.unit
 def test_freeing_counts_no_shot(remote, db_session, override_projects_root, monkeypatch):
     from app.core import unit_mode
-    from app.core.offsite_free import _objects, freeable_volumes
+    from app.core.offsite_free import _objects
+    from app.core.offsite_freeable import freeable_volumes
     monkeypatch.setattr(unit_mode, "offsite_on", lambda db: True)
     vol = _volume(db_session)
     _image(db_session, vol, override_projects_root, "xx-test-001-img_0001_c0.jpg", b"page")

@@ -1,6 +1,6 @@
 """The testing account copies a testing volume's pictures to a USB drive (NEH-391).
 
-A. Which drives are offered (app.core.usb_copy.eligible_drives): an
+A. Which drives are offered (app.core.usb_drives.eligible_drives): an
    unmounted partition of a disk on the USB transport, formatted vfat or
    exFAT, on a disk none of whose partitions is mounted at `/`, at or below
    `/boot`, at, above or below a projects root, or under the mounts root,
@@ -21,7 +21,7 @@ F. The system log.
 
 No test runs sudo, mount or lsblk: lsblk's answer, the helper, the free
 space, the allocation unit and the clock are stood in for
-(usb_copy._run_lsblk, _run_helper, _free_bytes, _allocation_unit, _now),
+(usb_drives._run_lsblk and _run_helper, usb_copy._free_bytes, _allocation_unit and _now),
 and a temporary directory under a temporary mounts root is the drive.
 
     python -m pytest tests/unit/test_testing_space_usb.py
@@ -167,18 +167,18 @@ class Drives:
 
 @pytest.fixture
 def drives(monkeypatch, tmp_path, override_projects_root):
-    from app.core import storage_override, usb_copy
+    from app.core import storage_override, usb_copy, usb_copy_registry, usb_drives
 
     base = (tmp_path / "mounts").resolve()
     base.mkdir()
     d = Drives(base)
-    monkeypatch.setattr(usb_copy, "MOUNT_BASE", base)
-    monkeypatch.setattr(usb_copy, "_run_lsblk", d.lsblk)
-    monkeypatch.setattr(usb_copy, "_run_helper", d.helper)
+    monkeypatch.setattr(usb_drives, "MOUNT_BASE", base)
+    monkeypatch.setattr(usb_drives, "_run_lsblk", d.lsblk)
+    monkeypatch.setattr(usb_drives, "_run_helper", d.helper)
     monkeypatch.setattr(usb_copy, "_free_bytes", d.free_bytes)
     monkeypatch.setattr(usb_copy, "_allocation_unit", d.allocation_unit)
     monkeypatch.setattr(usb_copy, "_now", d.now)
-    monkeypatch.setattr(usb_copy, "_read_mount_table", d.mount_table)
+    monkeypatch.setattr(usb_drives, "_read_mount_table", d.mount_table)
     monkeypatch.setattr(storage_override, "_OVERRIDE_FILE", tmp_path / "storage-override.json")
     card = d.disk("mmcblk0", None)
     d.part(card, "mmcblk0p1", "vfat", label="bootfs", mountpoint="/boot/firmware")
@@ -188,7 +188,7 @@ def drives(monkeypatch, tmp_path, override_projects_root):
     yield d
     if d.gate is not None:
         d.gate.set()
-    usb_copy.usb_copies.wait_all(WAIT_SECONDS)
+    usb_copy_registry.usb_copies.wait_all(WAIT_SECONDS)
 
 
 @pytest.fixture
@@ -210,8 +210,8 @@ def override_file(monkeypatch, tmp_path):
 
 
 def _names():
-    from app.core import usb_copy
-    return sorted(d["name"] for d in usb_copy.eligible_drives())
+    from app.core import usb_drives
+    return sorted(d["name"] for d in usb_drives.eligible_drives())
 
 
 # ---------------------------------------------------------------------------
@@ -275,8 +275,8 @@ def _start(unit, caller, volume_id, device="sda1"):
 
 
 def _wait(job_id):
-    from app.core import usb_copy
-    job = usb_copy.usb_copies.wait(job_id, WAIT_SECONDS)
+    from app.core import usb_copy_registry
+    job = usb_copy_registry.usb_copies.wait(job_id, WAIT_SECONDS)
     assert job is not None and job.state in ("done", "failed"), job and job.to_dict()
     return job
 
@@ -314,10 +314,10 @@ def _failed(status, code):
 
 @pytest.mark.unit
 def test_an_unmounted_usb_vfat_or_exfat_partition_is_offered_with_its_fields(drives):
-    from app.core import usb_copy
+    from app.core import usb_drives
     big = drives.disk("sdb", "usb")
     drives.part(big, "sdb1", "exfat", label="BIG", size=64 * 10 ** 9)
-    assert usb_copy.eligible_drives() == [
+    assert usb_drives.eligible_drives() == [
         {"name": "sda1", "label": "STICK", "size": 16 * 10 ** 9, "fstype": "vfat", "free_bytes": None},
         {"name": "sdb1", "label": "BIG", "size": 64 * 10 ** 9, "fstype": "exfat", "free_bytes": None},
     ]
@@ -384,10 +384,10 @@ def test_a_disk_with_a_partition_under_the_mounts_root_is_not_offered(drives):
 
 @pytest.mark.unit
 def test_the_disk_that_holds_the_default_projects_root_is_not_offered(drives, monkeypatch):
-    from app.core import usb_copy
+    from app.core import usb_drives
     from app.core.config import settings
     default = Path(os.path.realpath(settings.default_projects_dir))
-    monkeypatch.setattr(usb_copy, "MOUNT_BASE", default.parent / "mounts-elsewhere")
+    monkeypatch.setattr(usb_drives, "MOUNT_BASE", default.parent / "mounts-elsewhere")
     for mountpoint in (str(default), str(default.parent), str(default / "sub")):
         node = drives.disk(f"sd{'bcd'[len(drives.disks) - 2]}", "usb")
         drives.part(node, node["name"] + "1", "ext4", label="PROYECTOS", mountpoint=mountpoint)
@@ -448,9 +448,9 @@ def test_no_drive_is_offered_when_the_mount_table_cannot_be_read(drives):
 
 @pytest.mark.unit
 def test_the_mount_table_is_read_from_proc(monkeypatch):
-    from app.core import usb_copy
-    assert usb_copy.MOUNT_TABLE == "/proc/self/mounts"
-    assert usb_copy._mount_table_by_device("/dev/sda1 /media/pi/A\\040B vfat rw 0 0\n"
+    from app.core import usb_drives
+    assert usb_drives.MOUNT_TABLE == "/proc/self/mounts"
+    assert usb_drives._mount_table_by_device("/dev/sda1 /media/pi/A\\040B vfat rw 0 0\n"
                                            "/dev/sda1 /mnt/bind vfat rw 0 0\nproc /proc proc rw 0 0\n") == {
         "sda1": {"/media/pi/A B", "/mnt/bind"}}
 
@@ -534,36 +534,36 @@ def test_no_drive_is_offered_when_lsblk_cannot_be_read(drives):
 
 @pytest.mark.unit
 def test_lsblk_is_asked_for_the_transport_and_the_parent(monkeypatch):
-    from app.core import usb_copy
+    from app.core import usb_drives
     seen = []
 
     class Done:
         returncode, stdout, stderr = 0, json.dumps({"blockdevices": []}), ""
 
-    monkeypatch.setattr(usb_copy.subprocess, "run", lambda cmd, **kw: seen.append((cmd, kw)) or Done())
-    assert usb_copy.eligible_drives() == []
+    monkeypatch.setattr(usb_drives.subprocess, "run", lambda cmd, **kw: seen.append((cmd, kw)) or Done())
+    assert usb_drives.eligible_drives() == []
     (cmd, kw), = seen
     assert cmd[:3] == ["lsblk", "-J", "-b"] and cmd[3] == "-o"
     assert set(cmd[4].split(",")) == {"NAME", "SIZE", "FSTYPE", "MOUNTPOINT", "LABEL", "RM", "TYPE", "TRAN",
                                       "PKNAME"}
-    assert kw["stdin"] is usb_copy.subprocess.DEVNULL and kw["timeout"]
+    assert kw["stdin"] is usb_drives.subprocess.DEVNULL and kw["timeout"]
 
 
 @pytest.mark.unit
 def test_the_helper_is_called_through_sudo_with_its_verbs(monkeypatch):
-    from app.core import usb_copy
+    from app.core import usb_drives
     from app.core.system_helper import HELPER
     seen = []
 
     class Done:
         returncode, stdout, stderr = 1, "", "captua-system-helper: mount failed"
 
-    monkeypatch.setattr(usb_copy.subprocess, "run", lambda cmd, **kw: seen.append((cmd, kw)) or Done())
-    assert usb_copy._run_helper(["mount", "/dev/sda1", "/var/lib/captua/mounts/STICK"]) == (
+    monkeypatch.setattr(usb_drives.subprocess, "run", lambda cmd, **kw: seen.append((cmd, kw)) or Done())
+    assert usb_drives._run_helper(["mount", "/dev/sda1", "/var/lib/captua/mounts/STICK"]) == (
         False, "captua-system-helper: mount failed")
     (cmd, kw), = seen
     assert cmd == ["sudo", HELPER, "mount", "/dev/sda1", "/var/lib/captua/mounts/STICK"]
-    assert kw["stdin"] is usb_copy.subprocess.DEVNULL and kw["timeout"]
+    assert kw["stdin"] is usb_drives.subprocess.DEVNULL and kw["timeout"]
 
 
 @pytest.mark.unit
@@ -730,7 +730,7 @@ def test_a_volume_a_purge_has_marked_is_not_found(unit, drives):
 @pytest.mark.unit
 def test_a_thread_that_cannot_start_releases_the_hold_and_the_slot(unit, drives, monkeypatch):
     from fastapi.testclient import TestClient
-    from app.core import usb_copy
+    from app.core import usb_copy, usb_copy_registry
     from app.core.export_jobs import export_jobs
     from app.main import app
     _project, volume = _volume(unit, captures=1)
@@ -744,7 +744,7 @@ def test_a_thread_that_cannot_start_releases_the_hold_and_the_slot(unit, drives,
     resp = client.post(f"/volumes/{volume['id']}/usb-copy", headers=unit.headers["testing"],
                        json={"device": "sda1"})
     assert resp.status_code == 500, resp.text
-    assert usb_copy.usb_copies.running() is None
+    assert usb_copy_registry.usb_copies.running() is None
     assert not export_jobs.copying([volume["id"]])
     monkeypatch.setattr(usb_copy, "_start_thread", real_start)
     assert _run(unit, volume["id"])["state"] == "done"
@@ -752,17 +752,17 @@ def test_a_thread_that_cannot_start_releases_the_hold_and_the_slot(unit, drives,
 
 @pytest.mark.unit
 def test_the_registry_keeps_the_twenty_most_recent_finished_jobs(unit, drives):
-    from app.core import usb_copy
+    from app.core import usb_copy_registry
     from app.models.volume import Volume
     _project, volume = _volume(unit, captures=1)
-    registry = usb_copy.UsbCopyRegistry()
+    registry = usb_copy_registry.UsbCopyRegistry()
     row = unit.db.get(Volume, volume["id"])
     jobs = []
-    for _ in range(usb_copy.KEEP_FINISHED + 1):
+    for _ in range(usb_copy_registry.KEEP_FINISHED + 1):
         job = registry.start(unit.db, row, "sda1", "u-testing", work=lambda job: None)
         assert registry.wait(job.id, WAIT_SECONDS).state == "done"
         jobs.append(job.id)
-    assert usb_copy.KEEP_FINISHED == 20
+    assert usb_copy_registry.KEEP_FINISHED == 20
     assert registry.get(jobs[0]) is None
     assert all(registry.get(j) is not None for j in jobs[1:])
 
@@ -1052,9 +1052,10 @@ class _PathRecorder:
 
 @pytest.fixture
 def fs(monkeypatch):
-    from app.core import usb_copy
+    from app.core import usb_copy, usb_copy_registry, usb_drives
     recorder = FsRecorder(os)
-    monkeypatch.setattr(usb_copy, "os", recorder)
+    for module in (usb_copy, usb_drives, usb_copy_registry):
+        monkeypatch.setattr(module, "os", recorder)
     return recorder
 
 
@@ -1240,15 +1241,15 @@ def test_one_copy_at_a_time(unit, drives):
 
 @pytest.mark.unit
 def test_purge_clear_delete_and_moves_leave_a_volume_being_copied(unit, drives):
-    from app.core import testing_space
+    from app.core import testing_space, testing_space_expiry, testing_space_purge
     from app.models.volume import Volume
     project, volume, job_id = _held_copy(unit, drives)
     sources = _sources(unit, volume["id"])
 
-    assert testing_space.purge_volume(unit.db, unit.db.get(Volume, volume["id"])) is False
-    later = testing_space._now() + timedelta(days=4000)
-    assert testing_space.purge_expired(unit.db, later)["skipped"] >= 1
-    result = testing_space.clear(unit.db, actor="u-admin")
+    assert testing_space_purge.purge_volume(unit.db, unit.db.get(Volume, volume["id"])) is False
+    later = testing_space_expiry._now() + timedelta(days=4000)
+    assert testing_space_purge.purge_expired(unit.db, later)["skipped"] >= 1
+    result = testing_space_purge.clear(unit.db, actor="u-admin")
     assert result["skipped"] >= 1 and result["volumes"] == 0, result
     resp = unit.client.delete(f"/volumes/{volume['id']}", headers=unit.headers["testing"])
     _code(resp, 409, "testing_volume_busy")
@@ -1263,7 +1264,7 @@ def test_purge_clear_delete_and_moves_leave_a_volume_being_copied(unit, drives):
 
     drives.gate.set()
     assert _wait(job_id).state == "done"
-    assert testing_space.purge_volume(unit.db, unit.db.get(Volume, volume["id"])) is True
+    assert testing_space_purge.purge_volume(unit.db, unit.db.get(Volume, volume["id"])) is True
 
 
 @pytest.mark.unit

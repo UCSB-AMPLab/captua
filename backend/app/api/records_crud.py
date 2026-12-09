@@ -61,9 +61,9 @@ def create_record(
 	`testing_record_needs_volume`, whatever project it names, and one naming
 	a place with no row is 404 `not_found`.
 	"""
-	from app.core import testing_space
+	from app.core import testing_space, testing_space_expiry
 	if current_user.role == testing_space.TESTING_ROLE:
-		testing_space.refuse_record_without_volume(rec_in.volume_id)
+		testing_space_expiry.refuse_record_without_volume(rec_in.volume_id)
 		if not testing_space.is_testing(db, project_id=rec_in.project_id, volume_id=rec_in.volume_id):
 			raise HTTPException(status_code=404, detail=testing_space.not_found_detail())
 	sequence = None
@@ -395,9 +395,9 @@ def update_record(
 	_one_parent(data)
 	# A testing record always belongs to a testing volume: the testing
 	# account moves it between its volumes, never out of them.
-	from app.core import testing_space as _testing_space
+	from app.core import testing_space as _testing_space, testing_space_expiry
 	if current_user.role == _testing_space.TESTING_ROLE and ("project_id" in data or "volume_id" in data):
-		_testing_space.refuse_record_without_volume(data.get("volume_id", rec.volume_id))
+		testing_space_expiry.refuse_record_without_volume(data.get("volume_id", rec.volume_id))
 	_refuse_a_record_move(db, rec, data)
 	_take_a_sequence_in_the_new_volume(db, rec, data)
 
@@ -560,9 +560,9 @@ def delete_record(
 		files_to_unlink.extend(_derived_files_to_unlink(img))
 	# The testing account's records are testing work: their files go only
 	# where the testing space's removal would take them (app.core.testing_space).
-	from app.core import testing_space
+	from app.core import testing_space, testing_space_files
 	if current_user.role == testing_space.TESTING_ROLE:
-		files_to_unlink = testing_space.testing_unlinks(db, files_to_unlink)
+		files_to_unlink = testing_space_files.testing_unlinks(db, files_to_unlink)
 
 	# An export of the record's volume reads these files; refused while one
 	# runs. No check of the storage root here: a delete creates nothing.

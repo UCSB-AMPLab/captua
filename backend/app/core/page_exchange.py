@@ -185,7 +185,7 @@ def volume_in_review(db: Session, volume_id: int) -> bool:
 
 
 def _offsite_job_running(volume_id: int) -> bool:
-    from app.core.offsite_free import offsite_jobs
+    from app.core.offsite_free_jobs import offsite_jobs
 
     return any(j["volume_id"] == volume_id
                for action in ("free", "restore") for j in offsite_jobs.active(action))

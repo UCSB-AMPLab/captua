@@ -102,13 +102,13 @@ def _image_row(db, image_id):
 
 
 def _free(db, vol):
-    from app.core.offsite_free import free_volume
+    from app.core.offsite_freeing import free_volume
 
     return free_volume(db, vol.id, actor="adm")
 
 
 def _restore(db, vol):
-    from app.core.offsite_free import restore_volume
+    from app.core.offsite_restore import restore_volume
 
     return restore_volume(db, vol.id, actor="adm")
 
@@ -351,11 +351,12 @@ def test_the_dry_run_route_answers_409_with_the_count_of_records_not_sent(
 def test_the_job_checks_again_for_records_not_sent(remote, db_session, override_projects_root):
     """A record captured after the request's checks, before the job runs, still stops the free."""
     import app.core.offsite_free as of
+    from app.core import offsite_freeing
 
     vol, raw, jpg = _received(db_session, override_projects_root)
     _set_status(db_session, raw, "captured")
 
-    refused = _refusal(lambda: of._free_work(db_session, vol.id, STEM, "adm"))
+    refused = _refusal(lambda: offsite_freeing._free_work(db_session, vol.id, STEM, "adm"))
 
     assert refused.message == of.UNSENT_RECORDS_MESSAGE
     assert all(p.exists() for p in _paths(override_projects_root, "f1.CR2"))
@@ -364,9 +365,9 @@ def test_the_job_checks_again_for_records_not_sent(remote, db_session, override_
 
 def _during_hashing(monkeypatch, change):
     """Run `change` once, when the free job hashes its first file."""
-    import app.core.offsite_free as of
+    from app.core import offsite_freeing
 
-    original = of._stable_sha1
+    original = offsite_freeing._stable_sha1
     state = {"done": False}
 
     def hashing(path):
@@ -375,7 +376,7 @@ def _during_hashing(monkeypatch, change):
             change()
         return original(path)
 
-    monkeypatch.setattr(of, "_stable_sha1", hashing)
+    monkeypatch.setattr(offsite_freeing, "_stable_sha1", hashing)
 
 
 @pytest.mark.unit
@@ -633,7 +634,7 @@ def _hand_cleared(db, root, remote):
 
 @pytest.mark.unit
 def test_mark_freed_dry_run_reports_and_writes_nothing(remote, db_session, override_projects_root):
-    from app.core.offsite_free import mark_freed
+    from app.core.offsite_mark_freed import mark_freed
 
     vol, raw, jpg, lost = _hand_cleared(db_session, override_projects_root, remote)
 
@@ -648,7 +649,7 @@ def test_mark_freed_dry_run_reports_and_writes_nothing(remote, db_session, overr
 
 @pytest.mark.unit
 def test_mark_freed_apply_marks_only_what_the_bucket_accounts_for(remote, db_session, override_projects_root):
-    from app.core.offsite_free import mark_freed
+    from app.core.offsite_mark_freed import mark_freed
 
     vol, raw, jpg, lost = _hand_cleared(db_session, override_projects_root, remote)
     remote.put(f"{TENANT}/{STEM}/captures/f1.CR2", b"replaced in the bucket")
@@ -697,7 +698,7 @@ def test_the_mark_freed_command_reports_as_json(remote, db_session, override_pro
 @pytest.mark.unit
 def test_mark_freed_of_an_unanswered_listing_raises(remote, db_session, override_projects_root):
     from app.core.catalogue_backup import VerificationUnavailable
-    from app.core.offsite_free import mark_freed
+    from app.core.offsite_mark_freed import mark_freed
 
     _hand_cleared(db_session, override_projects_root, remote)
     remote.set_modes("listing-refused")
@@ -732,7 +733,7 @@ def test_restore_shares_the_uploads_transfer_lock_and_bandwidth_cap(read_remote,
                                                                     monkeypatch):
     from app.core import config
     from app.core.catalogue_backup import transfer_lock
-    from app.core.offsite_free import restore_volume
+    from app.core.offsite_restore import restore_volume
 
     vol, _, _ = _received(db_session, override_projects_root)
     _free(db_session, vol)
@@ -768,13 +769,13 @@ from tests.unit.test_image_upload import api  # noqa: E402,F401
 @pytest.mark.unit
 def test_a_delete_committed_during_a_restores_copy_leaves_no_file_and_is_reported(
         read_remote, api, db_session, override_projects_root, monkeypatch):
-    import app.core.offsite_free as of
+    from app.core import offsite_restore
 
     vol, raw, jpg = _received(db_session, override_projects_root)
     _free(db_session, vol)
     jpg_id, jpg_record = jpg.id, jpg.record_id
     jpg_master = _paths(override_projects_root, "f2.jpg")[0]
-    real = of._copy_from_bucket
+    real = offsite_restore._copy_from_bucket
 
     def copy_then_delete(key, dest):
         error = real(key, dest)
@@ -783,7 +784,7 @@ def test_a_delete_committed_during_a_restores_copy_leaves_no_file_and_is_reporte
             assert response.status_code == 200, response.text
         return error
 
-    monkeypatch.setattr(of, "_copy_from_bucket", copy_then_delete)
+    monkeypatch.setattr(offsite_restore, "_copy_from_bucket", copy_then_delete)
 
     result = _restore(db_session, vol)
 
@@ -955,6 +956,8 @@ def test_a_volume_not_yet_in_its_own_folder_is_refused_for_restore(read_remote, 
 @pytest.mark.parametrize("work", ["free", "restore"])
 def test_the_job_checks_the_layout_again(read_remote, db_session, override_projects_root, work):
     import app.core.offsite_free as of
+    from app.core import offsite_freeing
+    from app.core import offsite_restore
 
     vol, raw, jpg = _received(db_session, override_projects_root)
     if work == "restore":
@@ -963,7 +966,7 @@ def test_the_job_checks_the_layout_again(read_remote, db_session, override_proje
     row = db_session.get(RecordImage, jpg.id)
     row.file_path = str(override_projects_root / "p" / "tomo" / "images" / "main" / "f2.jpg")
     db_session.commit()
-    fn = of._free_work if work == "free" else of._restore_work
+    fn = offsite_freeing._free_work if work == "free" else offsite_restore._restore_work
 
     refused = _refusal(lambda: fn(db_session, vol.id, STEM, "adm"))
 
@@ -1012,6 +1015,7 @@ def test_a_job_whose_root_becomes_unusable_fails_with_the_storage_message_and_cl
     import os
 
     import app.core.offsite_free as of
+    from app.core import offsite_restore
     from app.core.storage_override import StorageUnavailableError
 
     vol, raw, jpg = _received(db_session, override_projects_root)
@@ -1026,7 +1030,7 @@ def test_a_job_whose_root_becomes_unusable_fails_with_the_storage_message_and_cl
 
     for obj in objects:
         with pytest.raises(StorageUnavailableError) as exc:
-            of._restore_one(db_session, obj)
+            offsite_restore._restore_one(db_session, obj)
         assert "not on a mounted drive" in str(exc.value)
 
     assert not previews.exists(), "a restore created a directory under an unusable root"
@@ -1258,12 +1262,12 @@ def test_a_master_missing_from_the_card_is_refused_as_missing(remote, db_session
 @pytest.mark.unit
 def test_a_file_that_changes_while_hashed_is_refused_as_unreadable(remote, db_session, override_projects_root,
                                                                    monkeypatch):
-    import app.core.offsite_free as of
+    from app.core import offsite_freeing
 
     vol, raw, jpg = _received(db_session, override_projects_root)
     jpg_master = _paths(override_projects_root, "f2.jpg")[0].resolve()
-    real = of._stable_sha1
-    monkeypatch.setattr(of, "_stable_sha1", lambda path: None if path.resolve() == jpg_master else real(path))
+    real = offsite_freeing._stable_sha1
+    monkeypatch.setattr(offsite_freeing, "_stable_sha1", lambda path: None if path.resolve() == jpg_master else real(path))
     result = _free(db_session, vol)
     assert _refusals(result) == [(jpg.id, "capture", "local_file_unreadable")]
     assert jpg_master.read_bytes() == b"jpeg two"
@@ -1402,7 +1406,7 @@ def test_a_restore_stopped_by_an_os_error_logs_its_type_and_no_path(read_remote,
 @pytest.mark.unit
 def test_mark_freed_marks_a_hand_removed_preview_and_skips_what_is_already_freed(
         remote, db_session, override_projects_root):
-    from app.core.offsite_free import mark_freed
+    from app.core.offsite_mark_freed import mark_freed
 
     vol, raw, jpg = _received(db_session, override_projects_root)
     _paths(override_projects_root, "f1.CR2")[1].unlink()
@@ -1419,6 +1423,7 @@ def test_mark_freed_leaves_a_file_that_reappears_and_a_row_that_changed(remote, 
                                                                         monkeypatch):
     from sqlalchemy import text
     import app.core.offsite_free as of
+    from app.core import offsite_mark_freed
 
     vol, raw, jpg = _received(db_session, override_projects_root)
     raw_master = _paths(override_projects_root, "f1.CR2")[0]
@@ -1435,7 +1440,7 @@ def test_mark_freed_leaves_a_file_that_reappears_and_a_row_that_changed(remote, 
         return out
 
     monkeypatch.setattr(of, "_listings", list_then_change)
-    report = of.mark_freed(db_session, STEM, apply=True)
+    report = offsite_mark_freed.mark_freed(db_session, STEM, apply=True)
     assert report["marked"] == []
     assert _refusals(report, "unaccounted") == [(raw.id, "capture", "file_reappeared"),
                                                 (jpg.id, "capture", "changed")]
@@ -1445,7 +1450,7 @@ def test_mark_freed_leaves_a_file_that_reappears_and_a_row_that_changed(remote, 
 
 @pytest.mark.unit
 def test_mark_freed_refuses_an_unknown_stem(remote, db_session):
-    from app.core.offsite_free import mark_freed
+    from app.core.offsite_mark_freed import mark_freed
 
     with pytest.raises(ValueError, match="no volume has the file name stem 'xx-no-such'"):
         mark_freed(db_session, "xx-no-such")

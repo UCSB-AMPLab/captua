@@ -1302,7 +1302,7 @@ def test_backup_lets_freeing_reach_its_own_checks(client, db_session, link):
 
 @pytest.mark.unit
 def test_offline_refuses_mark_freed(db_session, link):
-    from app.core.offsite_free import mark_freed
+    from app.core.offsite_mark_freed import mark_freed
     _unit(db_session, "offline")
     _volume(db_session, _project(db_session, "P"))
     with pytest.raises(ValueError, match="offline"):
@@ -1514,11 +1514,11 @@ def test_a_regular_operators_send_waits_for_a_switch_and_then_follows_it(db_sess
 
 @pytest.mark.unit
 def test_offline_allows_restore(db_session, link, monkeypatch):
-    from app.core import config, offsite_free
+    from app.core import config, offsite_restore
     monkeypatch.setattr(config.settings, "OFFSITE_READ_REMOTE", "b2read:bucket")
     _unit(db_session, "offline")
     vol = _volume(db_session, _project(db_session, "P"))
-    volume, hold = offsite_free._prepare_restore(db_session, vol.id)
+    volume, hold = offsite_restore._prepare_restore(db_session, vol.id)
     hold.release()
     assert volume.id == vol.id
 

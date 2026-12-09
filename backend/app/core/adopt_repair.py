@@ -99,7 +99,7 @@ ADOPTION_LOCK, taken without waiting (`adoption_running` while an adoption
 or a recovery holds it), and with both volumes held for file changes
 (export_jobs.hold_for_file_changes, as the adoption holds them, so the
 offsite upload reads neither): each missing file is copied from the bucket
-through the read remote (offsite_free._copy_result, the copy restore makes)
+through the read remote (offsite_restore._copy_result, the copy restore makes)
 into the staging directory, `<projects root>/.captua-adoption-repair/`
 (staging_dir), flat and in no volume, under the projects root in use now,
 never a path taken from the journal: computed once per repair and used by

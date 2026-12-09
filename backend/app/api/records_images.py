@@ -222,7 +222,7 @@ async def add_image_to_record(
 	# reserve, the larger of the testing and storage reserves
 	# (app.core.testing_space). Every other caller is checked against the
 	# storage reserve last, just before the file is written (below).
-	from app.core import storage_override, testing_space
+	from app.core import storage_override, testing_space, testing_space_expiry
 	if current_user.role == testing_space.TESTING_ROLE:
 		testing_space.refuse_below_reserve(db)
 	rec = _locked_record(db, rec_id, with_images=False)
@@ -240,7 +240,7 @@ async def add_image_to_record(
 	if volume_lacks_stem(db, rec.volume_id):
 		raise HTTPException(status_code=409, detail=STEM_REQUIRED_DETAIL)
 	# A testing volume a purge is removing takes no upload.
-	testing_space.refuse_volume_being_removed(rec.volume)
+	testing_space_expiry.refuse_volume_being_removed(rec.volume)
 	_refuse_an_upload_by_type(file)
 
 	# The record's volume has a stem (refused above otherwise), so the upload
@@ -446,9 +446,9 @@ def delete_image(
 	files_to_unlink.extend(_derived_files_to_unlink(img))
 	# The testing account's images are testing work: their files go only
 	# where the testing space's removal would take them (app.core.testing_space).
-	from app.core import testing_space
+	from app.core import testing_space, testing_space_files
 	if current_user.role == testing_space.TESTING_ROLE:
-		files_to_unlink = testing_space.testing_unlinks(db, files_to_unlink)
+		files_to_unlink = testing_space_files.testing_unlinks(db, files_to_unlink)
 
 	# An export of the record's volume reads this file if it is current;
 	# refused while one runs, and held from before the delete until the file

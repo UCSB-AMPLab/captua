@@ -162,13 +162,13 @@ def clear_testing(
     purge. The testing account and the settings stay. No
     body. Logged `testing_space_cleared`.
     """
-    from app.core import testing_space
+    from app.core import testing_space_purge
 
     try:
-        return testing_space.clear(db, actor=current_user.username)
-    except testing_space.PurgeRunning:
-        raise HTTPException(status_code=409, detail={"code": testing_space.TESTING_PURGE_RUNNING,
-                                                     "message": testing_space.TESTING_PURGE_RUNNING_MESSAGE})
+        return testing_space_purge.clear(db, actor=current_user.username)
+    except testing_space_purge.PurgeRunning:
+        raise HTTPException(status_code=409, detail={"code": testing_space_purge.TESTING_PURGE_RUNNING,
+                                                     "message": testing_space_purge.TESTING_PURGE_RUNNING_MESSAGE})
 
 
 def list_testing_usb_drives(
@@ -178,7 +178,7 @@ def list_testing_usb_drives(
 
     Admin and the testing account. {drives: [{name, label, size, fstype,
     free_bytes}], active: {volume_id, job_id} | null}. `drives` is
-    app.core.usb_copy.eligible_drives: unmounted vfat or exFAT partitions of
+    app.core.usb_drives.eligible_drives: unmounted vfat or exFAT partitions of
     USB disks that are not the unit's own; `size` is in bytes and
     `free_bytes` is always null, since an offered drive is not mounted.
     `active` is the copy that holds the unit's one slot (queued or running),
@@ -187,15 +187,15 @@ def list_testing_usb_drives(
     copies of testing volumes only, and the status route answers only for
     a volume the caller reaches.
     """
-    from app.core import usb_copy
+    from app.core import usb_copy_registry, usb_drives
 
-    return {"drives": usb_copy.eligible_drives(), "active": usb_copy.usb_copies.active()}
+    return {"drives": usb_drives.eligible_drives(), "active": usb_copy_registry.usb_copies.active()}
 
 
 def _refuse_usb_copy_drive(*, device=None, path=None) -> None:
     """HTTPException 409 `usb_copy_running` when a USB copy holds this device or a path at or below its mountpoint."""
-    from app.core import usb_copy
+    from app.core import usb_copy, usb_copy_registry
 
-    if usb_copy.usb_copies.holds_drive(device=device, path=path):
+    if usb_copy_registry.usb_copies.holds_drive(device=device, path=path):
         raise HTTPException(status_code=409, detail={
             "code": usb_copy.USB_COPY_RUNNING, "message": usb_copy.MESSAGES[usb_copy.USB_COPY_RUNNING]})

@@ -27,7 +27,7 @@ Where it goes and how long it stays:
   the moment it was put in place, and is the fetch time. A file older than
   that is not shown, and is removed by the next sweep: at every start of the
   backend, and every hour on the scheduler that removes expired testing
-  material (app.core.testing_space.TestingExpiryScheduler).
+  material (app.core.testing_space_purge.TestingExpiryScheduler).
 * Its bytes count in the storage figures (usage, GET /system/storage).
 
 A fetch is refused (refusal) for a person who is neither an administrator
@@ -43,7 +43,7 @@ projects root below the storage reserve that captures keep
 (app.core.storage_override.refuse_below_storage_reserve).
 
 The copy is made in the background, one rclone transfer at a time under the
-upload's transfer_lock and bandwidth cap (offsite_free._copy_result), to a
+upload's transfer_lock and bandwidth cap (offsite_restore._copy_result), to a
 staging name beside the final one. Its SHA1 is checked against the offsite
 row's before it takes its final name; a copy that does not match is
 removed and the fetch is reported failed. Each fetch is logged
@@ -440,7 +440,8 @@ def _work(fetch: _Fetch, kind: str, key: str, sha1: str, target: Path, actor: Op
 
 def _fetch_one(key: str, sha1: str, target: Path) -> Optional[str]:
     """Copy one object to `target` through a staging name, checked against `sha1`; None, or the failure's code."""
-    from app.core.offsite_free import _copy_result, _stable_sha1
+    from app.core.offsite_restore import _copy_result
+    from app.core.offsite_freeing import _stable_sha1
 
     target.parent.mkdir(parents=True, exist_ok=True)
     staging = target.with_name(f".{target.name}.{secrets.token_hex(4)}.part")

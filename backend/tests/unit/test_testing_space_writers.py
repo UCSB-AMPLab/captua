@@ -115,28 +115,28 @@ def _roots(tmp_path):
 
 @pytest.mark.unit
 def test_empty_known_subdirectories_and_parents_go_bottom_up(tmp_path):
-    from app.core import testing_space as ts
+    from app.core import testing_space_files
     root, roots = _roots(tmp_path)
     directory = root / "captua-testing-1"
     (directory / "images" / "main").mkdir(parents=True)
     (directory / "captures").mkdir()
     (directory / "a" / "b").mkdir(parents=True)
     left = []
-    ts._rmdir_up([str(directory)], [str(directory / "a" / "b")], roots, left)
+    testing_space_files._rmdir_up([str(directory)], [str(directory / "a" / "b")], roots, left)
     assert left == []
     assert not directory.exists()
 
 
 @pytest.mark.unit
 def test_a_directory_with_a_file_is_left_and_reported(tmp_path):
-    from app.core import testing_space as ts
+    from app.core import testing_space_files
     root, roots = _roots(tmp_path)
     directory = root / "captua-testing-1"
     (directory / "captures").mkdir(parents=True)
     (directory / "previews").mkdir()
     (directory / "captures" / "keep.jpg").write_bytes(b"x")
     left = []
-    ts._rmdir_up([str(directory)], [], roots, left)
+    testing_space_files._rmdir_up([str(directory)], [], roots, left)
     assert left == [f"{directory}: not empty, left"]
     assert (directory / "captures" / "keep.jpg").exists()
     assert not (directory / "previews").exists()
@@ -144,7 +144,7 @@ def test_a_directory_with_a_file_is_left_and_reported(tmp_path):
 
 @pytest.mark.unit
 def test_symlinks_are_not_followed(tmp_path):
-    from app.core import testing_space as ts
+    from app.core import testing_space_files
     root, roots = _roots(tmp_path)
     outside = tmp_path / "outside"
     (outside / "inner").mkdir(parents=True)
@@ -154,7 +154,7 @@ def test_symlinks_are_not_followed(tmp_path):
     linked = root / "captua-testing-2"
     linked.symlink_to(outside, target_is_directory=True)
     left = []
-    ts._rmdir_up([str(directory), str(linked)], [], roots, left)
+    testing_space_files._rmdir_up([str(directory), str(linked)], [], roots, left)
     assert left == [f"{directory}: not empty, left", f"{linked}: a symlink, not followed"]
     assert (outside / "inner").is_dir()
     assert os.path.islink(directory / "captures")
@@ -162,12 +162,12 @@ def test_symlinks_are_not_followed(tmp_path):
 
 @pytest.mark.unit
 def test_a_directory_outside_the_testing_namespace_is_kept(tmp_path):
-    from app.core import testing_space as ts
+    from app.core import testing_space_files
     root, roots = _roots(tmp_path)
     directory = root / "real-project"
     (directory / "captures").mkdir(parents=True)
     left = []
-    ts._rmdir_up([str(directory)], [], roots, left)
+    testing_space_files._rmdir_up([str(directory)], [], roots, left)
     # The subdirectory fails the testing-place check and stays; the directory itself is not empty.
     assert (directory / "captures").is_dir()
     assert left == [f"{directory}: not empty, left"]
@@ -175,8 +175,8 @@ def test_a_directory_outside_the_testing_namespace_is_kept(tmp_path):
 
 @pytest.mark.unit
 def test_a_directory_already_gone_is_not_reported(tmp_path):
-    from app.core import testing_space as ts
+    from app.core import testing_space_files
     root, roots = _roots(tmp_path)
     left = []
-    ts._rmdir_up([str(root / "captua-testing-9")], [], roots, left)
+    testing_space_files._rmdir_up([str(root / "captua-testing-9")], [], roots, left)
     assert left == []

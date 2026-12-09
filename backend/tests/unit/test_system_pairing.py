@@ -805,7 +805,8 @@ def test_offsite_job_that_never_finishes_stops_the_apply(unit, schedulers, monke
 
 
 def _try_offsite_job():
-    from app.core.offsite_free import FreeRefused, offsite_jobs
+    from app.core.offsite_free import FreeRefused
+    from app.core.offsite_free_jobs import offsite_jobs
 
     try:
         job = offsite_jobs.reserve(1, "restore")
@@ -862,7 +863,7 @@ def test_offsite_job_counted_until_its_thread_ends():
     import threading
 
     from app.core import unit_activity
-    from app.core.offsite_free import offsite_jobs
+    from app.core.offsite_free_jobs import offsite_jobs
 
     release, inside = threading.Event(), threading.Event()
 
