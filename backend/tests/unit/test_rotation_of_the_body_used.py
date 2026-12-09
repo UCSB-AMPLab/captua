@@ -31,6 +31,7 @@ import pytest
 from PIL import Image
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_ptp_session
 import capture.project_manager as project_manager_module
 import capture.service as capture_service
 from capture.camera import CameraConfig
@@ -76,7 +77,7 @@ def backend(rig, registry, system_log, monkeypatch):  # noqa: F811
         outpath.write_bytes(_jpeg_bytes())
         return 0.0, outpath
 
-    monkeypatch.setattr(gb._PTPSession, "capture", stub_capture)
+    monkeypatch.setattr(gphoto2_ptp_session._PTPSession, "capture", stub_capture)
     backend = gb.GPhoto2Backend(logging.getLogger(LOGGER))
     backend._registry_factory = lambda: CameraRegistry(registry_path=registry.registry_path)
     backend._system_log = lambda **row: system_log.append(row)

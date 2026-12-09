@@ -28,6 +28,7 @@ from pathlib import Path
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_init, gphoto2_ptp_session
 from capture.camera_registry import CameraRegistry
 
 
@@ -224,9 +225,9 @@ def rig(monkeypatch, tmp_path):
             actual.write_bytes(b"jpeg")
         return 0.0, actual
 
-    monkeypatch.setattr(gb, "gp", _fake_gp(rig))
-    monkeypatch.setattr(gb, "_GP_AVAILABLE", True)
-    monkeypatch.setattr(gb._PTPSession, "capture", stub_capture)
+    monkeypatch.setattr(gphoto2_init, "gp", _fake_gp(rig))
+    monkeypatch.setattr(gphoto2_init, "_GP_AVAILABLE", True)
+    monkeypatch.setattr(gphoto2_ptp_session._PTPSession, "capture", stub_capture)
     return rig
 
 

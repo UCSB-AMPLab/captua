@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_init, gphoto2_ports, gphoto2_ptp_session, gphoto2_sessions
 from capture import service
 from capture.backends.errors import CameraNotConnectedError
 from tests.unit.test_gphoto2_recovery import rig, recovery_state, _session
@@ -30,7 +31,7 @@ def test_s1_service_connection_identification_obeys_preview_backoff(rig, monkeyp
         rig.clock.advance(2)
     assert rig.inits[PORT] == 1, rig.inits
     assert not rig.resets and not backend._claimed_ports
-    until = gb._init_backoff["1-1"][1]
+    until = gphoto2_init._init_backoff["1-1"][1]
     rig.clock.advance(until - rig.clock.now)
     with pytest.raises(CameraNotConnectedError):
         service.capture_preview_frame(1)
@@ -74,21 +75,21 @@ def test_s3_operator_text_has_label_but_no_usb_or_camera_file_path(monkeypatch, 
     with caplog.at_level(logging.INFO, logger=gb.__name__):
         if ending == "move":
             def move(port):
-                raise gb._PortMoved("usb:001,009", port)
+                raise gphoto2_init._PortMoved("usb:001,009", port)
             with pytest.raises(RuntimeError) as caught:
                 backend._open_claimed(0, MODEL, PORT, False, move)
         elif ending == "file":
             session = backend._get_or_open_session(0)
             session._unsolicited.add((path.folder, path.name))
-            with pytest.raises(gb.CaptureAttributionError) as caught:
+            with pytest.raises(gphoto2_init.CaptureAttributionError) as caught:
                 session._capture_file(path)
             backend._close_session(0)
         else:
             if ending == "read":
                 monkeypatch.setattr(gp.Camera, "wait_for_event", lambda *a: (_ for _ in ()).throw(gp.GPhoto2Error("[-7] read")))
             else:
-                monkeypatch.setattr(gb, "_OPEN_DRAIN_EVENTS", 0)
-            with pytest.raises(gb.CaptureAttributionError) as caught:
+                monkeypatch.setattr(gphoto2_ptp_session, "_OPEN_DRAIN_EVENTS", 0)
+            with pytest.raises(gphoto2_init.CaptureAttributionError) as caught:
                 backend._get_or_open_session(0)
     text = str(caught.value)
     assert text.startswith("Camera 0"), text
@@ -102,7 +103,7 @@ def test_s4_logging_formats_only_in_memory_data(rig, monkeypatch):
     backend = gb.GPhoto2Backend(logging.getLogger("test"))
     backend._port_map = {0: (MODEL, PORT)}
     backend._serial_by_port[PORT] = "A"
-    backend._roles_by_port = {PORT: (gb._hardware_id(MODEL, "A"), "right")}
+    backend._roles_by_port = {PORT: (gphoto2_ports._hardware_id(MODEL, "A"), "right")}
     reads = []
     backend._role_reader = lambda key: (reads.append(True), "left")[1]
     labels = backend._open_labels(0, PORT)
@@ -122,16 +123,16 @@ def test_s4_logging_formats_only_in_memory_data(rig, monkeypatch):
                 lines.append(record.getMessage())
 
     handler = Handler()
-    logger = gb._WAIT_LOG
+    logger = gphoto2_init._WAIT_LOG
     level = logger.level
     logger.addHandler(handler)
     logger.setLevel(logging.INFO)
-    token = gb._OPEN_LABELS.set(labels)
+    token = gphoto2_init._OPEN_LABELS.set(labels)
     try:
-        with gb._wait_log(PORT, "startup events") as details:
+        with gphoto2_init._wait_log(PORT, "startup events") as details:
             details.update(count=1, files=1)
     finally:
-        gb._OPEN_LABELS.reset(token)
+        gphoto2_init._OPEN_LABELS.reset(token)
         logger.removeHandler(handler)
         logger.setLevel(level)
     assert not reads, "log formatting read the role from disk"
@@ -146,7 +147,7 @@ def test_s4_existing_registry_read_populates_and_invalidates_role_memory(rig):
     entry = {"role": "right", "image_format": "JPEG"}
     backend._registry_factory = lambda: SimpleNamespace(get_camera_by_id=lambda key: entry)
     backend._role_reader = lambda key: (_ for _ in ()).throw(AssertionError("extra read"))
-    hw_id = gb._hardware_id(MODEL, "A")
+    hw_id = gphoto2_ports._hardware_id(MODEL, "A")
     backend._read_stored_format(hw_id)
     assert str(backend._open_labels(0, PORT)[PORT]) == "Camera 0 (right)"
     entry["role"] = None
@@ -172,11 +173,11 @@ def test_s3_cached_native_error_details_stay_out_of_operator_text(rig):
     backend = gb.GPhoto2Backend(logging.getLogger("test"))
     backend._port_map = {0: (MODEL, PORT)}
     backend._serial_by_port[PORT] = "A"
-    gb._init_backoff["1-1"] = (rig.attachment(PORT), rig.clock.now + 20,
+    gphoto2_init._init_backoff["1-1"] = (rig.attachment(PORT), rig.clock.now + 20,
                                f"[-10] {PORT} /private/camera/file.jpg")
     with pytest.raises(RuntimeError) as caught:
         backend._open_claimed(0, MODEL, PORT, False, lambda port:
-            gb._init_camera(MODEL, port, rig.attachment(port), False))
+            gphoto2_init._init_camera(MODEL, port, rig.attachment(port), False))
     assert "usb:" not in str(caught.value) and "/private/camera" not in str(caught.value)
 
 
@@ -198,7 +199,7 @@ def test_s2_timeout_names_an_unidentified_holder_as_the_other_camera(rig, monkey
     backend = gb.GPhoto2Backend(logging.getLogger("test"))
     backend._port_map = {2: (MODEL, PORT), 0: (MODEL, OTHER)}
     backend._serial_by_port[OTHER] = "A"
-    backend._roles_by_port[OTHER] = (gb._hardware_id(MODEL, "A"), "left")
+    backend._roles_by_port[OTHER] = (gphoto2_ports._hardware_id(MODEL, "A"), "left")
     entered, release = threading.Event(), threading.Event()
     errors = []
 
@@ -217,7 +218,7 @@ def test_s2_timeout_names_an_unidentified_holder_as_the_other_camera(rig, monkey
             backend._release_port(2, PORT)
 
     rig.init_hook = native
-    monkeypatch.setattr(gb, "_INIT_LOCK_WAIT_S", .01)
+    monkeypatch.setattr(gphoto2_init, "_INIT_LOCK_WAIT_S", .01)
     worker = threading.Thread(target=holder, daemon=True)
     worker.start()
     try:
@@ -240,10 +241,10 @@ def test_l1_other_recovery_messages_name_the_requested_index(rig, monkeypatch, f
     if failure == "identity":
         backend._pins[2] = "expected"
         rig.script.settings.pop("serialnumber", None)
-        with pytest.raises(gb.CameraIdentityError) as caught:
+        with pytest.raises(gphoto2_ports.CameraIdentityError) as caught:
             backend._open_identified_session(2, MODEL, PORT)
     else:
-        monkeypatch.setattr(gb, "range", lambda *a: [], raising=False)
+        monkeypatch.setattr(gphoto2_sessions, "range", lambda *a: [], raising=False)
         with pytest.raises(RuntimeError) as caught:
             backend._open_claimed(2, MODEL, PORT, True, lambda port: None)
     assert str(caught.value).startswith("Camera 2:"), str(caught.value)

@@ -18,6 +18,7 @@ import time
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_init, gphoto2_ports
 from app.core import unit_activity
 from capture.backends.errors import CameraNotAnsweringError
 from tests.unit.test_gphoto2_recovery import rig, recovery_state  # noqa: F401
@@ -36,13 +37,13 @@ class _GateClock:
         return time.monotonic() + self.offset
 
     def pass_hung_limit(self):
-        self.offset += gb._INIT_HUNG_S + 1
+        self.offset += gphoto2_init._INIT_HUNG_S + 1
 
 
 @pytest.fixture
 def gate_clock(monkeypatch):
     clock = _GateClock()
-    monkeypatch.setattr(gb, "_init_wait_clock", clock)
+    monkeypatch.setattr(gphoto2_init, "_init_wait_clock", clock)
     return clock
 
 
@@ -93,12 +94,12 @@ def _in_thread(target, *args):
 
 
 def test_the_constant_is_thirty_seconds():
-    assert gb._INIT_HUNG_S == 30.0
+    assert gphoto2_init._INIT_HUNG_S == 30.0
 
 
 def test_a_waiter_names_the_camera_whose_init_has_not_returned(two_bodies, rig, gate_clock, monkeypatch):
     hang = _Hang(rig)
-    monkeypatch.setattr(gb, "_INIT_LOCK_WAIT_S", .01)
+    monkeypatch.setattr(gphoto2_init, "_INIT_LOCK_WAIT_S", .01)
     worker, _ = _in_thread(lambda: backend_open(two_bodies, 0))
     try:
         assert hang.entered.wait(2)
@@ -150,7 +151,7 @@ def test_a_lock_wait_that_starts_early_ends_when_the_limit_passes(two_bodies, ri
         time.sleep(.2)
         assert waiter.is_alive()
         gate_clock.pass_hung_limit()
-        waiter.join(gb._HUNG_LOCK_CHECK_S + 3)
+        waiter.join(gphoto2_init._HUNG_LOCK_CHECK_S + 3)
         assert not waiter.is_alive()
         assert len(errors) == 1 and isinstance(errors[0], CameraNotAnsweringError)
     finally:
@@ -169,7 +170,7 @@ def test_the_device_rows_say_which_camera_is_not_answering(two_bodies, rig, gate
         rows = {row["index"]: row for row in two_bodies.list_devices()}
         assert rows[0]["not_answering"] is True
         assert rows[0]["serial"] == "A"
-        assert rows[0]["hardware_id"] == gb._hardware_id(MODEL, "A")
+        assert rows[0]["hardware_id"] == gphoto2_ports._hardware_id(MODEL, "A")
         assert rows[1]["not_answering"] is False
         assert rows[1]["serial"] == "B"
         # The other body's open session keeps working.

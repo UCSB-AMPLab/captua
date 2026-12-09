@@ -31,7 +31,7 @@ from pathlib import Path
 
 import pytest
 
-import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_ptp_session
 from capture.backends.errors import CaptureFormatNotSetError
 from tests.unit.test_gphoto2_stored_format import (  # noqa: F401  (rig, registry, system_log, backend are fixtures)
     HW_A, LOGGER, PORT_A, SERIAL_A, _store, backend, registry, rig, system_log,
@@ -45,13 +45,13 @@ pytestmark = pytest.mark.unit
 def shutter(monkeypatch):
     """Every shutter fired, by port."""
     fired = []
-    real = gb._PTPSession.capture
+    real = gphoto2_ptp_session._PTPSession.capture
 
     def counting(self, outpath, *args, **kwargs):
         fired.append(self.port)
         return real(self, outpath, *args, **kwargs)
 
-    monkeypatch.setattr(gb._PTPSession, "capture", counting)
+    monkeypatch.setattr(gphoto2_ptp_session._PTPSession, "capture", counting)
     return fired
 
 

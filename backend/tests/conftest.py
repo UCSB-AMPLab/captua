@@ -512,6 +512,6 @@ def _camera_kind_isolated(monkeypatch, tmp_path_factory):
 @pytest.fixture(autouse=True)
 def _gphoto2_init_backoff_isolated(monkeypatch):
     """Each test owns its process-wide failed-init back-off state."""
-    from capture.backends import gphoto2_backend
+    from capture.backends import gphoto2_init
 
-    monkeypatch.setattr(gphoto2_backend, "_init_backoff", {})
+    monkeypatch.setattr(gphoto2_init, "_init_backoff", {})

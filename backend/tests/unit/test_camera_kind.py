@@ -536,10 +536,10 @@ def test_the_report_says_which_drivers_are_missing(monkeypatch):
 
 @pytest.mark.unit
 def test_availability_reads_the_driver_modules(monkeypatch):
-    from capture.backends import chdk_backend, gphoto2_backend, picamera2_backend
+    from capture.backends import chdk_backend, gphoto2_init, picamera2_backend
 
     monkeypatch.setattr(picamera2_backend, "_PICAMERA2_AVAILABLE", False)
-    monkeypatch.setattr(gphoto2_backend, "_GP_AVAILABLE", True)
+    monkeypatch.setattr(gphoto2_init, "_GP_AVAILABLE", True)
     monkeypatch.setattr(chdk_backend, "_PYCHDK_AVAILABLE", False)
     assert camera_kind._real_availability() == {"picamera2": False, "gphoto2": True, "chdk": False}
 

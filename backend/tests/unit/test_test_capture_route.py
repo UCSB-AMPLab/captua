@@ -477,11 +477,12 @@ def test_focus_check_busy_trigger_on_a_dslr_is_a_504(client, monkeypatch, tmp_pa
     # of test_gphoto2_capture_timeout: the body stays busy, the focus check
     # gives up after one attempt and 20 s of (fake) clock, and the route
     # answers 504.
-    import capture.backends.gphoto2_backend as gb
+    import time
+
     from tests.unit import test_gphoto2_capture_timeout as harness
 
     clock = harness._Clock()
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
     script = harness._Script(
         events=[(harness.GP_EVENT_TIMEOUT, None, 0.5)], clock=clock
     )
