@@ -1218,7 +1218,7 @@ def delete_image(
 # Masters whose bytes a browser cannot display are recognised by
 # `is_raw_suffix` (app/core/paths.py); the RAW backend writes a
 # `<stem>_preview.jpg` sidecar for each one, where preview_sidecar_of places it
-# (capture/backends/gphoto2_backend.py).
+# (capture/backends/gphoto2_ptp_session.py).
 
 # Masters a browser displays as they are, so they are their own preview.
 _BROWSER_DISPLAYABLE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")

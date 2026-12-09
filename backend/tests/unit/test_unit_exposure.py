@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_init, gphoto2_ptp_session
 import capture.backends.chdk_backend as cb
 from capture import exposure
 from capture.camera import CameraConfig
@@ -201,9 +202,9 @@ def rig(monkeypatch, tmp_path):
         outpath.write_bytes(b"jpeg")
         return 0.0, outpath
 
-    monkeypatch.setattr(gb, "gp", _fake_gp(rig))
-    monkeypatch.setattr(gb, "_GP_AVAILABLE", True)
-    monkeypatch.setattr(gb._PTPSession, "capture", stub_capture)
+    monkeypatch.setattr(gphoto2_init, "gp", _fake_gp(rig))
+    monkeypatch.setattr(gphoto2_init, "_GP_AVAILABLE", True)
+    monkeypatch.setattr(gphoto2_ptp_session._PTPSession, "capture", stub_capture)
     return rig
 
 
@@ -393,19 +394,19 @@ def _at_the_shutter(monkeypatch, rig, port):
         outpath.write_bytes(b"jpeg")
         return 0.0, outpath
 
-    monkeypatch.setattr(gb._PTPSession, "capture", shutter)
+    monkeypatch.setattr(gphoto2_ptp_session._PTPSession, "capture", shutter)
     return seen
 
 
 def _count_fetches(monkeypatch):
     fetched = []
-    real = gb.gp.Camera.get_config
+    real = gphoto2_init.gp.Camera.get_config
 
     def get_config(self):
         fetched.append(self.port)
         return real(self)
 
-    monkeypatch.setattr(gb.gp.Camera, "get_config", get_config)
+    monkeypatch.setattr(gphoto2_init.gp.Camera, "get_config", get_config)
     return fetched
 
 
@@ -514,14 +515,14 @@ def test_a_value_the_camera_refuses_is_tried_once_per_capture(monkeypatch, rig, 
     rig.refused[(PORT_A, "shutterspeed")] = {"1/125"}
     _take(backend, tmp_path, "a")
     tried = []
-    real = gb.gp.Camera.set_config
+    real = gphoto2_init.gp.Camera.set_config
 
     def set_config(self, cfg):
         if "shutterspeed" in cfg.pending:
             tried.append(cfg.pending["shutterspeed"])
         return real(self, cfg)
 
-    monkeypatch.setattr(gb.gp.Camera, "set_config", set_config)
+    monkeypatch.setattr(gphoto2_init.gp.Camera, "set_config", set_config)
     for n in range(3):
         _take(backend, tmp_path, f"b{n}")
         assert tried == ["1/125"] * (n + 1)
@@ -574,13 +575,13 @@ def _shutter_speeds(monkeypatch, rig):
         outpath.write_bytes(b"jpeg")
         return 0.0, outpath
 
-    monkeypatch.setattr(gb._PTPSession, "capture", shutter)
+    monkeypatch.setattr(gphoto2_ptp_session._PTPSession, "capture", shutter)
     return seen
 
 
 def _fail_reads(monkeypatch, reason, times=1):
     """Make the session's next `times` exposure fetches for `reason` ("exposure check" or "exposure read-back") fail."""
-    real = gb._PTPSession._read_back_exposure
+    real = gphoto2_ptp_session._PTPSession._read_back_exposure
     left = [times]
 
     def read(self, why="exposure read-back"):
@@ -589,7 +590,7 @@ def _fail_reads(monkeypatch, reason, times=1):
             return None
         return real(self, why)
 
-    monkeypatch.setattr(gb._PTPSession, "_read_back_exposure", read)
+    monkeypatch.setattr(gphoto2_ptp_session._PTPSession, "_read_back_exposure", read)
 
 
 def _chosen_rig(rig, backend, registry):
@@ -862,8 +863,8 @@ def _unreadable_once(monkeypatch, widget, reason="exposure check", missing=False
     With `missing`, the widget is not found in that tree at all (its lookup
     fails), instead of found and unreadable.
     """
-    real_read = gb._PTPSession._read_back_exposure
-    real_get = gb.gp.Camera.get_config
+    real_read = gphoto2_ptp_session._PTPSession._read_back_exposure
+    real_get = gphoto2_init.gp.Camera.get_config
     armed, left = [False], [1]
 
     def get_config(self):
@@ -892,8 +893,8 @@ def _unreadable_once(monkeypatch, widget, reason="exposure check", missing=False
             armed[0] = True
         return real_read(self, why)
 
-    monkeypatch.setattr(gb.gp.Camera, "get_config", get_config)
-    monkeypatch.setattr(gb._PTPSession, "_read_back_exposure", read)
+    monkeypatch.setattr(gphoto2_init.gp.Camera, "get_config", get_config)
+    monkeypatch.setattr(gphoto2_ptp_session._PTPSession, "_read_back_exposure", read)
 
 
 @pytest.mark.unit
@@ -1013,9 +1014,9 @@ def test_a_quick_scan_that_fails_after_setting_back_still_writes_the_row(
 
     def failing(self, outpath, retry=None, retry_delay=None, focus_check=False):
         seen.append(rig.bodies[PORT_A]["iso"])
-        raise gb.gp.GPhoto2Error("-110 busy")
+        raise gphoto2_init.gp.GPhoto2Error("-110 busy")
 
-    monkeypatch.setattr(gb._PTPSession, "capture", failing)
+    monkeypatch.setattr(gphoto2_ptp_session._PTPSession, "capture", failing)
     config = CameraConfig(camera_index=0, image_format="JPEG", raw=False, encoding="jpg", **TAKEN)
     config.image_format_required = True
     with pytest.raises(RuntimeError):
@@ -1154,7 +1155,7 @@ def test_a_quick_scan_sets_its_format_and_the_exposure_back(monkeypatch, rig, ba
         outpath.write_bytes(b"jpeg")
         return 0.0, outpath
 
-    monkeypatch.setattr(gb._PTPSession, "capture", shutter)
+    monkeypatch.setattr(gphoto2_ptp_session._PTPSession, "capture", shutter)
     config = CameraConfig(camera_index=0, image_format="JPEG", raw=False, encoding="jpg", **TAKEN)
     config.image_format_required = True
     backend.capture_image(tmp_path / "quick.jpg", config)
@@ -1254,7 +1255,7 @@ def test_a_refresh_that_cannot_read_keeps_the_choices(monkeypatch, rig, backend)
     def refused(self):
         raise _GPhoto2Error("-7: I/O")
 
-    monkeypatch.setattr(gb.gp.Camera, "get_config", refused)
+    monkeypatch.setattr(gphoto2_init.gp.Camera, "get_config", refused)
     backend.refresh_exposure_choices(wait=True)
 
     assert backend.held_exposure()[0]["choices"]["shutter_speed"] == ["auto"]

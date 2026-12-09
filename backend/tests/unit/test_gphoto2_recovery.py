@@ -1,12 +1,14 @@
 """Recovery targets the failing body and bounds session startup."""
 import logging
 import threading
+import time
 from collections import Counter
 from types import SimpleNamespace
 
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_init, gphoto2_ports, gphoto2_ptp_session
 from tests.unit.test_gphoto2_capture_timeout import (
     _Clock, _Script, _config, _file_path, _make_backend, _make_fake_gp,
     MODEL, PORT, GP_EVENT_TIMEOUT, GP_EVENT_FILE_ADDED, GP_EVENT_UNKNOWN,
@@ -15,8 +17,8 @@ from tests.unit.test_gphoto2_capture_timeout import (
 
 @pytest.fixture(autouse=True)
 def recovery_state(monkeypatch):
-    monkeypatch.setattr(gb, "_reset_attempts", {})
-    monkeypatch.setattr(gb, "_recent_resets", {})
+    monkeypatch.setattr(gphoto2_init, "_reset_attempts", {})
+    monkeypatch.setattr(gphoto2_init, "_recent_resets", {})
 
 
 @pytest.fixture
@@ -55,11 +57,11 @@ def rig(monkeypatch):
     fake.Camera = Camera
     fake.PortInfoList.__getitem__ = lambda self, idx: idx
     fake.PortInfoList.lookup_path = lambda self, path: path
-    monkeypatch.setattr(gb, "gp", fake)
-    monkeypatch.setattr(gb, "_GP_AVAILABLE", True)
-    monkeypatch.setattr(gb, "_monotonic", clock)
-    monkeypatch.setattr(gb, "_usb_sleep", clock.advance, raising=False)
-    monkeypatch.setattr(gb, "_recent_resets", {}, raising=False)
+    monkeypatch.setattr(gphoto2_init, "gp", fake)
+    monkeypatch.setattr(gphoto2_init, "_GP_AVAILABLE", True)
+    monkeypatch.setattr(gphoto2_init, "_monotonic", clock)
+    monkeypatch.setattr(gphoto2_init, "_usb_sleep", clock.advance, raising=False)
+    monkeypatch.setattr(gphoto2_init, "_recent_resets", {}, raising=False)
     monkeypatch.setattr(gb.GPhoto2Backend, "_load_pins", lambda self: None)
     monkeypatch.setattr(gb.GPhoto2Backend, "_save_pins", lambda self: None)
 
@@ -67,16 +69,16 @@ def rig(monkeypatch):
         values = state.ports.get(port)
         return (values[0], values[1], values[2], 0x04a9, 0x32e1) if values else None
 
-    monkeypatch.setattr(gb, "_usb_attachment", attachment, raising=False)
-    monkeypatch.setattr(gb, "_port_at_socket", lambda sock: next(
+    monkeypatch.setattr(gphoto2_init, "_usb_attachment", attachment, raising=False)
+    monkeypatch.setattr(gphoto2_init, "_port_at_socket", lambda sock: next(
         (p for p, a in state.ports.items() if a[0] == sock), None), raising=False)
-    monkeypatch.setattr(gb, "_usb_open", lambda node, flags: node, raising=False)
-    monkeypatch.setattr(gb, "_usb_close", state.closed.append, raising=False)
+    monkeypatch.setattr(gphoto2_init, "_usb_open", lambda node, flags: node, raising=False)
+    monkeypatch.setattr(gphoto2_init, "_usb_close", state.closed.append, raising=False)
 
     def descriptor(fd, size):
         return state.descriptors.get(fd, bytes(8) + bytes.fromhex("a904e132") + bytes(6))
 
-    monkeypatch.setattr(gb, "_usb_read", descriptor, raising=False)
+    monkeypatch.setattr(gphoto2_init, "_usb_read", descriptor, raising=False)
 
     def reset(fd, request, arg):
         state.resets.append(fd)
@@ -89,7 +91,7 @@ def rig(monkeypatch):
         else:
             state.wedged.pop(PORT, None)
 
-    monkeypatch.setattr(gb, "_usb_ioctl", reset, raising=False)
+    monkeypatch.setattr(gphoto2_init, "_usb_ioctl", reset, raising=False)
     state.attachment = attachment
     return state
 
@@ -167,7 +169,7 @@ def test_replacement_at_old_address_is_not_reset(rig):
     rig.ports[PORT] = ("3-1", 5, 456)
     rig.wedged[PORT] = -10
     with pytest.raises(rig.gp.GPhoto2Error):
-        gb._init_camera(MODEL, PORT, expected, True)
+        gphoto2_init._init_camera(MODEL, PORT, expected, True)
     assert not rig.resets
 
 
@@ -198,13 +200,13 @@ def test_init_lock_serialises_bodies_and_releases_on_failure(rig, monkeypatch):
     release = threading.Event()
     second_entered = threading.Event()
     queued = threading.Event()
-    original_wait = gb._INIT_LOCK._condition.wait
+    original_wait = gphoto2_init._INIT_LOCK._condition.wait
 
     def wait(timeout=None):
         queued.set()
         return original_wait(timeout)
 
-    monkeypatch.setattr(gb._INIT_LOCK._condition, "wait", wait)
+    monkeypatch.setattr(gphoto2_init._INIT_LOCK._condition, "wait", wait)
     errors = []
 
     def hook(port):
@@ -218,7 +220,7 @@ def test_init_lock_serialises_bodies_and_releases_on_failure(rig, monkeypatch):
 
     def run(port):
         try:
-            session = gb._PTPSession(port, MODEL, logging.getLogger("test"))
+            session = gphoto2_ptp_session._PTPSession(port, MODEL, logging.getLogger("test"))
             session.close()
         except rig.gp.GPhoto2Error:
             pass
@@ -247,8 +249,8 @@ def _session(monkeypatch, before=(), after=None, trigger_error=False):
     clock = _Clock()
     script = _Script(clock=clock, events=after)
     backend, fake = _make_backend(monkeypatch, script)
-    monkeypatch.setattr(gb, "_monotonic", clock)
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(gphoto2_init, "_monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
     original = fake.Camera.wait_for_event
     pending = list(before)
 
@@ -329,7 +331,7 @@ def test_waits_reach_the_journal_logger(monkeypatch, tmp_path, caplog):
 
 def test_reset_descriptor_is_opened_before_the_failed_init(rig, monkeypatch):
     seen = []
-    monkeypatch.setattr(gb, "_usb_open", lambda node, flags: (seen.append("fd"), node)[1])
+    monkeypatch.setattr(gphoto2_init, "_usb_open", lambda node, flags: (seen.append("fd"), node)[1])
     rig.init_hook = lambda port: seen.append("init")
     rig.wedged[PORT] = -10
     gb.GPhoto2Backend(logging.getLogger("test")).list_devices()
@@ -341,13 +343,13 @@ def test_reset_wait_does_not_hold_the_init_lock(rig, monkeypatch):
     acquired = []
 
     def settle(seconds):
-        got = gb._INIT_LOCK.acquire(blocking=False)
+        got = gphoto2_init._INIT_LOCK.acquire(blocking=False)
         acquired.append(got)
         if got:
-            gb._INIT_LOCK.release()
+            gphoto2_init._INIT_LOCK.release()
         rig.clock.advance(seconds)
 
-    monkeypatch.setattr(gb, "_usb_sleep", settle)
+    monkeypatch.setattr(gphoto2_init, "_usb_sleep", settle)
     rig.wedged[PORT] = -10
     gb.GPhoto2Backend(logging.getLogger("test")).list_devices()
     assert acquired and all(acquired)
@@ -366,8 +368,8 @@ def test_delayed_reenumeration_after_failed_same_address_retry(rig, monkeypatch)
 
     rig.wedged[PORT] = -10
     # A reset can succeed while PTP stays wedged until the delayed disconnect.
-    monkeypatch.setattr(gb, "_usb_ioctl", lambda *a: rig.resets.append(a[0]))
-    monkeypatch.setattr(gb, "_port_at_socket", socket_port)
+    monkeypatch.setattr(gphoto2_init, "_usb_ioctl", lambda *a: rig.resets.append(a[0]))
+    monkeypatch.setattr(gphoto2_init, "_port_at_socket", socket_port)
     backend = gb.GPhoto2Backend(logging.getLogger("test"))
     rows = backend.list_devices()
     assert len(rig.resets) == 1
@@ -392,7 +394,7 @@ def test_reenumerated_body_can_be_reset_again_after_cooldown(rig):
 
 
 def test_event_cap_fails_before_trigger_and_bounds_remembered_files(monkeypatch, tmp_path):
-    monkeypatch.setattr(gb, "_OPEN_DRAIN_EVENTS", 3)
+    monkeypatch.setattr(gphoto2_ptp_session, "_OPEN_DRAIN_EVENTS", 3)
     backend, script, _, _ = _session(monkeypatch, before=[
         (GP_EVENT_FILE_ADDED, _file_path(name=f"OLD{n}.JPG"), 0) for n in range(4)])
     with pytest.raises(RuntimeError, match="startup"):
@@ -416,7 +418,7 @@ def test_pinned_body_with_unreadable_serial_cannot_bypass_move_check(rig):
     backend = gb.GPhoto2Backend(logging.getLogger("test"))
     backend.list_devices()
     rig.script.settings.pop("serialnumber")
-    with pytest.raises(gb.CameraIdentityError, match="identity"):
+    with pytest.raises(gphoto2_ports.CameraIdentityError, match="identity"):
         backend._get_or_open_session(0)
     assert not backend._claimed_ports
 
@@ -424,13 +426,13 @@ def test_pinned_body_with_unreadable_serial_cannot_bypass_move_check(rig):
 def test_journal_handler_receives_wait_info(capsys):
     from app.core.logging_setup import configure_logging
     configure_logging(level="INFO")
-    with gb._wait_log(PORT, "busy capture events"):
+    with gphoto2_init._wait_log(PORT, "busy capture events"):
         pass
     assert "reason=busy capture events duration=" in capsys.readouterr().err
 
 
 def test_sysfs_identity_tracks_socket_address_and_directory_lifetime(monkeypatch, tmp_path):
-    monkeypatch.setattr(gb, "_SYSFS_USB_DEVICES", str(tmp_path))
+    monkeypatch.setattr(gphoto2_ports, "_SYSFS_USB_DEVICES", str(tmp_path))
     entry = tmp_path / "1-1"
 
     def make(dev):
@@ -439,22 +441,22 @@ def test_sysfs_identity_tracks_socket_address_and_directory_lifetime(monkeypatch
             (entry / field).write_text(value)
 
     make(5)
-    seen = gb._usb_attachment(PORT)
+    seen = gphoto2_init._usb_attachment(PORT)
     assert seen == ("1-1", 5, entry.stat().st_ino, 0x04a9, 0x32e1)
-    assert gb._port_at_socket("1-1") == PORT
+    assert gphoto2_init._port_at_socket("1-1") == PORT
     entry.rename(tmp_path / "departed")
     make(9)
-    assert gb._usb_attachment(PORT) is None
-    current = gb._usb_attachment("usb:001,009")
+    assert gphoto2_init._usb_attachment(PORT) is None
+    current = gphoto2_init._usb_attachment("usb:001,009")
     assert current[0] == seen[0] and current[2] != seen[2]
-    assert gb._port_at_socket("1-1") == "usb:001,009"
+    assert gphoto2_init._port_at_socket("1-1") == "usb:001,009"
 
 
 def test_usb_permission_failure_keeps_original_init_error(rig, monkeypatch):
     rig.wedged[PORT] = -10
-    monkeypatch.setattr(gb, "_usb_open", lambda *a: (_ for _ in ()).throw(PermissionError("denied")))
+    monkeypatch.setattr(gphoto2_init, "_usb_open", lambda *a: (_ for _ in ()).throw(PermissionError("denied")))
     with pytest.raises(rig.gp.GPhoto2Error, match="-10"):
-        gb._init_camera(MODEL, PORT, rig.attachment(PORT), True)
+        gphoto2_init._init_camera(MODEL, PORT, rig.attachment(PORT), True)
     assert not rig.resets
 
 
@@ -462,7 +464,7 @@ def test_same_listing_never_resets_twice_after_learning_other_body(rig, monkeypa
     other = "usb:003,002"
     rig.ports[other] = ("3-1", 2, 456)
     rig.wedged[PORT] = -10
-    monkeypatch.setattr(gb, "_usb_ioctl", lambda *a: rig.resets.append(a[0]))
+    monkeypatch.setattr(gphoto2_init, "_usb_ioctl", lambda *a: rig.resets.append(a[0]))
     backend = gb.GPhoto2Backend(logging.getLogger("test"))
     backend._pins = {0: "A", 1: "B"}
     original = rig.gp.Camera.get_config

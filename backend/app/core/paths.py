@@ -18,7 +18,7 @@ from app.core import config
 
 # Masters a browser cannot display. A RAW capture from the gphoto2 backend has
 # a JPEG copy of its embedded preview, named and placed by preview_sidecar_of
-# (capture/backends/gphoto2_backend.py, _write_raw_preview). Capture writes
+# (capture/backends/gphoto2_formats.py, _write_raw_preview). Capture writes
 # only .cr2 among these today; the rest are recognised so that a RAW master
 # of another make is never treated as displayable.
 #

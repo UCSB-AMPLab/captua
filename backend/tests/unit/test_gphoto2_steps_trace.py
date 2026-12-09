@@ -25,6 +25,9 @@ import types
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_exposure, gphoto2_init, gphoto2_ports, gphoto2_ptp_session, usb_topology
+from capture.backends.base import normalise_image_format
+from capture.backends.errors import CameraNotAnsweringError, CameraNotConnectedError, CaptureFormatUnavailableError
 
 pytestmark = pytest.mark.unit
 
@@ -121,10 +124,10 @@ def test_build_port_map_detects_when_given_no_detection(monkeypatch, caplog):
         yield
         events.append("leave unattributed")
 
-    monkeypatch.setattr(gb, "gp", types.SimpleNamespace(Camera=Camera), raising=False)
+    monkeypatch.setattr(gphoto2_init, "gp", types.SimpleNamespace(Camera=Camera), raising=False)
     monkeypatch.setattr(gb.camera_log_lines, "unattributed", unattributed)
-    monkeypatch.setattr(gb, "_usb_attachment", lambda port: ("att", port))
-    monkeypatch.setattr(gb, "_monotonic", lambda: 42.0)
+    monkeypatch.setattr(gphoto2_init, "_usb_attachment", lambda port: ("att", port))
+    monkeypatch.setattr(gphoto2_init, "_monotonic", lambda: 42.0)
 
     port_map = backend._build_port_map({}, {})
 
@@ -155,7 +158,7 @@ def test_build_port_map_with_nothing_detected_warns(caplog):
 
 
 def _session(monkeypatch, events, read, *, refuse=(), readback=None, readback_fails=False):
-    session = object.__new__(gb._PTPSession)
+    session = object.__new__(gphoto2_ptp_session._PTPSession)
     session.port = "usb:001,004"
     session._label = "Camera 0 (left)"
     session._logger = logging.getLogger(LOGGER)
@@ -180,8 +183,8 @@ def _session(monkeypatch, events, read, *, refuse=(), readback=None, readback_fa
 
     session._set_config = set_config
     session._cam = Cam()
-    monkeypatch.setattr(gb, "_wait_log", wait_log)
-    monkeypatch.setattr(gb, "_exposure_of", lambda cfg: (dict(readback or {}), {"iso": ["400"]}))
+    monkeypatch.setattr(gphoto2_init, "_wait_log", wait_log)
+    monkeypatch.setattr(gphoto2_exposure, "_exposure_of", lambda cfg: (dict(readback or {}), {"iso": ["400"]}))
     return session
 
 
@@ -274,7 +277,7 @@ def test_settle_exposure_when_the_camera_returns_no_settings_tree(monkeypatch, c
     session = _session(monkeypatch, events, read={"iso": "100", "aperture": "8"})
     monkeypatch.undo()
     session._cam = types.SimpleNamespace(get_config=lambda: None)
-    monkeypatch.setattr(gb, "_wait_log", lambda port, reason: contextlib.nullcontext())
+    monkeypatch.setattr(gphoto2_init, "_wait_log", lambda port, reason: contextlib.nullcontext())
 
     session.settle_exposure({"iso": "200", "aperture": "8"})
 
@@ -312,7 +315,7 @@ def _capture_backend(monkeypatch, session, hw_id="canon_S1", mismatch=None, fail
     backend = _bare_backend()
     events = session.events
     monkeypatch.setattr(
-        gb, "gp", types.SimpleNamespace(GPhoto2Error=type("GPhoto2Error", (Exception,), {})),
+        gphoto2_init, "gp", types.SimpleNamespace(GPhoto2Error=type("GPhoto2Error", (Exception,), {})),
         raising=False)
     backend._sessions = {0: session}
     backend._get_camera_lock = lambda index: _RecLock(events, index)
@@ -393,15 +396,15 @@ def test_capture_with_a_named_format_and_none_stored(monkeypatch, caplog):
         body_identified=lambda *a: (seen.append(a), events.append(("identified",) + a)),
     )
 
-    assert seen == [(None, gb._hardware_id("Canon EOS", "idx0"))]
-    assert events[2] == ("identified", None, gb._hardware_id("Canon EOS", "idx0"))
+    assert seen == [(None, gphoto2_ports._hardware_id("Canon EOS", "idx0"))]
+    assert events[2] == ("identified", None, gphoto2_ports._hardware_id("Canon EOS", "idx0"))
     assert events[3:6] == [("apply", None, {}), ("capture", {}), ("end_run", 0, 7)]
     assert events[6] == ("check", None, "a.cr2")
     # The caller's config is left as it was; a copy carries the cleared format.
     assert config.image_format == "raw" and session.config is not config
     assert _logs(caplog)[0] == (
         "INFO",
-        f"[gphoto2] Camera 0: the capture's format {gb.normalise_image_format('raw') or 'raw'} "
+        f"[gphoto2] Camera 0: the capture's format {normalise_image_format('raw') or 'raw'} "
         "was not applied: the session holds no stored format for this body, so the capture "
         "is taken in the format the camera holds",
     )
@@ -454,8 +457,8 @@ def test_capture_writes_a_format_mismatch_after_the_lock(monkeypatch, caplog):
 def test_capture_open_failures(monkeypatch):
     events = []
     session = _CaptureSession(events)
-    backend = _capture_backend(monkeypatch, session, fail=gb.CameraNotConnectedError("no body"))
-    with pytest.raises(gb.CameraNotConnectedError):
+    backend = _capture_backend(monkeypatch, session, fail=CameraNotConnectedError("no body"))
+    with pytest.raises(CameraNotConnectedError):
         backend.capture_image("/x/a.jpg", _cfg())
     assert events == [("lock", 0), ("open", 0), ("unlock", 0)]
 
@@ -619,10 +622,10 @@ def test_a_required_format_with_no_stored_format_to_return_to_is_refused_before_
     session = _QuickSession(events, held=held, stored_format=None)
     backend = _quick_backend(monkeypatch, session, hw_id=hw_id, adopts=adopts)
 
-    with pytest.raises(gb.CaptureFormatUnavailableError) as info:
+    with pytest.raises(CaptureFormatUnavailableError) as info:
         backend.capture_image("/x/a.jpg", _quick_cfg())
 
-    assert info.value.reason == gb.CaptureFormatUnavailableError.NOT_CHOSEN
+    assert info.value.reason == CaptureFormatUnavailableError.NOT_CHOSEN
     assert not [e for e in events if e[0] in ("set", "apply", "capture", "close")]
     assert events[-1] == ("unlock", 0)
     assert _logs(caplog) == [
@@ -657,10 +660,10 @@ def test_a_required_format_is_refused_before_the_shutter_when_the_camera_cannot_
     session = _QuickSession(events, held="RAW", unreadable=True)
     backend = _quick_backend(monkeypatch, session)
 
-    with pytest.raises(gb.CaptureFormatUnavailableError) as info:
+    with pytest.raises(CaptureFormatUnavailableError) as info:
         backend.capture_image("/x/a.jpg", _quick_cfg())
 
-    assert info.value.reason == gb.CaptureFormatUnavailableError.UNAVAILABLE
+    assert info.value.reason == CaptureFormatUnavailableError.UNAVAILABLE
     assert events == [("lock", 0), ("open", 0), ("read", "imageformat"), ("unlock", 0)]
     assert _logs(caplog) == [
         ("WARNING", "[gphoto2] Camera 0: a capture that must be JPEG was refused before the "
@@ -674,10 +677,10 @@ def test_a_required_format_the_camera_refuses_is_set_back_and_refused_before_the
     session = _QuickSession(events, held="RAW", stored_format="RAW+JPEG", refuse={"L"})
     backend = _quick_backend(monkeypatch, session)
 
-    with pytest.raises(gb.CaptureFormatUnavailableError) as info:
+    with pytest.raises(CaptureFormatUnavailableError) as info:
         backend.capture_image("/x/a.jpg", _quick_cfg())
 
-    assert info.value.reason == gb.CaptureFormatUnavailableError.UNAVAILABLE
+    assert info.value.reason == CaptureFormatUnavailableError.UNAVAILABLE
     assert events == [
         ("lock", 0), ("open", 0),
         ("read", "imageformat"),
@@ -697,7 +700,7 @@ def test_a_refused_format_whose_set_back_fails_closes_the_session(monkeypatch):
     session = _QuickSession(events, held="RAW", stored_format="RAW+JPEG", refuse={"L", "RAW"})
     backend = _quick_backend(monkeypatch, session)
 
-    with pytest.raises(gb.CaptureFormatUnavailableError):
+    with pytest.raises(CaptureFormatUnavailableError):
         backend.capture_image("/x/a.jpg", _quick_cfg())
 
     assert events[3:] == [
@@ -852,7 +855,7 @@ def _holding(monkeypatch, events, reads, **kw):
     session.exposure_confirmed = {"iso": "100", "aperture": "8"}
     session.exposure_unconfirmed = []
     reads = list(reads)
-    monkeypatch.setattr(gb, "_exposure_of", lambda cfg: (reads.pop(0), {}))
+    monkeypatch.setattr(gphoto2_exposure, "_exposure_of", lambda cfg: (reads.pop(0), {}))
     return session
 
 
@@ -863,7 +866,7 @@ def test_hold_unit_exposure_with_nothing_changed_fetches_once(monkeypatch):
     found = session.hold_unit_exposure(_cfg())
 
     assert events == [("wait", "usb:001,004", "exposure check"), ("get_config",)]
-    assert found == gb._HeldExposure(held={"iso": "100", "aperture": "8"})
+    assert found == gphoto2_exposure._HeldExposure(held={"iso": "100", "aperture": "8"})
     assert session.exposure_read == {"iso": "100", "aperture": "8", "shutter_speed": "1/60"}
 
 
@@ -886,7 +889,7 @@ def test_hold_unit_exposure_sets_back_what_was_changed_and_reads_it_back(monkeyp
         ("set", "aperture", "8"),
         ("wait", "usb:001,004", "exposure read-back"), ("get_config",),
     ]
-    assert found == gb._HeldExposure(
+    assert found == gphoto2_exposure._HeldExposure(
         held={"iso": "800", "aperture": "8"},
         changed={"iso": "800", "aperture": "11"},
         set_back={"aperture": "8"},
@@ -903,7 +906,7 @@ def test_hold_unit_exposure_sets_back_what_was_changed_and_reads_it_back(monkeyp
         ("WARNING", "[gphoto2] Camera 0 (left): aperture had been changed on the camera to '11'; "
                     "set back to '8' before the capture"),
     ]
-    assert gb._exposure_set_back_row(0, found) == {
+    assert gphoto2_exposure._exposure_set_back_row(0, found) == {
         "level": "ERR", "action": "capture_exposure_not_set_back", "subject": "camera 0",
         "detail": "camera 0 held iso='800', aperture='11', changed on the camera; Captua set aperture "
                   "back to '8' before the capture; iso could not be set back to '100' (the camera "
@@ -971,7 +974,7 @@ def test_hold_unit_exposure_records_nothing_known_when_the_read_back_fails(monke
     # What the camera holds after the write is not known.
     assert found.held == {"iso": None, "aperture": "8"}
     config = types.SimpleNamespace(iso=100, aperture="8")
-    gb._record_held_exposure(config, found.held)
+    gphoto2_exposure._record_held_exposure(config, found.held)
     assert config.iso is None and config.aperture == "8"
 
 
@@ -984,7 +987,7 @@ def test_hold_unit_exposure_when_the_camera_cannot_be_read(monkeypatch, caplog):
 
     assert events == [("wait", "usb:001,004", "exposure check"), ("get_config",)]
     # Nothing known of the camera: every setting with a target is recorded as None.
-    assert found == gb._HeldExposure(held={"iso": None, "aperture": None})
+    assert found == gphoto2_exposure._HeldExposure(held={"iso": None, "aperture": None})
     assert session.exposure_read == {"iso": "100", "aperture": "8"}
     assert _logs(caplog) == [
         ("WARNING", "[gphoto2] Camera 0 (left): the exposure could not be read before the capture; "
@@ -992,7 +995,7 @@ def test_hold_unit_exposure_when_the_camera_cannot_be_read(monkeypatch, caplog):
     ]
 
 
-_SET_BACK = gb._HeldExposure(
+_SET_BACK = gphoto2_exposure._HeldExposure(
     held={"iso": "100", "aperture": "8"}, changed={"iso": "800"}, set_back={"iso": "100"})
 _SET_BACK_ROW = {
     "level": "WARN", "action": "capture_exposure_set_back", "subject": "camera 0",
@@ -1040,7 +1043,7 @@ def test_capture_with_a_chosen_exposure_checks_it_after_the_settings_and_logs_af
 
 def test_capture_with_a_chosen_exposure_and_nothing_changed_writes_no_row(monkeypatch):
     events = []
-    session = _ExposureSession(events, found=gb._HeldExposure(held={"iso": "Auto"}), stored_format="RAW")
+    session = _ExposureSession(events, found=gphoto2_exposure._HeldExposure(held={"iso": "Auto"}), stored_format="RAW")
     backend = _capture_backend(monkeypatch, session)
     config = _cfg()
     config.iso = 100
@@ -1163,7 +1166,7 @@ class _IdxLock:
     def acquire(self):
         if self.not_answering:
             self.events.append(("lock refused", self.index))
-            raise gb.CameraNotAnsweringError(self.index)
+            raise CameraNotAnsweringError(self.index)
         self.events.append(("lock", self.index))
 
     def release(self):
@@ -1220,11 +1223,11 @@ def _walk_backend(monkeypatch, port_map, *, sessions=(), brief=None, current_map
     backend._pinned_serial_confirmed_by_port = lambda i, p: (
         events.append(("pinned_confirmed", i, p)) or "")
     backend._contradicts_pins = lambda i, s: i in contradicts
-    monkeypatch.setattr(gb, "_wait_log", wait_log)
+    monkeypatch.setattr(gphoto2_init, "_wait_log", wait_log)
     monkeypatch.setattr(gb.camera_log_lines, "unattributed", unattributed)
-    monkeypatch.setattr(gb, "_exposure_of", lambda cfg: ({"iso": "100"}, {"iso": ["100"]}))
-    monkeypatch.setattr(gb, "_session_exposure", lambda s: {"from": s.port})
-    monkeypatch.setattr(gb.usb_topology, "from_gphoto2_port", lambda port, sysfs_root=None: f"topo-{port}")
+    monkeypatch.setattr(gphoto2_exposure, "_exposure_of", lambda cfg: ({"iso": "100"}, {"iso": ["100"]}))
+    monkeypatch.setattr(gphoto2_exposure, "_session_exposure", lambda s: {"from": s.port})
+    monkeypatch.setattr(usb_topology, "from_gphoto2_port", lambda port, sysfs_root=None: f"topo-{port}")
     return backend, events
 
 
@@ -1249,7 +1252,7 @@ def test_identify_unknown_ports_every_path(monkeypatch, caplog):
         sessions={1: _Sess([], "s-ok-port", "S1"), 2: None, 3: None},
         current_map=current,
         brief={"b-ok": ("b-ok-new", "S5", False),
-               "b-held": (None, gb._PortClaimedError("b-held", 0, "Camera 0"), False),
+               "b-held": (None, gphoto2_init._PortClaimedError("b-held", 0, "Camera 0"), False),
                "b-fail": ("b-fail", "", True),
                "b-err": (None, RuntimeError("init failed"), False)},
         learn=lambda i, p, s: i == 5,
@@ -1327,7 +1330,7 @@ def test_enumerate_port_map_every_path(monkeypatch, caplog):
         monkeypatch, port_map, not_answering={0}, serial_by_port={"na": "S0"},
         current_map=current, pins={0: "S0", 1: "S1", 5: "S9"}, contradicts={8},
         brief={"b-ok": ("b-ok-new", "S5", False),
-               "b-held": (None, gb._PortClaimedError("b-held", 1, "Camera 1"), False),
+               "b-held": (None, gphoto2_init._PortClaimedError("b-held", 1, "Camera 1"), False),
                "b-err": (None, RuntimeError("init failed"), False),
                "contra": ("contra", "SX", False)},
         learn=lambda i, p, s: i == 2,
@@ -1367,7 +1370,7 @@ def test_enumerate_port_map_every_path(monkeypatch, caplog):
     def row(idx, model, port, serial, role, not_answering, exposure):
         return {
             "index": idx, "model": model,
-            "hardware_id": gb._hardware_id(model, serial or f"idx{idx}"),
+            "hardware_id": gphoto2_ports._hardware_id(model, serial or f"idx{idx}"),
             "serial": serial or None, "location": f"USB {port}", "port": port,
             "has_aperture_control": True, "supports_zoom": False,
             "usb_port": f"topo-{port}", "role_guess": role,
