@@ -1148,12 +1148,12 @@ def test_a_rescans_row_is_locked_before_any_status_change(client, db_session, te
     # Two requests over one rescan must queue on its row before either writes
     # a history row (whose key share lock on the volume would otherwise have
     # to be upgraded by both). PostgreSQL only; here the order is what can be tested.
-    from app.api import volumes as volumes_api, records as records_api
+    from app.api import records_status, volumes_handover
     rescan = _volume(db_session, test_project, "Tomo R", "co-test-r", _with_action("full-rescan"))
     recs = [_record(db_session, rescan, "captured", 1), _record(db_session, rescan, "captured", 2)]
     api = _client_as(client, "op", "operator")
     taken = _spy_lock_order(monkeypatch)
-    for module in (records_api, volumes_api):
+    for module in (records_status, volumes_handover):
         real = module._apply_status_change
 
         def spy(db, rec, status, user, _real=real):

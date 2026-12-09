@@ -47,7 +47,8 @@ type Wording = string | ((actor: string, subject: string) => string);
 const INACTIVE_DETAILS = new Set(['account_inactive', 'cuenta inactiva']);
 
 // The capture events whose subject is the camera, stored as `camera <index>`
-// (capture/backends/gphoto2_backend.py), the index counted from zero.
+// (capture/backends/gphoto2_exposure.py, gphoto2_capture.py and
+// gphoto2_settings.py), the index counted from zero.
 const CAMERA_SUBJECT_ACTIONS = new Set([
 	'capture_format_mismatch',
 	'capture_format_restore_failed',

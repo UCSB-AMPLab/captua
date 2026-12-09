@@ -82,7 +82,7 @@ def before_apply(payload: dict, session) -> Optional[str]:
 def _schedulers() -> list:
     """The three schedulers, in the order app.main stops them."""
     from app.core.catalogue_backup import catalogue_backup_scheduler
-    from app.core.fisqua_outbox import fisqua_status_scheduler
+    from app.core.fisqua_outbox_status import fisqua_status_scheduler
     from app.core.image_upload_schedule import image_upload_scheduler
 
     return [fisqua_status_scheduler, image_upload_scheduler, catalogue_backup_scheduler]

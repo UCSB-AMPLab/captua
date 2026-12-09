@@ -105,8 +105,8 @@ def _captured_record(db, volume):
 
 def _change_after_choosing(monkeypatch, change):
     """Commit `change` to each chosen volume just after _version_refused_volumes chose it."""
-    from app.core import fisqua_outbox
-    real = fisqua_outbox._version_refused_volumes
+    from app.core import fisqua_outbox_send
+    real = fisqua_outbox_send._version_refused_volumes
 
     def chosen_then_changed(db):
         found = real(db)
@@ -115,7 +115,7 @@ def _change_after_choosing(monkeypatch, change):
         db.commit()
         return found
 
-    monkeypatch.setattr(fisqua_outbox, "_version_refused_volumes", chosen_then_changed)
+    monkeypatch.setattr(fisqua_outbox_send, "_version_refused_volumes", chosen_then_changed)
 
 
 @pytest.mark.unit
@@ -137,7 +137,7 @@ def test_the_retest_skips_a_volume_changed_after_it_was_chosen(db_session, queue
 @pytest.mark.unit
 @pytest.mark.parametrize("change", [_newer_handover, _captured_record], ids=["newer_row", "captured_record"])
 def test_the_resend_skips_a_volume_changed_after_it_was_chosen(db_session, queued, monkeypatch, change):
-    from app.core.fisqua_outbox import _resend_version_refusals
+    from app.core.fisqua_outbox_send import _resend_version_refusals
     _stopped(db_session, queued)
     _cleared(monkeypatch)
     before = len(_rows(db_session, queued.col))

@@ -192,11 +192,11 @@ class Run:
         self.tracer = tracer
 
     def send(self, transport, now=NOW):
-        from app.core.fisqua_outbox import run_fisqua_outbox
+        from app.core.fisqua_outbox_send import run_fisqua_outbox
         return self._step("send", lambda: run_fisqua_outbox(self.db, transport=transport, now=now))
 
     def poll(self, transport, now=NOW):
-        from app.core.fisqua_outbox import poll_fisqua_status
+        from app.core.fisqua_outbox_status import poll_fisqua_status
         return self._step("poll", lambda: poll_fisqua_status(self.db, transport=transport, now=now))
 
     def _step(self, kind, call):
@@ -470,7 +470,7 @@ def s_retest_skips_what_it_cannot_send(client, db, root, tracer, run, monkeypatc
     wait = timedelta(seconds=config.settings.FISQUA_RETRY_MAX_SECONDS + 1)
     tracer.events.append(["step", "send with no transport"])
     tracer.on = True
-    from app.core.fisqua_outbox import run_fisqua_outbox
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     tracer.events.append(["result", run_fisqua_outbox(db, transport=NullTransport(), now=NOW + wait)])
     tracer.on = False
     run.send(_transport(tracer, sends=[_result("delivered", external_id="fq-2", response={})] * 3),
@@ -482,7 +482,8 @@ def s_early_returns(client, db, root, tracer, run, monkeypatch):
     from pydantic import SecretStr
 
     from app.core import config
-    from app.core.fisqua_outbox import NullTransport, poll_fisqua_status
+    from app.core.fisqua_outbox import NullTransport
+    from app.core.fisqua_outbox_status import poll_fisqua_status
     _handed_over(client, db, root, 1)
     run.send(_transport(tracer, sends=[_result("delivered", external_id="fq-1", response={})]))
     tracer.events.append(["step", "poll with no transport"])
@@ -567,7 +568,7 @@ def s_decisions_that_cannot_apply(client, db, root, tracer, run, monkeypatch):
     """Sets with no id, a transition refused part-way, a set that raises, and one for a volume with no status."""
     from fastapi import HTTPException
 
-    from app.api import records as records_api
+    from app.api import records_status
     from app.core.fisqua_decisions import apply_decisions
     from app.models.fisqua import FisquaOutbox
     v, (a, b, c, lone, single) = _decisions_volume(client, db, root)
@@ -586,7 +587,7 @@ def s_decisions_that_cannot_apply(client, db, root, tracer, run, monkeypatch):
     apply({"decisionsId": 5, "records": []})
     apply({"decisionsId": "d-0", "records": {}})
     apply({"decisionsId": "d-0", "manifestId": "another", "records": []})
-    real = records_api._apply_status_change
+    real = records_status._apply_status_change
 
     def refuse_approvals(db_, rec, status, *args, **kwargs):
         if status == "approved":
@@ -594,11 +595,11 @@ def s_decisions_that_cannot_apply(client, db, root, tracer, run, monkeypatch):
         return real(db_, rec, status, *args, **kwargs)
 
     with monkeypatch.context() as m:
-        m.setattr(records_api, "_apply_status_change", refuse_approvals)
+        m.setattr(records_status, "_apply_status_change", refuse_approvals)
         apply({"decisionsId": "d-1", "manifestId": mid, "records": [_decision(a.id, "approved"),
                                                                      _decision(b.id, "excluded")]})
     with monkeypatch.context() as m:
-        m.setattr(records_api, "reject_locked_record",
+        m.setattr(records_status, "reject_locked_record",
                   lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("raised while rejecting")))
         apply({"decisionsId": "d-2", "manifestId": mid, "records": [_decision(c.id, "rejected", reason="blur")]})
     apply({"decisionsId": "d-1", "manifestId": mid, "records": []})

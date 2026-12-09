@@ -1,11 +1,12 @@
 """Busy responses keep capture ownership on the same session without control files."""
 import logging
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_formats, gphoto2_ptp_session
 from tests.unit.test_gphoto2_capture_timeout import (
     _Clock, _Script, _make_backend, _file_path, _config, PORT,
     GP_EVENT_FILE_ADDED, GP_EVENT_TIMEOUT,
@@ -17,7 +18,7 @@ def _body(monkeypatch, exposed=True):
     clock = _Clock()
     script = _Script(clock=clock)
     backend, gp = _make_backend(monkeypatch, script)
-    monkeypatch.setattr(gb.time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", clock)
     pending, triggers, received = [], [], []
 
     def trigger(cam):
@@ -69,7 +70,7 @@ def test_busy_without_exposure_waits_then_retry_owns_its_file(monkeypatch, tmp_p
     backend, script, clock, pending, triggers, received = _body(monkeypatch, exposed=False)
     first, _ = backend.capture_image(tmp_path / "N.jpg", _config())
     assert Path(first).read_bytes() == b"PAGE_N.JPG"
-    deadline = gb._capture_deadline_s(gb._parse_exposure_seconds("1/125"))
+    deadline = gphoto2_ptp_session._capture_deadline_s(gphoto2_ptp_session._parse_exposure_seconds("1/125"))
     assert deadline <= triggers[1][1] - triggers[0][1] < deadline + .5
     second, _ = backend.capture_image(tmp_path / "N1.jpg", _config())
     assert Path(second).read_bytes() == b"PAGE_N1.JPG"
@@ -99,7 +100,7 @@ def test_healthy_cold_and_warm_captures_write_only_their_masters(monkeypatch, tm
     backend, script, _, _ = _session(monkeypatch)
     writes, extra_syncs = [], []
     import capture.utils as utils
-    original_write, original_sync = gb.atomic_write, utils._fsync_dir
+    original_write, original_sync = gphoto2_formats.atomic_write, utils._fsync_dir
 
     def write(path, writer):
         writes.append(Path(path))
@@ -109,7 +110,7 @@ def test_healthy_cold_and_warm_captures_write_only_their_masters(monkeypatch, tm
         extra_syncs.append(Path(path))
         return original_sync(path)
 
-    monkeypatch.setattr(gb, "atomic_write", write)
+    monkeypatch.setattr(gphoto2_formats, "atomic_write", write)
     monkeypatch.setattr(utils, "_fsync_dir", sync)
     own = [tmp_path / "one.jpg", tmp_path / "two.jpg"]
     for path in own:
@@ -129,7 +130,7 @@ def test_new_session_can_capture_the_same_path_without_extra_io(monkeypatch, tmp
     assert (path.folder, path.name) in first._unsolicited
     backend._close_session(0)
     gets, writes = [], []
-    original_get, original_write = gp.Camera.file_get, gb.atomic_write
+    original_get, original_write = gp.Camera.file_get, gphoto2_formats.atomic_write
 
     def get(cam, folder, name, typ):
         gets.append((folder, name))
@@ -140,7 +141,7 @@ def test_new_session_can_capture_the_same_path_without_extra_io(monkeypatch, tmp
         return original_write(target, writer)
 
     monkeypatch.setattr(gp.Camera, "file_get", get)
-    monkeypatch.setattr(gb, "atomic_write", write)
+    monkeypatch.setattr(gphoto2_formats, "atomic_write", write)
     result, _ = backend.capture_image(tmp_path / "page.jpg", _config(), focus_check=focus_check)
     assert Path(result).exists()
     assert gets == [(path.folder, path.name)]

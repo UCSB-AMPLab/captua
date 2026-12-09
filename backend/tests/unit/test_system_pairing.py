@@ -622,7 +622,7 @@ def test_session_shows_the_wait(unit, registry, client, monkeypatch, bodies):
 
 @pytest.mark.parametrize("module,name", [("app.core.catalogue_backup", "CatalogueBackupScheduler"),
                                          ("app.core.image_upload_schedule", "ImageUploadScheduler"),
-                                         ("app.core.fisqua_outbox", "FisquaStatusScheduler")])
+                                         ("app.core.fisqua_outbox_status", "FisquaStatusScheduler")])
 def test_wait_stopped_keeps_a_live_worker_and_start_adds_none(module, name, monkeypatch):
     import importlib
     import threading
@@ -898,7 +898,7 @@ def test_restore_route_answers_503_while_blocked(client):
 
 @pytest.mark.parametrize("module,name", [("app.core.catalogue_backup", "CatalogueBackupScheduler"),
                                          ("app.core.image_upload_schedule", "ImageUploadScheduler"),
-                                         ("app.core.fisqua_outbox", "FisquaStatusScheduler")])
+                                         ("app.core.fisqua_outbox_status", "FisquaStatusScheduler")])
 def test_stop_keeps_a_live_worker(module, name):
     import importlib
     import threading

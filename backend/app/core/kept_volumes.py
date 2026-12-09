@@ -48,7 +48,7 @@ While a volume is kept:
   (image_upload_rows._image_state), so a keep committed meanwhile is caught;
 * none of its Fisqua outbox rows is promoted or sent: a handover still
   queues its `waiting_for_upload` row (enqueue_handover), and the row waits
-  there, neither superseded nor refused (fisqua_outbox._promote);
+  there, neither superseded nor refused (fisqua_outbox_send._promote);
 * it counts as pending nowhere (image_upload_status.volume_upload_state,
   unit_upload_summary);
 * nothing of it can be freed from the card (offsite_free refuses it, code
@@ -118,7 +118,7 @@ in id order:
   recapture_turn.lock_rescan_volumes, which locks the full rescans among
   the volumes in id order after the records' locks.
 
-The Fisqua outbox's promotion (fisqua_outbox._kept_now) takes one volume
+The Fisqua outbox's promotion (fisqua_outbox_send._kept_now) takes one volume
 row FOR SHARE before it moves a waiting row out of waiting_for_upload, so
 a keep and a promotion take turns on the volume's row; one volume row
 only, so it closes no cycle with the paths above. The Fisqua queue
@@ -221,7 +221,7 @@ def kept_volumes(db: Session) -> list:
 
     Files are counted as image_upload_status._object_counts counts a volume's
     objects, with its taken colour card shots and their previews
-    (colour_card.uploadable_counts); a volume with no stem has none. Testing volumes are kept for
+    (colour_card_manifest.uploadable_counts); a volume with no stem has none. Testing volumes are kept for
     good and are not listed.
     """
     from app.core.image_upload_status import _object_counts
@@ -232,7 +232,7 @@ def kept_volumes(db: Session) -> list:
             .order_by(Volume.id).all())
     if not rows:
         return []
-    from app.core.colour_card import uploadable_counts
+    from app.core.colour_card_manifest import uploadable_counts
 
     counts = _object_counts(db, [cid for cid, _ in rows])
     # Its taken colour card shots are copied too once it is released.
@@ -418,7 +418,7 @@ def keep(db: Session, volume_id: int, actor: Optional[str]):
     (unit_mode._decide_kept) take theirs in ascending id order too
     (refuse_kept_move after the records', and keep takes no record lock);
     image_upload_rows._claim takes a record FOR UPDATE and then one volume FOR
-    SHARE, and fisqua_outbox._kept_now one volume FOR SHARE, one volume
+    SHARE, and fisqua_outbox_send._kept_now one volume FOR SHARE, one volume
     row each, so with keep holding no record lock
     no cycle can close. The uploader's claim and a keep take turns on the
     volume's row: a claim committed first is a pending row here, and a keep
@@ -662,7 +662,7 @@ def lock_for_reparent(db: Session, volume_id: int, new_parent_id: Optional[int])
     mode, before this, takes none), so the PATCH never holds the
     higher of the two while it waits for the lower: refuse_kept_move,
     keep() and release() lock in the same ascending order, and
-    image_upload_rows._claim and fisqua_outbox._kept_now lock one volume
+    image_upload_rows._claim and fisqua_outbox_send._kept_now lock one volume
     row only, so none of them can close a cycle with it.
     """
     from app.models.volume import Volume

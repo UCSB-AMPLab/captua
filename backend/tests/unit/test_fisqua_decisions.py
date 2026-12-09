@@ -51,7 +51,7 @@ class Fisqua:
 
 
 def _poll(db, fake):
-    from app.core.fisqua_outbox import poll_fisqua_status
+    from app.core.fisqua_outbox_status import poll_fisqua_status
     return poll_fisqua_status(db, transport=_transport(fake))
 
 
@@ -427,7 +427,7 @@ def test_applying_a_set_is_logged_with_its_counts(db_session, handed):
 @pytest.mark.unit
 def test_retakes_requested_is_not_final(db_session, handed):
     from app.core import fisqua_contract as fc
-    from app.core.fisqua_outbox import volumes_to_poll
+    from app.core.fisqua_outbox_status import volumes_to_poll
     vol, (a, b), row, fake = handed
     assert "retakes_requested" in fc.STATES and "retakes_requested" not in fc.FINAL_STATES
     _decide(fake, row, [_reject(a)])
@@ -567,7 +567,7 @@ def test_the_images_compared_are_those_of_the_decided_manifest(db_session, hande
 
 @pytest.mark.unit
 def test_a_final_volume_stays_polled_until_its_offered_set_is_read(client, db_session, handed):
-    from app.core.fisqua_outbox import volumes_to_poll
+    from app.core.fisqua_outbox_status import volumes_to_poll
     vol, (a, b), row, fake = handed
     _decide(fake, row, [_approve(a), _approve(b)])
     fake.status["state"] = "published"
@@ -584,7 +584,7 @@ def test_a_final_volume_stays_polled_until_its_offered_set_is_read(client, db_se
 
 @pytest.mark.unit
 def test_a_final_volume_whose_offered_set_is_stale_is_not_polled_again(client, db_session, handed):
-    from app.core.fisqua_outbox import volumes_to_poll
+    from app.core.fisqua_outbox_status import volumes_to_poll
     vol, (a, b), row, fake = handed
     _decide(fake, row, [_approve(a)])
     fake.decisions["manifestId"] = "an-earlier-manifest"
@@ -1404,14 +1404,14 @@ def test_the_contract_names_the_1_9_decision_and_request():
 @pytest.mark.unit
 def test_a_missing_page_set_locks_the_volume_before_any_status_change(client, db_session, handed_one_sided,
                                                                       monkeypatch):
-    from app.api import records as records_api
+    from app.api import records_status
     from app.core import volume_stem
     vol, (pair, lone, single), row, fake = handed_one_sided
     order = []
-    real_volume, real_status = volume_stem.locked_volume_query, records_api.change_record_status
+    real_volume, real_status = volume_stem.locked_volume_query, records_status.change_record_status
     monkeypatch.setattr(volume_stem, "locked_volume_query",
                         lambda db, cid: (order.append("volume"), real_volume(db, cid))[1])
-    monkeypatch.setattr(records_api, "change_record_status",
+    monkeypatch.setattr(records_status, "change_record_status",
                         lambda *a, **k: (order.append("status"), real_status(*a, **k))[1])
     _decide(fake, row, [_approve(pair), _missing_page(lone, "right")])
     _poll(db_session, fake)

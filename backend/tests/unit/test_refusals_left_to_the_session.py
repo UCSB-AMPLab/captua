@@ -105,17 +105,17 @@ def test_a_failed_tree_move_leaves_the_new_name_unflushed_and_a_later_request_se
 @pytest.mark.unit
 def test_an_upload_over_the_cap_leaves_its_number_uncommitted_and_a_later_upload_takes_it(
         client, db_session, capture_settings, override_projects_root, volume, closed_at_close, monkeypatch):
-    from app.api import records
+    from app.api import records_images
     from app.models.volume import Volume
     rec = _record(db_session, volume)
     counter = _fresh(Volume, volume.id).capture_counter
-    real_save = records._save_upload_capped
+    real_save = records_images._save_upload_capped
 
     def too_large(src, dest, max_bytes):
         dest.write_bytes(b"partial")
-        raise records._UploadTooLarge()
+        raise records_images._UploadTooLarge()
 
-    monkeypatch.setattr(records, "_save_upload_capped", too_large)
+    monkeypatch.setattr(records_images, "_save_upload_capped", too_large)
     api = _as_admin(client)
 
     resp = api.post(f"/records/{rec.id}/images", files={"file": ("p.jpg", _jpeg(), "image/jpeg")})
@@ -128,7 +128,7 @@ def test_an_upload_over_the_cap_leaves_its_number_uncommitted_and_a_later_upload
     assert held["counters"][volume.id] == counter + 1
     assert _fresh(Volume, volume.id).capture_counter == counter
 
-    monkeypatch.setattr(records, "_save_upload_capped", real_save)
+    monkeypatch.setattr(records_images, "_save_upload_capped", real_save)
     later = api.post(f"/records/{rec.id}/images", files={"file": ("p.jpg", _jpeg(), "image/jpeg")})
 
     assert later.status_code == 200, later.text

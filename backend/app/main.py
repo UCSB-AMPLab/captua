@@ -58,6 +58,7 @@ def _start_camera_startup_scan(backend_name):
         return None
     from app.core import restart_latch
     from capture import service as capture_service
+    from capture import service_log
 
     def scan():
         try:
@@ -68,7 +69,7 @@ def _start_camera_startup_scan(backend_name):
                 return
             backend.list_devices()
         except Exception as exc:
-            capture_service.subprocess_logger.warning(
+            service_log.subprocess_logger.warning(
                 f"[chdk] start-up camera scan failed ({exc!r}); the cameras "
                 "are opened at the first camera request instead"
             )
@@ -166,7 +167,7 @@ async def lifespan(app: FastAPI):
     image_upload_scheduler.start()
     # Poll Fisqua for the status of sent volumes, every ten minutes
     # (app.core.fisqua_outbox). A no-op on a unit with Fisqua not configured.
-    from app.core.fisqua_outbox import fisqua_status_scheduler
+    from app.core.fisqua_outbox_status import fisqua_status_scheduler
 
     fisqua_status_scheduler.start()
     # Remove expired testing material every hour, whether the testing space
@@ -246,7 +247,7 @@ app.add_middleware(InterfaceVersionMiddleware)
 # reads must be listed in expose_headers: Retry-After is, so the login page
 # can say how long a lockout lasts, and X-Captua-Backend-Version is, so the
 # page can check which release answered (app.core.interface_version).
-# The browser session is an httpOnly cookie (app/api/auth.py), so credentials
+# The browser session is an httpOnly cookie (app/api/auth_request.py), so credentials
 # are allowed and the origins must be an explicit list, never "*"
 # (app/core/config.py refuses to start with one). X-Requested-With is the
 # CSRF header that a cookie-authenticated state change must carry, and

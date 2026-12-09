@@ -123,7 +123,7 @@ def _write_journal(src_id, tgt_id):
 def test_move_records_reads_the_journal_again_under_its_locks(client, db_session, override_projects_root, tenant,
                                                               monkeypatch, named):
     """The journal is written once move-records holds its record locks and the target's row; it refuses, nothing moves."""
-    from app.api import volumes as volumes_api
+    from app.api import volumes_records
     from app.models.record import Record
     from tests.unit.test_adopt_captures_plan import _volume
 
@@ -131,14 +131,14 @@ def test_move_records_reads_the_journal_again_under_its_locks(client, db_session
     b = _volume(db_session, "Dos", "xx-move-002")
     rec = _record(db_session, a, "r")
     rec_id = rec.id
-    real = volumes_api.next_sequences
+    real = volumes_records.next_sequences
 
     def locked_then_adopted(db, volume_id, n):
         out = real(db, volume_id, n)
         _write_journal(a.id if named == "source" else -1, b.id if named == "target" else -1)
         return out
 
-    monkeypatch.setattr(volumes_api, "next_sequences", locked_then_adopted)
+    monkeypatch.setattr(volumes_records, "next_sequences", locked_then_adopted)
     _as("admin")
 
     r = client.post(f"/volumes/{a.id}/move-records", params={"target_volume_id": b.id})

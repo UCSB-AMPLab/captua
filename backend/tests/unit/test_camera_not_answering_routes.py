@@ -13,6 +13,7 @@ Version: 0.5.0
 import pytest
 
 import capture.service as capture_service
+import capture.service_preview as service_preview
 from app.core import unit_activity
 from capture.backends.errors import CameraNotAnsweringError
 from tests.unit.test_test_capture_route import _client_as, _install_default_config
@@ -50,7 +51,7 @@ def test_preview_answers_camera_not_answering(client, monkeypatch, not_answering
     def preview(index, resolution="medium"):
         raise CameraNotAnsweringError(index)
 
-    monkeypatch.setattr(capture_service, "capture_preview_frame", preview)
+    monkeypatch.setattr(service_preview, "capture_preview_frame", preview)
     _expect_not_answering(_client_as(client, "op", "operator").get("/cameras/preview/0"), 0)
 
 
@@ -93,6 +94,6 @@ def test_the_preview_route_is_not_marked(client, monkeypatch):
         seen["counted"] = unit_activity.in_camera_request()
         return b"\xff\xd8"
 
-    monkeypatch.setattr(capture_service, "capture_preview_frame", preview)
+    monkeypatch.setattr(service_preview, "capture_preview_frame", preview)
     assert _client_as(client, "op", "operator").get("/cameras/preview/0").status_code == 200
     assert seen == {"counted": False}

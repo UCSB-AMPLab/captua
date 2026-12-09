@@ -21,10 +21,10 @@ def _user(username, role):
 
 def _client_as(client, username, role):
     from app.main import app
-    import app.api.records as records
-    # records.py binds its own allow_read_only RoleChecker instance;
+    import app.api.records_access as records_access
+    # records_access.py binds its own allow_read_only RoleChecker instance;
     # override that exact object (see tests/unit/test_volumes_hierarchy.py).
-    app.dependency_overrides[records.allow_read_only] = lambda: _user(username, role)
+    app.dependency_overrides[records_access.allow_read_only] = lambda: _user(username, role)
     return client
 
 

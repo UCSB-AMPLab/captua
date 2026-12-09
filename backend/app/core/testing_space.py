@@ -14,7 +14,7 @@ the role `testing`. What holds now, whatever route reaches them:
   it (`testing_volume`, 409), and the switch out of offline mode with
   `keptVolumes: include` leaves it kept. It is not one of the kept volumes
   the unit lists or counts (kept_volumes.kept_volumes, the kept counts in
-  image_upload.unit_upload_summary), and it calls for no kept-volumes
+  image_upload_status.unit_upload_summary), and it calls for no kept-volumes
   decision on that switch (unit_mode._any_kept).
 * Nothing moves between testing and real work: every route that changes a
   record's volume or project, or a volume's parent or project, calls

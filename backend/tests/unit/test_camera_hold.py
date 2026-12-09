@@ -57,6 +57,7 @@ from datetime import datetime, timedelta
 import pytest
 
 import capture.service as capture_service
+import capture.service_preview as service_preview
 from app.core import camera_hold
 from app.core import quick_scan as qs
 from tests.unit.test_quick_scan import _capture, _start, _user, cams, people  # noqa: F401  (fixtures)
@@ -129,7 +130,7 @@ def unit(client, db_session, people, cams, clock, monkeypatch):  # noqa: F811
         raise RuntimeError("no camera here")
 
     monkeypatch.setattr(capture_service, "test_capture_bytes", fail)
-    monkeypatch.setattr(capture_service, "capture_preview_frame", lambda index, resolution: b"jpeg")
+    monkeypatch.setattr(service_preview, "capture_preview_frame", lambda index, resolution: b"jpeg")
     from app.models.volume import Volume
     from app.models.project import Project
 

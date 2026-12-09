@@ -29,10 +29,10 @@ from app.core.testing_space import TESTING_SPACE, scope_query, space_query_param
 from app.api.auth import get_current_user, RoleChecker
 from app.models.project import Project
 from app.models.project_member import ProjectMember
-from app.models.record import Record
+from app.models.record import Record, RecordImage
 # One definition of whether a record may change parents, and the loader that
 # locks the row the decision is made from (NEH-260).
-from app.api.records import _images_without_raw_exif, _locked_record, assert_movable, RecordImage
+from app.api.records_status import _images_without_raw_exif, _locked_record, assert_movable
 from app.models.volume import Volume, stem_directory_collision
 from app.models.user import User
 from app.schemas.project import ProjectCreate, ProjectRead, ProjectBase, ProjectUpdate
@@ -268,7 +268,7 @@ def add_record_to_project(
         # A record whose images are in the bucket stays in its volume: their
         # keys are under the volume's stem and never change. Checked under the
         # record's lock, which the uploader takes before it writes a first
-        # offsite row (image_upload._claim). A record already outside every
+        # offsite row (image_upload_rows._claim). A record already outside every
         # volume keeps none here, so only its project changes, as PATCH
         # /records/{id} allows; its way back into a volume is PATCH's.
         if r.volume_id is not None:

@@ -64,7 +64,7 @@ def _from_records_alone(sql):
 
 @pytest.mark.unit
 def test_the_locked_loader_reads_the_images_in_a_statement_after_the_lock(db_session, volume):
-    from app.api.records import _locked_record
+    from app.api.records_status import _locked_record
 
     rec, _ = _record_with_image(db_session, volume.id)
     db_session.expire_all()
@@ -82,7 +82,7 @@ def test_the_locked_loader_reads_the_images_in_a_statement_after_the_lock(db_ses
 def test_the_locked_loader_replaces_the_images_the_session_held(db_session, volume):
     """Another transaction's retake, committed before this lock, is what the handler sees."""
     from sqlalchemy.orm import Session
-    from app.api.records import _locked_record
+    from app.api.records_status import _locked_record
     from app.models.record import Record, RecordImage
 
     rec, old = _record_with_image(db_session, volume.id)
@@ -104,7 +104,7 @@ def test_the_locked_loader_replaces_the_images_the_session_held(db_session, volu
 
 @pytest.mark.unit
 def test_without_images_the_loader_reads_none(db_session, volume):
-    from app.api.records import _locked_record
+    from app.api.records_status import _locked_record
 
     rec, _ = _record_with_image(db_session, volume.id)
     db_session.expire_all()

@@ -1660,7 +1660,7 @@ def test_the_testing_account_works_its_own_material_end_to_end(world, client, ov
     # A record left approved by review, as no route of the testing account leaves one.
     db.get(Record, rec.id).status = "approved"
     db.commit()
-    # An approved record's images are deleted by an admin only (records.py, LOCKED_STATUSES): the testing
+    # An approved record's images are deleted by an admin only (records_images.py, LOCKED_STATUSES): the testing
     # account is refused as an operator is, then deletes once the record is back to captured.
     assert client.delete(f"/records/images/{img.id}", headers=h).status_code == 409
     db.get(Record, rec.id).status = "captured"
@@ -1874,10 +1874,10 @@ def contended(monkeypatch):
     import os
     from sqlalchemy import event
     from sqlalchemy.orm import Session
-    from app.core import list_import
+    from app.core import list_import, list_import_files
     from app.models.project import Project
 
-    path = list_import.reports_dir() / list_import.PROJECT_LOCK_NAME
+    path = list_import_files.reports_dir() / list_import.PROJECT_LOCK_NAME
     path.parent.mkdir(parents=True, exist_ok=True)
     state = {"fd": None, "waited": 0, "flushes": []}
     real_flock = fcntl.flock
@@ -2147,10 +2147,10 @@ def test_a_real_project_is_never_named_in_the_testing_namespace(world, client, c
 def test_a_list_named_in_the_testing_namespace_is_refused_through_the_route(world, client, caller):
     import json as _json
     import uuid as _uuid
-    from app.core import list_import
+    from app.core import list_import_checks
     from app.models.project import Project
     for name in RESERVED:
-        doc = {"contract": list_import.CONTRACT_NAME, "kind": list_import.LIST_KIND, "version": "1.0",
+        doc = {"contract": list_import_checks.CONTRACT_NAME, "kind": list_import_checks.LIST_KIND, "version": "1.0",
                "id": str(_uuid.uuid4()), "list": {"name": name}, "items": []}
         resp = client.post("/imports/digitisation-list", headers=world.headers[caller],
                            files={"file": ("l.json", _json.dumps(doc).encode(), "application/json")})
@@ -2341,13 +2341,13 @@ def test_review_iv_directories_are_unique_in_the_testing_space_and_apart_from_re
 
 @pytest.fixture
 def lookups(monkeypatch):
-    from app.core import unit_mode
+    from app.core import fisqua_lookup
     asked = []
 
     def check(db, codes):
         asked.append(list(codes))
 
-    monkeypatch.setattr(unit_mode, "check_reference_codes", check)
+    monkeypatch.setattr(fisqua_lookup, "check_reference_codes", check)
     return asked
 
 
@@ -2567,8 +2567,8 @@ def test_a_body_without_a_content_type_is_refused_by_the_handler_and_skipped_by_
 # RecordImage, as (module, function). Each has been checked against the space rule: it writes a path the
 # server derives from the row's own volume or project directory.
 IMAGE_PATH_WRITERS = {
-    ("app/api/records.py", "add_image_to_record"),      # the upload, into the record's volume
-    ("app/api/records.py", "get_image_thumbnail"),      # a thumbnail regenerated beside its source
+    ("app/api/records_images.py", "add_image_to_record"),      # the upload, into the record's volume
+    ("app/api/records_media.py", "get_image_thumbnail"),      # a thumbnail regenerated beside its source
     ("app/api/cameras_capture.py", "trigger_capture"),          # the single capture
     ("app/api/cameras_capture_records.py", "create_image_record"),      # the dual capture's rows
     ("app/core/rebuild_volume.py", "_write_record"),    # a volume rebuilt from its bundle
@@ -2662,7 +2662,7 @@ def test_stored_image_paths_are_written_by_the_server_only():
 QUICK_SCAN_ACCOUNT_ROUTES = {
     ("GET", "/users/me"): "its own profile, which every page's session check reads",
     ("PUT", "/users/me/language"): "its own language",
-    ("GET", "/system/unit"): "the capture key; an answer of named keys only (app.api.system.get_unit)",
+    ("GET", "/system/unit"): "the capture key; an answer of named keys only (app.api.system_unit.get_unit)",
     ("GET", "/network/status"): "the unit's name and addresses, for collecting on another device; "
                                 "a reduced answer with no Wi-Fi, gateway, DNS or connection details",
     ("GET", "/cameras/devices"): "which connected body is the left and which the right camera, for the live "

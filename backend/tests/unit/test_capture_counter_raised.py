@@ -94,12 +94,12 @@ def _dual(api, project, volume, **extra):
 def upload_dir(monkeypatch, tmp_path):
     """Uploads and their thumbnails go under tmp_path, not the shared data dir.
 
-    Patched on the settings object records.py holds: the projects-root
+    Patched on the settings object records_images.py holds: the projects-root
     fixture reloads app.core.config, so app.core.config.settings may be a
     different instance by the time a test runs.
     """
-    import app.api.records as records_api
-    monkeypatch.setattr(records_api.settings, "DATA_DIR", str(tmp_path / "data"))
+    import app.api.records_images as records_images
+    monkeypatch.setattr(records_images.settings, "DATA_DIR", str(tmp_path / "data"))
     return tmp_path / "data"
 
 

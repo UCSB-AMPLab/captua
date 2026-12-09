@@ -804,9 +804,9 @@ def test_pairing_is_refused_while_a_save_is_in_progress(wired, db_session, monke
 
 
 def test_the_pairing_route_has_a_message_for_a_save_in_progress():
-    from app.api import system
+    from app.api import system_offsite
 
-    assert "offsite_save_running" in system._PAIRING_REFUSALS
+    assert "offsite_save_running" in system_offsite._PAIRING_REFUSALS
 
 
 # ---------------------------------------------------------------------------
@@ -1091,7 +1091,7 @@ def test_the_sweep_runs_once_per_process_at_the_first_key_directory(tmp_path, mo
 # ---------------------------------------------------------------------------
 
 def test_the_request_and_value_models_hold_no_secret_in_repr_or_str():
-    from app.api.system import OffsiteForm
+    from app.api.system_offsite import OffsiteForm
 
     model = OffsiteForm(bucketName=BUCKET, applicationKeyId=KEY_ID, applicationKey=APP_KEY, tenant=TENANT,
                         cataloguePublicKey=RECIPIENT)

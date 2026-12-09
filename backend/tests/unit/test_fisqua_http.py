@@ -50,12 +50,12 @@ def _transport(server):
 
 
 def _send(db, server, now=None):
-    from app.core.fisqua_outbox import run_fisqua_outbox
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     return run_fisqua_outbox(db, transport=_transport(server), now=now)
 
 
 def _poll(db, server, now=None):
-    from app.core.fisqua_outbox import poll_fisqua_status
+    from app.core.fisqua_outbox_status import poll_fisqua_status
     return poll_fisqua_status(db, transport=_transport(server), now=now)
 
 
@@ -594,11 +594,11 @@ def test_while_held_the_poll_asks_nothing(db_session, queued, hold, caplog):
 
 @pytest.mark.unit
 def test_the_scheduled_poll_tick_is_held_too(db_session, queued, hold, monkeypatch):
-    from app.core import fisqua_outbox
+    from app.core import fisqua_outbox, fisqua_outbox_status
     hold.touch()
     called = []
     monkeypatch.setattr(fisqua_outbox, "get_transport", lambda: called.append(1) or _transport(Server()))
-    result = fisqua_outbox.FisquaStatusScheduler().tick()
+    result = fisqua_outbox_status.FisquaStatusScheduler().tick()
     assert result["status"] == "held" and called == []
 
 
@@ -1110,7 +1110,7 @@ def test_a_retest_answered_before_the_stop_was_removed_clears_it_with_no_call(
 def test_a_shutdown_makes_no_retest(db_session, queued):
     import threading
 
-    from app.core.fisqua_outbox import run_fisqua_outbox
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     _stopped(db_session, queued)
     shutdown = threading.Event()
     shutdown.set()

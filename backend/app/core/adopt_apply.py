@@ -113,7 +113,7 @@ what a killed process leaves, and startup recovery
 (app.core.adopt_journal.recover_adoption_at_startup) finishes or undoes it.
 
 Colour card shots move with the pages, in the same transaction and journal
-(app.core.adopt_captures.ShotRename). In order: step 7 also retires every
+(app.core.adopt_shots.ShotRename). In order: step 7 also retires every
 colour_card_objects row of the source's shots (offsite_retired.
 retire_card_rows; one not verified refuses, nothing moved); step 8 makes
 the target's `calibration/` with its four directories and renames each

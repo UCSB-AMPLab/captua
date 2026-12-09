@@ -254,7 +254,7 @@ def _route_post(src_id, tgt_id, rid):
     """POST /volumes/{src}/adopt-into/{tgt} as its handler runs it, on a session of its own; (status, body)."""
     from fastapi import HTTPException
 
-    from app.api.volumes import adopt_into
+    from app.api.volumes_offsite import adopt_into
     from app.core.db import SessionLocal
     from app.schemas.volume import AdoptRequest
 
@@ -601,7 +601,7 @@ def test_a_recovery_is_reported_running_with_the_journals_request(client, db_ses
 
 @pytest.mark.unit
 def test_a_repair_is_reported_running(client, db_session, override_projects_root, read_remote, kill):
-    from app.core import adopt_repair, offsite_free
+    from app.core import adopt_refetch, offsite_free
     from app.core.db import SessionLocal
 
     root = override_projects_root
@@ -620,7 +620,7 @@ def test_a_repair_is_reported_running(client, db_session, override_projects_root
     def run():
         session = SessionLocal()
         try:
-            out["result"] = adopt_repair.repair(session, actor="admin")
+            out["result"] = adopt_refetch.repair(session, actor="admin")
         finally:
             session.close()
 

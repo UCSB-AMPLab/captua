@@ -821,9 +821,9 @@ def test_patching_a_record_out_of_a_testing_project_to_no_place_is_refused(clien
 # ---------------------------------------------------------------------------
 
 def _no_lookup(monkeypatch):
-    from app.core import unit_mode
+    from app.core import fisqua_lookup
     asked = []
-    monkeypatch.setattr(unit_mode, "check_reference_codes", lambda db, codes: asked.append(list(codes)))
+    monkeypatch.setattr(fisqua_lookup, "check_reference_codes", lambda db, codes: asked.append(list(codes)))
     return asked
 
 
@@ -1099,21 +1099,21 @@ def _envelope(name):
 @pytest.mark.unit
 @pytest.mark.parametrize("name", [T + "Lista", "Captua-Testing-Lista", "cáptua-testing-lista"])
 def test_a_list_named_in_the_testing_namespace_is_refused(name):
-    from app.core import list_import
+    from app.core import list_import_checks
     document = _envelope(name)
-    document["contract"], document["kind"] = list_import.CONTRACT_NAME, list_import.LIST_KIND
-    with pytest.raises(list_import.ListRefused, match="testing space"):
-        list_import.check_envelope(document)
+    document["contract"], document["kind"] = list_import_checks.CONTRACT_NAME, list_import_checks.LIST_KIND
+    with pytest.raises(list_import_checks.ListRefused, match="testing space"):
+        list_import_checks.check_envelope(document)
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("name", ["日本", "..."])
 def test_a_list_whose_name_gives_no_directory_is_refused(name):
-    from app.core import list_import
+    from app.core import list_import_checks
     document = _envelope(name)
-    document["contract"], document["kind"] = list_import.CONTRACT_NAME, list_import.LIST_KIND
-    with pytest.raises(list_import.ListRefused, match="directory"):
-        list_import.check_envelope(document)
+    document["contract"], document["kind"] = list_import_checks.CONTRACT_NAME, list_import_checks.LIST_KIND
+    with pytest.raises(list_import_checks.ListRefused, match="directory"):
+        list_import_checks.check_envelope(document)
 
 
 @pytest.mark.unit
@@ -1238,9 +1238,9 @@ def test_a_list_item_in_the_testing_namespace_is_refused_and_the_rest_imported(d
 @pytest.mark.unit
 def test_a_testing_namespace_refusal_at_the_flush_is_one_items_refusal(db_session, imports_root, monkeypatch):
     """Whatever check lets an item through, the model's refusal at the flush rejects that item only."""
-    from app.core import list_import
+    from app.core import list_import, list_import_checks
     from tests.unit.test_list_import import _item, _list_with, _reasons, _volumes
-    monkeypatch.setattr(list_import, "_in_reserved_namespace", lambda value: False)
+    monkeypatch.setattr(list_import_checks, "_in_reserved_namespace", lambda value: False)
     doc = _list_with([_item(code="xx-test-901", stem="xx-test-901", sequence=1),
                       _item(code=T + "1", stem=T + "1", sequence=2),
                       _item(code="xx-test-903", stem="xx-test-903", sequence=3)])

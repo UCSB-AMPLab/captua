@@ -26,6 +26,7 @@ import pytest
 
 import capture.project_manager as project_manager_module
 import capture.service as capture_service
+import capture.service_files as service_files
 
 
 STEM = "co-test-naming"
@@ -153,7 +154,7 @@ def test_the_filename_index_refuses_a_missing_stem_or_a_non_number(stem, number)
 @pytest.mark.unit
 def test_there_is_no_timestamp_fallback():
     with pytest.raises(ValueError):
-        capture_service.image_filename(camera_index=0, index=None)
+        service_files.image_filename(camera_index=0, index=None)
     with pytest.raises(ValueError):
         capture_service.single_capture_image("P", object(), check_camera=False, stem=STEM)
     with pytest.raises(ValueError):
@@ -628,8 +629,8 @@ def test_no_resolution_in_the_file_name_is_accepted(
 
 @pytest.fixture
 def upload_data(monkeypatch, tmp_path):
-    import app.api.records as records_api
-    monkeypatch.setattr(records_api.settings, "DATA_DIR", str(tmp_path / "data"))
+    import app.api.records_images as records_images
+    monkeypatch.setattr(records_images.settings, "DATA_DIR", str(tmp_path / "data"))
 
 
 def _upload(api, record_id, name="page.jpg", content_type="image/jpeg"):

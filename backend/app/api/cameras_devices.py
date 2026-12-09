@@ -432,7 +432,7 @@ def _refuse_a_capture_while_a_lens_reads_af(camera_indices: List[int], allowed: 
 	"""409 lens_on_af while the lens of any of *camera_indices* reads AF, unless the request allows it (NEH-335).
 
 	Each camera the capture would trigger is read live
-	(capture.service.lens_reads_af), one after the other. The detail's
+	(capture.service_controls.lens_reads_af), one after the other. The detail's
 	`cameras` are the indices that read AF. A camera that cannot tell
 	(None) refuses nothing. `allowed` is the request's allow_lens_af: no
 	camera is read and nothing is kept for a later request. Every page
@@ -442,7 +442,7 @@ def _refuse_a_capture_while_a_lens_reads_af(camera_indices: List[int], allowed: 
 	"""
 	if allowed:
 		return
-	from capture.service import lens_reads_af
+	from capture.service_controls import lens_reads_af
 	on_af = [i for i in camera_indices if lens_reads_af(i) is True]
 	if on_af:
 		raise HTTPException(status_code=409, detail={

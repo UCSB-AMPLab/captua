@@ -329,7 +329,7 @@ def default_camera_config_from_registry(
 # answers) uses the entry the registry keys by position, the model_idxN-style
 # id the device rows give such a body, for the position the capture actually
 # used, when such an entry exists: a positional id names a position, not a
-# body. Otherwise it takes 90. capture.service._capture_with_body_rotation
+# body. Otherwise it takes 90. capture.service_files._capture_with_body_rotation
 # calls this under the camera lock, with what the backend reports.
 def body_rotation(
     hardware_id: Optional[str],

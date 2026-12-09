@@ -96,8 +96,8 @@ def test_forged_headers_from_one_machine_do_not_spread_its_failures(client, db_s
 
 
 def test_the_trusted_proxies_are_one_setting(client, throttle, monkeypatch):
-    from app.api import auth as auth_mod
-    monkeypatch.setattr(auth_mod.settings, "TRUSTED_PROXIES", "10.20.0.0/16, 192.168.5.5")
+    from app.api import auth_request
+    monkeypatch.setattr(auth_request.settings, "TRUSTED_PROXIES", "10.20.0.0/16, 192.168.5.5")
     _fail_once(_client_from("172.30.0.3"), headers={"X-Real-IP": "192.168.1.50"})
     _fail_once(_client_from("10.20.3.4"), headers={"X-Real-IP": "192.168.1.51"})
     _fail_once(_client_from("192.168.5.5"), headers={"X-Real-IP": "192.168.1.52"})
