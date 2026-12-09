@@ -483,6 +483,9 @@ done
 sed "$TESTPATHS" "$SCRIPTS/captua-rename.sh" > "$UP/super/scripts/captua-rename.sh"
 sed "$TESTPATHS" "$SCRIPTS/captua-rename-rows.sh" > "$UP/super/scripts/captua-rename-rows.sh"
 sed "$TESTPATHS" "$SCRIPTS/rollback-update.sh" > "$UP/super/scripts/rollback-update.sh"
+for p in rollback-update-setup.sh rollback-update-checks.sh rollback-update-move.sh; do
+    sed "$TESTPATHS" "$SCRIPTS/$p" > "$UP/super/scripts/$p"
+done
 cp "$SCRIPTS/captua-env.sh" "$UP/super/scripts/captua-env.sh"
 # captua-names.sh with its new names through the same paths, and its old
 # names (but the old update lock) under the case's state directory, where
@@ -1284,8 +1287,13 @@ has "has NOT been started"
 has "rollback-update.sh --project-root="
 has "--yes $(dump_name)"
 hasnt "back online"
-if [ -x "$CAPTUA_TEST_STATE/rollback-update.sh" ] && cmp -s "$CAPTUA_TEST_STATE/rollback-update.sh" "$UP/super/scripts/rollback-update.sh"; then
-    ok "rollback-update.sh copied outside the checkout"
+COPIED=1
+for f in captua-names.sh captua-rename.sh captua-rename-rows.sh rollback-update-setup.sh rollback-update-checks.sh rollback-update-move.sh; do
+    cmp -s "$CAPTUA_TEST_STATE/$f" "$UP/super/scripts/$f" || COPIED=0
+done
+if [ -x "$CAPTUA_TEST_STATE/rollback-update.sh" ] && cmp -s "$CAPTUA_TEST_STATE/rollback-update.sh" "$UP/super/scripts/rollback-update.sh" \
+        && [ "$COPIED" -eq 1 ]; then
+    ok "rollback-update.sh copied outside the checkout, with the scripts it sources"
 else
     fail "rollback-update.sh not copied outside the checkout"
 fi

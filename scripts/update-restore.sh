@@ -322,8 +322,11 @@ restore_database() {
 # to name a script the restore cannot have replaced. Same path and same
 # tmp-and-rename as rollback-update.sh's own copy.
 keep_rollback_copy() {
-    # The copy sources the scripts beside it: captua-rename.sh loads its part.
-    if cp "$SCRIPT_DIR/captua-names.sh" "$SCRIPT_DIR/captua-rename.sh" "$SCRIPT_DIR/captua-rename-rows.sh" "$(dirname "$ROLLBACK_SCRIPT_COPY")/" 2>/dev/null \
+    # The copy sources the scripts beside it: captua-names.sh, captua-rename.sh
+    # with its part, and its own parts.
+    if cp "$SCRIPT_DIR/captua-names.sh" "$SCRIPT_DIR/captua-rename.sh" "$SCRIPT_DIR/captua-rename-rows.sh" \
+            "$SCRIPT_DIR/rollback-update-setup.sh" "$SCRIPT_DIR/rollback-update-checks.sh" \
+            "$SCRIPT_DIR/rollback-update-move.sh" "$(dirname "$ROLLBACK_SCRIPT_COPY")/" 2>/dev/null \
             && cp "$SCRIPT_DIR/rollback-update.sh" "$ROLLBACK_SCRIPT_COPY.tmp" 2>/dev/null \
             && chmod 755 "$ROLLBACK_SCRIPT_COPY.tmp" 2>/dev/null \
             && mv -f "$ROLLBACK_SCRIPT_COPY.tmp" "$ROLLBACK_SCRIPT_COPY" 2>/dev/null; then

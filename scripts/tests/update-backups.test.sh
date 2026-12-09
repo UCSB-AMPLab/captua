@@ -23,7 +23,6 @@ set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(dirname "$HERE")"
-ROLLBACK="$SCRIPTS/rollback-update.sh"
 SETUP="$SCRIPTS/setup.sh"
 # TMPDIR without the trailing slash it has on macOS, so the paths built
 # under WORK are the paths the scripts under test print.
@@ -45,6 +44,8 @@ inlined() {
 }
 UPDATE="$WORK/update.sh"
 inlined "$SCRIPTS/update.sh" update- > "$UPDATE"
+ROLLBACK="$WORK/rollback-update.sh"
+inlined "$SCRIPTS/rollback-update.sh" rollback-update- > "$ROLLBACK"
 
 PASS=0
 FAIL=0

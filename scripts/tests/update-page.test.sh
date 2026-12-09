@@ -469,10 +469,10 @@ if [ -n "$NS" ] && [ -n "$EP" ] && [ -n "$RT" ] && [ "$EP" -lt "$RT" ]; then ok;
 fi
 
 case_ "rollback-update.sh: the exit hook is its EXIT trap, set before the marker"
-CLEAR="$(grep -n '^trap - EXIT$' "$SCRIPTS/rollback-update.sh" | tail -n 1 | cut -d: -f1)"
-SET="$(grep -n "^trap 'show_update_page_if_unresolved' EXIT\$" "$SCRIPTS/rollback-update.sh" | head -n 1 | cut -d: -f1)"
-MK="$(grep -n '^mark_update_page$' "$SCRIPTS/rollback-update.sh" | head -n 1 | cut -d: -f1)"
-LATER="$(awk -v from="${SET:-0}" 'NR > from && /^[[:space:]]*trap .*EXIT/ { print NR }' "$SCRIPTS/rollback-update.sh" | head -n 1)"
+CLEAR="$(grep -n '^trap - EXIT$' "$WORK/rollback-update.sh" | tail -n 1 | cut -d: -f1)"
+SET="$(grep -n "^trap 'show_update_page_if_unresolved' EXIT\$" "$WORK/rollback-update.sh" | head -n 1 | cut -d: -f1)"
+MK="$(grep -n '^mark_update_page$' "$WORK/rollback-update.sh" | head -n 1 | cut -d: -f1)"
+LATER="$(awk -v from="${SET:-0}" 'NR > from && /^[[:space:]]*trap .*EXIT/ { print NR }' "$WORK/rollback-update.sh" | head -n 1)"
 if [ -n "$CLEAR" ] && [ -n "$SET" ] && [ -n "$MK" ] && [ "$CLEAR" -lt "$SET" ] && [ "$SET" -lt "$MK" ] && [ -z "$LATER" ]; then ok; else
     bad "trap - EXIT at ${CLEAR:-none}, hook trap at ${SET:-none}, marker at ${MK:-none}, a later EXIT trap at ${LATER:-none}"
 fi

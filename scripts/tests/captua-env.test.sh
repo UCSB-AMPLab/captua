@@ -129,7 +129,8 @@ case "$out" in
 esac
 
 echo "== rollback-update.sh =="
-S="$SCRIPTS/rollback-update.sh"
+S="$WORK/rollback-update.sh"
+inlined "$SCRIPTS/rollback-update.sh" rollback-update- > "$S"
 stem() {  # stem <VAR=value>...
     env -i PATH="$PATH" PROJECT_ROOT=/proj STORAGE_OVERRIDE_FILE=/nonexistent "$@" bash -c '
         eval "$(awk "/^captua_env\\(\\) \\{/ {on=1} on {print} on && /^\\}/ {exit}" "$1")"
