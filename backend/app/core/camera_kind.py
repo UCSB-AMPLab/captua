@@ -87,8 +87,8 @@ LAST_USED = "last_used"
 DEFAULT = "default"
 
 # USB product ids of the Canon bodies driven through CHDK. Only the
-# PowerShot A2500 has been verified on hardware (capture.backends.chdk_backend,
-# _MODEL_BY_PRODUCT_ID).
+# PowerShot A2500 has been verified on hardware
+# (capture.backends.chdk_enumeration, _MODEL_BY_PRODUCT_ID).
 CHDK_PRODUCT_IDS = frozenset({0x3271})
 
 STORE_NAME = "camera-kind.json"
@@ -372,12 +372,12 @@ def _probe(fn, what: str):
 
 def _real_availability() -> dict:
     """Whether each kind's driver library can be imported here, from the flags the driver modules set at import."""
-    from capture.backends import chdk_backend, gphoto2_backend, picamera2_backend
+    from capture.backends import chdk_wire, gphoto2_backend, picamera2_backend
 
     return {
         PICAMERA2: bool(picamera2_backend._PICAMERA2_AVAILABLE and picamera2_backend.Picamera2 is not None),
         GPHOTO2: bool(gphoto2_backend._GP_AVAILABLE),
-        CHDK: bool(chdk_backend._PYCHDK_AVAILABLE),
+        CHDK: bool(chdk_wire._PYCHDK_AVAILABLE),
     }
 
 

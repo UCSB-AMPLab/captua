@@ -22,7 +22,8 @@ How each driver takes the values:
   the camera while the session was open (_PTPSession.hold_unit_exposure).
 - chdk: white balance and ISO are set when the body opens, and again on
   every open body when an administrator changes them, through the A2500's
-  WB_MODE property and ISO mode index (chdk_backend._EXPOSURE_OPEN_SETTINGS),
+  WB_MODE property and ISO mode index
+  (chdk_open_settings._EXPOSURE_OPEN_SETTINGS),
   and read back. The shutter speed goes with each capture, as pychdk's
   shoot() takes it (CameraConfig.shutter_speed). The aperture is not set.
 - picamera2 and rpicam-subprocess: nothing; the unit sets their white balance

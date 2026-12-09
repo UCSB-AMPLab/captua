@@ -16,6 +16,7 @@ import threading
 import pytest
 
 import capture.backends.chdk_backend as cb
+from capture.backends import chdk_keepalive, chdk_wire
 from capture.camera import CameraConfig
 
 from .chdk_fakes import (
@@ -37,7 +38,7 @@ def _backend(monkeypatch, *bodies):
 
 
 def _reads(body):
-    return body.lua_calls.count(cb._KEEPALIVE_LUA)
+    return body.lua_calls.count(chdk_keepalive._KEEPALIVE_LUA)
 
 
 def _keepalive_warnings(caplog):
@@ -51,7 +52,7 @@ def _keepalive_warnings(caplog):
 
 @pytest.mark.unit
 def test_the_interval_is_a_minute():
-    assert cb._KEEPALIVE_INTERVAL_S == 60.0
+    assert chdk_keepalive._KEEPALIVE_INTERVAL_S == 60.0
 
 
 @pytest.mark.unit
@@ -68,7 +69,7 @@ def test_an_idle_open_body_gets_one_read_per_interval(monkeypatch):
     body = Body(card=EVEN_CARD)
     backend, fake = _backend(monkeypatch, body)
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
     assert _reads(body) == 1
 
@@ -76,7 +77,7 @@ def test_an_idle_open_body_gets_one_read_per_interval(monkeypatch):
     backend._keepalive_tick()
     assert _reads(body) == 1
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
     assert _reads(body) == 2
     assert backend._body_at(0) is not None
@@ -87,7 +88,7 @@ def test_a_body_opened_less_than_an_interval_ago_gets_none(monkeypatch):
     body = Body(card=EVEN_CARD)
     backend, fake = _backend(monkeypatch, body)
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S - 1)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S - 1)
     backend._keepalive_tick()
 
     assert _reads(body) == 0
@@ -98,9 +99,9 @@ def test_a_capture_counts_as_traffic(monkeypatch, tmp_path):
     body = Body(card=EVEN_CARD, image=JPEG)
     backend, fake = _backend(monkeypatch, body)
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S * 3)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S * 3)
     backend.capture_image(tmp_path / "one.jpg", CameraConfig(camera_index=0))
-    fake.advance(cb._KEEPALIVE_INTERVAL_S - 1)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S - 1)
     backend._keepalive_tick()
 
     assert _reads(body) == 0
@@ -114,9 +115,9 @@ def test_a_zoom_request_counts_as_traffic(monkeypatch):
     body = Body(card=EVEN_CARD, zoom_steps=64)
     backend, fake = _backend(monkeypatch, body)
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S * 3)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S * 3)
     backend.set_zoom_step(0, 10)
-    fake.advance(cb._KEEPALIVE_INTERVAL_S - 1)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S - 1)
     backend._keepalive_tick()
 
     assert _reads(body) == 0
@@ -128,12 +129,12 @@ def test_the_read_switches_no_mode_and_sends_no_enter_alt(monkeypatch):
     backend, fake = _backend(monkeypatch, body)
     opened = backend._body_at(0)
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
-    assert body.lua_calls == [cb._KEEPALIVE_LUA]
-    assert [s["script"] for s in body.scripts] == [cb._KEEPALIVE_LUA]
-    assert body.scripts[0]["flags"] == cb._SCRIPT_NOKILL
+    assert body.lua_calls == [chdk_keepalive._KEEPALIVE_LUA]
+    assert [s["script"] for s in body.scripts] == [chdk_keepalive._KEEPALIVE_LUA]
+    assert body.scripts[0]["flags"] == chdk_wire._SCRIPT_NOKILL
     assert body.mode_switches == []
     assert body.mode_value is False
     assert body.half_presses == 0
@@ -155,10 +156,10 @@ def test_the_read_does_not_touch_a_body_in_record_mode(monkeypatch, tmp_path):
     switches = list(body.mode_switches)
     alt_at = backend._body_at(0).alt_asserted_at
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
-    assert body.lua_calls == before + [cb._KEEPALIVE_LUA]
+    assert body.lua_calls == before + [chdk_keepalive._KEEPALIVE_LUA]
     assert body.mode_switches == switches
     assert backend._body_at(0).in_record_mode is True
     assert backend._body_at(0).alt_asserted_at == alt_at
@@ -172,7 +173,7 @@ def test_a_body_whose_lock_is_held_is_skipped_without_waiting(monkeypatch):
     held = BusyLock()
     backend._body_at(0).lock = held
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
     assert held.attempts == [False]
@@ -194,7 +195,7 @@ def test_a_failing_read_closes_the_body_once_and_is_not_retried(
     lists = fake.list_calls
     caplog.set_level(logging.DEBUG, logger=LOGGER)
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
     assert len(failing.scripts) == 1
@@ -206,7 +207,7 @@ def test_a_failing_read_closes_the_body_once_and_is_not_retried(
     assert len(warnings) == 1
     assert "usb:001,004" in warnings[0].getMessage()
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
     assert len(failing.scripts) == 1
@@ -222,16 +223,16 @@ def test_a_read_that_times_out_sends_nothing_more(monkeypatch, caplog):
     backend, fake = _backend(monkeypatch, body)
     caplog.set_level(logging.DEBUG, logger=LOGGER)
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
-    assert [s["script"] for s in body.scripts] == [cb._KEEPALIVE_LUA]
+    assert [s["script"] for s in body.scripts] == [chdk_keepalive._KEEPALIVE_LUA]
     assert body.closes == 1
     assert backend._body_at(0) is None
     assert len(_keepalive_warnings(caplog)) == 1
     status_reads = body.status_reads
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
     assert body.status_reads == status_reads
@@ -247,7 +248,7 @@ def test_the_tick_does_not_enumerate_when_every_attached_body_is_open(
     lists = fake.list_calls
     indices = dict(backend._indices)
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
     assert fake.list_calls == lists
@@ -261,7 +262,7 @@ def test_nothing_is_sent_once_stop_is_asked_for(monkeypatch):
     backend, fake = _backend(monkeypatch, body)
 
     backend._keepalive_stop.set()
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
     assert _reads(body) == 0
@@ -278,7 +279,7 @@ def test_the_loop_ticks_once_per_interval_until_stopped(monkeypatch):
     backend._keepalive_loop()
 
     assert len(ticks) == 3
-    assert backend._keepalive_stop.waits == [cb._KEEPALIVE_INTERVAL_S] * 4
+    assert backend._keepalive_stop.waits == [chdk_keepalive._KEEPALIVE_INTERVAL_S] * 4
 
 
 @pytest.mark.unit
@@ -314,7 +315,7 @@ def test_cleanup_stops_and_joins_the_thread(monkeypatch):
     backend.cleanup()
 
     assert backend._keepalive_stop.is_set()
-    assert fake.threads[0].joins == [cb._KEEPALIVE_JOIN_S]
+    assert fake.threads[0].joins == [chdk_keepalive._KEEPALIVE_JOIN_S]
 
 
 @pytest.mark.unit
@@ -350,7 +351,7 @@ def test_an_unopened_body_is_opened_once_every_open_body_is_idle(
     fake.bodies.append(late)
     lists = fake.list_calls
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
     assert fake.list_calls == lists + 1
@@ -364,7 +365,7 @@ def test_an_unopened_body_is_opened_once_every_open_body_is_idle(
         for record in caplog.records if record.name == LOGGER
     )
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
     assert fake.list_calls == lists + 1
     assert _reads(late) == 1
@@ -381,7 +382,7 @@ def test_no_scan_while_an_open_body_is_locked_and_the_rest_are_read(monkeypatch)
     backend._body_at(0).lock = held
     lists = fake.list_calls
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
     assert fake.list_calls == lists
@@ -393,7 +394,7 @@ def test_no_scan_while_an_open_body_is_locked_and_the_rest_are_read(monkeypatch)
 
     # The lock is free again: the next tick scans.
     backend._body_at(0).lock = cb.threading.RLock()
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
     assert fake.list_calls == lists + 1
     assert late.opens == 1
@@ -412,7 +413,7 @@ def test_a_body_a_capture_evicted_is_not_reopened_by_the_keepalive(
     assert body.key not in backend._bodies
     assert body.key in backend._keepalive_tried
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
     assert fake.list_calls == lists
     assert body.opens == 1
@@ -443,9 +444,9 @@ def test_no_scan_while_an_open_body_has_recent_traffic(monkeypatch, tmp_path):
     fake.bodies.append(late)
     lists = fake.list_calls
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S * 3)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S * 3)
     backend.capture_image(tmp_path / "one.jpg", CameraConfig(camera_index=0))
-    fake.advance(cb._KEEPALIVE_INTERVAL_S - 1)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S - 1)
     backend._keepalive_tick()
 
     assert fake.list_calls == lists
@@ -470,7 +471,7 @@ def test_a_body_that_failed_to_open_is_not_tried_again(monkeypatch):
     assert fake.list_calls == 1
 
     for _ in range(3):
-        fake.advance(cb._KEEPALIVE_INTERVAL_S)
+        fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
         backend._keepalive_tick()
 
     assert body.open_attempts == 1
@@ -489,7 +490,7 @@ def test_a_body_back_at_a_new_device_number_is_tried_again(monkeypatch):
     # It leaves the bus and comes back at another device number.
     body.address = 9
     body.open_error = None
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
     assert body.open_attempts == 2
@@ -507,7 +508,7 @@ def test_the_tried_set_forgets_devices_that_left_the_bus(monkeypatch):
     assert backend._keepalive_tried == {body.key}
 
     fake.bodies.remove(body)
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
     assert backend._keepalive_tried == set()
@@ -547,7 +548,7 @@ def test_a_failing_presence_scan_does_not_stop_the_reads(monkeypatch, caplog):
         raise OSError("libusb is not answering")
 
     backend._presence_scan = broken
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
     assert _reads(body) == 1
@@ -734,8 +735,8 @@ def test_shutdown_waits_for_a_scan_in_progress_before_closing(monkeypatch):
 @pytest.mark.unit
 def test_a_backend_built_outside_make_backend_starts_no_real_thread(monkeypatch):
     """tests/conftest.py replaces _start_thread for every test not marked."""
-    monkeypatch.setattr(cb, "pychdk", make_pychdk(Body()))
-    monkeypatch.setattr(cb, "_PYCHDK_AVAILABLE", True)
+    monkeypatch.setattr(chdk_wire, "pychdk", make_pychdk(Body()))
+    monkeypatch.setattr(chdk_wire, "_PYCHDK_AVAILABLE", True)
     before = {t.name for t in threading.enumerate()}
 
     backend = cb.ChdkBackend(logging.getLogger(LOGGER))
@@ -763,7 +764,7 @@ def test_a_new_body_is_opened_without_reopening_a_failed_one(monkeypatch):
 
     late = Body(bus=1, address=5, serial="BBB222", card=ODD_CARD)
     fake.bodies.append(late)
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
     assert late.key in backend._bodies
@@ -801,7 +802,7 @@ def test_a_tick_opens_no_tried_unopened_address(monkeypatch, tmp_path):
         open_error=TransportError("timed out"),
     )
     fake.bodies.append(unopenable)
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
     assert unopenable.open_attempts == 1
     assert evicted.key not in backend._bodies
@@ -818,7 +819,7 @@ def test_a_tick_opens_no_tried_unopened_address(monkeypatch, tmp_path):
     tried = set(backend._keepalive_tried)
     assert {evicted.key, unopenable.key, relapsing.key} <= tried
 
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
     assert new.key in backend._bodies
@@ -849,7 +850,7 @@ def test_a_body_evicted_after_the_tick_chose_is_left_closed(
         return scan()
 
     monkeypatch.setattr(fake, "list_devices", evict_then_scan)
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
     assert new.key in backend._bodies
@@ -878,7 +879,7 @@ def test_a_chosen_address_opened_and_evicted_meanwhile_is_left_closed(
         return scan()
 
     monkeypatch.setattr(fake, "list_devices", listing_and_eviction_then_scan)
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
 
     assert new.open_attempts == 1
@@ -909,13 +910,13 @@ def test_a_body_that_stops_answering_is_not_reopened_on_later_ticks(monkeypatch)
     quiet.version_error = TransportError("gone quiet")
 
     # The tick's enumeration finds it not answering and closes it.
-    fake.advance(cb._KEEPALIVE_INTERVAL_S)
+    fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
     backend._keepalive_tick()
     assert quiet.key not in backend._bodies
     quiet.version_error = None
 
     for _ in range(2):
-        fake.advance(cb._KEEPALIVE_INTERVAL_S)
+        fake.advance(chdk_keepalive._KEEPALIVE_INTERVAL_S)
         backend._keepalive_tick()
 
     assert quiet.open_attempts == 1

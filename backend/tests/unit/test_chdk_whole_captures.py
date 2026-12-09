@@ -32,7 +32,9 @@ import struct
 
 import pytest
 
-import capture.backends.chdk_backend as cb
+from capture.backends import (
+    chdk_capture, chdk_errors, chdk_record_mode, chdk_wire, chdk_zoom,
+)
 from capture.backends.errors import CaptureTimeoutError
 from capture.camera import CameraConfig
 
@@ -136,7 +138,7 @@ def test_enter_alt_before_the_next_capture_waits_for_the_capture_script(
         backend.capture_image(tmp_path / "two.jpg", _config())
 
     assert [s["script"] for s in body.scripts].count("<capture>") == 2
-    assert fake.sleeps == [cb._SCRIPT_POLL_INTERVAL_S] * 4
+    assert fake.sleeps == [chdk_wire._SCRIPT_POLL_INTERVAL_S] * 4
     waits = _waits(caplog, logging.DEBUG)
     assert len(waits) == 1
     assert "0.40s" in waits[0] and ENTER_ALT in waits[0]
@@ -197,7 +199,7 @@ def test_capture_then_preview_reasserting_alt_waits_for_the_script(
     backend, fake = _backend(monkeypatch, body)
     backend.capture_image(tmp_path / "one.jpg", _config())
     assert body.running_reads == 3
-    fake.advance(cb._ALT_REASSERT_INTERVAL_S + 1)
+    fake.advance(chdk_record_mode._ALT_REASSERT_INTERVAL_S + 1)
 
     backend.capture_preview(0)
 
@@ -258,7 +260,7 @@ def test_a_capture_script_still_running_fails_the_next_capture(
     assert backend._body_at(0) is None, "the body was kept"
     assert body.closes == 1
     assert not (tmp_path / "two.jpg").exists()
-    assert sum(fake.sleeps) == pytest.approx(cb._SCRIPT_END_WAIT_S)
+    assert sum(fake.sleeps) == pytest.approx(chdk_wire._SCRIPT_END_WAIT_S)
 
 
 @pytest.mark.unit
@@ -275,14 +277,14 @@ def test_a_capture_script_still_running_fails_the_next_operation(
     backend, fake = _backend(monkeypatch, body)
     backend.capture_image(tmp_path / "one.jpg", _config())
     sent = len(body.scripts)
-    fake.advance(cb._ALT_REASSERT_INTERVAL_S + 1)
+    fake.advance(chdk_record_mode._ALT_REASSERT_INTERVAL_S + 1)
 
     if operation == "preview":
         with pytest.raises(RuntimeError) as exc:
             backend.capture_preview(0)
         assert "still running" in str(exc.value)
     else:
-        with pytest.raises(cb.ZoomFailedError) as exc:
+        with pytest.raises(chdk_errors.ZoomFailedError) as exc:
             backend.set_zoom_step(0, 12)
         assert "still running" in str(exc.value)
 
@@ -301,7 +303,7 @@ def test_a_script_already_running_is_waited_for_before_anything_is_sent(
     backend.capture_image(tmp_path / "page.jpg", _config())
 
     assert body.scripts[0]["script"] == ENTER_ALT
-    assert fake.sleeps[:5] == [cb._SCRIPT_POLL_INTERVAL_S] * 5
+    assert fake.sleeps[:5] == [chdk_wire._SCRIPT_POLL_INTERVAL_S] * 5
 
 
 @pytest.mark.unit
@@ -335,8 +337,8 @@ def test_every_script_the_backend_sends_carries_nokill(monkeypatch, tmp_path):
     backend.set_zoom_step(0, 5)
 
     sent = _backend_scripts(body)
-    assert [s["script"] for s in sent][:2] == [ENTER_ALT, cb._MODE_LUA]
-    assert all(s["flags"] & cb._SCRIPT_NOKILL for s in sent)
+    assert [s["script"] for s in sent][:2] == [ENTER_ALT, chdk_record_mode._MODE_LUA]
+    assert all(s["flags"] & chdk_wire._SCRIPT_NOKILL for s in sent)
     library = [s["script"] for s in body.scripts if s["flags"] is None]
     assert library == ["switch_mode_usb(1)", "<capture>"]
 
@@ -346,12 +348,12 @@ def test_set_zoom_has_time_for_the_lens_to_travel(monkeypatch, tmp_path):
     """set_zoom is given _SET_ZOOM_TIMEOUT_S, longer than the default."""
     body = Body(
         serial="AAA111", card=EVEN_CARD, zoom_steps=64,
-        script_reads={"set_zoom": int(12.0 / cb._LUA_POLL_INTERVAL_S)},
+        script_reads={"set_zoom": int(12.0 / chdk_wire._LUA_POLL_INTERVAL_S)},
     )
     backend, _ = _backend(monkeypatch, body)
 
     assert backend.set_zoom_step(0, 40) == 40
-    assert cb._SET_ZOOM_TIMEOUT_S == 15.0 > 12.0 > cb._LUA_TIMEOUT_S
+    assert chdk_zoom._SET_ZOOM_TIMEOUT_S == 15.0 > 12.0 > chdk_wire._LUA_TIMEOUT_S
 
 
 # --- Part 2: a capture is reported only when the picture is whole ----------
@@ -384,7 +386,7 @@ def test_the_1653_partial_picture_is_refused_drained_and_the_next_is_clean(
     backend, _ = _backend(monkeypatch, body)
 
     with caplog.at_level(logging.ERROR, logger="test-chdk-whole"):
-        with pytest.raises(cb.IncompleteCaptureError) as exc:
+        with pytest.raises(chdk_errors.IncompleteCaptureError) as exc:
             backend.capture_image(tmp_path / "one.jpg", _config())
 
     assert isinstance(exc.value, RuntimeError)
@@ -402,7 +404,7 @@ def test_the_1653_partial_picture_is_refused_drained_and_the_next_is_clean(
     ]
     assert body.ready_chunks == []
     assert body.scripts[-1]["script"] == CLEAR_CAPTURE
-    assert body.scripts[-1]["flags"] & cb._SCRIPT_NOKILL
+    assert body.scripts[-1]["flags"] & chdk_wire._SCRIPT_NOKILL
     assert backend._body_at(0) is not None, "a drained body was dropped"
     shots = len(body.shots)
 
@@ -431,7 +433,7 @@ def test_a_single_chunk_that_is_not_the_whole_picture_is_refused(
     body = Body(serial="AAA111", card=EVEN_CARD, image=JPEG, shot_chunks=[[chunk]])
     backend, _ = _backend(monkeypatch, body)
 
-    with pytest.raises(cb.IncompleteCaptureError) as exc:
+    with pytest.raises(chdk_errors.IncompleteCaptureError) as exc:
         backend.capture_image(tmp_path / "page.jpg", _config())
 
     assert wrong in str(exc.value)
@@ -447,7 +449,7 @@ def test_a_picture_without_its_end_marker_is_refused(monkeypatch, tmp_path):
     )
     backend, _ = _backend(monkeypatch, body)
 
-    with pytest.raises(cb.IncompleteCaptureError) as exc:
+    with pytest.raises(chdk_errors.IncompleteCaptureError) as exc:
         backend.capture_image(tmp_path / "page.jpg", _config())
 
     assert "end marker" in str(exc.value)
@@ -484,7 +486,7 @@ def test_the_same_file_number_twice_on_one_body_is_refused(monkeypatch, tmp_path
     backend, _ = _backend(monkeypatch, body)
 
     backend.capture_image(tmp_path / "one.jpg", _config())
-    with pytest.raises(cb.IncompleteCaptureError) as exc:
+    with pytest.raises(chdk_errors.IncompleteCaptureError) as exc:
         backend.capture_image(tmp_path / "two.jpg", _config())
 
     assert "1490830" in str(exc.value)
@@ -493,9 +495,9 @@ def test_the_same_file_number_twice_on_one_body_is_refused(monkeypatch, tmp_path
 
 @pytest.mark.unit
 def test_the_file_number_is_read_from_the_maker_note():
-    assert cb._canon_file_number(_canon_jpeg(1490831)) == 1490831
-    assert cb._canon_file_number(JPEG) is None
-    assert cb._canon_file_number(b"\x00" * 64) is None
+    assert chdk_capture._canon_file_number(_canon_jpeg(1490831)) == 1490831
+    assert chdk_capture._canon_file_number(JPEG) is None
+    assert chdk_capture._canon_file_number(b"\x00" * 64) is None
 
 
 @pytest.mark.unit
@@ -506,10 +508,10 @@ def test_a_drain_that_keeps_finding_data_evicts_the_body(monkeypatch, tmp_path):
     )
     backend, _ = _backend(monkeypatch, body)
 
-    with pytest.raises(cb.IncompleteCaptureError):
+    with pytest.raises(chdk_errors.IncompleteCaptureError):
         backend.capture_image(tmp_path / "page.jpg", _config())
 
-    assert len(body.discarded_chunks) == cb._DRAIN_MAX_CHUNKS == 8
+    assert len(body.discarded_chunks) == chdk_capture._DRAIN_MAX_CHUNKS == 8
     assert CLEAR_CAPTURE not in [s["script"] for s in body.scripts]
     assert backend._body_at(0) is None, "a body that could not be drained was kept"
     assert body.closes == 1
@@ -527,7 +529,7 @@ def test_a_drain_whose_clearing_script_never_ends_evicts_the_body(
     )
     backend, _ = _backend(monkeypatch, body)
 
-    with pytest.raises(cb.IncompleteCaptureError):
+    with pytest.raises(chdk_errors.IncompleteCaptureError):
         backend.capture_image(tmp_path / "page.jpg", _config())
 
     assert body.scripts[-1]["script"] == CLEAR_CAPTURE

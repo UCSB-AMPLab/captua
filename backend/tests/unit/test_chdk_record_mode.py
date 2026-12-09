@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-import capture.backends.chdk_backend as cb
+from capture.backends import chdk_record_mode
 from capture.camera import CameraConfig
 
 from . import chdk_fakes
@@ -78,7 +78,7 @@ def test_a_half_press_completes_a_switch_that_did_not_arrive(
     assert backend._body_at(0).in_record_mode is True
     assert len(body.shots) == 1, "the capture did not go ahead after the switch"
     assert fake.sleeps, "get_mode was polled without waiting between reads"
-    assert all(s == cb._RECORD_MODE_POLL_INTERVAL_S for s in fake.sleeps)
+    assert all(s == chdk_record_mode._RECORD_MODE_POLL_INTERVAL_S for s in fake.sleeps)
     half_press_lines = [
         r for r in caplog.records
         if r.levelno == logging.INFO and "half-press" in r.getMessage()
@@ -119,7 +119,7 @@ def test_a_body_still_in_playback_after_the_wait_fails_with_advice(
     assert body.half_presses == 1
     assert held.in_record_mode is False
     # The whole wait was spent, through the module's sleep and nothing else.
-    assert sum(fake.sleeps) == pytest.approx(cb._RECORD_MODE_HALF_PRESS_WAIT_S)
+    assert sum(fake.sleeps) == pytest.approx(chdk_record_mode._RECORD_MODE_HALF_PRESS_WAIT_S)
 
     # A later call tries the switch again rather than remembering a result.
     with pytest.raises(RuntimeError):

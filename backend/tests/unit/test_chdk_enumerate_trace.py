@@ -235,7 +235,7 @@ def test_a_bus_scan_that_raises_changes_nothing(monkeypatch):
     def boom():
         raise OSError("usb gone")
 
-    backend_pychdk = __import__("capture.backends.chdk_backend", fromlist=["pychdk"]).pychdk
+    backend_pychdk = __import__("capture.backends.chdk_wire", fromlist=["pychdk"]).pychdk
     backend_pychdk.list_devices = boom
     with pytest.raises(OSError, match="usb gone"):
         backend._enumerate(reread=False)

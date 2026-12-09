@@ -424,7 +424,7 @@ def _chdk_backend_with(monkeypatch, *bodies):
 
 @pytest.mark.unit
 def test_chdk_answers_from_the_open_body_without_talking_to_it(monkeypatch):
-    import capture.backends.chdk_backend as cb
+    from capture.backends import chdk_wire
     from .chdk_fakes import Body
 
     body = Body(product="Canon PowerShot A2500", card=b"ODD\nid=bbbbbbbbbbbb\n")
@@ -433,7 +433,7 @@ def test_chdk_answers_from_the_open_body_without_talking_to_it(monkeypatch):
     list_calls, opens, versions = fake.list_calls, body.opens, body.version_calls
 
     # Any library or device use from here on fails the test.
-    monkeypatch.setattr(cb, "pychdk", _NoDeviceCalls("pychdk"))
+    monkeypatch.setattr(chdk_wire, "pychdk", _NoDeviceCalls("pychdk"))
     held = backend._body_at(index)
     held.device = _NoDeviceCalls("device")
 

@@ -16,7 +16,7 @@ Version: 0.5.0
 
 import pytest
 
-import capture.backends.chdk_backend as cb
+from capture.backends import chdk_open_settings
 from capture.camera import CameraConfig
 from capture.camera_registry import CameraRegistry
 from app.core.unit_exposure import camera_settings_columns
@@ -163,7 +163,7 @@ def test_a_mode_the_camera_refuses_is_named_and_the_other_settings_are_still_sen
     ("Fluorescent", 4), ("Fluorescent H", 5),
 ])
 def test_each_white_balance_offered_has_its_number(name, number):
-    setting = cb._EXPOSURE_OPEN_SETTINGS["white_balance"](name)
+    setting = chdk_open_settings._EXPOSURE_OPEN_SETTINGS["white_balance"](name)
     assert (setting.key, setting.set_lua, setting.read_lua, setting.wanted) == (
         "white_balance", _wb_set(number), WB_READ, number
     )
@@ -174,7 +174,7 @@ def test_each_white_balance_offered_has_its_number(name, number):
     ("Auto", 0), ("100", 1), ("200", 2), ("400", 3), ("800", 4), ("1600", 5),
 ])
 def test_each_iso_offered_has_its_number(name, number):
-    setting = cb._EXPOSURE_OPEN_SETTINGS["iso"](name)
+    setting = chdk_open_settings._EXPOSURE_OPEN_SETTINGS["iso"](name)
     assert (setting.key, setting.set_lua, setting.read_lua, setting.wanted) == (
         "iso", _iso_set(number), ISO_READ, number
     )

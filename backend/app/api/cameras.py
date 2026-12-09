@@ -1500,7 +1500,7 @@ def set_camera_side(
 			),
 		)
 
-	from capture.backends.chdk_backend import SideConflictError
+	from capture.backends.chdk_errors import SideConflictError
 
 	registry = _get_camera_registry()
 	try:
@@ -1776,7 +1776,7 @@ def _run_focus_lock(camera_index: int, lock: bool) -> Optional[int]:
 			),
 		)
 
-	from capture.backends.chdk_backend import FocusFailedError
+	from capture.backends.chdk_errors import FocusFailedError
 
 	try:
 		if lock:
@@ -1906,7 +1906,7 @@ def _apply_zoom_step(camera_index: int, step: int) -> int:
 			),
 		)
 
-	from capture.backends.chdk_backend import ZoomFailedError
+	from capture.backends.chdk_errors import ZoomFailedError
 
 	try:
 		return apply_zoom_step(camera_index, step)

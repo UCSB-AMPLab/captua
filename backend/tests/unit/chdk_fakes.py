@@ -1,10 +1,10 @@
 """A fake pychdk, injected the way the gphoto2 tests inject a fake gp.
 
 pychdk talks to a Canon compact over USB, so nothing in it can run in the
-test container. capture.backends.chdk_backend reaches the library only
-through the module attribute ``pychdk``, so a test replaces that attribute
-with the object ``make_pychdk`` builds here and drives the backend against
-scripted bodies.
+test container. The CHDK backend reaches the library only through the
+attribute ``pychdk`` of capture.backends.chdk_wire, so a test replaces that
+attribute with the object ``make_pychdk`` builds here and drives the
+backend against scripted bodies.
 
 parse_own_txt and format_own_txt below must stay character-for-character the
 library's own (src/pychdk/util.py): they are pure text functions with no USB
@@ -459,8 +459,8 @@ class Body:
                     self._pending_message = None
         return running, bool(self.messages)
 
-    # The opening settings' Lua, as chdk_backend sends it: (pattern, setting
-    # name, whether it sets). A set script's group is the value.
+    # The opening settings' Lua, as the CHDK backend sends it: (pattern,
+    # setting name, whether it sets). A set script's group is the value.
     _SETTING_SCRIPTS = (
         (r"capmode=require\('capmode'\) capmode\.set\('(\w+)'\)", "mode", True),
         (r"capmode=require\('capmode'\) return capmode\.get_name\(\)", "mode", False),
@@ -1124,13 +1124,14 @@ def make_backend(monkeypatch, fake, logger_name="test-chdk", registry=None):
     import logging
 
     import capture.backends.chdk_backend as cb
+    from capture.backends import chdk_wire
 
-    monkeypatch.setattr(cb, "pychdk", fake)
-    monkeypatch.setattr(cb, "_PYCHDK_AVAILABLE", True)
-    # The backend waits through its module's _sleep and reads time through
-    # its _monotonic; the tests record the waits on the fake instead of
-    # spending them, and a wait moves the fake's clock on by its length.
-    # fake.advance moves the clock without a wait.
+    monkeypatch.setattr(chdk_wire, "pychdk", fake)
+    monkeypatch.setattr(chdk_wire, "_PYCHDK_AVAILABLE", True)
+    # The backend waits through chdk_wire's _sleep and reads time through
+    # chdk_wire's _monotonic; the tests record the waits on the fake
+    # instead of spending them, and a wait moves the fake's clock on by its
+    # length. fake.advance moves the clock without a wait.
     fake.sleeps = []
     fake.now = 1000.0
     # The unit's local time, which the backend reads through its _now. It
@@ -1145,9 +1146,9 @@ def make_backend(monkeypatch, fake, logger_name="test-chdk", registry=None):
         fake.now += seconds
 
     fake.advance = advance
-    monkeypatch.setattr(cb, "_sleep", sleep)
-    monkeypatch.setattr(cb, "_monotonic", lambda: fake.now)
-    monkeypatch.setattr(cb, "_now", lambda: fake.unit_time)
+    monkeypatch.setattr(chdk_wire, "_sleep", sleep)
+    monkeypatch.setattr(chdk_wire, "_monotonic", lambda: fake.now)
+    monkeypatch.setattr(chdk_wire, "_now", lambda: fake.unit_time)
     # The backend starts its keep-alive thread through _start_thread. No
     # real thread is started here: fake.threads records what would have
     # run, and a test drives the loop itself.

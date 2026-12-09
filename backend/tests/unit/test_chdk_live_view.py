@@ -23,7 +23,7 @@ import struct
 
 import pytest
 
-import capture.backends.chdk_backend as cb
+from capture.backends import chdk_live_view
 
 
 HEADER_SIZE = 28
@@ -71,7 +71,7 @@ def _uyvyyy(u, y1, v, y2, y3, y4):
 def test_a_row_of_four_pixels_comes_back_as_four_rgb_triples():
     data = _frame(_uyvyyy(0, 255, 0, 0, 128, 255), 4, 4, 1)
 
-    rgb, info = cb.decode_viewport_rgb(data)
+    rgb, info = chdk_live_view.decode_viewport_rgb(data)
 
     assert rgb.shape == (1, 4, 3)
     assert list(rgb[0][0]) == [255, 255, 255]
@@ -92,7 +92,7 @@ def test_chroma_is_read_as_signed_bytes():
         4, 4, 3,
     )
 
-    rgb, _info = cb.decode_viewport_rgb(data)
+    rgb, _info = chdk_live_view.decode_viewport_rgb(data)
 
     assert list(rgb[0][0]) == [255, 37, 128]
     assert list(rgb[1][0]) == [128, 84, 255]
@@ -107,7 +107,7 @@ def test_the_padding_past_the_visible_width_is_skipped():
     data = _frame(white + black + black + white, buffer_width=8,
                   visible_width=4, visible_height=2)
 
-    rgb, _info = cb.decode_viewport_rgb(data)
+    rgb, _info = chdk_live_view.decode_viewport_rgb(data)
 
     assert rgb.shape == (2, 4, 3)
     assert list(rgb[0][0]) == [255, 255, 255]
@@ -119,7 +119,7 @@ def test_a_protocol_from_another_major_version_is_refused():
     data = _frame(_uyvyyy(0, 255, 0, 255, 255, 255), 4, 4, 1, version=(3, 0))
 
     with pytest.raises(ValueError) as exc:
-        cb.decode_viewport_rgb(data)
+        chdk_live_view.decode_viewport_rgb(data)
 
     assert "version" in str(exc.value)
     assert "3" in str(exc.value)
@@ -130,7 +130,7 @@ def test_a_framebuffer_type_this_protocol_does_not_define_is_refused():
     data = _frame(_uyvyyy(0, 255, 0, 255, 255, 255), 4, 4, 1, fb_type=1)
 
     with pytest.raises(ValueError) as exc:
-        cb.decode_viewport_rgb(data)
+        chdk_live_view.decode_viewport_rgb(data)
 
     assert "fb_type" in str(exc.value)
 
@@ -140,7 +140,7 @@ def test_a_frame_with_no_viewport_descriptor_is_refused():
     data = _frame(b"", 4, 4, 1, vp_desc_start=0)
 
     with pytest.raises(ValueError) as exc:
-        cb.decode_viewport_rgb(data)
+        chdk_live_view.decode_viewport_rgb(data)
 
     assert "descriptor" in str(exc.value)
 
@@ -150,7 +150,7 @@ def test_a_frame_with_no_viewport_data_is_refused():
     data = _frame(b"", 4, 4, 1, data_start=0)
 
     with pytest.raises(ValueError) as exc:
-        cb.decode_viewport_rgb(data)
+        chdk_live_view.decode_viewport_rgb(data)
 
     assert "no viewport data" in str(exc.value)
 
@@ -160,7 +160,7 @@ def test_a_short_frame_is_refused_rather_than_read_past_its_end():
     data = _frame(_uyvyyy(0, 255, 0, 255, 255, 255), 4, 4, 1, truncate=2)
 
     with pytest.raises(ValueError) as exc:
-        cb.decode_viewport_rgb(data)
+        chdk_live_view.decode_viewport_rgb(data)
 
     assert "short" in str(exc.value)
 
@@ -177,7 +177,7 @@ def test_a_negative_margin_is_refused_as_a_malformed_frame(field, margins):
     data = _frame(_uyvyyy(0, 255, 0, 255, 255, 255), 4, 4, 1, margins=margins)
 
     with pytest.raises(ValueError) as exc:
-        cb.parse_live_view(data)
+        chdk_live_view.parse_live_view(data)
 
     assert field in str(exc.value)
     assert "-1" in str(exc.value)
@@ -205,10 +205,10 @@ def test_a_margin_past_the_sanity_bound_is_refused(margins):
     data = _frame(_uyvyyy(0, 255, 0, 255, 255, 255), 4, 4, 1, margins=margins)
 
     with pytest.raises(ValueError) as exc:
-        cb.encode_viewport_jpeg(data)
+        chdk_live_view.encode_viewport_jpeg(data)
 
     assert "screen" in str(exc.value)
-    assert str(cb._LV_MAX_SCREEN) in str(exc.value)
+    assert str(chdk_live_view._LV_MAX_SCREEN) in str(exc.value)
 
 
 @pytest.mark.unit
@@ -236,7 +236,7 @@ def test_a_screen_at_the_sanity_bound_still_encodes(width, height, expected):
     data = _frame(rows, width, width, height)
 
     try:
-        jpeg, info = cb.encode_viewport_jpeg(data)
+        jpeg, info = chdk_live_view.encode_viewport_jpeg(data)
     except ValueError as exc:
         raise AssertionError(
             f"the bound refuses a {width}x{height} viewport, which it must "
@@ -267,7 +267,7 @@ def test_a_margin_that_cancels_the_visible_height_does_not_divide_by_zero():
     )
 
     with pytest.raises(ValueError):
-        cb.encode_viewport_jpeg(data)
+        chdk_live_view.encode_viewport_jpeg(data)
 
 
 @pytest.mark.unit
@@ -276,7 +276,7 @@ def test_a_visible_width_wider_than_the_buffer_is_refused():
                   visible_width=8, visible_height=1)
 
     with pytest.raises(ValueError) as exc:
-        cb.decode_viewport_rgb(data)
+        chdk_live_view.decode_viewport_rgb(data)
 
     assert "buffer_width" in str(exc.value)
 
@@ -287,7 +287,7 @@ def test_the_jpeg_is_sized_to_the_screen_over_the_lcd_aspect():
     rows = _uyvyyy(0, 200, 0, 200, 200, 200) * (720 // 4) * 240
     data = _frame(rows, 720, 720, 240, aspect=0)
 
-    jpeg, info = cb.encode_viewport_jpeg(data)
+    jpeg, info = chdk_live_view.encode_viewport_jpeg(data)
 
     from io import BytesIO
 
@@ -305,7 +305,7 @@ def test_the_margins_are_part_of_the_screen_the_aspect_is_taken_from():
     rows = _uyvyyy(0, 200, 0, 200, 200, 200) * (704 // 4) * 232
     data = _frame(rows, 704, 704, 232, margins=(8, 4, 8, 4), aspect=0)
 
-    jpeg, _info = cb.encode_viewport_jpeg(data)
+    jpeg, _info = chdk_live_view.encode_viewport_jpeg(data)
 
     from io import BytesIO
 
@@ -319,7 +319,7 @@ def test_a_sixteen_by_nine_screen_gets_a_sixteen_by_nine_frame():
     rows = _uyvyyy(0, 200, 0, 200, 200, 200) * (640 // 4) * 480
     data = _frame(rows, 640, 640, 480, aspect=1)
 
-    jpeg, _info = cb.encode_viewport_jpeg(data)
+    jpeg, _info = chdk_live_view.encode_viewport_jpeg(data)
 
     from io import BytesIO
 
@@ -333,7 +333,7 @@ def test_an_aspect_ratio_nobody_has_defined_falls_back_to_four_by_three():
     rows = _uyvyyy(0, 200, 0, 200, 200, 200) * (640 // 4) * 100
     data = _frame(rows, 640, 640, 100, aspect=99)
 
-    jpeg, info = cb.encode_viewport_jpeg(data)
+    jpeg, info = chdk_live_view.encode_viewport_jpeg(data)
 
     from io import BytesIO
 
@@ -354,11 +354,11 @@ def test_a_viewport_whose_width_is_not_a_multiple_of_four_still_encodes():
     data = _frame(rows, buffer_width=640, visible_width=602, visible_height=3,
                   aspect=1)
 
-    rgb, _info = cb.decode_viewport_rgb(data)
+    rgb, _info = chdk_live_view.decode_viewport_rgb(data)
     assert rgb.shape == (3, 602, 3)
     assert not rgb.flags["C_CONTIGUOUS"], "this test no longer covers the case"
 
-    jpeg, info = cb.encode_viewport_jpeg(data)
+    jpeg, info = chdk_live_view.encode_viewport_jpeg(data)
 
     from io import BytesIO
 

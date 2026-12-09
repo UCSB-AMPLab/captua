@@ -19,7 +19,7 @@ import logging
 
 import pytest
 
-import capture.backends.chdk_backend as cb
+from capture.backends import chdk_capture, chdk_errors
 from capture.backends.errors import CaptureTimeoutError
 from capture.camera import CameraConfig
 
@@ -38,7 +38,7 @@ def _backend(monkeypatch, body):
     backend = make_backend(monkeypatch, make_pychdk(body), logger_name=LOGGER)
     backend.list_devices()
     ticks = itertools.count(0)
-    monkeypatch.setattr(cb.time, "perf_counter", lambda: 10.0 + 0.5 * next(ticks))
+    monkeypatch.setattr(chdk_capture.time, "perf_counter", lambda: 10.0 + 0.5 * next(ticks))
     return backend
 
 
@@ -90,14 +90,14 @@ def test_a_raw_capture(monkeypatch, tmp_path, caplog):
 def _clock_moved_by_writes(monkeypatch, backend, seconds_per_write):
     """A clock that stands still except while atomic_write runs."""
     now = [100.0]
-    monkeypatch.setattr(cb.time, "perf_counter", lambda: now[0])
-    real_write = cb.atomic_write
+    monkeypatch.setattr(chdk_capture.time, "perf_counter", lambda: now[0])
+    real_write = chdk_capture.atomic_write
 
     def slow_write(path, write):
         real_write(path, write)
         now[0] += seconds_per_write
 
-    monkeypatch.setattr(cb, "atomic_write", slow_write)
+    monkeypatch.setattr(chdk_capture, "atomic_write", slow_write)
 
 
 @pytest.mark.parametrize("config, seconds", [
@@ -147,7 +147,7 @@ def test_a_format_chdk_does_not_take(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError) as info:
         backend._capture_image_once(tmp_path / "page.jpg", _config(image_format="TIFF"))
     assert str(info.value) == (
-        f"A CHDK camera captures {' or '.join(cb._IMAGE_FORMATS)}, not TIFF. "
+        f"A CHDK camera captures {' or '.join(chdk_capture._IMAGE_FORMATS)}, not TIFF. "
         "Choose one of those for this camera.")
 
 
@@ -173,7 +173,7 @@ def test_raw_on_a_library_without_it(monkeypatch, tmp_path):
         backend._capture_image_once(tmp_path / "page.jpg", _config(image_format="RAW+JPEG"),
                                     body_identified=seen.append)
     assert str(info.value) == (
-        f"RAW capture on {PORT} needs pychdk {cb._PYCHDK_DNG_VERSION} or later, whose "
+        f"RAW capture on {PORT} needs pychdk {chdk_capture._PYCHDK_DNG_VERSION} or later, whose "
         "shoot() returns the DNG and the JPEG of one exposure. The installed pychdk does "
         "not have it. Capture in JPEG, or update pychdk.")
     # The body is identified before the refusal, and stays open.
@@ -287,7 +287,7 @@ def test_a_body_gone_from_the_bus(monkeypatch, tmp_path, caplog):
     backend = _backend(monkeypatch, body)
     caplog.set_level(logging.DEBUG, logger=LOGGER)
 
-    with pytest.raises(cb._BodyGoneError) as info:
+    with pytest.raises(chdk_errors._BodyGoneError) as info:
         backend._capture_image_once(tmp_path / "page.jpg", _config())
 
     assert info.value.identity == "canon325b_AAA111"
@@ -306,7 +306,7 @@ def test_a_dng_the_library_cannot_assemble(monkeypatch, tmp_path, caplog):
     backend = _backend(monkeypatch, body)
     caplog.set_level(logging.DEBUG, logger=LOGGER)
 
-    with pytest.raises(cb.IncompleteCaptureError) as info:
+    with pytest.raises(chdk_errors.IncompleteCaptureError) as info:
         backend._capture_image_once(tmp_path / "page.jpg", _config(image_format="RAW+JPEG"))
 
     assert "its raw data could not be assembled into a DNG (raw length 3 is not 9)" in str(info.value)
