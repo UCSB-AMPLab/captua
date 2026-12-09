@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Joining a Wi-Fi network (NEH-253), in the NEH-248 dialog's look
-	// (app.css .offsite-dialog-*). Three forms by the network's kind: open (no
+	// (src/styles .offsite-dialog-*). Three forms by the network's kind: open (no
 	// field), password (the password), institutional (username, password,
 	// sign-in server name, and under "More options" the outer identity and
 	// the method, PEAP with MSCHAPv2 unless another is chosen). Under each

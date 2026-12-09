@@ -1,0 +1,905 @@
+/* ============================================================================
+   Captua styles — routes-dashboard-config-freeable-network
+   Scoped component sections, dashboard config: freeable volumes, join dialog, language, network.
+   Loaded by ../app.css, in order.
+   ============================================================================ */
+/* Version: 0.5.0 */
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/FreeableVolumes.svelte, scoped by .s-routes-dashboard-config-freeable-volumes
+   ============================================================================ */
+.freeable.s-routes-dashboard-config-freeable-volumes {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 18px 20px;
+}
+
+.freeable-head.s-routes-dashboard-config-freeable-volumes {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+.freeable-title.s-routes-dashboard-config-freeable-volumes {
+	font-size: var(--text-base);
+	color: var(--color-light);
+	font-weight: var(--fw-medium);
+}
+.freeable-desc.s-routes-dashboard-config-freeable-volumes {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+
+.freeable-status.s-routes-dashboard-config-freeable-volumes {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	margin: 0;
+}
+.freeable-status-error.s-routes-dashboard-config-freeable-volumes {
+	color: var(--color-error);
+}
+
+.freeable-list.s-routes-dashboard-config-freeable-volumes {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.freeable-row.s-routes-dashboard-config-freeable-volumes {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 0;
+	border-top: 1px solid var(--border-color);
+}
+
+.freeable-info.s-routes-dashboard-config-freeable-volumes {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	flex: 1;
+}
+.freeable-name.s-routes-dashboard-config-freeable-volumes {
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	font-weight: var(--fw-semibold);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.freeable-stem.s-routes-dashboard-config-freeable-volumes {
+	font-size: var(--text-xs, 12px);
+	color: var(--color-light-grey);
+	font-family: var(--font-mono, monospace);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.freeable-space.s-routes-dashboard-config-freeable-volumes {
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+.freeable-btn.s-routes-dashboard-config-freeable-volumes {
+	flex-shrink: 0;
+	min-height: var(--touch-target-min);
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/JoinDialog.svelte, scoped by .s-routes-dashboard-config-join-dialog
+   ============================================================================ */
+.offsite-dialog-title.s-routes-dashboard-config-join-dialog
+	svg:where(.s-routes-dashboard-config-join-dialog) {
+	flex-shrink: 0;
+}
+.offsite-dialog-title.success.s-routes-dashboard-config-join-dialog
+	svg:where(.s-routes-dashboard-config-join-dialog) {
+	color: var(--color-success);
+}
+.offsite-dialog-title.error.s-routes-dashboard-config-join-dialog
+	svg:where(.s-routes-dashboard-config-join-dialog) {
+	color: var(--color-error);
+}
+
+.join-form.s-routes-dashboard-config-join-dialog {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin: 0;
+}
+.join-lead.s-routes-dashboard-config-join-dialog,
+.join-small.s-routes-dashboard-config-join-dialog {
+	font-size: var(--text-sm);
+}
+
+/* The dashboard form fields of users/+page.svelte. */
+.uf-field.s-routes-dashboard-config-join-dialog {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.uf-label.s-routes-dashboard-config-join-dialog {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+.uf-input.s-routes-dashboard-config-join-dialog {
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	background-color: var(--color-surface-alt-2);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 9px 12px;
+	outline: none;
+	min-height: var(--touch-target-min);
+	width: 100%;
+	box-sizing: border-box;
+}
+.uf-input.s-routes-dashboard-config-join-dialog:focus {
+	border-color: var(--color-primary);
+}
+.uf-input[aria-invalid='true'].s-routes-dashboard-config-join-dialog {
+	border-color: var(--border-color-error);
+}
+.uf-input.s-routes-dashboard-config-join-dialog::placeholder {
+	color: var(--color-light-grey);
+	opacity: 0.5;
+}
+select.uf-input.s-routes-dashboard-config-join-dialog {
+	appearance: none;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23ABB7B7' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 12px center;
+	padding-right: 36px;
+	cursor: pointer;
+}
+.password-wrapper.s-routes-dashboard-config-join-dialog {
+	position: relative;
+}
+.password-wrapper.s-routes-dashboard-config-join-dialog
+	.uf-input:where(.s-routes-dashboard-config-join-dialog) {
+	padding-right: 44px;
+}
+.eye-btn.s-routes-dashboard-config-join-dialog {
+	position: absolute;
+	right: 4px;
+	top: 50%;
+	transform: translateY(-50%);
+	width: 40px;
+	height: 40px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: none;
+	border: none;
+	color: var(--color-light-grey);
+	cursor: pointer;
+}
+.eye-btn.s-routes-dashboard-config-join-dialog:hover {
+	color: var(--color-light);
+}
+.uf-hint.s-routes-dashboard-config-join-dialog {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.45;
+}
+.uf-hint.is-secret.s-routes-dashboard-config-join-dialog {
+	display: flex;
+	gap: 6px;
+	align-items: flex-start;
+}
+.uf-hint.is-secret.s-routes-dashboard-config-join-dialog
+	svg:where(.s-routes-dashboard-config-join-dialog) {
+	flex-shrink: 0;
+	margin-top: 3px;
+}
+.uf-error.s-routes-dashboard-config-join-dialog {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-error);
+	line-height: 1.45;
+}
+
+.join-more.s-routes-dashboard-config-join-dialog {
+	background-color: var(--color-surface-alt-2);
+	margin-bottom: 0;
+}
+.join-more.s-routes-dashboard-config-join-dialog
+	.accordion-trigger:where(.s-routes-dashboard-config-join-dialog) {
+	font-size: var(--text-sm);
+	padding: 12px 16px;
+}
+.join-more-content.s-routes-dashboard-config-join-dialog {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.join-error.s-routes-dashboard-config-join-dialog {
+	margin: 0;
+	padding: 10px 12px;
+	border: 1px solid rgba(214, 103, 74, 0.45);
+	border-radius: var(--radius-md);
+	background-color: var(--color-error-bg);
+	color: var(--color-light);
+	font-size: var(--text-sm);
+	line-height: 1.5;
+}
+
+.join-spinner.s-routes-dashboard-config-join-dialog {
+	flex-shrink: 0;
+	width: 28px;
+	height: 28px;
+	border: 3px solid var(--border-color);
+	border-top-color: var(--color-primary);
+	border-radius: 50%;
+	animation: s-routes-dashboard-config-join-dialog-join-spin 0.8s linear infinite;
+}
+@keyframes s-routes-dashboard-config-join-dialog-join-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/* UnitModeCard's buttons. */
+.unit-btn-save.s-routes-dashboard-config-join-dialog {
+	min-height: var(--touch-target-min);
+	padding: 0 22px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background-color: var(--color-primary);
+	color: white;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	cursor: pointer;
+	transition: background-color var(--transition-base);
+}
+.unit-btn-save.s-routes-dashboard-config-join-dialog:hover:not(:disabled) {
+	background-color: var(--color-primary-hover);
+}
+.unit-btn-save.s-routes-dashboard-config-join-dialog:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.unit-btn-ghost.s-routes-dashboard-config-join-dialog {
+	min-height: var(--touch-target-min);
+	padding: 0 18px;
+	background: none;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	color: var(--color-light-grey);
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+}
+.unit-btn-ghost.s-routes-dashboard-config-join-dialog:hover:not(:disabled) {
+	color: var(--color-light);
+	border-color: rgba(255, 255, 255, 0.2);
+}
+.unit-btn-ghost.s-routes-dashboard-config-join-dialog:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/LanguageSection.svelte, scoped by .s-routes-dashboard-config-language-section
+   ============================================================================ */
+.config-section.s-routes-dashboard-config-language-section {
+	margin-bottom: 32px;
+}
+
+.section-title.s-routes-dashboard-config-language-section {
+	font-size: var(--text-h3);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0 0 14px;
+}
+
+.config-card.s-routes-dashboard-config-language-section {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	overflow: hidden;
+}
+
+/* The two controls wrap under their text when the body is narrow. */
+.config-row.s-routes-dashboard-config-language-section {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	padding: 18px 20px;
+	gap: 12px 20px;
+}
+
+.config-row.s-routes-dashboard-config-language-section
+	+ .config-row:where(.s-routes-dashboard-config-language-section) {
+	border-top: 1px solid var(--border-color);
+}
+
+.row-info.s-routes-dashboard-config-language-section {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	flex: 1 1 240px;
+	min-width: 0;
+}
+
+.row-label.s-routes-dashboard-config-language-section {
+	font-size: var(--text-base);
+	color: var(--color-light);
+	font-weight: var(--fw-medium);
+}
+.row-desc.s-routes-dashboard-config-language-section {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+.row-error.s-routes-dashboard-config-language-section {
+	font-size: var(--text-sm);
+	color: var(--color-error);
+}
+
+/* Toggle buttons, not a dropdown — two options fit on screen, so the
+   current one can be read without opening anything. */
+.lang-options.s-routes-dashboard-config-language-section {
+	display: flex;
+	gap: 8px;
+	flex-shrink: 0;
+}
+
+.lang-option.s-routes-dashboard-config-language-section {
+	padding: 8px 16px;
+	min-height: var(--touch-target-min);
+	border-radius: var(--radius-md);
+	border: var(--border-width) solid var(--border-color);
+	background-color: transparent;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	color: var(--color-light-grey);
+	cursor: pointer;
+	white-space: nowrap;
+	transition:
+		color var(--transition-base),
+		border-color var(--transition-base);
+}
+.lang-option.s-routes-dashboard-config-language-section:hover:not(:disabled) {
+	color: var(--color-light);
+}
+.lang-option.active.s-routes-dashboard-config-language-section {
+	border-color: var(--color-light);
+	color: var(--color-light);
+	font-weight: var(--fw-bold);
+}
+.lang-option.s-routes-dashboard-config-language-section:disabled {
+	cursor: not-allowed;
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/NetworkIndicator.svelte, scoped by .s-routes-dashboard-config-network-indicator
+   ============================================================================ */
+.net-status.s-routes-dashboard-config-network-indicator {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 8px 10px;
+	border-radius: var(--radius-md);
+	min-height: var(--touch-target-min);
+	color: var(--color-light-grey);
+	text-decoration: none;
+	font-family: var(--font-family);
+	transition:
+		background-color var(--transition-fast),
+		color var(--transition-fast);
+}
+.net-status.s-routes-dashboard-config-network-indicator:hover {
+	background-color: rgba(255, 255, 255, 0.04);
+	color: var(--color-light);
+}
+.net-status.collapsed.s-routes-dashboard-config-network-indicator {
+	justify-content: center;
+	padding: 8px 0;
+}
+
+.net-ico.s-routes-dashboard-config-network-indicator {
+	display: flex;
+	flex-shrink: 0;
+}
+.tone-ok.s-routes-dashboard-config-network-indicator
+	.net-ico:where(.s-routes-dashboard-config-network-indicator) {
+	color: var(--color-success);
+}
+.tone-warn.s-routes-dashboard-config-network-indicator
+	.net-ico:where(.s-routes-dashboard-config-network-indicator) {
+	color: var(--color-warning);
+}
+.tone-off.s-routes-dashboard-config-network-indicator
+	.net-ico:where(.s-routes-dashboard-config-network-indicator),
+.net-ico.ico-neutral.s-routes-dashboard-config-network-indicator {
+	color: var(--color-light-grey);
+}
+
+.net-status-line.s-routes-dashboard-config-network-indicator {
+	font-size: 13px;
+	color: var(--color-light-grey);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	min-width: 0;
+}
+.net-status-line.s-routes-dashboard-config-network-indicator
+	b:where(.s-routes-dashboard-config-network-indicator) {
+	color: var(--color-light);
+	font-weight: var(--fw-semibold);
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/NetworkSection.svelte, scoped by .s-routes-dashboard-config-network-section
+   ============================================================================ */
+.config-section.s-routes-dashboard-config-network-section {
+	margin-bottom: 32px;
+}
+
+.section-title.s-routes-dashboard-config-network-section {
+	font-size: var(--text-h3);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0 0 14px;
+}
+
+.sub-title.s-routes-dashboard-config-network-section {
+	font-size: var(--text-h4);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 24px 0 12px;
+}
+
+.config-card.s-routes-dashboard-config-network-section {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	overflow: hidden;
+}
+.saved-card.s-routes-dashboard-config-network-section {
+	margin-top: 12px;
+}
+
+.row-info.s-routes-dashboard-config-network-section {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+.row-label.s-routes-dashboard-config-network-section {
+	font-size: var(--text-base);
+	color: var(--color-light);
+	font-weight: var(--fw-bold);
+}
+.row-desc.s-routes-dashboard-config-network-section {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+
+.card-head-row.s-routes-dashboard-config-network-section {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 14px 20px 10px;
+	gap: 12px;
+}
+
+/* The one warning style: app.css .action-notice, without its list margin. */
+.action-notice.s-routes-dashboard-config-network-section {
+	margin: 0;
+}
+.action-notice.s-routes-dashboard-config-network-section
+	.notice-try:where(.s-routes-dashboard-config-network-section) {
+	color: var(--color-light-grey);
+	margin-top: 4px;
+}
+.action-notice.s-routes-dashboard-config-network-section
+	svg:where(.s-routes-dashboard-config-network-section) {
+	flex-shrink: 0;
+	margin-top: 2px;
+	color: var(--color-warning);
+}
+.net-general.s-routes-dashboard-config-network-section {
+	margin-bottom: 14px;
+}
+.net-stale.s-routes-dashboard-config-network-section {
+	align-items: center;
+	flex-wrap: wrap;
+	margin-bottom: 12px;
+}
+
+.info-line.s-routes-dashboard-config-network-section {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	margin: 0 0 16px;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.5;
+}
+.info-line.s-routes-dashboard-config-network-section
+	svg:where(.s-routes-dashboard-config-network-section) {
+	flex-shrink: 0;
+	margin-top: 3px;
+}
+
+.info-note.s-routes-dashboard-config-network-section {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	opacity: 0.6;
+	margin-top: 16px;
+}
+
+.net-error.s-routes-dashboard-config-network-section {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+	padding: 10px 12px;
+	border: 1px solid rgba(214, 103, 74, 0.45);
+	border-radius: var(--radius-md);
+	background-color: var(--color-error-bg);
+	color: var(--color-light);
+	font-size: var(--text-sm);
+}
+
+.net-loading.s-routes-dashboard-config-network-section,
+.net-empty.s-routes-dashboard-config-network-section {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.5;
+}
+
+.net-grid.s-routes-dashboard-config-network-section {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+}
+@media (max-width: 1100px) {
+	.net-grid.s-routes-dashboard-config-network-section {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.net-card.s-routes-dashboard-config-network-section {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 16px 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+}
+.net-card-head.s-routes-dashboard-config-network-section {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+.net-remote.s-routes-dashboard-config-network-section {
+	margin-top: 12px;
+}
+.net-desc.s-routes-dashboard-config-network-section {
+	margin: -6px 0 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.5;
+}
+.net-card-head.s-routes-dashboard-config-network-section
+	.icon:where(.s-routes-dashboard-config-network-section) {
+	color: var(--color-light-grey);
+	display: flex;
+}
+.net-card-title.s-routes-dashboard-config-network-section {
+	font-size: var(--text-base);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	flex: 1;
+}
+
+.status-dot.dot-off.s-routes-dashboard-config-network-section {
+	background-color: var(--color-light-grey);
+}
+.status-dot.dot-ok.s-routes-dashboard-config-network-section {
+	background-color: var(--color-success);
+}
+.status-dot.dot-warn.s-routes-dashboard-config-network-section {
+	background-color: var(--color-warning);
+}
+.tone-ok.s-routes-dashboard-config-network-section {
+	color: var(--color-success);
+}
+.tone-warn.s-routes-dashboard-config-network-section {
+	color: var(--color-warning);
+}
+.tone-off.s-routes-dashboard-config-network-section {
+	color: var(--color-light-grey);
+}
+
+.net-facts.s-routes-dashboard-config-network-section {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 6px 16px;
+	margin: 0;
+	font-size: var(--text-sm);
+}
+.net-facts.s-routes-dashboard-config-network-section
+	dt:where(.s-routes-dashboard-config-network-section) {
+	color: var(--color-light-grey);
+}
+.net-facts.s-routes-dashboard-config-network-section
+	dd:where(.s-routes-dashboard-config-network-section) {
+	margin: 0;
+	color: var(--color-light);
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+.net-facts.s-routes-dashboard-config-network-section
+	dd.missing:where(.s-routes-dashboard-config-network-section) {
+	color: var(--color-warning);
+	font-weight: var(--fw-semibold);
+}
+.mono.s-routes-dashboard-config-network-section {
+	font-family: monospace;
+	font-size: 13px;
+}
+
+.wifi-list.s-routes-dashboard-config-network-section {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 0 20px 20px;
+}
+
+.device-row.s-routes-dashboard-config-network-section {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 10px 12px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+}
+.device-row-active.s-routes-dashboard-config-network-section {
+	border-color: rgba(90, 140, 98, 0.4);
+	background-color: rgba(90, 140, 98, 0.05);
+}
+.wifi-main.s-routes-dashboard-config-network-section {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	color: var(--color-light);
+}
+.device-info.s-routes-dashboard-config-network-section {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+.device-name.s-routes-dashboard-config-network-section {
+	font-size: var(--text-base);
+	font-weight: var(--fw-semibold);
+	color: var(--color-light);
+	overflow-wrap: anywhere;
+}
+.device-meta.s-routes-dashboard-config-network-section {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+.wifi-kind.s-routes-dashboard-config-network-section {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+.device-actions.s-routes-dashboard-config-network-section {
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.device-active-label.s-routes-dashboard-config-network-section {
+	font-size: var(--text-sm);
+	color: var(--color-primary);
+	font-weight: var(--fw-semibold);
+}
+
+/* The storage list's "active" badge. */
+.saved-mark.s-routes-dashboard-config-network-section {
+	display: inline-block;
+	font-size: 10px;
+	font-weight: var(--fw-bold);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--color-primary);
+	background-color: rgba(90, 140, 98, 0.15);
+	border: 1px solid rgba(90, 140, 98, 0.35);
+	border-radius: var(--radius-sm);
+	padding: 1px 5px;
+}
+
+.btn-device.s-routes-dashboard-config-network-section {
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-semibold);
+	border: none;
+	border-radius: var(--radius-sm);
+	padding: 6px 14px;
+	cursor: pointer;
+	transition: background-color var(--transition-fast);
+	min-height: var(--touch-target-min);
+}
+.btn-device.s-routes-dashboard-config-network-section:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.btn-mount.s-routes-dashboard-config-network-section {
+	background-color: var(--color-surface-alt);
+	color: var(--color-light);
+	border: 1px solid var(--border-color);
+}
+.btn-mount.s-routes-dashboard-config-network-section:hover:not(:disabled) {
+	background-color: var(--color-surface-alt-2);
+}
+.btn-unmount.s-routes-dashboard-config-network-section {
+	background-color: transparent;
+	color: var(--color-light-grey);
+	border: 1px solid var(--border-color);
+}
+.btn-unmount.s-routes-dashboard-config-network-section:hover:not(:disabled) {
+	color: var(--color-error);
+	border-color: rgba(214, 103, 74, 0.5);
+	background-color: rgba(214, 103, 74, 0.06);
+}
+
+.btn-refresh-devices.s-routes-dashboard-config-network-section {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	color: var(--color-light-grey);
+	background: none;
+	border: none;
+	cursor: pointer;
+	padding: 4px 0;
+	min-height: var(--touch-target-min);
+	transition: color var(--transition-fast);
+}
+.btn-refresh-devices.s-routes-dashboard-config-network-section:hover:not(:disabled) {
+	color: var(--color-light);
+}
+.btn-refresh-devices.s-routes-dashboard-config-network-section:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+/* The confirmation, as UnitModeCard's. */
+.modal-backdrop.s-routes-dashboard-config-network-section {
+	position: fixed;
+	inset: 0;
+	background-color: rgba(0, 0, 0, 0.65);
+	backdrop-filter: blur(4px);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 100;
+	padding: 24px;
+}
+.modal-card.s-routes-dashboard-config-network-section {
+	background-color: var(--color-surface-alt);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 28px;
+	width: 100%;
+	max-width: 440px;
+	box-shadow: var(--shadow-lg);
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	outline: none;
+}
+.confirm-title.s-routes-dashboard-config-network-section {
+	font-size: var(--text-h3);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0;
+}
+.confirm-desc.s-routes-dashboard-config-network-section {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.6;
+	margin: 0;
+}
+.modal-actions.s-routes-dashboard-config-network-section {
+	display: flex;
+	gap: 12px;
+	padding-top: 12px;
+	border-top: 1px solid var(--border-color);
+	flex-wrap: wrap;
+}
+.unit-btn-save.s-routes-dashboard-config-network-section {
+	flex: 1;
+	min-height: var(--touch-target-min);
+	padding: 0 22px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background-color: var(--color-primary);
+	color: white;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	cursor: pointer;
+	transition: background-color var(--transition-base);
+}
+.unit-btn-save.s-routes-dashboard-config-network-section:hover:not(:disabled) {
+	background-color: var(--color-primary-hover);
+}
+.unit-btn-save.s-routes-dashboard-config-network-section:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.unit-btn-ghost.s-routes-dashboard-config-network-section {
+	flex: 1;
+	min-height: var(--touch-target-min);
+	padding: 0 18px;
+	background: none;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	color: var(--color-light-grey);
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+}
+.unit-btn-ghost.s-routes-dashboard-config-network-section:hover:not(:disabled) {
+	color: var(--color-light);
+	border-color: rgba(255, 255, 255, 0.2);
+}
+.unit-btn-ghost.s-routes-dashboard-config-network-section:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+	.wifi-list.s-routes-dashboard-config-network-section {
+		padding: 0 12px 16px;
+	}
+	.card-head-row.s-routes-dashboard-config-network-section {
+		padding: 14px 12px 10px;
+		flex-wrap: wrap;
+	}
+	.net-card.s-routes-dashboard-config-network-section {
+		padding: 14px 14px;
+	}
+}

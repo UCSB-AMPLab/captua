@@ -11,7 +11,7 @@
 	// the capture screen, the quick scan screen on the kiosk, the sign-in and
 	// set-up pages. It is moved to <body>, as the other blocking states are,
 	// so that no stacking context of the page can cover it. It uses the
-	// blocking-dialog classes of app.css (the export progress dialog's).
+	// blocking-dialog classes of src/styles (the export progress dialog's).
 	//
 	// While it shows, every other child of <body> is inert: the page's root,
 	// the dialogs moved to <body>, and whatever is added there meanwhile. A

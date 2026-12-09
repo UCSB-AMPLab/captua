@@ -1,0 +1,919 @@
+/* ============================================================================
+   Captua styles — routes-live-preview-camera-controls
+   Scoped component sections, live preview camera check viewer and camera controls.
+   Loaded by ../app.css, in order.
+   ============================================================================ */
+/* Version: 0.5.0 */
+
+/* ============================================================================
+   routes/live-preview/CameraCheckViewer.svelte, scoped by .s-routes-live-preview-camera-check-viewer
+   ============================================================================ */
+/* The whole screen less the backdrop's 16px margin (app.css). */
+.fv-card.s-routes-live-preview-camera-check-viewer {
+	height: 100%;
+	max-height: 100%;
+}
+.fv-tools.s-routes-live-preview-camera-check-viewer {
+	display: flex;
+	gap: 6px;
+	margin-left: auto;
+}
+.fv-icon-btn.s-routes-live-preview-camera-check-viewer {
+	width: var(--touch-target-min);
+	padding: 0;
+}
+.fv-glyph.s-routes-live-preview-camera-check-viewer {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+}
+.fv-frame.s-routes-live-preview-camera-check-viewer {
+	min-height: 0;
+}
+/* A Canon T7's test capture carries the camera's own EXIF orientation tag
+     (6 was seen on the unit), and a browser turns an <img> by it by default.
+     Only the saved orientation may turn the pixels here (pz.imageStyle). */
+.fv-frame.s-routes-live-preview-camera-check-viewer
+	img:where(.s-routes-live-preview-camera-check-viewer) {
+	image-orientation: none;
+}
+.fv-badge.s-routes-live-preview-camera-check-viewer {
+	font-size: var(--text-sm);
+}
+.fv-pannable.s-routes-live-preview-camera-check-viewer {
+	touch-action: none;
+	cursor: grab;
+}
+.fv-pannable.dragging.s-routes-live-preview-camera-check-viewer {
+	cursor: grabbing;
+}
+.fv-empty.s-routes-live-preview-camera-check-viewer {
+	margin: 0;
+	padding: 0 0.75rem;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	text-align: center;
+}
+.fv-hint.s-routes-live-preview-camera-check-viewer {
+	flex: 1;
+	min-width: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.4;
+}
+
+/* ============================================================================
+   routes/live-preview/CameraControls.svelte, scoped by .s-routes-live-preview-camera-controls
+   ============================================================================ */
+/* ── Sidebar wrapper ── */
+.sidebar-wrapper.s-routes-live-preview-camera-controls {
+	height: 100%;
+	display: flex;
+	flex-shrink: 0;
+}
+
+.icon-strip.s-routes-live-preview-camera-controls {
+	width: 48px;
+	height: 100%;
+	background-color: var(--color-surface-alt);
+	border-right: 1px solid var(--border-color);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 8px 0;
+	gap: 4px;
+	flex-shrink: 0;
+}
+
+.strip-btn.s-routes-live-preview-camera-controls {
+	width: 36px;
+	height: 36px;
+	border: none;
+	background: none;
+	color: var(--color-light-grey);
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	transition:
+		background 0.15s,
+		color 0.15s;
+	padding: 0;
+	flex-shrink: 0;
+}
+
+.strip-btn.s-routes-live-preview-camera-controls:hover {
+	background: rgba(255, 255, 255, 0.08);
+	color: var(--color-light);
+}
+
+.strip-btn.toggle.s-routes-live-preview-camera-controls {
+	color: var(--color-primary);
+}
+
+.collapse-btn.s-routes-live-preview-camera-controls {
+	position: absolute;
+	right: 8px;
+	top: 50%;
+	transform: translateY(-50%);
+	width: 28px;
+	height: 28px;
+	border: none;
+	background: none;
+	color: var(--color-light-grey);
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	transition:
+		background 0.15s,
+		color 0.15s;
+	padding: 0;
+}
+
+.collapse-btn.s-routes-live-preview-camera-controls:hover {
+	background: rgba(255, 255, 255, 0.08);
+	color: var(--color-light);
+}
+
+.spin-icon.s-routes-live-preview-camera-controls {
+	animation: s-routes-live-preview-camera-controls-spin 1s linear infinite;
+}
+
+@keyframes s-routes-live-preview-camera-controls-spin {
+	from {
+		transform: rotate(0deg);
+	}
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/* ── Zoom slider (horizontal, per-camera ScalerCrop) ── */
+.zoom-row.s-routes-live-preview-camera-controls {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 6px 0 2px;
+}
+
+.zoom-header.s-routes-live-preview-camera-controls {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+}
+
+.zoom-row-label.s-routes-live-preview-camera-controls {
+	font-size: 11px;
+	color: var(--color-light-grey);
+	user-select: none;
+}
+
+.zoom-value.s-routes-live-preview-camera-controls {
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-light);
+	display: flex;
+	align-items: baseline;
+	gap: 4px;
+}
+
+.zoom-reset-btn.s-routes-live-preview-camera-controls {
+	font-size: 9px;
+	font-family: var(--font-family);
+	color: var(--color-light-grey);
+	background: none;
+	border: none;
+	padding: 0;
+	cursor: pointer;
+	text-decoration: underline;
+}
+.zoom-reset-btn.s-routes-live-preview-camera-controls:hover {
+	color: var(--color-primary);
+}
+
+.zoom-slider.s-routes-live-preview-camera-controls {
+	width: 100%;
+	accent-color: var(--color-primary);
+	cursor: pointer;
+}
+
+.zoom-ticks.s-routes-live-preview-camera-controls {
+	display: flex;
+	justify-content: space-between;
+	font-size: 9px;
+	color: var(--color-light-grey);
+	padding: 0 2px;
+	user-select: none;
+}
+
+.cal-dot.s-routes-live-preview-camera-controls {
+	font-size: 10px;
+	color: var(--color-success, #4ade80);
+	line-height: 1;
+}
+
+.controls-panel.s-routes-live-preview-camera-controls {
+	width: 280px;
+	background-color: var(--color-surface-alt);
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	border-right: 1px solid var(--border-color);
+	overflow-y: auto;
+	overflow-x: visible; /* computes to auto beside overflow-y: auto; the Basic dropdowns escape through position: fixed */
+	flex-shrink: 0;
+	z-index: 20;
+}
+
+.controls-panel.s-routes-live-preview-camera-controls::-webkit-scrollbar {
+	width: 3px;
+}
+.controls-panel.s-routes-live-preview-camera-controls::-webkit-scrollbar-thumb {
+	background: var(--border-color);
+	border-radius: 999px;
+}
+
+.panel-header.s-routes-live-preview-camera-controls {
+	padding: 14px 16px;
+	border-bottom: 1px solid var(--border-color);
+	flex-shrink: 0;
+	text-align: center;
+	position: relative;
+}
+
+.panel-title.s-routes-live-preview-camera-controls {
+	font-size: var(--text-base);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0;
+}
+
+.panel-body.s-routes-live-preview-camera-controls {
+	padding: 14px 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+/* ── Radio buttons ── */
+.camera-mode-row.s-routes-live-preview-camera-controls {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 16px;
+}
+
+.radio-label.s-routes-live-preview-camera-controls {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	cursor: pointer;
+	user-select: none;
+}
+
+.radio-circle.s-routes-live-preview-camera-controls {
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	border: 2px solid;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	transition: border-color 0.15s;
+}
+
+.radio-dot.s-routes-live-preview-camera-controls {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+}
+
+.camera-selector.s-routes-live-preview-camera-controls {
+	width: 100%;
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 0 10px 0 12px;
+	height: 38px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--color-light-grey);
+	transition: border-color var(--transition-base);
+	font-family: var(--font-family);
+}
+
+.camera-selector.s-routes-live-preview-camera-controls:hover {
+	border-color: rgba(255, 255, 255, 0.2);
+}
+
+.camera-name.s-routes-live-preview-camera-controls {
+	flex: 1;
+	text-align: center;
+	font-weight: var(--fw-bold);
+	font-size: 12px;
+	color: var(--color-light);
+}
+
+.relative.s-routes-live-preview-camera-controls {
+	position: relative;
+}
+
+/* Backdrop for the camera dropdown, which stays inside the panel */
+.fixed-backdrop.s-routes-live-preview-camera-controls {
+	position: fixed;
+	inset: 0;
+	z-index: 29;
+}
+
+.camera-dropdown.s-routes-live-preview-camera-controls {
+	position: absolute;
+	top: calc(100% + 4px);
+	left: 0;
+	right: 0;
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	overflow: hidden;
+	z-index: 30;
+	box-shadow: var(--shadow-md);
+}
+
+.camera-option.s-routes-live-preview-camera-controls {
+	width: 100%;
+	padding: 10px 14px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-family: var(--font-family);
+	font-size: 12px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	background: none;
+	border: none;
+	cursor: pointer;
+	transition: background-color var(--transition-fast);
+	min-height: var(--touch-target-min);
+}
+
+.camera-option.s-routes-live-preview-camera-controls:hover {
+	background-color: var(--color-primary);
+	color: white;
+}
+.camera-option.selected.s-routes-live-preview-camera-controls {
+	background-color: var(--color-primary);
+	color: white;
+}
+
+.camera-status-row.s-routes-live-preview-camera-controls {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+
+.status-dot.s-routes-live-preview-camera-controls {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	flex-shrink: 0;
+}
+
+.dot-connected.s-routes-live-preview-camera-controls {
+	background-color: #5a8c62;
+	box-shadow: 0 0 8px rgba(90, 140, 98, 0.5);
+}
+
+.dot-disconnected.s-routes-live-preview-camera-controls {
+	background-color: #e07830;
+	box-shadow: 0 0 8px rgba(224, 120, 48, 0.4);
+}
+
+.status-label.s-routes-live-preview-camera-controls {
+	font-size: 12px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+}
+
+.status-warn.s-routes-live-preview-camera-controls {
+	color: #e07830;
+}
+
+.reconnect-row.s-routes-live-preview-camera-controls {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.btn-reconnect.s-routes-live-preview-camera-controls {
+	height: 36px;
+	background: none;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-family: var(--font-family);
+	font-size: 12px;
+	color: var(--color-light-grey);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+}
+
+.btn-reconnect.s-routes-live-preview-camera-controls:hover {
+	border-color: var(--color-primary);
+	color: var(--color-light);
+}
+.btn-reconnect.s-routes-live-preview-camera-controls:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+/* ── Auto Focus ── */
+.btn-autofocus.s-routes-live-preview-camera-controls {
+	width: 100%;
+	background-color: var(--color-primary);
+	color: var(--color-light);
+	font-family: var(--font-family);
+	font-size: 12px;
+	font-weight: var(--fw-bold);
+	border: none;
+	border-radius: var(--radius-md);
+	height: 42px;
+	cursor: pointer;
+	transition: background-color var(--transition-base);
+	box-shadow: 0 4px 12px rgba(90, 140, 98, 0.2);
+}
+
+.btn-autofocus.s-routes-live-preview-camera-controls:hover {
+	background-color: var(--color-primary-hover);
+}
+.btn-autofocus.s-routes-live-preview-camera-controls:disabled {
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+.btn-autofocus.s-routes-live-preview-camera-controls:disabled:hover {
+	background-color: var(--color-primary);
+}
+
+.accordion-block.s-routes-live-preview-camera-controls {
+	background-color: var(--color-surface-alt);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	overflow: visible;
+}
+
+.accordion-trigger.s-routes-live-preview-camera-controls {
+	width: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 12px 14px;
+	background: none;
+	border: none;
+	cursor: pointer;
+	min-height: var(--touch-target-min);
+	transition: background-color var(--transition-fast);
+	border-radius: var(--radius-md);
+}
+
+.accordion-trigger.s-routes-live-preview-camera-controls:hover {
+	background-color: rgba(255, 255, 255, 0.03);
+}
+.accordion-trigger.s-routes-live-preview-camera-controls:disabled {
+	cursor: default;
+}
+
+.acc-left.s-routes-live-preview-camera-controls {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-family: var(--font-family);
+	font-size: 12px;
+	font-weight: var(--fw-semibold);
+	color: var(--color-light);
+}
+
+/* The title sits on the <span>, not on the <svg>, because browsers do not
+     reliably show a title on an inline svg. aria-hidden: the screen reader
+     already reads the section name and does not need the visual help text
+     as well. */
+.info-wrap.s-routes-live-preview-camera-controls {
+	display: inline-flex;
+}
+.info-icon.s-routes-live-preview-camera-controls {
+	color: var(--color-light-grey);
+	opacity: 0.4;
+}
+
+.chevron.s-routes-live-preview-camera-controls {
+	color: var(--color-light-grey);
+	transition: transform var(--transition-base);
+	flex-shrink: 0;
+}
+
+.chevron.rotated.s-routes-live-preview-camera-controls {
+	transform: rotate(180deg);
+}
+
+.accordion-content.s-routes-live-preview-camera-controls {
+	padding: 12px 14px;
+	background-color: var(--color-bg);
+	border-top: 1px solid var(--border-color);
+	border-radius: 0 0 var(--radius-md) var(--radius-md);
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	overflow: visible;
+}
+
+.control-row.s-routes-live-preview-camera-controls {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.control-label.s-routes-live-preview-camera-controls {
+	font-size: 11px;
+	font-weight: var(--fw-medium);
+	color: var(--color-light-grey);
+	white-space: nowrap;
+	flex: 1;
+}
+
+.control-btn.s-routes-live-preview-camera-controls {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-sm);
+	padding: 0 10px;
+	min-height: var(--touch-target-min);
+	width: 110px;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	font-family: var(--font-family);
+	font-size: 12px;
+	font-weight: var(--fw-semibold);
+	color: var(--color-light);
+	cursor: pointer;
+	transition: border-color var(--transition-base);
+	position: relative;
+	z-index: 1;
+}
+
+.control-btn.s-routes-live-preview-camera-controls:hover,
+.control-btn.open.s-routes-live-preview-camera-controls {
+	border-color: var(--color-highlight);
+}
+
+/* ── Basic dropdowns (rendered outside the panel, position: fixed) ── */
+
+.global-backdrop.s-routes-live-preview-camera-controls {
+	position: fixed;
+	inset: 0;
+	z-index: 998;
+}
+
+.global-dropdown.s-routes-live-preview-camera-controls {
+	position: fixed;
+	background-color: var(--color-surface);
+	border: 1px solid var(--color-highlight);
+	border-radius: var(--radius-sm);
+	max-height: 132px; /* 3 items × 44px */
+	overflow-y: auto;
+	z-index: 999;
+	box-shadow: var(--shadow-md);
+}
+
+.global-dropdown.s-routes-live-preview-camera-controls::-webkit-scrollbar {
+	width: 3px;
+}
+.global-dropdown.s-routes-live-preview-camera-controls::-webkit-scrollbar-thumb {
+	background: var(--border-color);
+	border-radius: 999px;
+}
+
+.global-dropdown.s-routes-live-preview-camera-controls
+	button:where(.s-routes-live-preview-camera-controls) {
+	width: 100%;
+	min-height: 44px;
+	padding: 0 14px;
+	text-align: left;
+	font-family: var(--font-family);
+	font-size: 13px;
+	font-weight: var(--fw-semibold);
+	color: var(--color-light);
+	background: none;
+	border: none;
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+	transition: background-color var(--transition-fast);
+}
+
+.global-dropdown.s-routes-live-preview-camera-controls
+	button:where(.s-routes-live-preview-camera-controls):hover {
+	background-color: rgba(188, 130, 60, 0.2);
+}
+.global-dropdown.s-routes-live-preview-camera-controls
+	button.selected:where(.s-routes-live-preview-camera-controls) {
+	background-color: var(--color-highlight);
+	color: white;
+}
+
+/* ── Settings ── */
+.settings-content.s-routes-live-preview-camera-controls {
+	gap: 14px;
+}
+
+.settings-block.s-routes-live-preview-camera-controls {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.settings-label.s-routes-live-preview-camera-controls {
+	font-size: 12px;
+	font-weight: var(--fw-medium);
+	color: var(--color-light);
+}
+
+/* White Balance */
+.wb-row.s-routes-live-preview-camera-controls {
+	display: flex;
+	gap: 8px;
+}
+
+.wb-pipette.s-routes-live-preview-camera-controls {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-sm);
+	min-height: var(--touch-target-min);
+	min-width: var(--touch-target-min);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-light-grey);
+	cursor: pointer;
+	transition: all var(--transition-base);
+	flex-shrink: 0;
+}
+
+.wb-pipette.s-routes-live-preview-camera-controls:hover {
+	background-color: var(--color-highlight);
+	color: white;
+}
+
+/* ── Gradient sliders (temperature and tint) ── */
+.slider-row.s-routes-live-preview-camera-controls {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.slider-track-wrapper.s-routes-live-preview-camera-controls {
+	flex: 1;
+	height: 44px;
+	display: flex;
+	align-items: center;
+	border-radius: var(--radius-sm);
+	overflow: hidden;
+	position: relative;
+}
+
+.slider-track-wrapper.temp.s-routes-live-preview-camera-controls {
+	background: linear-gradient(to right, #4a7ec4, #d4a944);
+	border-radius: 4px;
+	height: 8px;
+	overflow: visible;
+}
+
+.slider-track-wrapper.tint.s-routes-live-preview-camera-controls {
+	background: linear-gradient(to right, #5a8c62, #9a6c94);
+	border-radius: 4px;
+	height: 8px;
+	overflow: visible;
+}
+
+/* The range input sits over the gradient track */
+.styled-range.s-routes-live-preview-camera-controls {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 44px;
+	-webkit-appearance: none;
+	background: transparent;
+	cursor: pointer;
+	margin: 0;
+	top: 50%;
+	transform: translateY(-50%);
+}
+
+.styled-range.s-routes-live-preview-camera-controls::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	width: 24px;
+	height: 24px;
+	border-radius: 50%;
+	background-color: white;
+	border: 2px solid rgba(0, 0, 0, 0.15);
+	cursor: grab;
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+	transition: transform 0.15s;
+}
+
+.styled-range.s-routes-live-preview-camera-controls::-webkit-slider-thumb:active {
+	transform: scale(1.1);
+	cursor: grabbing;
+}
+
+.exposure-block.s-routes-live-preview-camera-controls {
+	align-items: center;
+}
+
+.exposure-val.s-routes-live-preview-camera-controls {
+	font-size: 12px;
+	font-weight: var(--fw-semibold);
+	color: var(--color-light-grey);
+	transition: color var(--transition-fast);
+	text-align: center;
+}
+
+.exposure-val.nonzero.s-routes-live-preview-camera-controls {
+	color: var(--color-primary);
+}
+
+.exposure-range.s-routes-live-preview-camera-controls {
+	width: 100%;
+	height: 44px;
+	-webkit-appearance: none;
+	background: transparent;
+	cursor: pointer;
+	position: relative;
+	z-index: 1;
+}
+
+.exposure-range.s-routes-live-preview-camera-controls::-webkit-slider-runnable-track {
+	height: 4px;
+	background-color: var(--color-surface);
+	border-radius: 999px;
+}
+
+.exposure-range.s-routes-live-preview-camera-controls::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	background-color: var(--color-primary);
+	border: 2px solid rgba(0, 0, 0, 0.15);
+	cursor: grab;
+	box-shadow: 0 0 8px rgba(90, 140, 98, 0.4);
+	margin-top: -8px;
+	transition: transform 0.15s;
+}
+
+.exposure-range.s-routes-live-preview-camera-controls::-webkit-slider-thumb:active {
+	transform: scale(1.15);
+	cursor: grabbing;
+}
+
+.exposure-marks.s-routes-live-preview-camera-controls {
+	display: flex;
+	justify-content: space-between;
+	width: 100%;
+	margin-top: -4px;
+}
+
+.e-mark.s-routes-live-preview-camera-controls {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+
+.e-tick.s-routes-live-preview-camera-controls {
+	width: 1px;
+	height: 3px;
+	background-color: var(--color-light-grey);
+	opacity: 0.5;
+}
+
+.e-mark.active.s-routes-live-preview-camera-controls
+	.e-tick:where(.s-routes-live-preview-camera-controls) {
+	height: 6px;
+	background-color: var(--color-primary);
+	opacity: 1;
+}
+.e-mark.s-routes-live-preview-camera-controls span:where(.s-routes-live-preview-camera-controls) {
+	font-size: 9px;
+	color: var(--color-light-grey);
+}
+.e-mark.active.s-routes-live-preview-camera-controls
+	span:where(.s-routes-live-preview-camera-controls) {
+	color: var(--color-primary);
+}
+
+.histogram.s-routes-live-preview-camera-controls {
+	height: 90px;
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 6px;
+	display: flex;
+	align-items: flex-end;
+	gap: 1px;
+}
+
+.bar-group.s-routes-live-preview-camera-controls {
+	flex: 1;
+	min-width: 2px;
+	max-width: 6px;
+	height: 100%;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+}
+
+.bar.s-routes-live-preview-camera-controls {
+	position: absolute;
+	bottom: 0;
+	width: 100%;
+	border-radius: 1px 1px 0 0;
+}
+
+.bar.red.s-routes-live-preview-camera-controls {
+	background-color: rgba(192, 90, 68, 0.6);
+}
+.bar.green.s-routes-live-preview-camera-controls {
+	background-color: rgba(90, 140, 98, 0.6);
+}
+.bar.blue.s-routes-live-preview-camera-controls {
+	background-color: rgba(74, 112, 144, 0.6);
+}
+
+.hist-legend.s-routes-live-preview-camera-controls {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 14px;
+	padding-top: 6px;
+}
+
+.leg.s-routes-live-preview-camera-controls {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	cursor: pointer;
+}
+
+.leg.s-routes-live-preview-camera-controls span:where(.s-routes-live-preview-camera-controls) {
+	font-size: 11px;
+	color: var(--color-light-grey);
+}
+
+.leg-dot.s-routes-live-preview-camera-controls {
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+}
+
+.leg-dot.r.s-routes-live-preview-camera-controls {
+	background-color: #c05a44;
+}
+.leg-dot.g.s-routes-live-preview-camera-controls {
+	background-color: var(--color-primary);
+}
+.leg-dot.b.s-routes-live-preview-camera-controls {
+	background-color: #4a7090;
+}
+
+.slider-val.s-routes-live-preview-camera-controls {
+	min-width: 48px;
+	height: 36px;
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-sm);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 12px;
+	font-weight: var(--fw-semibold);
+	color: var(--color-light);
+	flex-shrink: 0;
+}
+
+.controls-unavailable.s-routes-live-preview-camera-controls {
+	margin: 0;
+	color: var(--color-light-grey);
+	font-size: var(--text-sm);
+	line-height: 1.4;
+}
+
+.dslr-note.is-warning.s-routes-live-preview-camera-controls {
+	color: var(--color-warning);
+	margin-top: 6px;
+}
