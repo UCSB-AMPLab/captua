@@ -1,7 +1,7 @@
-// Every style of the interface lives in src/app.css: no component carries a
-// <style> block. A component's own rules are a section of app.css scoped by
-// the component's class (s-<name>), which every element of its template
-// carries.
+// Every style of the interface lives under src/styles, loaded through
+// src/app.css: no component carries a <style> block. A component's own rules
+// are a section of the part for its area, scoped by the component's class
+// (s-<name>), which every element of its template carries.
 //
 // Version: 0.5.0
 

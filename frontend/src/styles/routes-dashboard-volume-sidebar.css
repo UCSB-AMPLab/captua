@@ -1,0 +1,862 @@
+/* ============================================================================
+   Captua styles — routes-dashboard-volume-sidebar
+   Scoped component sections, volume image viewer modal and left sidebar.
+   Loaded by ../app.css, in order.
+   ============================================================================ */
+/* Version: 0.5.0 */
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/projects/[projectId]/volumes/[volumeId]/ImageViewerModal.svelte, scoped by .s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal
+   ============================================================================ */
+.img-viewer-excluded.s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal {
+	padding: 0.5rem 1rem;
+	border-bottom: 1px solid var(--border-color);
+	flex-shrink: 0;
+}
+
+.img-viewer-frame.s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal {
+	position: relative;
+	touch-action: none;
+	cursor: grab;
+}
+.img-viewer-frame.dragging.s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal {
+	cursor: grabbing;
+}
+/* The missing page has nothing to pan. */
+.img-viewer-frame.missing-frame.s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal {
+	cursor: default;
+}
+
+.img-viewer-download.s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--radius-sm);
+	background: rgba(0, 0, 0, 0.55);
+	color: var(--color-light);
+	text-decoration: none;
+	transition: background-color var(--transition-fast);
+}
+.img-viewer-download.s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal:hover {
+	background: var(--color-primary);
+}
+
+/* Fit/1:1 group (NEH-230), just left of the download button, with the
+     same size and style (32px, translucent dark). */
+.img-viewer-zoom-controls.s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal {
+	position: absolute;
+	top: 8px;
+	right: 48px;
+	display: flex;
+	gap: 4px;
+}
+.img-viewer-zoom-btn.s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: none;
+	border-radius: var(--radius-sm);
+	background: rgba(0, 0, 0, 0.55);
+	color: var(--color-light);
+	cursor: pointer;
+	transition: background-color var(--transition-fast);
+}
+.img-viewer-zoom-btn.s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal:hover {
+	background: var(--color-primary);
+}
+.one-to-one-glyph.s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal {
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+}
+/* Retake and delete. They wrap onto a second row when the footer is too
+     narrow for both, instead of pushing past the modal at phone width. */
+.img-viewer-actions.s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.btn-warning.s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 14px;
+	border-radius: var(--radius-sm);
+	border: 1px solid var(--color-warning, #d97706);
+	background: transparent;
+	color: var(--color-warning, #d97706);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	cursor: pointer;
+	transition: background-color var(--transition-fast);
+}
+.btn-warning.s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal:hover {
+	background-color: rgba(217, 119, 6, 0.12);
+}
+
+/* The camera symbol and the page term inside a picture's badge. */
+.badge-cam.s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal {
+	font-size: 1.1em;
+	vertical-align: -0.15em;
+	margin-right: 2px;
+}
+
+.badge-term.s-routes-dashboard-projects-project-id-volumes-volume-id-image-viewer-modal {
+	font-weight: normal;
+	margin-left: 4px;
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/projects/[projectId]/volumes/[volumeId]/LeftSidebar.svelte, scoped by .s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar
+   ============================================================================ */
+.sidebar.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	background-color: var(--color-surface-alt);
+	border-right: 1px solid var(--border-color);
+	height: 100%;
+	flex-shrink: 0;
+	z-index: 10;
+	width: 60px;
+	transition: width var(--transition-base);
+}
+
+.sidebar.expanded.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	width: 320px;
+}
+
+.icon-strip.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	width: 60px;
+	flex-shrink: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 24px 0;
+	gap: 12px;
+	border-right: 1px solid var(--border-color);
+	background-color: var(--color-surface);
+}
+
+.strip-btn.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	width: 40px;
+	height: 40px;
+	border-radius: var(--radius-md);
+	border: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	color: var(--color-light-grey);
+	background: none;
+	transition: all var(--transition-fast);
+	min-height: 0;
+}
+
+.strip-btn.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:hover {
+	color: var(--color-light-grey);
+	background-color: rgba(255, 255, 255, 0.04);
+}
+
+.strip-btn.active.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	background-color: rgba(90, 140, 98, 0.2);
+	color: var(--color-primary);
+	border: 1.5px solid var(--color-primary);
+}
+
+.panel-content.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	flex: 1;
+	overflow-y: auto;
+	min-width: 0;
+}
+
+.panel-content.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar::-webkit-scrollbar {
+	width: 3px;
+}
+.panel-content.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar::-webkit-scrollbar-thumb {
+	background: var(--border-color);
+	border-radius: 999px;
+}
+
+.panel-section.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	padding: 20px 16px;
+}
+
+.panel-title.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	font-size: var(--text-base);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0 0 16px;
+}
+
+/* Info rows */
+.info-rows.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	flex-direction: column;
+}
+
+.info-row.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	padding: 7px 0;
+	border-bottom: 1px solid var(--border-color);
+	gap: 8px;
+}
+
+.info-label.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	font-size: 12px;
+	color: var(--color-light-grey);
+	flex-shrink: 0;
+}
+.info-value.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	font-size: 12px;
+	color: var(--color-light);
+	font-weight: var(--fw-medium);
+	text-align: right;
+}
+
+.filename-val.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	word-break: break-all;
+	white-space: normal;
+	font-size: 11px;
+	max-width: 140px;
+}
+
+/* Record overview */
+.record-overview.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	margin-bottom: 16px;
+	padding-bottom: 10px;
+	border-bottom: 1px solid var(--border-color);
+	gap: 8px;
+}
+
+.overview-name.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	flex: 1;
+}
+
+.overview-pos.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	font-size: var(--text-xs);
+	color: var(--color-light-grey);
+	flex-shrink: 0;
+}
+
+/* Per-image section */
+.img-section.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	margin-bottom: 16px;
+	padding-top: 12px;
+	border-top: 1px solid var(--border-color);
+}
+
+.img-section.first.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	border-top: none;
+	padding-top: 0;
+}
+
+.img-section-header.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	margin-bottom: 8px;
+}
+
+.img-section-title.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	color: var(--color-light-grey);
+}
+
+.role-pill.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 3px;
+	border-radius: 4px;
+	font-size: 9px;
+	font-weight: var(--fw-bold);
+	flex-shrink: 0;
+	background: rgba(90, 140, 98, 0.2);
+	color: var(--color-primary);
+	border: 1px solid rgba(90, 140, 98, 0.35);
+}
+
+.badge-cam.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	font-size: 11px;
+	margin-right: 1px;
+}
+
+.role-pill.role-right.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	background: rgba(192, 132, 252, 0.15);
+	color: #c084fc;
+	border-color: rgba(192, 132, 252, 0.3);
+}
+
+.role-pill.role-single.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	background: rgba(147, 197, 253, 0.15);
+	color: #93c5fd;
+	border-color: rgba(147, 197, 253, 0.3);
+}
+
+/* Preview card (edit + comments) */
+.preview-card.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	background-color: rgba(255, 255, 255, 0.04);
+	border: 1.5px solid rgba(90, 140, 98, 0.3);
+	border-radius: var(--radius-xl);
+	padding: 16px;
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.control-group.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	margin-bottom: 20px;
+}
+
+.control-label.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	display: block;
+	margin-bottom: 10px;
+}
+
+.rotate-row.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	gap: 8px;
+}
+
+.rotate-btn.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	flex: 1;
+	height: 40px;
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	font-family: var(--font-family);
+	font-size: var(--text-xs);
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+	min-height: var(--touch-target-min);
+}
+
+.rotate-btn.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:hover {
+	background-color: rgba(90, 140, 98, 0.12);
+	border-color: var(--color-primary);
+	color: var(--color-primary);
+}
+
+/* Sliders */
+.slider-group.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	margin-bottom: 16px;
+}
+
+.slider-header.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 10px;
+}
+
+.slider-label-row.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+
+/* The number is the slider's reset button: tapping it returns the slider to
+     zero. It is not a separate button because there are three sliders, the
+     panel is narrow, and on the touch screen each separate button would cost
+     44px of height. While the slider is at zero there is nothing to reset and
+     the number is inert. */
+.slider-val.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	min-width: 44px;
+	min-height: 32px;
+	padding: 0 6px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-sm);
+	background: none;
+	font-family: monospace;
+	font-size: var(--text-xs);
+	color: var(--color-light-grey);
+	text-align: right;
+	cursor: default;
+	transition: all var(--transition-fast);
+}
+.slider-val.is-set.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	cursor: pointer;
+	color: var(--color-light);
+	border-color: var(--border-color);
+}
+.slider-val.is-set.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:hover,
+.slider-val.is-set.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:focus-visible {
+	border-color: var(--color-primary);
+	color: var(--color-primary);
+}
+
+.slider-group.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar
+	input[type='range']:where(
+		.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar
+	) {
+	width: 100%;
+	height: 6px;
+	-webkit-appearance: none;
+	border-radius: var(--radius-full);
+	cursor: pointer;
+	outline: none;
+}
+
+.slider-group.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar
+	input[type='range']:where(
+		.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar
+	)::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	background-color: white;
+	border: 2px solid rgba(0, 0, 0, 0.15);
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+	cursor: grab;
+}
+
+.annotations-header.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 12px;
+}
+
+.annotations-title-row.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--color-light);
+}
+
+.annotation-count.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	font-size: 13px;
+	color: var(--color-light-grey);
+}
+
+.annotations-list.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	max-height: 280px;
+	overflow-y: auto;
+	margin-bottom: 12px;
+}
+
+.annotations-list.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar::-webkit-scrollbar {
+	width: 3px;
+}
+.annotations-list.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar::-webkit-scrollbar-thumb {
+	background: var(--border-color);
+	border-radius: 999px;
+}
+
+.annotation-card.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 10px 12px;
+	transition: border-color var(--transition-fast);
+}
+
+.annotation-card.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:hover {
+	border-color: rgba(90, 140, 98, 0.5);
+}
+
+.annotation-body.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	margin-bottom: 6px;
+}
+
+.error-tags.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-bottom: 6px;
+}
+
+.error-tag.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 8px;
+	background-color: rgba(0, 0, 0, 0.3);
+	border-radius: 4px;
+	font-size: 11px;
+	color: var(--color-light-grey);
+}
+
+.error-dot.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	flex-shrink: 0;
+}
+
+.annotation-text.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.5;
+	margin: 0;
+}
+
+.annotation-footer.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.annotation-time.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	font-size: 11px;
+	color: var(--color-light-grey);
+	opacity: 0.6;
+}
+
+.delete-annotation-btn.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	background: none;
+	border: none;
+	width: 24px;
+	height: 24px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-light-grey);
+	cursor: pointer;
+	border-radius: var(--radius-sm);
+	opacity: 0;
+	transition: all var(--transition-fast);
+}
+
+.annotation-card.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:hover
+	.delete-annotation-btn:where(
+		.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar
+	) {
+	opacity: 1;
+}
+.delete-annotation-btn.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:hover {
+	color: var(--color-error);
+	background-color: rgba(214, 103, 74, 0.1);
+}
+
+/* Inline sections of the review panel (NEH-209): mark error, add note,
+     reject/approve — no modals. */
+.review-section.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 16px;
+	padding-top: 16px;
+	border-top: 1px solid var(--border-color);
+}
+
+/* No divider between "Mark error" and "Add note": they are sibling
+     accordions, not separate sections of the panel. */
+.review-section--tight.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	margin-top: 8px;
+	padding-top: 0;
+	border-top: none;
+}
+
+.annotations-error.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	font-size: var(--text-xs);
+	color: var(--color-error);
+	background-color: rgba(214, 103, 74, 0.1);
+	border: 1px solid rgba(214, 103, 74, 0.3);
+	border-radius: var(--radius-md);
+	padding: 8px 10px;
+	margin: 0 0 12px;
+}
+
+.empty-text.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	opacity: 0.5;
+	text-align: center;
+	padding: 16px 0;
+	margin: 0;
+}
+
+/* "Mark error" / "Add note": two independent accordions, each a neutral
+     button (icon + label) that takes a single row when collapsed and expands
+     inline into its own card with "Done". */
+.annotation-toggle.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	width: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	padding: 14px 16px;
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	color: var(--color-light);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+	min-height: var(--touch-target-min);
+}
+.annotation-toggle.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:hover {
+	border-color: rgba(90, 140, 98, 0.5);
+}
+.annotation-toggle.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.expandable-card.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin-top: 8px;
+}
+
+.reason-options.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.error-type-btn.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	width: 100%;
+	padding: 8px 16px;
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	color: var(--color-light-grey);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+	text-align: left;
+	min-height: var(--touch-target-min);
+}
+
+.error-type-btn.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:hover {
+	border-color: rgba(90, 140, 98, 0.5);
+}
+.error-type-btn.selected.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	background-color: rgba(255, 255, 255, 0.06);
+	border-color: var(--color-primary);
+	color: var(--color-light);
+}
+
+.et-dot.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	flex-shrink: 0;
+}
+.et-check.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	margin-left: auto;
+	flex-shrink: 0;
+}
+.et-text.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+.et-gloss.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	font-weight: var(--fw-regular);
+}
+
+.reason-done-btn.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	width: 100%;
+}
+
+.note-textarea.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	width: 100%;
+	height: 120px;
+	padding: 10px 12px;
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	resize: none;
+	outline: none;
+	transition: border-color var(--transition-base);
+}
+
+.note-textarea.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar::placeholder {
+	color: var(--color-light-grey);
+	opacity: 0.5;
+}
+.note-textarea.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:focus {
+	border-color: var(--color-primary);
+}
+/* Shown as the note nears the 2,000 characters Fisqua keeps. */
+.note-count.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	margin: 4px 0 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	text-align: right;
+}
+.note-textarea.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+/* Reject / Approve (NEH-209): stacked, not side by side. */
+.review-actions.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 4px;
+}
+
+.review-hint.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	margin: 0 0 8px;
+	font-size: var(--text-sm);
+	line-height: 1.5;
+	color: var(--color-light-grey);
+}
+
+.btn-review.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	width: 100%;
+	height: 44px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	border-radius: var(--radius-md);
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	cursor: pointer;
+	transition: all var(--transition-base);
+	border: 1px solid var(--border-color);
+	min-height: var(--touch-target-min);
+}
+
+.btn-review.reject.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	background-color: var(--color-surface);
+	color: var(--color-error);
+	border-color: rgba(214, 103, 74, 0.4);
+}
+.btn-review.reject.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:hover {
+	background-color: rgba(214, 103, 74, 0.12);
+}
+.btn-review.approve.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	background-color: var(--color-primary);
+	color: white;
+	border-color: var(--color-primary);
+}
+.btn-review.approve.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:hover {
+	background-color: var(--color-primary-hover);
+}
+.btn-review.recapture.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	background-color: var(--color-highlight);
+	color: var(--color-bg);
+	border-color: var(--color-highlight);
+}
+.btn-review.recapture.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:hover {
+	opacity: 0.9;
+}
+.btn-review.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+/* Confirmation popup (NEH-209), for approving/rejecting and for undoing an
+     earlier approval or rejection. */
+.confirm-backdrop.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	position: fixed;
+	inset: 0;
+	background-color: rgba(0, 0, 0, 0.6);
+	backdrop-filter: blur(4px);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 100;
+	padding: 24px;
+}
+
+.confirm-card.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	background-color: var(--color-surface-alt);
+	border: 1px solid rgba(90, 140, 98, 0.3);
+	border-radius: var(--radius-xl);
+	padding: 24px;
+	width: 100%;
+	max-width: 400px;
+	box-shadow: var(--shadow-lg);
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+}
+
+.confirm-message.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	font-size: var(--text-base);
+	color: var(--color-light);
+	margin: 0;
+	line-height: 1.5;
+}
+
+.confirm-actions.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	display: flex;
+	gap: 12px;
+}
+
+.modal-btn.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	flex: 1;
+	height: 44px;
+	border-radius: var(--radius-md);
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	cursor: pointer;
+	transition: all var(--transition-base);
+	border: 1px solid var(--border-color);
+	min-height: var(--touch-target-min);
+}
+
+.modal-btn.cancel.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	background-color: var(--color-surface);
+	color: var(--color-light-grey);
+}
+.modal-btn.cancel.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:hover {
+	color: var(--color-light);
+	border-color: rgba(90, 140, 98, 0.5);
+}
+.modal-btn.confirm.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar {
+	background-color: var(--color-primary);
+	color: white;
+	border-color: var(--color-primary);
+}
+.modal-btn.confirm.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:hover {
+	background-color: var(--color-primary-hover);
+}
+.modal-btn.s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}

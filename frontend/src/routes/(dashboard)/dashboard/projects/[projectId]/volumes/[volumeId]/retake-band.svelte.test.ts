@@ -58,7 +58,7 @@ describe('volume page: recapture band', () => {
 		await expect
 			.element(link)
 			.toHaveAttribute('href', '/live-preview?projectId=1&volumeId=7&recordId=6');
-		// The background colour has a transition (.btn in app.css), so it is
+		// The background colour has a transition (.btn in src/styles), so it is
 		// read until it settles on the resting colour.
 		await expect
 			.poll(() => getComputedStyle(link.element()).backgroundColor)

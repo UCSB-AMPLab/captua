@@ -1,0 +1,525 @@
+/* ============================================================================
+   Captua styles — routes-dashboard-config-unit-sections
+   Scoped component section, dashboard config: unit sections.
+   Loaded by ../app.css, in order.
+   ============================================================================ */
+/* Version: 0.5.0 */
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/UnitSections.svelte, scoped by .s-routes-dashboard-config-unit-sections
+   ============================================================================ */
+.config-section.s-routes-dashboard-config-unit-sections {
+	margin-bottom: 32px;
+}
+
+.section-title.s-routes-dashboard-config-unit-sections {
+	font-size: var(--text-h3);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0 0 14px;
+}
+
+.section-desc.s-routes-dashboard-config-unit-sections {
+	margin: -6px 0 14px;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.5;
+	max-width: 760px;
+}
+
+.config-card.s-routes-dashboard-config-unit-sections {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	overflow: hidden;
+}
+
+.storage-alert.s-routes-dashboard-config-unit-sections {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 14px 20px;
+	background-color: rgba(214, 103, 74, 0.08);
+	border-bottom: 1px solid rgba(214, 103, 74, 0.2);
+	color: var(--color-error);
+	font-size: var(--text-sm);
+	line-height: 1.5;
+}
+
+.storage-alert.s-routes-dashboard-config-unit-sections
+	strong:where(.s-routes-dashboard-config-unit-sections) {
+	font-weight: var(--fw-bold);
+}
+
+.config-row.s-routes-dashboard-config-unit-sections {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 18px 20px;
+	gap: 20px;
+}
+
+.config-row.s-routes-dashboard-config-unit-sections
+	+ .config-row:where(.s-routes-dashboard-config-unit-sections) {
+	border-top: 1px solid var(--border-color);
+}
+
+.row-info.s-routes-dashboard-config-unit-sections {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.row-label.s-routes-dashboard-config-unit-sections {
+	font-size: var(--text-base);
+	color: var(--color-light);
+	font-weight: var(--fw-medium);
+}
+.row-desc.s-routes-dashboard-config-unit-sections {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+
+.row-value.s-routes-dashboard-config-unit-sections {
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	font-weight: var(--fw-semibold);
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
+.row-value.muted.s-routes-dashboard-config-unit-sections {
+	color: var(--color-light-grey);
+	font-weight: var(--fw-regular);
+}
+.row-value.alert-text.s-routes-dashboard-config-unit-sections {
+	color: var(--color-error);
+}
+
+.storage-bar-bg.s-routes-dashboard-config-unit-sections {
+	height: 6px;
+	background-color: var(--color-surface-alt-2);
+	border-radius: var(--radius-full);
+	overflow: hidden;
+	margin: 0 20px 18px;
+}
+
+.storage-bar-fill.s-routes-dashboard-config-unit-sections {
+	height: 100%;
+	border-radius: var(--radius-full);
+	transition:
+		width 0.5s ease,
+		background-color 0.3s ease;
+}
+
+.section-divider.s-routes-dashboard-config-unit-sections {
+	height: 1px;
+	background-color: var(--border-color);
+}
+
+.storage-reserve.s-routes-dashboard-config-unit-sections {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	margin: 0;
+	padding: 0 20px 14px;
+}
+
+.logs-expand-row.s-routes-dashboard-config-unit-sections {
+	width: 100%;
+	background: none;
+	border: none;
+	cursor: pointer;
+	text-align: left;
+	font-family: var(--font-family);
+	transition: background-color var(--transition-fast);
+}
+.logs-expand-row.s-routes-dashboard-config-unit-sections:hover {
+	background-color: rgba(255, 255, 255, 0.03);
+}
+
+.logs-panel-body.s-routes-dashboard-config-unit-sections {
+	padding: 0 20px 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.logs-status.s-routes-dashboard-config-unit-sections {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	margin: 4px 0;
+}
+.logs-status-error.s-routes-dashboard-config-unit-sections {
+	color: var(--color-error);
+}
+
+.log-row.s-routes-dashboard-config-unit-sections {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding-bottom: 12px;
+	border-bottom: 1px solid var(--border-color);
+	font-size: var(--text-sm);
+}
+.log-row.s-routes-dashboard-config-unit-sections:last-of-type {
+	padding-bottom: 0;
+	border-bottom: none;
+}
+
+.log-time.s-routes-dashboard-config-unit-sections {
+	font-family: monospace;
+	font-size: var(--text-xs);
+	color: var(--color-light-grey);
+	white-space: nowrap;
+	flex-shrink: 0;
+	padding-top: 2px;
+}
+.log-level.s-routes-dashboard-config-unit-sections {
+	font-size: var(--text-xs);
+	font-weight: var(--fw-bold);
+	white-space: nowrap;
+	flex-shrink: 0;
+	padding-top: 2px;
+}
+.log-msg.s-routes-dashboard-config-unit-sections {
+	color: var(--color-light-grey);
+	flex: 1;
+	line-height: 1.5;
+}
+
+/* ── Device / storage panel ─────────────────────────────── */
+.devices-panel.s-routes-dashboard-config-unit-sections {
+	padding: 12px 20px 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.devices-notice.s-routes-dashboard-config-unit-sections {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	font-size: var(--text-xs);
+	color: var(--color-light-grey);
+	background-color: rgba(255, 255, 255, 0.03);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 10px 12px;
+	line-height: 1.5;
+}
+.devices-notice-warning.s-routes-dashboard-config-unit-sections {
+	color: #c9a04a;
+	background-color: rgba(201, 160, 74, 0.06);
+	border-color: rgba(201, 160, 74, 0.25);
+}
+.devices-notice-warning.s-routes-dashboard-config-unit-sections
+	strong:where(.s-routes-dashboard-config-unit-sections) {
+	font-weight: var(--fw-semibold);
+}
+
+.badge-experimental.s-routes-dashboard-config-unit-sections {
+	display: inline-block;
+	font-size: 10px;
+	font-weight: var(--fw-semibold);
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
+	color: #c9a04a;
+	background-color: rgba(201, 160, 74, 0.12);
+	border: 1px solid rgba(201, 160, 74, 0.3);
+	border-radius: 4px;
+	padding: 1px 5px;
+	vertical-align: middle;
+	margin-left: 6px;
+	line-height: 1.6;
+}
+
+.storage-override-banner.s-routes-dashboard-config-unit-sections {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+	padding: 10px 14px;
+	background-color: rgba(90, 140, 98, 0.1);
+	border: 1px solid rgba(90, 140, 98, 0.3);
+	border-radius: var(--radius-md);
+	font-size: var(--text-sm);
+	color: var(--color-primary);
+}
+.storage-override-banner.s-routes-dashboard-config-unit-sections
+	span:where(.s-routes-dashboard-config-unit-sections) {
+	flex: 1;
+	line-height: 1.4;
+}
+.storage-override-banner.s-routes-dashboard-config-unit-sections
+	strong:where(.s-routes-dashboard-config-unit-sections) {
+	font-weight: var(--fw-semibold);
+}
+
+.storage-override-warning.s-routes-dashboard-config-unit-sections {
+	margin-top: 10px;
+	background-color: rgba(200, 140, 60, 0.12);
+	border-color: rgba(200, 140, 60, 0.4);
+	color: var(--color-warning, #b5731f);
+}
+
+.storage-override-badge.s-routes-dashboard-config-unit-sections {
+	display: inline-block;
+	font-size: 10px;
+	font-weight: var(--fw-bold);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--color-primary);
+	background-color: rgba(90, 140, 98, 0.15);
+	border: 1px solid rgba(90, 140, 98, 0.35);
+	border-radius: var(--radius-sm);
+	padding: 1px 5px;
+	margin-left: 6px;
+	vertical-align: middle;
+}
+
+.btn-reset-storage.s-routes-dashboard-config-unit-sections {
+	font-family: var(--font-family);
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	color: var(--color-primary);
+	background: none;
+	border: 1px solid rgba(90, 140, 98, 0.4);
+	border-radius: var(--radius-sm);
+	padding: 4px 10px;
+	cursor: pointer;
+	white-space: nowrap;
+	flex-shrink: 0;
+	transition: background-color var(--transition-fast);
+}
+.btn-reset-storage.s-routes-dashboard-config-unit-sections:hover {
+	background-color: rgba(90, 140, 98, 0.1);
+}
+.btn-reset-storage.s-routes-dashboard-config-unit-sections:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.device-row.s-routes-dashboard-config-unit-sections {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 10px 12px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	transition: border-color var(--transition-fast);
+}
+.device-row-active.s-routes-dashboard-config-unit-sections {
+	border-color: rgba(90, 140, 98, 0.4);
+	background-color: rgba(90, 140, 98, 0.05);
+}
+
+.device-info.s-routes-dashboard-config-unit-sections {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+.device-name.s-routes-dashboard-config-unit-sections {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-semibold);
+	color: var(--color-light);
+}
+.device-meta.s-routes-dashboard-config-unit-sections {
+	font-size: var(--text-xs);
+	color: var(--color-light-grey);
+}
+.device-mountpoint.s-routes-dashboard-config-unit-sections {
+	font-family: monospace;
+}
+
+.device-actions.s-routes-dashboard-config-unit-sections {
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.device-active-label.s-routes-dashboard-config-unit-sections {
+	font-size: var(--text-xs);
+	color: var(--color-primary);
+	font-weight: var(--fw-semibold);
+}
+
+.btn-device.s-routes-dashboard-config-unit-sections {
+	font-family: var(--font-family);
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	border: none;
+	border-radius: var(--radius-sm);
+	padding: 6px 14px;
+	cursor: pointer;
+	transition: background-color var(--transition-fast);
+	min-height: var(--touch-target-min);
+}
+.btn-device.s-routes-dashboard-config-unit-sections:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.btn-mount.s-routes-dashboard-config-unit-sections {
+	background-color: var(--color-surface-alt);
+	color: var(--color-light);
+	border: 1px solid var(--border-color);
+}
+.btn-mount.s-routes-dashboard-config-unit-sections:hover:not(:disabled) {
+	background-color: var(--color-surface-alt-2);
+}
+
+.btn-activate.s-routes-dashboard-config-unit-sections {
+	background-color: var(--color-primary);
+	color: white;
+}
+.btn-activate.s-routes-dashboard-config-unit-sections:hover:not(:disabled) {
+	background-color: var(--color-primary-hover);
+}
+
+.btn-unmount.s-routes-dashboard-config-unit-sections {
+	background-color: transparent;
+	color: var(--color-light-grey);
+	border: 1px solid var(--border-color);
+}
+.btn-unmount.s-routes-dashboard-config-unit-sections:hover:not(:disabled) {
+	color: var(--color-error);
+	border-color: rgba(214, 103, 74, 0.5);
+	background-color: rgba(214, 103, 74, 0.06);
+}
+
+.devices-op-msg.s-routes-dashboard-config-unit-sections {
+	font-size: var(--text-sm);
+	padding: 8px 12px;
+	border-radius: var(--radius-md);
+	border: 1px solid;
+}
+.devices-op-error.s-routes-dashboard-config-unit-sections {
+	color: var(--color-error);
+	border-color: rgba(214, 103, 74, 0.3);
+	background-color: rgba(214, 103, 74, 0.08);
+}
+.devices-op-success.s-routes-dashboard-config-unit-sections {
+	color: var(--color-primary);
+	border-color: rgba(90, 140, 98, 0.3);
+	background-color: rgba(90, 140, 98, 0.08);
+}
+
+.btn-refresh-devices.s-routes-dashboard-config-unit-sections {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	align-self: flex-start;
+	font-family: var(--font-family);
+	font-size: var(--text-xs);
+	font-weight: var(--fw-medium);
+	color: var(--color-light-grey);
+	background: none;
+	border: none;
+	cursor: pointer;
+	padding: 4px 0;
+	transition: color var(--transition-fast);
+	margin-top: 2px;
+}
+.btn-refresh-devices.s-routes-dashboard-config-unit-sections:hover:not(:disabled) {
+	color: var(--color-light);
+}
+.btn-refresh-devices.s-routes-dashboard-config-unit-sections:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.btn-flush.s-routes-dashboard-config-unit-sections {
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-semibold);
+	color: var(--color-light-grey);
+	background: none;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 8px 16px;
+	min-height: var(--touch-target-min);
+	cursor: pointer;
+	white-space: nowrap;
+	flex-shrink: 0;
+	transition:
+		color var(--transition-fast),
+		border-color var(--transition-fast),
+		background-color var(--transition-fast);
+}
+.btn-flush.s-routes-dashboard-config-unit-sections:hover:not(:disabled) {
+	color: var(--color-light);
+	border-color: rgba(255, 255, 255, 0.2);
+	background-color: rgba(255, 255, 255, 0.04);
+}
+.btn-flush.s-routes-dashboard-config-unit-sections:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.flush-result-row.s-routes-dashboard-config-unit-sections {
+	padding: 10px 20px 14px;
+}
+.flush-msg.s-routes-dashboard-config-unit-sections {
+	font-size: var(--text-sm);
+}
+.flush-msg-ok.s-routes-dashboard-config-unit-sections {
+	color: var(--color-primary);
+}
+.flush-msg-err.s-routes-dashboard-config-unit-sections {
+	color: var(--color-error);
+}
+
+.inline-code.s-routes-dashboard-config-unit-sections {
+	font-family: monospace;
+	font-size: 0.88em;
+	background-color: rgba(255, 255, 255, 0.06);
+	border-radius: 3px;
+	padding: 1px 4px;
+}
+
+.btn-power.s-routes-dashboard-config-unit-sections {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-semibold);
+	border-radius: var(--radius-md);
+	padding: 8px 16px;
+	min-height: var(--touch-target-min);
+	cursor: pointer;
+	white-space: nowrap;
+	flex-shrink: 0;
+	transition:
+		color var(--transition-fast),
+		border-color var(--transition-fast),
+		background-color var(--transition-fast);
+}
+
+.btn-power-off.s-routes-dashboard-config-unit-sections {
+	color: var(--color-error);
+	background: none;
+	border: 1px solid rgba(214, 103, 74, 0.4);
+}
+.btn-power-off.s-routes-dashboard-config-unit-sections:hover {
+	background-color: rgba(214, 103, 74, 0.1);
+	border-color: var(--color-error);
+}
+
+.btn-power-reboot.s-routes-dashboard-config-unit-sections {
+	color: var(--color-light-grey);
+	background: none;
+	border: 1px solid var(--border-color);
+}
+.btn-power-reboot.s-routes-dashboard-config-unit-sections:hover {
+	color: var(--color-light);
+	border-color: rgba(255, 255, 255, 0.2);
+	background-color: rgba(255, 255, 255, 0.04);
+}
+
+.power-error-row.s-routes-dashboard-config-unit-sections {
+	padding: 10px 20px 14px;
+}

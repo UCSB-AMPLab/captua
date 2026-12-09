@@ -169,7 +169,7 @@ describe('the sidebar footer at 800x480 and on a tall screen', () => {
 		);
 	}
 
-	const TOUCH_MIN = 44; // app.css --touch-target-min
+	const TOUCH_MIN = 44; // src/styles --touch-target-min
 
 	async function mountAt(
 		width: number,

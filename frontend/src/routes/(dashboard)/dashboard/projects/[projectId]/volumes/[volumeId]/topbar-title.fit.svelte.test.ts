@@ -99,7 +99,7 @@ const overlap = (a: DOMRect, b: DOMRect) =>
 	Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
 	Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
 
-// The fonts the bar is drawn in (app.css), each with text it shows.
+// The fonts the bar is drawn in (src/styles), each with text it shows.
 const FONTS = [
 	['18px "Material Symbols Outlined"', 'photo_camera'],
 	['14px Mulish', 'Volumen de prueba']

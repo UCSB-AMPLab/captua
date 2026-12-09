@@ -1,0 +1,890 @@
+/* ============================================================================
+   Captua styles — routes-live-preview-refocus-which-camera
+   Scoped component sections, live preview refocus modal, thumbnail strip, top bar, which camera.
+   Loaded by ../app.css, in order.
+   ============================================================================ */
+/* Version: 0.5.0 */
+
+/* ============================================================================
+   routes/live-preview/RefocusModal.svelte, scoped by .s-routes-live-preview-refocus-modal
+   ============================================================================ */
+.rf-card.s-routes-live-preview-refocus-modal {
+	max-width: min(96vw, 1000px);
+}
+/* The test-pictures stage takes the dialog's full height, so the panes can
+     take what the rest leaves (90vh is the dialog's cap, app.css). */
+.rf-card-pictures.s-routes-live-preview-refocus-modal {
+	height: 90vh;
+}
+.rf-step.s-routes-live-preview-refocus-modal {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	flex-shrink: 0;
+}
+.rf-body.s-routes-live-preview-refocus-modal {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	padding: 0.5rem 1rem;
+}
+.rf-body.s-routes-live-preview-refocus-modal > :where(.s-routes-live-preview-refocus-modal) {
+	flex-shrink: 0;
+}
+.rf-stage-title.s-routes-live-preview-refocus-modal {
+	margin: 0;
+	font-size: var(--text-base);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+}
+.rf-title-row.s-routes-live-preview-refocus-modal {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-height: var(--touch-target-min);
+}
+.rf-steps-toggle.s-routes-live-preview-refocus-modal {
+	padding: 0 12px;
+	font-size: var(--text-sm);
+}
+.rf-icon-btn.s-routes-live-preview-refocus-modal {
+	width: var(--touch-target-min);
+	padding: 0;
+}
+.rf-glyph.s-routes-live-preview-refocus-modal {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+}
+.rf-instructions.s-routes-live-preview-refocus-modal {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+}
+.rf-steps.s-routes-live-preview-refocus-modal {
+	flex: 1;
+	margin: 0;
+	padding-left: 1.25rem;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-size: var(--text-sm);
+	line-height: 1.4;
+	color: var(--color-light);
+}
+.rf-lens.s-routes-live-preview-refocus-modal {
+	flex-shrink: 0;
+	color: var(--color-light-grey);
+}
+.rf-lens-knob.s-routes-live-preview-refocus-modal {
+	color: var(--color-primary);
+}
+.rf-lens-on.s-routes-live-preview-refocus-modal {
+	fill: var(--color-light);
+	font-weight: var(--fw-bold);
+}
+.rf-note.s-routes-live-preview-refocus-modal {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+.rf-readings.s-routes-live-preview-refocus-modal {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 1.5rem;
+	margin: 0;
+}
+.rf-reading.s-routes-live-preview-refocus-modal {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+.rf-reading.s-routes-live-preview-refocus-modal dt:where(.s-routes-live-preview-refocus-modal) {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+.rf-reading-value.s-routes-live-preview-refocus-modal {
+	margin: 0;
+	font-size: var(--text-base);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+}
+.rf-reading-warn.s-routes-live-preview-refocus-modal {
+	color: var(--color-warning);
+}
+.rf-tick.s-routes-live-preview-refocus-modal {
+	color: var(--color-success);
+}
+.rf-warning.s-routes-live-preview-refocus-modal {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin: 0;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid var(--color-warning);
+	border-radius: var(--radius-sm);
+	background-color: var(--color-warning-bg);
+	color: var(--color-warning);
+	font-size: var(--text-sm);
+}
+/* Two lines of --text-sm, reserved whether or not it shows anything. */
+.rf-status-row.s-routes-live-preview-refocus-modal {
+	height: 34px;
+	display: flex;
+	align-items: center;
+	overflow: hidden;
+}
+.rf-status.s-routes-live-preview-refocus-modal {
+	display: flex;
+	align-items: center;
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+.rf-focal-mismatch.s-routes-live-preview-refocus-modal {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: 1.4;
+	color: var(--color-warning);
+}
+.rf-body.s-routes-live-preview-refocus-modal
+	> .rf-panes:where(.s-routes-live-preview-refocus-modal) {
+	flex: 1 1 0;
+	min-height: 0;
+}
+.rf-body.s-routes-live-preview-refocus-modal
+	> .rf-panes.rf-panes-hold:where(.s-routes-live-preview-refocus-modal) {
+	flex: 0 0 auto;
+}
+.rf-panes.s-routes-live-preview-refocus-modal {
+	display: flex;
+	gap: 0.5rem;
+}
+.rf-pane.s-routes-live-preview-refocus-modal {
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+.rf-frame.s-routes-live-preview-refocus-modal {
+	flex: 1;
+	min-height: 0;
+}
+.rf-badge.s-routes-live-preview-refocus-modal {
+	font-size: var(--text-sm);
+}
+.rf-focal-row.s-routes-live-preview-refocus-modal {
+	height: 18px;
+	margin: 2px 0 0;
+	font-size: var(--text-sm);
+	line-height: 18px;
+	color: var(--color-light-grey);
+	text-align: center;
+}
+.rf-pannable.s-routes-live-preview-refocus-modal {
+	touch-action: none;
+	cursor: grab;
+}
+.rf-pannable.dragging.s-routes-live-preview-refocus-modal {
+	cursor: grabbing;
+}
+.rf-pane-error.s-routes-live-preview-refocus-modal {
+	margin: 0;
+	padding: 0 0.75rem;
+	font-size: var(--text-sm);
+	line-height: 1.4;
+	color: var(--color-error);
+	text-align: center;
+}
+.rf-no-focus.s-routes-live-preview-refocus-modal {
+	text-align: left;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.rf-no-focus.s-routes-live-preview-refocus-modal p:where(.s-routes-live-preview-refocus-modal) {
+	margin: 0;
+}
+.rf-no-focus.s-routes-live-preview-refocus-modal ul:where(.s-routes-live-preview-refocus-modal) {
+	margin: 0;
+	padding-left: 1.25rem;
+}
+.rf-pane-empty.s-routes-live-preview-refocus-modal {
+	margin: 0;
+	padding: 0 0.75rem;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	text-align: center;
+}
+.rf-spacer.s-routes-live-preview-refocus-modal {
+	flex: 1;
+}
+
+/* The camera symbol and the page term inside a picture's badge. */
+.badge-cam.s-routes-live-preview-refocus-modal {
+	font-size: 1.1em;
+	vertical-align: -0.15em;
+	margin-right: 2px;
+}
+
+.badge-term.s-routes-live-preview-refocus-modal {
+	font-weight: normal;
+	margin-left: 4px;
+}
+
+/* ============================================================================
+   routes/live-preview/ThumbnailStrip.svelte, scoped by .s-routes-live-preview-thumbnail-strip
+   ============================================================================ */
+.thumbnail-strip.s-routes-live-preview-thumbnail-strip {
+	width: 100%;
+	height: 100%;
+	background-color: var(--color-bg);
+	border-top: 1px solid var(--border-color);
+	padding: 8px 12px;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	z-index: 20;
+	flex-shrink: 0;
+}
+
+/* One line, so that the thumbnails keep most of the strip's 140px. */
+.strip-hint.s-routes-live-preview-thumbnail-strip {
+	flex-shrink: 0;
+	margin: 0 4px 2px;
+	font-size: 11px;
+	line-height: 1.3;
+	color: var(--color-light-grey);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* 18px between folios against the 4px of `--pair-gap`: the difference does
+     the grouping, not the values. A change to one needs a look at the other. */
+.strip-scroll.s-routes-live-preview-thumbnail-strip {
+	flex: 1;
+	display: flex;
+	gap: 18px;
+	overflow-x: auto;
+	overflow-y: hidden;
+	align-items: stretch;
+	padding: 4px 4px 4px 4px;
+	min-height: 0;
+}
+
+.strip-scroll.s-routes-live-preview-thumbnail-strip::-webkit-scrollbar {
+	height: 3px;
+}
+.strip-scroll.s-routes-live-preview-thumbnail-strip::-webkit-scrollbar-thumb {
+	background-color: var(--border-color);
+	border-radius: 999px;
+}
+
+.empty-state.s-routes-live-preview-thumbnail-strip {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	color: var(--color-light-grey);
+	opacity: 0.5;
+	font-size: var(--text-sm);
+	white-space: nowrap;
+	min-width: 300px;
+}
+
+/* ── Folio ──
+     The halves set the width: 100px in single-camera mode, and in double
+     mode twice that plus the inner gap, so each half is the same size in
+     both modes. */
+.thumbnail-item.s-routes-live-preview-thumbnail-strip {
+	--pair-gap: 4px;
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	flex-shrink: 0;
+	background: none;
+	border: none;
+	cursor: pointer;
+	padding: 0 0 4px;
+	gap: 4px;
+	transition: opacity var(--transition-base);
+	opacity: 0.7;
+}
+
+.thumbnail-item.s-routes-live-preview-thumbnail-strip:hover {
+	opacity: 1;
+}
+.thumbnail-item.s-routes-live-preview-thumbnail-strip:disabled {
+	cursor: default;
+}
+.thumbnail-item.s-routes-live-preview-thumbnail-strip:disabled:hover {
+	opacity: 0.7;
+}
+.thumbnail-item.selected.s-routes-live-preview-thumbnail-strip {
+	opacity: 1;
+}
+
+/* The selection frame surrounds the whole folio, not each half. */
+.thumb-pair.s-routes-live-preview-thumbnail-strip {
+	display: flex;
+	gap: var(--pair-gap);
+	flex: 1;
+	min-height: 0;
+	padding: 2px;
+	border-radius: var(--radius-md);
+	border: 2px solid transparent;
+	transition:
+		border-color var(--transition-base),
+		box-shadow var(--transition-base);
+}
+
+.thumb-pair.selected.s-routes-live-preview-thumbnail-strip {
+	border-color: var(--color-selected);
+	box-shadow: var(--selected-ring);
+}
+
+.thumb-image-wrapper.s-routes-live-preview-thumbnail-strip {
+	position: relative;
+	width: 100px;
+	flex-shrink: 0;
+	border-radius: var(--radius-md);
+	overflow: hidden;
+	background-color: var(--color-surface-alt);
+	min-height: 0;
+	padding: 4px;
+}
+
+/* Alternate background to tell L from R */
+.thumb-image-wrapper.alt-bg.s-routes-live-preview-thumbnail-strip {
+	background-color: var(--color-surface);
+}
+
+.thumb-img.s-routes-live-preview-thumbnail-strip {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	border-radius: 4px;
+	display: block;
+}
+
+.thumb-placeholder.s-routes-live-preview-thumbnail-strip {
+	width: 100%;
+	height: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-light-grey);
+	opacity: 0.4;
+}
+
+.thumb-badge.s-routes-live-preview-thumbnail-strip {
+	position: absolute;
+	top: 4px;
+	left: 4px;
+	background-color: rgba(19, 17, 16, 0.8);
+	backdrop-filter: blur(2px);
+	border: 1px solid var(--border-color);
+	border-radius: 4px;
+	padding: 1px 5px;
+	font-size: 9px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	line-height: 1.4;
+}
+
+.thumb-badge.right.s-routes-live-preview-thumbnail-strip {
+	left: auto;
+	right: 4px;
+}
+
+.badge-cam.s-routes-live-preview-thumbnail-strip {
+	font-size: 10px;
+	vertical-align: -1px;
+	margin-right: 1px;
+}
+
+.page-term.s-routes-live-preview-thumbnail-strip {
+	position: absolute;
+	bottom: 4px;
+	left: 4px;
+	background-color: rgba(19, 17, 16, 0.8);
+	border-radius: 4px;
+	padding: 0 4px;
+	font-size: 9px;
+	color: var(--color-light);
+	line-height: 1.4;
+	pointer-events: none;
+}
+
+.page-term.right.s-routes-live-preview-thumbnail-strip {
+	left: auto;
+	right: 4px;
+}
+
+/* The box holds only the name, with no status icon: during capture every
+     record has just been captured, so there is no status to report. The list
+     and grid views show the record status with `StatusBadge`. */
+.thumb-info.s-routes-live-preview-thumbnail-strip {
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	padding: 0 2px;
+}
+
+.thumb-name.s-routes-live-preview-thumbnail-strip {
+	font-size: 11px;
+	font-weight: var(--fw-medium);
+	color: var(--color-light-grey);
+	width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-align: left;
+	transition: color var(--transition-fast);
+}
+
+.thumbnail-item.selected.s-routes-live-preview-thumbnail-strip
+	.thumb-name:where(.s-routes-live-preview-thumbnail-strip),
+.thumbnail-item.s-routes-live-preview-thumbnail-strip:hover
+	.thumb-name:where(.s-routes-live-preview-thumbnail-strip) {
+	color: var(--color-light);
+}
+
+/* ============================================================================
+   routes/live-preview/TopBar.svelte, scoped by .s-routes-live-preview-top-bar
+   ============================================================================ */
+.topbar.s-routes-live-preview-top-bar {
+	height: 72px;
+	width: 100%;
+	background-color: var(--color-surface-alt);
+	border-bottom: 2px solid var(--color-primary);
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0 32px;
+	flex-shrink: 0;
+	position: relative;
+	z-index: 20;
+}
+
+.topbar-left.s-routes-live-preview-top-bar,
+.topbar-right.s-routes-live-preview-top-bar {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	min-width: 120px;
+}
+
+.topbar-left.s-routes-live-preview-top-bar {
+	min-width: 0;
+	flex: 1;
+}
+
+.topbar-right.s-routes-live-preview-top-bar {
+	justify-content: flex-end;
+	flex-shrink: 0;
+}
+
+.btn-circle.s-routes-live-preview-top-bar {
+	width: 40px;
+	height: 40px;
+	border-radius: 50%;
+	background-color: var(--color-surface);
+	border: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-light);
+	cursor: pointer;
+	transition: background-color var(--transition-base);
+	flex-shrink: 0;
+}
+
+.btn-circle.s-routes-live-preview-top-bar:hover {
+	background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* Mirrors .btn-camera in the volume view */
+.btn-review.s-routes-live-preview-top-bar {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 10px 20px;
+	min-height: var(--touch-target-min);
+	border-radius: var(--radius-full);
+	border: none;
+	background-color: var(--color-primary);
+	color: var(--color-light);
+	font-family: var(--font-family);
+	font-size: 13px;
+	font-weight: var(--fw-bold);
+	cursor: pointer;
+	white-space: nowrap;
+	transition: background-color var(--transition-base);
+}
+
+.btn-review.s-routes-live-preview-top-bar:hover {
+	background-color: var(--color-primary-hover);
+}
+
+/* The review button's shape, outlined: secondary to Review. */
+.btn-review.is-quiet.s-routes-live-preview-top-bar {
+	background: transparent;
+	border: 1px solid var(--border-color);
+	color: var(--color-light-grey);
+	font-weight: var(--fw-semibold);
+}
+.btn-review.is-quiet.s-routes-live-preview-top-bar:hover {
+	background-color: rgba(255, 255, 255, 0.05);
+	color: var(--color-light);
+}
+.btn-review.s-routes-live-preview-top-bar:disabled {
+	opacity: 0.4;
+	cursor: not-allowed;
+}
+
+/* Narrower than the unit's 800px screen, the icon alone, so that the
+     breadcrumb keeps its room. */
+@media (max-width: 600px) {
+	.tb-check-label.s-routes-live-preview-top-bar {
+		display: none;
+	}
+	.btn-review.is-quiet.s-routes-live-preview-top-bar {
+		padding: 10px 12px;
+	}
+}
+
+/* Same values as the volume view's breadcrumb */
+.breadcrumb.s-routes-live-preview-top-bar {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 13px;
+	min-width: 0;
+}
+.bc-item.s-routes-live-preview-top-bar {
+	color: var(--color-light-grey);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.bc-sep.s-routes-live-preview-top-bar {
+	flex-shrink: 0;
+}
+.bc-volume.s-routes-live-preview-top-bar {
+	color: var(--color-light);
+	font-weight: var(--fw-bold);
+}
+
+/* ============================================================================
+   routes/live-preview/WhichCamera.svelte, scoped by .s-routes-live-preview-which-camera
+   ============================================================================ */
+/* Over the whole capture screen and anything open on it: the camera check
+     (150), its dialogs (200, 210), the Refocus dialog, the dropdowns (999). */
+.id-view.s-routes-live-preview-which-camera {
+	position: fixed;
+	/* Below the banner for a unit that is not answering, while it shows. */
+	inset: var(--banner-h, 0px) 0 0 0;
+	z-index: 1000;
+	display: flex;
+	flex-direction: column;
+	background-color: var(--color-bg);
+	overflow: hidden;
+}
+
+/* ── Top bar: the camera check's, with no chips and no way back ── */
+.topbar.s-routes-live-preview-which-camera {
+	height: 72px;
+	width: 100%;
+	background-color: var(--color-surface-alt);
+	border-bottom: 2px solid var(--color-primary);
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 0 32px;
+	flex-shrink: 0;
+}
+.topbar-left.s-routes-live-preview-which-camera {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	min-width: 0;
+	flex: 1;
+}
+.ck-name.s-routes-live-preview-which-camera {
+	font-size: var(--text-base);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	line-height: 1.2;
+	white-space: nowrap;
+}
+.breadcrumb.s-routes-live-preview-which-camera {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 13px;
+	min-width: 0;
+}
+.bc-item.s-routes-live-preview-which-camera {
+	color: var(--color-light-grey);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.bc-sep.s-routes-live-preview-which-camera {
+	flex-shrink: 0;
+}
+.bc-volume.s-routes-live-preview-which-camera {
+	color: var(--color-light);
+	font-weight: var(--fw-bold);
+}
+@media (max-width: 900px) {
+	.topbar.s-routes-live-preview-which-camera {
+		padding: 0 16px;
+	}
+}
+
+/* ── Body: the question over the two images ── */
+.sf.s-routes-live-preview-which-camera {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+.sf-body.s-routes-live-preview-which-camera {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px 16px;
+	overflow: hidden;
+}
+.sf-foot.s-routes-live-preview-which-camera {
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 16px;
+	background-color: var(--color-surface);
+	border-top: 1px solid var(--border-color);
+}
+.sf-small.s-routes-live-preview-which-camera {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.4;
+}
+.sf-small.s-routes-live-preview-which-camera
+	.img-viewer-spinner:where(.s-routes-live-preview-which-camera) {
+	display: inline-block;
+	vertical-align: middle;
+	margin-right: 8px;
+}
+.id-note.s-routes-live-preview-which-camera {
+	flex: 1;
+	min-width: 0;
+}
+.sf-foot.s-routes-live-preview-which-camera .btn:where(.s-routes-live-preview-which-camera) {
+	font-size: 13px;
+	padding: 8px 12px;
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+.id-head.s-routes-live-preview-which-camera {
+	flex-shrink: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.id-head.s-routes-live-preview-which-camera
+	.action-notice:where(.s-routes-live-preview-which-camera),
+.sf-body.s-routes-live-preview-which-camera
+	> .action-notice:where(.s-routes-live-preview-which-camera) {
+	margin: 0;
+	padding: 8px 12px;
+	line-height: 1.45;
+	flex-shrink: 0;
+}
+.action-notice.s-routes-live-preview-which-camera
+	.material-symbols-outlined:where(.s-routes-live-preview-which-camera) {
+	font-size: 18px;
+	color: var(--color-error);
+	flex-shrink: 0;
+}
+.id-q.s-routes-live-preview-which-camera {
+	margin: 0;
+	font-size: var(--text-h4);
+	font-weight: var(--fw-bold);
+	line-height: 1.25;
+	color: var(--color-light);
+}
+
+/* The mock-up's two cards: the image, its role or name, its camera */
+/* The stage's size is stated outright, from the size of .id-cards. Its
+     contents are positioned absolutely, so a width taken from an aspect ratio
+     did not widen the card: the card was as wide as its caption, the stage
+     overflowed it, and the second picture covered half of the first. The
+     height leaves 48px for the caption and the guess below the picture, and
+     is limited so that two stages and the gap fit the width. */
+.id-cards.s-routes-live-preview-which-camera {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	justify-content: center;
+	gap: 24px;
+	container-type: size;
+}
+.id-card.s-routes-live-preview-which-camera {
+	position: relative;
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+}
+.id-stage.s-routes-live-preview-which-camera {
+	position: relative;
+	flex: none;
+	--stage-h: min(calc(100cqh - 48px), calc((100cqw - 24px) * 3 / 4));
+	height: var(--stage-h);
+	width: calc(var(--stage-h) * 2 / 3);
+}
+.id-pick.s-routes-live-preview-which-camera {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	padding: 3px;
+	background: #2c2920;
+	border: 2px solid transparent;
+	border-radius: var(--radius-md);
+	cursor: pointer;
+	font-family: var(--font-family);
+}
+.id-pick.s-routes-live-preview-which-camera:disabled {
+	cursor: not-allowed;
+}
+.id-pick.selected.s-routes-live-preview-which-camera {
+	border-color: var(--color-selected);
+	box-shadow: var(--selected-ring);
+}
+.id-frame.s-routes-live-preview-which-camera {
+	position: relative;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	border-radius: 3px;
+	background: #0a0a0a;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+/* A frame may carry the camera's own EXIF orientation tag; only the saved
+     orientation turns it here, as in the camera check. */
+.id-img.s-routes-live-preview-which-camera {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	display: block;
+	image-orientation: none;
+}
+.empty-msg.s-routes-live-preview-which-camera {
+	position: relative;
+	margin: 0;
+	padding: 8px;
+	font-size: var(--text-sm);
+	line-height: 1.4;
+	color: var(--color-light-grey);
+	text-align: center;
+}
+.empty-msg.s-routes-live-preview-which-camera
+	.img-viewer-spinner:where(.s-routes-live-preview-which-camera) {
+	display: block;
+	margin: 0 auto 6px;
+}
+.empty-msg.s-routes-live-preview-which-camera
+	.material-symbols-outlined:where(.s-routes-live-preview-which-camera) {
+	display: block;
+	margin: 0 auto 6px;
+	font-size: 28px;
+	color: var(--color-error);
+}
+.empty-msg.is-error.s-routes-live-preview-which-camera {
+	color: var(--color-light);
+}
+
+/* LiveViewport.svelte's .feed-label; the role, once known, in light.
+     Global because the role's label is PageCameraLabel's element. */
+.id-pick.s-routes-live-preview-which-camera .feed-label {
+	position: absolute;
+	top: 8px;
+	left: 8px;
+	background: rgba(19, 17, 16, 0.75);
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 4px;
+	padding: 2px 8px;
+	font-size: 12px;
+	font-weight: 700;
+	color: var(--color-light);
+	pointer-events: none;
+	z-index: 5;
+	white-space: nowrap;
+}
+.id-pick.s-routes-live-preview-which-camera .feed-label.is-role {
+	background: var(--color-light);
+	color: var(--color-bg);
+	border-color: var(--color-light);
+}
+
+/* The camera check's turn button, in the bottom left corner of the image */
+.float-btn.s-routes-live-preview-which-camera {
+	width: var(--touch-target-min);
+	height: var(--touch-target-min);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--radius-md);
+	cursor: pointer;
+}
+.id-turn.s-routes-live-preview-which-camera {
+	position: absolute;
+	left: 8px;
+	bottom: 8px;
+	z-index: 6;
+	background-color: rgba(26, 24, 21, 0.9);
+	border: 1px solid rgba(90, 140, 98, 0.3);
+	color: var(--color-light);
+}
+.id-turn.s-routes-live-preview-which-camera:disabled {
+	opacity: 0.4;
+	cursor: not-allowed;
+}
+.id-cap.s-routes-live-preview-which-camera {
+	flex-shrink: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	white-space: nowrap;
+	display: flex;
+	gap: 6px;
+	align-items: center;
+}
+.id-cap.s-routes-live-preview-which-camera b:where(.s-routes-live-preview-which-camera) {
+	color: var(--color-light);
+	font-weight: var(--fw-bold);
+}
+.id-guess.s-routes-live-preview-which-camera {
+	flex-shrink: 0;
+	min-height: 1.4em;
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--color-light-grey);
+	opacity: 0.75;
+	font-style: italic;
+	white-space: nowrap;
+}

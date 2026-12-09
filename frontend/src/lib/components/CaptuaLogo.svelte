@@ -8,7 +8,7 @@
 	// it inherits `color` like inline SVG does (an <img> would not) without
 	// putting several hundred kilobytes of path data into the JS bundle. The
 	// inks come from `--logo-seedling-ink` and `--logo-wordmark-ink` in
-	// app.css, which default to the current brand tokens; a new palette is a
+	// src/styles, which default to the current brand tokens; a new palette is a
 	// change to those two properties, not to the artwork.
 	//
 	// `weight` picks the thin or thick ink drawing. Thick holds up better when

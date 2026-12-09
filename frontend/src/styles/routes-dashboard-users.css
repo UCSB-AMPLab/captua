@@ -1,0 +1,893 @@
+/* ============================================================================
+   Captua styles — routes-dashboard-users
+   Scoped component sections, the users page and set-password dialog.
+   Loaded by ../app.css, in order.
+   ============================================================================ */
+/* Version: 0.5.0 */
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/users/+page.svelte, scoped by .s-routes-dashboard-users-page
+   ============================================================================ */
+.page.s-routes-dashboard-users-page {
+	padding: 32px;
+	max-width: 1200px;
+}
+
+/* ── Header ── */
+.page-header.s-routes-dashboard-users-page {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	margin-bottom: 28px;
+}
+
+.page-title.s-routes-dashboard-users-page {
+	font-size: var(--text-h2);
+	font-weight: var(--fw-black);
+	color: var(--color-light);
+	margin: 0 0 4px;
+}
+.page-subtitle.s-routes-dashboard-users-page {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	margin: 0;
+}
+
+.page-notice.s-routes-dashboard-users-page {
+	margin: 0 0 20px;
+	padding: 10px 14px;
+	border: 1px solid rgba(90, 140, 98, 0.4);
+	border-radius: var(--radius-md);
+	background-color: rgba(90, 140, 98, 0.08);
+	color: var(--color-light);
+	font-size: var(--text-sm);
+}
+
+/* ── Buttons ── */
+.btn-primary.s-routes-dashboard-users-page {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	background-color: var(--color-primary);
+	color: white;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	border: none;
+	border-radius: var(--radius-md);
+	padding: 9px 18px;
+	min-height: var(--touch-target-min);
+	cursor: pointer;
+	transition: background-color var(--transition-base);
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
+.btn-primary.s-routes-dashboard-users-page:hover {
+	background-color: var(--color-primary-hover);
+}
+
+.btn-ghost.s-routes-dashboard-users-page {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	background: none;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 9px 18px;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+	min-height: var(--touch-target-min);
+	white-space: nowrap;
+}
+
+.btn-ghost.s-routes-dashboard-users-page:hover {
+	color: var(--color-light);
+	border-color: rgba(255, 255, 255, 0.2);
+}
+
+/* ── Toolbar ── */
+.toolbar.s-routes-dashboard-users-page {
+	display: flex;
+	gap: 12px;
+	margin-bottom: 20px;
+	flex-wrap: wrap;
+}
+
+.search-wrapper.s-routes-dashboard-users-page {
+	position: relative;
+	flex: 1;
+	max-width: 440px;
+}
+
+.search-icon.s-routes-dashboard-users-page {
+	position: absolute;
+	left: 12px;
+	top: 50%;
+	transform: translateY(-50%);
+	color: var(--color-light-grey);
+	pointer-events: none;
+}
+
+.search-input.s-routes-dashboard-users-page {
+	width: 100%;
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 9px 12px 9px 36px;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	outline: none;
+	transition: border-color var(--transition-base);
+	min-height: var(--touch-target-min);
+}
+
+.search-input.s-routes-dashboard-users-page:focus {
+	border-color: var(--color-primary);
+}
+.search-input.s-routes-dashboard-users-page::placeholder {
+	color: var(--color-light-grey);
+	opacity: 0.5;
+}
+
+.filter-group.s-routes-dashboard-users-page {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 0 12px;
+	color: var(--color-light-grey);
+	min-height: var(--touch-target-min);
+}
+
+.filter-select.s-routes-dashboard-users-page {
+	background: none;
+	border: none;
+	outline: none;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	cursor: pointer;
+	padding: 9px 0;
+	min-height: 0;
+}
+
+.loading-state.s-routes-dashboard-users-page,
+.empty-state.s-routes-dashboard-users-page {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	padding: 60px 20px;
+	color: var(--color-light-grey);
+	font-size: var(--text-base);
+}
+
+.spinner.s-routes-dashboard-users-page {
+	width: 30px;
+	height: 30px;
+	border: 3px solid var(--border-color);
+	border-top-color: var(--color-primary);
+	border-radius: 50%;
+	animation: s-routes-dashboard-users-page-spin 0.8s linear infinite;
+}
+
+@keyframes s-routes-dashboard-users-page-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.table-wrapper.s-routes-dashboard-users-page {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	overflow: hidden;
+}
+
+.users-table.s-routes-dashboard-users-page {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: var(--text-sm);
+	text-align: left;
+}
+
+.users-table.s-routes-dashboard-users-page
+	thead:where(.s-routes-dashboard-users-page)
+	tr:where(.s-routes-dashboard-users-page) {
+	background-color: var(--color-surface-alt);
+	border-bottom: 1px solid var(--border-color);
+}
+
+.users-table.s-routes-dashboard-users-page th:where(.s-routes-dashboard-users-page) {
+	padding: 12px 20px;
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	white-space: nowrap;
+}
+
+.users-table.s-routes-dashboard-users-page td:where(.s-routes-dashboard-users-page) {
+	padding: 14px 20px;
+	border-bottom: 1px solid var(--border-color);
+	vertical-align: middle;
+}
+.users-table.s-routes-dashboard-users-page
+	tbody:where(.s-routes-dashboard-users-page)
+	tr:where(.s-routes-dashboard-users-page):last-child
+	td:where(.s-routes-dashboard-users-page) {
+	border-bottom: none;
+}
+
+.table-row.s-routes-dashboard-users-page {
+	transition: background-color var(--transition-fast);
+}
+.table-row.s-routes-dashboard-users-page:hover {
+	background-color: rgba(255, 255, 255, 0.02);
+}
+
+.user-cell.s-routes-dashboard-users-page {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.avatar.s-routes-dashboard-users-page {
+	width: 38px;
+	height: 38px;
+	border-radius: var(--radius-md);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-weight: var(--fw-extrabold);
+	font-size: 13px;
+	color: white;
+	flex-shrink: 0;
+}
+
+.user-info.s-routes-dashboard-users-page {
+	display: flex;
+	flex-direction: column;
+}
+.user-fullname.s-routes-dashboard-users-page {
+	font-weight: var(--fw-semibold);
+	color: var(--color-light);
+}
+.user-username.s-routes-dashboard-users-page {
+	font-size: 11px;
+	color: var(--color-light-grey);
+}
+
+.role-badge.s-routes-dashboard-users-page {
+	display: inline-block;
+	padding: 4px 12px;
+	border-radius: var(--radius-full);
+	font-size: 12px;
+	font-weight: var(--fw-semibold);
+	border: 1px solid transparent;
+	white-space: nowrap;
+}
+
+.status-cell.s-routes-dashboard-users-page {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--color-light-grey);
+}
+
+.status-dot.s-routes-dashboard-users-page {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background-color: var(--color-light-grey);
+	flex-shrink: 0;
+}
+
+.status-dot.active.s-routes-dashboard-users-page {
+	background-color: var(--color-success);
+	box-shadow: 0 0 6px rgba(111, 191, 115, 0.4);
+}
+
+.inactive.s-routes-dashboard-users-page {
+	color: var(--color-light-grey);
+	opacity: 0.6;
+}
+
+.meta-cell.s-routes-dashboard-users-page {
+	color: var(--color-light-grey);
+	font-size: var(--text-sm);
+}
+
+.col-actions.s-routes-dashboard-users-page {
+	text-align: center;
+	width: 80px;
+}
+
+.actions-menu-wrapper.s-routes-dashboard-users-page {
+	position: relative;
+	display: inline-flex;
+	justify-content: center;
+}
+
+.btn-actions.s-routes-dashboard-users-page {
+	width: 36px;
+	height: 36px;
+	border-radius: var(--radius-md);
+	background-color: var(--color-surface-alt);
+	border: 1px solid var(--border-color);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-light-grey);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+	min-height: 0;
+}
+
+.btn-actions.s-routes-dashboard-users-page:hover {
+	border-color: var(--color-primary);
+	color: var(--color-light);
+}
+
+.actions-dropdown.s-routes-dashboard-users-page {
+	/* position:fixed so the container edge cannot clip it; top/right are
+       computed in the actions button's onclick. */
+	position: fixed;
+	background-color: var(--color-surface-alt);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 4px;
+	min-width: 140px;
+	box-shadow: var(--shadow-md);
+	z-index: 200;
+}
+
+.dropdown-item.s-routes-dashboard-users-page {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 9px 12px;
+	background: none;
+	border: none;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	cursor: pointer;
+	border-radius: var(--radius-sm);
+	transition: all var(--transition-fast);
+	text-align: left;
+	min-height: 0;
+}
+
+.dropdown-item.s-routes-dashboard-users-page:hover {
+	background-color: rgba(255, 255, 255, 0.05);
+	color: var(--color-light);
+}
+.dropdown-item.danger.s-routes-dashboard-users-page:hover {
+	background-color: rgba(214, 103, 74, 0.1);
+	color: var(--color-error);
+}
+
+.dropdown-sep.s-routes-dashboard-users-page {
+	height: 1px;
+	background-color: var(--border-color);
+	margin: 4px 0;
+}
+
+.modal-backdrop.s-routes-dashboard-users-page {
+	position: fixed;
+	inset: 0;
+	background-color: rgba(0, 0, 0, 0.65);
+	backdrop-filter: blur(4px);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 100;
+	padding: 24px;
+}
+
+.modal-card.s-routes-dashboard-users-page {
+	background-color: var(--color-surface-alt);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 28px;
+	width: 100%;
+	max-width: 420px;
+	box-shadow: var(--shadow-lg);
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+.modal-card.s-routes-dashboard-users-page::-webkit-scrollbar {
+	width: 3px;
+}
+.modal-card.s-routes-dashboard-users-page::-webkit-scrollbar-thumb {
+	background: var(--border-color);
+	border-radius: 999px;
+}
+
+.modal-confirm.s-routes-dashboard-users-page {
+	max-width: 440px;
+	gap: 12px;
+}
+
+.modal-header.s-routes-dashboard-users-page {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+}
+.modal-title.s-routes-dashboard-users-page {
+	font-size: var(--text-h3);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0 0 4px;
+}
+.modal-subtitle.s-routes-dashboard-users-page {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	margin: 0;
+}
+
+.modal-close.s-routes-dashboard-users-page {
+	width: 30px;
+	height: 30px;
+	background: none;
+	border: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-light-grey);
+	cursor: pointer;
+	border-radius: var(--radius-sm);
+	transition: all var(--transition-fast);
+	flex-shrink: 0;
+}
+
+.modal-close.s-routes-dashboard-users-page:hover {
+	background-color: var(--color-surface);
+	color: var(--color-light);
+}
+
+.modal-body.s-routes-dashboard-users-page {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+/* Form fields */
+.form-field.s-routes-dashboard-users-page {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.field-label.s-routes-dashboard-users-page {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+
+.field-input.s-routes-dashboard-users-page {
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 9px 12px;
+	outline: none;
+	transition: border-color var(--transition-base);
+	min-height: var(--touch-target-min);
+	width: 100%;
+}
+
+.field-input.s-routes-dashboard-users-page:focus {
+	border-color: var(--color-primary);
+}
+.field-input.s-routes-dashboard-users-page::placeholder {
+	color: var(--color-light-grey);
+	opacity: 0.5;
+}
+
+.password-wrapper.s-routes-dashboard-users-page {
+	position: relative;
+}
+.password-wrapper.s-routes-dashboard-users-page .field-input:where(.s-routes-dashboard-users-page) {
+	padding-right: 40px;
+}
+
+.eye-btn.s-routes-dashboard-users-page {
+	position: absolute;
+	right: 10px;
+	top: 50%;
+	transform: translateY(-50%);
+	background: none;
+	border: none;
+	color: var(--color-light-grey);
+	cursor: pointer;
+	padding: 4px;
+	display: flex;
+	align-items: center;
+	min-height: 0;
+	transition: color var(--transition-fast);
+}
+
+.eye-btn.s-routes-dashboard-users-page:hover {
+	color: var(--color-light);
+}
+
+.roles-list.s-routes-dashboard-users-page {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.role-option.s-routes-dashboard-users-page {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 14px;
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+	text-align: left;
+	width: 100%;
+	min-height: 0;
+}
+
+.role-option.s-routes-dashboard-users-page:hover:not(:disabled) {
+	border-color: rgba(90, 140, 98, 0.4);
+}
+/* One's own account: the role and the status are shown as they are. */
+.role-option.s-routes-dashboard-users-page:disabled,
+.active-toggle.s-routes-dashboard-users-page:disabled {
+	cursor: default;
+	opacity: 0.6;
+}
+.own-account-note.s-routes-dashboard-users-page {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.4;
+}
+.role-option.selected.s-routes-dashboard-users-page {
+	background-color: rgba(90, 140, 98, 0.08);
+	border-color: var(--color-primary);
+}
+
+.role-option-icon.s-routes-dashboard-users-page {
+	width: 36px;
+	height: 36px;
+	border-radius: var(--radius-sm);
+	background-color: var(--color-surface-alt);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-light-grey);
+	flex-shrink: 0;
+}
+
+.role-option.selected.s-routes-dashboard-users-page
+	.role-option-icon:where(.s-routes-dashboard-users-page) {
+	color: var(--color-primary);
+}
+
+.role-option-text.s-routes-dashboard-users-page {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.role-option-label.s-routes-dashboard-users-page {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+}
+.role-option-desc.s-routes-dashboard-users-page {
+	font-size: 11px;
+	color: var(--color-light-grey);
+}
+
+.radio-circle.s-routes-dashboard-users-page {
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	border: 2px solid var(--border-color);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	transition: border-color var(--transition-fast);
+}
+
+.radio-circle.selected.s-routes-dashboard-users-page {
+	border-color: var(--color-primary);
+}
+
+.radio-dot.s-routes-dashboard-users-page {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background-color: var(--color-primary);
+}
+
+.form-error.s-routes-dashboard-users-page {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 14px;
+	background-color: rgba(214, 103, 74, 0.08);
+	border: 1px solid var(--color-error);
+	border-radius: var(--radius-md);
+	font-size: var(--text-sm);
+	color: var(--color-error);
+	line-height: 1.4;
+}
+
+.modal-actions.s-routes-dashboard-users-page {
+	display: flex;
+	gap: 12px;
+	padding-top: 4px;
+	border-top: 1px solid var(--border-color);
+}
+
+.btn-crear.s-routes-dashboard-users-page {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	background-color: var(--color-primary);
+	color: white;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	border: none;
+	border-radius: var(--radius-md);
+	padding: 9px 18px;
+	min-height: var(--touch-target-min);
+	cursor: pointer;
+	transition: background-color var(--transition-base);
+}
+
+.btn-crear.s-routes-dashboard-users-page:hover {
+	background-color: var(--color-primary-hover);
+}
+.btn-crear.s-routes-dashboard-users-page:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.confirm-title.s-routes-dashboard-users-page {
+	font-size: var(--text-h3);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0;
+}
+
+.confirm-desc.s-routes-dashboard-users-page {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.6;
+	margin: 0;
+}
+
+.confirm-desc.s-routes-dashboard-users-page strong:where(.s-routes-dashboard-users-page) {
+	color: var(--color-light);
+}
+
+.btn-delete.s-routes-dashboard-users-page {
+	flex: 1;
+	height: 44px;
+	background-color: var(--color-error);
+	color: white;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	border: none;
+	border-radius: var(--radius-md);
+	cursor: pointer;
+	transition: opacity var(--transition-base);
+}
+
+.btn-delete.s-routes-dashboard-users-page:hover {
+	opacity: 0.85;
+}
+.btn-delete.s-routes-dashboard-users-page:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.field-readonly.s-routes-dashboard-users-page {
+	opacity: 0.6;
+	cursor: default;
+	background-color: var(--color-surface-alt, rgba(255, 255, 255, 0.03));
+}
+
+.active-toggle.s-routes-dashboard-users-page {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	background: none;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 9px 14px;
+	cursor: pointer;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	transition: all var(--transition-fast);
+	min-height: var(--touch-target-min);
+}
+
+.active-toggle.active.s-routes-dashboard-users-page {
+	border-color: var(--color-primary);
+	color: var(--color-primary);
+}
+
+.toggle-track.s-routes-dashboard-users-page {
+	width: 36px;
+	height: 20px;
+	background-color: var(--border-color);
+	border-radius: 10px;
+	position: relative;
+	transition: background-color var(--transition-fast);
+	flex-shrink: 0;
+}
+
+.active-toggle.active.s-routes-dashboard-users-page
+	.toggle-track:where(.s-routes-dashboard-users-page) {
+	background-color: var(--color-primary);
+}
+
+.toggle-thumb.s-routes-dashboard-users-page {
+	width: 14px;
+	height: 14px;
+	background-color: white;
+	border-radius: 50%;
+	position: absolute;
+	top: 3px;
+	left: 3px;
+	transition: transform var(--transition-fast);
+}
+
+.active-toggle.active.s-routes-dashboard-users-page
+	.toggle-thumb:where(.s-routes-dashboard-users-page) {
+	transform: translateX(16px);
+}
+
+.load-error.s-routes-dashboard-users-page {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 14px 18px;
+	background-color: rgba(214, 103, 74, 0.08);
+	border: 1px solid var(--color-error);
+	border-radius: var(--radius-md);
+	font-size: var(--text-sm);
+	color: var(--color-error);
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/users/SetPasswordDialog.svelte, scoped by .s-routes-dashboard-users-set-password-dialog
+   ============================================================================ */
+.sp-backdrop.s-routes-dashboard-users-set-password-dialog {
+	position: fixed;
+	inset: 0;
+	background-color: rgba(0, 0, 0, 0.65);
+	backdrop-filter: blur(4px);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 100;
+	padding: 24px;
+}
+.sp-card.s-routes-dashboard-users-set-password-dialog {
+	background-color: var(--color-surface-alt);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 28px;
+	width: 100%;
+	max-width: 420px;
+	box-shadow: var(--shadow-lg);
+}
+.sp-form.s-routes-dashboard-users-set-password-dialog {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+.sp-title.s-routes-dashboard-users-set-password-dialog {
+	font-size: var(--text-h3);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.sp-field.s-routes-dashboard-users-set-password-dialog {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.sp-label.s-routes-dashboard-users-set-password-dialog {
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+.sp-input.s-routes-dashboard-users-set-password-dialog {
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 9px 12px;
+	outline: none;
+	min-height: var(--touch-target-min);
+	width: 100%;
+}
+.sp-note.s-routes-dashboard-users-set-password-dialog {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	margin: 0;
+	line-height: 1.4;
+}
+.sp-error.s-routes-dashboard-users-set-password-dialog {
+	padding: 10px 14px;
+	background-color: rgba(214, 103, 74, 0.08);
+	border: 1px solid var(--color-error);
+	border-radius: var(--radius-md);
+	font-size: var(--text-sm);
+	color: var(--color-error);
+	line-height: 1.4;
+}
+.sp-actions.s-routes-dashboard-users-set-password-dialog {
+	display: flex;
+	gap: 12px;
+	padding-top: 4px;
+	border-top: 1px solid var(--border-color);
+}
+.sp-actions.s-routes-dashboard-users-set-password-dialog
+	.btn-ghost:where(.s-routes-dashboard-users-set-password-dialog) {
+	flex: 1;
+}
+.sp-save.s-routes-dashboard-users-set-password-dialog {
+	flex: 1;
+	background-color: var(--color-primary);
+	color: white;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	border: none;
+	border-radius: var(--radius-md);
+	padding: 9px 18px;
+	min-height: var(--touch-target-min);
+	cursor: pointer;
+}
+.sp-save.s-routes-dashboard-users-set-password-dialog:hover {
+	background-color: var(--color-primary-hover);
+}
+.sp-save.s-routes-dashboard-users-set-password-dialog:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
