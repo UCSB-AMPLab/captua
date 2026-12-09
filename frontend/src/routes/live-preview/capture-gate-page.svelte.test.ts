@@ -495,7 +495,7 @@ describe('capture screen: a capture whose outcome is unknown (NEH-401)', () => {
 // when a call to camerasApi.capture, captureDual or testCapture is added or
 // moved without being listed here.
 const ENTRY_POINTS = {
-	'LiveViewport.svelte': ['the capture button', 'the capture key and pedal'],
+	'live-viewport-capture.svelte.ts': ['the capture button', 'the capture key and pedal'],
 	'+page.svelte': [
 		'Retake and Confirm in the image window',
 		'Retake the last opening, beside the capture button (the same retake)',
@@ -603,7 +603,7 @@ describe('capture screen: one gate for starting a capture (NEH-381)', () => {
 	});
 
 	it('the list of entry points names every capture request the capture screen can send', () => {
-		const sources = import.meta.glob('./*.svelte', {
+		const sources = import.meta.glob(['./*.svelte', './*.svelte.ts'], {
 			query: '?raw',
 			import: 'default',
 			eager: true
@@ -614,10 +614,10 @@ describe('capture screen: one gate for starting a capture (NEH-381)', () => {
 			if (n > 0) calls[path.replace('./', '')] = n;
 		}
 		expect(Object.keys(calls).sort()).toEqual(Object.keys(ENTRY_POINTS).sort());
-		// LiveViewport: single and dual; the page: the retake's two (the image
+		// LiveViewport (live-viewport-capture.svelte.ts): single and dual; the page: the retake's two (the image
 		// window's and "Retake the last opening") and Capture another here.
 		expect(calls).toEqual({
-			'LiveViewport.svelte': 2,
+			'live-viewport-capture.svelte.ts': 2,
 			'+page.svelte': 3,
 			'CameraCheck.svelte': 1,
 			'RefocusModal.svelte': 1
