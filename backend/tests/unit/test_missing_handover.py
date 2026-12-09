@@ -403,17 +403,17 @@ def test_closing_a_record_waiting_for_a_retake_closes_it_and_leaves_its_status(c
 
 @pytest.mark.unit
 def test_take_back_locks_the_volume_before_history_and_the_outbox(client, db_session, vol, fisqua, monkeypatch):
-    import app.api.volumes as volumes_api
+    import app.api.volumes_handover as volumes_handover
     from app.core import fisqua_outbox
     vol.record(status="captured")
     _handover(client, vol.col)
     order = []
-    real_volume = volumes_api.locked_volume_query
-    real_history = volumes_api.record_bulk_status_changes
+    real_volume = volumes_handover.locked_volume_query
+    real_history = volumes_handover.record_bulk_status_changes
     real_withdraw = fisqua_outbox.withdraw_unsent
-    monkeypatch.setattr(volumes_api, "locked_volume_query",
+    monkeypatch.setattr(volumes_handover, "locked_volume_query",
                         lambda db, cid: (order.append("volume"), real_volume(db, cid))[1])
-    monkeypatch.setattr(volumes_api, "record_bulk_status_changes",
+    monkeypatch.setattr(volumes_handover, "record_bulk_status_changes",
                         lambda *a, **k: (order.append("history"), real_history(*a, **k))[1])
     monkeypatch.setattr(fisqua_outbox, "withdraw_unsent",
                         lambda *a, **k: (order.append("outbox"), real_withdraw(*a, **k))[1])

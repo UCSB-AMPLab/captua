@@ -124,10 +124,10 @@ def test_promote_and_bulk_take_their_rows_in_id_order():
     """Two callers over overlapping sets must not take rows in opposite orders."""
     import inspect
 
-    from app.api import volumes as volumes_api
+    from app.api import volumes_handover
     from app.api import records_status
 
-    for fn in (volumes_api.promote_volume, records_status.bulk_update_status):
+    for fn in (volumes_handover.promote_volume, records_status.bulk_update_status):
         src = inspect.getsource(fn)
         assert "with_for_update" in src, f"{fn.__name__} does not lock its rows"
         assert "order_by(Record.id)" in src, f"{fn.__name__} locks rows in no fixed order"
@@ -138,7 +138,7 @@ def test_take_back_is_a_single_statement():
     """A select-then-assign can overwrite an approval committed in between."""
     import inspect
 
-    from app.api.volumes import take_back_volume
+    from app.api.volumes_handover import take_back_volume
 
     src = inspect.getsource(take_back_volume)
     assert '.values(status="captured")' in src, src

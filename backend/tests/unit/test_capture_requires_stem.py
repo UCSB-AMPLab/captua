@@ -424,7 +424,7 @@ def test_the_camera_test_works_while_a_volume_has_no_stem(client, db_session, te
 # The stem check holds the volume row
 # ---------------------------------------------------------------------------
 #
-# A PATCH clearing a stem (app/api/volumes.py) takes the volume row under
+# A PATCH clearing a stem (app/api/volumes_update.py) takes the volume row under
 # SELECT ... FOR UPDATE. The stem check takes the same row the same way, so a
 # PATCH cannot land between the check and the capture's commit. The suite
 # runs on SQLite, which emits no lock clause, so these tests read the SQL

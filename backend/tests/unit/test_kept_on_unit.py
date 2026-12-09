@@ -1403,18 +1403,18 @@ def test_the_include_locks_the_kept_volumes_in_id_order_before_releasing_them(db
 @pytest.mark.unit
 def test_a_release_of_the_parent_committed_before_the_insert_refuses_the_new_volume(
         client, db_session, monkeypatch):
-    from app.api import volumes as volumes_api
+    from app.api import volumes_create
     from app.models.volume import Volume
     _unit(db_session, "backup")
     parent = _kept_volume(db_session)
-    real = volumes_api._kept_parent
+    real = volumes_create._kept_parent
 
     def read_then_release(db, parent_id, lock=False):
         if lock:  # an admin's release of the parent commits between the two reads
             _set_kept(db_session, db_session.get(Volume, parent_id), False)
         return real(db, parent_id, lock=lock)
 
-    monkeypatch.setattr(volumes_api, "_kept_parent", read_then_release)
+    monkeypatch.setattr(volumes_create, "_kept_parent", read_then_release)
     resp = _as(client, "operator").post("/volumes/", json={
         "name": "Sub", "parent_volume_id": parent.id, "filename_stem": "xx-test-sub"})
     _detail(resp, 409, "mode_changed")
@@ -1424,18 +1424,18 @@ def test_a_release_of_the_parent_committed_before_the_insert_refuses_the_new_vol
 @pytest.mark.unit
 def test_a_keep_of_the_parent_committed_before_the_insert_refuses_the_new_volume(
         client, db_session, monkeypatch):
-    from app.api import volumes as volumes_api
+    from app.api import volumes_create
     from app.models.volume import Volume
     _unit(db_session, "backup")
     parent = _plain_volume(db_session, "Parent", "xx-test-p1")
-    real = volumes_api._kept_parent
+    real = volumes_create._kept_parent
 
     def read_then_keep(db, parent_id, lock=False):
         if lock:
             _set_kept(db_session, db_session.get(Volume, parent_id), True)
         return real(db, parent_id, lock=lock)
 
-    monkeypatch.setattr(volumes_api, "_kept_parent", read_then_keep)
+    monkeypatch.setattr(volumes_create, "_kept_parent", read_then_keep)
     # An admin asks for a kept volume: the flag agrees, the parent's read does not.
     resp = _as(client, "admin").post("/volumes/", json={
         "name": "Sub", "parent_volume_id": parent.id, "filename_stem": "xx-test-sub", "kept_on_unit": True})

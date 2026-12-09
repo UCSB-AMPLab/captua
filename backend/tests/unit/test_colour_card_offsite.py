@@ -176,12 +176,12 @@ def _bag_volume(db, root):
 def exporter(client, db_session, monkeypatch, tmp_path):
     from app.core import config
     from app.main import app
-    import app.api.volumes as volumes
+    import app.api.volumes_access as volumes_access
     from tests.unit.test_export_integrity import _contributor
     exports = tmp_path / "exp"
     exports.mkdir()
     monkeypatch.setattr(config.settings, "EXPORTS_ROOT", str(exports))
-    app.dependency_overrides[volumes.allow_read_only] = lambda: _contributor()
+    app.dependency_overrides[volumes_access.allow_read_only] = lambda: _contributor()
     return client, exports
 
 

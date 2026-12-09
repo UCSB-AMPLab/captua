@@ -167,15 +167,15 @@ def test_a_directory_holding_another_volumes_file_is_not_emptied(operator, db_se
 @pytest.mark.unit
 def test_a_directory_the_disk_refuses_to_remove_is_a_500_and_the_row_stays(operator, db_session, monkeypatch,
                                                                          caplog, tmp_path):
-    from app.api import volumes
+    from app.api import volumes_delete
     p = _project(db_session, "P")
     v = _volume(db_session, "V", p)
-    monkeypatch.setattr(volumes, "volume_root_dir", lambda db, c: tmp_path)
+    monkeypatch.setattr(volumes_delete, "volume_root_dir", lambda db, c: tmp_path)
 
     def refuses(path):
         raise OSError("read-only file system")
 
-    monkeypatch.setattr(volumes, "remove_empty_dirs", refuses)
+    monkeypatch.setattr(volumes_delete, "remove_empty_dirs", refuses)
 
     with caplog.at_level(logging.ERROR, logger="app.api.volumes"):
         resp = operator.delete(f"/volumes/{v.id}")

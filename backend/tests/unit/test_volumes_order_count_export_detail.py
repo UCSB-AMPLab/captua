@@ -19,12 +19,12 @@ def _reader():
 @pytest.fixture
 def read_client(client, db_session):
     from app.main import app
-    # volumes.py and records_access.py each bind their own allow_read_only
+    # volumes_access.py and records_access.py each bind their own allow_read_only
     # RoleChecker instance; override both exact objects (see
     # tests/unit/test_volumes_hierarchy.py).
-    import app.api.volumes as volumes
+    import app.api.volumes_access as volumes_access
     import app.api.records_access as records_access
-    app.dependency_overrides[volumes.allow_read_only] = lambda: _reader()
+    app.dependency_overrides[volumes_access.allow_read_only] = lambda: _reader()
     app.dependency_overrides[records_access.allow_read_only] = lambda: _reader()
     yield client
 
@@ -217,10 +217,10 @@ def _contributor():
 @pytest.fixture
 def contributor_client(client, db_session):
     from app.main import app
-    import app.api.volumes as volumes
+    import app.api.volumes_access as volumes_access
     # export_volume_bagit is behind allow_read_only, not allow_contributor;
     # reuse the reader override for the export calls in these tests.
-    app.dependency_overrides[volumes.allow_read_only] = lambda: _contributor()
+    app.dependency_overrides[volumes_access.allow_read_only] = lambda: _contributor()
     yield client
 
 
@@ -354,15 +354,15 @@ def test_list_volumes_reports_last_record_activity(read_client, db_session):
 @pytest.mark.unit
 def test_export_download_serves_the_newest_zip_of_the_volume(read_client, db_session, monkeypatch, tmp_path):
     from app.core import config
-    import app.api.volumes as volumes_api
+    import app.api.volumes_export as volumes_export
     from app.models.volume import Volume
     from app.models.project import Project
 
     exports = tmp_path / "exp"
     exports.mkdir()
-    # The route reads the settings object app.api.volumes imported.
+    # The route reads the settings object app.api.volumes_export imported.
     monkeypatch.setattr(config.settings, "EXPORTS_ROOT", str(exports))
-    monkeypatch.setattr(volumes_api.settings, "EXPORTS_ROOT", str(exports))
+    monkeypatch.setattr(volumes_export.settings, "EXPORTS_ROOT", str(exports))
     proj = Project(name="P")
     db_session.add(proj)
     db_session.commit()
@@ -385,14 +385,14 @@ def test_export_download_reads_both_prefixes(read_client, db_session, monkeypatc
     since volume_<id>_<timestamp>.zip. The download serves the newest by
     timestamp whatever its prefix, under its own name."""
     from app.core import config
-    import app.api.volumes as volumes_api
+    import app.api.volumes_export as volumes_export
     from app.models.volume import Volume
     from app.models.project import Project
 
     exports = tmp_path / "exp"
     exports.mkdir()
     monkeypatch.setattr(config.settings, "EXPORTS_ROOT", str(exports))
-    monkeypatch.setattr(volumes_api.settings, "EXPORTS_ROOT", str(exports))
+    monkeypatch.setattr(volumes_export.settings, "EXPORTS_ROOT", str(exports))
     proj = Project(name="P")
     db_session.add(proj)
     db_session.commit()
