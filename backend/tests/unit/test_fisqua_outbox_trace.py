@@ -565,7 +565,7 @@ def s_decisions_that_cannot_apply(client, db, root, tracer, run, monkeypatch):
     """Sets with no id, a transition refused part-way, a set that raises, and one for a volume with no status."""
     from fastapi import HTTPException
 
-    from app.api import records as records_api
+    from app.api import records_status
     from app.core.fisqua_decisions import apply_decisions
     from app.models.fisqua import FisquaOutbox
     v, (a, b, c, lone, single) = _decisions_volume(client, db, root)
@@ -584,7 +584,7 @@ def s_decisions_that_cannot_apply(client, db, root, tracer, run, monkeypatch):
     apply({"decisionsId": 5, "records": []})
     apply({"decisionsId": "d-0", "records": {}})
     apply({"decisionsId": "d-0", "manifestId": "another", "records": []})
-    real = records_api._apply_status_change
+    real = records_status._apply_status_change
 
     def refuse_approvals(db_, rec, status, *args, **kwargs):
         if status == "approved":
@@ -592,11 +592,11 @@ def s_decisions_that_cannot_apply(client, db, root, tracer, run, monkeypatch):
         return real(db_, rec, status, *args, **kwargs)
 
     with monkeypatch.context() as m:
-        m.setattr(records_api, "_apply_status_change", refuse_approvals)
+        m.setattr(records_status, "_apply_status_change", refuse_approvals)
         apply({"decisionsId": "d-1", "manifestId": mid, "records": [_decision(a.id, "approved"),
                                                                      _decision(b.id, "excluded")]})
     with monkeypatch.context() as m:
-        m.setattr(records_api, "reject_locked_record",
+        m.setattr(records_status, "reject_locked_record",
                   lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("raised while rejecting")))
         apply({"decisionsId": "d-2", "manifestId": mid, "records": [_decision(c.id, "rejected", reason="blur")]})
     apply({"decisionsId": "d-1", "manifestId": mid, "records": []})

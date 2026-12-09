@@ -180,20 +180,20 @@ def test_deleting_the_record_removes_every_raw_sidecar(
 @pytest.mark.unit
 def test_a_sibling_master_that_is_the_raw_file_keeps_it(tmp_path, monkeypatch):
     """The raw sidecar is left when a surviving row's master is that very file, and a missing one is never listed."""
-    import app.api.records as records
+    import app.api.records_unlink as records_unlink
 
-    monkeypatch.setattr(records, "resolve_within_storage", lambda p: Path(p) if p else None)
+    monkeypatch.setattr(records_unlink, "resolve_within_storage", lambda p: Path(p) if p else None)
     jpeg, raw = tmp_path / "f_c0.jpg", tmp_path / "f_c0.raw"
     jpeg.write_bytes(_jpeg_bytes())
     raw.write_bytes(RAW_BYTES)
 
-    alone = records._image_files_to_unlink(str(jpeg), None)
-    kept = records._image_files_to_unlink(str(jpeg), None, [str(raw)])
+    alone = records_unlink._image_files_to_unlink(str(jpeg), None)
+    kept = records_unlink._image_files_to_unlink(str(jpeg), None, [str(raw)])
 
     assert raw in alone
     assert raw not in kept
     raw.unlink()
-    assert raw not in records._image_files_to_unlink(str(jpeg), None)
+    assert raw not in records_unlink._image_files_to_unlink(str(jpeg), None)
 
 
 # ---------------------------------------------------------------------------

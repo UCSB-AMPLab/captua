@@ -25,8 +25,8 @@ from app.schemas.volume import (
 from app.schemas.record import MissingOpeningsCreate, RecordListRead, RecordStatusChangeRead, ReorderRecords
 # The one place a status transition is validated and applied, so the
 # promotion invariant cannot be skipped by reaching a record from here
-# (NEH-260). cameras.py imports _supersede_current_images the same way.
-from app.api.records import _apply_status_change, _assert_promotable, _serialize_record, is_movable
+# (NEH-260). app.api.cameras_capture_records imports _supersede_current_images the same way.
+from app.api.records_status import _apply_status_change, _assert_promotable, _serialize_record, is_movable
 from app.core.audit import log_event
 from app.core.stored_names import (
     ACTION_VOLUME_CREATED, ACTION_VOLUME_DELETED, ACTION_VOLUME_MOVED, ACTION_VOLUME_PROMOTED, ACTION_VOLUME_RENAMED,
@@ -1987,7 +1987,7 @@ def promote_volume(
     )
     # The images, which _apply_status_change checks, read after the locks
     # (records.read_after_lock).
-    from app.api.records import read_after_lock
+    from app.api.records_status import read_after_lock
     read_after_lock(db, locked)
     from app.core.to_send import has_no_image, is_to_send
     records = [rec for rec in locked if is_to_send(rec)]

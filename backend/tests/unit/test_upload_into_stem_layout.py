@@ -26,16 +26,16 @@ def _jpeg() -> bytes:
 
 @pytest.fixture(autouse=True)
 def _records_data_dir(data_dir, monkeypatch):
-    """app.api.records binds settings at its import; point its data directory at this test's too."""
-    from app.api import records
+    """app.api.records_images binds settings at its import; point its data directory at this test's too."""
+    from app.api import records_images
 
-    monkeypatch.setattr(records.settings, "DATA_DIR", str(data_dir))
+    monkeypatch.setattr(records_images.settings, "DATA_DIR", str(data_dir))
 
 
 def _uploads_dir() -> Path:
-    from app.api import records
+    from app.api import records_images
 
-    return records.settings.data_dir / "uploads"
+    return records_images.settings.data_dir / "uploads"
 
 
 def _record(db, **parent):

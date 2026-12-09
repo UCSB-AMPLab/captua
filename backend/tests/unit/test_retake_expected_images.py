@@ -147,13 +147,13 @@ def test_other_images_named_is_a_409_and_nothing_is_captured(client, db_session,
 def test_a_retake_committed_before_the_lock_is_a_409(client, db_session, test_project, volume,
                                                      monkeypatch, tmp_path, mode):
     """Another screen's retake commits while this request waits for the record's lock."""
-    import app.api.records as records_module
+    import app.api.records_status as records_status
     from app.models.record import RecordImage
 
     calls = _install_capture_fakes(monkeypatch, tmp_path)
     rec, ids = _record(db_session, volume, mode)
     api = _client_as(client, "op", "operator")
-    real_locked_record = records_module._locked_record
+    real_locked_record = records_status._locked_record
 
     def after_another_retake(db, rec_id, with_images=True):
         for img in db.query(RecordImage).filter(RecordImage.record_id == rec_id):
@@ -163,7 +163,7 @@ def test_a_retake_committed_before_the_lock_is_a_409(client, db_session, test_pr
         db.commit()
         return real_locked_record(db, rec_id, with_images)
 
-    monkeypatch.setattr(records_module, "_locked_record", after_another_retake)
+    monkeypatch.setattr(records_status, "_locked_record", after_another_retake)
 
     resp = _retake(api, test_project.name, mode, volume_id=volume.id, record_id=rec.id,
                    expected_image_ids=ids)

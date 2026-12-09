@@ -1404,14 +1404,14 @@ def test_the_contract_names_the_1_9_decision_and_request():
 @pytest.mark.unit
 def test_a_missing_page_set_locks_the_volume_before_any_status_change(client, db_session, handed_one_sided,
                                                                       monkeypatch):
-    from app.api import records as records_api
+    from app.api import records_status
     from app.core import volume_stem
     vol, (pair, lone, single), row, fake = handed_one_sided
     order = []
-    real_volume, real_status = volume_stem.locked_volume_query, records_api.change_record_status
+    real_volume, real_status = volume_stem.locked_volume_query, records_status.change_record_status
     monkeypatch.setattr(volume_stem, "locked_volume_query",
                         lambda db, cid: (order.append("volume"), real_volume(db, cid))[1])
-    monkeypatch.setattr(records_api, "change_record_status",
+    monkeypatch.setattr(records_status, "change_record_status",
                         lambda *a, **k: (order.append("status"), real_status(*a, **k))[1])
     _decide(fake, row, [_approve(pair), _missing_page(lone, "right")])
     _poll(db_session, fake)

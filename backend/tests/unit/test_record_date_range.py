@@ -43,10 +43,10 @@ def _user(username, role):
 
 def _client_as(client, username, role):
     from app.main import app
-    import app.api.records as records
+    import app.api.records_access as records_access
 
     user = _user(username, role)
-    for dep in (records.allow_contributor, records.allow_read_only):
+    for dep in (records_access.allow_contributor, records_access.allow_read_only):
         app.dependency_overrides[dep] = lambda u=user: u
     return client
 

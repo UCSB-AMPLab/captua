@@ -604,16 +604,16 @@ def test_closing_a_full_rescans_last_pending_record_before_its_promotion_earns_n
 
 @pytest.mark.unit
 def test_closing_takes_the_record_then_the_volume_then_the_turn(client, db_session, test_project, monkeypatch):
-    from app.api import records as records_api
+    from app.api import records_status
     from app.core import recapture_turn
     a = _volume(db_session, test_project, "Tomo A", "co-test-a")
     rec = _placeholder(db_session, a, 1)
     order = []
-    real_record, real_volume, real_turn = (records_api._locked_record, records_api.locked_volume_query,
+    real_record, real_volume, real_turn = (records_status._locked_record, records_status.locked_volume_query,
                                            recapture_turn.lock_turn)
-    monkeypatch.setattr(records_api, "_locked_record",
+    monkeypatch.setattr(records_status, "_locked_record",
                         lambda db, rid, *a, **k: (order.append("record"), real_record(db, rid, *a, **k))[1])
-    monkeypatch.setattr(records_api, "locked_volume_query",
+    monkeypatch.setattr(records_status, "locked_volume_query",
                         lambda db, cid: (order.append("volume"), real_volume(db, cid))[1])
     monkeypatch.setattr(recapture_turn, "lock_turn", lambda db: (order.append("turn"), real_turn(db))[1])
     assert _client_as(client, "op", "operator").post(
@@ -648,16 +648,16 @@ def test_marking_a_page_on_a_closed_record_reopens_it(client, db_session, test_p
 
 @pytest.mark.unit
 def test_the_route_locks_the_volume_before_any_status_change(client, db_session, test_project, monkeypatch):
-    from app.api import records as records_api
+    from app.api import records_status
     a = _volume(db_session, test_project, "Tomo A", "co-test-a")
     rec = _dual_only(db_session, a, 1, "left")
     rec.status = "in_review"
     db_session.commit()
     order = []
-    real_volume, real_status = records_api.locked_volume_query, records_api.change_record_status
-    monkeypatch.setattr(records_api, "locked_volume_query",
+    real_volume, real_status = records_status.locked_volume_query, records_status.change_record_status
+    monkeypatch.setattr(records_status, "locked_volume_query",
                         lambda db, cid: (order.append("volume"), real_volume(db, cid))[1])
-    monkeypatch.setattr(records_api, "change_record_status",
+    monkeypatch.setattr(records_status, "change_record_status",
                         lambda *a, **k: (order.append("status"), real_status(*a, **k))[1])
     resp = _client_as(client, "op", "operator").post(f"/records/{rec.id}/missing-page", json={"side": "right"})
     assert resp.status_code == 200, resp.text

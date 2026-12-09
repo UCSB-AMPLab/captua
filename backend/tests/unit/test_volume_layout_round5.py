@@ -83,13 +83,13 @@ def test_a_storage_switch_during_a_capture_keeps_the_record_beside_the_image(
 @pytest.mark.unit
 def test_an_image_already_under_uploads_in_a_stemmed_volume_is_served_scanned_gated_and_deleted(
         client, db_session, legacy, data_dir, monkeypatch):
-    from app.api import records
+    from app.api import records_images
     from app.core.export_service import _fixity_gate
     from app.core.integrity import run_integrity_check
     from app.core.volume_layout import migrate_volume_layout
     from app.models.record import Record, RecordImage
 
-    monkeypatch.setattr(records.settings, "DATA_DIR", str(data_dir))
+    monkeypatch.setattr(records_images.settings, "DATA_DIR", str(data_dir))
     up = data_dir / "uploads"
     up.mkdir()
     f = up / "0123abcd.jpg"

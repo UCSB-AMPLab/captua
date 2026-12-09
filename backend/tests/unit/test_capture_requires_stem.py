@@ -79,8 +79,8 @@ def camera_calls(monkeypatch, tmp_path):
 @pytest.fixture
 def upload_dir(monkeypatch, tmp_path):
     """Uploads go under tmp_path; see test_capture_counter_raised.py."""
-    import app.api.records as records_api
-    monkeypatch.setattr(records_api.settings, "DATA_DIR", str(tmp_path / "data"))
+    import app.api.records_images as records_images
+    monkeypatch.setattr(records_images.settings, "DATA_DIR", str(tmp_path / "data"))
     return tmp_path / "data"
 
 
@@ -465,8 +465,8 @@ def test_every_stem_check_loads_the_volume_through_the_locked_loader():
         assert "locked_volume_query(db, " in src, f"{fn.__name__} does not lock the volume row"
         assert "db.query(Volume" not in src, f"{fn.__name__} loads the volume without the lock"
 
-    from app.api import records as records_api
-    src = inspect.getsource(records_api.add_image_to_record)
+    from app.api import records_images
+    src = inspect.getsource(records_images.add_image_to_record)
     assert "volume_lacks_stem(db, rec.volume_id)" in src, "the upload does not run the locked stem check"
 
 
@@ -489,9 +489,9 @@ def _before(src: str, first: str, second: str) -> bool:
 
 @pytest.mark.unit
 def test_the_upload_locks_the_record_before_the_volume():
-    from app.api import records as records_api
+    from app.api import records_images
 
-    src = inspect.getsource(records_api.add_image_to_record)
+    src = inspect.getsource(records_images.add_image_to_record)
     assert "db.query(Record).filter(Record.id == rec_id)" not in src, "the upload loads its record unlocked"
     assert _before(src, "_locked_record(db, rec_id", "volume_lacks_stem(db, rec.volume_id)")
 

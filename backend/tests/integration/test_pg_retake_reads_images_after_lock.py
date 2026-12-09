@@ -2,7 +2,7 @@
 
 Under READ COMMITTED, a statement that waits for a row lock re-reads the
 locked row once it has it, but rows it joins come from the snapshot it
-started with. The record's loader (app.api.records._locked_record) therefore
+started with. The record's loader (app.api.records_status._locked_record) therefore
 locks the record row alone and reads the images in a second statement, issued
 once the lock is held. Here one session holds the record's lock while a
 second starts the retake path's locking read and waits; the first then
@@ -226,7 +226,7 @@ def _current_ids(pg):
 
 @pytest.mark.integration
 def test_pg_the_locked_loader_sees_the_images_committed_while_it_waited(pg):
-    from app.api.records import _locked_record
+    from app.api.records_status import _locked_record
 
     holder = _hold_the_record_lock(pg)
     waiter = pg["Session"]()
