@@ -81,6 +81,10 @@
 	// A test capture or a zoom step refused because another person's quick
 	// scan holds the cameras (NEH-354) names that person.
 	//
+	// This file holds the state, the requests and the main view; the top bar
+	// is CameraCheckBar and the camera details CameraCheckDetails, both of
+	// which read the devices through the functions passed to them.
+	//
 	// Version: 0.5.0
 
 	import { onDestroy, onMount, untrack } from 'svelte';
@@ -96,7 +100,6 @@
 	import { ownsEvent, readChords, type CaptureChord } from '$lib/capture-key';
 	import { watchCaptureChords } from '$lib/capture-key-unit';
 	import { focalMismatch } from '$lib/focus-check';
-	import ExposureDetails from './ExposureDetails.svelte';
 	import {
 		clampStep,
 		deviceSteps,
@@ -110,6 +113,9 @@
 	import RefocusModal from './RefocusModal.svelte';
 	import AlignmentCardDialog from './AlignmentCardDialog.svelte';
 	import CameraCheckViewer from './CameraCheckViewer.svelte';
+	import CameraCheckBar from './CameraCheckBar.svelte';
+	import CameraCheckDetails from './CameraCheckDetails.svelte';
+	import { SIDES, type Side } from './camera-check';
 	import PageCameraLabel from '$lib/components/PageCameraLabel.svelte';
 	import PowerControl from '$lib/components/PowerControl.svelte';
 
@@ -158,9 +164,6 @@
 	let alignmentButton = $state<HTMLButtonElement | null>(null);
 
 	const gate: CaptureGate = untrack(() => captureGate) ?? createCaptureGate();
-
-	type Side = 'left' | 'right';
-	const SIDES: Side[] = ['left', 'right'];
 
 	function cameraOf(side: Side): number {
 		return side === 'left' ? leftIndex : 1 - leftIndex;
@@ -507,15 +510,6 @@
 		revokeShots();
 	});
 
-	// The chips are a tight place: the camera symbol, its letter and the page
-	// term; the full label rides in the title and the accessible name.
-	function chipCamera(side: Side): string {
-		return side === 'left' ? $m.badge_cam_right : $m.badge_cam_left;
-	}
-	function chipTerm(side: Side): string {
-		return side === 'left' ? $m.page_term_even : $m.page_term_odd;
-	}
-
 	function sideLabel(side: Side): string {
 		return side === 'left' ? $m.camcheck_left_page : $m.camcheck_right_page;
 	}
@@ -566,100 +560,17 @@
 	use:trapFocus
 	use:dismissible={{ onDismiss: close, escape: closesOnEscape, backdrop: false }}
 >
-	<div class="topbar s-routes-live-preview-camera-check">
-		<div class="topbar-left s-routes-live-preview-camera-check">
-			<div class="topbar-title s-routes-live-preview-camera-check">
-				<span class="ck-name s-routes-live-preview-camera-check" id="ck-title"
-					>{$m.camcheck_title}</span
-				>
-				{#if projectName || volumeName}
-					<nav
-						class="breadcrumb s-routes-live-preview-camera-check"
-						aria-label={$m.tb_breadcrumb_nav}
-					>
-						{#if projectName}<span class="bc-item s-routes-live-preview-camera-check"
-								>{projectName}</span
-							>{/if}
-						{#if projectName && volumeName}<span
-								class="bc-item bc-sep s-routes-live-preview-camera-check"
-								aria-hidden="true">/</span
-							>{/if}
-						{#if volumeName}<span class="bc-item bc-volume s-routes-live-preview-camera-check"
-								>{volumeName}</span
-							>{/if}
-					</nav>
-				{/if}
-			</div>
-		</div>
-
-		<div
-			class="ck-status s-routes-live-preview-camera-check"
-			role="group"
-			aria-label={$m.camcheck_details_title}
-		>
-			{#each SIDES as side (side)}
-				{@const conn = reach(side)}
-				<button
-					class="cs-btn s-routes-live-preview-camera-check"
-					data-chip={side}
-					aria-label={$m.camcheck_chip_aria(side)}
-					title={sideLabel(side)}
-					onclick={() => (detailsOpen = true)}
-				>
-					<span
-						class="cam-badge s-routes-live-preview-camera-check"
-						class:ok={conn === 'ok' && !notAnswering(side)}
-						class:err={conn === 'down' || notAnswering(side)}
-					>
-						{#if conn === 'ok' && !notAnswering(side)}
-							<span
-								class="material-symbols-outlined s-routes-live-preview-camera-check"
-								aria-hidden="true">check_circle</span
-							>
-						{:else if conn === 'down' || notAnswering(side)}
-							<span
-								class="material-symbols-outlined s-routes-live-preview-camera-check"
-								aria-hidden="true">error</span
-							>
-						{/if}
-						<span class="s-routes-live-preview-camera-check"
-							><span
-								class="material-symbols-outlined cs-cam s-routes-live-preview-camera-check"
-								aria-hidden="true">photo_camera</span
-							>{chipCamera(side)} · {chipTerm(side)}</span
-						>
-						{#if conn === 'ok' && notAnswering(side)}
-							<span class="s-routes-live-preview-camera-check">· {$m.camcheck_not_answering}</span>
-						{:else if conn === 'ok' && deviceOf(side)?.model}
-							<span class="cs-model s-routes-live-preview-camera-check"
-								>· {deviceOf(side)?.model}</span
-							>
-						{:else if conn === 'down'}
-							<span class="s-routes-live-preview-camera-check">· {$m.camcheck_not_reachable}</span>
-						{/if}
-						<span
-							class="material-symbols-outlined cs-more s-routes-live-preview-camera-check"
-							aria-hidden="true">expand_more</span
-						>
-					</span>
-				</button>
-			{/each}
-		</div>
-
-		<div class="topbar-right s-routes-live-preview-camera-check">
-			<button
-				class="btn-review s-routes-live-preview-camera-check"
-				onclick={close}
-				disabled={operating}
-			>
-				<span
-					class="material-symbols-outlined s-routes-live-preview-camera-check"
-					aria-hidden="true">arrow_back</span
-				>
-				<span class="s-routes-live-preview-camera-check">{$m.camcheck_back}</span>
-			</button>
-		</div>
-	</div>
+	<CameraCheckBar
+		{projectName}
+		{volumeName}
+		{reach}
+		{notAnswering}
+		{deviceOf}
+		{sideLabel}
+		{operating}
+		onDetails={() => (detailsOpen = true)}
+		{close}
+	/>
 
 	<div class="sf s-routes-live-preview-camera-check">
 		<div class="sf-body s-routes-live-preview-camera-check">
@@ -993,66 +904,16 @@
 	{/if}
 
 	{#if detailsOpen}
-		<div
-			class="modal-backdrop s-routes-live-preview-camera-check"
-			use:dismissible={{ onDismiss: () => (detailsOpen = false) }}
-		>
-			<div
-				class="modal-card cd-card dialog-fit s-routes-live-preview-camera-check"
-				role="dialog"
-				aria-modal="true"
-				tabindex="-1"
-				aria-labelledby="cd-title"
-				use:trapFocus
-			>
-				<h3 class="modal-title s-routes-live-preview-camera-check" id="cd-title">
-					{$m.camcheck_details_title}
-				</h3>
-				<div class="cd-grid s-routes-live-preview-camera-check">
-					{#each SIDES as side (side)}
-						{@const device = deviceOf(side)}
-						{@const conn = reach(side)}
-						<div class="cd-cam s-routes-live-preview-camera-check" data-details={side}>
-							<span class="ck-label s-routes-live-preview-camera-check"
-								>{$m.camcheck_details_camera(side)}</span
-							>
-							<dl class="s-routes-live-preview-camera-check">
-								<dt class="s-routes-live-preview-camera-check">{$m.camcheck_connection}</dt>
-								<dd class="s-routes-live-preview-camera-check" class:is-error={conn === 'down'}>
-									{conn === 'ok'
-										? $m.camcheck_connected
-										: conn === 'down'
-											? $m.camcheck_cannot_reach
-											: '—'}
-								</dd>
-								<dt class="s-routes-live-preview-camera-check">{$m.camcheck_model}</dt>
-								<dd class="s-routes-live-preview-camera-check">{device?.model || '—'}</dd>
-								<ExposureDetails {device} />
-							</dl>
-						</div>
-					{/each}
-				</div>
-				<div class="modal-actions s-routes-live-preview-camera-check">
-					<button
-						class="modal-btn change s-routes-live-preview-camera-check"
-						bind:this={alignmentButton}
-						onclick={() => (alignmentOpen = true)}
-						disabled={operating}>{$m.align_check_open}</button
-					>
-					{#if onChangeRoles}
-						<button
-							class="modal-btn change s-routes-live-preview-camera-check"
-							onclick={changeRoles}
-							disabled={operating}>{$m.camwhich_open}</button
-						>
-					{/if}
-					<button
-						class="modal-btn cancel s-routes-live-preview-camera-check"
-						onclick={() => (detailsOpen = false)}>{$m.common_close}</button
-					>
-				</div>
-			</div>
-		</div>
+		<CameraCheckDetails
+			{deviceOf}
+			{reach}
+			{operating}
+			bind:alignmentButton
+			onAlignment={() => (alignmentOpen = true)}
+			{onChangeRoles}
+			{changeRoles}
+			onClose={() => (detailsOpen = false)}
+		/>
 	{/if}
 </div>
 
