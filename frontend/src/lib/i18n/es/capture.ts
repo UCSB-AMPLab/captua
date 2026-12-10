@@ -543,11 +543,11 @@ export const capture = {
 					? 'Captua no pudo leer la foto. Vuelve a fotografiar la tarjeta.'
 					: why === 'inconsistent'
 						? 'Captua no pudo interpretar la tarjeta en la foto. Revisa que la tarjeta esté plana y que nada tape sus cuadros, y vuelve a fotografiarla.'
-						: 'Captua no encontró la tarjeta en la foto. Revisa que la tarjeta esté dentro de la foto, enfocada y con luz pareja, sin reflejos.',
+						: 'Captua no encontró la tarjeta en la foto. Revisa que esté dentro de la foto, enfocada, con luz pareja y sin reflejos.',
 	align_too_small:
 		'La tarjeta ocupa una parte demasiado pequeña de la foto para que la lectura sea confiable. Acerca la cámara a la página o usa más zoom.',
 	align_marker_unread:
-		'Algunos cuadros de la tarjeta están en la foto, pero Captua no pudo leerlos. Revisa si tienen reflejos, una sombra o algo que los tape.',
+		'Algunos cuadros de la tarjeta están en la foto, pero Captua no pudo leerlos. Revisa si tienen reflejos o sombras, o si algo los tapa.',
 	align_yaw_ok: 'Giro sobre el tornillo: no hay que cambiar nada.',
 	align_yaw: (end: 'A' | 'B', little: boolean): string =>
 		`Gira la cámara ${little ? 'un poco ' : ''}sobre su tornillo para que apunte más hacia el extremo de la tarjeta marcado con ${end}.`,
