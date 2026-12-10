@@ -537,7 +537,9 @@ export const capture = {
 			? 'Captua leyó solo uno de los cuatro cuadros de la tarjeta y necesita al menos dos. Revisa si hay reflejos o sombras sobre la tarjeta y si toda la tarjeta está dentro de la foto.'
 			: why === 'unreadable'
 				? 'Captua no pudo leer la foto. Vuelve a fotografiar la tarjeta.'
-				: 'Captua no encontró la tarjeta en la foto. Revisa que toda la tarjeta esté dentro de la foto, enfocada y con luz pareja, sin reflejos.',
+				: why === 'inconsistent'
+					? 'Captua no pudo interpretar la tarjeta en la foto. Revisa que la tarjeta esté plana y que nada tape sus cuadros, y vuelve a fotografiarla.'
+					: 'Captua no encontró la tarjeta en la foto. Revisa que toda la tarjeta esté dentro de la foto, enfocada y con luz pareja, sin reflejos.',
 	align_too_small:
 		'La tarjeta ocupa una parte demasiado pequeña de la foto para que la lectura sea confiable. Acerca la cámara a la página o usa más zoom.',
 	align_marker_outside: 'Parte de la tarjeta está fuera de la foto.',

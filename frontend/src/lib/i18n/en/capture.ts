@@ -494,7 +494,9 @@ export const capture: typeof captureEs = {
 			? 'Captua read only one of the four squares on the card, and it needs at least two. Check the card for glare or shadow, and check that the whole card is in the picture.'
 			: why === 'unreadable'
 				? 'Captua could not read the picture. Photograph the card again.'
-				: 'Captua did not find the card in the picture. Check that the whole card is in the picture, in focus and evenly lit, with no glare on it.',
+				: why === 'inconsistent'
+					? 'Captua could not make sense of the card in the picture. Check that the card lies flat and that nothing covers its squares, then photograph it again.'
+					: 'Captua did not find the card in the picture. Check that the whole card is in the picture, in focus and evenly lit, with no glare on it.',
 	align_too_small:
 		'The card is too small in the picture for a reliable reading. Move the camera closer to the page, or zoom in.',
 	align_marker_outside: 'Part of the card is outside the picture.',

@@ -180,8 +180,11 @@ export interface AlignmentGutter {
 
 export interface AlignmentResult {
 	read: boolean;
-	// Why the card was not read: 'no_markers', 'one_marker' or 'unreadable'.
+	// Why the card was not read: 'no_markers', 'one_marker', 'inconsistent' (the
+	// markers found do not fit one flat card) or 'unreadable'.
 	why?: string;
+	// How many copies of the card the picture holds (1 or 2); the reading is of one of them.
+	cards_in_picture?: number;
 	card_version?: string;
 	markers_found?: number[];
 	markers_missing?: { id: number; outside_picture: boolean }[];

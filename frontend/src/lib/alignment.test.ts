@@ -172,6 +172,12 @@ describe('alignmentAdvice', () => {
 		expect(alignmentAdvice({ read: false, why: 'one_marker' }, en)).toEqual([
 			en.align_not_read('one_marker')
 		]);
+		expect(alignmentAdvice({ read: false, why: 'inconsistent' }, en)).toEqual([
+			'Captua could not make sense of the card in the picture. Check that the card lies flat and that nothing covers its squares, then photograph it again.'
+		]);
+		expect(alignmentAdvice({ read: false, why: 'inconsistent' }, es)).toEqual([
+			'Captua no pudo interpretar la tarjeta en la foto. Revisa que la tarjeta esté plana y que nada tape sus cuadros, y vuelve a fotografiarla.'
+		]);
 		const lines = alignmentAdvice(
 			reading({
 				card_too_small: true,
