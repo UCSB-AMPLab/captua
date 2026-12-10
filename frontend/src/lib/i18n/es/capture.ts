@@ -554,11 +554,11 @@ export const capture = {
 	align_tip_end: (end: 'A' | 'B', little: boolean): string =>
 		`Inclina la cámara ${little ? 'un poco ' : ''}para que apunte más hacia el extremo de la tarjeta marcado con ${end}.`,
 	align_gutter_inside: (mm: number): string =>
-		`El lado del pliegue está ${formatDecimal(mm, 'es', 1)} mm dentro de la foto: la foto incluye ${formatDecimal(mm, 'es', 1)} mm de la página de enfrente.`,
+		`El lado del pliegue está ${formatDecimal(mm, 'es', 1)} mm (${formatDecimal(mm / 25.4, 'es', 2)} in) dentro de la foto: la foto incluye ${formatDecimal(mm, 'es', 1)} mm de la página de enfrente.`,
 	align_gutter_outside: (mm: number, move: boolean): string =>
 		move
-			? `El lado del pliegue está ${formatDecimal(mm, 'es', 1)} mm fuera de la foto: a la foto le faltan ${formatDecimal(mm, 'es', 1)} mm de esta página junto al pliegue central. Mueve la cámara hacia el pliegue central.`
-			: `El lado del pliegue está ${formatDecimal(mm, 'es', 1)} mm fuera de la foto.`,
+			? `El lado del pliegue está ${formatDecimal(mm, 'es', 1)} mm (${formatDecimal(mm / 25.4, 'es', 2)} in) fuera de la foto: a la foto le faltan ${formatDecimal(mm, 'es', 1)} mm de esta página junto al pliegue central. Mueve la cámara hacia el pliegue central.`
+			: `El lado del pliegue está ${formatDecimal(mm, 'es', 1)} mm (${formatDecimal(mm / 25.4, 'es', 2)} in) fuera de la foto.`,
 	align_focal_assumed:
 		'Los datos de la foto no incluyen la distancia focal, así que Captua supuso una: la inclinación calculada puede tener un error del 20 % o más.',
 	align_details: 'Detalles',
@@ -569,7 +569,7 @@ export const capture = {
 	align_d_degrees: (deg: number): string => `${formatDecimal(deg, 'es', 2, 2)}°`,
 	align_d_gutter: 'Lado del pliegue (positivo: dentro de la foto)',
 	align_d_gutter_value: (middle: number, endA: number, endB: number): string =>
-		`${formatDecimal(middle, 'es', 1, 1)} mm (extremo A: ${formatDecimal(endA, 'es', 1, 1)} mm; extremo B: ${formatDecimal(endB, 'es', 1, 1)} mm)`,
+		`${formatDecimal(middle, 'es', 1, 1)} mm (${formatDecimal(middle / 25.4, 'es', 2, 2)} in); extremo A: ${formatDecimal(endA, 'es', 1, 1)} mm (${formatDecimal(endA / 25.4, 'es', 2, 2)} in); extremo B: ${formatDecimal(endB, 'es', 1, 1)} mm (${formatDecimal(endB / 25.4, 'es', 2, 2)} in)`,
 	align_d_dpi: 'Resolución en la tarjeta',
 	align_d_dpi_value: (along: number, across: number): string =>
 		`${formatDecimal(along, 'es', 0)} DPI a lo largo del pliegue central y ${formatDecimal(across, 'es', 0)} DPI en sentido perpendicular`,

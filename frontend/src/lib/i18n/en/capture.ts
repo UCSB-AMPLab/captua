@@ -511,11 +511,11 @@ export const capture: typeof captureEs = {
 	align_tip_end: (end: 'A' | 'B', little: boolean) =>
 		`Tip the camera ${little ? 'a little ' : ''}so that it points more toward the end of the card marked ${end}.`,
 	align_gutter_inside: (mm: number) =>
-		`The gutter side is ${formatDecimal(mm, 'en', 1)} mm inside the picture: the picture includes ${formatDecimal(mm, 'en', 1)} mm of the facing page.`,
+		`The gutter side is ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) inside the picture: the picture includes ${formatDecimal(mm, 'en', 1)} mm of the facing page.`,
 	align_gutter_outside: (mm: number, move: boolean) =>
 		move
-			? `The gutter side is ${formatDecimal(mm, 'en', 1)} mm outside the picture: the picture is missing ${formatDecimal(mm, 'en', 1)} mm of this page next to the gutter. Move the camera toward the gutter.`
-			: `The gutter side is ${formatDecimal(mm, 'en', 1)} mm outside the picture.`,
+			? `The gutter side is ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) outside the picture: the picture is missing ${formatDecimal(mm, 'en', 1)} mm of this page next to the gutter. Move the camera toward the gutter.`
+			: `The gutter side is ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) outside the picture.`,
 	align_focal_assumed:
 		"The picture's data does not include the focal length, so Captua assumed one: the calculated tilt may be off by 20% or more.",
 	align_details: 'Details',
@@ -526,7 +526,7 @@ export const capture: typeof captureEs = {
 	align_d_degrees: (deg: number) => `${formatDecimal(deg, 'en', 2, 2)}°`,
 	align_d_gutter: 'Gutter side (positive: inside the picture)',
 	align_d_gutter_value: (middle: number, endA: number, endB: number) =>
-		`${formatDecimal(middle, 'en', 1, 1)} mm (end A ${formatDecimal(endA, 'en', 1, 1)} mm, end B ${formatDecimal(endB, 'en', 1, 1)} mm)`,
+		`${formatDecimal(middle, 'en', 1, 1)} mm (${formatDecimal(middle / 25.4, 'en', 2, 2)} in); end A ${formatDecimal(endA, 'en', 1, 1)} mm (${formatDecimal(endA / 25.4, 'en', 2, 2)} in), end B ${formatDecimal(endB, 'en', 1, 1)} mm (${formatDecimal(endB / 25.4, 'en', 2, 2)} in)`,
 	align_d_dpi: 'Resolution on the card',
 	align_d_dpi_value: (along: number, across: number) =>
 		`${formatDecimal(along, 'en', 0)} DPI along the gutter, ${formatDecimal(across, 'en', 0)} DPI across it`,

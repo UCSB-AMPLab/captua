@@ -109,7 +109,7 @@ describe('alignmentAdvice', () => {
 		expect(alignmentAdvice(reading(), en)).toEqual([
 			'Rotation: no change needed.',
 			'Tilt: no change needed.',
-			'The gutter side is 4 mm inside the picture: the picture includes 4 mm of the facing page.'
+			'The gutter side is 4 mm (0.16 in) inside the picture: the picture includes 4 mm of the facing page.'
 		]);
 	});
 
@@ -158,14 +158,14 @@ describe('alignmentAdvice', () => {
 		expect(
 			alignmentAdvice(reading({ gutter: { ...out, outside_beyond_tolerance: true } }), en).at(-1)
 		).toBe(
-			'The gutter side is 4 mm outside the picture: the picture is missing 4 mm of this page next to the gutter. Move the camera toward the gutter.'
+			'The gutter side is 4 mm (0.16 in) outside the picture: the picture is missing 4 mm of this page next to the gutter. Move the camera toward the gutter.'
 		);
 		expect(
 			alignmentAdvice(
 				reading({ gutter: { ...out, distance_mm: 0.5, outside_beyond_tolerance: false } }),
 				en
 			).at(-1)
-		).toBe('The gutter side is 0.5 mm outside the picture.');
+		).toBe('The gutter side is 0.5 mm (0.02 in) outside the picture.');
 	});
 
 	it('says why no reading was made, and what a partial card means', () => {
@@ -200,7 +200,7 @@ describe('alignmentAdvice', () => {
 	it("writes the Spanish with a decimal comma and the card's words for the gutter", () => {
 		const g = { ...GUTTER_INSIDE, distance_mm: 4.25 };
 		expect(alignmentAdvice(reading({ gutter: g }), es).at(-1)).toContain(
-			'El lado del pliegue está 4,3 mm'
+			'El lado del pliegue está 4,3 mm (0,17 in)'
 		);
 		expect(
 			alignmentAdvice(reading({ tilt_deg: 2, tilt_band: 'adjust', tilt_about_gutter_deg: 2 }), es)
