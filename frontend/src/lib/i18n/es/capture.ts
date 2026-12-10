@@ -517,12 +517,14 @@ export const capture = {
 	align_step_open: 'Registrar la alineación de las cámaras',
 	align_step_title: 'Alineación de las cámaras',
 	align_intro:
-		'Pon la tarjeta de alineación plana sobre una página, con el lado del pliegue contra el pliegue central, donde se juntan las dos páginas. Tómale una foto con la cámara que fotografía esa página. Después pasa la tarjeta a la página de enfrente y tómale una foto con la otra cámara.',
+		'Pon la tarjeta de cada cámara plana sobre la página que esa cámara fotografía, con el lado del pliegue contra el pliegue central y el extremo A contra el borde del vidrio más cercano a ti. Después, fotografía cada tarjeta con su cámara.',
 	align_check_note:
 		'Captua no registra el resultado de esta revisión, así que lo que está registrado para las cámaras no cambia.',
 	align_step_note:
 		'Captua registra la lectura de cada cámara. Mientras haya que ajustar una cámara, Captua solo permite capturar a un administrador.',
 	align_print: 'Imprimir la tarjeta',
+	align_print_left: 'Tarjeta de la cámara izquierda',
+	align_print_right: 'Tarjeta de la cámara derecha',
 	align_print_letter: 'Carta',
 	align_print_a4: 'A4',
 	align_print_hint:
@@ -534,25 +536,24 @@ export const capture = {
 		band === 'good' ? 'Bien' : band === 'acceptable' ? 'Aceptable' : 'Ajustar',
 	align_not_read: (why: string): string =>
 		why === 'one_marker'
-			? 'Captua leyó solo uno de los cuatro cuadros de la tarjeta y necesita al menos dos. Revisa si hay reflejos o sombras sobre la tarjeta y si toda la tarjeta está dentro de la foto.'
-			: why === 'unreadable'
-				? 'Captua no pudo leer la foto. Vuelve a fotografiar la tarjeta.'
-				: why === 'inconsistent'
-					? 'Captua no pudo interpretar la tarjeta en la foto. Revisa que la tarjeta esté plana y que nada tape sus cuadros, y vuelve a fotografiarla.'
-					: 'Captua no encontró la tarjeta en la foto. Revisa que toda la tarjeta esté dentro de la foto, enfocada y con luz pareja, sin reflejos.',
+			? 'Captua leyó solo uno de los cuadros de la tarjeta y necesita al menos dos. Revisa si hay reflejos o sombras sobre la tarjeta.'
+			: why === 'wrong_card'
+				? 'Esta es la tarjeta de la otra cámara. Cámbiala por la tarjeta de esta cámara.'
+				: why === 'unreadable'
+					? 'Captua no pudo leer la foto. Vuelve a fotografiar la tarjeta.'
+					: why === 'inconsistent'
+						? 'Captua no pudo interpretar la tarjeta en la foto. Revisa que la tarjeta esté plana y que nada tape sus cuadros, y vuelve a fotografiarla.'
+						: 'Captua no encontró la tarjeta en la foto. Revisa que la tarjeta esté dentro de la foto, enfocada y con luz pareja, sin reflejos.',
 	align_too_small:
 		'La tarjeta ocupa una parte demasiado pequeña de la foto para que la lectura sea confiable. Acerca la cámara a la página o usa más zoom.',
-	align_marker_outside: 'Parte de la tarjeta está fuera de la foto.',
 	align_marker_unread:
-		'Uno de los cuadros de la tarjeta está en la foto, pero Captua no pudo leerlo. Revisa si tiene reflejos, una sombra o algo que lo tape.',
-	align_rotation_ok: 'Giro: no hay que cambiar nada.',
-	align_turn: (clockwise: boolean, little: boolean): string =>
-		`Gira la cámara ${little ? 'un poco ' : ''}en el sentido ${clockwise ? 'de las manecillas del reloj' : 'contrario a las manecillas del reloj'}, mirándola desde atrás.`,
-	align_tilt_ok: 'Inclinación: no hay que cambiar nada.',
-	align_tip_gutter: (towardGutter: boolean, little: boolean): string =>
-		`Inclina la cámara ${little ? 'un poco ' : ''}para que apunte más hacia ${towardGutter ? 'el pliegue central' : 'el borde exterior de la página'}.`,
-	align_tip_end: (end: 'A' | 'B', little: boolean): string =>
-		`Inclina la cámara ${little ? 'un poco ' : ''}para que apunte más hacia el extremo de la tarjeta marcado con ${end}.`,
+		'Algunos cuadros de la tarjeta están en la foto, pero Captua no pudo leerlos. Revisa si tienen reflejos, una sombra o algo que los tape.',
+	align_yaw_ok: 'Giro sobre el tornillo: no hay que cambiar nada.',
+	align_yaw: (end: 'A' | 'B', little: boolean): string =>
+		`Gira la cámara ${little ? 'un poco ' : ''}sobre su tornillo para que apunte más hacia el extremo de la tarjeta marcado con ${end}.`,
+	align_position_ok: 'Posición a lo largo del pliegue central: no hay que cambiar nada.',
+	align_position: (mm: number, end: 'A' | 'B'): string =>
+		`Desliza la cámara ${formatDecimal(mm, 'es', 1)} mm (${formatDecimal(mm / 25.4, 'es', 2)} in) hacia el extremo de la tarjeta marcado con ${end}.`,
 	align_gutter_inside: (mm: number): string =>
 		`El lado del pliegue está ${formatDecimal(mm, 'es', 1)} mm (${formatDecimal(mm / 25.4, 'es', 2)} in) dentro de la foto: la foto incluye ${formatDecimal(mm, 'es', 1)} mm de la página de enfrente.`,
 	align_gutter_outside: (mm: number, move: boolean): string =>
@@ -560,12 +561,14 @@ export const capture = {
 			? `El lado del pliegue está ${formatDecimal(mm, 'es', 1)} mm (${formatDecimal(mm / 25.4, 'es', 2)} in) fuera de la foto: a la foto le faltan ${formatDecimal(mm, 'es', 1)} mm de esta página junto al pliegue central. Mueve la cámara hacia el pliegue central.`
 			: `El lado del pliegue está ${formatDecimal(mm, 'es', 1)} mm (${formatDecimal(mm / 25.4, 'es', 2)} in) fuera de la foto.`,
 	align_focal_assumed:
-		'Los datos de la foto no incluyen la distancia focal, así que Captua supuso una: la inclinación calculada puede tener un error del 20 % o más.',
+		'Los datos de la foto no incluyen la distancia focal, así que Captua supuso una: las cifras calculadas pueden tener un error del 20 % o más.',
 	align_details: 'Detalles',
-	align_d_rotation: 'Giro',
-	align_d_tilt: 'Inclinación',
+	align_d_yaw: 'Giro sobre el tornillo',
+	align_d_position: 'Posición a lo largo del pliegue central',
+	align_d_position_value: (mm: number): string =>
+		`${formatDecimal(mm, 'es', 1, 1)} mm (${formatDecimal(mm / 25.4, 'es', 2, 2)} in)`,
+	align_d_rotation: 'Giro de la foto',
 	align_d_tilt_gutter: 'Inclinación respecto al lado del pliegue',
-	align_d_tilt_along: 'Inclinación a lo largo del pliegue central',
 	align_d_degrees: (deg: number): string => `${formatDecimal(deg, 'es', 2, 2)}°`,
 	align_d_gutter: 'Lado del pliegue (positivo: dentro de la foto)',
 	align_d_gutter_value: (middle: number, endA: number, endB: number): string =>
@@ -576,7 +579,7 @@ export const capture = {
 	align_d_fill: 'Parte de la foto que ocupa la tarjeta',
 	align_d_percent: (pct: number): string => `${formatDecimal(pct, 'es', 0)} %`,
 	align_d_markers: 'Cuadros leídos',
-	align_d_markers_value: (n: number): string => `${n} de 4`,
+	align_d_markers_value: (n: number, of: number): string => `${n} de ${of}`,
 	align_recorded: (date: string, by: string): string => `Registrada el ${date} por ${by}.`,
 	align_not_recorded: 'Todavía no está registrada.',
 	align_stale: 'Está registrada para otro par de cámaras. Vuelve a fotografiar la tarjeta.',
@@ -588,7 +591,7 @@ export const capture = {
 		'Captua no sabe qué página fotografía esta cámara. Indica la página de cada cámara y vuelve a intentarlo.',
 	align_done: 'Listo',
 	align_overlay_alt: (camera: string): string =>
-		`La foto que tomó ${camera}, con el contorno de la tarjeta en verde y el lado del pliegue en rojo`,
+		`La foto que tomó ${camera}, con el contorno de la tarjeta en verde, el lado del pliegue en rojo y el extremo A en azul`,
 	// ── "¿Qué cámara es cuál?" (NEH-343) ──────────────────────────────────────
 	camwhich_open: 'Cambiar la página de cada cámara',
 	camwhich_ask_title: '¿Cuál de las dos imágenes es la página impar/recto?',

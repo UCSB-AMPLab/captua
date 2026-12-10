@@ -474,12 +474,14 @@ export const capture: typeof captureEs = {
 	align_step_open: "Record the cameras' alignment",
 	align_step_title: 'Camera alignment',
 	align_intro:
-		'Lay the alignment card flat on one page, with its gutter side against the gutter, where the two pages meet. Photograph it with the camera that photographs that page. Then move the card to the facing page and photograph it with the other camera.',
+		"Lay each camera's card flat on the page that camera photographs, with the gutter side against the gutter and end A against the front end of the glass. Then photograph each card with its camera.",
 	align_check_note:
 		'Captua does not record the result of this check, so what is recorded for the cameras is not changed.',
 	align_step_note:
 		"Captua records each camera's reading. While a camera needs adjusting, only an administrator can capture.",
 	align_print: 'Print the card',
+	align_print_left: 'Card for the left camera',
+	align_print_right: 'Card for the right camera',
 	align_print_letter: 'Letter',
 	align_print_a4: 'A4',
 	align_print_hint:
@@ -491,25 +493,24 @@ export const capture: typeof captureEs = {
 		band === 'good' ? 'Good' : band === 'acceptable' ? 'Acceptable' : 'Adjust',
 	align_not_read: (why: string) =>
 		why === 'one_marker'
-			? 'Captua read only one of the four squares on the card, and it needs at least two. Check the card for glare or shadow, and check that the whole card is in the picture.'
-			: why === 'unreadable'
-				? 'Captua could not read the picture. Photograph the card again.'
-				: why === 'inconsistent'
-					? 'Captua could not make sense of the card in the picture. Check that the card lies flat and that nothing covers its squares, then photograph it again.'
-					: 'Captua did not find the card in the picture. Check that the whole card is in the picture, in focus and evenly lit, with no glare on it.',
+			? 'Captua read only one of the squares on the card, and it needs at least two. Check the card for glare or shadow.'
+			: why === 'wrong_card'
+				? "This is the card for the other camera. Replace it with this camera's card."
+				: why === 'unreadable'
+					? 'Captua could not read the picture. Photograph the card again.'
+					: why === 'inconsistent'
+						? 'Captua could not make sense of the card in the picture. Check that the card lies flat and that nothing covers its squares, then photograph it again.'
+						: 'Captua did not find the card in the picture. Check that the card is in the picture, in focus and evenly lit, with no glare on it.',
 	align_too_small:
 		'The card is too small in the picture for a reliable reading. Move the camera closer to the page, or zoom in.',
-	align_marker_outside: 'Part of the card is outside the picture.',
 	align_marker_unread:
-		'One of the squares on the card is in the picture, but Captua could not read it. Check it for glare, a shadow or something covering it.',
-	align_rotation_ok: 'Rotation: no change needed.',
-	align_turn: (clockwise: boolean, little: boolean) =>
-		`Turn the camera ${little ? 'a little ' : ''}${clockwise ? 'clockwise' : 'counterclockwise'}, as seen from behind it.`,
-	align_tilt_ok: 'Tilt: no change needed.',
-	align_tip_gutter: (towardGutter: boolean, little: boolean) =>
-		`Tip the camera ${little ? 'a little ' : ''}so that it points more toward ${towardGutter ? 'the gutter' : 'the outer edge of the page'}.`,
-	align_tip_end: (end: 'A' | 'B', little: boolean) =>
-		`Tip the camera ${little ? 'a little ' : ''}so that it points more toward the end of the card marked ${end}.`,
+		'Some of the squares on the card are in the picture, but Captua could not read them. Check them for glare, a shadow or something covering them.',
+	align_yaw_ok: 'Square on its screw: no change needed.',
+	align_yaw: (end: 'A' | 'B', little: boolean) =>
+		`Turn the camera ${little ? 'a little ' : ''}on its screw so that it points more toward end ${end} of the card.`,
+	align_position_ok: 'Position along the gutter: no change needed.',
+	align_position: (mm: number, end: 'A' | 'B') =>
+		`Slide the camera ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) toward end ${end} of the card.`,
 	align_gutter_inside: (mm: number) =>
 		`The gutter side is ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) inside the picture: the picture includes ${formatDecimal(mm, 'en', 1)} mm of the facing page.`,
 	align_gutter_outside: (mm: number, move: boolean) =>
@@ -517,12 +518,14 @@ export const capture: typeof captureEs = {
 			? `The gutter side is ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) outside the picture: the picture is missing ${formatDecimal(mm, 'en', 1)} mm of this page next to the gutter. Move the camera toward the gutter.`
 			: `The gutter side is ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) outside the picture.`,
 	align_focal_assumed:
-		"The picture's data does not include the focal length, so Captua assumed one: the calculated tilt may be off by 20% or more.",
+		"The picture's data does not include the focal length, so Captua assumed one: the figures it calculated may be off by 20% or more.",
 	align_details: 'Details',
+	align_d_yaw: 'Turn on its screw',
+	align_d_position: 'Position along the gutter',
+	align_d_position_value: (mm: number) =>
+		`${formatDecimal(mm, 'en', 1, 1)} mm (${formatDecimal(mm / 25.4, 'en', 2, 2)} in)`,
 	align_d_rotation: 'Rotation',
-	align_d_tilt: 'Tilt',
 	align_d_tilt_gutter: 'Tilt about the gutter side',
-	align_d_tilt_along: 'Tilt along the gutter',
 	align_d_degrees: (deg: number) => `${formatDecimal(deg, 'en', 2, 2)}°`,
 	align_d_gutter: 'Gutter side (positive: inside the picture)',
 	align_d_gutter_value: (middle: number, endA: number, endB: number) =>
@@ -533,7 +536,7 @@ export const capture: typeof captureEs = {
 	align_d_fill: 'Share of the picture the card fills',
 	align_d_percent: (pct: number) => `${formatDecimal(pct, 'en', 0)}%`,
 	align_d_markers: 'Squares read',
-	align_d_markers_value: (n: number) => `${n} of 4`,
+	align_d_markers_value: (n: number, of: number) => `${n} of ${of}`,
 	align_recorded: (date: string, by: string) => `Recorded on ${date} by ${by}.`,
 	align_not_recorded: 'Not recorded yet.',
 	align_stale: 'Recorded for another pair of cameras. Photograph the card again.',
@@ -545,7 +548,7 @@ export const capture: typeof captureEs = {
 		'Captua does not know which page this camera photographs. Set the page of each camera, then try again.',
 	align_done: 'Done',
 	align_overlay_alt: (camera: string) =>
-		`The picture taken by ${camera}, with the card's outline in green and the gutter side in red`,
+		`The picture taken by ${camera}, with the card's outline in green, the gutter side in red and end A in blue`,
 	// ── "Which camera is this?" (NEH-343) ─────────────────────────────────────
 	camwhich_open: 'Change the page of each camera',
 	camwhich_ask_title: 'Which image is the odd/recto page?',

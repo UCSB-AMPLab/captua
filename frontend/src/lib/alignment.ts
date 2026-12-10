@@ -2,22 +2,24 @@
 // about a reading, and the capture refusal it can set.
 //
 // The backend (capture/alignment_card.py) returns codes and numbers only:
-// the rotation of the camera about its lens axis, its tilt (about the gutter
-// side and along the gutter), where the card's gutter side falls against the
-// picture's edge, the DPI on the card, and a band for each (good, acceptable,
-// adjust; the limits are the backend's). `alignmentAdvice` turns a reading
-// into the lines a person reads, in order, each a catalogue message: what to
-// do with the camera in plain words, and the numbers only under "Details"
-// (`alignmentDetails`). The signs are the backend's:
-// - rotation_deg > 0: the card's gutter side is turned clockwise on screen,
-//   so the camera is turned counterclockwise as seen from behind it, and is
-//   to be turned clockwise;
-// - tilt_about_gutter_deg > 0: the lens points toward the card's outer edge,
-//   so the camera is to be tipped toward the gutter;
-// - tilt_along_gutter_deg > 0: the lens points toward end B of the card, so
-//   it is to be tipped toward end A.
-// A turn or a tip is asked for "a little" in the band acceptable, plainly in
-// the band adjust, and not at all in the band good.
+// the camera's yaw (the lens axis's lean along the gutter, from the camera
+// turned on its screw) and its position along the gutter against the
+// pane's centre, each with a band (good, acceptable, adjust; the limits are
+// the backend's), the camera's band (the worse of the two), the rotation
+// about the lens axis and the tilt about the gutter side, where the card's
+// gutter side falls against the picture's edge, and the DPI on the card.
+// `alignmentAdvice` turns a reading into the lines a person reads, in
+// order, each a catalogue message: what to do with the camera in plain
+// words, and the numbers only under "Details" (`alignmentDetails`). Only
+// yaw and position are adjustable at the camera's screw, so only they get
+// advice; rotation and tilt appear under "Details" alone. The signs are the
+// backend's:
+// - yaw_deg > 0: the lens points toward end B of the card, so the camera is
+//   to be turned on its screw toward end A;
+// - position_mm > 0: the camera is toward end B of the pane's centre, so it
+//   is to slide that far toward end A.
+// A turn is asked for "a little" in the band acceptable, plainly in the
+// band adjust, and not at all in the band good; a slide gives its distance.
 //
 // A capture into a real volume is refused 409 `camera_alignment_adjust`
 // while a camera's recorded alignment is in the band adjust; the detail
@@ -43,16 +45,18 @@ export type CaptureAllowance = { allow_lens_af?: true; allow_misaligned_camera?:
 export interface AlignmentReadingFields {
 	read: boolean;
 	why?: string;
+	card?: 'left_camera' | 'right_camera' | null;
 	markers_found?: number[];
-	markers_missing?: { id: number; outside_picture: boolean }[];
+	markers_expected_in_view?: number[];
 	card_too_small?: boolean;
+	yaw_deg?: number;
+	yaw_band?: AlignmentBand;
+	position_mm?: number;
+	position_band?: AlignmentBand;
+	band?: AlignmentBand;
 	rotation_deg?: number;
-	rotation_band?: AlignmentBand;
 	tilt_deg?: number;
 	tilt_about_gutter_deg?: number;
-	tilt_along_gutter_deg?: number;
-	tilt_band?: AlignmentBand;
-	band?: AlignmentBand;
 	gutter?: {
 		inside: boolean;
 		distance_mm: number;
@@ -67,43 +71,29 @@ export interface AlignmentReadingFields {
 	focal_assumed?: boolean;
 }
 
-// A tilt component below this (degrees) is not worth a line of advice.
-const TILT_COMPONENT_MIN_DEG = 0.1;
-
-/** What the reading says of the card itself: too small, markers outside the picture or not read. */
+/** What the reading says of the card itself: too small, or squares in view that were not read. */
 function cardLines(r: AlignmentReadingFields, msgs: Messages): string[] {
 	const lines: string[] = [];
 	if (r.card_too_small) lines.push(msgs.align_too_small);
-	const missing = r.markers_missing ?? [];
-	if (missing.some((m) => m.outside_picture)) lines.push(msgs.align_marker_outside);
-	if (missing.some((m) => !m.outside_picture)) lines.push(msgs.align_marker_unread);
+	const found = new Set(r.markers_found ?? []);
+	if ((r.markers_expected_in_view ?? []).some((id) => !found.has(id)))
+		lines.push(msgs.align_marker_unread);
 	return lines;
 }
 
-/** The rotation line: no change in the band good (or with no band), otherwise which way to turn. */
-function rotationLine(r: AlignmentReadingFields, msgs: Messages): string {
-	const band = r.rotation_band ?? 'good';
-	if (band === 'good') return msgs.align_rotation_ok;
-	return msgs.align_turn((r.rotation_deg ?? 0) > 0, band === 'acceptable');
+/** The yaw line: no change in the band good (or with no band), otherwise which end to turn toward. */
+function yawLine(r: AlignmentReadingFields, msgs: Messages): string {
+	const band = r.yaw_band ?? 'good';
+	if (band === 'good') return msgs.align_yaw_ok;
+	return msgs.align_yaw((r.yaw_deg ?? 0) > 0 ? 'A' : 'B', band === 'acceptable');
 }
 
-/**
- * The tilt lines: no change in the band good (or with no band), otherwise
- * one line for each component, about the gutter and along it, of at least
- * TILT_COMPONENT_MIN_DEG.
- */
-function tiltLines(r: AlignmentReadingFields, msgs: Messages): string[] {
-	const band = r.tilt_band ?? 'good';
-	if (band === 'good') return [msgs.align_tilt_ok];
-	const little = band === 'acceptable';
-	const aboutGutter = r.tilt_about_gutter_deg ?? 0;
-	const along = r.tilt_along_gutter_deg ?? 0;
-	const lines: string[] = [];
-	if (Math.abs(aboutGutter) >= TILT_COMPONENT_MIN_DEG)
-		lines.push(msgs.align_tip_gutter(aboutGutter > 0, little));
-	if (Math.abs(along) >= TILT_COMPONENT_MIN_DEG)
-		lines.push(msgs.align_tip_end(along > 0 ? 'A' : 'B', little));
-	return lines;
+/** The position line: no change in the band good (or with no band), otherwise how far to slide, and where. */
+function positionLine(r: AlignmentReadingFields, msgs: Messages): string {
+	const band = r.position_band ?? 'good';
+	if (band === 'good') return msgs.align_position_ok;
+	const mm = r.position_mm ?? 0;
+	return msgs.align_position(Math.abs(mm), mm > 0 ? 'A' : 'B');
 }
 
 /** Where the gutter edge falls; none when the reading has no gutter. */
@@ -122,27 +112,22 @@ export function alignmentAdvice(r: AlignmentReadingFields, msgs: Messages): stri
 	if (!r.read) return [msgs.align_not_read(r.why ?? 'no_markers')];
 	return [
 		...cardLines(r, msgs),
-		rotationLine(r, msgs),
-		...tiltLines(r, msgs),
+		yawLine(r, msgs),
+		positionLine(r, msgs),
 		...gutterLines(r, msgs),
 		...(r.focal_assumed ? [msgs.align_focal_assumed] : [])
 	];
 }
 
-/** The rows of "Details" for the rotation and the tilts, 0 for an angle the reading lacks. */
-function angleRows(r: AlignmentReadingFields, msgs: Messages): [string, string][] {
-	return [
-		[msgs.align_d_rotation, msgs.align_d_degrees(r.rotation_deg ?? 0)],
-		[msgs.align_d_tilt, msgs.align_d_degrees(r.tilt_deg ?? 0)],
-		[msgs.align_d_tilt_gutter, msgs.align_d_degrees(r.tilt_about_gutter_deg ?? 0)],
-		[msgs.align_d_tilt_along, msgs.align_d_degrees(r.tilt_along_gutter_deg ?? 0)]
-	];
-}
-
-/** The numbers under "Details": [label, value] pairs in the language of `msgs`. */
+/** The numbers under "Details": [label, value] pairs in the language of `msgs`, 0 for a number the reading lacks. */
 export function alignmentDetails(r: AlignmentReadingFields, msgs: Messages): [string, string][] {
 	if (!r.read) return [];
-	const rows = angleRows(r, msgs);
+	const rows: [string, string][] = [
+		[msgs.align_d_yaw, msgs.align_d_degrees(r.yaw_deg ?? 0)],
+		[msgs.align_d_position, msgs.align_d_position_value(r.position_mm ?? 0)],
+		[msgs.align_d_rotation, msgs.align_d_degrees(r.rotation_deg ?? 0)],
+		[msgs.align_d_tilt_gutter, msgs.align_d_degrees(r.tilt_about_gutter_deg ?? 0)]
+	];
 	if (r.gutter) {
 		rows.push([
 			msgs.align_d_gutter,
@@ -158,7 +143,10 @@ export function alignmentDetails(r: AlignmentReadingFields, msgs: Messages): [st
 		msgs.align_d_dpi_value(r.dpi_along_gutter ?? 0, r.dpi_across_gutter ?? 0)
 	]);
 	rows.push([msgs.align_d_fill, msgs.align_d_percent((r.card_fill_fraction ?? 0) * 100)]);
-	rows.push([msgs.align_d_markers, msgs.align_d_markers_value((r.markers_found ?? []).length)]);
+	// Squares read, of those in view large enough to be read (a square read is counted in view).
+	const found = r.markers_found ?? [];
+	const inView = new Set([...(r.markers_expected_in_view ?? []), ...found]);
+	rows.push([msgs.align_d_markers, msgs.align_d_markers_value(found.length, inView.size)]);
 	return rows;
 }
 
@@ -215,8 +203,16 @@ export function alignmentReadErrorText(error: unknown, msgs: Messages): string {
 	return msgs.align_failed;
 }
 
-// The card's PDFs, served from the unit (frontend/static/alignment-card/).
+// The cards' PDFs, served from the unit (frontend/static/alignment-card/):
+// the left camera's card and the right camera's card, mirror images of each
+// other, each on Letter and on A4.
 export const CARD_PDF = {
-	letter: '/alignment-card/captua-alignment-card-letter.pdf',
-	a4: '/alignment-card/captua-alignment-card-a4.pdf'
+	left: {
+		letter: '/alignment-card/captua-alignment-card-left-letter.pdf',
+		a4: '/alignment-card/captua-alignment-card-left-a4.pdf'
+	},
+	right: {
+		letter: '/alignment-card/captua-alignment-card-right-letter.pdf',
+		a4: '/alignment-card/captua-alignment-card-right-a4.pdf'
+	}
 } as const;

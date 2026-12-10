@@ -13,6 +13,7 @@ import {
 	alignmentReadErrorText,
 	alignmentReadRefusal,
 	alignmentRefusal,
+	CARD_PDF,
 	isAlignmentOverrideRefused,
 	type AlignmentReadingFields
 } from './alignment';
@@ -41,16 +42,17 @@ const GUTTER_INSIDE = {
 function reading(extra: Partial<AlignmentReadingFields> = {}): AlignmentReadingFields {
 	return {
 		read: true,
-		markers_found: [21, 22, 23, 24],
-		markers_missing: [],
+		card: 'left_camera',
+		markers_found: [0, 1, 2, 4],
+		markers_expected_in_view: [0, 1, 2, 4],
 		card_too_small: false,
-		rotation_deg: 0.1,
-		rotation_band: 'good',
-		tilt_deg: 0.2,
-		tilt_about_gutter_deg: 0.2,
-		tilt_along_gutter_deg: 0.05,
-		tilt_band: 'good',
+		yaw_deg: 0.2,
+		yaw_band: 'good',
+		position_mm: 1.2,
+		position_band: 'good',
 		band: 'good',
+		rotation_deg: 0.1,
+		tilt_about_gutter_deg: 0.2,
 		gutter: GUTTER_INSIDE,
 		dpi_along_gutter: 331.4,
 		dpi_across_gutter: 330.6,
@@ -63,32 +65,18 @@ function reading(extra: Partial<AlignmentReadingFields> = {}): AlignmentReadingF
 describe('alignmentAdvice', () => {
 	it('gives every line in order for a bare reading, and no_markers when no reason is given', () => {
 		expect(alignmentAdvice({ read: false }, en)).toEqual([en.align_not_read('no_markers')]);
-		expect(alignmentAdvice({ read: true }, en)).toEqual([en.align_rotation_ok, en.align_tilt_ok]);
-		expect(
-			alignmentAdvice(
-				{
-					read: true,
-					rotation_band: 'adjust',
-					tilt_band: 'adjust',
-					tilt_about_gutter_deg: 0.09,
-					tilt_along_gutter_deg: -0.09,
-					gutter: null,
-					markers_missing: []
-				},
-				en
-			)
-		).toEqual([en.align_turn(false, false)]);
+		expect(alignmentAdvice({ read: true }, en)).toEqual([en.align_yaw_ok, en.align_position_ok]);
 		expect(
 			alignmentAdvice(
 				{
 					read: true,
 					card_too_small: true,
-					markers_missing: [{ id: 1, outside_picture: false }],
-					rotation_band: 'acceptable',
-					rotation_deg: 0.5,
-					tilt_band: 'acceptable',
-					tilt_about_gutter_deg: -0.1,
-					tilt_along_gutter_deg: 0.1,
+					markers_found: [0, 1],
+					markers_expected_in_view: [0, 1, 2],
+					yaw_band: 'acceptable',
+					yaw_deg: 0.8,
+					position_band: 'adjust',
+					position_mm: -12.34,
 					gutter: { ...GUTTER_INSIDE, distance_mm: 2 },
 					focal_assumed: true
 				},
@@ -97,9 +85,8 @@ describe('alignmentAdvice', () => {
 		).toEqual([
 			en.align_too_small,
 			en.align_marker_unread,
-			en.align_turn(true, true),
-			en.align_tip_gutter(false, true),
-			en.align_tip_end('A', true),
+			en.align_yaw('A', true),
+			en.align_position(12.34, 'B'),
 			en.align_gutter_inside(2),
 			en.align_focal_assumed
 		]);
@@ -107,50 +94,36 @@ describe('alignmentAdvice', () => {
 
 	it('says nothing needs changing in the band good, and where the gutter side falls', () => {
 		expect(alignmentAdvice(reading(), en)).toEqual([
-			'Rotation: no change needed.',
-			'Tilt: no change needed.',
+			'Square on its screw: no change needed.',
+			'Position along the gutter: no change needed.',
 			'The gutter side is 4 mm (0.16 in) inside the picture: the picture includes 4 mm of the facing page.'
 		]);
 	});
 
-	it('turns the camera clockwise for a positive rotation, a little when acceptable', () => {
-		const acceptable = alignmentAdvice(
-			reading({ rotation_deg: 0.8, rotation_band: 'acceptable' }),
-			en
+	it('turns the camera on its screw toward the other end, a little when acceptable', () => {
+		const acceptable = alignmentAdvice(reading({ yaw_deg: 0.8, yaw_band: 'acceptable' }), en);
+		expect(acceptable[0]).toBe(
+			'Turn the camera a little on its screw so that it points more toward end A of the card.'
 		);
-		expect(acceptable[0]).toBe('Turn the camera a little clockwise, as seen from behind it.');
-		const adjust = alignmentAdvice(reading({ rotation_deg: -2, rotation_band: 'adjust' }), en);
-		expect(adjust[0]).toBe('Turn the camera counterclockwise, as seen from behind it.');
+		const adjust = alignmentAdvice(reading({ yaw_deg: -2, yaw_band: 'adjust' }), en);
+		expect(adjust[0]).toBe(
+			'Turn the camera on its screw so that it points more toward end B of the card.'
+		);
 	});
 
-	it('tips the camera toward the gutter when the lens points toward the outer edge, and toward the other end', () => {
-		const lines = alignmentAdvice(
-			reading({
-				tilt_deg: 2,
-				tilt_band: 'adjust',
-				tilt_about_gutter_deg: 1.6,
-				tilt_along_gutter_deg: -1.2
-			}),
-			en
-		);
-		expect(lines).toContain('Tip the camera so that it points more toward the gutter.');
-		expect(lines).toContain(
-			'Tip the camera so that it points more toward the end of the card marked B.'
-		);
+	it('slides the camera back toward the pane centre by the distance read', () => {
+		const lines = alignmentAdvice(reading({ position_mm: 6.36, position_band: 'acceptable' }), en);
+		expect(lines[1]).toBe('Slide the camera 6.4 mm (0.25 in) toward end A of the card.');
+		const other = alignmentAdvice(reading({ position_mm: -25.4, position_band: 'adjust' }), en);
+		expect(other[1]).toBe('Slide the camera 25.4 mm (1 in) toward end B of the card.');
+	});
 
-		const other = alignmentAdvice(
-			reading({
-				tilt_deg: 1,
-				tilt_band: 'acceptable',
-				tilt_about_gutter_deg: -0.9,
-				tilt_along_gutter_deg: 0.05
-			}),
+	it('gives no advice on rotation or tilt: they are details only', () => {
+		const lines = alignmentAdvice(
+			reading({ rotation_deg: 3, tilt_about_gutter_deg: 4, tilt_deg: 5 }),
 			en
 		);
-		expect(other).toContain(
-			'Tip the camera a little so that it points more toward the outer edge of the page.'
-		);
-		expect(other.some((l) => l.includes('end of the card'))).toBe(false);
+		expect(lines).toEqual(alignmentAdvice(reading(), en));
 	});
 
 	it('asks for the camera to move toward the gutter only beyond the tolerance', () => {
@@ -168,50 +141,58 @@ describe('alignmentAdvice', () => {
 		).toBe('The gutter side is 0.5 mm (0.02 in) outside the picture.');
 	});
 
-	it('says why no reading was made, and what a partial card means', () => {
+	it("says why no reading was made, the other camera's card among the reasons", () => {
 		expect(alignmentAdvice({ read: false, why: 'one_marker' }, en)).toEqual([
 			en.align_not_read('one_marker')
 		]);
-		expect(alignmentAdvice({ read: false, why: 'inconsistent' }, en)).toEqual([
-			'Captua could not make sense of the card in the picture. Check that the card lies flat and that nothing covers its squares, then photograph it again.'
+		expect(alignmentAdvice({ read: false, why: 'wrong_card' }, en)).toEqual([
+			"This is the card for the other camera. Replace it with this camera's card."
+		]);
+		expect(alignmentAdvice({ read: false, why: 'wrong_card' }, es)).toEqual([
+			'Esta es la tarjeta de la otra cámara. Cámbiala por la tarjeta de esta cámara.'
 		]);
 		expect(alignmentAdvice({ read: false, why: 'inconsistent' }, es)).toEqual([
 			'Captua no pudo interpretar la tarjeta en la foto. Revisa que la tarjeta esté plana y que nada tape sus cuadros, y vuelve a fotografiarla.'
 		]);
+		// Squares outside the picture are expected at a long focal length: no line for them.
 		const lines = alignmentAdvice(
-			reading({
-				card_too_small: true,
-				markers_missing: [
-					{ id: 23, outside_picture: false },
-					{ id: 24, outside_picture: true }
-				],
-				focal_assumed: true
-			}),
+			reading({ markers_found: [0, 1, 2], markers_expected_in_view: [0, 1, 2] }),
 			en
 		);
-		expect(lines.slice(0, 3)).toEqual([
-			en.align_too_small,
-			en.align_marker_outside,
-			en.align_marker_unread
-		]);
-		expect(lines.at(-1)).toBe(en.align_focal_assumed);
+		expect(lines).not.toContain(en.align_marker_unread);
 	});
 
-	it("writes the Spanish with a decimal comma and the card's words for the gutter", () => {
+	it("writes the Spanish with a decimal comma and the card's words", () => {
 		const g = { ...GUTTER_INSIDE, distance_mm: 4.25 };
 		expect(alignmentAdvice(reading({ gutter: g }), es).at(-1)).toContain(
 			'El lado del pliegue está 4,3 mm (0,17 in)'
 		);
-		expect(
-			alignmentAdvice(reading({ tilt_deg: 2, tilt_band: 'adjust', tilt_about_gutter_deg: 2 }), es)
-		).toContain('Inclina la cámara para que apunte más hacia el pliegue central.');
+		expect(alignmentAdvice(reading(), es).slice(0, 2)).toEqual([
+			'Giro sobre el tornillo: no hay que cambiar nada.',
+			'Posición a lo largo del pliegue central: no hay que cambiar nada.'
+		]);
+		const lines = alignmentAdvice(
+			reading({
+				yaw_deg: 1,
+				yaw_band: 'acceptable',
+				position_mm: -3.25,
+				position_band: 'acceptable'
+			}),
+			es
+		);
+		expect(lines.slice(0, 2)).toEqual([
+			'Gira la cámara un poco sobre su tornillo para que apunte más hacia el extremo de la tarjeta marcado con A.',
+			'Desliza la cámara 3,3 mm (0,13 in) hacia el extremo de la tarjeta marcado con B.'
+		]);
 	});
 });
 
 describe('alignmentDetails', () => {
 	it('lists the numbers in the language of the catalogue', () => {
-		const rows = alignmentDetails(reading({ rotation_deg: -0.456 }), es);
-		expect(rows[0]).toEqual(['Giro', '-0,46°']);
+		const rows = alignmentDetails(reading({ yaw_deg: -0.456 }), es);
+		expect(rows[0]).toEqual(['Giro sobre el tornillo', '-0,46°']);
+		expect(rows[1]).toEqual(['Posición a lo largo del pliegue central', '1,2 mm (0,05 in)']);
+		expect(rows[2]).toEqual(['Giro de la foto', '0,10°']);
 		expect(rows.find(([label]) => label === es.align_d_dpi)?.[1]).toBe(
 			'331 DPI a lo largo del pliegue central y 331 DPI en sentido perpendicular'
 		);
@@ -295,35 +276,55 @@ describe('captureErrorText: the alignment refusals', () => {
 
 describe('alignmentDetails, row by row', () => {
 	it('lists every row in order, with the gutter row when there is a gutter', () => {
-		const r = reading();
-		expect(alignmentDetails(r, es)).toEqual([
-			[es.align_d_rotation, es.align_d_degrees(0.1)],
-			[es.align_d_tilt, es.align_d_degrees(0.2)],
-			[es.align_d_tilt_gutter, es.align_d_degrees(0.2)],
-			[es.align_d_tilt_along, es.align_d_degrees(0.05)],
+		const r = reading({ markers_found: [0, 1, 2], markers_expected_in_view: [0, 1, 2, 4, 5] });
+		expect(alignmentDetails(r, en)).toEqual([
+			[en.align_d_yaw, en.align_d_degrees(0.2)],
+			[en.align_d_position, en.align_d_position_value(1.2)],
+			[en.align_d_rotation, en.align_d_degrees(0.1)],
+			[en.align_d_tilt_gutter, en.align_d_degrees(0.2)],
 			[
-				es.align_d_gutter,
-				es.align_d_gutter_value(
+				en.align_d_gutter,
+				en.align_d_gutter_value(
 					r.gutter!.signed_mm,
 					r.gutter!.end_a_signed_mm,
 					r.gutter!.end_b_signed_mm
 				)
 			],
-			[es.align_d_dpi, es.align_d_dpi_value(331.4, 330.6)],
-			[es.align_d_fill, es.align_d_percent(38)],
-			[es.align_d_markers, es.align_d_markers_value(4)]
+			[en.align_d_dpi, en.align_d_dpi_value(331.4, 330.6)],
+			[en.align_d_fill, en.align_d_percent(38)],
+			[en.align_d_markers, en.align_d_markers_value(3, 5)]
 		]);
+		expect(en.align_d_yaw).toBe('Turn on its screw');
+		expect(en.align_d_position).toBe('Position along the gutter');
+		expect(en.align_d_rotation).toBe('Rotation');
+		expect(en.align_d_tilt_gutter).toBe('Tilt about the gutter side');
+		expect(es.align_d_tilt_gutter).toBe('Inclinación respecto al lado del pliegue');
 	});
 
 	it('writes 0 for every number a bare reading lacks, with no gutter row', () => {
 		expect(alignmentDetails({ read: true }, en)).toEqual([
+			[en.align_d_yaw, en.align_d_degrees(0)],
+			[en.align_d_position, en.align_d_position_value(0)],
 			[en.align_d_rotation, en.align_d_degrees(0)],
-			[en.align_d_tilt, en.align_d_degrees(0)],
 			[en.align_d_tilt_gutter, en.align_d_degrees(0)],
-			[en.align_d_tilt_along, en.align_d_degrees(0)],
 			[en.align_d_dpi, en.align_d_dpi_value(0, 0)],
 			[en.align_d_fill, en.align_d_percent(0)],
-			[en.align_d_markers, en.align_d_markers_value(0)]
+			[en.align_d_markers, en.align_d_markers_value(0, 0)]
 		]);
+	});
+});
+
+describe('the card files', () => {
+	it('links the card of each camera on each paper', () => {
+		expect(CARD_PDF).toEqual({
+			left: {
+				letter: '/alignment-card/captua-alignment-card-left-letter.pdf',
+				a4: '/alignment-card/captua-alignment-card-left-a4.pdf'
+			},
+			right: {
+				letter: '/alignment-card/captua-alignment-card-right-letter.pdf',
+				a4: '/alignment-card/captua-alignment-card-right-a4.pdf'
+			}
+		});
 	});
 });

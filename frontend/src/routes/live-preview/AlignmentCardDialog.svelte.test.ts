@@ -2,9 +2,9 @@
 // with the card" it photographs the card with the camera of the page pressed
 // (POST /cameras/alignment-check/{n}) and records nothing; it shows the
 // picture with the card's outline, the band, the advice in plain words and
-// the numbers under "Details". As the alignment step (an administrator's)
-// it records each reading (POST /cameras/alignment/{n}) and shows what is
-// recorded for each camera. An administrator opening the check is offered
+// the numbers under "Details"; it links each camera's card for printing. As
+// the alignment step (an administrator's) it records each reading (POST
+// /cameras/alignment/{n}) and shows what is recorded for each camera. An administrator opening the check is offered
 // the step. A unit that cannot read the card says so.
 //
 // Version: 0.5.0
@@ -45,16 +45,18 @@ const PIXEL =
 function reading(cameraIndex: number, recorded = false): AlignmentReading {
 	const result = {
 		read: true,
-		markers_found: [21, 22, 23, 24],
-		markers_missing: [],
+		card: 'left_camera' as const,
+		markers_found: [0, 1, 2, 4],
+		markers_expected_in_view: [0, 1, 2, 4],
 		card_too_small: false,
-		rotation_deg: 1.8,
-		rotation_band: 'adjust' as const,
+		yaw_deg: 1.8,
+		yaw_band: 'adjust' as const,
+		position_mm: 0.4,
+		position_band: 'good' as const,
+		band: 'adjust' as const,
+		rotation_deg: 0.2,
 		tilt_deg: 0.3,
 		tilt_about_gutter_deg: 0.3,
-		tilt_along_gutter_deg: 0,
-		tilt_band: 'good' as const,
-		band: 'adjust' as const,
 		gutter: {
 			picture_edge: 'left' as const,
 			inside: true,
@@ -120,16 +122,29 @@ describe('AlignmentCardDialog', () => {
 		expect(right.querySelector('[data-alignment-band="adjust"]')?.textContent?.trim()).toBe(
 			en.align_band('adjust')
 		);
-		expect(text(right)).toContain('Turn the camera clockwise, as seen from behind it.');
-		expect(text(right)).toContain(en.align_tilt_ok);
+		expect(text(right)).toContain(
+			'Turn the camera on its screw so that it points more toward end A of the card.'
+		);
+		expect(text(right)).toContain(en.align_position_ok);
 		expect(text(right.querySelector('details'))).toContain('1.80°');
 		expect(buttonIn(right, en.align_take_again)).toBeDefined();
 	});
 
-	it('links the card for both papers', () => {
+	it("links each camera's card for both papers, and says where each card goes", () => {
 		render(AlignmentCardDialog, { mode: 'check', onClose: () => {} });
 		const links = [...dialog()!.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-		expect(links).toEqual([CARD_PDF.letter, CARD_PDF.a4]);
+		expect(links).toEqual([
+			CARD_PDF.left.letter,
+			CARD_PDF.left.a4,
+			CARD_PDF.right.letter,
+			CARD_PDF.right.a4
+		]);
+		const print = text(dialog()!.querySelector('.al-print'));
+		expect(print).toContain(en.align_print_left);
+		expect(print).toContain(en.align_print_right);
+		expect(text(dialog())).toContain(
+			"Lay each camera's card flat on the page that camera photographs, with the gutter side against the gutter and end A against the front end of the glass. Then photograph each card with its camera."
+		);
 	});
 
 	it('records in the step and shows what is recorded for each camera', async () => {

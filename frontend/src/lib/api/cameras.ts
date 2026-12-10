@@ -180,27 +180,38 @@ export interface AlignmentGutter {
 
 export interface AlignmentResult {
 	read: boolean;
-	// Why the card was not read: 'no_markers', 'one_marker', 'inconsistent' (the
-	// markers found do not fit one flat card) or 'unreadable'.
+	// Why the card was not read: 'no_markers', 'one_marker', 'wrong_card' (only
+	// the other camera's card is in the picture), 'inconsistent' (the markers
+	// found do not agree on one flat card) or 'unreadable'.
 	why?: string;
-	// How many copies of the card the picture holds (1 or 2); the reading is of one of them.
-	cards_in_picture?: number;
 	card_version?: string;
+	// The card read: the left camera's or the right camera's.
+	card?: 'left_camera' | 'right_camera' | null;
 	markers_found?: number[];
-	markers_missing?: { id: number; outside_picture: boolean }[];
+	// The card's markers that lie in the picture large enough to be read.
+	markers_expected_in_view?: number[];
+	// Markers found but dropped as disagreeing with one flat card.
+	markers_dropped?: number;
 	card_too_small?: boolean;
+	// The lens axis's lean along the gutter, positive toward end B.
+	yaw_deg?: number;
+	yaw_band?: AlignmentBand;
+	// The camera's place along the gutter less the pane's centre, positive toward end B.
+	position_mm?: number;
+	position_band?: AlignmentBand;
+	pane_span_mm?: number;
+	// The worse of yaw_band and position_band.
+	band?: AlignmentBand;
+	// Reported only, with no band: rotation about the lens axis, total tilt, tilt about the gutter side.
 	rotation_deg?: number;
-	rotation_band?: AlignmentBand;
 	tilt_deg?: number;
 	tilt_about_gutter_deg?: number;
-	tilt_along_gutter_deg?: number;
-	tilt_band?: AlignmentBand;
-	band?: AlignmentBand;
 	gutter?: AlignmentGutter | null;
 	dpi_along_gutter?: number;
 	dpi_across_gutter?: number;
 	card_fill_fraction?: number;
 	reprojection_error_px?: number;
+	focal_mm?: number | null;
 	focal_source?: string;
 	focal_assumed?: boolean;
 	distortion?: string;

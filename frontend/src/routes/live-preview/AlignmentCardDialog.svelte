@@ -1,8 +1,9 @@
 <script lang="ts">
-	// The alignment card (NEH-462): each camera photographs the printed card
-	// lying on its page, and the backend reads the camera's rotation, its
-	// tilt, where the card's gutter side falls against the picture's edge and
-	// the DPI on the card (capture/alignment_card.py). One dialog, two uses:
+	// The alignment card (NEH-462): each camera photographs its own printed
+	// card lying on its page, and the backend reads the camera's yaw on its
+	// screw and its position along the gutter, where the card's gutter side
+	// falls against the picture's edge and the DPI on the card
+	// (capture/alignment_card.py). One dialog, two uses:
 	//
 	// - `check`: the camera check's "Check alignment with the card", for
 	//   anyone who may take test captures (POST /cameras/alignment-check/{n}).
@@ -25,7 +26,8 @@
 	// do in plain words (src/lib/alignment.ts), and the numbers under
 	// "Details". One read at a time; each takes the capture screen's gate as
 	// a test capture when one is given, so no capture runs meanwhile. The
-	// card's PDFs are served from the unit ("Print the card").
+	// cards' PDFs are served from the unit ("Print the card"): the left
+	// camera's card and the right camera's card, each on Letter and A4.
 	//
 	// Escape, the backdrop and "Done" close it, except while a read runs.
 	//
@@ -51,6 +53,8 @@
 
 	type Role = 'left' | 'right';
 	const ROLES: Role[] = ['left', 'right'];
+	// The cards to print, by camera (not by page).
+	const PRINT_CAMERAS = ['left', 'right'] as const;
 
 	let {
 		mode: openedAs,
@@ -188,8 +192,16 @@
 		<p class="al-text al-note">{mode === 'step' ? $m.align_step_note : $m.align_check_note}</p>
 		<p class="al-text al-print">
 			<span class="al-print-label">{$m.align_print}:</span>
-			<a href={CARD_PDF.letter} target="_blank" rel="noopener" download>{$m.align_print_letter}</a>
-			<a href={CARD_PDF.a4} target="_blank" rel="noopener" download>{$m.align_print_a4}</a>
+			{#each PRINT_CAMERAS as camera (camera)}
+				<span class="al-print-label"
+					>{camera === 'left' ? $m.align_print_left : $m.align_print_right}:</span
+				>
+				<a href={CARD_PDF[camera].letter} target="_blank" rel="noopener" download
+					>{$m.align_print_letter}</a
+				>
+				<a href={CARD_PDF[camera].a4} target="_blank" rel="noopener" download>{$m.align_print_a4}</a
+				>
+			{/each}
 			<span class="al-note">{$m.align_print_hint}</span>
 		</p>
 
