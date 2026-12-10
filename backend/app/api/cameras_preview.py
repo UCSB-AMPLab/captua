@@ -631,14 +631,50 @@ def _refuse_alignment_unavailable() -> None:
 		})
 
 
-def _read_alignment_card(camera_index: int) -> AlignmentReading:
+def _camera_page_role(camera_index: int):
+	"""The camera's listed row, the registry, the pair confirmed now and the page role the camera holds in it.
+
+	The role is None when the camera is listed but has no identity, an
+	ambiguous one, or is not in the pair. Raises 503 when the capture system
+	or the camera listing is not available, 404 when the camera is not
+	listed.
+	"""
+	try:
+		from capture.camera_registry import CameraRegistry
+		from capture.camera_roles import has_identity
+		from capture.service import get_backend
+	except ImportError as e:
+		raise HTTPException(status_code=503, detail=f"Capture system not available: {e}")
+
+	try:
+		raw_devices = get_backend().list_devices()
+	except Exception as exc:
+		logger.exception(f"Listing cameras for the alignment card failed: {exc}")
+		raise HTTPException(status_code=503, detail=f"Camera listing failed: {exc}")
+	rows = [dev for dev in raw_devices if dev.get("index") == camera_index]
+	if not rows:
+		raise HTTPException(status_code=404, detail=f"Camera {camera_index} is not connected")
+	row = rows[0]
+	registry = CameraRegistry()
+	pair = registry.get_confirmed_pair()
+	role = None
+	if pair is not None and has_identity(row) and not row.get("identity_ambiguous"):
+		role = next((r for r, hw in pair.items() if hw == row.get("hardware_id")), None)
+	return row, registry, pair, role
+
+
+def _read_alignment_card(camera_index: int, role: Optional[str]) -> AlignmentReading:
 	"""Take a test capture with the camera and read the alignment card in it.
 
-	The picture is turned upright by the rotation the capture applied, as
-	the page layout check does (capture.page_layout); a capture that reported
-	none is read as delivered. The overlay is a reduced JPEG of that upright
-	picture with the card's outline and gutter edge drawn on it. A 6000 x
-	4000 JPEG is read in under a second on a Raspberry Pi 5.
+	The camera reads only its own card when its page role is known
+	(capture.alignment_card.CARD_FOR_ROLE: the even/verso page's camera the
+	right camera's card, the odd/recto page's camera the left camera's
+	card), and either card when it is not. The picture is turned upright by
+	the rotation the capture applied, as the page layout check does
+	(capture.page_layout); a capture that reported none is read as
+	delivered. The overlay is a reduced JPEG of that upright picture with
+	the card's outline, gutter side and end A drawn on it. A 6000 x 4000
+	JPEG is read in under a second on a Raspberry Pi 5.
 	"""
 	import base64
 
@@ -650,7 +686,11 @@ def _read_alignment_card(camera_index: int) -> AlignmentReading:
 	if rotation not in (0, 90, 180, 270):
 		rotation = None
 	try:
-		result, gray = alignment_card.read_jpeg(image_bytes, rotation_deg=rotation or 0)
+		result, gray = alignment_card.read_jpeg(
+			image_bytes,
+			rotation_deg=rotation or 0,
+			expect_card=alignment_card.CARD_FOR_ROLE.get(role) if role else None,
+		)
 		overlay = alignment_card.overlay_jpeg(gray, result) if gray is not None else None
 	except alignment_card.AlignmentUnavailable:
 		raise HTTPException(status_code=503, detail={
@@ -687,14 +727,18 @@ def check_alignment(camera_index: int, current_user: User = Depends(allow_contri
 
 	Anyone who may take the camera check's test captures may read the card.
 	Nothing is recorded and nothing in the set-up changes, so this reading
-	never refuses or allows a capture. 503 alignment_unavailable when this
+	never refuses or allows a capture. The camera reads only its own card
+	when its page is known from the pair confirmed now, either card
+	otherwise; a picture of only the other camera's card is read false with
+	the reason wrong_card. 503 alignment_unavailable when this
 	unit cannot read the card, before the camera is touched; the test
 	capture's own errors as POST /cameras/test-capture/{camera_index}
 	answers them. A picture in which the card is not found is answered 200
 	with result.read false and its reason.
 	"""
 	_refuse_alignment_unavailable()
-	return _read_alignment_card(camera_index)
+	_row, _registry, _pair, role = _camera_page_role(camera_index)
+	return _read_alignment_card(camera_index, role)
 
 
 def record_alignment(camera_index: int, current_user: User = Depends(allow_admin)):
@@ -705,8 +749,9 @@ def record_alignment(camera_index: int, current_user: User = Depends(allow_admin
 	confirmed now: the body at camera_index (by the backend's device list)
 	is looked up in the registry's confirmed pair, and a camera that is not
 	listed, has no identity or is not in the pair is a 409
-	alignment_role_unknown, before the camera is touched. When the card is
-	read, the readings (capture.alignment_card.summary) are recorded on the
+	alignment_role_unknown, before the camera is touched. The camera reads
+	only its own card (_read_alignment_card). When the card is read, the
+	readings (capture.alignment_card.summary) are recorded on the
 	body's registry record with the time, the administrator's username, the
 	role and the pair (CameraRegistry.set_alignment), replacing the one
 	before, whatever the band; when it is not, nothing is recorded. The
@@ -714,35 +759,16 @@ def record_alignment(camera_index: int, current_user: User = Depends(allow_admin
 	written raises StorageUnavailableError, which the app answers with 503.
 	"""
 	_refuse_alignment_unavailable()
-	try:
-		from capture.camera_registry import CameraRegistry
-		from capture.camera_roles import has_identity
-		from capture.service import get_backend
-		from capture import alignment_card
-	except ImportError as e:
-		raise HTTPException(status_code=503, detail=f"Capture system not available: {e}")
+	from capture import alignment_card
 
-	try:
-		raw_devices = get_backend().list_devices()
-	except Exception as exc:
-		logger.exception(f"Listing cameras for the alignment step failed: {exc}")
-		raise HTTPException(status_code=503, detail=f"Camera listing failed: {exc}")
-	rows = [dev for dev in raw_devices if dev.get("index") == camera_index]
-	if not rows:
-		raise HTTPException(status_code=404, detail=f"Camera {camera_index} is not connected")
-	row = rows[0]
-	registry = CameraRegistry()
-	pair = registry.get_confirmed_pair()
-	role = None
-	if pair is not None and has_identity(row) and not row.get("identity_ambiguous"):
-		role = next((r for r, hw in pair.items() if hw == row.get("hardware_id")), None)
+	row, registry, pair, role = _camera_page_role(camera_index)
 	if role is None:
 		raise HTTPException(status_code=409, detail={
 			"code": ALIGNMENT_ROLE_UNKNOWN,
 			"message": ALIGNMENT_ROLE_UNKNOWN_MESSAGE,
 		})
 
-	reading = _read_alignment_card(camera_index)
+	reading = _read_alignment_card(camera_index, role)
 	if reading.result.get("read"):
 		reading.recorded = registry.set_alignment(
 			row["hardware_id"],

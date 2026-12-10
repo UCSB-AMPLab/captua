@@ -6,12 +6,17 @@
   due. It reads the registry only.
 - POST /cameras/alignment-check/{i}, the camera check's "Check alignment
   with the card", takes a test capture and reads the card for anyone who may
-  take test captures, and records nothing.
+  take test captures, and records nothing. It reads the camera's own card
+  when the camera's page is known, either card otherwise.
 - POST /cameras/alignment/{i}, the camera set-up's step, is an
   administrator's: it records the reading on the body's registry record with
   the time, the username, the role and the pair. A camera that holds no
   role in the pair confirmed now is refused 409 alignment_role_unknown
   before the camera is touched; a picture without the card records nothing.
+  The camera reads only its own card: the even/verso page's camera (role
+  left) the right camera's card, the odd/recto page's camera (role right)
+  the left camera's card.
+- An alignment recorded with another version of the card is stale.
 - Both answer 503 alignment_unavailable, before any camera is touched,
   where OpenCV cannot be imported.
 - A capture into a real volume is refused 409 camera_alignment_adjust while
@@ -62,15 +67,18 @@ def _stub_capture(monkeypatch, jpeg_bytes=b"\xff\xd8fake", rotate_deg=0):
 
 def _reading(band="good", read=True):
     if not read:
-        return {"read": False, "why": "no_markers", "card_version": "v1", "markers_found": []}
+        return {"read": False, "why": "no_markers", "card_version": "v2", "card": "left_camera",
+                "markers_found": []}
     return {
-        "read": True, "card_version": "v1", "rotation_deg": 0.2, "rotation_band": band,
-        "tilt_deg": 0.3, "tilt_about_gutter_deg": 0.3, "tilt_along_gutter_deg": 0.0,
-        "tilt_band": "good", "band": band,
+        "read": True, "card_version": "v2", "card": "left_camera",
+        "yaw_deg": 0.2, "yaw_band": band, "position_mm": 1.0, "position_band": "good",
+        "pane_span_mm": 482.6, "band": band,
+        "rotation_deg": 0.2, "tilt_deg": 0.3, "tilt_about_gutter_deg": 0.3,
         "gutter": {"picture_edge": "left", "inside": True, "distance_mm": 3.0, "signed_mm": 3.0,
                    "end_a_signed_mm": 3.1, "end_b_signed_mm": 2.9, "outside_beyond_tolerance": False},
         "dpi_along_gutter": 331.0, "dpi_across_gutter": 330.0, "card_fill_fraction": 0.4,
-        "markers_found": [21, 22, 23, 24], "reprojection_error_px": 0.1,
+        "markers_found": [0, 1, 2, 4], "markers_expected_in_view": [0, 1, 2, 4], "markers_dropped": 0,
+        "reprojection_error_px": 0.1, "focal_mm": 24.0,
         "focal_source": "exif_model", "focal_assumed": False, "distortion": "fitted",
         "card_outline_px": [[0.0, 0.0]],
     }
@@ -78,11 +86,13 @@ def _reading(band="good", read=True):
 
 @pytest.fixture
 def reader(monkeypatch):
-    """The card reader stood in for: `result` is what the next read answers; `reads` counts the reads."""
-    state = {"result": _reading(), "available": True, "reads": []}
+    """The card reader stood in for: `result` is what the next read answers; `reads` lists each read's
+    rotation and `cards` the card each read expected."""
+    state = {"result": _reading(), "available": True, "reads": [], "cards": []}
 
-    def read_jpeg(jpeg_bytes, *, rotation_deg=0, **options):
+    def read_jpeg(jpeg_bytes, *, rotation_deg=0, expect_card=None, **options):
         state["reads"].append(rotation_deg)
+        state["cards"].append(expect_card)
         return dict(state["result"]), object()
 
     monkeypatch.setattr(alignment_card, "available", lambda: state["available"])
@@ -154,14 +164,30 @@ def test_confirming_the_pages_again_as_another_pair_makes_the_alignment_stale(ri
 
 def test_evaluate_reads_a_record_of_another_role_or_pair_as_stale():
     pair = {"left": A, "right": B}
-    rec = {"role": "left", "pair": dict(pair), "readings": {"band": "adjust"}}
+    rec = {"role": "left", "pair": dict(pair), "readings": {"band": "adjust", "card_version": "v2"}}
 
     assert evaluate({A: rec}, pair)["cameras"]["left"]["state"] == "recorded"
     assert evaluate({A: {**rec, "role": "right"}}, pair)["cameras"]["left"]["state"] == "stale"
     assert evaluate({A: {**rec, "pair": {"left": A, "right": "other"}}}, pair)["cameras"]["left"]["state"] == "stale"
+    # A reading of another version of the card, or of none, is stale too.
+    for version in ("v1", None):
+        old = {**rec, "readings": {"band": "adjust", "card_version": version}}
+        assert evaluate({A: old}, pair)["cameras"]["left"]["state"] == "stale"
     none = evaluate({A: rec}, None)
     assert none["step_due"] is True and none["cameras"]["left"] == {
         "role": "left", "hardware_id": None, "state": "missing", "band": None, "alignment": None}
+
+
+def test_an_alignment_recorded_with_the_first_card_is_stale_and_refuses_nothing(rig, reader):
+    stored = {**alignment_card.summary(_reading("adjust")), "card_version": "v1"}
+    for hw, role in ((A, "left"), (B, "right")):
+        _registry().set_alignment(hw, stored, role=role, pair={"left": A, "right": B}, recorded_by="u-admin")
+
+    body, cams = _status(rig)
+
+    assert body["step_due"] is True
+    assert cams["left"]["state"] == cams["right"]["state"] == "stale"
+    _ok(_dual(rig, rig.real_volume.id))
 
 
 def test_the_registry_refuses_an_alignment_for_a_body_it_does_not_know(rig):
@@ -200,7 +226,19 @@ def test_the_camera_checks_reading_records_nothing(rig, reader, monkeypatch, cal
     assert body["result"]["band"] == "adjust" and body["recorded"] is None
     assert body["overlay_jpeg"] == "b3ZlcmxheQ=="  # base64 of b"overlay"
     assert asked == [(1, "high")] and reader["reads"] == [270]
+    # Camera 1 holds role right, the odd/recto page, which the left camera photographs.
+    assert reader["cards"] == ["left_camera"]
     assert json.loads(_registry().registry_path.read_text()) == before
+
+
+def test_the_camera_check_reads_either_card_when_the_cameras_page_is_not_known(rig, reader, monkeypatch):
+    _stub_capture(monkeypatch)
+    _write_roles(confirmed=False)
+
+    resp = rig.post("operator", "/cameras/alignment-check/0")
+
+    assert resp.status_code == 200, resp.text
+    assert reader["cards"] == [None]
 
 
 def test_the_set_up_step_records_the_reading_for_the_cameras_body(rig, reader, monkeypatch):
@@ -217,6 +255,11 @@ def test_the_set_up_step_records_the_reading_for_the_cameras_body(rig, reader, m
     stored = _registry().get_alignment(B)
     assert stored == recorded and stored["recorded_at"]
     assert _registry().get_alignment(A) is None
+    assert reader["cards"] == ["left_camera"]
+
+    _stub_capture(monkeypatch)
+    assert rig.post("admin", "/cameras/alignment/0").status_code == 200
+    assert reader["cards"] == ["left_camera", "right_camera"]
 
 
 @pytest.mark.parametrize("caller", ["operator", "reviewer"])

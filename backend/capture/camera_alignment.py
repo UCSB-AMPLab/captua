@@ -13,10 +13,11 @@ camera's alignment is:
 - `missing`: no pair is confirmed, or the role's body has no recorded
   alignment: the step has never been done for it;
 - `stale`: the body's alignment was recorded with another confirmed pair,
-  or while it held the other role. Confirming the pages again after the
-  bodies were reconnected as another pair, or exchanged, makes every
-  recorded alignment stale, so Captua asks for the step again as it asks
-  which camera is which;
+  or while it held the other role, or with a card of another version than
+  the one Captua reads now (capture.alignment_card.CARD_VERSION). Confirming
+  the pages again after the bodies were reconnected as another pair, or
+  exchanged, makes every recorded alignment stale, so Captua asks for the
+  step again as it asks which camera is which;
 - `recorded`: recorded with the pair confirmed now, with its band.
 
 The step is due while either role is not `recorded`. A unit where the step
@@ -26,6 +27,8 @@ band `adjust` (app.api.cameras), unless an administrator captures anyway.
 
 Version: 0.5.0
 """
+
+from capture.alignment_card import CARD_VERSION
 
 ROLES = ("left", "right")
 
@@ -59,6 +62,8 @@ def evaluate(alignments, confirmed_pair):
             state = MISSING
         elif stored.get("role") != role or stored.get("pair") != {"left": confirmed_pair.get("left"),
                                                                      "right": confirmed_pair.get("right")}:
+            state = STALE
+        elif ((stored.get("readings") or {}).get("card_version")) != CARD_VERSION:
             state = STALE
         else:
             state = RECORDED

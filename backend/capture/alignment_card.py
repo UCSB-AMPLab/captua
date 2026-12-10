@@ -1,56 +1,75 @@
-"""Reading the alignment card in a camera's picture: rotation, tilt, gutter edge and DPI (NEH-462).
+"""Reading the alignment card in a camera's picture: yaw, position along the gutter, gutter edge and DPI (NEH-462).
 
-Each camera of a unit is held by one screw, and nothing squares it to the
-page. The alignment card (version v1) is a printed 250 x 180 mm pattern with
-four ArUco markers (DICT_4X4_50, ids 21 to 24) whose ids fix which long edge
-is the gutter edge, and which end is A and which B. The card is laid on one
-page with its gutter edge in the gutter and photographed by that page's
-camera, then moved to the facing page for the other camera. Captua ships the
-card as two PDFs (Letter and A4) in the frontend's static files.
+Each camera of a unit is held by one screw. At that screw an operator can
+adjust two things: the camera's yaw (the body turned on its screw, which
+swings the lens axis along the gutter) and its position along the gutter.
+Everything else, the picture's rotation about the lens axis and the tilt
+toward the gutter or the outer edge, is fixed by the scanner and is only
+reported.
 
-For one picture this module finds the markers, fits the card's pose, and
-returns:
+The alignment card (version v2) is a printed 265 x 195 mm pattern of 32
+ArUco markers (DICT_4X4_100, LAYOUT): a core of sixteen 16 mm markers near
+the gutter toward end B, which a long lens sees, and a frame of sixteen
+24 mm markers for wider views. There are two cards, mirror images of each
+other in print: the left camera's card (the ids of LAYOUT) and the right
+camera's card (each id + 50). Each is laid flat on the page its camera
+photographs, printed side up, its gutter side against the gutter and end A
+against the front end of the glass, and stays there at every zoom, even
+when part of it is outside the picture. Captua ships each card as two PDFs
+(Letter and A4) in the frontend's static files.
 
-- the camera's rotation about its lens axis: the angle of the card's gutter
-  edge against the nearest picture axis, clockwise on screen positive;
-- its tilt: the angle between the lens axis and a line square to the card,
-  in total and split into a part about the gutter edge (positive when the
-  lens points toward the card's outer edge) and a part along the gutter
-  (positive when it points toward end B);
-- where the card's gutter edge falls against the nearest picture edge that
+Card coordinates, the same on both cards, in mm: the origin where the
+gutter side meets end A; x along the gutter from end A toward end B; y away
+from the gutter. A marker's position is its corner nearest end A and the
+gutter side; its top row is toward larger y. The markers' patterns are not
+mirrored between the cards, only their positions, so the order of a
+marker's corners on the card differs between them (marker_corners_mm). On
+the right camera's card x cross y points out of the printed face, toward
+the camera; on the left camera's card it points into the page (FACE). The
+pose fitted is a proper rotation for both, and the readings take the
+page's normal toward the camera from FACE.
+
+For one picture this module finds the markers, keeps those of the card the
+camera may read, drops markers that disagree with one flat card (fit_card),
+fits the card's pose (capture.alignment_card_pose), and returns:
+
+- the yaw: the lean of the lens axis along the gutter, from square to the
+  page, positive toward end B; and its band;
+- the position: where the lens's optical centre is along the gutter, less
+  the pane's centre, positive toward end B; and its band. The pane's span
+  (PANE_SPAN_MM, the `pane_span_mm` option) is the scanner design's value,
+  not measured, and the card's end A is taken to lie at the pane's front
+  end;
+- the camera's band: the worse of the two;
+- for information only: the picture's rotation about the lens axis (the
+  angle of the card's gutter side against the nearest picture axis,
+  clockwise on screen positive), the total tilt from square, and the tilt
+  about the gutter (positive when the lens points toward the card's outer
+  edge);
+- where the card's gutter side falls against the nearest picture edge that
   runs the same way, in mm on the card, at the card's middle and at each
   end: inside the picture (part of the facing page shows) or outside it
   (that much of the page at the gutter is missing);
-- the resolution on the card, in DPI, along the gutter edge and across it;
-- how much of the picture the card fills;
-- a band for rotation and for tilt (good, acceptable, adjust), and the
-  camera's band, the worse of the two.
+- the resolution in DPI, along the gutter and across it, on the card at
+  the picture's centre; how much of the picture the card fills; and the
+  markers read and those expected in view.
 
 The module returns codes and numbers only. The interface words the advice
-("turn the camera a little clockwise") from them, in both languages.
+("turn the camera a little on its screw") from them, in both languages.
 
 Camera model: a pinhole with square pixels, the principal point at the
 picture's centre and one radial distortion term (k1), fitted with the pose
-from the markers' 16 corners when at least three markers are read; without
-it an ordinary lens gives 0.6 to 0.9 degrees of false tilt. The focal length
-in pixels comes, in this order, from `focal_px`; the EXIF focal length and
-the sensor width of a known camera model; EXIF FocalPlaneXResolution; EXIF
-FocalLengthIn35mmFilm; and failing all of these, from the card's scale and
-an assumed lens-to-card distance (`distance_mm`), when the result says the
-focal length was assumed. The tilt scales with the focal length used, so a
-focal length 10% wrong gives a tilt 10% wrong. The focal length is also
-solved from the card alone when the card is tilted more than
+from the markers' corners when at least three markers are read. The focal
+length in pixels comes, in this order, from `focal_px`; the EXIF focal
+length and the sensor width of a known camera model; EXIF
+FocalPlaneXResolution; EXIF FocalLengthIn35mmFilm; and failing all of
+these, from the card's scale and an assumed lens-to-card distance
+(`distance_mm`), when the result says the focal length was assumed. Yaw and
+tilt scale with the focal length used, and the position with the distance
+it implies, so a focal length 10% wrong gives them 10% wrong. The focal
+length is also solved from the card alone when the card is tilted more than
 FOCAL_SOLVE_MIN_TILT_DEG; closer to square that solution is ill-conditioned
 and is not used.
-
-Two copies of the card can share a picture: one on each page of a book open
-in the cradle, one seen nearly square-on and the other foreshortened. Every
-detection of each marker is kept, the markers are grouped into cards by
-geometry (group_cards), and the card that faces the camera most squarely is
-read. A group of markers is one card when a single homography maps the
-card's marker corners onto all of them to within CARD_FIT_LIMIT of a marker
-side (card_fit). Markers that do not group into cards that way are refused
-as INCONSISTENT and never read, whatever their number.
 
 The picture is the test capture's JPEG as the sensor delivered it. It is
 turned upright by the camera's rotation, as capture.page_layout turns it,
@@ -60,34 +79,46 @@ capture screen shows the picture.
 OpenCV is imported only when a picture is read (`opencv()`), so the rest of
 the backend imports and runs without it; `available()` says whether it can
 be imported. The calls used are the same on OpenCV 4.7 and later, 4.x and
-5.x (checked on 4.11 with numpy 1.26, and on 5.1).
+5.x.
 
-The mathematics is that of the card's command-line reader, which was tested
-on synthetic photographs only. No real photograph of a printed card has been
-read yet, so the limits below are first limits, set to be tuned.
+The readings have been tested on synthetic pictures only. No real
+photograph of a printed card has been read yet, so the limits below are
+first limits, set to be tuned.
 
 Version: 0.5.0
 """
 
 import io
+import itertools
 import math
 
 import numpy as np
 
+from capture.alignment_card_pose import (  # noqa: F401  (re-exported for callers of this module)
+    K1_MAX_ABS, K1_MAX_STD, _distortion, fit_pose_k1, solve_focal, solve_pose,
+)
+
 # ---------------------------------------------------------------- limits
-# Bands, in degrees: good up to GOOD, acceptable up to ACCEPTABLE, adjust above.
-ROTATION_GOOD = 0.5
-ROTATION_ACCEPTABLE = 1.5
-TILT_GOOD = 0.5
-TILT_ACCEPTABLE = 1.5
+# Bands: good up to GOOD, acceptable up to ACCEPTABLE, adjust above.
+YAW_GOOD = 0.5                   # degrees
+YAW_ACCEPTABLE = 1.5
+# Provisional until measured on a scanner.
+POSITION_GOOD_MM = 3.0
+POSITION_ACCEPTABLE_MM = 10.0
 
 # The picture may leave out at most this much of the page at the gutter (mm)
 # before the interface asks for the camera to be moved toward the gutter.
 GUTTER_OUTSIDE_TOLERANCE_MM = 1.0
 
-# Below this marker size (px) the card is too small in the picture for a
-# reliable reading; the result says so.
-MIN_MARKER_SIDE_PX = 40
+# A marker smaller than this in the picture (px a side) is not counted on:
+# the card is too small for a reliable reading while fewer than two of the
+# markers read reach it, and a marker in view below it is not expected to
+# be read.
+MIN_MARKER_SIDE_PX = 24
+
+# The glass pane's clear length along the gutter, by the scanner's design
+# (19 in); its centre is half of it from the front end, where end A lies.
+PANE_SPAN_MM = 482.6
 
 DEFAULT_DISTANCE_MM = 450.0      # assumed lens-to-card distance, last resort
 DETECT_MAX_SIDE = 2400           # pictures are detected at this size first
@@ -95,33 +126,66 @@ OVERLAY_MAX_SIDE = 1600          # long side of the overlay picture
 OVERLAY_JPEG_QUALITY = 85
 # Markers are one card when the RMS corner residual of one homography fitted
 # to them is at most this fraction of their marker side. On synthetic
-# pictures an honest card fits to about 0.0015; a card filling the picture
-# through a lens with k1 = 0.3 (K1_MAX_ABS) to about 0.05; markers taken from
-# two cards on facing pages to 0.5 or more.
+# pictures an honest card fits to about 0.0015, and a card filling the
+# picture through a lens with k1 = 0.3 (K1_MAX_ABS) to about 0.05.
 CARD_FIT_LIMIT = 0.1
+# A marker whose own residual against the consensus exceeds this fraction
+# of the marker side disagrees with the card, and is dropped.
+MARKER_FIT_LIMIT = 0.2
 SAME_MARKER = 0.5                # detections of one id whose centres are closer than this
                                  # fraction of a marker side are one marker
-TILT_TIE_DEG = 2.0               # two cards whose tilts differ by less are a tie, broken by size
 FOCAL_SOLVE_MIN_TILT_DEG = 4.0   # below this the self-calibration is ill-conditioned
-K1_MAX_STD = 0.01                # a k1 less certain than this is not used
-K1_MAX_ABS = 0.3                 # nor one larger than any lens here should need
 
 BANDS = ("good", "acceptable", "adjust")
 
-# ---------------------------------------------------------------- the card (v1)
-# Millimetres; origin where the gutter edge meets end A; x along the gutter
-# edge towards end B; y away from the gutter. Must match the card's PDFs.
-CARD_VERSION = "v1"
-CARD_W = 250.0
-CARD_H = 180.0
-MARKER = 36.0
-MARKER_INSET = 9.0
+# ---------------------------------------------------------------- the cards (v2)
+# Must match the cards' PDFs.
+CARD_VERSION = "v2"
+CARD_W = 265.0                   # along the gutter (x)
+CARD_H = 195.0                   # away from the gutter (y)
+
+LEFT_CAMERA = "left_camera"
+RIGHT_CAMERA = "right_camera"
+CARDS = (LEFT_CAMERA, RIGHT_CAMERA)
+RIGHT_CAMERA_ID_OFFSET = 50
+
+# (id on the left camera's card, x, y, side): x and y are the marker's
+# corner nearest end A and the gutter side. Ids 3 and 7 are on neither card.
+LAYOUT = (
+    # The core, 16 mm.
+    (0, 166.0, 9.0, 16.0), (1, 192.0, 9.0, 16.0), (2, 218.0, 9.0, 16.0), (4, 244.0, 9.0, 16.0),
+    (5, 166.0, 33.33, 16.0), (6, 192.0, 33.33, 16.0), (8, 218.0, 33.33, 16.0), (9, 244.0, 33.33, 16.0),
+    (10, 166.0, 57.67, 16.0), (11, 192.0, 57.67, 16.0), (12, 218.0, 57.67, 16.0), (13, 244.0, 57.67, 16.0),
+    (14, 166.0, 82.0, 16.0), (15, 192.0, 82.0, 16.0), (16, 218.0, 82.0, 16.0), (17, 244.0, 82.0, 16.0),
+    # The frame, 24 mm.
+    (18, 9.0, 9.0, 24.0), (19, 49.0, 9.0, 24.0), (20, 89.0, 9.0, 24.0), (21, 129.0, 9.0, 24.0),
+    (22, 9.0, 60.0, 24.0), (23, 129.0, 60.0, 24.0), (24, 9.0, 111.0, 24.0), (25, 129.0, 111.0, 24.0),
+    (26, 9.0, 162.0, 24.0), (27, 49.0, 162.0, 24.0), (28, 89.0, 162.0, 24.0), (29, 129.0, 162.0, 24.0),
+    (30, 171.0, 162.0, 24.0), (31, 213.0, 162.0, 24.0), (32, 171.0, 116.0, 24.0), (33, 213.0, 116.0, 24.0),
+)
+
+# {card: {id: (x, y, side)}}
 MARKERS = {
-    21: (MARKER_INSET, MARKER_INSET),
-    22: (CARD_W - MARKER_INSET - MARKER, MARKER_INSET),
-    23: (CARD_W - MARKER_INSET - MARKER, CARD_H - MARKER_INSET - MARKER),
-    24: (MARKER_INSET, CARD_H - MARKER_INSET - MARKER),
+    LEFT_CAMERA: {mid: (x, y, s) for mid, x, y, s in LAYOUT},
+    RIGHT_CAMERA: {mid + RIGHT_CAMERA_ID_OFFSET: (x, y, s) for mid, x, y, s in LAYOUT},
 }
+CARD_OF = {mid: card for card, markers in MARKERS.items() for mid in markers}
+
+# +1 where the card's x cross y points out of the printed face, toward the
+# camera; -1 where it points into the page. Seen printed side up with end A
+# toward the viewer, the right camera's card has its gutter side on the
+# right, so x runs away from the viewer and y to the left: x cross y points
+# up out of the sheet. The left camera's card, its mirror image, has y
+# running to the right, and x cross y points down into the sheet.
+FACE = {RIGHT_CAMERA: 1.0, LEFT_CAMERA: -1.0}
+
+# The card each page role's camera reads. The roles name pages
+# (capture.camera_roles): "left" the even/verso page, whose gutter is on its
+# right as the operator faces the scanner, and "right" the odd/recto page,
+# whose gutter is on its left. The cameras look across the gutter, so the
+# left camera photographs the odd/recto page and the right camera the
+# even/verso page.
+CARD_FOR_ROLE = {"right": LEFT_CAMERA, "left": RIGHT_CAMERA}
 
 # Sensor width (long side, mm) by EXIF model. Values from the makers'
 # published sensor sizes; check against a real file's EXIF before relying on them.
@@ -137,6 +201,7 @@ NO_MARKERS = "no_markers"
 ONE_MARKER = "one_marker"
 UNREADABLE = "unreadable"
 INCONSISTENT = "inconsistent"
+WRONG_CARD = "wrong_card"        # only the other camera's card is in the picture
 
 
 class AlignmentUnavailable(RuntimeError):
@@ -169,14 +234,21 @@ def available() -> bool:
 
 
 def marker_corners_mm(mid):
-    """Card coordinates of a marker's corners in ArUco order (TL, TR, BR, BL).
+    """Card coordinates of a marker's corners in ArUco order (TL, TR, BR, BL of the marker's pattern).
 
-    The marker is printed upright with the card's text, so its top row is at
-    the larger y.
+    The marker's top row (TL to TR) is at the larger y on both cards. Seen
+    printed side up with end A toward the viewer, the marker on the right
+    camera's card is turned a quarter turn counterclockwise, so its left
+    side is toward end A; on the left camera's card it is turned a quarter
+    turn clockwise, so its left side is toward end B.
     """
-    x, y = MARKERS[mid]
-    return np.array([[x, y + MARKER], [x + MARKER, y + MARKER],
-                     [x + MARKER, y], [x, y]], dtype=np.float64)
+    card = CARD_OF[mid]
+    x, y, s = MARKERS[card][mid]
+    if card == RIGHT_CAMERA:
+        corners = [[x, y + s], [x + s, y + s], [x + s, y], [x, y]]
+    else:
+        corners = [[x + s, y + s], [x, y + s], [x, y], [x + s, y]]
+    return np.array(corners, dtype=np.float64)
 
 
 # ---------------------------------------------------------------- detection
@@ -184,7 +256,7 @@ def make_detector():
     """Return a function gray -> (corners, ids) using the ArucoDetector API."""
     cv2 = opencv()
     aruco = cv2.aruco
-    dictionary = aruco.getPredefinedDictionary(aruco.DICT_4X4_50)
+    dictionary = aruco.getPredefinedDictionary(aruco.DICT_4X4_100)
     params = aruco.DetectorParameters()
     params.cornerRefinementMethod = aruco.CORNER_REFINE_SUBPIX
     detector = aruco.ArucoDetector(dictionary, params)
@@ -201,7 +273,7 @@ def marker_side(pts):
 
 
 def card_fit(markers):
-    """How far markers {id: 4x2 corners} are from one flat card.
+    """How far markers {id: 4x2 corners} of one card are from one flat card.
 
     One homography is fitted from the card's marker corners (mm) to all the
     corners found; the result is the RMS distance between the corners found
@@ -219,60 +291,109 @@ def card_fit(markers):
     return rms / max(1e-9, float(np.mean([marker_side(markers[i]) for i in ids])))
 
 
-def group_cards(detections):
-    """The detections [(id, corners)] grouped into cards [{id: corners}]; None when they do not group.
+def _marker_residuals(H, objs, imgs, side):
+    """Each detection's RMS corner residual under H, as a fraction of `side`."""
+    proj = apply_h(H, objs.reshape(-1, 2)).reshape(-1, 4, 2)
+    return np.sqrt(np.mean(np.sum((proj - imgs) ** 2, axis=2), axis=1)) / side
 
-    Without an id found twice there is one card, and all its markers must
-    fit it. An id found twice means two cards: every assignment of the
-    detections to two cards that keeps each id once per card is tried, and
-    each card of two or more markers must fit (card_fit within
-    CARD_FIT_LIMIT); a card of one marker cannot be checked. Of the
-    assignments that fit, the one with the fewest cards of a single marker
-    is taken, then the one with the smallest residual. An id found more than
-    twice, or no assignment that fits, gives None.
+
+def fit_card(detections):
+    """The markers of one card that agree on one flat card: ({id: 4x2 corners} or None, how many dropped).
+
+    detections are [(id, corners)] of one card's ids, an id possibly more
+    than once. Each pair of detections with different ids proposes a
+    homography (card mm to picture px); the proposal under which most
+    detections lie within MARKER_FIT_LIMIT of a marker side, then the one
+    with the smallest residual, is the consensus. It is refitted to those
+    detections until they are the same twice running. The rest are dropped: a
+    detection with a misread id, or one of a marker that does not lie on
+    the card's plane. The result is None (the card is inconsistent) when no
+    two markers agree, when as many detections are dropped as are kept,
+    when an id is kept twice, or when the markers kept fit one card no
+    better than CARD_FIT_LIMIT (card_fit). Fewer than two detections are
+    returned as they are: one marker cannot be checked.
     """
-    by_id = {}
-    for mid, pts in detections:
-        by_id.setdefault(mid, []).append(pts)
-    if any(len(v) > 2 for v in by_id.values()):
-        return None
-    if all(len(v) == 1 for v in by_id.values()):
-        card = {mid: v[0] for mid, v in by_id.items()}
-        return [card] if len(card) < 2 or card_fit(card) <= CARD_FIT_LIMIT else None
-    items = [(mid, pts) for mid in sorted(by_id) for pts in by_id[mid]]
-    fits = {}
+    cv2 = opencv()
+    if len(detections) < 2:
+        return {mid: pts for mid, pts in detections}, 0
+    ids = [mid for mid, _ in detections]
+    objs = np.array([marker_corners_mm(mid) for mid in ids])
+    imgs = np.array([np.asarray(pts, np.float64) for _, pts in detections])
+    side = max(1e-9, float(np.median([marker_side(p) for p in imgs])))
 
-    def fit(group):
-        if group not in fits:
-            fits[group] = 0.0 if len(group) < 2 else card_fit({items[k][0]: items[k][1] for k in group})
-        return fits[group]
+    def fit(indices):
+        H, _ = cv2.findHomography(objs[indices].reshape(-1, 2), imgs[indices].reshape(-1, 2), 0)
+        return H
 
     best = None
-    for mask in range(2 ** (len(items) - 1)):  # the first detection is always on the first card
-        groups = (tuple(k for k in range(len(items)) if k == 0 or not (mask >> (k - 1)) & 1),
-                  tuple(k for k in range(1, len(items)) if (mask >> (k - 1)) & 1))
-        if any(len({items[k][0] for k in g}) < len(g) for g in groups):
+    for a, b in itertools.combinations(range(len(ids)), 2):
+        if ids[a] == ids[b]:
             continue
-        residuals = [fit(g) for g in groups if g]
-        if any(r > CARD_FIT_LIMIT for r in residuals):
+        H = fit([a, b])
+        if H is None:
             continue
-        key = (sum(1 for g in groups if len(g) == 1), sum(residuals))
-        if best is None or key < best[0]:
-            best = (key, groups)
+        res = _marker_residuals(H, objs, imgs, side)
+        inliers = res <= MARKER_FIT_LIMIT
+        if not (inliers[a] and inliers[b]):
+            continue
+        key = (int(inliers.sum()), -float(res[inliers].sum()))
+        if best is None or key > best[0]:
+            best = (key, inliers)
     if best is None:
-        return None
-    return [{items[k][0]: items[k][1] for k in g} for g in best[1] if g]
+        return None, len(ids)
+    inliers = best[1]
+    for _ in range(5):
+        H = fit(np.flatnonzero(inliers))
+        if H is None:
+            return None, len(ids)
+        again = _marker_residuals(H, objs, imgs, side) <= MARKER_FIT_LIMIT
+        if np.array_equal(again, inliers) or again.sum() < 2:
+            break
+        inliers = again
+    kept = np.flatnonzero(inliers)
+    dropped = len(ids) - len(kept)
+    kept_ids = [ids[k] for k in kept]
+    if len(kept) < 2 or len(kept) <= dropped or len(set(kept_ids)) < len(kept_ids):
+        return None, dropped
+    markers = {ids[k]: imgs[k] for k in kept}
+    if card_fit(markers) > CARD_FIT_LIMIT:
+        return None, dropped
+    return markers, dropped
+
+
+def _seen_whole(found, w, h):
+    """True when, for one card, the markers found fit and every marker of it in the picture was found.
+
+    A homography fitted to the card's markers puts the others in the w x h
+    picture; a marker counts when its corners all fall inside the picture
+    and its side reaches MIN_MARKER_SIDE_PX.
+    """
+    cv2 = opencv()
+    for card in CARDS:
+        mine = {mid: pts for mid, pts in found if CARD_OF[mid] == card}
+        if len(mine) < 2 or len(mine) != sum(1 for mid, _ in found if CARD_OF[mid] == card):
+            continue
+        if card_fit(mine) > CARD_FIT_LIMIT:
+            continue
+        ids = sorted(mine)
+        H, _ = cv2.findHomography(np.vstack([marker_corners_mm(i) for i in ids]),
+                                  np.vstack([mine[i] for i in ids]), 0)
+        if H is None:
+            continue
+        expected = _in_view(lambda c: apply_h(H, c), card, w, h)
+        if set(expected) <= set(mine):
+            return True
+    return False
 
 
 def detect_card(gray, detect):
-    """Find the card's markers: every detection of ids 21 to 24, as [(id, 4x2 corners in full-size pixels)].
+    """Find the cards' markers: every detection of a card's id, as [(id, 4x2 corners in full-size pixels)].
 
-    Two copies of the card can share a picture, so an id can be found twice.
-    The picture is searched at reduced size first, then at full size, unless
-    the first pass found each of the four ids once and they fit one card. A
-    detection whose centre lies within SAME_MARKER of a marker side of a
-    detection already kept with the same id is that marker again, and is not
-    kept twice.
+    The picture is searched at reduced size first, then at full size,
+    unless the first pass found every marker of one card that lies in the
+    picture (_seen_whole). A detection whose centre lies within SAME_MARKER
+    of a marker side of a detection already kept with the same id is that
+    marker again, and is not kept twice. Ids on neither card are ignored.
     """
     cv2 = opencv()
     h, w = gray.shape[:2]
@@ -288,14 +409,14 @@ def detect_card(gray, detect):
         if ids is not None:
             for c, i in zip(corners, ids.flatten()):
                 i = int(i)
-                if i not in MARKERS:
+                if i not in CARD_OF:
                     continue
                 pts = (c.reshape(4, 2).astype(np.float64) + 0.5) / s - 0.5
                 if any(j == i and np.linalg.norm(q.mean(axis=0) - pts.mean(axis=0)) < SAME_MARKER * marker_side(q)
                        for j, q in found):
                     continue
                 found.append((i, pts))
-        if sorted(i for i, _ in found) == sorted(MARKERS) and card_fit(dict(found)) <= CARD_FIT_LIMIT:
+        if s < 1.0 and _seen_whole(found, w, h):
             break
     # Refine every corner on the full-size picture.
     refined = []
@@ -306,6 +427,20 @@ def detect_card(gray, detect):
         cv2.cornerSubPix(gray, p, (win, win), (-1, -1), crit)
         refined.append((i, p.reshape(4, 2).astype(np.float64)))
     return refined
+
+
+def _in_view(to_pixels, card, w, h):
+    """The ids of the card's markers that lie wholly inside the w x h picture, at least MIN_MARKER_SIDE_PX
+    a side there; to_pixels maps card mm (N x 2) to picture px."""
+    ids = sorted(MARKERS[card])
+    q = np.asarray(to_pixels(np.vstack([marker_corners_mm(i) for i in ids]))).reshape(-1, 4, 2)
+    out = []
+    for mid, c in zip(ids, q):
+        inside = np.all(c[:, 0] >= -0.5) and np.all(c[:, 1] >= -0.5) and \
+            np.all(c[:, 0] <= w - 0.5) and np.all(c[:, 1] <= h - 0.5)
+        if inside and marker_side(c) >= MIN_MARKER_SIDE_PX:
+            out.append(mid)
+    return out
 
 
 # ---------------------------------------------------------------- picture and EXIF
@@ -379,8 +514,8 @@ def focal_from_exif(exif, w, h):
 
 
 # ---------------------------------------------------------------- geometry
-def band(deg, good, acceptable):
-    a = abs(deg)
+def band(value, good, acceptable):
+    a = abs(value)
     return "good" if a <= good else ("acceptable" if a <= acceptable else "adjust")
 
 
@@ -401,31 +536,6 @@ def jacobian(H, x, y):
     J = np.array([[H[0, 0] * s - u * H[2, 0], H[0, 1] * s - u * H[2, 1]],
                   [H[1, 0] * s - v * H[2, 0], H[1, 1] * s - v * H[2, 1]]]) / (s * s)
     return J
-
-
-def solve_focal(H, w, h):
-    """Focal length from the homography alone (square pixels, centred principal point).
-
-    Returns f in pixels, or None when the two constraints do not give a
-    positive value. Ill-conditioned near fronto-parallel; the caller decides.
-    """
-    T = np.array([[1, 0, -(w - 1) / 2.0], [0, 1, -(h - 1) / 2.0], [0, 0, 1]])
-    G = T @ H
-    G = G / np.linalg.norm(G[:, 0])
-    a1 = G[0, 0] * G[0, 1] + G[1, 0] * G[1, 1]
-    b1 = G[2, 0] * G[2, 1]
-    a2 = G[0, 0] ** 2 + G[1, 0] ** 2 - G[0, 1] ** 2 - G[1, 1] ** 2
-    b2 = G[2, 0] ** 2 - G[2, 1] ** 2
-    # a/f^2 + b = 0 for both, least squares in u = 1/f^2
-    A = np.array([a1, a2])
-    B = -np.array([b1, b2])
-    den = float(A @ A)
-    if den <= 0:
-        return None
-    u = float(A @ B) / den
-    if u <= 0:
-        return None
-    return 1.0 / math.sqrt(u)
 
 
 def picture_edges(w, h):
@@ -475,117 +585,25 @@ def gutter_position(to_card, w, h):
     }
 
 
-def fit_pose_k1(obj3, img, K, rvec, tvec):
-    """Refine pose and one radial distortion term k1 together (Levenberg-Marquardt).
-
-    A homography keeps straight lines straight and radial distortion bends
-    them, so the markers' corners along the card's long edges separate k1
-    from tilt. Returns rvec, tvec, k1, its standard error, RMS error.
-    """
-    cv2 = opencv()
-    p = np.concatenate([np.ravel(rvec), np.ravel(tvec), [0.0]]).astype(np.float64)
-    steps = np.array([1e-6, 1e-6, 1e-6, 1e-4, 1e-4, 1e-4, 1e-6])
-
-    def resid(q):
-        D = np.array([q[6], 0.0, 0.0, 0.0, 0.0])
-        proj, _ = cv2.projectPoints(obj3, q[:3], q[3:6], K, D)
-        return (proj.reshape(-1, 2) - img).ravel()
-
-    lam = 1e-3
-    r = resid(p)
-    cost = float(r @ r)
-    for _ in range(50):
-        J = np.empty((len(r), 7))
-        for j in range(7):
-            dq = np.zeros(7)
-            dq[j] = steps[j]
-            J[:, j] = (resid(p + dq) - r) / steps[j]
-        A = J.T @ J
-        g = J.T @ r
-        improved = False
-        for _ in range(10):
-            delta = np.linalg.solve(A + lam * np.diag(np.diag(A)), -g)
-            q = p + delta
-            rq = resid(q)
-            cq = float(rq @ rq)
-            if cq < cost:
-                p, r, cost, lam, improved = q, rq, cq, lam * 0.3, True
-                break
-            lam *= 10.0
-        if not improved or np.max(np.abs(delta) / steps) < 1e-2:
-            break
-    J = np.empty((len(r), 7))
-    for j in range(7):
-        dq = np.zeros(7)
-        dq[j] = steps[j]
-        J[:, j] = (resid(p + dq) - r) / steps[j]
-    dof = max(1, len(r) - 7)
-    sigma2 = cost / dof
-    try:
-        cov = np.linalg.inv(J.T @ J) * sigma2
-        k1_std = float(math.sqrt(max(0.0, cov[6, 6])))
-    except np.linalg.LinAlgError:
-        k1_std = float("inf")
-    rms = math.sqrt(cost / (len(r) / 2))
-    return p[:3].reshape(3, 1), p[3:6].reshape(3, 1), float(p[6]), k1_std, rms
+def _square_tilt(R, face):
+    """The angle (degrees) between the lens axis and the page's normal toward the camera."""
+    return math.degrees(math.acos(max(-1.0, min(1.0, -face * R[2, 2]))))
 
 
-def solve_pose(obj3, img, K):
-    """Planar pose without distortion: both IPPE solutions, keep the better
-    one, refine with LM. Returns rvec, tvec, RMS reprojection error."""
-    cv2 = opencv()
-    n, rvecs, tvecs, errs = cv2.solvePnPGeneric(obj3, img, K, None, flags=cv2.SOLVEPNP_IPPE)
-    best = int(np.argmin(np.asarray(errs).ravel()))
-    rvec, tvec = rvecs[best], tvecs[best]
-    rvec, tvec = cv2.solvePnPRefineLM(obj3, img, K, None, rvec, tvec)
-    proj, _ = cv2.projectPoints(obj3, rvec, tvec, K, None)
-    err = float(np.sqrt(np.mean(np.sum((proj.reshape(-1, 2) - img) ** 2, axis=1))))
-    return rvec, tvec, err
-
-
-def _distortion(obj3, img, K, rvec, tvec, err0, marker_count, fit_distortion):
-    """analyse's radial distortion: (rvec, tvec, k1, k1_std, err, distortion).
-
-    The pose and error are those given, and k1 0, unless the fit is asked
-    for, at least three markers were found and k1 is well determined
-    (distortion "fitted"); otherwise distortion says why not.
-    """
-    k1, k1_std, err = 0.0, None, err0
-    distortion = "not_fitted"
-    if fit_distortion:
-        if marker_count < 3:
-            distortion = "too_few_markers"
-        else:
-            rv, tv, k1f, k1_std, errf = fit_pose_k1(obj3, img, K, rvec, tvec)
-            if k1_std <= K1_MAX_STD and abs(k1f) <= K1_MAX_ABS:
-                rvec, tvec, k1, err = rv, tv, k1f, errf
-                distortion = "fitted"
-            else:
-                distortion = "undetermined"
-    return rvec, tvec, k1, k1_std, err, distortion
-
-
-def _missing_markers(found, to_pixels, w, h):
-    """Each marker not found, in id order, and whether it falls outside the w x h picture."""
-    missing = []
-    for mid in sorted(MARKERS):
-        if mid in found:
-            continue
-        q = to_pixels(marker_corners_mm(mid))
-        out = bool(np.any(q[:, 0] < 0) or np.any(q[:, 1] < 0) or np.any(q[:, 0] > w - 1) or np.any(q[:, 1] > h - 1))
-        missing.append({"id": mid, "outside_picture": out})
-    return missing
-
-
-def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM, fit_distortion=True):
+def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM, fit_distortion=True,
+            pane_span_mm=PANE_SPAN_MM):
     """The reading of one card whose markers {id: corners} were found (at least two)."""
     cv2 = opencv()
     h, w = gray.shape[:2]
     ids = sorted(found)
+    card = CARD_OF[ids[0]]
+    face = FACE[card]
     obj = np.vstack([marker_corners_mm(i) for i in ids])
     img = np.vstack([found[i] for i in ids])
 
     H, _ = cv2.findHomography(obj, img, 0)
+    # The point of the card at the picture's centre, where the scale is taken.
+    cx, cy = apply_h(np.linalg.inv(H), [((w - 1) / 2.0, (h - 1) / 2.0)])[0]
 
     # Focal length.
     f_solved = solve_focal(H, w, h)
@@ -595,7 +613,7 @@ def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM
     if focal is None:
         focal, src = focal_from_exif(exif, w, h)
     assumed = False
-    J = jacobian(H, CARD_W / 2.0, CARD_H / 2.0)
+    J = jacobian(H, cx, cy)
     px_per_mm = math.sqrt(abs(np.linalg.det(J)))
     if focal is None:
         focal = px_per_mm * distance_mm
@@ -608,8 +626,7 @@ def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM
     # If the card is tilted enough, the self-solved focal length is meaningful;
     # use it when nothing better is known.
     R, _ = cv2.Rodrigues(rvec)
-    total_tilt = math.degrees(math.acos(max(-1.0, min(1.0, -R[2, 2]))))
-    solved_ok = f_solved is not None and total_tilt >= FOCAL_SOLVE_MIN_TILT_DEG
+    solved_ok = f_solved is not None and _square_tilt(R, face) >= FOCAL_SOLVE_MIN_TILT_DEG
     if assumed and solved_ok:
         focal, src, assumed = f_solved, "solved", False
         K[0, 0] = K[1, 1] = focal
@@ -622,10 +639,13 @@ def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM
     R, _ = cv2.Rodrigues(rvec)
     t = tvec.ravel()
 
-    a = R[2, :]  # camera's viewing direction in card coordinates
-    total_tilt = math.degrees(math.acos(max(-1.0, min(1.0, -a[2]))))
-    tilt_gutter = math.degrees(math.atan2(a[1], -a[2]))  # + : lens points toward the outer edge
-    tilt_along = math.degrees(math.atan2(a[0], -a[2]))   # + : lens points toward end B
+    a = R[2, :]                      # the lens axis in card coordinates
+    up = -face * a[2]                # its part along the page's normal, away from the camera
+    total_tilt = _square_tilt(R, face)
+    tilt_gutter = math.degrees(math.atan2(a[1], up))   # + : lens points toward the outer edge
+    yaw = math.degrees(math.atan2(a[0], up))           # + : lens points toward end B
+    centre = -R.T @ t                # the lens's optical centre in card coordinates
+    position = float(centre[0] - pane_span_mm / 2.0)
 
     # Homography of the undistorted picture, and the maps between picture and card.
     Hu = K @ np.column_stack([R[:, 0], R[:, 1], t])
@@ -649,9 +669,9 @@ def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM
     ang = math.degrees(math.atan2(g[1, 1] - g[0, 1], g[1, 0] - g[0, 0]))
     rot = ang - 90.0 * round(ang / 90.0)
 
-    # DPI at the card centre, through the full camera model.
-    c0, cx_, cy_ = to_pixels([(CARD_W / 2, CARD_H / 2), (CARD_W / 2 + 1, CARD_H / 2),
-                              (CARD_W / 2, CARD_H / 2 + 1)])
+    # DPI on the card at the picture's centre, through the full camera model.
+    cx, cy = to_card([((w - 1) / 2.0, (h - 1) / 2.0)])[0]
+    c0, cx_, cy_ = to_pixels([(cx, cy), (cx + 1, cy), (cx, cy + 1)])
     dpi_x = float(np.linalg.norm(cx_ - c0)) * 25.4
     dpi_y = float(np.linalg.norm(cy_ - c0)) * 25.4
 
@@ -667,21 +687,18 @@ def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM
 
     gut = gutter_position(to_card, w, h)
 
-    # Missing markers: outside the picture or unreadable inside it.
-    missing = _missing_markers(found, to_pixels, w, h)
-    side_px = float(np.mean([np.linalg.norm(found[i][k] - found[i][(k + 1) % 4])
-                             for i in ids for k in range(4)]))
-
-    rotation_band = band(rot, ROTATION_GOOD, ROTATION_ACCEPTABLE)
-    tilt_band = band(total_tilt, TILT_GOOD, TILT_ACCEPTABLE)
+    sides = [marker_side(found[i]) for i in ids]
+    yaw_band = band(yaw, YAW_GOOD, YAW_ACCEPTABLE)
+    position_band = band(position, POSITION_GOOD_MM, POSITION_ACCEPTABLE_MM)
     return {
         "read": True,
         "card_version": CARD_VERSION,
+        "card": card,
         "width_px": w, "height_px": h,
         "markers_found": ids,
-        "markers_missing": missing,
-        "marker_side_px": side_px,
-        "card_too_small": side_px < MIN_MARKER_SIDE_PX,
+        "markers_expected_in_view": _in_view(to_pixels, card, w, h),
+        "marker_side_px": float(np.mean(sides)),
+        "card_too_small": sum(1 for s in sides if s >= MIN_MARKER_SIDE_PX) < 2,
         "reprojection_error_px": float(err),
         "reprojection_error_px_without_distortion": float(err0),
         # An infinite standard error (a singular fit) is not JSON: None.
@@ -689,15 +706,18 @@ def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM
         "distortion_k1_std": k1_std if k1_std is not None and math.isfinite(k1_std) else None,
         "distortion": distortion,
         "focal_px": float(focal), "focal_source": src, "focal_assumed": assumed,
+        "focal_mm": exif.get("focal_mm"),
         "assumed_distance_mm": float(distance_mm) if assumed else None,
         "focal_px_solved": f_solved if solved_ok else None,
+        "yaw_deg": float(yaw),
+        "yaw_band": yaw_band,
+        "position_mm": position,
+        "position_band": position_band,
+        "pane_span_mm": float(pane_span_mm),
+        "band": worse_band(yaw_band, position_band),
         "rotation_deg": float(rot),
-        "rotation_band": rotation_band,
         "tilt_deg": float(total_tilt),
         "tilt_about_gutter_deg": float(tilt_gutter),
-        "tilt_along_gutter_deg": float(tilt_along),
-        "tilt_band": tilt_band,
-        "band": worse_band(rotation_band, tilt_band),
         "gutter": gut,
         "dpi_along_gutter": dpi_x, "dpi_across_gutter": dpi_y,
         "card_fill_fraction": fill,
@@ -707,56 +727,68 @@ def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM
 
 
 # ---------------------------------------------------------------- reading a picture
-def read_gray(gray, exif=None, **options):
+def read_gray(gray, exif=None, *, expect_card=None, **options):
     """The reading of an upright grey picture; see read_jpeg for the result.
 
-    The markers are grouped into cards (group_cards) and each card of at
-    least two markers is analysed; the one with the smallest total tilt is
-    returned, or, among cards whose tilts are within TILT_TIE_DEG of it, the
-    one with the largest markers in the picture.
+    With expect_card, only that card's markers are read and the other
+    card's are ignored; without it, the card with more markers found is
+    read (the left camera's card on a tie).
     """
+    if expect_card is not None and expect_card not in CARDS:
+        raise ValueError(f"expect_card must be one of {CARDS}; got {expect_card!r}")
     detections = detect_card(gray, make_detector())
     h, w = gray.shape[:2]
-    cards = group_cards(detections)
-    readable = [card for card in cards or [] if len(card) >= 2]
-    if not readable:
-        why = INCONSISTENT if cards is None else (NO_MARKERS if not detections else ONE_MARKER)
-        return {"read": False, "why": why, "width_px": w, "height_px": h,
-                "markers_found": sorted({mid for mid, _ in detections}), "card_version": CARD_VERSION}
-    results = [analyse(gray, card, exif or {}, **options) for card in readable]
-    squarest = min(r["tilt_deg"] for r in results)
-    chosen = max((r for r in results if r["tilt_deg"] - squarest < TILT_TIE_DEG),
-                 key=lambda r: r["marker_side_px"])
-    chosen["cards_in_picture"] = len(cards)
-    return chosen
+    by_card = {card: [(mid, pts) for mid, pts in detections if CARD_OF[mid] == card] for card in CARDS}
+    card = expect_card or max(CARDS, key=lambda c: len(by_card[c]))
+    mine = by_card[card]
+    failed = {"read": False, "width_px": w, "height_px": h, "card_version": CARD_VERSION,
+              "card": card if expect_card or mine else None,
+              "markers_found": sorted({mid for mid, _ in mine})}
+    if len(mine) < 2:
+        other = by_card[RIGHT_CAMERA if card == LEFT_CAMERA else LEFT_CAMERA]
+        if expect_card is not None and len(other) >= 2:
+            why = WRONG_CARD
+        else:
+            why = NO_MARKERS if not mine else ONE_MARKER
+        return {**failed, "why": why}
+    markers, dropped = fit_card(mine)
+    if markers is None:
+        return {**failed, "why": INCONSISTENT, "markers_dropped": dropped}
+    result = analyse(gray, markers, exif or {}, **options)
+    result["markers_dropped"] = dropped
+    return result
 
 
-def read_jpeg(jpeg_bytes, *, rotation_deg=0, **options):
+def read_jpeg(jpeg_bytes, *, rotation_deg=0, expect_card=None, **options):
     """Read the card in a JPEG; returns (result, upright grey picture or None).
 
     The result is a dict of codes and numbers, JSON-safe. "read" says
-    whether the card was found; when it was not, "why" is NO_MARKERS,
-    ONE_MARKER (at least two markers are needed), INCONSISTENT (the markers
-    found do not fit one flat card, nor two) or UNREADABLE (the JPEG could
-    not be decoded). A reading says in "cards_in_picture" how many copies of
-    the card the picture holds (1 or 2); its markers_found and
-    markers_missing are those of the card read. options are analyse's:
-    focal_px, distance_mm, fit_distortion.
+    whether the card was read; when it was not, "why" is NO_MARKERS,
+    ONE_MARKER (at least two markers are needed), WRONG_CARD (only the other
+    camera's card is in the picture), INCONSISTENT (the markers found do not
+    agree on one flat card) or UNREADABLE (the JPEG could not be decoded).
+    "card" names the card read (LEFT_CAMERA or RIGHT_CAMERA); expect_card,
+    when given, is the only card read. A reading lists the ids of the
+    markers read (markers_found), of those that lie in the picture large
+    enough to be read (markers_expected_in_view), and how many markers were
+    dropped as disagreeing with the card (markers_dropped). options are
+    analyse's: focal_px, distance_mm, fit_distortion, pane_span_mm.
 
     Raises AlignmentUnavailable when OpenCV cannot be imported.
     """
     gray = decode_upright(jpeg_bytes, rotation_deg)
     if gray is None:
         return {"read": False, "why": UNREADABLE, "card_version": CARD_VERSION}, None
-    return read_gray(gray, read_exif(jpeg_bytes), **options), gray
+    return read_gray(gray, read_exif(jpeg_bytes), expect_card=expect_card, **options), gray
 
 
 def overlay_jpeg(gray, result):
     """A reduced JPEG of the picture with the reading drawn on it.
 
-    The card's outline in green, its gutter edge in red and thicker, and the
-    picture's centre lines. No text is drawn: the interface writes the
-    reading beside the picture, in the operator's language.
+    The card's outline in green, its gutter side in red and thicker, its end
+    A in blue and thicker, and the picture's centre lines. No text is drawn:
+    the interface writes the reading beside the picture, in the operator's
+    language.
     """
     cv2 = opencv()
     h, w = gray.shape[:2]
@@ -770,9 +802,11 @@ def overlay_jpeg(gray, result):
     if result.get("read"):
         o = (np.array(result["card_outline_px"]) + 0.5) * s - 0.5
         cv2.polylines(img, [np.round(o * 16).astype(np.int32)], True, (0, 200, 0), lw, cv2.LINE_AA, shift=4)
-        gutter = np.vstack([o[:26]])  # first side of the outline is the gutter edge
-        cv2.polylines(img, [np.round(gutter * 16).astype(np.int32)], False, (0, 0, 255), lw * 2,
-                      cv2.LINE_AA, shift=4)
+        # The outline runs gutter side, end B, outer side, end A, 25 points each.
+        sides = ((o[:26], (0, 0, 255)), (np.vstack([o[75:], o[:1]]), (255, 0, 0)))
+        for side, colour in sides:
+            cv2.polylines(img, [np.round(side * 16).astype(np.int32)], False, colour, lw * 2,
+                          cv2.LINE_AA, shift=4)
     ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, OVERLAY_JPEG_QUALITY])
     if not ok:
         raise RuntimeError("the overlay could not be encoded as JPEG")
@@ -781,8 +815,8 @@ def overlay_jpeg(gray, result):
 
 def summary(result):
     """The readings Captua records for a camera: the result without the outline and the picture's size."""
-    keep = ("card_version", "rotation_deg", "rotation_band", "tilt_deg", "tilt_about_gutter_deg",
-            "tilt_along_gutter_deg", "tilt_band", "band", "gutter", "dpi_along_gutter",
-            "dpi_across_gutter", "card_fill_fraction", "markers_found", "reprojection_error_px",
-            "focal_source", "focal_assumed", "distortion")
+    keep = ("card_version", "card", "yaw_deg", "yaw_band", "position_mm", "position_band", "pane_span_mm",
+            "band", "rotation_deg", "tilt_deg", "tilt_about_gutter_deg", "gutter", "dpi_along_gutter",
+            "dpi_across_gutter", "card_fill_fraction", "markers_found", "markers_dropped",
+            "reprojection_error_px", "focal_mm", "focal_source", "focal_assumed", "distortion")
     return {key: result.get(key) for key in keep}
