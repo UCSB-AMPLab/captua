@@ -15,6 +15,10 @@ forward). diag(1,-1,-1) puts the card face-on with its gutter edge at the
 bottom of the picture; a base roll of 90, 180 or 270 degrees moves the
 gutter edge to the picture's left, top or right edge.
 
+Two cards can share a picture, as on the two pages of an open book
+(render_cards, facing_card_pose), and a card's markers can be projected
+without rendering, through a lens with radial distortion (project_markers).
+
 The pictures are 3000 x 2000 px, half a 6000 x 4000 DSLR picture, so a case
 renders and reads in well under a second.
 
@@ -127,29 +131,78 @@ def background(w, h, rng):
 
 def render(w, h, f, R, t, seed=0, blur=0.9, noise=2.5, cover_marker=None, light=0.25):
     """(8-bit picture, true homography card mm -> picture px)."""
+    covers = () if cover_marker is None else (cover_marker,)
+    pic, (H,) = render_cards(w, h, f, [dict(R=R, t=t, covers=covers)], seed=seed, blur=blur,
+                             noise=noise, light=light)
+    return pic, H
+
+
+def render_cards(w, h, f, cards, seed=0, blur=0.9, noise=2.5, light=0.25):
+    """One picture of one or more cards: (8-bit picture, [true homography of each card]).
+
+    Each card is {"R", "t", "covers"}: its pose, and the lower-left corners
+    (card mm) of the 36 mm markers hidden under a grey patch. Cards are drawn
+    in order, a later card over an earlier one.
+    """
     rng = np.random.default_rng(seed)
-    H = pose_h(w, h, f, R, t)
     tex, A = texture()
-    c0, c1 = ac.apply_h(H, [(125.0, 90.0), (126.0, 90.0)])
-    px_per_mm = float(np.linalg.norm(c1 - c0))
-    sigma = max(0.0, 0.5 * TEXTURE_PX_PER_MM / px_per_mm)
-    src = cv2.GaussianBlur(tex.astype(np.float32), (0, 0), sigma) if sigma > 0.3 else tex.astype(np.float32)
-    M = H @ A
-    card = cv2.warpPerspective(src, M, (w, h), flags=cv2.INTER_LINEAR, borderValue=0)
-    mask = cv2.warpPerspective(np.ones(tex.shape, np.float32), M, (w, h), flags=cv2.INTER_LINEAR, borderValue=0)
-    # Laser black is not 0 and paper is not 255.
-    card = 22 + card * (232 - 22) / 255.0
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     illum = 1.0 - light * (xx / w) * 0.6 - light * (yy / h) * 0.4
-    pic = background(w, h, rng) * (1 - mask) + card * illum * mask
-    if cover_marker is not None:
-        x0, y0 = cover_marker  # card mm, lower-left of a 36 mm marker
-        q = ac.apply_h(H, [(x0 - 2, y0 - 2), (x0 + 38, y0 - 2), (x0 + 38, y0 + 38), (x0 - 2, y0 + 38)])
-        cv2.fillConvexPoly(pic, np.round(q).astype(np.int32), 170.0)
+    pic = background(w, h, rng)
+    homographies = []
+    for c in cards:
+        H = pose_h(w, h, f, c["R"], c["t"])
+        homographies.append(H)
+        c0, c1 = ac.apply_h(H, [(125.0, 90.0), (126.0, 90.0)])
+        px_per_mm = float(np.linalg.norm(c1 - c0))
+        sigma = max(0.0, 0.5 * TEXTURE_PX_PER_MM / px_per_mm)
+        src = cv2.GaussianBlur(tex.astype(np.float32), (0, 0), sigma) if sigma > 0.3 else tex.astype(np.float32)
+        M = H @ A
+        card = cv2.warpPerspective(src, M, (w, h), flags=cv2.INTER_LINEAR, borderValue=0)
+        mask = cv2.warpPerspective(np.ones(tex.shape, np.float32), M, (w, h), flags=cv2.INTER_LINEAR,
+                                   borderValue=0)
+        # Laser black is not 0 and paper is not 255.
+        card = 22 + card * (232 - 22) / 255.0
+        pic = pic * (1 - mask) + card * illum * mask
+    for c, H in zip(cards, homographies):
+        for x0, y0 in c.get("covers", ()):
+            q = ac.apply_h(H, [(x0 - 2, y0 - 2), (x0 + 38, y0 - 2), (x0 + 38, y0 + 38), (x0 - 2, y0 + 38)])
+            cv2.fillConvexPoly(pic, np.round(q).astype(np.int32), 170.0)
     if blur > 0:
         pic = cv2.GaussianBlur(pic, (0, 0), blur)
     pic = pic + rng.normal(0, noise, pic.shape).astype(np.float32)
-    return np.clip(pic, 0, 255).astype(np.uint8), H
+    return np.clip(pic, 0, 255).astype(np.uint8), homographies
+
+
+def facing_card_pose(R, t, fold_deg, gap_mm=6.0):
+    """The pose of a second card on the facing page of an open book.
+
+    The first card has pose (R, t). The second lies with its gutter edge
+    along the first card's gutter edge, gap_mm across the gutter from it,
+    turned end for end so that it reads upright on its own page, on a page
+    that rises fold_deg toward the camera from the first card's plane: the
+    two pages of a book in a V-shaped cradle.
+    """
+    a = math.radians(fold_deg)
+    c1 = np.array([-1.0, 0.0, 0.0])                    # the card's x: along the gutter, reversed
+    c2 = np.array([0.0, -math.cos(a), math.sin(a)])    # its y: away from the gutter, up the page
+    M = np.column_stack([c1, c2, np.cross(c1, c2)])
+    origin = np.array([ac.CARD_W, -gap_mm, 0.0])
+    return R @ M, R @ origin + t
+
+
+def project_markers(w, h, f, R, t, ids=None, k1=0.0):
+    """{id: 4x2 corners in picture px} of the card's markers seen with pose (R, t), through a lens with
+    radial distortion k1; no picture is rendered."""
+    K = np.array([[f, 0, (w - 1) / 2.0], [0, f, (h - 1) / 2.0], [0, 0, 1]])
+    rvec, _ = cv2.Rodrigues(np.asarray(R, np.float64))
+    out = {}
+    for mid in (ids if ids is not None else sorted(ac.MARKERS)):
+        c = ac.marker_corners_mm(mid)
+        obj = np.hstack([c, np.zeros((4, 1))])
+        proj, _ = cv2.projectPoints(obj, rvec, np.asarray(t, np.float64), K, np.array([k1, 0, 0, 0, 0.0]))
+        out[mid] = proj.reshape(4, 2)
+    return out
 
 
 def jpeg(pic, model=None, focal_mm=None, quality=92):

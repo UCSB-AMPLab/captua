@@ -43,6 +43,15 @@ solved from the card alone when the card is tilted more than
 FOCAL_SOLVE_MIN_TILT_DEG; closer to square that solution is ill-conditioned
 and is not used.
 
+Two copies of the card can share a picture: one on each page of a book open
+in the cradle, one seen nearly square-on and the other foreshortened. Every
+detection of each marker is kept, the markers are grouped into cards by
+geometry (group_cards), and the card that faces the camera most squarely is
+read. A group of markers is one card when a single homography maps the
+card's marker corners onto all of them to within CARD_FIT_LIMIT of a marker
+side (card_fit). Markers that do not group into cards that way are refused
+as INCONSISTENT and never read, whatever their number.
+
 The picture is the test capture's JPEG as the sensor delivered it. It is
 turned upright by the camera's rotation, as capture.page_layout turns it,
 and the EXIF orientation tag is ignored, so picture edges are named as the
@@ -84,6 +93,15 @@ DEFAULT_DISTANCE_MM = 450.0      # assumed lens-to-card distance, last resort
 DETECT_MAX_SIDE = 2400           # pictures are detected at this size first
 OVERLAY_MAX_SIDE = 1600          # long side of the overlay picture
 OVERLAY_JPEG_QUALITY = 85
+# Markers are one card when the RMS corner residual of one homography fitted
+# to them is at most this fraction of their marker side. On synthetic
+# pictures an honest card fits to about 0.0015; a card filling the picture
+# through a lens with k1 = 0.3 (K1_MAX_ABS) to about 0.05; markers taken from
+# two cards on facing pages to 0.5 or more.
+CARD_FIT_LIMIT = 0.1
+SAME_MARKER = 0.5                # detections of one id whose centres are closer than this
+                                 # fraction of a marker side are one marker
+TILT_TIE_DEG = 2.0               # two cards whose tilts differ by less are a tie, broken by size
 FOCAL_SOLVE_MIN_TILT_DEG = 4.0   # below this the self-calibration is ill-conditioned
 K1_MAX_STD = 0.01                # a k1 less certain than this is not used
 K1_MAX_ABS = 0.3                 # nor one larger than any lens here should need
@@ -118,6 +136,7 @@ SENSOR_WIDTH_MM = {
 NO_MARKERS = "no_markers"
 ONE_MARKER = "one_marker"
 UNREADABLE = "unreadable"
+INCONSISTENT = "inconsistent"
 
 
 class AlignmentUnavailable(RuntimeError):
@@ -176,11 +195,88 @@ def make_detector():
     return detect
 
 
+def marker_side(pts):
+    """The mean side of a marker's 4 x 2 corners, in pixels."""
+    return float(np.mean([np.linalg.norm(pts[k] - pts[(k + 1) % 4]) for k in range(4)]))
+
+
+def card_fit(markers):
+    """How far markers {id: 4x2 corners} are from one flat card.
+
+    One homography is fitted from the card's marker corners (mm) to all the
+    corners found; the result is the RMS distance between the corners found
+    and the fitted ones, as a fraction of the mean marker side. One marker
+    fixes a homography exactly, so the measure means something from two
+    markers on, and it does not depend on the focal length.
+    """
+    ids = sorted(markers)
+    obj = np.vstack([marker_corners_mm(i) for i in ids])
+    img = np.vstack([markers[i] for i in ids]).astype(np.float64)
+    H, _ = opencv().findHomography(obj, img, 0)
+    if H is None:
+        return float("inf")
+    rms = math.sqrt(float(np.mean(np.sum((apply_h(H, obj) - img) ** 2, axis=1))))
+    return rms / max(1e-9, float(np.mean([marker_side(markers[i]) for i in ids])))
+
+
+def group_cards(detections):
+    """The detections [(id, corners)] grouped into cards [{id: corners}]; None when they do not group.
+
+    Without an id found twice there is one card, and all its markers must
+    fit it. An id found twice means two cards: every assignment of the
+    detections to two cards that keeps each id once per card is tried, and
+    each card of two or more markers must fit (card_fit within
+    CARD_FIT_LIMIT); a card of one marker cannot be checked. Of the
+    assignments that fit, the one with the fewest cards of a single marker
+    is taken, then the one with the smallest residual. An id found more than
+    twice, or no assignment that fits, gives None.
+    """
+    by_id = {}
+    for mid, pts in detections:
+        by_id.setdefault(mid, []).append(pts)
+    if any(len(v) > 2 for v in by_id.values()):
+        return None
+    if all(len(v) == 1 for v in by_id.values()):
+        card = {mid: v[0] for mid, v in by_id.items()}
+        return [card] if len(card) < 2 or card_fit(card) <= CARD_FIT_LIMIT else None
+    items = [(mid, pts) for mid in sorted(by_id) for pts in by_id[mid]]
+    fits = {}
+
+    def fit(group):
+        if group not in fits:
+            fits[group] = 0.0 if len(group) < 2 else card_fit({items[k][0]: items[k][1] for k in group})
+        return fits[group]
+
+    best = None
+    for mask in range(2 ** (len(items) - 1)):  # the first detection is always on the first card
+        groups = (tuple(k for k in range(len(items)) if k == 0 or not (mask >> (k - 1)) & 1),
+                  tuple(k for k in range(1, len(items)) if (mask >> (k - 1)) & 1))
+        if any(len({items[k][0] for k in g}) < len(g) for g in groups):
+            continue
+        residuals = [fit(g) for g in groups if g]
+        if any(r > CARD_FIT_LIMIT for r in residuals):
+            continue
+        key = (sum(1 for g in groups if len(g) == 1), sum(residuals))
+        if best is None or key < best[0]:
+            best = (key, groups)
+    if best is None:
+        return None
+    return [{items[k][0]: items[k][1] for k in g} for g in best[1] if g]
+
+
 def detect_card(gray, detect):
-    """Find the card's markers. Returns {id: 4x2 corners in full-size pixels}."""
+    """Find the card's markers: every detection of ids 21 to 24, as [(id, 4x2 corners in full-size pixels)].
+
+    Two copies of the card can share a picture, so an id can be found twice.
+    The picture is searched at reduced size first, then at full size, unless
+    the first pass found each of the four ids once and they fit one card. A
+    detection whose centre lies within SAME_MARKER of a marker side of a
+    detection already kept with the same id is that marker again, and is not
+    kept twice.
+    """
     cv2 = opencv()
     h, w = gray.shape[:2]
-    found = {}
+    found = []
     scale = min(1.0, DETECT_MAX_SIDE / float(max(h, w)))
     passes = [scale] if scale >= 1.0 else [scale, 1.0]
     for s in passes:
@@ -192,20 +288,24 @@ def detect_card(gray, detect):
         if ids is not None:
             for c, i in zip(corners, ids.flatten()):
                 i = int(i)
-                if i in MARKERS and i not in found:
-                    pts = c.reshape(4, 2).astype(np.float64)
-                    found[i] = (pts + 0.5) / s - 0.5
-        if len(found) == 4:
+                if i not in MARKERS:
+                    continue
+                pts = (c.reshape(4, 2).astype(np.float64) + 0.5) / s - 0.5
+                if any(j == i and np.linalg.norm(q.mean(axis=0) - pts.mean(axis=0)) < SAME_MARKER * marker_side(q)
+                       for j, q in found):
+                    continue
+                found.append((i, pts))
+        if sorted(i for i, _ in found) == sorted(MARKERS) and card_fit(dict(found)) <= CARD_FIT_LIMIT:
             break
     # Refine every corner on the full-size picture.
-    for i, pts in found.items():
-        side = np.mean([np.linalg.norm(pts[k] - pts[(k + 1) % 4]) for k in range(4)])
-        win = int(max(3, min(15, side / 6.0 * 0.3)))  # about a third of a cell
+    refined = []
+    for i, pts in found:
+        win = int(max(3, min(15, marker_side(pts) / 6.0 * 0.3)))  # about a third of a cell
         p = pts.astype(np.float32).reshape(-1, 1, 2)
         crit = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 50, 0.005)
         cv2.cornerSubPix(gray, p, (win, win), (-1, -1), crit)
-        found[i] = p.reshape(4, 2).astype(np.float64)
-    return found
+        refined.append((i, p.reshape(4, 2).astype(np.float64)))
+    return refined
 
 
 # ---------------------------------------------------------------- picture and EXIF
@@ -478,7 +578,7 @@ def _missing_markers(found, to_pixels, w, h):
 
 
 def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM, fit_distortion=True):
-    """The reading of a picture whose markers were found (at least two)."""
+    """The reading of one card whose markers {id: corners} were found (at least two)."""
     cv2 = opencv()
     h, w = gray.shape[:2]
     ids = sorted(found)
@@ -608,14 +708,27 @@ def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM
 
 # ---------------------------------------------------------------- reading a picture
 def read_gray(gray, exif=None, **options):
-    """The reading of an upright grey picture; see read_jpeg for the result."""
-    found = detect_card(gray, make_detector())
+    """The reading of an upright grey picture; see read_jpeg for the result.
+
+    The markers are grouped into cards (group_cards) and each card of at
+    least two markers is analysed; the one with the smallest total tilt is
+    returned, or, among cards whose tilts are within TILT_TIE_DEG of it, the
+    one with the largest markers in the picture.
+    """
+    detections = detect_card(gray, make_detector())
     h, w = gray.shape[:2]
-    if len(found) < 2:
-        return {"read": False, "why": NO_MARKERS if not found else ONE_MARKER,
-                "width_px": w, "height_px": h, "markers_found": sorted(found),
-                "card_version": CARD_VERSION}
-    return analyse(gray, found, exif or {}, **options)
+    cards = group_cards(detections)
+    readable = [card for card in cards or [] if len(card) >= 2]
+    if not readable:
+        why = INCONSISTENT if cards is None else (NO_MARKERS if not detections else ONE_MARKER)
+        return {"read": False, "why": why, "width_px": w, "height_px": h,
+                "markers_found": sorted({mid for mid, _ in detections}), "card_version": CARD_VERSION}
+    results = [analyse(gray, card, exif or {}, **options) for card in readable]
+    squarest = min(r["tilt_deg"] for r in results)
+    chosen = max((r for r in results if r["tilt_deg"] - squarest < TILT_TIE_DEG),
+                 key=lambda r: r["marker_side_px"])
+    chosen["cards_in_picture"] = len(cards)
+    return chosen
 
 
 def read_jpeg(jpeg_bytes, *, rotation_deg=0, **options):
@@ -623,9 +736,12 @@ def read_jpeg(jpeg_bytes, *, rotation_deg=0, **options):
 
     The result is a dict of codes and numbers, JSON-safe. "read" says
     whether the card was found; when it was not, "why" is NO_MARKERS,
-    ONE_MARKER (at least two markers are needed) or UNREADABLE (the JPEG
-    could not be decoded). options are analyse's: focal_px, distance_mm,
-    fit_distortion.
+    ONE_MARKER (at least two markers are needed), INCONSISTENT (the markers
+    found do not fit one flat card, nor two) or UNREADABLE (the JPEG could
+    not be decoded). A reading says in "cards_in_picture" how many copies of
+    the card the picture holds (1 or 2); its markers_found and
+    markers_missing are those of the card read. options are analyse's:
+    focal_px, distance_mm, fit_distortion.
 
     Raises AlignmentUnavailable when OpenCV cannot be imported.
     """

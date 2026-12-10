@@ -12,6 +12,11 @@ is reported as unreadable inside the picture, a picture without the card
 gives no reading and its reason, the overlay is a reduced JPEG, and the
 camera set-up's step reads and records a synthetic picture end to end.
 
+Two copies of the card can share a picture, one on each page of an open
+book (NEH-508). Captua groups the markers into cards and reads the card that
+faces the camera most squarely; markers that do not fit one flat card are
+refused as `inconsistent`, never read.
+
 These tests need OpenCV, which the backend's pixi environment carries. They
 are skipped, module and all, where cv2 cannot be imported, so the rest of
 the suite runs without it.
@@ -21,6 +26,7 @@ the suite runs without it.
 Version: 0.5.0
 """
 
+import itertools
 import json
 
 import numpy as np
@@ -75,6 +81,7 @@ def test_the_readings_match_the_known_pose(c):
     result, gray = ac.read_jpeg(synth.jpeg(pic, **exif))
 
     assert result["read"] is True, result
+    assert result["cards_in_picture"] == 1
     assert gray.shape == pic.shape
     assumed = result["focal_assumed"]
     assert assumed is (not c["exif"]) or result["focal_source"] == "solved"
@@ -181,6 +188,158 @@ def test_the_summary_holds_the_readings_and_no_outline():
     assert summary["band"] == "adjust" and summary["rotation_band"] == "adjust"
     assert "card_outline_px" not in summary
     json.dumps(summary, allow_nan=False)
+
+
+# ---------------------------------------------------------------------------
+# Two cards in one picture (NEH-508)
+# ---------------------------------------------------------------------------
+
+F_T7 = 24 * W / 22.3
+T7_EXIF = dict(model=T7["model"], focal_mm=24)
+
+
+def _book(gutter_inside_mm=150.0, fold=50.0, covers1=(), covers2=(), seed=21, distance=600, **pose):
+    """A picture of two cards, one on each page of a book open in a V-shaped cradle.
+
+    The camera faces card 1's page; its gutter edge is gutter_inside_mm inside
+    the picture's right edge, and card 2 lies across the gutter on the facing
+    page, which rises `fold` degrees toward the camera. covers1 and covers2 are
+    the ids of the markers hidden on each card. Returns the picture, the same
+    picture with card 1 alone, and card 1's true readings.
+    """
+    R1, t1 = synth.build_pose(W, H, F_T7, distance, gutter_side="right", gutter_offset_mm=gutter_inside_mm,
+                              **pose)
+    R2, t2 = synth.facing_card_pose(R1, t1, fold)
+    card1 = dict(R=R1, t=t1, covers=[ac.MARKERS[i] for i in covers1])
+    card2 = dict(R=R2, t=t2, covers=[ac.MARKERS[i] for i in covers2])
+    pic, (H1, _H2) = synth.render_cards(W, H, F_T7, [card1, card2], seed=seed)
+    alone, _ = synth.render_cards(W, H, F_T7, [card1], seed=seed)
+    return pic, alone, synth.truth(H1, W, H, R1)
+
+
+NUMBERS = ("rotation_deg", "tilt_deg", "tilt_about_gutter_deg", "tilt_along_gutter_deg", "dpi_along_gutter",
+           "dpi_across_gutter", "reprojection_error_px", "marker_side_px", "distortion_k1", "focal_px")
+
+
+def _ids_found(pic):
+    return sorted(mid for mid, _ in ac.detect_card(pic, ac.make_detector()))
+
+
+def _assert_reads_card_1(pic, alone, tr):
+    """The picture's reading is card 1's: the reading of card 1 photographed alone, and its true pose."""
+    result, _ = ac.read_jpeg(synth.jpeg(pic, **T7_EXIF))
+    single, _ = ac.read_jpeg(synth.jpeg(alone, **T7_EXIF))
+
+    assert result["read"] is True, result
+    assert result["cards_in_picture"] == 2 and single["cards_in_picture"] == 1
+    for key in NUMBERS:
+        assert result[key] == pytest.approx(single[key], rel=1e-6, abs=1e-6), key
+    assert result["gutter"] == pytest.approx(single["gutter"])
+    assert result["markers_found"] == single["markers_found"]
+    assert result["markers_missing"] == single["markers_missing"]
+    assert abs(result["rotation_deg"] - tr["rot"]) <= TOL["rot"]
+    assert abs(result["tilt_deg"] - tr["tilt"]) <= TOL["tilt"]
+    json.dumps(result, allow_nan=False)
+    return result
+
+
+def test_two_whole_cards_read_the_one_that_faces_the_camera():
+    # At a fold of 70 degrees all four of the facing card's markers are in the picture and read.
+    pic, alone, tr = _book(fold=70.0, roll=0.6, tilt_gutter=0.8, seed=26)
+    assert _ids_found(pic) == [21, 21, 22, 22, 23, 23, 24, 24]
+    result = _assert_reads_card_1(pic, alone, tr)
+
+    assert result["markers_found"] == [21, 22, 23, 24]
+    assert result["markers_missing"] == []
+    assert result["reprojection_error_px"] < 1.0
+
+
+def test_a_facing_card_partly_outside_the_picture_is_told_apart():
+    # Only the facing card's markers nearest the gutter, 21 and 22, are in the picture.
+    pic, alone, tr = _book(gutter_inside_mm=75.0, roll=-0.9, tilt_along=0.7, seed=22)
+    assert _ids_found(pic) == [21, 21, 22, 22, 23, 24]
+    result = _assert_reads_card_1(pic, alone, tr)
+
+    assert result["markers_found"] == [21, 22, 23, 24]
+
+
+def test_a_marker_hidden_on_the_near_card_and_seen_once_on_the_facing_card_is_given_to_the_facing_card():
+    pic, alone, tr = _book(fold=70.0, covers1=(24,), roll=0.3, seed=23)
+    assert _ids_found(pic) == [21, 21, 22, 22, 23, 23, 24]
+    result = _assert_reads_card_1(pic, alone, tr)
+
+    assert result["markers_found"] == [21, 22, 23]
+
+
+def test_four_markers_taken_from_two_cards_are_never_read():
+    # Each id once: 21 and 22 from the near card, 23 and 24 from the facing card.
+    pic, _, _ = _book(fold=70.0, covers1=(23, 24), covers2=(21, 22), seed=24)
+    assert _ids_found(pic) == [21, 22, 23, 24]
+    result, _ = ac.read_jpeg(synth.jpeg(pic, **T7_EXIF))
+
+    assert result["read"] is False, result
+    assert result["why"] == ac.INCONSISTENT
+    assert result["card_version"] == "v1"
+
+
+def _two_poses(fold=50.0):
+    R1, t1 = synth.build_pose(W, H, F_T7, 600, gutter_side="right", gutter_offset_mm=150.0, roll=0.5)
+    return (R1, t1), synth.facing_card_pose(R1, t1, fold)
+
+
+def _detections(*cards):
+    return [(mid, c) for card in cards for mid, c in card.items()]
+
+
+def test_markers_from_two_cards_with_each_id_once_do_not_group():
+    (R1, t1), (R2, t2) = _two_poses()
+    near = synth.project_markers(W, H, F_T7, R1, t1, ids=[21, 23])
+    far = synth.project_markers(W, H, F_T7, R2, t2, ids=[22, 24])
+    assert ac.group_cards(_detections(near, far)) is None
+    assert ac.card_fit({**near, **far}) > ac.CARD_FIT_LIMIT
+    # Two markers, one from each card, are refused as well.
+    assert ac.group_cards(_detections({21: near[21]}, {22: far[22]})) is None
+
+
+def test_two_cards_group_by_geometry_whatever_the_order_of_the_detections():
+    (R1, t1), (R2, t2) = _two_poses()
+    near = synth.project_markers(W, H, F_T7, R1, t1)
+    far = synth.project_markers(W, H, F_T7, R2, t2, ids=[21, 22, 24])
+    # The detections of the two cards interleaved: far 21, near 21, far 22, near 22, far 24, near 23, near 24.
+    dets = [d for pair in itertools.zip_longest(_detections(far), _detections(near)) for d in pair if d is not None]
+    cards = ac.group_cards(dets)
+
+    assert cards is not None and len(cards) == 2
+    by_size = sorted(cards, key=len)
+    assert sorted(by_size[0]) == [21, 22, 24] and sorted(by_size[1]) == [21, 22, 23, 24]
+    for mid, c in by_size[1].items():
+        np.testing.assert_allclose(c, near[mid])
+
+
+def test_an_id_seen_three_times_is_inconsistent():
+    (R1, t1), (R2, t2) = _two_poses()
+    near = synth.project_markers(W, H, F_T7, R1, t1)
+    far = synth.project_markers(W, H, F_T7, R2, t2)
+    third = {21: near[21] + 400.0}
+    assert ac.group_cards(_detections(near, far, third)) is None
+
+
+@pytest.mark.parametrize("k1", [-0.15, -0.05, 0.05, 0.15])
+def test_a_card_seen_through_a_distorting_lens_still_fits_one_flat_card(k1):
+    # The card fills most of the picture, so the distortion at its corners is large.
+    R, t = synth.build_pose(W, H, F_T7, 330, gutter_side="left", gutter_offset_mm=3.0, roll=1.0, tilt_gutter=3.0)
+    markers = synth.project_markers(W, H, F_T7, R, t, k1=k1)
+    assert ac.card_fit(markers) <= ac.CARD_FIT_LIMIT / 3
+    assert ac.group_cards(_detections(markers)) is not None
+
+
+def test_a_marker_found_in_both_detection_passes_is_counted_once():
+    pic, _, _ = _render(dict(cam=T7, f_mm=24, distance=495, exif=True, kw=dict(cover_marker=ac.MARKERS[23])))
+    gray = pic
+    real = ac.make_detector()
+    detections = ac.detect_card(gray, real)
+
+    assert sorted(mid for mid, _ in detections) == [21, 22, 24]
 
 
 # ---------------------------------------------------------------------------
