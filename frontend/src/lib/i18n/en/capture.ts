@@ -542,7 +542,6 @@ export const capture: typeof captureEs = {
 	align_role_unknown:
 		'Captua does not know which page this camera photographs. Set the page of each camera, then try again.',
 	align_done: 'Done',
-	align_later: 'Later',
 	align_overlay_alt: (camera: string) =>
 		`The picture taken by ${camera}, with the card's outline in green and the gutter side in red`,
 	// ── "Which camera is this?" (NEH-343) ─────────────────────────────────────

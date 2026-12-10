@@ -585,7 +585,6 @@ export const capture = {
 	align_role_unknown:
 		'Captua no sabe qué página fotografía esta cámara. Indica la página de cada cámara y vuelve a intentarlo.',
 	align_done: 'Listo',
-	align_later: 'Más tarde',
 	align_overlay_alt: (camera: string): string =>
 		`La foto que tomó ${camera}, con el contorno de la tarjeta en verde y el lado del pliegue en rojo`,
 	// ── "¿Qué cámara es cuál?" (NEH-343) ──────────────────────────────────────
