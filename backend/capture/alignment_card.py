@@ -8,10 +8,11 @@ toward the gutter or the outer edge, is fixed by the scanner and is only
 reported.
 
 The alignment card (version v3) is a printed 265 x 195 mm pattern of
-eleven ArUco markers (DICT_4X4_100, LAYOUT): a block of nine 24 mm markers
+eleven ArUco markers (DICT_4X4_100, LAYOUT): a block of nine 22 mm markers
 near the gutter at the back end, which every zoom sees, and two 36 mm
 markers at the front end, placed clear of the pegs that hold the glass,
-for wider views. There are two cards, mirror images of each other in
+for wider views. With the camera at the pane's centre, the picture at
+55 mm holds the whole block and the picture at 18 mm all eleven. There are two cards, mirror images of each other in
 print: the left camera's card (the ids of LAYOUT) and the right camera's
 card (each id + 50). Each is laid flat on the page its camera photographs,
 printed side up, its gutter side against the gutter and its front end
@@ -118,7 +119,7 @@ GUTTER_OUTSIDE_TOLERANCE_MM = 1.0
 # marker's 6 x 6) is not counted on: the card is too small for a reliable
 # reading while fewer than two of the markers read reach it, and a marker in
 # view below it is not expected to be read. The floor is the detector's, so
-# it is the same for the 24 mm and the 36 mm markers.
+# it is the same for the 22 mm and the 36 mm markers.
 MIN_MARKER_SIDE_PX = 24
 
 # The distance along the gutter from the card's front end to the pane's
@@ -162,11 +163,13 @@ RIGHT_CAMERA_ID_OFFSET = 50
 # neither card.
 LAYOUT = (
     # The front end, 36 mm, clear of the pegs that hold the glass (about 35 and 112 mm from the gutter).
-    (0, 9.0, 48.0, 36.0), (1, 9.0, 140.0, 36.0),
-    # The block near the gutter at the back end, 24 mm, x 167 to 260 and y 9 to 98.
-    (2, 167.0, 9.0, 24.0), (4, 201.5, 9.0, 24.0), (5, 236.0, 9.0, 24.0),
-    (6, 167.0, 41.5, 24.0), (8, 201.5, 41.5, 24.0), (9, 236.0, 41.5, 24.0),
-    (10, 167.0, 74.0, 24.0), (11, 201.5, 74.0, 24.0), (12, 236.0, 74.0, 24.0),
+    # 20 mm in from the front end: the picture at 18 mm starts about 13 mm from it.
+    (0, 20.0, 48.0, 36.0), (1, 20.0, 140.0, 36.0),
+    # The block near the gutter at the back end, 22 mm, x 179 to 260 and y 9 to 95: inside the
+    # picture at 55 mm (x from about 179 to 330, y under about 103).
+    (2, 179.0, 9.0, 22.0), (4, 208.5, 9.0, 22.0), (5, 238.0, 9.0, 22.0),
+    (6, 179.0, 41.0, 22.0), (8, 208.5, 41.0, 22.0), (9, 238.0, 41.0, 22.0),
+    (10, 179.0, 73.0, 22.0), (11, 208.5, 73.0, 22.0), (12, 238.0, 73.0, 22.0),
 )
 
 # {card: {id: (x, y, side)}}

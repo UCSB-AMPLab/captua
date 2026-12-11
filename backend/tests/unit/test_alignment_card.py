@@ -12,7 +12,9 @@ known; gutter edge position 0.3 mm; DPI 0.3%; the bands match the true
 bands. Then: the cards carry the eleven markers of version 3; the corner
 tables match the cards as printed; preview-size frames (960 x 640 and 720
 x 540) at 18 and 55 mm read yaw within 0.5 degrees and position within 3
-mm near alignment, from the block of 24 mm markers alone; the position is
+mm near alignment, and with the camera at the pane's centre the picture at
+55 mm holds the whole block of 22 mm markers and the picture at 18 mm all
+eleven markers; the position is
 measured from the card's front end, which stops against the front of the
 glass; a picture turned by the camera's rotation is read upright; a
 covered marker, a front-end marker under a peg among them, is reported as
@@ -50,8 +52,8 @@ W, H = 3000, 2000
 T7 = dict(w=W, h=H, sensor=22.3, model="Canon EOS REBEL T7")
 A25 = dict(w=2304, h=1728, sensor=6.17, model="Canon PowerShot A2500")
 TOL = dict(rot=0.05, tilt=0.15, position=1.5, gutter=0.3, dpi_rel=0.003)
-# The block of nine 24 mm markers near the gutter at the back end, and the two 36 mm markers at the front end.
-BLOCK = {i for i, x, y, s in ac.LAYOUT if s == 24.0}
+# The block of nine 22 mm markers near the gutter at the back end, and the two 36 mm markers at the front end.
+BLOCK = {i for i, x, y, s in ac.LAYOUT if s == 22.0}
 FRONT = {i for i, x, y, s in ac.LAYOUT if s == 36.0}
 
 
@@ -148,10 +150,10 @@ def test_the_two_cards_carry_the_specified_markers():
     assert (ac.CARD_W, ac.CARD_H) == (265.0, 195.0)
     left, right = ac.MARKERS[LEFT], ac.MARKERS[RIGHT]
     assert left == {
-        0: (9.0, 48.0, 36.0), 1: (9.0, 140.0, 36.0),
-        2: (167.0, 9.0, 24.0), 4: (201.5, 9.0, 24.0), 5: (236.0, 9.0, 24.0),
-        6: (167.0, 41.5, 24.0), 8: (201.5, 41.5, 24.0), 9: (236.0, 41.5, 24.0),
-        10: (167.0, 74.0, 24.0), 11: (201.5, 74.0, 24.0), 12: (236.0, 74.0, 24.0),
+        0: (20.0, 48.0, 36.0), 1: (20.0, 140.0, 36.0),
+        2: (179.0, 9.0, 22.0), 4: (208.5, 9.0, 22.0), 5: (238.0, 9.0, 22.0),
+        6: (179.0, 41.0, 22.0), 8: (208.5, 41.0, 22.0), 9: (238.0, 41.0, 22.0),
+        10: (179.0, 73.0, 22.0), 11: (208.5, 73.0, 22.0), 12: (238.0, 73.0, 22.0),
     }
     assert {mid + 50: pos for mid, pos in left.items()} == right
     assert not {3, 7, 53, 57} & (set(left) | set(right))
@@ -228,10 +230,35 @@ def test_a_preview_frame_reads_yaw_and_position_near_alignment(card, size, focal
     assert result["read"] is True, result
     assert abs(result["yaw_deg"] - yaw) <= 0.5
     assert abs(result["position_mm"] - position) <= 3.0
+    found = set(result["markers_found"])
+    assert found == set(result["markers_expected_in_view"])
     if focal == 55:
-        # Only the block near the gutter at the back end can be in view; at 18 mm the front end's markers
-        # lie at the picture's edge, in it or not by a few millimetres.
-        assert set(result["markers_found"]) <= {mid + (50 if card == RIGHT else 0) for mid in BLOCK}
+        # Only the block can be in view. Its column nearest the front end is at the picture's edge with the
+        # camera at the pane's centre, and leaves the picture when the camera sits or points about 3.5 mm
+        # toward the back.
+        assert found <= {mid + (50 if card == RIGHT else 0) for mid in BLOCK}
+    else:
+        assert found == set(ac.MARKERS[card])
+
+
+@pytest.mark.parametrize("card", [LEFT, RIGHT])
+@pytest.mark.parametrize("size", sorted(PREVIEWS))
+@pytest.mark.parametrize("focal", [18, 55])
+def test_with_the_camera_at_the_panes_centre_the_picture_holds_the_markers_whole(card, size, focal):
+    w, h = PREVIEWS[size]
+    f = focal * w / SENSOR
+    across = h * DISTANCE / f
+    y_min = -0.125 * across if focal == 18 else 0.0
+    R, t = synth.scanner_pose(card, distance=DISTANCE, y_centre=y_min + across / 2.0)
+    K = np.array([[f, 0, (w - 1) / 2.0], [0, f, (h - 1) / 2.0], [0, 0, 1.0]])
+    rvec, _ = cv2.Rodrigues(R)
+
+    def to_pixels(c):
+        c3 = np.hstack([np.asarray(c, np.float64).reshape(-1, 2), np.zeros((len(c), 1))])
+        return cv2.projectPoints(c3, rvec, np.asarray(t, np.float64), K, None)[0].reshape(-1, 2)
+
+    expected = {mid - (50 if card == RIGHT else 0) for mid in ac._in_view(to_pixels, card, w, h)}
+    assert expected == (BLOCK if focal == 55 else set(ac.MARKERS[LEFT]))
 
 
 # ---------------------------------------------------------------------------
@@ -289,7 +316,7 @@ def test_markers_outside_the_picture_are_not_expected():
 
 
 def test_a_card_whose_markers_are_too_small_is_flagged():
-    # 18 mm on a 720 x 540 preview: 24 mm markers about 36 px a side, large enough.
+    # 18 mm on a 720 x 540 preview: 22 mm markers about 33 px a side, large enough.
     assert _preview(LEFT, "720x540", 18, 0.0, 0.0, seed=2)["card_too_small"] is False
     # The same card from twice as far away: no marker reaches MIN_MARKER_SIDE_PX.
     f = 18 * 720 / SENSOR
@@ -524,13 +551,13 @@ def _yaw(rvec):
 
 def test_a_square_on_card_is_not_given_the_wrong_pose_ippe_can_return():
     obj3, img0, K = _square_on_case()
-    # The block of nine; the front end's markers lie outside the picture.
+    # The block of nine; the front end's markers lie in the 2% margin.
     assert len(obj3) == 4 * 9
     rng = np.random.default_rng(5)
     # IPPE alone has returned a wrong rotation for a card seen square-on, about 17 degrees of yaw, about
     # once in 500 to 2,000 noisy pictures, on some versions of OpenCV and not others, so every one of
     # 3,000 draws of 0.3 px noise is checked, and only what solve_pose returns is asserted. The noise
-    # alone moves the yaw read from these nine markers by up to about 0.17 degrees.
+    # alone moves the yaw read from these nine markers by up to about 0.19 degrees.
     for _ in range(3000):
         img = img0 + rng.normal(0, 0.3, img0.shape)
         rvec, tvec, err = ac.solve_pose(obj3, img, K)

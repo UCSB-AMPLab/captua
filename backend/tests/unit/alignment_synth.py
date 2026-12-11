@@ -1,7 +1,7 @@
 """Synthetic photographs of the alignment cards with known poses, for tests/unit/test_alignment_card.py.
 
 Each card (capture.alignment_card: the 265 x 195 mm pattern, its 1.5 mm
-frame line and eleven DICT_4X4_100 markers of 24 and 36 mm) is drawn here
+frame line and eleven DICT_4X4_100 markers of 22 and 36 mm) is drawn here
 from the physical description of the card, as it lies printed side up with
 its front end toward the viewer, and not from the reader's corner tables:
 
