@@ -3,14 +3,14 @@
 // to catalogue messages.
 //
 // The rule mirrors FILENAME_STEM_PATTERN and FILENAME_STEM_MAX_LENGTH in the
-// backend's app/models/collection.py, which app/schemas/collection.py applies
+// backend's app/models/volume.py, which app/schemas/volume.py applies
 // with a 422 and the table's CHECKs apply to every other writer. Keep the
 // three in step.
 //
 // No import of api.ts, so the tests run in plain node: errors are matched by
 // shape (`status`, `detail`), as login-error.ts does.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type { Messages } from './i18n';
 
@@ -47,8 +47,8 @@ export function stemProblemText(problem: StemProblem, msgs: Messages): string {
 }
 
 // The backend's English texts for the 409s that carry no constraint name,
-// identical to those in app/api/collections.py (_immutable_message) and
-// app/models/collection.py (STEM_RESERVED_MESSAGE). Matched exactly, so a
+// identical to those in app/api/volumes.py (_immutable_message) and
+// app/models/volume.py (STEM_RESERVED_MESSAGE). Matched exactly, so a
 // change on the backend falls through to the generic message instead of
 // being shown as the wrong one.
 const STEM_FIXED_MESSAGE =
@@ -57,9 +57,9 @@ const STEM_RESERVED_MESSAGE =
 	'This volume has a file name stem and has captured images, so it cannot be ' +
 	'deleted; it keeps its stem so the name is never issued again.';
 
-// The unique constraint on collections.filename_stem, as app/core/db_errors.py
+// The unique constraint on volumes.filename_stem, as app/core/db_errors.py
 // reports it in the 409's `constraint` field on both Postgres and SQLite.
-const STEM_UNIQUE_CONSTRAINT = 'collections_filename_stem_key';
+const STEM_UNIQUE_CONSTRAINT = 'volumes_filename_stem_key';
 
 export type StemConflict = 'stem_taken' | 'stem_fixed' | 'stem_reserved';
 
@@ -71,7 +71,7 @@ function conflictDetail(error: unknown): { message?: unknown; constraint?: unkno
 	return e.detail as { message?: unknown; constraint?: unknown };
 }
 
-/** Which stem 409 an error from the collections API is, or null for any other error. */
+/** Which stem 409 an error from the volumes API is, or null for any other error. */
 export function stemConflict(error: unknown): StemConflict | null {
 	const detail = conflictDetail(error);
 	if (!detail) return null;
@@ -129,7 +129,7 @@ export function needsStem(volume: { filename_stem?: string | null } | null | und
  * its records out first would leave them moved and the volume still there.
  * A volume whose captures a move took into another volume (NEH-419,
  * `captures_adopted_at`) is the backend's one exception
- * (Collection.deletable_after_adoption): it decides, and a refusal comes
+ * (Volume.deletable_after_adoption): it decides, and a refusal comes
  * back as the 409 for a reserved stem.
  */
 export function deleteRefused(

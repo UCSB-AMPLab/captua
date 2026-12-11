@@ -2,14 +2,17 @@
 // buttons show for which mix of statuses, what each dialog says, and what is
 // reported after promote and take-back answer.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
-import { collectionsApi, ApiError, type Record as ApiRecord } from '$lib/api';
+import { volumesApi, ApiError, type Record as ApiRecord } from '$lib/api';
 import HandoverControls from './HandoverControls.svelte';
+import { en } from '$lib/i18n/en';
+import { es } from '$lib/i18n/es';
+import { buttonDialogTabCases, outsideButton, press } from '$lib/test-support/button-dialog-tab';
 
 type S = ApiRecord['status'];
 let nextId = 1;
@@ -20,7 +23,8 @@ function rec(status: S, title?: string): ApiRecord {
 		title: title ?? `Registro ${id}`,
 		status,
 		capture_mode: 'single',
-		images: []
+		// One current image: a captured record with none is not one to send (NEH-463).
+		images: [{ id: id * 10, record_id: id, is_current: true }]
 	} as ApiRecord;
 }
 function recs(spec: Partial<{ [K in S]: number }>): ApiRecord[] {
@@ -36,8 +40,8 @@ describe('HandoverControls', () => {
 
 	beforeEach(() => {
 		nextId = 1;
-		promoteSpy = vi.spyOn(collectionsApi, 'promote');
-		takeBackSpy = vi.spyOn(collectionsApi, 'takeBack');
+		promoteSpy = vi.spyOn(volumesApi, 'promote');
+		takeBackSpy = vi.spyOn(volumesApi, 'takeBack');
 		onChanged = vi.fn<() => Promise<boolean>>().mockResolvedValue(true);
 	});
 	afterEach(() => {
@@ -46,7 +50,7 @@ describe('HandoverControls', () => {
 	});
 
 	const mount = (records: ApiRecord[]) =>
-		render(HandoverControls, { records, collectionId: 7, onChanged });
+		render(HandoverControls, { records, volumeId: 7, onChanged });
 
 	it('a captured volume offers "Enviar a revisión" and no take-back', async () => {
 		const screen = mount(recs({ captured: 3 }));
@@ -71,7 +75,7 @@ describe('HandoverControls', () => {
 	});
 
 	it('send: confirms with the count, calls promote, reports the result and reloads', async () => {
-		promoteSpy.mockResolvedValue({ collection_id: 7, promoted: 37 });
+		promoteSpy.mockResolvedValue({ volume_id: 7, promoted: 37 });
 		const screen = mount(recs({ captured: 37 }));
 		await screen.getByRole('button', { name: 'Enviar a revisión' }).click();
 
@@ -91,6 +95,50 @@ describe('HandoverControls', () => {
 			.toHaveTextContent(/^Se enviaron 37 registros a revisión\.$/);
 		await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
 		expect(onChanged).toHaveBeenCalled();
+	});
+
+	it('send: says how many records Captua left out for having no image (NEH-463)', async () => {
+		promoteSpy.mockResolvedValue({ volume_id: 7, promoted: 3, left_without_image: 1 });
+		const screen = mount(recs({ captured: 3 }));
+		await screen.getByRole('button', { name: 'Enviar a revisión' }).click();
+		await screen.getByRole('dialog').getByRole('button', { name: 'Enviar', exact: true }).click();
+		await expect
+			.element(screen.getByRole('status'))
+			.toHaveTextContent(
+				`Se enviaron 3 registros a revisión. ${es.vol_handover_left_without_image(1)}`
+			);
+	});
+
+	it('a send that left out only records with no image says that, not that nothing was captured', async () => {
+		promoteSpy.mockResolvedValue({ volume_id: 7, promoted: 0, left_without_image: 2 });
+		const screen = mount(recs({ captured: 2 }));
+		await screen.getByRole('button', { name: 'Enviar a revisión' }).click();
+		await screen.getByRole('dialog').getByRole('button', { name: 'Enviar', exact: true }).click();
+		await expect
+			.element(screen.getByRole('status'))
+			.toHaveTextContent(es.vol_handover_left_without_image(2));
+	});
+
+	it('names the records left out for having no image, singular and plural, in both languages', () => {
+		expect(en.vol_handover_left_without_image(1)).toBe(
+			'Captua did not send 1 record because it has no image. Capture what is missing or delete the record.'
+		);
+		expect(en.vol_handover_left_without_image(1200)).toBe(
+			'Captua did not send 1,200 records because they have no image. Capture what is missing or delete those records.'
+		);
+		expect(es.vol_handover_left_without_image(1)).toBe(
+			'Captua no envió 1 registro porque no tiene imagen. Captura lo que falta o elimina el registro.'
+		);
+		expect(es.vol_handover_left_without_image(12345)).toBe(
+			'Captua no envió 12.345 registros porque no tienen imagen. Captura lo que falta o elimina esos registros.'
+		);
+	});
+
+	it('a captured record with no image is not offered for sending (NEH-463)', async () => {
+		const empty = { ...rec('captured'), images: [] } as ApiRecord;
+		const screen = mount([empty, ...recs({ in_review: 2 })]);
+		await expect.element(screen.getByRole('button', { name: 'Retirar de revisión' })).toBeVisible();
+		await expect.element(screen.getByText(/Enviar/)).not.toBeInTheDocument();
 	});
 
 	it('send: Cancelar closes the dialog without calling promote', async () => {
@@ -184,7 +232,7 @@ describe('HandoverControls', () => {
 	it('takes the pending count it is given, which counts records prepared for retake too', async () => {
 		const screen = render(HandoverControls, {
 			records: recs({ captured: 3 }),
-			collectionId: 7,
+			volumeId: 7,
 			onChanged,
 			pending: 2
 		});
@@ -197,7 +245,7 @@ describe('HandoverControls', () => {
 	it('with a pending count of 0 and no rejected record, offers the send', async () => {
 		const screen = render(HandoverControls, {
 			records: recs({ captured: 3 }),
-			collectionId: 7,
+			volumeId: 7,
 			onChanged,
 			pending: 0
 		});
@@ -207,7 +255,7 @@ describe('HandoverControls', () => {
 	it('takes the pending count it is given over the rejected records it shows', async () => {
 		const screen = render(HandoverControls, {
 			records: recs({ captured: 2, rejected: 1 }),
-			collectionId: 7,
+			volumeId: 7,
 			onChanged,
 			pending: 0
 		});
@@ -225,7 +273,7 @@ describe('HandoverControls', () => {
 			const records = [missing('left'), missing('right'), ...recs({ approved: 3 })];
 			const screen = render(HandoverControls, {
 				records,
-				collectionId: 7,
+				volumeId: 7,
 				onChanged,
 				pending: 2,
 				missingSide: 2
@@ -239,7 +287,7 @@ describe('HandoverControls', () => {
 		it('without the summary, counts them from the records', async () => {
 			const screen = render(HandoverControls, {
 				records: [missing('left')],
-				collectionId: 7,
+				volumeId: 7,
 				onChanged
 			});
 			await expect
@@ -249,11 +297,11 @@ describe('HandoverControls', () => {
 		});
 
 		it('they do not hold back the send of the other captured records, which names only those', async () => {
-			promoteSpy.mockResolvedValue({ collection_id: 7, promoted: 3 });
+			promoteSpy.mockResolvedValue({ volume_id: 7, promoted: 3 });
 			const records = [missing('left'), ...recs({ captured: 3 })];
 			const screen = render(HandoverControls, {
 				records,
-				collectionId: 7,
+				volumeId: 7,
 				onChanged,
 				pending: 1,
 				missingSide: 1
@@ -273,7 +321,7 @@ describe('HandoverControls', () => {
 			const records = [missing('left'), ...recs({ captured: 3, rejected: 1 })];
 			const screen = render(HandoverControls, {
 				records,
-				collectionId: 7,
+				volumeId: 7,
 				onChanged,
 				pending: 2,
 				missingSide: 1
@@ -304,7 +352,7 @@ describe('HandoverControls', () => {
 	});
 
 	it('take-back: states what returns and what stays, calls take-back, reports the result', async () => {
-		takeBackSpy.mockResolvedValue({ collection_id: 7, taken_back: 24 });
+		takeBackSpy.mockResolvedValue({ volume_id: 7, taken_back: 24 });
 		const screen = mount(recs({ in_review: 24, approved: 9, rejected: 4 }));
 		await screen.getByRole('button', { name: 'Retirar de revisión' }).click();
 
@@ -347,7 +395,7 @@ describe('HandoverControls', () => {
 	});
 
 	it('a change that succeeds but cannot be reloaded says so, instead of reporting stale counts as current', async () => {
-		promoteSpy.mockResolvedValue({ collection_id: 7, promoted: 2 });
+		promoteSpy.mockResolvedValue({ volume_id: 7, promoted: 2 });
 		onChanged.mockResolvedValue(false);
 		const screen = mount(recs({ captured: 2 }));
 		await screen.getByRole('button', { name: 'Enviar a revisión' }).click();
@@ -388,5 +436,53 @@ describe('HandoverControls', () => {
 		await expect.element(screen.getByRole('dialog')).toBeVisible();
 		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 		await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+	});
+	describe('Tab in the send dialog', () => {
+		buttonDialogTabCases(async () => {
+			const screen = mount(recs({ captured: 1 }));
+			await screen.getByRole('button', { name: 'Enviar a revisión' }).click();
+			await expect.element(screen.getByRole('dialog')).toBeVisible();
+			return {
+				card: screen.getByRole('dialog').element() as HTMLElement,
+				first: screen.getByRole('button', { name: 'Cancelar' }).element() as HTMLElement,
+				last: screen.getByRole('button', { name: 'Enviar', exact: true }).element() as HTMLElement
+			};
+		});
+
+		it('while every button is disabled, Tab goes through the controls always reachable, then to the dialog', async () => {
+			promoteSpy.mockReturnValue(new Promise(() => {}));
+			const screen = mount(recs({ captured: 1 }));
+			await screen.getByRole('button', { name: 'Enviar a revisión' }).click();
+			await screen.getByRole('button', { name: 'Enviar', exact: true }).click();
+			await expect.element(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+			const card = screen.getByRole('dialog').element() as HTMLElement;
+			card.focus();
+			expect(press('Tab').defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(card);
+			const r1 = outsideButton('r1', true);
+			const r2 = outsideButton('r2', true);
+			card.focus();
+			expect(press('Tab').defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(r1);
+			expect(press('Tab').defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(r2);
+			expect(press('Tab').defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(card);
+			// Shift+Tab goes through them last to first, then to the dialog (NEH-477).
+			expect(press('Tab', true).defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(r2);
+			expect(press('Tab', true).defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(r1);
+			expect(press('Tab', true).defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(card);
+		});
+
+		it('with no dialog open, Tab is left to the browser', async () => {
+			const screen = mount(recs({ captured: 1 }));
+			const trigger = screen.getByRole('button', { name: 'Enviar a revisión' });
+			(trigger.element() as HTMLElement).focus();
+			expect(press('Tab').defaultPrevented).toBe(false);
+			expect(press('Tab', true).defaultPrevented).toBe(false);
+		});
 	});
 });

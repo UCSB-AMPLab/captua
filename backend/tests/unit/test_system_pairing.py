@@ -9,7 +9,7 @@ and scanned.
 
     python -m pytest tests/unit/test_system_pairing.py
 
-Version: 0.4.0
+Version: 0.5.0
 """
 
 import json
@@ -353,7 +353,9 @@ TRACKED_CAMERA_ROUTES = {
     ("POST", "/capture"), ("POST", "/capture/dual"), ("POST", "/test-capture/{camera_index}"),
     ("POST", "/focus/{camera_index}"), ("POST", "/focus-lock/{camera_index}"),
     ("POST", "/settings/{camera_index}"), ("POST", "/calibrate"), ("POST", "/calibrate/white-balance"),
-    ("PUT", "/dslr/{camera_index}/settings"), ("POST", "/rescan"),
+    ("PUT", "/dslr/{camera_index}/settings"), ("POST", "/rescan"), ("PUT", "/exposure"),
+    # The alignment card's reads take a test capture (NEH-462).
+    ("POST", "/alignment-check/{camera_index}"), ("POST", "/alignment/{camera_index}"),
 }
 
 
@@ -401,7 +403,7 @@ def test_unit_activity_counts():
 
 
 # ---------------------------------------------------------------------------
-# The workspace gate at collection
+# The workspace gate at volume
 # ---------------------------------------------------------------------------
 
 def test_other_workspace_refused(client, registry, linked, db_session, bodies):
@@ -619,8 +621,8 @@ def test_session_shows_the_wait(unit, registry, client, monkeypatch, bodies):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("module,name", [("app.core.catalogue_backup", "CatalogueBackupScheduler"),
-                                         ("app.core.image_upload", "ImageUploadScheduler"),
-                                         ("app.core.fisqua_outbox", "FisquaStatusScheduler")])
+                                         ("app.core.image_upload_schedule", "ImageUploadScheduler"),
+                                         ("app.core.fisqua_outbox_status", "FisquaStatusScheduler")])
 def test_wait_stopped_keeps_a_live_worker_and_start_adds_none(module, name, monkeypatch):
     import importlib
     import threading
@@ -652,7 +654,7 @@ def test_lifespan_stops_the_registry(monkeypatch):
     import asyncio
 
     import app.core.db as core_db
-    import app.core.storage_ops as storage_ops
+    import app.core.project_rename_recovery as project_rename_recovery
     from app import main as app_main
     from app.core import device_id, fisqua_pairing_service, unit_mode
     from capture import service as capture_service
@@ -660,7 +662,7 @@ def test_lifespan_stops_the_registry(monkeypatch):
     monkeypatch.setattr(app_main, "init_db", lambda: None)
     monkeypatch.setattr(app_main, "assert_schema_at_head", lambda: None)
     monkeypatch.setattr(core_db, "SessionLocal", lambda: type("S", (), {"close": lambda self: None})())
-    monkeypatch.setattr(storage_ops, "reconcile_pending_rename", lambda db: None)
+    monkeypatch.setattr(project_rename_recovery, "reconcile_pending_rename", lambda db: None)
     monkeypatch.setattr(unit_mode, "initialise", lambda: None)
     monkeypatch.setattr(device_id, "initialise", lambda: None)
     monkeypatch.setattr(capture_service, "shutdown_backend", lambda: None)
@@ -803,7 +805,8 @@ def test_offsite_job_that_never_finishes_stops_the_apply(unit, schedulers, monke
 
 
 def _try_offsite_job():
-    from app.core.offsite_free import FreeRefused, offsite_jobs
+    from app.core.offsite_free import FreeRefused
+    from app.core.offsite_free_jobs import offsite_jobs
 
     try:
         job = offsite_jobs.reserve(1, "restore")
@@ -860,7 +863,7 @@ def test_offsite_job_counted_until_its_thread_ends():
     import threading
 
     from app.core import unit_activity
-    from app.core.offsite_free import offsite_jobs
+    from app.core.offsite_free_jobs import offsite_jobs
 
     release, inside = threading.Event(), threading.Event()
 
@@ -887,7 +890,7 @@ def test_restore_route_answers_503_while_blocked(client):
     from app.core import unit_activity
 
     unit_activity.block_offsite_jobs()
-    resp = admin(client).post("/collections/1/offsite/restore")
+    resp = admin(client).post("/volumes/1/offsite/restore")
     assert resp.status_code == 503
     assert resp.json()["detail"]["code"] == "backend_restarting"
     assert "Retry-After" in resp.headers
@@ -895,8 +898,8 @@ def test_restore_route_answers_503_while_blocked(client):
 
 
 @pytest.mark.parametrize("module,name", [("app.core.catalogue_backup", "CatalogueBackupScheduler"),
-                                         ("app.core.image_upload", "ImageUploadScheduler"),
-                                         ("app.core.fisqua_outbox", "FisquaStatusScheduler")])
+                                         ("app.core.image_upload_schedule", "ImageUploadScheduler"),
+                                         ("app.core.fisqua_outbox_status", "FisquaStatusScheduler")])
 def test_stop_keeps_a_live_worker(module, name):
     import importlib
     import threading

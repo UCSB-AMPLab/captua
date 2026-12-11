@@ -5,7 +5,7 @@
 // on), the controls only for administrators and operators on a unit that
 // lets Captua change the network, and the 501 and 503 answers.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
@@ -16,7 +16,12 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 import type { NetworkInterface, NetworkStatus, WifiScan } from '$lib/api';
 import { locale } from '$lib/i18n';
 import { en } from '$lib/i18n/en';
-import { NETWORK_POLL_MS, networkState, resetNetworkStatus } from '$lib/stores/network';
+import {
+	NETWORK_POLL_MS,
+	networkState,
+	refreshNetworkStatus,
+	resetNetworkStatus
+} from '$lib/stores/network';
 import { get } from 'svelte/store';
 import { formatReadTime } from './network-text';
 import '../../../../app.css';
@@ -516,6 +521,71 @@ describe('Network: saved networks', () => {
 		await page.getByRole('button', { name: en.network_forget_aria('Library-Guest') }).click();
 		await expect.element(page.getByText(en.network_forget_not_permitted)).toBeVisible();
 		expect(container.textContent).not.toContain('English');
+	});
+});
+
+describe('Network: other answers to a forget', () => {
+	it('404: says the network is gone, and the list is read again', async () => {
+		const calls = serve({
+			extra: (c) => (c.method === 'DELETE' ? json(404, { detail: 'English' }) : undefined)
+		});
+		const { container } = mount();
+		await expect.poll(() => savedRows(container).length).toBe(3);
+		const reads = () =>
+			calls.filter((c) => c.method === 'GET' && /\/network\/wifi$/.test(c.url)).length;
+		const before = reads();
+		await page.getByRole('button', { name: en.network_forget_aria('Library-Guest') }).click();
+		await expect.element(page.getByText(en.network_forget_gone)).toBeVisible();
+		await expect.poll(reads).toBe(before + 1);
+		expect(container.textContent).not.toContain('English');
+	});
+
+	it('501: the section says Wi-Fi is not available here', async () => {
+		serve({
+			extra: (c) => (c.method === 'DELETE' ? json(501, { detail: 'English' }) : undefined)
+		});
+		const { container } = mount();
+		await expect.poll(() => savedRows(container).length).toBe(3);
+		await page.getByRole('button', { name: en.network_forget_aria('Library-Guest') }).click();
+		await expect
+			.poll(() => container.querySelector('[data-network-notice="not_available"]'))
+			.not.toBeNull();
+		expect(container.textContent).not.toContain(en.network_forget_failed);
+	});
+
+	it('503: says the network service is not answering', async () => {
+		serve({
+			extra: (c) => (c.method === 'DELETE' ? json(503, { detail: 'English' }) : undefined)
+		});
+		const { container } = mount();
+		await expect.poll(() => savedRows(container).length).toBe(3);
+		await page.getByRole('button', { name: en.network_forget_aria('Library-Guest') }).click();
+		await expect.element(page.getByText(en.network_service_unavailable)).toBeVisible();
+		expect(container.textContent).not.toContain(en.network_forget_failed);
+	});
+
+	it('connection_active again on the forced forget: a failure, and no second confirmation', async () => {
+		const calls = serve({
+			extra: (c) =>
+				c.method === 'DELETE'
+					? json(409, {
+							detail: {
+								message: 'x',
+								problems: [{ code: 'connection_active', message: 'English' }]
+							}
+						})
+					: undefined
+		});
+		const { container } = mount();
+		await expect.poll(() => savedRows(container).length).toBe(3);
+		await page.getByRole('button', { name: en.network_forget_aria('Archive-Office') }).click();
+		const confirm = page.getByRole('dialog', {
+			name: en.network_forget_active_title('Archive-Office')
+		});
+		await confirm.getByRole('button', { name: en.network_forget_active_confirm }).click();
+		await expect.element(confirm).not.toBeInTheDocument();
+		await expect.element(page.getByText(en.network_forget_failed)).toBeVisible();
+		expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(2);
 	});
 });
 
@@ -1117,6 +1187,204 @@ describe('Network: the connected network comes from the status', () => {
 	});
 });
 
+// NEH-383: a USB Wi-Fi adapter attached or taken out while the section is
+// open. The status poll already reads which adapter Captua controls
+// (`wifiDevice`); the list follows it without a poll of its own.
+describe('Network: the Wi-Fi adapter changes while the section is open', () => {
+	afterEach(() => vi.useRealTimers());
+
+	const noWifi = () =>
+		json(409, {
+			detail: { message: 'x', problems: [{ code: 'no_wifi_device', message: 'English' }] }
+		});
+	const WIFI_USB = iface({
+		device: 'wlan1',
+		type: 'wifi',
+		mac: MAC_WIFI,
+		state: 'disconnected',
+		connection: null,
+		ipv4: [],
+		gateway: null,
+		dns: []
+	});
+
+	function serveAdapter() {
+		const state = { device: null as string | null };
+		const calls = serve({
+			status: () =>
+				json(200, {
+					...status(state.device ? [CABLE, WIFI_USB] : [CABLE]),
+					wifiDevice: state.device
+				}),
+			wifi: () => (state.device ? json(200, SCAN) : noWifi())
+		});
+		const listReads = () =>
+			calls.filter((c) => c.method === 'GET' && /\/network\/wifi(\?|$)/.test(c.url)).length;
+		const statusReads = () => calls.filter((c) => /\/network\/status$/.test(c.url)).length;
+		return { state, listReads, statusReads };
+	}
+
+	it('an adapter attached: the next status poll that names it reads the list, once', async () => {
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+		const { state, listReads, statusReads } = serveAdapter();
+		const { container } = mount();
+		await expect.element(page.getByText(en.network_no_wifi_device)).toBeVisible();
+		expect(listReads()).toBe(1);
+
+		// Polls that still name no adapter read nothing more.
+		await vi.advanceTimersByTimeAsync(NETWORK_POLL_MS);
+		await expect.poll(statusReads).toBe(2);
+		expect(listReads()).toBe(1);
+
+		state.device = 'wlan1';
+		await vi.advanceTimersByTimeAsync(NETWORK_POLL_MS);
+		await expect.poll(() => wifiRows(container).length).toBe(4);
+		expect(container.textContent).not.toContain(en.network_no_wifi_device);
+		await expect.element(page.getByRole('button', { name: en.config_refresh_list })).toBeVisible();
+		expect(listReads()).toBe(2);
+
+		await vi.advanceTimersByTimeAsync(NETWORK_POLL_MS);
+		await vi.advanceTimersByTimeAsync(NETWORK_POLL_MS);
+		await expect.poll(statusReads).toBe(5);
+		await new Promise((r) => setTimeout(r, 50));
+		expect(listReads()).toBe(2);
+	});
+
+	it('the adapter taken out: the list is read again and says the unit has no Wi-Fi', async () => {
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+		const { state, listReads } = serveAdapter();
+		state.device = 'wlan1';
+		const { container } = mount();
+		await expect.poll(() => wifiRows(container).length).toBe(4);
+		expect(listReads()).toBe(1);
+
+		state.device = null;
+		await vi.advanceTimersByTimeAsync(NETWORK_POLL_MS);
+		await expect.element(page.getByText(en.network_no_wifi_device)).toBeVisible();
+		expect(wifiRows(container)).toHaveLength(0);
+		expect(listReads()).toBe(2);
+	});
+});
+
+// NEH-383: while a join runs the unit is changing network, and a list read
+// then can mix the old state and the new. A list read that started before
+// the join or during it is not shown; the list is read again once the join
+// has ended.
+describe('Network: a list read while a join runs', () => {
+	const MIXED: WifiScan = {
+		networks: [{ ssid: 'Half-Read', signal: 40, security: 'open', inUse: true, saved: false }],
+		saved: [],
+		rescanned: true
+	};
+	const AFTER: WifiScan = {
+		...SCAN,
+		networks: [
+			...SCAN.networks,
+			{ ssid: 'After-Join', signal: 50, security: 'open', inUse: false, saved: false }
+		]
+	};
+	const names = (container: HTMLElement) =>
+		wifiRows(container).map((r) => r.querySelector('.device-name')?.textContent?.trim());
+
+	/**
+	 * GET /network/wifi answers SCAN first, then `during` while `joined` is
+	 * false and AFTER once it is true; the join is `joining` until `joined`.
+	 */
+	function serveJoin(during: (call: Call) => Response | Promise<Response>) {
+		const state = { joined: false, current: WIFI_ON };
+		let reads = 0;
+		const joinState = (s: string) => ({
+			state: s,
+			ssid: 'Reading-Room-2',
+			startedAt: '2026-11-11T12:00:00+00:00',
+			finishedAt: null,
+			problem: null,
+			restored: null
+		});
+		const calls = serve({
+			status: () => json(200, status([CABLE, state.current])),
+			wifi: (c) => {
+				reads += 1;
+				if (reads === 1) return json(200, SCAN);
+				return state.joined ? json(200, AFTER) : during(c);
+			},
+			extra: (c) => {
+				if (!c.url.endsWith('/network/wifi/join')) return undefined;
+				if (c.method === 'POST') return json(202, joinState('joining'));
+				return json(200, joinState(state.joined ? 'joined' : 'joining'));
+			}
+		});
+		const listReads = () =>
+			calls.filter((c) => c.method === 'GET' && /\/network\/wifi(\?|$)/.test(c.url)).length;
+		return { state, listReads };
+	}
+
+	async function startJoin() {
+		await page.getByRole('button', { name: en.network_join_aria('Reading-Room-2') }).click();
+		const dialog = page.getByRole('dialog');
+		await userEvent.fill(
+			dialog.getByLabelText(en.common_password_label, { exact: true }),
+			'Secret-Pa55word'
+		);
+		await dialog.getByRole('button', { name: en.network_join, exact: true }).click();
+		await expect
+			.element(dialog.getByText(en.network_joining_title('Reading-Room-2')))
+			.toBeVisible();
+	}
+
+	it('a read the status asks for during the join is not shown; the list is read again after it', async () => {
+		const { state, listReads } = serveJoin(() => json(200, MIXED));
+		const { container } = mount();
+		await expect.poll(() => wifiRows(container).length).toBe(4);
+		await startJoin();
+
+		// The unit is now on a network the list does not contain.
+		state.current = iface({
+			device: 'wlan0',
+			type: 'wifi',
+			mac: MAC_WIFI,
+			ssid: 'Half-Read',
+			connection: 'Half-Read',
+			signal: 40
+		});
+		await refreshNetworkStatus();
+		await expect
+			.poll(() => get(networkState).status?.interfaces.find((i) => i.type === 'wifi')?.ssid)
+			.toBe('Half-Read');
+		await new Promise((r) => setTimeout(r, 300));
+		expect(names(container)).not.toContain('Half-Read');
+		expect(names(container)).toHaveLength(4);
+
+		const before = listReads();
+		state.joined = true;
+		await expect
+			.element(page.getByRole('dialog').getByText(en.network_joined_title('Reading-Room-2')))
+			.toBeVisible();
+		await expect.poll(() => names(container)).toContain('After-Join');
+		expect(listReads()).toBeGreaterThan(before);
+		expect(names(container)).not.toContain('Half-Read');
+	});
+
+	it('a rescan started before the join and answered during it is not shown', async () => {
+		let answer!: (r: Response) => void;
+		const { state } = serveJoin(() => new Promise<Response>((r) => (answer = r)));
+		const { container } = mount();
+		await expect.poll(() => wifiRows(container).length).toBe(4);
+		await page.getByRole('button', { name: en.config_refresh_list }).click();
+		await expect.poll(() => typeof answer).toBe('function');
+		await startJoin();
+
+		answer(json(200, MIXED));
+		await new Promise((r) => setTimeout(r, 300));
+		expect(names(container)).not.toContain('Half-Read');
+		expect(names(container)).toHaveLength(4);
+
+		state.joined = true;
+		await expect.poll(() => names(container)).toContain('After-Join');
+		expect(names(container)).not.toContain('Half-Read');
+	});
+});
+
 describe('Network: the keyboard focus', () => {
 	it('is inside the confirmation for the network in use once it opens (NEH-423)', async () => {
 		serve({
@@ -1139,4 +1407,27 @@ describe('Network: the keyboard focus', () => {
 		await expect.element(confirm).toBeVisible();
 		await expect.poll(() => confirm.element().contains(document.activeElement)).toBe(true);
 	});
+
+	// NEH-433: Forget is disabled during the request that precedes the
+	// confirmation, which takes the focus from it; Cancel gives it back.
+	for (const close of ['{Enter}', '{Escape}']) {
+		it(`opens from the keyboard and gives the focus back to Forget on ${close} (NEH-433)`, async () => {
+			serve({
+				extra: (c) =>
+					c.method === 'DELETE'
+						? json(409, { detail: { message: 'x', problems: [{ code: 'connection_active' }] } })
+						: undefined
+			});
+			const { container } = mount();
+			await expect.poll(() => savedRows(container).length).toBe(3);
+			const forget = page.getByRole('button', { name: en.network_forget_aria('Archive-Office') });
+			(forget.element() as HTMLElement).focus();
+			await userEvent.keyboard('{Enter}');
+			const confirm = page.getByRole('dialog');
+			await expect.element(confirm.getByRole('button', { name: en.common_cancel })).toHaveFocus();
+			await userEvent.keyboard(close);
+			await expect.element(confirm).not.toBeInTheDocument();
+			await expect.element(forget).toHaveFocus();
+		});
+	}
 });

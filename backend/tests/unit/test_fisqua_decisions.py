@@ -10,7 +10,7 @@ cannot apply are skipped and reported.
 
     python -m pytest tests/unit/test_fisqua_decisions.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import json
@@ -19,7 +19,7 @@ import logging
 import httpx
 import pytest
 
-from tests.unit.test_capture_manifest_export import TENANT, Volume, _as, tenant, vol  # noqa: F401
+from tests.unit.test_capture_manifest_export import TENANT, StagedVolume, _as, tenant, vol  # noqa: F401
 from tests.unit.test_fisqua_http import Server, _ok, _send, _transport, hold  # noqa: F401
 from tests.unit.test_fisqua_outbox import TOKEN, _handover, _rows, _take_back, fisqua  # noqa: F401
 
@@ -51,7 +51,7 @@ class Fisqua:
 
 
 def _poll(db, fake):
-    from app.core.fisqua_outbox import poll_fisqua_status
+    from app.core.fisqua_outbox_status import poll_fisqua_status
     return poll_fisqua_status(db, transport=_transport(fake))
 
 
@@ -100,7 +100,7 @@ def _history(db, rec):
 
 
 def _decisions_state(client, col):
-    return _as(client, "reviewer").get(f"/collections/{col.id}/offsite").json()["fisqua"]["decisions"]
+    return _as(client, "reviewer").get(f"/volumes/{col.id}/offsite").json()["fisqua"]["decisions"]
 
 
 # ---------------------------------------------------------------------------
@@ -363,7 +363,7 @@ def test_a_record_taken_back_is_skipped(client, db_session, handed):
 def test_a_record_not_in_the_volume_is_skipped(client, db_session, handed, override_projects_root, record_id):
     vol, (a, b), row, fake = handed
     if record_id == 999999:
-        other = Volume(db_session, override_projects_root, stem="xx-test-002", name="Otro", external_id="xx-test-002")
+        other = StagedVolume(db_session, override_projects_root, stem="xx-test-002", name="Otro", external_id="xx-test-002")
         record_id = other.record(status="in_review").id
     _decide(fake, row, [{"captuaRecordId": record_id, "decision": "approved", "decidedBy": "Ana", "rotations": []}])
     _poll(db_session, fake)
@@ -427,7 +427,7 @@ def test_applying_a_set_is_logged_with_its_counts(db_session, handed):
 @pytest.mark.unit
 def test_retakes_requested_is_not_final(db_session, handed):
     from app.core import fisqua_contract as fc
-    from app.core.fisqua_outbox import volumes_to_poll
+    from app.core.fisqua_outbox_status import volumes_to_poll
     vol, (a, b), row, fake = handed
     assert "retakes_requested" in fc.STATES and "retakes_requested" not in fc.FINAL_STATES
     _decide(fake, row, [_reject(a)])
@@ -488,7 +488,7 @@ def test_the_token_never_reaches_the_applied_report(client, db_session, handed, 
     caplog.set_level(logging.DEBUG)
     _decide(fake, row, [_reject(a, note=f"bad {TOKEN}"), {"captuaRecordId": TOKEN, "decision": "approved"}])
     _poll(db_session, fake)
-    text = json.dumps(_as(client, "admin").get(f"/collections/{vol.col.id}/offsite").json())
+    text = json.dumps(_as(client, "admin").get(f"/volumes/{vol.col.id}/offsite").json())
     assert TOKEN not in text and TOKEN not in caplog.text
     from app.models.record import RecordRejection
     assert all(TOKEN not in (r.comment or "") for r in db_session.query(RecordRejection).all())
@@ -524,7 +524,7 @@ def test_a_set_waits_for_any_pending_newer_row(client, db_session, handed, newer
     from app.core.fisqua_outbox import _now
     from app.models.fisqua import FisquaOutbox
     vol, (a, b), row, fake = handed
-    db_session.add(FisquaOutbox(collection_id=vol.col.id, manifest_id=str(_uuid.uuid4()), stem=vol.stem,
+    db_session.add(FisquaOutbox(volume_id=vol.col.id, manifest_id=str(_uuid.uuid4()), stem=vol.stem,
                                 state=newer_state, attempts=1 if newer_state == "failed" else 0,
                                 manifest={"id": "x"}, created_at=_now()))
     db_session.commit()
@@ -567,7 +567,7 @@ def test_the_images_compared_are_those_of_the_decided_manifest(db_session, hande
 
 @pytest.mark.unit
 def test_a_final_volume_stays_polled_until_its_offered_set_is_read(client, db_session, handed):
-    from app.core.fisqua_outbox import volumes_to_poll
+    from app.core.fisqua_outbox_status import volumes_to_poll
     vol, (a, b), row, fake = handed
     _decide(fake, row, [_approve(a), _approve(b)])
     fake.status["state"] = "published"
@@ -584,7 +584,7 @@ def test_a_final_volume_stays_polled_until_its_offered_set_is_read(client, db_se
 
 @pytest.mark.unit
 def test_a_final_volume_whose_offered_set_is_stale_is_not_polled_again(client, db_session, handed):
-    from app.core.fisqua_outbox import volumes_to_poll
+    from app.core.fisqua_outbox_status import volumes_to_poll
     vol, (a, b), row, fake = handed
     _decide(fake, row, [_approve(a)])
     fake.decisions["manifestId"] = "an-earlier-manifest"
@@ -609,7 +609,7 @@ def test_a_promotion_committed_while_the_locks_were_awaited_makes_the_set_wait(c
     def promotion_lands_first(db, ids):
         other = SessionLocal()
         try:
-            other.add(FisquaOutbox(collection_id=vol.col.id, manifest_id=str(_uuid.uuid4()), stem=vol.stem,
+            other.add(FisquaOutbox(volume_id=vol.col.id, manifest_id=str(_uuid.uuid4()), stem=vol.stem,
                                    state="waiting_for_upload", attempts=0, created_at=_now()))
             other.commit()
         finally:
@@ -652,7 +652,7 @@ def test_a_retake_committed_while_the_locks_were_awaited_is_caught(client, db_se
 @pytest.mark.unit
 def test_status_and_decisions_are_asked_for_by_the_reference_sent(client, db_session, override_projects_root, fisqua):
     """A volume sent under its stem (no external_id) and given an external_id afterwards."""
-    v = Volume(db_session, override_projects_root, external_id=None)
+    v = StagedVolume(db_session, override_projects_root, external_id=None)
     rec = v.record(status="captured")
     _handover(client, v.col)
     _send(db_session, Server(_ok()))
@@ -662,7 +662,7 @@ def test_status_and_decisions_are_asked_for_by_the_reference_sent(client, db_ses
 
     # The API refuses a reference code other than the stem (backend #140); a
     # row given one around the API is still asked for under the reference sent.
-    resp = _as(client, "admin").patch(f"/collections/{v.col.id}", json={"external_id": "xx-other-777"})
+    resp = _as(client, "admin").patch(f"/volumes/{v.col.id}", json={"external_id": "xx-other-777"})
     assert resp.status_code == 409, resp.text
     from tests.unit.test_fisqua_outbox import _reference_before_the_rule
     _reference_before_the_rule(db_session, v.col, "xx-other-777")
@@ -722,10 +722,10 @@ def test_status_batches_leave_calls_for_decisions_and_rotate_through_every_refer
     monkeypatch.setattr(fc, "DECISIONS_RESERVED_CALLS", 2)
     manifests = {}
     for n in range(1, 6):
-        v = Volume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
+        v = StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}")
         mid = str(_uuid.uuid4())
-        db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=mid, stem=v.stem,
+        db_session.add(FisquaOutbox(volume_id=v.col.id, manifest_id=mid, stem=v.stem,
                                     reference_code=v.stem, state="delivered", attempts=1,
                                     delivered_at=_now(), created_at=_now()))
         manifests[v.stem] = mid
@@ -781,10 +781,10 @@ def test_decisions_reads_rotate_so_failing_front_volumes_starve_none(
     manifests = {}
     cids = {}
     for n in range(1, 6):
-        v = Volume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
+        v = StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}")
         mid = str(_uuid.uuid4())
-        db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=mid, stem=v.stem,
+        db_session.add(FisquaOutbox(volume_id=v.col.id, manifest_id=mid, stem=v.stem,
                                     reference_code=v.stem, state="delivered", attempts=1,
                                     delivered_at=_now(), created_at=_now()))
         manifests[v.stem], cids[v.stem] = mid, v.col.id
@@ -970,7 +970,7 @@ def test_an_exclusion_excludes_the_record_names_the_reviewer_and_makes_no_reject
     # The record reads back with its status, and so does its history.
     body = _as(client, "reviewer").get(f"/records/{a.id}").json()
     assert body["status"] == "excluded"
-    changes = _as(client, "reviewer").get(f"/collections/{vol.col.id}/status-changes")
+    changes = _as(client, "reviewer").get(f"/volumes/{vol.col.id}/status-changes")
     assert changes.status_code == 200, changes.text
     assert ("in_review", "excluded") in [(c["from_status"], c["to_status"]) for c in changes.json()]
 
@@ -1136,7 +1136,7 @@ def test_an_exclusions_note_is_kept_on_its_status_change(client, db_session, han
     assert _notes(db_session, a)[-2:] == [("approved", "in_review", None),
                                           ("in_review", "excluded", "duplicate of 0003")]
     assert _notes(db_session, b)[-1] == ("in_review", "excluded", None)
-    changes = _as(client, "reviewer").get(f"/collections/{vol.col.id}/status-changes").json()
+    changes = _as(client, "reviewer").get(f"/volumes/{vol.col.id}/status-changes").json()
     shown = {(c["record_id"], c["to_status"]): c["note"] for c in changes}
     assert shown[(a.id, "excluded")] == "duplicate of 0003"
     assert shown[(a.id, "approved")] is None
@@ -1202,7 +1202,7 @@ def _volume_order(db, vol):
     from app.models.record import Record
     db.expire_all()
     return [(r.id, r.sequence, r.missing_side) for r in
-            db.query(Record).filter(Record.collection_id == vol.col.id).order_by(Record.sequence, Record.id)]
+            db.query(Record).filter(Record.volume_id == vol.col.id).order_by(Record.sequence, Record.id)]
 
 
 @pytest.mark.unit
@@ -1313,9 +1313,9 @@ def test_each_request_is_applied_once(client, db_session, handed_one_sided):
 @pytest.mark.unit
 def test_a_request_that_cannot_apply_is_skipped_with_a_reason(client, db_session, handed_one_sided,
                                                               override_projects_root):
-    from tests.unit.test_capture_manifest_export import Volume
+    from tests.unit.test_capture_manifest_export import StagedVolume
     vol, (pair, lone, single), row, fake = handed_one_sided
-    other = Volume(db_session, override_projects_root, stem="xx-test-002", name="Otro", external_id="xx-test-002")
+    other = StagedVolume(db_session, override_projects_root, stem="xx-test-002", name="Otro", external_id="xx-test-002")
     theirs = other.record(status="captured")
     before = _volume_order(db_session, vol)
     _decide_with(fake, row, [], [
@@ -1369,9 +1369,9 @@ def test_a_set_with_requests_locks_the_volumes_records_then_its_row(client, db_s
     calls = []
     real_volume, real_records = record_sequence.lock_volume_records, fisqua_decisions._lock_records
 
-    def spy_volume(db, collection_id):
-        calls.append(("volume", collection_id))
-        return real_volume(db, collection_id)
+    def spy_volume(db, volume_id):
+        calls.append(("volume", volume_id))
+        return real_volume(db, volume_id)
 
     def spy_records(db, ids):
         calls.append(("records", tuple(ids)))
@@ -1404,16 +1404,106 @@ def test_the_contract_names_the_1_9_decision_and_request():
 @pytest.mark.unit
 def test_a_missing_page_set_locks_the_volume_before_any_status_change(client, db_session, handed_one_sided,
                                                                       monkeypatch):
-    from app.api import records as records_api
+    from app.api import records_status
     from app.core import volume_stem
     vol, (pair, lone, single), row, fake = handed_one_sided
     order = []
-    real_volume, real_status = volume_stem.locked_volume_query, records_api.change_record_status
+    real_volume, real_status = volume_stem.locked_volume_query, records_status.change_record_status
     monkeypatch.setattr(volume_stem, "locked_volume_query",
                         lambda db, cid: (order.append("volume"), real_volume(db, cid))[1])
-    monkeypatch.setattr(records_api, "change_record_status",
+    monkeypatch.setattr(records_status, "change_record_status",
                         lambda *a, **k: (order.append("status"), real_status(*a, **k))[1])
     _decide(fake, row, [_approve(pair), _missing_page(lone, "right")])
     _poll(db_session, fake)
     assert _refresh(db_session, lone).status == "captured"
     assert "status" in order and order.index("volume") < order.index("status")
+
+
+# ---------------------------------------------------------------------------
+# Contract 1.3 §9.5: the side of a rejected opening
+# ---------------------------------------------------------------------------
+
+def _rejection_of(db, rec):
+    from app.models.record import RecordRejection
+    return (db.query(RecordRejection).filter(RecordRejection.record_id == rec.id)
+            .order_by(RecordRejection.id.desc()).first())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("side", ["left", "right", "both"])
+def test_a_rejection_of_a_pair_keeps_its_side(client, db_session, handed, side):
+    vol, (a, b), row, fake = handed
+    _decide(fake, row, [_reject(a, side=side)])
+    _poll(db_session, fake)
+    assert _refresh(db_session, a).status == "rejected"
+    assert _rejection_of(db_session, a).side == side
+    api = _as(client, "operator")
+    [listed] = api.get(f"/records/{a.id}/rejections").json()
+    assert listed["side"] == side
+    [row_] = [r for r in api.get("/records/to-retake").json() if r["recordId"] == a.id]
+    assert row_["rejectionSide"] == side
+
+
+@pytest.mark.unit
+def test_a_rejection_without_a_side_applies_to_the_whole_opening(client, db_session, handed):
+    vol, (a, b), row, fake = handed
+    _decide(fake, row, [_reject(a)])
+    _poll(db_session, fake)
+    assert _refresh(db_session, a).status == "rejected"
+    assert _rejection_of(db_session, a).side is None
+    [listed] = _as(client, "operator").get(f"/records/{a.id}/rejections").json()
+    assert listed["side"] is None
+
+
+@pytest.mark.unit
+def test_a_side_on_a_one_image_opening_is_ignored(db_session, handed_one_sided):
+    vol, (pair, lone, single), row, fake = handed_one_sided
+    _decide(fake, row, [_reject(single, side="left"), _reject(lone, side="right")])
+    _poll(db_session, fake)
+    for rec in (single, lone):
+        assert _refresh(db_session, rec).status == "rejected"
+        assert _rejection_of(db_session, rec).side is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("bad", ["LEFT", "top", "", 1, ["left"]])
+def test_an_unknown_side_still_rejects_the_whole_opening(db_session, handed, bad):
+    vol, (a, b), row, fake = handed
+    _decide(fake, row, [_reject(a, side=bad)])
+    _poll(db_session, fake)
+    assert _refresh(db_session, a).status == "rejected"
+    assert _rejection_of(db_session, a).side is None
+
+
+@pytest.mark.unit
+def test_a_side_on_an_approval_is_ignored(db_session, handed):
+    vol, (a, b), row, fake = handed
+    _decide(fake, row, [_approve(a, side="left")])
+    _poll(db_session, fake)
+    assert _refresh(db_session, a).status == "approved"
+    assert _rejection_of(db_session, a) is None
+
+
+@pytest.mark.unit
+def test_a_new_set_that_changes_only_the_side_replaces_the_rejection(db_session, handed):
+    from app.models.record import RecordRejection
+    vol, (a, b), row, fake = handed
+    _decide(fake, row, [_reject(a, side="left")], decisions_id="d-1")
+    _poll(db_session, fake)
+    _decide(fake, row, [_reject(a, side="both")], decisions_id="d-2")
+    _poll(db_session, fake)
+    assert _rejection_of(db_session, a).side == "both"
+    assert db_session.query(RecordRejection).filter(RecordRejection.record_id == a.id).count() == 2
+    # And repeating it adds none.
+    _decide(fake, row, [_reject(a, side="both")], decisions_id="d-3")
+    _poll(db_session, fake)
+    assert db_session.query(RecordRejection).filter(RecordRejection.record_id == a.id).count() == 2
+
+
+@pytest.mark.unit
+def test_a_local_rejection_has_no_side(client, db_session, handed):
+    vol, (a, b), row, fake = handed
+    resp = _as(client, "reviewer").post(f"/records/{a.id}/reject", json={"predefined_reason": "blur"})
+    assert resp.status_code == 200, resp.text
+    [listed] = _as(client, "operator").get(f"/records/{a.id}/rejections").json()
+    assert listed["side"] is None

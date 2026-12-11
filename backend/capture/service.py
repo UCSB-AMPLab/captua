@@ -1,4 +1,28 @@
-# Version: 0.4.0
+"""
+The capture service: the camera backend this unit is configured for, and the
+captures taken through it.
+
+This module holds the choice and construction of the backend
+(_BACKEND_CONSTRUCTORS, assert_camera_backend_configured, driver_for,
+get_backend and the process-wide _backend under _backend_lock,
+shutdown_backend), the connection check (is_camera_connected), the camera's
+model, and the captures: a page from one camera (capture_image,
+single_capture_image), a pair from two in parallel (dual_capture_image), a
+colour card shot, a quick scan, and the dashboard's test capture
+(test_capture_bytes). The rest of the service is in sibling modules:
+
+  service_log       the capture_service log and picamera2's routed into it
+  service_files     file names, the paths a backend reports, the EXIF
+                    rotation, and the capture with the body's rotation
+  service_preview   the live preview frame and the flush of its temp files
+  service_controls  lens AF reading, focus, live controls, zoom, focus lock
+
+Its tests are in backend/tests/unit (test_backend_selection_guard.py,
+test_dual_capture_and_preview_frame_pins.py, test_quick_scan.py and others
+that import capture.service); run them with pytest from backend/.
+
+Version: 0.5.0
+"""
 
 import sys
 from pathlib import Path
@@ -7,37 +31,19 @@ import threading
 import tempfile
 import shutil
 import concurrent.futures
+import contextvars
 from typing import Optional
-
-# Fixed temp-file paths for live preview frames (one per camera).
-# Using stable names rather than mkstemp prevents unbounded accumulation when
-# the process is killed before the finally-block cleanup runs.
-_PREVIEW_TMP_DIR = Path("/tmp")
-_PREVIEW_PREFIX = "captua_preview_c"
-# The earlier name of these files. A unit updated from an earlier release can
-# still have such files in /tmp, so the flush removes them too.
-_OLD_PREVIEW_PREFIX = "dtk_preview_c"
-
-# Per-camera locks so concurrent polling requests serialise writes to the
-# shared fixed-path temp file.
-_preview_locks: dict = {}
-_preview_locks_mutex = threading.Lock()
-
-def _get_preview_lock(camera_index: int) -> threading.Lock:
-    """Return (creating if necessary) the per-camera lock for preview writes."""
-    with _preview_locks_mutex:
-        if camera_index not in _preview_locks:
-            _preview_locks[camera_index] = threading.Lock()
-        return _preview_locks[camera_index]
 
 backend_dir = Path(__file__).parent.parent
 if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
-from .utils import setup_rotating_logger, atomic_write
-from .camera import CameraConfig, IMG_SIZES
-from .backends.base import preview_request
-from .backends.errors import CameraNotConnectedError
+from .camera import CameraConfig
+from .backends.base import CaptureResult
+from .backends.errors import (
+    CameraNotAnsweringError, CaptureFormatNotSetError, CaptureFormatUnavailableError,
+    LensNotSetError,
+)
 from .manifestHandler import generate_manifest_record, append_manifest_record
 from .backends import (
     CameraBackend,
@@ -47,30 +53,14 @@ from .backends import (
     RpicamBackend,
 )
 from .project_manager import capture_manifest_root, ensure_volume_dirs, image_output_dir, projects_root
+from .service_log import subprocess_logger
+from .service_files import (
+    _capture_paths, _capture_with_body_rotation, _image_of, _rotate_capture_files, image_filename,
+)
 
 from app.core.config import settings
 from app.core.capture_naming import capture_filename_index, capture_name_taken, files_carrying  # noqa: F401 (re-exported)
 from app.core.paths import is_raw_suffix, preview_sidecar_of
-
-LOG_FILE = settings.log_dir / "capture_service.log"
-LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-
-subprocess_logger = setup_rotating_logger(
-    log_file=str(LOG_FILE),
-    logger_name="capture_service"
-)
-
-# Route picamera2's own log output into the same rotating log file.
-# picamera2 uses Python's standard logging under the "picamera2" namespace,
-# so we attach a single RotatingFileHandler from the existing logger.
-import logging as _logging
-from logging.handlers import RotatingFileHandler as _RFH
-_picamera2_logger = _logging.getLogger("picamera2")
-if not _picamera2_logger.handlers:
-    _rfh = next((h for h in subprocess_logger.handlers if isinstance(h, _RFH)), None)
-    if _rfh:
-        _picamera2_logger.setLevel(_logging.DEBUG)
-        _picamera2_logger.addHandler(_rfh)
 
 class UnknownCameraBackend(RuntimeError):
     """CAMERA_BACKEND names a backend this build cannot serve."""
@@ -207,6 +197,11 @@ def get_backend() -> CameraBackend:
         return _backend
 
 
+def backend_if_built() -> Optional[CameraBackend]:
+    """The process-wide backend when one has been built; never builds one."""
+    return _backend
+
+
 def shutdown_backend() -> None:
     """Close the camera backend, if one was ever built.
 
@@ -283,174 +278,6 @@ def camera_model(camera_index: int) -> Optional[str]:
         return None
 
 
-# EXIF Orientation tag values for clockwise rotations.
-# The pixel data is never modified; viewers that honour EXIF display the page upright.
-_EXIF_ORIENTATION_FOR_DEG = {
-    90: 6,    # 90 deg CW  > EXIF "rotated 90 CW"
-    180: 3,   # 180 deg    > EXIF "rotated 180"
-    270: 8,   # 270 deg CW > EXIF "rotated 90 CCW"
-}
-
-# The EXIF Orientation tag, 0x0112 = 274 decimal.
-_EXIF_ORIENTATION_TAG = 0x0112
-
-
-def _apply_rotation(file_path: Path, rotate_deg: int) -> None:
-    """Record a clockwise rotation losslessly in a JPEG's EXIF Orientation tag.
-
-    Applies to a JPEG master and to a RAW master's `_preview.jpg`: the pixel
-    data is never re-encoded, only the orientation tag is set. A RAW master
-    (`.cr2`, `.dng`, `.raw`) is a preservation master and is left as the
-    camera wrote it; piexif can insert only into a JPEG in any case. Its
-    rotation is recorded beside it instead
-    (capture.camera.recorded_rotation). Skips 0 deg
-    and every file that is not a JPEG, silently.
-    """
-    deg = rotate_deg % 360
-    if deg == 0:
-        return
-
-    exif_val = _EXIF_ORIENTATION_FOR_DEG.get(deg)
-    if exif_val is None:
-        return
-    if file_path.suffix.lower() not in (".jpg", ".jpeg"):
-        return
-
-    try:
-        import piexif
-        exif_dict = piexif.load(str(file_path))
-        exif_dict["0th"][_EXIF_ORIENTATION_TAG] = exif_val
-        exif_bytes = piexif.dump(exif_dict)
-        # Durable: write the tag into a temp copy, then atomically replace the file
-        atomic_write(file_path, lambda tmp: piexif.insert(exif_bytes, str(file_path), tmp))
-    except Exception as e:
-        # piexif raises some errors with no message (InvalidImageDataError), so name the type.
-        subprocess_logger.warning(
-            f"Could not set EXIF orientation on {file_path.name}: {type(e).__name__}: {e}")
-
-
-def _capture_paths(actual_path) -> list[Path]:
-    """Every file a backend reports for one capture, as Paths.
-
-    A multi-format capture (Picamera2Backend with raw) reports a
-    (jpeg_path, raw_path) tuple; each element is a file, and the tuple's
-    string form names none.
-    """
-    if isinstance(actual_path, (tuple, list)):
-        return [Path(str(p)) for p in actual_path]
-    return [Path(str(actual_path))]
-
-
-def _image_of(actual_path) -> str:
-    """The path a capture's callers record as its image: the JPEG of a multi-format capture.
-
-    A multi-format capture reports (jpeg_path, raw_path). The JPEG is the
-    record's image and the raw file its sidecar, found again from the JPEG by
-    app.core.paths.raw_sidecar_of, so the tuple goes no further than the
-    manifest record and single_capture_image and dual_capture_image hand
-    their callers one path (NEH-261).
-    """
-    return str(_capture_paths(actual_path)[0])
-
-
-def _rotate_capture_files(paths: list[Path], rotate_deg: int) -> None:
-    """Record rotate_deg on every JPEG of a capture.
-
-    Each JPEG master gets the tag, and so does the `_preview.jpg` extracted
-    from a RAW master. The RAW master itself is passed to _apply_rotation
-    too, which leaves it as the camera wrote it.
-    """
-    if not rotate_deg:
-        return
-    for p in paths:
-        _apply_rotation(p, rotate_deg)
-        preview = preview_sidecar_of(p)
-        if is_raw_suffix(p) and preview.exists():
-            _apply_rotation(preview, rotate_deg)
-
-
-def image_filename(
-    camera_index: int,
-    index: str,
-    img_size: tuple = None,
-    image_encoding: str = "jpg") -> str:
-    """
-    The file name of one camera's image of a capture event.
-
-    Examples:
-        - co-ahr-con-t055-img_0001_c1.jpg  (index "co-ahr-con-t055-img_0001")
-        - co-ahr-con-t055-img_0001_c1_4624x3472.jpg  (with resolution)
-
-    Args:
-        camera_index (int): The camera index, appended as `_c<n>` on every capture.
-        index (str): The event's filename index (capture_filename_index). Required:
-            there is no timestamp fallback (exchange contract 1.1, section 3).
-        img_size (tuple): The image size as (width, height), appended when given.
-        image_encoding (str): The file suffix requested from the backend.
-    Returns:
-        str: The generated image filename.
-    """
-    if not index:
-        raise ValueError("A capture's file name needs a filename index")
-
-    filename = f"{index}_c{camera_index}"
-
-    if img_size:
-        width, height = img_size
-        filename += f"_{width}x{height}"
-
-    filename += image_encoding if image_encoding.startswith('.') else f".{image_encoding}"
-    return filename
-
-
-def _capture_with_body_rotation(backend, output_path, camera_config, *args, **kwargs):
-    """Capture through backend.capture_image, with the rotation of the body that took the picture.
-
-    For a page capture whose camera_config has rotation_from_body True (its
-    rotate_deg was resolved for the body at the index when the request was
-    read, not named by the caller; CameraConfig.rotation_from_body), and for
-    every colour card shot and test capture. *args and **kwargs are passed
-    to backend.capture_image as given.
-
-    A backend that tells bodies apart (its class sets
-    identifies_bodies_at_capture = True: gphoto2, CHDK) calls body_identified
-    under the camera lock with the hardware id of the body it holds, or None
-    and the registry id of the position when it cannot identify the body.
-    The rotation is read there (project_manager.body_rotation, which states
-    the rule) and set on camera_config, so the EXIF tag, the manifest record
-    and the caller's row all carry it. A capture that returns without
-    reporting a body is given the rotation of an unknown body, 90. The
-    rotation resolved before the lock is never kept on these backends: a
-    rescan in between can have put another body at the index (NEH-404).
-
-    Any other backend (picamera2, subprocess) has fixed bodies at fixed
-    indices, and camera_config keeps the rotation it was built with.
-    """
-    # The class, not the instance: getattr on a mock instance is truthy.
-    if getattr(type(backend), "identifies_bodies_at_capture", False) is not True:
-        return backend.capture_image(output_path, camera_config, *args, **kwargs)
-
-    from .project_manager import body_rotation
-
-    reported = []
-
-    def body_identified(hardware_id, position_id=None):
-        camera_config.rotate_deg = body_rotation(hardware_id, position_id)
-        reported.append(hardware_id)
-        subprocess_logger.info(
-            f"Camera {camera_config.camera_index}: rotate_deg={camera_config.rotate_deg} "
-            f"for the body that took the picture "
-            f"({hardware_id or f'identity unknown, position {position_id}'})"
-        )
-
-    result = backend.capture_image(
-        output_path, camera_config, *args, body_identified=body_identified, **kwargs
-    )
-    if not reported:
-        body_identified(None)
-    return result
-
-
 def capture_image(
         project_name: str,
         camera_config: CameraConfig,
@@ -458,9 +285,9 @@ def capture_image(
         check_camera: bool = True,
         include_resolution: bool = False,
         capture_output: bool = False,
-        collection_name: Optional[str] = None,
+        volume_name: Optional[str] = None,
         stem: Optional[str] = None,
-        root: Optional[Path] = None) -> str:
+        root: Optional[Path] = None) -> CaptureResult:
     """
     Capture an image with the configured camera backend.
     
@@ -471,14 +298,14 @@ def capture_image(
         check_camera (bool): Whether to check camera availability before capture (default is True).
         include_resolution (bool): Unused; the caller puts any resolution in output_filename.
         capture_output (bool): Capture stderr/stdout for debugging (default is False for performance).
-        collection_name (str): The volume's name, for a volume without a stem (name-based layout).
+        volume_name (str): The volume's name, for a volume without a stem (name-based layout).
         stem (str): The volume's file name stem; the image goes to `<stem>/captures/`.
         root (Path): The projects root, read once by the caller for the whole
             capture; read here when not given.
     Returns:
-        tuple: (path, metadata). path is the captured file's path, or a tuple
-        of paths for a multi-format capture; metadata is None when the
-        backend returns a bare path.
+        CaptureResult: (path, metadata). path is the captured file's path, or a
+        tuple of paths for a multi-format capture; metadata is None when the
+        backend reports none.
     """
     
     if check_camera and not is_camera_connected(camera_config.camera_index):
@@ -489,7 +316,7 @@ def capture_image(
     if stem:
         # All four, so the RAW backend finds `previews/` for the sidecar.
         ensure_volume_dirs(stem, root)
-    project_path = image_output_dir(project_name, collection_name, stem, root)
+    project_path = image_output_dir(project_name, volume_name, stem, root)
     project_path.mkdir(parents=True, exist_ok=True)
     
     if not output_filename:
@@ -510,8 +337,8 @@ def capture_image(
     else:
         result = backend.capture_image(output_path, camera_config, capture_output)
     
-    # Result is (path_or_paths, metadata), or a bare path from the subprocess
-    # backend. path_or_paths can be:
+    # Every backend returns (path_or_paths, metadata) (CaptureResult); a bare
+    # path is still taken as a path with no metadata. path_or_paths can be:
     #   - single path string for JPEG/PNG only
     #   - tuple (jpeg_path, raw_path) for multi-format (picamera2 with raw)
     if isinstance(result, tuple) and len(result) == 2:
@@ -530,7 +357,7 @@ def single_capture_image(
         camera_config: CameraConfig,
         check_camera: bool = True,
         include_resolution: bool = False,
-        collection_name: Optional[str] = None,
+        volume_name: Optional[str] = None,
         stem: Optional[str] = None,
         filename_index: Optional[str] = None,
         root: Optional[Path] = None) -> tuple:
@@ -575,7 +402,7 @@ def single_capture_image(
         ),
         check_camera=False,  # Already checked
         include_resolution=include_resolution,
-        collection_name=collection_name,
+        volume_name=volume_name,
         stem=stem,
         root=root
     )
@@ -628,6 +455,104 @@ def colour_card_capture(camera_config: CameraConfig, output_path: Path) -> tuple
     return paths, metadata
 
 
+class QuickScanCaptureFailed(RuntimeError):
+    """A quick scan capture in which a camera failed; `failed` holds the positions in `configs` of each camera that did."""
+
+    def __init__(self, message, failed):
+        super().__init__(message)
+        self.failed = failed
+
+
+def _fail_quick_scan(configs: list, output_paths: list, errors: dict) -> None:
+    """Remove a failed quick scan's files and raise its error; `errors` maps a camera's position to its exception.
+
+    Every file carrying the stem of a camera whose failure is not
+    FileExistsError is removed. CaptureFormatUnavailableError is raised
+    when every failure is one, else QuickScanCaptureFailed.
+    """
+    for n, output_path in enumerate(output_paths):
+        if isinstance(errors.get(n), FileExistsError):
+            continue
+        for target in files_carrying(output_path.parent, output_path.stem):
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                subprocess_logger.warning(f"Could not remove {target} after a failed quick scan capture")
+    message = ("Quick scan capture failed on camera(s) "
+               + "; ".join(f"cam{configs[n].camera_index}: {e}" for n, e in sorted(errors.items())))
+    if all(isinstance(e, CaptureFormatUnavailableError) for e in errors.values()):
+        # NOT_CHOSEN when any camera needs its format chosen: that is what
+        # the person has to have done before a quick scan can go on.
+        not_chosen = any(e.reason == CaptureFormatUnavailableError.NOT_CHOSEN for e in errors.values())
+        raise CaptureFormatUnavailableError(
+            message,
+            reason=(CaptureFormatUnavailableError.NOT_CHOSEN if not_chosen
+                    else CaptureFormatUnavailableError.UNAVAILABLE),
+        )
+    raise QuickScanCaptureFailed(message, sorted(errors))
+
+
+def quick_scan_capture(configs: list, output_paths: list, stagger_ms: int = 20) -> list:
+    """Take one quick-scan picture with each camera of `configs`, the n-th into `output_paths[n]`.
+
+    Through the configured backend, as a page is, so each backend's own lock
+    on its camera is taken, and with the rotation of the body that takes the
+    picture (_capture_with_body_rotation), as a colour card shot is. Two
+    cameras are triggered in parallel, the second `stagger_ms` after the
+    first, each in a copy of the request's context
+    (app.core.unit_activity.camera_request). No manifest line is written and
+    no filename index is taken: the caller names the files
+    (app.core.quick_scan).
+
+    A name some file already carries, under any suffix, is never written
+    over (FileExistsError for that camera). When any camera fails, every
+    file carrying the stem of a camera that did not fail for that reason is
+    removed, and an error is raised naming each failure:
+    QuickScanCaptureFailed, which says which cameras failed, or
+    CaptureFormatUnavailableError when every failure is one (a camera that
+    could not be set to the required format before its shutter), with the
+    reason NOT_CHOSEN when any camera's was that, so the route can say so.
+
+    Returns the path each backend reported for its picture, in the order of
+    `configs`: the master of a multi-format capture.
+    """
+    if len(configs) != len(output_paths) or not configs:
+        raise ValueError("quick_scan_capture needs one output path for each camera")
+    output_paths = [Path(p) for p in output_paths]
+
+    def one(config, output_path):
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        if capture_name_taken(output_path.parent, output_path.stem):
+            raise FileExistsError(f"A file named {output_path.stem} already exists in {output_path.parent}")
+        result = _capture_with_body_rotation(get_backend(), output_path, config, False)
+        actual_path = result[0] if isinstance(result, tuple) and len(result) == 2 else result
+        paths = _capture_paths(actual_path)
+        _rotate_capture_files(paths, getattr(config, "rotate_deg", 0))
+        return paths[0]
+
+    results, errors = {}, {}
+    started = time.time()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(configs)) as executor:
+        futures = []
+        for n, (config, output_path) in enumerate(zip(configs, output_paths)):
+            if n and stagger_ms > 0:
+                time.sleep(stagger_ms / 1000.0)
+            futures.append(executor.submit(contextvars.copy_context().run, one, config, output_path))
+        for n, future in enumerate(futures):
+            try:
+                results[n] = future.result()
+            except Exception as e:
+                errors[n] = e
+
+    if errors:
+        _fail_quick_scan(configs, output_paths, errors)
+
+    subprocess_logger.info(
+        f"Quick scan capture: cameras {[c.camera_index for c in configs]}, {time.time() - started:.3f}s"
+    )
+    return [results[n] for n in range(len(configs))]
+
+
 def _unlink_capture_output(path) -> None:
     """Remove image file(s) from a capture that was never written to the manifest.
 
@@ -644,11 +569,23 @@ def _unlink_capture_output(path) -> None:
                 pass
 
 
+class TakenTestCapture(tuple):
+    """What test_capture_bytes returns: the pair (jpeg_bytes, elapsed_seconds),
+    with the rotation the capture applied as `rotate_deg`."""
+
+    rotate_deg: Optional[int]
+
+    def __new__(cls, image_bytes: bytes, elapsed: float, rotate_deg: Optional[int]):
+        taken = super().__new__(cls, (image_bytes, elapsed))
+        taken.rotate_deg = rotate_deg
+        return taken
+
+
 def test_capture_bytes(
     camera_index: int,
     resolution: str = "medium",
     focus_check: bool = False,
-) -> tuple[bytes, float]:
+) -> TakenTestCapture:
     """Take a real still for the dashboard's "Probar camaras" button and return it inline.
 
     Exercises the same shutter/autofocus/backend path as POST /capture -
@@ -669,8 +606,11 @@ def test_capture_bytes(
             every other backend captures as usual.
 
     Returns:
-        tuple: (jpeg_bytes, elapsed_seconds) - elapsed_seconds times only the
-            backend capture call, not config lookup or file cleanup.
+        TakenTestCapture: (jpeg_bytes, elapsed_seconds) - elapsed_seconds
+            times only the backend capture call, not config lookup or file
+            cleanup - and as `rotate_deg` the rotation the capture applied,
+            that of the body that took the picture on a backend that reports
+            it (_capture_with_body_rotation).
 
     Raises:
         RuntimeError: if the camera is not connected (mirrors capture_image),
@@ -703,10 +643,8 @@ def test_capture_bytes(
         result = _capture_with_body_rotation(backend, output_path, camera_config, **capture_kwargs)
         elapsed_time = time.perf_counter() - start_time
 
-        # Result is a (path_or_paths, metadata) pair from the picamera2,
-        # gphoto2 and CHDK backends, or a bare path from the subprocess
-        # backend; same
-        # two shapes capture_image (above) accepts.
+        # Result is a (path_or_paths, metadata) pair (CaptureResult); the
+        # same shapes capture_image (above) accepts.
         if isinstance(result, tuple) and len(result) == 2:
             actual_path, _metadata = result
         else:
@@ -733,9 +671,100 @@ def test_capture_bytes(
             else:
                 image_bytes = single_path.read_bytes()
 
-        return image_bytes, elapsed_time
+        return TakenTestCapture(image_bytes, elapsed_time, getattr(camera_config, "rotate_deg", None))
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+def _check_pair_connected(cam1_config: CameraConfig, cam2_config: CameraConfig) -> None:
+    """Refuse a pair whose camera is not connected: camera 1's config first, stopping at the first."""
+    for config in (cam1_config, cam2_config):
+        if not is_camera_connected(config.camera_index):
+            raise RuntimeError(f"Camera {config.camera_index} is not connected.")
+
+
+def _pair_filename(config: CameraConfig, filename_index: str, include_resolution: bool) -> str:
+    """One camera's file name in a pair: the pair's filename index and `_c<n>`."""
+    return image_filename(
+        camera_index=config.camera_index,
+        index=filename_index,
+        img_size=config.img_size if include_resolution else None,
+        image_encoding=config.encoding
+    )
+
+
+def _run_pair(capture_one, cam1_config: CameraConfig, filename1: str,
+              cam2_config: CameraConfig, filename2: str, stagger_ms: int) -> tuple:
+    """Run capture_one for both cameras in parallel; return (results, errors) by camera index.
+
+    Camera 1's config is started first, then, after stagger_ms, camera 2's.
+    Both outcomes are collected, so one camera's failure never hides the
+    other's: results holds what capture_one returned, errors the exception
+    it raised. Each camera's thread runs in a copy of the caller's context,
+    so the backend sees what the request is
+    (app.core.unit_activity.camera_request).
+    """
+    results = {}
+    errors = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+        future1 = executor.submit(contextvars.copy_context().run, capture_one, cam1_config, filename1)
+        # Stagger second camera start (like bash script)
+        if stagger_ms > 0:
+            time.sleep(stagger_ms / 1000.0)
+        future2 = executor.submit(contextvars.copy_context().run, capture_one, cam2_config, filename2)
+
+        for cfg, fut in ((cam1_config, future1), (cam2_config, future2)):
+            try:
+                results[cfg.camera_index] = fut.result()
+            except Exception as e:
+                errors[cfg.camera_index] = e
+    return results, errors
+
+
+def _remove_failed_pair_files(output_dir: Path, filename_index: str,
+                              camera_indices: tuple, errors: dict) -> None:
+    """Remove every file of a failed pair that carries a camera's name.
+
+    A camera that failed may have written its file (or its RAW sidecar)
+    before failing, and returned no path. The event's name was free when it
+    was taken (take_filename_index), so every file now carrying it was
+    written by this capture; each camera's are removed, except for a camera
+    refused because its name was already taken (FileExistsError), whose file
+    is not this capture's. A file that cannot be removed is logged.
+    """
+    for idx in camera_indices:
+        if isinstance(errors.get(idx), FileExistsError):
+            continue
+        for target in files_carrying(output_dir, f"{filename_index}_c{idx}"):
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                subprocess_logger.warning(f"Could not remove {target} after a failed dual capture")
+
+
+def _dual_capture_error(errors: dict) -> RuntimeError:
+    """The one error a failed pair raises, naming each camera's failure in camera order.
+
+    A camera that is not answering (CameraNotAnsweringError) keeps its
+    class, so the route can say which camera to switch off and on: the
+    first such camera's error is raised, and the line naming every
+    failure is logged. Without one, a camera whose lens Captua could not
+    set (LensNotSetError) or whose stored format it could not set
+    (CaptureFormatNotSetError) keeps its class the same way.
+    """
+    error = RuntimeError(
+        "Dual capture failed on camera(s) "
+        + "; ".join(f"cam{i}: {e}" for i, e in sorted(errors.items()))
+    )
+    not_answering = [e for _, e in sorted(errors.items()) if isinstance(e, CameraNotAnsweringError)]
+    if not_answering:
+        subprocess_logger.warning(str(error))
+        return not_answering[0]
+    coded = [e for _, e in sorted(errors.items()) if isinstance(e, (LensNotSetError, CaptureFormatNotSetError))]
+    if coded:
+        subprocess_logger.warning(str(error))
+        return coded[0]
+    return error
 
 
 def dual_capture_image(
@@ -745,7 +774,7 @@ def dual_capture_image(
         check_camera: bool = True,
         include_resolution: bool = False,
         stagger_ms: int = 20,
-        collection_name: Optional[str] = None,
+        volume_name: Optional[str] = None,
         stem: Optional[str] = None,
         filename_index: Optional[str] = None,
         root: Optional[Path] = None,
@@ -765,7 +794,8 @@ def dual_capture_image(
             and it is the pair id.
         root (Path): The projects root, read once by the caller; read here when not given.
         roles (list): The manifest roles of cam1's and cam2's images, in that order,
-            as the caller records them in the database. ["left", "right"] when not given.
+            as the caller records them in the database. ["left", "right"] when not given;
+            a list of any other length than two is refused before either capture.
     Returns:
         tuple: (path1, path2, capture_id, pair_id) - paths to images and manifest IDs.
             Each path is one path: for a multi-format capture, the JPEG, whose
@@ -780,28 +810,18 @@ def dual_capture_image(
     """
     if not filename_index:
         raise ValueError("dual_capture_image needs a filename_index; there is no timestamp fallback")
+    # Refused before either camera is started: the record of the pair
+    # (generate_manifest_record) needs one role for each of the two images.
+    if roles is not None and len(roles) != 2:
+        raise ValueError(f"dual_capture_image needs two roles, one for each camera: got {len(roles)} roles")
 
     if check_camera:
-        if not is_camera_connected(cam1_config.camera_index):
-            raise RuntimeError(f"Camera {cam1_config.camera_index} is not connected.")
-        if not is_camera_connected(cam2_config.camera_index):
-            raise RuntimeError(f"Camera {cam2_config.camera_index} is not connected.")
-        
+        _check_pair_connected(cam1_config, cam2_config)
+
     # One filename index for the pair; `_c<n>` tells the two images apart.
-    filename1 = image_filename(
-        camera_index=cam1_config.camera_index,
-        index=filename_index,
-        img_size=cam1_config.img_size if include_resolution else None,
-        image_encoding=cam1_config.encoding
-    )
-    filename2 = image_filename(
-        camera_index=cam2_config.camera_index,
-        index=filename_index,
-        img_size=cam2_config.img_size if include_resolution else None,
-        image_encoding=cam2_config.encoding
-    )
-    
-    timing = {}
+    filename1 = _pair_filename(cam1_config, filename_index, include_resolution)
+    filename2 = _pair_filename(cam2_config, filename_index, include_resolution)
+
     # Read once for both cameras and the manifest record (see single_capture_image).
     if root is None:
         root = projects_root()
@@ -815,33 +835,19 @@ def dual_capture_image(
             check_camera=False,  # Already checked
             include_resolution=include_resolution,
             capture_output=False,  # Max performance
-            collection_name=collection_name,
+            volume_name=volume_name,
             stem=stem,
             root=root
         )
         elapsed = time.time() - start
         return path, elapsed, metadata
-    
-    results = {}
-    errors = {}
+
     # Wall time for the pair, not the sum of the two captures: the comparison
     # that matters to the bench is how long the operator waits between pages
     # (NEH-173), and the two shutters overlap.
     pair_started = time.time()
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
-        future1 = executor.submit(capture_with_timing, cam1_config, filename1)
-        # Stagger second camera start (like bash script)
-        if stagger_ms > 0:
-            time.sleep(stagger_ms / 1000.0)
-        future2 = executor.submit(capture_with_timing, cam2_config, filename2)
-
-        # Collect both results so one camera's failure never hides the other
-        for cfg, fut in ((cam1_config, future1), (cam2_config, future2)):
-            try:
-                results[cfg.camera_index] = fut.result()
-            except Exception as e:
-                errors[cfg.camera_index] = e
-
+    results, errors = _run_pair(
+        capture_with_timing, cam1_config, filename1, cam2_config, filename2, stagger_ms)
     pair_wall = time.time() - pair_started
 
     if errors:
@@ -849,25 +855,10 @@ def dual_capture_image(
         # unlink it rather than leave a manifest-less orphan that looks like a page.
         for path, _elapsed, _meta in results.values():
             _unlink_capture_output(path)
-        # A camera that failed may have written its file (or its RAW sidecar)
-        # before failing, and returned no path. The event's name was free when
-        # it was taken (take_filename_index), so every file now carrying it was
-        # written by this capture; each camera's are removed, except for a
-        # camera refused because its name was already taken, whose file is
-        # not this capture's.
-        output_dir = image_output_dir(project_name, collection_name, stem, root)
-        for idx in (cam1_config.camera_index, cam2_config.camera_index):
-            if isinstance(errors.get(idx), FileExistsError):
-                continue
-            for target in files_carrying(output_dir, f"{filename_index}_c{idx}"):
-                try:
-                    target.unlink(missing_ok=True)
-                except OSError:
-                    subprocess_logger.warning(f"Could not remove {target} after a failed dual capture")
-        raise RuntimeError(
-            "Dual capture failed on camera(s) "
-            + "; ".join(f"cam{i}: {e}" for i, e in sorted(errors.items()))
-        )
+        output_dir = image_output_dir(project_name, volume_name, stem, root)
+        _remove_failed_pair_files(
+            output_dir, filename_index, (cam1_config.camera_index, cam2_config.camera_index), errors)
+        raise _dual_capture_error(errors)
 
     img1_path, time1, metadata1 = results[cam1_config.camera_index]
     img2_path, time2, metadata2 = results[cam2_config.camera_index]
@@ -894,323 +885,6 @@ def dual_capture_image(
     )
     
     return _image_of(img1_path), _image_of(img2_path), record.capture_id, record.pair_id
-    
-@preview_request()
-def capture_preview_frame(camera_index: int, resolution: str = "medium") -> bytes:
-    """
-    Capture a live preview frame and return JPEG bytes.
-
-    Not saved to the project directory - intended for live preview polling
-    from the frontend. Uses a stable per-camera temp path (rather than
-    mkstemp) that is removed after each call, so at most one file per camera
-    can ever be left in /tmp, and only if the process dies mid-call.
-
-    On picamera2 the frame is the second ("lores") stream of the still's own
-    configuration at ``resolution``: same sensor mode, same ScalerCrop, so the
-    preview's field of view is the capture's and nothing is reconfigured
-    between a poll and a capture of the same size. No autofocus cycle, no AE
-    stabilisation wait, no denoise warmup, and JPEG quality 75 for a smaller
-    polling payload.
-
-    Args:
-        camera_index: Camera index (0 or 1).
-        resolution: Key into IMG_SIZES ("low", "medium", "high") naming the
-            still whose configuration the preview rides on. Backends with
-            their own native preview (gphoto2) pick their own size and ignore
-            this.
-
-    Returns:
-        JPEG bytes of the preview frame.
-
-    Raises:
-        ValueError: If ``resolution`` is not a known IMG_SIZES key.
-        CameraNotConnectedError: If the camera is not connected.
-        RuntimeError: If capture fails; PreviewFrameFailedError when the
-            backend reports a connected body whose frame failed.
-    """
-    img_size = IMG_SIZES.get(resolution)
-    if img_size is None:
-        raise ValueError(
-            f"Unknown resolution '{resolution}'; expected one of {sorted(IMG_SIZES)}"
-        )
-
-    if not is_camera_connected(camera_index):
-        raise CameraNotConnectedError(f"Camera {camera_index} is not connected")
-
-    backend = get_backend()
-
-    is_picamera2 = isinstance(backend, Picamera2Backend)
-
-    # If the backend has a native preview implementation (e.g. gphoto2), use it
-    # directly. Its signature takes no size, so it is called as the base class
-    # declares it.
-    if not is_picamera2:
-        try:
-            return backend.capture_preview(camera_index)
-        except NotImplementedError:
-            pass  # fall through to the generic capture_image path
-
-    # Fixed per-camera path - overwrites the same file each poll cycle.
-    # A per-camera lock serialises concurrent requests so two tabs never
-    # race on the same path.
-    tmp_path = _PREVIEW_TMP_DIR / f"{_PREVIEW_PREFIX}{camera_index}.jpg"
-    lock = _get_preview_lock(camera_index)
-
-    # Fallback for backends with neither a native preview nor a lores stream
-    # (rpicam subprocess): a small standalone capture.
-    preview_config = CameraConfig(
-        camera_index=camera_index,
-        img_size=(1280, 720),
-        autofocus_on_capture=False,  # Skip AF cycle for live preview
-        timeout=0,                   # No AE stabilisation wait
-        denoise_frames=0,            # No temporal denoise warmup
-        quality=75,                  # Smaller payload for polling
-        encoding="jpg",
-        raw=False,
-    )
-
-    with lock:
-        for attempt in range(2):
-            try:
-                if is_picamera2:
-                    return backend.capture_preview(
-                        camera_index, img_size=img_size, tmp_path=tmp_path
-                    )
-                backend.capture_image(tmp_path, preview_config)
-                data = tmp_path.read_bytes()
-                return data
-            except Exception as exc:
-                subprocess_logger.warning(
-                    f"Preview capture failed for camera {camera_index} "
-                    f"(attempt {attempt + 1}/2): {exc}"
-                )
-                # Evict the cached camera instance so the next attempt (or the
-                # next polling cycle) gets a clean Picamera2 object.
-                if hasattr(backend, "reset_camera"):
-                    backend.reset_camera(camera_index)
-                if attempt == 1:
-                    raise RuntimeError(
-                        f"Preview capture failed for camera {camera_index}: {exc}"
-                    ) from exc
-            finally:
-                try:
-                    tmp_path.unlink(missing_ok=True)
-                except Exception:
-                    pass
-
-
-def flush_preview_tmp() -> int:
-    """
-    Delete all stale preview temp files from /tmp.
-
-    Useful when the server was previously killed without running cleanup,
-    leaving behind captua_preview_c*.jpg or dtk_preview_c*.jpg files.  Safe
-    to call at any time;
-    files in active use are simply recreated on the next polling cycle.
-
-    Returns:
-        Number of files deleted.
-    """
-    count = 0
-    stale = [
-        f
-        for prefix in (_PREVIEW_PREFIX, _OLD_PREVIEW_PREFIX)
-        for f in _PREVIEW_TMP_DIR.glob(f"{prefix}*.jpg")
-    ]
-    for f in stale:
-        try:
-            f.unlink(missing_ok=True)
-            subprocess_logger.info(f"Flushed stale preview temp file: {f}")
-            count += 1
-        except Exception as e:
-            subprocess_logger.warning(f"Could not remove preview temp file {f}: {e}")
-    return count
-
-
-def lens_reads_af(camera_index: int) -> Optional[bool]:
-    """Whether the lens of *camera_index* reads AF now; None when that cannot be told.
-
-    The backend's own reading (CameraBackend.lens_reads_af). None for a
-    backend that cannot tell (CHDK, the Pi cameras), for a backend without
-    the reading, for any answer that is not a bool, and when the backend or
-    the reading fails: the capture routes then refuse nothing (NEH-335).
-    """
-    try:
-        reading = getattr(get_backend(), "lens_reads_af", None)
-        answer = reading(camera_index) if callable(reading) else None
-    except Exception as exc:
-        subprocess_logger.warning(f"Camera {camera_index}: the focus mode could not be read ({exc!r})")
-        return None
-    return answer if isinstance(answer, bool) else None
-
-
-# ---------------------------------------------------------------------------
-# Focus helpers
-# ---------------------------------------------------------------------------
-
-def get_focus(camera_index: int) -> float:
-    """Return the current lens position (dioptres) for *camera_index*.
-
-    Reads the value from the running Picamera2 instance's metadata if
-    available, otherwise falls back to 0.0 (infinity).
-
-    Raises RuntimeError if the active backend does not support focus control.
-    """
-    backend = get_backend()
-
-    if not backend.get_capabilities().get("focus_control", False):
-        raise RuntimeError(
-            f"{backend.get_backend_name()} backend does not support focus control"
-        )
-
-    # picamera2 backend exposes the cached instance
-    if hasattr(backend, "_cameras") and camera_index in backend._cameras:
-        picam2 = backend._cameras[camera_index]
-        try:
-            meta = picam2.capture_metadata()
-            # LensPosition is available when AF is in use (may be None otherwise)
-            pos = meta.get("LensPosition")
-            if pos is not None:
-                return float(pos)
-        except Exception:
-            pass
-
-    return 0.0
-
-
-def set_focus(camera_index: int, lens_position: float) -> float:
-    """Set the lens to *lens_position* dioptres on *camera_index*.
-
-    Switches the camera to manual AF mode and applies the controls.
-    Returns the applied lens_position.
-
-    Raises RuntimeError if the camera is not connected or the backend does
-    not support manual focus control.
-    """
-    if not is_camera_connected(camera_index):
-        raise RuntimeError(f"Camera {camera_index} is not connected")
-
-    backend = get_backend()
-
-    if not backend.get_capabilities().get("focus_control", False):
-        raise RuntimeError(
-            f"{backend.get_backend_name()} backend does not support manual focus"
-        )
-
-    # Clamp to a reasonable range (0 = infinity, 10 = ~10 cm)
-    pos = max(0.0, min(10.0, float(lens_position)))
-
-    if hasattr(backend, "apply_controls"):
-        backend.apply_controls(camera_index, {
-            "AfMode": 0,        # 0 = Manual AF mode
-            "LensPosition": pos,
-        })
-    else:
-        raise RuntimeError("Current camera backend does not support manual focus")
-
-    return pos
-
-
-def set_camera_controls(camera_index: int, controls: dict) -> None:
-    """Apply arbitrary picamera2 controls to *camera_index* live.
-
-    *controls* should use picamera2 control names directly
-    (e.g. ``{'AeEnable': False, 'ExposureTime': 125}``).
-
-    Raises RuntimeError if the camera is not available or the backend does not
-    support live control updates.
-    """
-    if not is_camera_connected(camera_index):
-        raise RuntimeError(f"Camera {camera_index} is not connected")
-
-    backend = get_backend()
-    if not backend.get_capabilities().get("live_controls", False):
-        raise RuntimeError(
-            f"{backend.get_backend_name()} backend does not support live control updates"
-        )
-
-    backend.apply_controls(camera_index, controls)
-
-
-def apply_zoom(camera_index: int, zoom_factor: float) -> None:
-    """Apply ScalerCrop-based digital zoom to the camera preview stream.
-
-    *zoom_factor* 1.0 restores the full sensor field of view.
-    Values > 1.0 crop towards the centre of the sensor.
-
-    Raises RuntimeError if the camera is unavailable or the backend does not
-    support zoom (e.g. subprocess backend).
-    """
-    if not is_camera_connected(camera_index):
-        raise RuntimeError(f"Camera {camera_index} is not connected")
-
-    backend = get_backend()
-    if not backend.get_capabilities().get("zoom", False):
-        raise RuntimeError(
-            f"{backend.get_backend_name()} backend does not support digital zoom"
-        )
-
-    backend.apply_zoom(camera_index, zoom_factor)
-
-
-def apply_zoom_step(camera_index: int, step: int) -> int:
-    """Move the optical zoom of *camera_index* to *step*, and store it.
-
-    Only a backend that reports the "zoom_steps" capability (CHDK) has
-    stepped optical zoom; it validates the step against the camera's own
-    range, confirms it, and stores it per body.
-
-    Returns the step the camera confirmed.
-
-    Raises ValueError for a step outside the camera's range, and
-    RuntimeError if the camera is unavailable, the backend has no stepped
-    zoom, or the camera did not confirm the step.
-    """
-    if not is_camera_connected(camera_index):
-        raise RuntimeError(f"Camera {camera_index} is not connected")
-
-    backend = get_backend()
-    if not backend.get_capabilities().get("zoom_steps", False):
-        raise RuntimeError(
-            f"{backend.get_backend_name()} backend does not support stepped optical zoom"
-        )
-
-    return backend.set_zoom_step(camera_index, step)
-
-
-def _focus_lock_backend(camera_index: int):
-    """The backend, once the camera is connected and the backend can lock focus."""
-    if not is_camera_connected(camera_index):
-        raise RuntimeError(f"Camera {camera_index} is not connected")
-
-    backend = get_backend()
-    if not backend.get_capabilities().get("focus_lock", False):
-        raise RuntimeError(
-            f"{backend.get_backend_name()} backend does not support focus lock"
-        )
-    return backend
-
-
-def lock_focus(camera_index: int) -> int:
-    """Autofocus *camera_index* once, lock the focus, and store the distance.
-
-    Only a backend that reports the "focus_lock" capability (CHDK) can do
-    this; it reads the distance back from the camera and stores it per body.
-
-    Returns the distance in mm the camera reported.
-
-    Raises RuntimeError if the camera is unavailable, the backend has no
-    focus lock, or the camera did not confirm the lock.
-    """
-    return _focus_lock_backend(camera_index).lock_focus(camera_index)
-
-
-def unlock_focus(camera_index: int) -> None:
-    """Release the focus lock of *camera_index* and clear its stored distance.
-
-    The camera then autofocuses on every picture. Raises as lock_focus does.
-    """
-    _focus_lock_backend(camera_index).unlock_focus(camera_index)
 
 
 def main():

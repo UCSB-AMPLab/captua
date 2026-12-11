@@ -30,13 +30,17 @@
 # compares bridge-update.sh with that commit's scripts/update.sh; without it
 # the check prints SKIP.
 #
-# Version: 0.4.0
+# Version: 0.5.0
 
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(dirname "$HERE")"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/rollback-across-merge-test.XXXXXX")"
+# TMPDIR without the trailing slash it has on macOS, so the paths built
+# under WORK are the paths the scripts under test print.
+TMP_ROOT="${TMPDIR:-/tmp}"
+TMP_ROOT="${TMP_ROOT%/}"
+WORK="$(mktemp -d "$TMP_ROOT/rollback-across-merge-test.XXXXXX")"
 trap '[ -n "${KEEP_WORK:-}" ] || rm -rf "$WORK"' EXIT
 
 PASS=0
@@ -348,6 +352,10 @@ if [ "$1" = compose ]; then
                          END { if (n) { print "CREATE TABLE public.fake_rows (line text);"; print "COPY public.fake_rows (line) FROM stdin;"; for (i = 1; i <= n; i++) print free[i]; print "\\." } }' \
                         "$(dbfile "$@")" 2>/dev/null ;;
                 psql)
+                    # Whether the schema has a version table (the stem guard asks when it
+                    # finds neither volumes table); FAKE_NO_ALEMBIC_VERSION: it has none.
+                    case "$*" in *"to_regclass('public.alembic_version')"*)
+                        [ -n "${FAKE_NO_ALEMBIC_VERSION:-}" ] || echo alembic_version; exit 0 ;; esac
                     case "$*" in *alembic_version*) echo "${FAKE_DB_REV:-rev-B}"; exit 0 ;; esac
                     case "$*" in
                         *"FROM pg_database WHERE datname"*)
@@ -356,15 +364,18 @@ if [ "$1" = compose ]; then
                             exit 0 ;;
                         *"information_schema.columns"*)
                             [ -z "${FAKE_DB_UNREACHABLE:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                            # The guard asks about the table it found: FAKE_LIVE_TABLE, or collections.
+                            case "$*" in *"table_name = '${FAKE_LIVE_TABLE:-collections}'"*) ;; *) echo "psql: wrong table" >&2; exit 1 ;; esac
                             [ -n "${FAKE_NO_STEM_COLUMN:-}" ] || echo 1
                             exit 0 ;;
                         *to_regclass*)
                             [ -z "${FAKE_DB_UNREACHABLE:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
                             [ -z "${FAKE_DB_ABSENT:-}" ] || { echo "psql: database does not exist" >&2; exit 2; }
-                            [ -n "${FAKE_NO_COLLECTIONS_TABLE:-}" ] || echo "collections"
+                            [ -n "${FAKE_NO_COLLECTIONS_TABLE:-}" ] || echo "${FAKE_LIVE_TABLE:-collections}"
                             exit 0 ;;
                         *"filename_stem IS NOT NULL"*)
                             [ -z "${FAKE_DB_UNREACHABLE:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                            case "$*" in *"FROM ${FAKE_LIVE_TABLE:-collections} "*) ;; *) echo "psql: wrong table" >&2; exit 1 ;; esac
                             [ -z "${FAKE_NO_STEM_COLUMN:-}" ] || { echo "psql: column \"filename_stem\" does not exist" >&2; exit 1; }
                             [ -z "${FAKE_DB_ABSENT:-}" ] || { echo "psql: database does not exist" >&2; exit 2; }
                             [ -z "${FAKE_STEMMED:-}" ] || printf '%b\n' "$FAKE_STEMMED"
@@ -686,14 +697,25 @@ for sub in backend frontend; do
     git -C "$UP/$sub" archive HEAD | tar -x -C "$MK/$sub"
 done
 sed "$TESTPATHS" "$SCRIPTS/update.sh" > "$MK/scripts/update.sh"
+for p in update-setup.sh update-rename-rows.sh update-rename-phase.sh update-dumps-crossing.sh update-restore.sh update-exit-pull.sh; do
+    sed "$TESTPATHS" "$SCRIPTS/$p" > "$MK/scripts/$p"
+done
 sed "$TESTPATHS" "$SCRIPTS/captua-rename.sh" > "$MK/scripts/captua-rename.sh"
+sed "$TESTPATHS" "$SCRIPTS/captua-rename-rows.sh" > "$MK/scripts/captua-rename-rows.sh"
 sed "$TESTPATHS" "$SCRIPTS/rollback-update.sh" > "$MK/scripts/rollback-update.sh"
+for p in rollback-update-setup.sh rollback-update-checks.sh rollback-update-move.sh; do
+    sed "$TESTPATHS" "$SCRIPTS/$p" > "$MK/scripts/$p"
+done
 # captua-names.sh with its new names through the same paths, and its old
 # names (but the old update lock) under the case's state directory, where
 # none exists, so the rename phase finds nothing to do.
 sed "s/'/\"/g; /|\/run\/dtk-update.lock|/!s#^\(    \"[a-z-]*|\)/#\1@OLD@#; $TESTPATHS; s#@OLD@#\$DTK_TEST_STATE/old-names/#" "$SCRIPTS/captua-names.sh" > "$MK/scripts/captua-names.sh"
 if [ -f "$SCRIPTS/rollback-across-merge.sh" ]; then
     sed "$TESTPATHS" "$SCRIPTS/rollback-across-merge.sh" > "$MK/scripts/rollback-across-merge.sh"
+    # The parts it loads with `.`, beside it, through the same paths.
+    for part in "$SCRIPTS"/rollback-across-merge-*.sh; do
+        sed "$TESTPATHS" "$part" > "$MK/scripts/${part##*/}"
+    done
 fi
 printf '.env\n.pixi/\n' > "$MK/.gitignore"
 echo "C" > "$MK/VERSION"
@@ -1199,6 +1221,39 @@ INO="$(pre_ino)"
 run_across --yes --accept-lost-stems
 eq "$RC" 0 "exit status"
 rolled_back "$DUMP" "$INO"
+
+# A dump taken from revision 600735f4205d on names the volumes table
+# `volumes` and records.volume_id, and so does the unit's database: the guard
+# reads both.
+setup_migrating "stem guard: volumes in the dump and the database"
+DUMP="$(crossed_dump)"
+python3 - "$DUMP" "$DTK_TEST_STATE" <<'EOF'
+import gzip, sys
+p, st = sys.argv[1], sys.argv[2]
+t = gzip.open(p, "rt").read()
+t = t.replace("CREATE TABLE public.collections (", "CREATE TABLE public.volumes (")
+t = t.replace("CREATE TABLE public.records (id integer, title text, collection_id integer,",
+              "CREATE TABLE public.records (id integer, title text, volume_id integer,")
+t = t.replace("COPY public.collections (id, name, description, filename_stem, created_at) FROM stdin;\n",
+              "COPY public.volumes (id, name, description, filename_stem, created_at) FROM stdin;\n1\tVol\t\\N\tv1\t2026\n")
+t = t.replace("COPY public.record_images (id, record_id, filename, file_path, format, is_current, master_freed_at, master_freed_bytes) FROM stdin;\n",
+              "COPY public.record_images (id, record_id, filename, file_path, format, is_current, master_freed_at, master_freed_bytes) FROM stdin;\n1\t1\ta.tif\t%s/gone/a.tif\ttif\tt\t\\N\t\\N\n" % st)
+t = t.replace("COPY public.records (id, title, collection_id, capture_mode) FROM stdin;\n",
+              "COPY public.records (id, title, volume_id, capture_mode) FROM stdin;\n1\tR\t1\tsingle\n")
+assert "COPY public.volumes" in t and "volume_id, capture_mode) FROM stdin;\n1\tR" in t
+gzip.open(p, "wt").write(t)
+EOF
+FAKE_LIVE_TABLE=volumes refused "--accept-lost-stems" "id 1  \"Vol\"  stem v1: 1 of 1 images not on disk" "gone/a.tif"
+
+# Neither table in a database with a schema version: refused, never passed over.
+setup_migrating "stem guard: neither volumes table, schema version present"
+: > "$CASE_DIR/log"
+snapshot before
+FAKE_NO_COLLECTIONS_TABLE=1 run_across --yes
+eq "$RC" 1 "exit status"
+has "✗ The current database has a schema version (alembic_version) but neither"
+hasnt "no volumes table, so no volume can lose its files"
+unchanged
 
 # update.sh and rollback-update.sh refuse while the rollback record exists.
 setup_migrating "update.sh and rollback-update.sh while a rollback is unresolved"

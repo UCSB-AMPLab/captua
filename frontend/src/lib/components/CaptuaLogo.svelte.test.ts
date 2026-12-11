@@ -1,6 +1,6 @@
 // The logo draws the seedling and the wordmark from their own SVG files with
 // <use>, picks the descriptor by locale, and takes its inks from the
-// --logo-* properties in app.css.
+// --logo-* properties in src/styles.
 //
 // Version: 0.3.0
 import { afterEach, describe, expect, it } from 'vitest';

@@ -34,8 +34,8 @@ taken or skipped, is not empty, and is refused
 both stems, or without a projects root that can be written, no image is
 checked and no rename is built.
 
-The record-state refusal is POST /collections/{id}/move-records' own
-(app.api.collections.move_collection_records, through
+The record-state refusal is POST /volumes/{id}/move-records' own
+(app.api.volumes.move_volume_records, through
 app.api.records.is_movable): only a record still `captured` may change
 volume. That route's refusal of records stored offsite is not applied: an
 adoption exists to move them. Its refusal between a kept volume and one that
@@ -50,9 +50,9 @@ own (check_record_single_parent), so they change project with their volume.
 
 Names and paths come from the helpers that build them for capture and
 upload: capture_naming.capture_filename_index for `<stem>-img_<nnnn>`,
-storage_ops.collection_image_dir and collection_root_dir for the volume's
+storage_ops.volume_image_dir and volume_root_dir for the volume's
 `captures/` and root, paths.preview_sidecar_of and raw_sidecar_of for the
-sidecars' names, and image_upload.capture_key and preview_key for the keys,
+sidecars' names, and image_upload_keys.capture_key and preview_key for the keys,
 under the configured tenant. A sidecar is looked for in its directory's
 listing, compared case-insensitively, and planned under the name it is
 listed with, its prefix swapped as the master's is. A RAW master's preview
@@ -102,13 +102,13 @@ adopted. A source with an open set (no outcome yet) is refused
 (`source_has_open_colour_card_set`, the sets' ids in `details`): it is
 finished or skipped first. Every other set moves to the target with its
 number (`card_set_ids`); a skipped set has no shot. Each shot is planned as
-an image is (`shot_renames`, ShotRename): its master
+an image is (`shot_renames`, app.core.adopt_shots.ShotRename): its master
 `<source stem>-cal_<nn>_c<n>.<ext>` in the source's `calibration/` becomes
 `<target stem>-cal_<nn>_c<n>.<ext>` in the target's, keeping the set
 number and the camera as written, with a RAW master's
 `<master stem>_preview.jpg` and a JPEG master's `.raw` buffer
 (colour_card._shot_files) renamed with it, and its new keys built by
-image_upload.calibration_key. The checks an image has apply to a shot,
+image_upload_cards.calibration_key. The checks an image has apply to a shot,
 with `shot_id` in place of `image_id` in each detail: its name
 (`source_name_not_contract`), its folder (`source_file_outside_own_folder`),
 its files on disk (`source_file_missing`, kinds `colour_card_shot` and
@@ -119,11 +119,19 @@ and the new names (`new_name_collides`: a file there, a shot row holding the
 path, or a key taken). The shots' files are owned, so a file in
 `calibration/` no shot owns refuses as one in `captures/` does. A target
 with any key under its stem, a page's or a shot's, is refused
-(`target_has_offsite_keys`, app.models.collection.offsite_keys_under_stem).
+(`target_has_offsite_keys`, app.models.volume.offsite_keys_under_stem).
 A source with no colour card set plans exactly what it planned without
 them.
 
-Version: 0.3.3
+This module holds the plan, its refusals, the volumes' checks and the
+images' planning. The shots' planning is in app.core.adopt_shots, and the
+file helpers both share (sizes, listings, resolved paths) in
+app.core.adopt_files.
+
+Its tests are in backend/tests/unit (test_adopt_captures_plan.py,
+test_adopt_plan_branches.py); run them with pytest from backend/.
+
+Version: 0.5.0
 """
 import json
 import os
@@ -134,6 +142,11 @@ from typing import Optional
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
+
+from app.core.adopt_files import (
+    _list_dir, _Listings, _on_disk, _outside_folder, _resolved, _size, _swap_prefix,
+)
+from app.core.adopt_shots import _check_shot_collisions, _plan_shots
 
 # Every refusal, in the order plan_adopt_captures lists them.
 REFUSAL_CODES = (
@@ -151,7 +164,7 @@ REFUSAL_CODES = (
     "target_sent_to_fisqua",            # the same, for the target
     "source_kept_on_unit",
     "target_kept_on_unit",
-    "source_has_sub_volumes",           # a collection has the source as its parent
+    "source_has_sub_volumes",           # a volume has the source as its parent
     "source_has_no_images",             # the source holds no image at all
     "source_has_open_colour_card_set",  # a colour card set of the source not yet taken or skipped
     "target_has_records",
@@ -211,32 +224,6 @@ class ImageRename:
 
 
 @dataclass
-class ShotRename:
-    """One source colour card shot's names before and after; a path is None where the shot has no such file.
-
-    The path attributes are named as ImageRename's, so outside_storage and
-    the apply step read both alike; a shot has no thumbnail.
-    """
-    shot_id: int
-    set_id: int
-    camera_index: int
-    capture_id: str
-    old_name: str
-    new_name: str
-    old_path: Path
-    new_path: Path
-    old_preview_path: Optional[Path] = None
-    new_preview_path: Optional[Path] = None
-    old_raw_buffer_path: Optional[Path] = None
-    new_raw_buffer_path: Optional[Path] = None
-    old_thumbnail_path: Optional[Path] = None
-    new_thumbnail_path: Optional[Path] = None
-    sha256: Optional[str] = None
-    old_keys: dict = field(default_factory=dict)   # kind (`shot`, `preview`) -> the colour_card_objects key
-    new_keys: dict = field(default_factory=dict)   # kind -> the key the upload would write
-
-
-@dataclass
 class AdoptPlan:
     source_id: int
     target_id: int
@@ -285,48 +272,6 @@ def _contract_name(stem: str) -> "re.Pattern":
     return re.compile(r"^" + re.escape(stem) + r"-img_(\d{4})_c(\d+)(\.[A-Za-z0-9]+)$")
 
 
-def _size(path: Optional[Path]) -> int:
-    try:
-        return path.stat().st_size if path is not None else 0
-    except OSError:
-        return 0
-
-
-def _on_disk(path) -> bool:
-    from app.core.paths import resolve_within_storage
-
-    resolved = resolve_within_storage(str(path)) if path is not None else None
-    return resolved is not None and resolved.is_file()
-
-
-def _list_dir(directory: Path) -> list:
-    """The entries of `directory`, as paths under it; none for a directory that cannot be listed."""
-    try:
-        with os.scandir(directory) as entries:
-            return [Path(e.path) for e in entries]
-    except OSError:
-        return []
-
-
-class _Listings:
-    """Each directory's listing, read once, with its files by casefolded name."""
-
-    def __init__(self):
-        self._by_dir = {}
-
-    def find(self, path: Path) -> Optional[Path]:
-        """The listed file whose name is `path`'s name, compared case-insensitively, or None."""
-        directory = path.parent
-        if directory not in self._by_dir:
-            self._by_dir[directory] = {p.name.casefold(): p for p in _list_dir(directory) if p.is_file()}
-        return self._by_dir[directory].get(path.name.casefold())
-
-
-def _swap_prefix(name: str, old: str, new: str) -> str:
-    """`name` with its first len(old) characters, `old` in any case, replaced by `new`."""
-    return new + name[len(old):]
-
-
 def plan_adopt_captures(db: Session, source_id: int, target_id: int) -> AdoptPlan:
     """What adopting the source volume's captures into the target would do, and every refusal. Changes nothing."""
     with db.no_autoflush:
@@ -335,7 +280,7 @@ def plan_adopt_captures(db: Session, source_id: int, target_id: int) -> AdoptPla
 
 def _plan(db: Session, source_id: int, target_id: int) -> AdoptPlan:
     from app.core.storage_ops import resolve_project
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     from app.core.adopt_journal import journal_exists
     from app.core.testing_space import is_testing
@@ -343,17 +288,17 @@ def _plan(db: Session, source_id: int, target_id: int) -> AdoptPlan:
     plan = AdoptPlan(source_id, target_id)
     if journal_exists():
         plan.refuse("adoption_unfinished")
-    source = db.get(Collection, source_id)
-    target = db.get(Collection, target_id)
+    source = db.get(Volume, source_id)
+    target = db.get(Volume, target_id)
     if source is None:
         plan.refuse("source_not_found")
     if target is None:
         plan.refuse("target_not_found")
     if source is not None and target is not None and source.id == target.id:
         plan.refuse("same_volume")
-    if source is not None and is_testing(db, collection_id=source.id):
+    if source is not None and is_testing(db, volume_id=source.id):
         plan.refuse("source_testing_volume")
-    if target is not None and is_testing(db, collection_id=target.id):
+    if target is not None and is_testing(db, volume_id=target.id):
         plan.refuse("target_testing_volume")
     if set(plan.refusals) - {"adoption_unfinished"}:
         plan._order()
@@ -371,12 +316,25 @@ def _plan(db: Session, source_id: int, target_id: int) -> AdoptPlan:
 
 
 def _check_volumes(db: Session, plan: AdoptPlan, source, target) -> None:
-    from app.core.image_upload import configured_tenant_or_none
-    from app.models.collection import Collection, offsite_keys_under_stem
-    from app.models.colour_card import ColourCardSet
-    from app.models.fisqua import FisquaOutbox, FisquaStatus
-    from app.models.record import Record
+    from app.core.image_upload_status import configured_tenant_or_none
 
+    _check_volume_flags(db, plan, source, target)
+    _check_source_children(db, plan, source)
+    _check_target_empty(db, plan, target)
+    if configured_tenant_or_none() is None:
+        plan.refuse("offsite_tenant_not_configured")
+
+
+def _sent_to_fisqua(db: Session, volume) -> bool:
+    from app.models.fisqua import FisquaOutbox, FisquaStatus
+
+    return (db.query(FisquaOutbox.id).filter(FisquaOutbox.volume_id == volume.id).first() is not None
+            or db.query(FisquaStatus.volume_id).filter(FisquaStatus.volume_id == volume.id).first()
+            is not None)
+
+
+def _check_volume_flags(db: Session, plan: AdoptPlan, source, target) -> None:
+    """The stems, the assignment, the withdrawal, Fisqua and the unit's keeping of both volumes."""
     if not source.filename_stem:
         plan.refuse("source_has_no_stem")
     if not target.filename_stem:
@@ -385,44 +343,52 @@ def _check_volumes(db: Session, plan: AdoptPlan, source, target) -> None:
         plan.refuse("target_not_assigned")
     if target.queue_hidden_at is not None:
         plan.refuse("target_withdrawn")
-    def sent(volume) -> bool:
-        return (db.query(FisquaOutbox.id).filter(FisquaOutbox.collection_id == volume.id).first() is not None
-                or db.query(FisquaStatus.collection_id).filter(FisquaStatus.collection_id == volume.id).first()
-                is not None)
-
-    if sent(source):
+    if _sent_to_fisqua(db, source):
         plan.refuse("source_sent_to_fisqua")
-    if sent(target):
+    if _sent_to_fisqua(db, target):
         plan.refuse("target_sent_to_fisqua")
     if source.kept_on_unit:
         plan.refuse("source_kept_on_unit")
     if target.kept_on_unit:
         plan.refuse("target_kept_on_unit")
-    children = [cid for (cid,) in db.query(Collection.id).filter(Collection.parent_collection_id == source.id)
-                .order_by(Collection.id)]
+
+
+def _check_source_children(db: Session, plan: AdoptPlan, source) -> None:
+    """The source's sub-volumes and its open colour card sets."""
+    from app.models.volume import Volume
+    from app.models.colour_card import ColourCardSet
+
+    children = [cid for (cid,) in db.query(Volume.id).filter(Volume.parent_volume_id == source.id)
+                .order_by(Volume.id)]
     if children:
         plan.refuse("source_has_sub_volumes")
         plan.details["source_has_sub_volumes"] = children
     open_sets = [sid for (sid,) in db.query(ColourCardSet.id).filter(
-        ColourCardSet.collection_id == source.id, ColourCardSet.outcome.is_(None)).order_by(ColourCardSet.id)]
+        ColourCardSet.volume_id == source.id, ColourCardSet.outcome.is_(None)).order_by(ColourCardSet.id)]
     if open_sets:
         plan.refuse("source_has_open_colour_card_set")
         plan.details["source_has_open_colour_card_set"] = open_sets
-    if db.query(Record.id).filter(Record.collection_id == target.id).first() is not None:
+
+
+def _check_target_empty(db: Session, plan: AdoptPlan, target) -> None:
+    """The target's records, images, counter, colour card sets and offsite keys."""
+    from app.models.volume import offsite_keys_under_stem
+    from app.models.colour_card import ColourCardSet
+    from app.models.record import Record
+
+    if db.query(Record.id).filter(Record.volume_id == target.id).first() is not None:
         plan.refuse("target_has_records")
     if target.has_images():
         plan.refuse("target_has_images")
     if (target.capture_counter or 0) > 0:
         plan.refuse("target_counter_raised")
-    card_sets = [sid for (sid,) in db.query(ColourCardSet.id).filter(ColourCardSet.collection_id == target.id)
+    card_sets = [sid for (sid,) in db.query(ColourCardSet.id).filter(ColourCardSet.volume_id == target.id)
                  .order_by(ColourCardSet.id)]
     if card_sets:
         plan.refuse("target_has_colour_card_sets")
         plan.details["target_has_colour_card_sets"] = card_sets
     if target.filename_stem and offsite_keys_under_stem(db, target.filename_stem):
         plan.refuse("target_has_offsite_keys")
-    if configured_tenant_or_none() is None:
-        plan.refuse("offsite_tenant_not_configured")
 
 
 def _capture_lines(manifest: Path) -> list:
@@ -453,18 +419,41 @@ def _named_paths(entry: dict) -> set:
 
 
 def _plan_images(db: Session, plan: AdoptPlan, source, target) -> None:
-    from app.api.records import is_movable
-    from app.core import image_upload
-    from app.core.capture_naming import capture_filename_index
-    from app.core.paths import METADATA_DIR, THUMBNAILS_DIR, is_raw_suffix, preview_sidecar_of, raw_sidecar_of
-    from app.core.storage_ops import collection_image_dir, collection_root_dir
-    from app.core.storage_override import StorageUnavailableError
+    from app.core.paths import METADATA_DIR
+
+    images, rows = _read_source_images(db, plan, source)
+    if not (source.filename_stem and target.filename_stem):
+        return
+    if not images:
+        # Recovery decides by the records, but an adoption of no image has nothing to adopt.
+        plan.refuse("source_has_no_images")
+    ctx = _image_planning(db, plan, source, target, images, rows)
+    if ctx is None:
+        return
+
+    lines = _capture_lines(ctx.src_root / METADATA_DIR / MANIFEST_NAME)
+    plan.capture_lines = len(lines)
+    _index_capture_lines(ctx, lines)
+    image_capture_ids = {img.capture_id for img in images if img.capture_id}
+    plan.unaccounted_capture_lines = sorted({e["capture_id"] for e in lines} - image_capture_ids)
+
+    for img in images:
+        _plan_image(db, plan, ctx, img)
+
+    _check_upload_state(db, plan, source)
+    _plan_shots(db, plan, source, ctx.src_root, ctx.tgt_root, ctx.tenant, ctx.listings, ctx.owned)
+    _finish_image_plan(db, plan, source, ctx, lines, image_capture_ids)
+
+
+def _read_source_images(db: Session, plan: AdoptPlan, source) -> tuple:
+    """(the source's images, their offsite rows by (image id, kind)); counts them and refuses on records and frees."""
+    from app.api.records_status import is_movable
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
 
-    records = db.query(Record).filter(Record.collection_id == source.id).order_by(Record.id).all()
+    records = db.query(Record).filter(Record.volume_id == source.id).order_by(Record.id).all()
     images = (db.query(RecordImage).join(Record, RecordImage.record_id == Record.id)
-              .filter(Record.collection_id == source.id).order_by(RecordImage.id).all())
+              .filter(Record.volume_id == source.id).order_by(RecordImage.id).all())
     rows = {}
     ids = [img.id for img in images]
     for start in range(0, len(ids), 500):
@@ -483,158 +472,220 @@ def _plan_images(db: Session, plan: AdoptPlan, source, target) -> None:
             plan.refuse("source_files_freed", {"image_id": img.id, "kind": "master"})
         if img.preview_freed_at is not None:
             plan.refuse("source_files_freed", {"image_id": img.id, "kind": "preview"})
+    return images, rows
 
-    if not (source.filename_stem and target.filename_stem):
-        return
-    if not images:
-        # Recovery decides by the records, but an adoption of no image has nothing to adopt.
-        plan.refuse("source_has_no_images")
-    src_stem, tgt_stem = source.filename_stem, target.filename_stem
+
+class _ImagePlanning:
+    """What every source image's planning shares: both volumes' directories, the listings, and what is owned."""
+
+    def __init__(self, source, target, dirs: tuple, tenant, images: list, rows: dict):
+        self.src_stem, self.tgt_stem = source.filename_stem, target.filename_stem
+        self.src_captures, self.tgt_captures, self.src_root, self.tgt_root = dirs
+        self.tenant = tenant
+        self.rows = rows
+        self.pattern = _contract_name(self.src_stem)
+        self.listings = _Listings()
+        self.src_masters = [Path(img.file_path) for img in images]
+        self.owned = set()   # the resolved paths of every file a source image owns
+        # The same files, and every RAW master's derived preview, relative to the root, casefolded.
+        self.owned_relative = set()
+        self.digests = _SourceIndex(self.src_root)
+        self.named = {}
+        self.digested = {}   # capture id -> the paths its capture lines give a sha256
+        self.line_missing = set()
+        self.thumbnails = {}   # resolved thumbnail path -> the ids of the images that name it
+
+
+def _image_planning(db: Session, plan: AdoptPlan, source, target, images: list, rows: dict):
+    """The shared state of the images' planning; None, refused as `storage_unavailable`, without a writable root."""
+    from app.core import image_upload_status
+    from app.core.storage_ops import volume_image_dir, volume_root_dir
+    from app.core.storage_override import StorageUnavailableError
+
     try:
-        src_captures = collection_image_dir(db, source)
-        tgt_captures = collection_image_dir(db, target)
-        src_root = collection_root_dir(db, source)
-        tgt_root = collection_root_dir(db, target)
+        src_captures = volume_image_dir(db, source)
+        tgt_captures = volume_image_dir(db, target)
+        src_root = volume_root_dir(db, source)
+        tgt_root = volume_root_dir(db, target)
     except StorageUnavailableError:
         plan.refuse("storage_unavailable")
-        return
-    tenant = image_upload.configured_tenant_or_none()
-    pattern = _contract_name(src_stem)
-    listings = _Listings()
-    src_masters = [Path(img.file_path) for img in images]
-    owned = set()   # the resolved paths of every file a source image owns
-    owned_relative = set()   # the same files, and every RAW master's derived preview, relative to the root, casefolded
-    digests = _SourceIndex(src_root)
+        return None
+    tenant = image_upload_status.configured_tenant_or_none()
+    return _ImagePlanning(source, target, (src_captures, tgt_captures, src_root, tgt_root), tenant, images, rows)
 
-    lines = _capture_lines(src_root / METADATA_DIR / MANIFEST_NAME)
-    plan.capture_lines = len(lines)
-    named = {}
-    digested = {}   # capture id -> the paths its capture lines give a sha256
+
+def _index_capture_lines(ctx: _ImagePlanning, lines: list) -> None:
+    """The paths each capture id's lines name, and those they give a sha256."""
     for entry in lines:
-        named.setdefault(entry["capture_id"], set()).update(_named_paths(entry))
-        digested.setdefault(entry["capture_id"], set()).update(
+        ctx.named.setdefault(entry["capture_id"], set()).update(_named_paths(entry))
+        ctx.digested.setdefault(entry["capture_id"], set()).update(
             os.path.normpath(f["relative_path"]) for f in entry.get("files") or []
             if isinstance(f, dict) and isinstance(f.get("relative_path"), str) and f.get("sha256"))
-    image_capture_ids = {img.capture_id for img in images if img.capture_id}
-    plan.unaccounted_capture_lines = sorted({e["capture_id"] for e in lines} - image_capture_ids)
 
-    line_missing = set()
-    thumbnails = {}   # resolved thumbnail path -> the ids of the images that name it
-    for img in images:
-        master = Path(img.file_path)
-        raw = is_raw_suffix(master)
-        owned.add(_resolved(master))
-        try:
-            outside = master.resolve().parent != src_captures.resolve()
-        except (OSError, ValueError):
-            outside = True
-        if outside:
-            plan.refuse("source_file_outside_own_folder", {"image_id": img.id, "path": img.file_path})
 
-        derived_preview = preview_sidecar_of(master) if raw else None
-        preview = listings.find(derived_preview) if raw else None
-        if preview is not None:
-            owned.add(_resolved(preview))
-        buffer = None if raw else _raw_buffer(db, listings, master, src_masters)
-        if buffer is not None:
-            owned.add(_resolved(buffer))
-        for p in (master, derived_preview, preview, buffer):
-            if p is not None:
-                owned_relative.add(_relative_key(p, src_root))
-        thumb = Path(img.thumbnail_path) if img.thumbnail_path else None
-        if thumb is not None:
-            thumbnails.setdefault(_resolved(thumb), []).append((img.id, img.thumbnail_path))
-        thumb_present = thumb is not None and _on_disk(thumb)
-        if thumb_present:
-            owned.add(_resolved(thumb))
-        elif thumb is not None:
-            plan.thumbnails_missing.append({"image_id": img.id, "path": img.thumbnail_path})
+@dataclass
+class _ImageFiles:
+    """One source image's files as found: its master, its RAW master's preview, its buffer and its thumbnail."""
+    master: Path
+    raw: bool
+    derived_preview: Optional[Path]
+    preview: Optional[Path]
+    buffer: Optional[Path]
+    thumb: Optional[Path]
+    thumb_present: bool
 
-        if img.master_freed_at is None and not _on_disk(master):
-            plan.refuse("source_file_missing", {"image_id": img.id, "kind": "master", "path": img.file_path})
-        if raw and img.preview_freed_at is None and preview is None:
-            plan.refuse("source_file_missing", {"image_id": img.id, "kind": "preview",
-                                                "path": str(derived_preview)})
 
-        for kind in ("capture", "preview") if raw else ("capture",):
-            row = rows.get((img.id, kind))
-            if row is None or row.verified_at is None:
-                plan.refuse("source_not_verified_offsite", {"image_id": img.id, "kind": kind})
+def _plan_image(db: Session, plan: AdoptPlan, ctx: _ImagePlanning, img) -> None:
+    files = _image_files(db, plan, ctx, img)
+    has_line = _check_image(plan, ctx, img, files)
+    rename = _image_rename(plan, ctx, img, files, has_line)
+    if rename is None:
+        return
+    plan.bytes["masters"] += _size(files.master)
+    plan.bytes["previews"] += _size(files.preview)
+    plan.bytes["raw_buffers"] += _size(files.buffer)
+    plan.renames.append(rename)
 
-        relative = os.path.normpath(os.path.relpath(master, src_root))
-        has_line = bool(img.capture_id) and relative in named.get(img.capture_id, set())
-        if not has_line:
-            plan.refuse("source_capture_line_missing", {"image_id": img.id, "capture_id": img.capture_id})
-            line_missing.add(img.capture_id)
-        elif relative not in digested.get(img.capture_id, set()):
-            plan.refuse("source_digest_missing", {"image_id": img.id, "path": img.file_path})
-        if (raw and has_line and preview is not None and img.preview_freed_at is None
-                and digests.expected(img.capture_id, derived_preview) is None):
-            plan.refuse("source_preview_digest_missing", {"image_id": img.id, "path": str(derived_preview)})
 
-        m = pattern.match(img.filename or "")
-        if m is None or master.name != img.filename or int(m.group(1)) < 1:
-            plan.refuse("source_name_not_contract", {"image_id": img.id, "filename": img.filename})
-            continue
-        number, camera, suffix = int(m.group(1)), m.group(2), m.group(3)
-        new_name = f"{capture_filename_index(tgt_stem, number)}_c{camera}{suffix}"
-        new_master = tgt_captures / new_name
-        old_index = capture_filename_index(src_stem, number)
-        rename = ImageRename(
-            image_id=img.id, record_id=img.record_id, is_current=bool(img.is_current), number=number,
-            old_name=img.filename, new_name=new_name, old_path=master, new_path=new_master,
-            old_pair_id=img.pair_id,
-            new_pair_id=capture_filename_index(tgt_stem, number) if img.pair_id == old_index else img.pair_id,
-            capture_id=img.capture_id, capture_line=has_line,
-            old_keys={kind: row.object_key for (image_id, kind), row in sorted(rows.items()) if image_id == img.id},
-        )
-        if raw:
-            rename.old_preview_path = preview if preview is not None else derived_preview
-            rename.new_preview_path = preview_sidecar_of(new_master).with_name(
-                _swap_prefix(rename.old_preview_path.name, master.stem, new_master.stem))
-            if rename.old_preview_path.name != derived_preview.name:
-                plan.refuse("source_name_not_contract", {"image_id": img.id,
-                                                         "filename": rename.old_preview_path.name})
-        if buffer is not None:
-            rename.old_raw_buffer_path = buffer
-            rename.new_raw_buffer_path = raw_sidecar_of(new_master).with_name(
-                _swap_prefix(buffer.name, master.stem, new_master.stem))
-        if thumb is not None:
-            rename.old_thumbnail_path = thumb
-            if thumb_present:
-                in_source = _within(thumb, src_root / THUMBNAILS_DIR)
-                rename.new_thumbnail_path = tgt_root / THUMBNAILS_DIR / thumb.name if in_source else thumb
-        if tenant is not None:
-            rename.new_keys["capture"] = image_upload.capture_key(tenant, tgt_stem, new_name)
-            if raw:
-                rename.new_keys["preview"] = image_upload.preview_key(tenant, tgt_stem, rename.new_preview_path.name)
-        plan.bytes["masters"] += _size(master)
-        plan.bytes["previews"] += _size(preview)
-        plan.bytes["raw_buffers"] += _size(buffer)
-        plan.renames.append(rename)
+def _image_files(db: Session, plan: AdoptPlan, ctx: _ImagePlanning, img) -> _ImageFiles:
+    """Find the image's files, add them to what is owned, and refuse a master outside the source's `captures/`."""
+    from app.core.paths import is_raw_suffix, preview_sidecar_of
+
+    master = Path(img.file_path)
+    raw = is_raw_suffix(master)
+    ctx.owned.add(_resolved(master))
+    if _outside_folder(master, ctx.src_captures):
+        plan.refuse("source_file_outside_own_folder", {"image_id": img.id, "path": img.file_path})
+
+    derived_preview = preview_sidecar_of(master) if raw else None
+    preview = ctx.listings.find(derived_preview) if raw else None
+    if preview is not None:
+        ctx.owned.add(_resolved(preview))
+    buffer = None if raw else _raw_buffer(db, ctx.listings, master, ctx.src_masters)
+    if buffer is not None:
+        ctx.owned.add(_resolved(buffer))
+    for p in (master, derived_preview, preview, buffer):
+        if p is not None:
+            ctx.owned_relative.add(_relative_key(p, ctx.src_root))
+    thumb = Path(img.thumbnail_path) if img.thumbnail_path else None
+    if thumb is not None:
+        ctx.thumbnails.setdefault(_resolved(thumb), []).append((img.id, img.thumbnail_path))
+    thumb_present = thumb is not None and _on_disk(thumb)
+    if thumb_present:
+        ctx.owned.add(_resolved(thumb))
+    elif thumb is not None:
+        plan.thumbnails_missing.append({"image_id": img.id, "path": img.thumbnail_path})
+    return _ImageFiles(master, raw, derived_preview, preview, buffer, thumb, thumb_present)
+
+
+def _check_image(plan: AdoptPlan, ctx: _ImagePlanning, img, f: _ImageFiles) -> bool:
+    """Refuse the image's missing files, unverified rows, and missing capture line or digests; whether it has a line."""
+    if img.master_freed_at is None and not _on_disk(f.master):
+        plan.refuse("source_file_missing", {"image_id": img.id, "kind": "master", "path": img.file_path})
+    if f.raw and img.preview_freed_at is None and f.preview is None:
+        plan.refuse("source_file_missing", {"image_id": img.id, "kind": "preview",
+                                            "path": str(f.derived_preview)})
+
+    for kind in ("capture", "preview") if f.raw else ("capture",):
+        row = ctx.rows.get((img.id, kind))
+        if row is None or row.verified_at is None:
+            plan.refuse("source_not_verified_offsite", {"image_id": img.id, "kind": kind})
+
+    relative = os.path.normpath(os.path.relpath(f.master, ctx.src_root))
+    has_line = bool(img.capture_id) and relative in ctx.named.get(img.capture_id, set())
+    if not has_line:
+        plan.refuse("source_capture_line_missing", {"image_id": img.id, "capture_id": img.capture_id})
+        ctx.line_missing.add(img.capture_id)
+    elif relative not in ctx.digested.get(img.capture_id, set()):
+        plan.refuse("source_digest_missing", {"image_id": img.id, "path": img.file_path})
+    if (f.raw and has_line and f.preview is not None and img.preview_freed_at is None
+            and ctx.digests.expected(img.capture_id, f.derived_preview) is None):
+        plan.refuse("source_preview_digest_missing", {"image_id": img.id, "path": str(f.derived_preview)})
+    return has_line
+
+
+def _image_rename(plan: AdoptPlan, ctx: _ImagePlanning, img, f: _ImageFiles, has_line: bool):
+    """The image's ImageRename; None, refused as `source_name_not_contract`, for a name not the contract's."""
+    from app.core.capture_naming import capture_filename_index
+
+    m = ctx.pattern.match(img.filename or "")
+    if m is None or f.master.name != img.filename or int(m.group(1)) < 1:
+        plan.refuse("source_name_not_contract", {"image_id": img.id, "filename": img.filename})
+        return None
+    number, camera, suffix = int(m.group(1)), m.group(2), m.group(3)
+    new_name = f"{capture_filename_index(ctx.tgt_stem, number)}_c{camera}{suffix}"
+    new_master = ctx.tgt_captures / new_name
+    old_index = capture_filename_index(ctx.src_stem, number)
+    rename = ImageRename(
+        image_id=img.id, record_id=img.record_id, is_current=bool(img.is_current), number=number,
+        old_name=img.filename, new_name=new_name, old_path=f.master, new_path=new_master,
+        old_pair_id=img.pair_id,
+        new_pair_id=capture_filename_index(ctx.tgt_stem, number) if img.pair_id == old_index else img.pair_id,
+        capture_id=img.capture_id, capture_line=has_line,
+        old_keys={kind: row.object_key for (image_id, kind), row in sorted(ctx.rows.items()) if image_id == img.id},
+    )
+    _rename_sidecars(plan, ctx, img, f, rename)
+    return rename
+
+
+def _rename_sidecars(plan: AdoptPlan, ctx: _ImagePlanning, img, f: _ImageFiles, rename: ImageRename) -> None:
+    """The new paths of the image's preview, buffer and thumbnail, and its new keys."""
+    from app.core import image_upload_keys
+    from app.core.paths import THUMBNAILS_DIR, preview_sidecar_of, raw_sidecar_of
+
+    master, new_master = f.master, rename.new_path
+    if f.raw:
+        rename.old_preview_path = f.preview if f.preview is not None else f.derived_preview
+        rename.new_preview_path = preview_sidecar_of(new_master).with_name(
+            _swap_prefix(rename.old_preview_path.name, master.stem, new_master.stem))
+        if rename.old_preview_path.name != f.derived_preview.name:
+            plan.refuse("source_name_not_contract", {"image_id": img.id,
+                                                     "filename": rename.old_preview_path.name})
+    if f.buffer is not None:
+        rename.old_raw_buffer_path = f.buffer
+        rename.new_raw_buffer_path = raw_sidecar_of(new_master).with_name(
+            _swap_prefix(f.buffer.name, master.stem, new_master.stem))
+    if f.thumb is not None:
+        rename.old_thumbnail_path = f.thumb
+        if f.thumb_present:
+            in_source = _within(f.thumb, ctx.src_root / THUMBNAILS_DIR)
+            rename.new_thumbnail_path = ctx.tgt_root / THUMBNAILS_DIR / f.thumb.name if in_source else f.thumb
+    if ctx.tenant is not None:
+        rename.new_keys["capture"] = image_upload_keys.capture_key(ctx.tenant, ctx.tgt_stem, rename.new_name)
+        if f.raw:
+            rename.new_keys["preview"] = image_upload_keys.preview_key(ctx.tenant, ctx.tgt_stem,
+                                                                  rename.new_preview_path.name)
+
+
+def _check_upload_state(db: Session, plan: AdoptPlan, source) -> None:
+    """With no image refused as unverified, refuse a source whose upload state has received nothing."""
+    from app.core import image_upload_status
 
     if not any(code == "source_not_verified_offsite" for code in plan.refusals):
-        state = image_upload.volume_upload_state(db, source)
+        state = image_upload_status.volume_upload_state(db, source)
         if state["total"] and not state["received"]:
             plan.refuse("source_not_verified_offsite", {"volume": source.id, "total": state["total"],
                                                         "verified": state["verified"]})
 
-    _plan_shots(db, plan, source, src_root, tgt_root, tenant, listings, owned)
 
-    for named_by in thumbnails.values():
+def _finish_image_plan(db: Session, plan: AdoptPlan, source, ctx: _ImagePlanning, lines: list,
+                       image_capture_ids: set) -> None:
+    """The checks over every image and shot planned: shared thumbnails, storage, unmapped and uncovered files,
+    the counter, and the collisions."""
+    for named_by in ctx.thumbnails.values():
         if len(named_by) > 1:
             plan.refuse("source_thumbnail_shared", {"path": named_by[0][1],
                                                     "image_ids": sorted(i for i, _ in named_by)})
-    source_out, target_out = outside_storage(src_stem, tgt_stem, plan.renames + plan.shot_renames)
+    source_out, target_out = outside_storage(ctx.src_stem, ctx.tgt_stem, plan.renames + plan.shot_renames)
     for path in source_out:
         plan.refuse("source_outside_storage", {"path": path})
     for path in target_out:
         plan.refuse("target_outside_storage", {"path": path})
-    _unmapped(plan, lines, image_capture_ids - line_missing, owned_relative)
-    _uncovered(plan, src_root, owned)
+    _unmapped(plan, lines, image_capture_ids - ctx.line_missing, ctx.owned_relative)
+    _uncovered(plan, ctx.src_root, ctx.owned)
     highest = max((r.number for r in plan.renames), default=0)
     plan.counter_after = max(plan.counter_before, source.capture_counter or 0, highest)
-    _check_collisions(db, plan, tgt_stem, tgt_captures, tgt_root)
+    _check_collisions(db, plan, ctx.tgt_stem, ctx.tgt_captures, ctx.tgt_root)
     _check_shot_collisions(db, plan)
 
 
@@ -646,7 +697,7 @@ def outside_storage(src_stem: str, tgt_stem: str, renames: list) -> tuple:
     directories, every old path (master, preview, buffer, thumbnail), the
     target's root and its four directories, and every new path. The
     volumes' directories are checked as the volume layout migration checks
-    a volume's (volume_layout._volume_dirs_inside: each resolved, symbolic
+    a volume's (volume_layout_plan._volume_dirs_inside: each resolved, symbolic
     links followed, inside the projects root), and every file path as every
     reader checks a stored one (paths.resolve_within_storage, on the
     resolved path). The plan refuses on either side, and the apply step
@@ -655,7 +706,7 @@ def outside_storage(src_stem: str, tgt_stem: str, renames: list) -> tuple:
     from app.core import config
     from app.core.paths import VOLUME_SUBDIRS, resolve_within_storage
     from app.core.storage_override import writable_projects_dir
-    from app.core.volume_layout import _volume_dirs_inside
+    from app.core.volume_layout_plan import _volume_dirs_inside
 
     root = writable_projects_dir(config.settings).resolve()
 
@@ -719,13 +770,6 @@ def _unmapped(plan: AdoptPlan, lines: list, capture_ids: set, owned_relative: se
                 plan.refuse("source_manifest_path_unmapped", {"capture_id": entry["capture_id"], "path": rel})
 
 
-def _resolved(path: Path) -> str:
-    try:
-        return str(path.resolve())
-    except (OSError, ValueError):
-        return str(path)
-
-
 def _within(path: Path, directory: Path) -> bool:
     try:
         return path.resolve().is_relative_to(directory.resolve())
@@ -771,6 +815,35 @@ def _check_collisions(db: Session, plan: AdoptPlan, tgt_stem: str, tgt_captures:
     """Refuse every new name or key already taken on disk, by a record_images row, by a key, or in the target's manifest."""
     from app.core.capture_naming import files_carrying, manifest_capture_numbers
     from app.core.paths import METADATA_DIR
+
+    held_names, held_paths, held_keys = _held_by_rows(db, plan)
+    in_manifest = manifest_capture_numbers(tgt_root / METADATA_DIR / MANIFEST_NAME, tgt_stem)
+
+    seen = {}
+    for r in plan.renames:
+        found = list(files_carrying(tgt_captures, Path(r.new_name).stem))
+        if r.new_thumbnail_path is not None and r.new_thumbnail_path != r.old_thumbnail_path \
+                and r.new_thumbnail_path.exists():
+            found.append(r.new_thumbnail_path)
+        for p in found:
+            plan.refuse("new_name_collides", {"image_id": r.image_id, "with": "file", "path": str(p)})
+        holder = _row_holder(r, held_names, held_paths)
+        if holder is not None:
+            plan.refuse("new_name_collides", {"image_id": r.image_id, "with": "record_image",
+                                              "record_image_id": holder})
+        for key in r.new_keys.values():
+            if key in held_keys:
+                plan.refuse("new_name_collides", {"image_id": r.image_id, "with": "offsite_key", "key": key})
+        if r.number in in_manifest:
+            plan.refuse("new_name_collides", {"image_id": r.image_id, "with": "target_manifest", "number": r.number})
+        if r.new_name.lower() in seen:
+            plan.refuse("new_name_collides", {"image_id": r.image_id, "with": "plan",
+                                              "record_image_id": seen[r.new_name.lower()]})
+        seen.setdefault(r.new_name.lower(), r.image_id)
+
+
+def _held_by_rows(db: Session, plan: AdoptPlan) -> tuple:
+    """({lowercased name: image id}, {path: image id}, {key}) of the rows holding a planned name, path or key."""
     from app.models.offsite_object import OffsiteObject
     from app.models.record import RecordImage
 
@@ -787,149 +860,13 @@ def _check_collisions(db: Session, plan: AdoptPlan, tgt_stem: str, tgt_captures:
     for start in range(0, len(keys), 500):
         held_keys.update(k for (k,) in db.query(OffsiteObject.object_key)
                          .filter(OffsiteObject.object_key.in_(keys[start:start + 500])))
-    in_manifest = manifest_capture_numbers(tgt_root / METADATA_DIR / MANIFEST_NAME, tgt_stem)
-
-    seen = {}
-    for r in plan.renames:
-        found = list(files_carrying(tgt_captures, Path(r.new_name).stem))
-        if r.new_thumbnail_path is not None and r.new_thumbnail_path != r.old_thumbnail_path \
-                and r.new_thumbnail_path.exists():
-            found.append(r.new_thumbnail_path)
-        for p in found:
-            plan.refuse("new_name_collides", {"image_id": r.image_id, "with": "file", "path": str(p)})
-        holder = held_names.get(r.new_name.lower())
-        if holder is None:
-            holder = next((held_paths[str(p)] for p in (r.new_path, r.new_preview_path, r.new_raw_buffer_path)
-                           if p is not None and str(p) in held_paths), None)
-        if holder is not None:
-            plan.refuse("new_name_collides", {"image_id": r.image_id, "with": "record_image",
-                                              "record_image_id": holder})
-        for key in r.new_keys.values():
-            if key in held_keys:
-                plan.refuse("new_name_collides", {"image_id": r.image_id, "with": "offsite_key", "key": key})
-        if r.number in in_manifest:
-            plan.refuse("new_name_collides", {"image_id": r.image_id, "with": "target_manifest", "number": r.number})
-        if r.new_name.lower() in seen:
-            plan.refuse("new_name_collides", {"image_id": r.image_id, "with": "plan",
-                                              "record_image_id": seen[r.new_name.lower()]})
-        seen.setdefault(r.new_name.lower(), r.image_id)
+    return held_names, held_paths, held_keys
 
 
-def _shot_name(stem: str) -> "re.Pattern":
-    """`<stem>-cal_<nn>_c<n>.<ext>`, with the set number, the camera and the suffix as groups."""
-    return re.compile(r"^" + re.escape(stem) + r"-cal_(\d{2,})_c(\d+)(\.[A-Za-z0-9]+)$")
-
-
-def _plan_shots(db: Session, plan: AdoptPlan, source, src_root: Path, tgt_root: Path, tenant, listings, owned) -> None:
-    """Plan the source's colour card sets and shots (module header); adds their files to `owned`."""
-    from app.core import image_upload
-    from app.core.colour_card import _shot_files
-    from app.core.paths import CALIBRATION_DIR, raw_sidecar_of
-    from app.models.colour_card import ColourCardObject, ColourCardSet, ColourCardShot
-
-    sets = db.query(ColourCardSet).filter(ColourCardSet.collection_id == source.id).order_by(ColourCardSet.id).all()
-    plan.card_set_ids = [s.id for s in sets]
-    if not sets:
-        return
-    shots = (db.query(ColourCardShot).join(ColourCardSet, ColourCardShot.set_id == ColourCardSet.id)
-             .filter(ColourCardSet.collection_id == source.id)
-             .order_by(ColourCardSet.number, ColourCardShot.camera_index).all())
-    rows = {}
-    ids = [shot.id for shot in shots]
-    for start in range(0, len(ids), 500):
-        for row in db.query(ColourCardObject).filter(ColourCardObject.shot_id.in_(ids[start:start + 500])):
-            rows[(row.shot_id, row.kind)] = row
-    src_folder, tgt_folder = src_root / CALIBRATION_DIR, tgt_root / CALIBRATION_DIR
-    pattern = _shot_name(source.filename_stem)
-    for shot in shots:
-        master = Path(shot.file_path)
-        preview = Path(shot.preview_path) if shot.preview_path else None
-        listed = [listings.find(Path(p)) for p in _shot_files(shot) if p]
-        for p in listed:
-            if p is not None:
-                owned.add(_resolved(p))
-        for p in (master, preview):
-            if p is None:
-                continue
-            try:
-                outside = p.resolve().parent != src_folder.resolve()
-            except (OSError, ValueError):
-                outside = True
-            if outside:
-                plan.refuse("source_file_outside_own_folder", {"shot_id": shot.id, "path": str(p)})
-        if not _on_disk(master):
-            plan.refuse("source_file_missing", {"shot_id": shot.id, "kind": "colour_card_shot",
-                                                "path": shot.file_path})
-        if preview is not None and not _on_disk(preview):
-            plan.refuse("source_file_missing", {"shot_id": shot.id, "kind": "colour_card_preview",
-                                                "path": shot.preview_path})
-        for kind in ("shot", "preview") if preview is not None else ("shot",):
-            row = rows.get((shot.id, kind))
-            if row is None or row.verified_at is None:
-                plan.refuse("source_not_verified_offsite", {"shot_id": shot.id, "kind": kind})
-
-        m = pattern.match(shot.filename or "")
-        if m is None or master.name != shot.filename:
-            plan.refuse("source_name_not_contract", {"shot_id": shot.id, "filename": shot.filename})
-            continue
-        number, camera, suffix = m.group(1), m.group(2), m.group(3)
-        new_name = f"{plan.target_stem}-cal_{number}_c{camera}{suffix}"
-        new_master = tgt_folder / new_name
-        r = ShotRename(shot_id=shot.id, set_id=shot.set_id, camera_index=shot.camera_index,
-                       capture_id=shot.capture_id, old_name=shot.filename, new_name=new_name,
-                       old_path=master, new_path=new_master, sha256=shot.sha256,
-                       old_keys={kind: row.object_key for (sid, kind), row in sorted(rows.items())
-                                 if sid == shot.id})
-        if preview is not None:
-            if preview.name != shot.preview_filename or preview.name != f"{master.stem}_preview.jpg":
-                plan.refuse("source_name_not_contract", {"shot_id": shot.id, "filename": shot.preview_filename})
-            r.old_preview_path = preview
-            r.new_preview_path = tgt_folder / f"{new_master.stem}_preview.jpg"
-        buffer = listings.find(raw_sidecar_of(master)) if not master.name.lower().endswith(".raw") else None
-        if buffer is not None:
-            r.old_raw_buffer_path = buffer
-            r.new_raw_buffer_path = raw_sidecar_of(new_master).with_name(
-                _swap_prefix(buffer.name, master.stem, new_master.stem))
-        if tenant is not None:
-            r.new_keys["shot"] = image_upload.calibration_key(tenant, plan.target_stem, new_name)
-            if r.new_preview_path is not None:
-                r.new_keys["preview"] = image_upload.calibration_key(tenant, plan.target_stem,
-                                                                     r.new_preview_path.name)
-        plan.shot_bytes += sum(_size(p) for p in (master, preview, buffer))
-        plan.shot_renames.append(r)
-
-
-def _check_shot_collisions(db: Session, plan: AdoptPlan) -> None:
-    """Refuse every new shot name or key already taken: a file there, a shot row holding the path, or a key."""
-    from app.models.colour_card import ColourCardObject, ColourCardShot
-    from app.models.offsite_object import OffsiteObject
-
-    if not plan.shot_renames:
-        return
-    paths = [str(p) for r in plan.shot_renames for p in (r.new_path, r.new_preview_path, r.new_raw_buffer_path) if p]
-    keys = [k for r in plan.shot_renames for k in r.new_keys.values()]
-    held_paths, held_keys = {}, set()
-    for start in range(0, len(paths), 500):
-        chunk = paths[start:start + 500]
-        for shot_id, fp, pp in (db.query(ColourCardShot.id, ColourCardShot.file_path, ColourCardShot.preview_path)
-                                .filter(ColourCardShot.file_path.in_(chunk) | ColourCardShot.preview_path.in_(chunk))):
-            for p in (fp, pp):
-                if p:
-                    held_paths.setdefault(p, shot_id)
-    for start in range(0, len(keys), 500):
-        chunk = keys[start:start + 500]
-        held_keys.update(k for (k,) in db.query(ColourCardObject.object_key)
-                         .filter(ColourCardObject.object_key.in_(chunk)))
-        held_keys.update(k for (k,) in db.query(OffsiteObject.object_key).filter(OffsiteObject.object_key.in_(chunk)))
-    for r in plan.shot_renames:
-        for p in (r.new_path, r.new_preview_path, r.new_raw_buffer_path):
-            if p is None:
-                continue
-            if os.path.lexists(p):
-                plan.refuse("new_name_collides", {"shot_id": r.shot_id, "with": "file", "path": str(p)})
-            if str(p) in held_paths:
-                plan.refuse("new_name_collides", {"shot_id": r.shot_id, "with": "colour_card_shot",
-                                                  "colour_card_shot_id": held_paths[str(p)]})
-        for key in r.new_keys.values():
-            if key in held_keys:
-                plan.refuse("new_name_collides", {"shot_id": r.shot_id, "with": "offsite_key", "key": key})
+def _row_holder(r: ImageRename, held_names: dict, held_paths: dict) -> Optional[int]:
+    """The id of the record_images row holding the rename's new name, else one of its new paths, or None."""
+    holder = held_names.get(r.new_name.lower())
+    if holder is None:
+        holder = next((held_paths[str(p)] for p in (r.new_path, r.new_preview_path, r.new_raw_buffer_path)
+                       if p is not None and str(p) in held_paths), None)
+    return holder

@@ -7,7 +7,7 @@
 // the route guards send it to /login once, and the next load finds nothing to
 // migrate.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -122,5 +122,34 @@ describe('isUserRole', () => {
 		for (const role of ['admin', 'operator', 'reviewer', 'testing'])
 			expect(isUserRole(role)).toBe(true);
 		expect(isUserRole('guest')).toBe(false);
+	});
+});
+
+// NEH-434: setSession is the one place where a session is set, by a sign-in,
+// a check of the cookie or a revalidation. It refuses a user whose role the
+// frontend does not know, as the sign-in always did, and a saved user with
+// such a role is no starting session.
+describe('the role check on every path that sets the session', () => {
+	const unknown = { ...user, role: 'superuser' } as unknown as AuthUser;
+
+	it('setSession refuses a user with a role the frontend does not know', () => {
+		expect(authStore.setSession(unknown)).toBe(false);
+		expect(authStore.getUser()).toBeNull();
+		expect(localStorage.getItem('auth_user')).toBeNull();
+	});
+
+	it('setSession refuses it on a sign-in too, and keeps a session already open', () => {
+		authStore.setSession(user);
+		expect(authStore.setSession(unknown, { signIn: true })).toBe(false);
+		expect(authStore.getUser()).toEqual(user);
+	});
+
+	it('setSession accepts a known role', () => {
+		expect(authStore.setSession(user)).toBe(true);
+	});
+
+	it('a saved user with an unknown role is no starting session', () => {
+		localStorage.setItem('auth_user', JSON.stringify(unknown));
+		expect(readInitialUser()).toBeNull();
 	});
 });

@@ -123,7 +123,7 @@ def test_the_check_on_a_rionegro_sized_unit(db_session, capture_settings, data_d
     from sqlalchemy import event
     import app.core.volume_layout as vl
     import app.core.integrity as integrity
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
 
@@ -133,14 +133,14 @@ def test_the_check_on_a_rionegro_sized_unit(db_session, capture_settings, data_d
     per = 268
     for v in range(25):
         stem = f"xx-test-rio{v:02d}"
-        c = Collection(name=f"Tomo {v}", project_id=p.id, filename_stem=stem)
+        c = Volume(name=f"Tomo {v}", project_id=p.id, filename_stem=stem)
         db_session.add(c)
         db_session.commit()
         cap = override_projects_root / stem / "captures"
         cap.mkdir(parents=True)
         (cap.parent / "metadata").mkdir()
         lines, imgs = [], []
-        recs = [Record(title=f"r{n}", collection_id=c.id, status="captured", capture_mode="single")
+        recs = [Record(title=f"r{n}", volume_id=c.id, status="captured", capture_mode="single")
                 for n in range(per)]
         db_session.add_all(recs)
         db_session.commit()
@@ -187,6 +187,7 @@ def test_the_check_on_a_rionegro_sized_unit(db_session, capture_settings, data_d
 @pytest.mark.unit
 def test_a_capture_id_no_manifest_holds_does_not_rescan_every_manifest_at_every_start(db_session, legacy, monkeypatch):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_manifests as vlm
     from app.models.record import RecordImage
 
     vl.migrate_volume_layout(db_session)
@@ -194,13 +195,13 @@ def test_a_capture_id_no_manifest_holds_does_not_rescan_every_manifest_at_every_
     img.capture_id = "client-sent-id"  # an upload whose client sent a capture id
     db_session.commit()
     calls = {"n": 0}
-    real = vl._records_to_copy
+    real = vlm._records_to_copy
 
     def counted(*a, **k):
         calls["n"] += 1
         return real(*a, **k)
 
-    monkeypatch.setattr(vl, "_records_to_copy", counted)
+    monkeypatch.setattr(vlm, "_records_to_copy", counted)
     reports = [vl.migrate_volume_layout(db_session) for _ in range(3)]
     assert calls["n"] <= 1
     assert all(r["captures_without_record"] == {legacy["a2"].id: ["client-sent-id"]} for r in reports)
@@ -231,6 +232,7 @@ def test_a_manifest_that_changes_brings_the_full_pass_back(db_session, legacy, m
 @pytest.mark.unit
 def test_the_memo_lives_in_the_data_directory_and_goes_when_nothing_is_missing(db_session, legacy, data_dir):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
     from app.models.record import RecordImage
 
     _capture_records(db_session, legacy)
@@ -240,9 +242,9 @@ def test_the_memo_lives_in_the_data_directory_and_goes_when_nothing_is_missing(d
     img.capture_id = "cap-nowhere"
     db_session.commit()
     vl.migrate_volume_layout(db_session)
-    memo = data_dir / vl.MISSING_RECORDS_NAME
+    memo = data_dir / vlj.MISSING_RECORDS_NAME
     assert json.loads(memo.read_text())["missing"] == {str(legacy["a2"].id): ["cap-nowhere"]}
-    assert not any(legacy["root"].rglob(vl.MISSING_RECORDS_NAME))
+    assert not any(legacy["root"].rglob(vlj.MISSING_RECORDS_NAME))
 
     img.capture_id = real
     db_session.commit()

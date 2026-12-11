@@ -1,6 +1,8 @@
 // The testing account's screens (NEH-391): the catalogue message for each
 // refusal the backend gives it, whether the cameras offer a choice of
-// capture format, and when a testing volume is removed.
+// capture format, and when a testing volume is removed. Also the messages of
+// the administrator's Testing card in Settings for the refusals of
+// /system/testing.
 //
 // The refusals carry a `{code, message}` detail (app/core/testing_space.py,
 // app/core/project_names.py, and delete_project in app/api/projects.py); they
@@ -12,7 +14,7 @@
 // No import of api.ts, so the tests run in plain node: errors are matched by
 // shape (`status`, `detail`).
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type { Messages } from './i18n';
 import { parseApiDate } from './pipeline';
@@ -44,6 +46,32 @@ function refusalCode(error: unknown): { status: unknown; code: string } | null {
 	if (typeof e.detail !== 'object' || e.detail === null || Array.isArray(e.detail)) return null;
 	const code = (e.detail as { code?: unknown }).code;
 	return typeof code === 'string' ? { status: e.status, code } : null;
+}
+
+// The Testing card's refusal codes (PUT and PATCH /system/testing), at any status.
+const CARD_REFUSALS: { [code: string]: keyof Messages } = {
+	account_required: 'testing_err_account_required',
+	space_off: 'testing_err_space_off',
+	username_taken: 'testing_err_username_taken',
+	account_exists: 'testing_err_account_exists',
+	no_testing_account: 'testing_err_no_account',
+	password_empty: 'testing_err_password_empty',
+	password_invalid: 'testing_err_password_invalid'
+};
+
+/** The Testing card's message for a refused or failed change, or its generic line. */
+export function testingCardRefusalText(error: unknown, msgs: Messages): string {
+	const code = refusalCode(error)?.code;
+	const key = code !== undefined && Object.hasOwn(CARD_REFUSALS, code) ? CARD_REFUSALS[code] : null;
+	return key ? (msgs[key] as string) : msgs.testing_err_generic;
+}
+
+/** The Testing card's message for a Clear now that failed: a purge already under way has its own. */
+export function testingClearErrorText(error: unknown, msgs: Messages): string {
+	const refused = refusalCode(error);
+	return refused?.status === 409 && refused.code === 'testing_purge_running'
+		? msgs.testing_err_purge_running
+		: msgs.testing_err_clear;
 }
 
 /**
@@ -131,11 +159,11 @@ export function testingProjectDeleteText(
 export function projectDeleteRefusalText(error: unknown, msgs: Messages): string | null {
 	const found = refusalCode(error);
 	if (!found || found.status !== 409) return null;
-	const detail = (error as { detail: { collections?: unknown; records?: unknown } }).detail;
+	const detail = (error as { detail: { volumes?: unknown; records?: unknown } }).detail;
 	if (found.code === 'project_not_empty') {
-		if (typeof detail.collections !== 'number' || typeof detail.records !== 'number') return null;
-		if (detail.collections <= 0 && detail.records <= 0) return null;
-		return msgs.proj_err_delete_not_empty(detail.collections, detail.records);
+		if (typeof detail.volumes !== 'number' || typeof detail.records !== 'number') return null;
+		if (detail.volumes <= 0 && detail.records <= 0) return null;
+		return msgs.proj_err_delete_not_empty(detail.volumes, detail.records);
 	}
 	if (found.code === 'project_files_held') return msgs.proj_err_delete_files_held;
 	if (found.code === 'project_manifest_foreign') return msgs.proj_err_delete_manifest_foreign;

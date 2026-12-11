@@ -35,10 +35,10 @@
 	// under the list (or under the empty list's line) says how many volumes
 	// are not listed and that they can be freed once the records are sent.
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { onMount, tick } from 'svelte';
-	import { collectionsApi, systemApi, type FreeableVolumes } from '$lib/api';
+	import { volumesApi, systemApi, type FreeableVolumes } from '$lib/api';
 	import { OFFSITE_POLL_INTERVAL_MS, pollOffsiteJob } from '$lib/offsite-free';
 	import { m } from '$lib/i18n';
 	import VolumeOffsiteActions from '$lib/components/VolumeOffsiteActions.svelte';
@@ -62,7 +62,7 @@
 			if (seq !== latest) return;
 			listed = next;
 			failed = false;
-			for (const job of next.jobs ?? []) watch(job.collection_id, 'free', job.job_id);
+			for (const job of next.jobs ?? []) watch(job.volume_id, 'free', job.job_id);
 		} catch {
 			if (seq !== latest) return;
 			listed = null;
@@ -85,19 +85,19 @@
 		};
 	});
 
-	function watch(collectionId: number, action: 'free' | 'restore', jobId: string) {
+	function watch(volumeId: number, action: 'free' | 'restore', jobId: string) {
 		if (action !== 'free' || watches.has(jobId)) return;
 		const controller = new AbortController();
 		watches.set(jobId, controller);
-		if (!freeing.includes(collectionId)) freeing = [...freeing, collectionId];
-		pollOffsiteJob((signal) => collectionsApi.getOffsiteJob(collectionId, jobId, signal), {
+		if (!freeing.includes(volumeId)) freeing = [...freeing, volumeId];
+		pollOffsiteJob((signal) => volumesApi.getOffsiteJob(volumeId, jobId, signal), {
 			intervalMs: OFFSITE_POLL_INTERVAL_MS,
 			signal: controller.signal
 		})
 			.catch(() => null)
 			.then(() => {
 				watches.delete(jobId);
-				freeing = freeing.filter((id) => id !== collectionId);
+				freeing = freeing.filter((id) => id !== volumeId);
 				if (controller.signal.aborted) return;
 				// Done, failed, or no longer known to the backend: what is on the card may have changed.
 				load();
@@ -105,9 +105,9 @@
 			});
 	}
 
-	async function choose(collectionId: number, event: MouseEvent) {
+	async function choose(volumeId: number, event: MouseEvent) {
 		opener = event.currentTarget as HTMLButtonElement;
-		chosen = collectionId;
+		chosen = volumeId;
 		await tick();
 		dialog?.open();
 	}
@@ -124,53 +124,79 @@
 	}
 </script>
 
-<div class="freeable">
-	<div class="freeable-head">
-		<span class="freeable-title">{$m.config_freeable_title}</span>
-		<span class="freeable-desc">{$m.config_freeable_intro}</span>
+<div class="freeable s-routes-dashboard-config-freeable-volumes">
+	<div class="freeable-head s-routes-dashboard-config-freeable-volumes">
+		<span class="freeable-title s-routes-dashboard-config-freeable-volumes"
+			>{$m.config_freeable_title}</span
+		>
+		<span class="freeable-desc s-routes-dashboard-config-freeable-volumes"
+			>{$m.config_freeable_intro}</span
+		>
 		{#if listed?.restorable === false}
 			<!-- This unit cannot read the bucket: freed files stay offsite and cannot come back from Captua. -->
-			<span class="freeable-desc">{$m.offsite_free_not_restorable}</span>
+			<span class="freeable-desc s-routes-dashboard-config-freeable-volumes"
+				>{$m.offsite_free_not_restorable}</span
+			>
 		{/if}
 	</div>
 
 	{#if loading}
-		<p class="freeable-status">{$m.common_loading_ellipsis}</p>
+		<p class="freeable-status s-routes-dashboard-config-freeable-volumes">
+			{$m.common_loading_ellipsis}
+		</p>
 	{:else if failed || !listed}
-		<p class="freeable-status freeable-status-error" role="alert">{$m.config_freeable_error}</p>
+		<p
+			class="freeable-status freeable-status-error s-routes-dashboard-config-freeable-volumes"
+			role="alert"
+		>
+			{$m.config_freeable_error}
+		</p>
 	{:else if !listed.mode_allows}
-		<p class="freeable-status">{$m.config_freeable_mode_off}</p>
+		<p class="freeable-status s-routes-dashboard-config-freeable-volumes">
+			{$m.config_freeable_mode_off}
+		</p>
 	{:else if listed.volumes.length === 0}
-		<p class="freeable-status">{$m.config_freeable_empty}</p>
+		<p class="freeable-status s-routes-dashboard-config-freeable-volumes">
+			{$m.config_freeable_empty}
+		</p>
 	{:else}
-		<p class="freeable-status">
+		<p class="freeable-status s-routes-dashboard-config-freeable-volumes">
 			{$m.config_freeable_total(listed.total.volumes, listed.total.bytes)}
 		</p>
-		<ul class="freeable-list">
-			{#each listed.volumes as v (v.collection_id)}
-				<li class="freeable-row" data-freeable-row>
-					<div class="freeable-info">
-						<span class="freeable-name" data-freeable-name>{v.name}</span>
-						<span class="freeable-stem">{v.filename_stem}</span>
+		<ul class="freeable-list s-routes-dashboard-config-freeable-volumes">
+			{#each listed.volumes as v (v.volume_id)}
+				<li class="freeable-row s-routes-dashboard-config-freeable-volumes" data-freeable-row>
+					<div class="freeable-info s-routes-dashboard-config-freeable-volumes">
+						<span
+							class="freeable-name s-routes-dashboard-config-freeable-volumes"
+							data-freeable-name>{v.name}</span
+						>
+						<span class="freeable-stem s-routes-dashboard-config-freeable-volumes"
+							>{v.filename_stem}</span
+						>
 					</div>
-					{#if freeing.includes(v.collection_id)}
-						<span class="freeable-space" role="status">{$m.offsite_running_free}</span>
+					{#if freeing.includes(v.volume_id)}
+						<span class="freeable-space s-routes-dashboard-config-freeable-volumes" role="status"
+							>{$m.offsite_running_free}</span
+						>
 					{:else}
-						<span class="freeable-space">{$m.config_freeable_space(v.bytes)}</span>
+						<span class="freeable-space s-routes-dashboard-config-freeable-volumes"
+							>{$m.config_freeable_space(v.bytes)}</span
+						>
 					{/if}
 					<button
 						type="button"
-						class="btn btn-ghost freeable-btn"
+						class="btn btn-ghost freeable-btn s-routes-dashboard-config-freeable-volumes"
 						aria-label={$m.config_freeable_free_aria(v.name)}
-						disabled={freeing.includes(v.collection_id)}
-						onclick={(e) => choose(v.collection_id, e)}>{$m.config_freeable_free}</button
+						disabled={freeing.includes(v.volume_id)}
+						onclick={(e) => choose(v.volume_id, e)}>{$m.config_freeable_free}</button
 					>
 				</li>
 			{/each}
 		</ul>
 	{/if}
 	{#if listed && listed.mode_allows && !failed && (listed.volumes_with_unsent_records ?? 0) > 0}
-		<p class="freeable-status" data-freeable-unsent>
+		<p class="freeable-status s-routes-dashboard-config-freeable-volumes" data-freeable-unsent>
 			{$m.config_freeable_unsent(listed.volumes_with_unsent_records ?? 0)}
 		</p>
 	{/if}
@@ -180,7 +206,7 @@
 	{#key chosen}
 		<VolumeOffsiteActions
 			bind:this={dialog}
-			collectionId={chosen}
+			volumeId={chosen}
 			offsite={null}
 			canRestore={false}
 			showTrigger={false}
@@ -190,86 +216,3 @@
 		/>
 	{/key}
 {/if}
-
-<style>
-	.freeable {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		padding: 18px 20px;
-	}
-
-	.freeable-head {
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
-	}
-	.freeable-title {
-		font-size: var(--text-base);
-		color: var(--color-light);
-		font-weight: var(--fw-medium);
-	}
-	.freeable-desc {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-
-	.freeable-status {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0;
-	}
-	.freeable-status-error {
-		color: var(--color-error);
-	}
-
-	.freeable-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-	}
-
-	.freeable-row {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 10px 0;
-		border-top: 1px solid var(--border-color);
-	}
-
-	.freeable-info {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-		flex: 1;
-	}
-	.freeable-name {
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		font-weight: var(--fw-semibold);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.freeable-stem {
-		font-size: var(--text-xs, 12px);
-		color: var(--color-light-grey);
-		font-family: var(--font-mono, monospace);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.freeable-space {
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		white-space: nowrap;
-		flex-shrink: 0;
-	}
-	.freeable-btn {
-		flex-shrink: 0;
-		min-height: var(--touch-target-min);
-	}
-</style>

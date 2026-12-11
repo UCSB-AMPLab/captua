@@ -1,7 +1,7 @@
 """Deleting the volume an adoption emptied (NEH-387).
 
 A volume whose captures were adopted away may be deleted
-(Collection.deletable_after_adoption): it holds no record, no image and no
+(Volume.deletable_after_adoption): it holds no record, no image and no
 sub-volume, no adoption journal names it, and every offsite key under its
 stem is a retired row. Its stem stays held by those keys, so no volume can
 take it. Its manifest is moved to `.retired-manifests/`
@@ -33,18 +33,18 @@ def _adopted(db, root):
 @pytest.mark.unit
 def test_the_emptied_source_can_be_deleted_and_its_manifest_is_kept(client, db_session, override_projects_root, tenant):
     from app.core.integrity import RETIRED_MANIFESTS_DIR, build_fixity_index
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     root = override_projects_root
     src, tgt, plan = _adopted(db_session, root)
     src_id, manifest = src.id, (root / SRC / "metadata" / "manifest.jsonl").read_bytes()
     _as("admin")
 
-    r = client.delete(f"/collections/{src_id}")
+    r = client.delete(f"/volumes/{src_id}")
 
     assert r.status_code == 204, r.text
     db_session.expire_all()
-    assert db_session.get(Collection, src_id) is None
+    assert db_session.get(Volume, src_id) is None
     assert not (root / SRC).exists()
     [retired] = list((root / RETIRED_MANIFESTS_DIR).glob(f"{SRC}-*-manifest.jsonl"))
     assert retired.read_bytes() == manifest
@@ -71,7 +71,7 @@ def test_a_file_left_in_the_source_directory_stays_and_the_delete_goes_on(client
     _as("admin")
 
     with caplog.at_level(logging.WARNING):
-        r = client.delete(f"/collections/{src.id}")
+        r = client.delete(f"/volumes/{src.id}")
 
     assert r.status_code == 204, r.text
     assert note.is_file() and any(str(note) in rec.getMessage() for rec in caplog.records)
@@ -82,9 +82,9 @@ def test_the_deleted_sources_stem_stays_held_by_its_retired_keys(client, db_sess
     root = override_projects_root
     src, tgt, _ = _adopted(db_session, root)
     _as("admin")
-    assert client.delete(f"/collections/{src.id}").status_code == 204
+    assert client.delete(f"/volumes/{src.id}").status_code == 204
 
-    r = client.post("/collections/", json={"name": "Again", "filename_stem": SRC,
+    r = client.post("/volumes/", json={"name": "Again", "filename_stem": SRC,
                                            "project_id": tgt.project_id})
 
     assert r.status_code == 409, r.text
@@ -99,24 +99,24 @@ def test_a_source_an_adoption_journal_names_is_not_deleted(client, db_session, o
     _journal().write_text(json.dumps({"version": 1, "run_id": "r", "source_id": src.id, "target_id": tgt.id}))
     _as("admin")
 
-    assert client.delete(f"/collections/{src.id}").status_code == 409
+    assert client.delete(f"/volumes/{src.id}").status_code == 409
 
 
 @pytest.mark.unit
 def test_a_volume_with_a_raised_counter_and_no_adoption_is_still_refused(client, db_session, override_projects_root, tenant):
-    from app.models.collection import STEM_RESERVED_MESSAGE
+    from app.models.volume import STEM_RESERVED_MESSAGE
 
     vol = _volume(db_session, "Hand emptied", "xx-hand-001", capture_counter=4)
     _as("admin")
 
-    r = client.delete(f"/collections/{vol.id}")
+    r = client.delete(f"/volumes/{vol.id}")
 
     assert (r.status_code, r.json()["detail"]) == (409, {"message": STEM_RESERVED_MESSAGE})
 
 
 @pytest.mark.unit
 def test_a_source_with_one_key_that_is_not_retired_is_still_refused(client, db_session, override_projects_root, tenant):
-    from app.models.collection import STEM_RESERVED_MESSAGE
+    from app.models.volume import STEM_RESERVED_MESSAGE
     from app.models.offsite_object import OffsiteObject
 
     root = override_projects_root
@@ -126,23 +126,23 @@ def test_a_source_with_one_key_that_is_not_retired_is_still_refused(client, db_s
     db_session.commit()
     _as("admin")
 
-    r = client.delete(f"/collections/{src.id}")
+    r = client.delete(f"/volumes/{src.id}")
 
     assert (r.status_code, r.json()["detail"]) == (409, {"message": STEM_RESERVED_MESSAGE})
 
 
 @pytest.mark.unit
 def test_the_orm_guard_follows_the_same_rule(db_session, override_projects_root, tenant):
-    from app.models.collection import Collection, StemReservedError
+    from app.models.volume import Volume, StemReservedError
 
     root = override_projects_root
     src, tgt, _ = _adopted(db_session, root)
     hand = _volume(db_session, "Hand emptied", "xx-hand-001", capture_counter=4)
 
-    db_session.delete(db_session.get(Collection, hand.id))
+    db_session.delete(db_session.get(Volume, hand.id))
     with pytest.raises(StemReservedError):
         db_session.flush()
     db_session.rollback()
-    db_session.delete(db_session.get(Collection, src.id))
+    db_session.delete(db_session.get(Volume, src.id))
     db_session.commit()
-    assert db_session.get(Collection, src.id) is None
+    assert db_session.get(Volume, src.id) is None

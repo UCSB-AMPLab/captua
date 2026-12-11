@@ -1,6 +1,6 @@
 // Delivery to Fisqua: what the volume view and Configuración say about it.
 //
-// A volume's state is `fisqua` on GET /collections/{id}/offsite
+// A volume's state is `fisqua` on GET /volumes/{id}/offsite
 // (volume_fisqua_state in app/core/fisqua_outbox.py), null when the unit has
 // no Fisqua configured; the unit's is `fisqua` on GET /system/catalogue-backup
 // (unit_fisqua_summary in the same file).
@@ -22,14 +22,15 @@
 // The module imports only types from the API client, so the wording is tested
 // in the server project.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
-import type { Messages } from './i18n';
+import type { Messages, StringMessageKey } from './i18n';
 import type {
 	FisquaConfigError,
 	FisquaOutboxEntry,
 	FisquaProblem,
 	FisquaRunResult,
+	FisquaVolumeStatus,
 	UnitFisquaSummary,
 	VolumeFisquaState
 } from '$lib/api';
@@ -135,8 +136,8 @@ function omittedOf(problems: FisquaProblem[] | null | undefined): number {
 
 function roleLabel(role: unknown, msgs: Messages): string | null {
 	if (typeof role !== 'string' || !role) return null;
-	if (role === 'left') return msgs.col_role_left;
-	if (role === 'right') return msgs.col_role_right;
+	if (role === 'left') return msgs.vol_role_left;
+	if (role === 'right') return msgs.vol_role_right;
 	if (role === 'single') return msgs.fisqua_role_single;
 	return role;
 }
@@ -214,37 +215,25 @@ const STATUS_TONE: Record<FisquaStatusName, FisquaTone> = {
 	unknown: 'neutral'
 };
 
+const STATUS_LABEL: Record<FisquaStatusName, StringMessageKey> = {
+	received: 'fisqua_st_received',
+	registered: 'fisqua_st_registered',
+	preparing_review: 'fisqua_st_preparing_review',
+	in_capture_qc: 'fisqua_st_in_capture_qc',
+	retakes_requested: 'fisqua_st_retakes_requested',
+	approved: 'fisqua_st_approved',
+	queued: 'fisqua_st_queued',
+	running: 'fisqua_st_running',
+	review_pending: 'fisqua_st_review_pending',
+	published: 'fisqua_st_published',
+	refused: 'fisqua_st_refused',
+	superseded: 'fisqua_st_superseded',
+	failed: 'fisqua_st_failed',
+	unknown: 'fisqua_st_unknown'
+};
+
 function statusLabel(name: FisquaStatusName, msgs: Messages): string {
-	switch (name) {
-		case 'received':
-			return msgs.fisqua_st_received;
-		case 'registered':
-			return msgs.fisqua_st_registered;
-		case 'preparing_review':
-			return msgs.fisqua_st_preparing_review;
-		case 'in_capture_qc':
-			return msgs.fisqua_st_in_capture_qc;
-		case 'retakes_requested':
-			return msgs.fisqua_st_retakes_requested;
-		case 'approved':
-			return msgs.fisqua_st_approved;
-		case 'queued':
-			return msgs.fisqua_st_queued;
-		case 'running':
-			return msgs.fisqua_st_running;
-		case 'review_pending':
-			return msgs.fisqua_st_review_pending;
-		case 'published':
-			return msgs.fisqua_st_published;
-		case 'refused':
-			return msgs.fisqua_st_refused;
-		case 'superseded':
-			return msgs.fisqua_st_superseded;
-		case 'failed':
-			return msgs.fisqua_st_failed;
-		case 'unknown':
-			return msgs.fisqua_st_unknown;
-	}
+	return msgs[STATUS_LABEL[name]];
 }
 
 function dateOf(iso: string | null | undefined): Date | null {
@@ -263,50 +252,50 @@ function whenArgs(iso: string | null | undefined, now: Date, locale: string) {
 	] as const;
 }
 
+/** A text with something in it, trimmed; null for anything else. */
+function trimmedText(value: unknown): string | null {
+	return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/**
+ * Captua's own words for a problem: the rules Captua's backend writes, and
+ * Fisqua's notes that name an object key. Null for every other problem.
+ */
+function captuaWords(p: FisquaProblem, msgs: Messages): string | null {
+	if (p.rule === RULE_BAD_REQUEST) return msgs.fisqua_rule_bad_request;
+	if (p.rule === RULE_TOO_LARGE) return msgs.fisqua_rule_payload_too_large;
+	const key = typeof p.objectKey === 'string' && p.objectKey ? p.objectKey : null;
+	if (key === null) return null;
+	if (p.rule === RULE_UNLISTED_OBJECT) return msgs.fisqua_note_unlisted_object(key);
+	if (p.rule === RULE_MISSING_OBJECT) return msgs.fisqua_note_missing_object(key);
+	return null;
+}
+
+/**
+ * One entry of Fisqua's list as a line, or null for the truncation entry, an
+ * entry that is not an object, and one with neither a message nor a rule.
+ */
+function fisquaProblemView(p: unknown, msgs: Messages): FisquaProblemView | null {
+	if (typeof p !== 'object' || p === null) return null;
+	const problem = p as FisquaProblem;
+	if (problem.rule === RULE_TRUNCATED) return null;
+	const own = captuaWords(problem, msgs);
+	if (own !== null) return { text: own, records: null, fromFisqua: false };
+	const text = trimmedText(problem.message) ?? trimmedText(problem.rule);
+	if (text === null) return null;
+	return { text: msgs.fisqua_problem_from_fisqua(text), records: null, fromFisqua: true };
+}
+
 /** Fisqua's problems: its message as it wrote it, or its rule when it sent no message. */
 function fisquaProblemViews(
 	problems: FisquaProblem[] | null | undefined,
 	msgs: Messages
 ): FisquaProblemView[] {
 	if (!Array.isArray(problems)) return [];
-	const views: FisquaProblemView[] = [];
-	for (const p of problems) {
-		if (typeof p !== 'object' || p === null) continue;
-		if (p.rule === RULE_TRUNCATED) continue;
-		if (p.rule === RULE_BAD_REQUEST) {
-			views.push({ text: msgs.fisqua_rule_bad_request, records: null, fromFisqua: false });
-			continue;
-		}
-		if (p.rule === RULE_TOO_LARGE) {
-			views.push({ text: msgs.fisqua_rule_payload_too_large, records: null, fromFisqua: false });
-			continue;
-		}
-		if (p.rule === RULE_UNLISTED_OBJECT && typeof p.objectKey === 'string' && p.objectKey) {
-			views.push({
-				text: msgs.fisqua_note_unlisted_object(p.objectKey),
-				records: null,
-				fromFisqua: false
-			});
-			continue;
-		}
-		if (p.rule === RULE_MISSING_OBJECT && typeof p.objectKey === 'string' && p.objectKey) {
-			views.push({
-				text: msgs.fisqua_note_missing_object(p.objectKey),
-				records: null,
-				fromFisqua: false
-			});
-			continue;
-		}
-		const text =
-			typeof p.message === 'string' && p.message.trim()
-				? p.message.trim()
-				: typeof p.rule === 'string' && p.rule.trim()
-					? p.rule.trim()
-					: null;
-		if (text === null) continue;
-		views.push({ text: msgs.fisqua_problem_from_fisqua(text), records: null, fromFisqua: true });
-	}
-	return views;
+	return problems.flatMap((p) => {
+		const view = fisquaProblemView(p, msgs);
+		return view ? [view] : [];
+	});
 }
 
 function captuaProblemViews(
@@ -319,6 +308,31 @@ function captuaProblemViews(
 		records,
 		fromFisqua: false
 	}));
+}
+
+/** The line of a failed send, with its next attempt when the row names one. */
+function failedLine(
+	row: FisquaOutboxEntry,
+	now: Date,
+	locale: string,
+	msgs: Messages
+): { kind: string; tone: FisquaTone; label: string } {
+	const args = whenArgs(row.next_attempt_at, now, locale);
+	return {
+		kind: 'failed',
+		tone: 'attention',
+		label: args ? msgs.fisqua_out_failed(...args) : msgs.fisqua_out_failed_no_time
+	};
+}
+
+/** The line of a refused send: refused by Fisqua, or not exportable. */
+function refusedLine(
+	row: FisquaOutboxEntry,
+	msgs: Messages
+): { kind: string; tone: FisquaTone; label: string } {
+	return row.refusal === 'fisqua'
+		? { kind: 'refused_by_fisqua', tone: 'attention', label: msgs.fisqua_out_refused_by_fisqua }
+		: { kind: 'not_exportable', tone: 'attention', label: msgs.fisqua_out_not_exportable };
 }
 
 /** The kind and label of an outbox row, as the current line or in the history. */
@@ -334,20 +348,12 @@ function outboxLine(
 		case 'ready':
 		case 'sending':
 			return { kind: 'sending', tone: 'progress', label: msgs.fisqua_out_sending };
-		case 'failed': {
-			const args = whenArgs(row.next_attempt_at, now, locale);
-			return {
-				kind: 'failed',
-				tone: 'attention',
-				label: args ? msgs.fisqua_out_failed(...args) : msgs.fisqua_out_failed_no_time
-			};
-		}
+		case 'failed':
+			return failedLine(row, now, locale, msgs);
 		case 'delivered':
 			return { kind: 'delivered', tone: 'progress', label: msgs.fisqua_out_delivered };
 		case 'refused':
-			return row.refusal === 'fisqua'
-				? { kind: 'refused_by_fisqua', tone: 'attention', label: msgs.fisqua_out_refused_by_fisqua }
-				: { kind: 'not_exportable', tone: 'attention', label: msgs.fisqua_out_not_exportable };
+			return refusedLine(row, msgs);
 		case 'superseded':
 			return { kind: 'superseded', tone: 'neutral', label: msgs.fisqua_out_superseded };
 		case 'withdrawn':
@@ -379,6 +385,128 @@ export function fisquaConfigErrorText(
 
 const HISTORY_ONLY = ['superseded', 'withdrawn'];
 
+/** The parts of the volume's line that depend on its current manifest. */
+type FisquaLine = Pick<
+	VolumeFisquaView,
+	'kind' | 'tone' | 'label' | 'detail' | 'problems' | 'problemsKind' | 'omitted' | 'incident'
+>;
+
+/** The volume's other manifests, newest first, each with when it was queued. */
+function historyOf(
+	outbox: FisquaOutboxEntry[],
+	current: FisquaOutboxEntry | null,
+	now: Date,
+	locale: string,
+	msgs: Messages
+): FisquaHistoryItem[] {
+	return outbox
+		.filter((row) => row !== current)
+		.map((row) => {
+			const { kind, label } = outboxLine(row, now, locale, msgs);
+			const args = whenArgs(row.created_at, now, locale);
+			return { kind, label, when: args ? msgs.fisqua_when(...args) : null };
+		});
+}
+
+function isObjectMissing(p: unknown): boolean {
+	return typeof p === 'object' && p !== null && (p as FisquaProblem).rule === RULE_OBJECT_MISSING;
+}
+
+/**
+ * The problems of a refused manifest: for Fisqua's refusal, its
+ * object-missing entries as an incident and the others as Fisqua's
+ * problems; for Captua's, the capture manifest problems in the catalogue's
+ * words.
+ */
+function refusalProblems(
+	row: FisquaOutboxEntry,
+	msgs: Messages
+): Pick<FisquaLine, 'problems' | 'omitted' | 'incident'> {
+	if (row.refusal !== 'fisqua') {
+		return { problems: captuaProblemViews(row.problems, msgs), omitted: 0, incident: null };
+	}
+	const others = Array.isArray(row.problems)
+		? row.problems.filter((p) => !isObjectMissing(p))
+		: null;
+	return {
+		problems: fisquaProblemViews(others, msgs),
+		omitted: omittedOf(others),
+		incident: objectMissingIncident(row.problems, msgs)
+	};
+}
+
+/**
+ * Fisqua's word on the current manifest: its status when the manifest is
+ * delivered and the status is for it (one with no manifest id is Fisqua's
+ * latest on the volume); null otherwise.
+ */
+function statusOfCurrent(
+	current: FisquaOutboxEntry,
+	status: VolumeFisquaState['status']
+): FisquaVolumeStatus | null {
+	if (current.state !== 'delivered' || !status) return null;
+	return status.manifest_id === null || status.manifest_id === current.manifest_id ? status : null;
+}
+
+/** The kind, tone and label for Fisqua's status name; null when the name is not a string. */
+function statusHeadline(
+	name: unknown,
+	msgs: Messages
+): Pick<FisquaLine, 'kind' | 'tone' | 'label'> | null {
+	if (typeof name !== 'string') return null;
+	if ((FISQUA_STATES as readonly string[]).includes(name)) {
+		const known = name as FisquaStatusName;
+		return { kind: `status_${known}`, tone: STATUS_TONE[known], label: statusLabel(known, msgs) };
+	}
+	return { kind: 'status_other', tone: 'neutral', label: msgs.fisqua_st_other };
+}
+
+/**
+ * The line for Fisqua's status: its headline (the outbox line's when the
+ * status has no name), when it was checked, and its problems, which are
+ * notes unless the status is `refused`.
+ */
+function statusLine(
+	outbox: Pick<FisquaLine, 'kind' | 'tone' | 'label'>,
+	status: FisquaVolumeStatus,
+	now: Date,
+	locale: string,
+	msgs: Messages
+): FisquaLine {
+	const headline = statusHeadline(status.status, msgs);
+	const args = whenArgs(status.status_checked_at, now, locale);
+	return {
+		...(headline ?? outbox),
+		detail: headline && args ? msgs.fisqua_checked(...args) : null,
+		problems: fisquaProblemViews(status.problems, msgs),
+		problemsKind: status.status !== 'refused' ? 'notes' : 'problems',
+		omitted: omittedOf(status.problems),
+		incident: null
+	};
+}
+
+/** The line for the volume's current manifest. */
+function currentLine(
+	current: FisquaOutboxEntry,
+	status: VolumeFisquaState['status'],
+	now: Date,
+	locale: string,
+	msgs: Messages
+): FisquaLine {
+	const outbox = outboxLine(current, now, locale, msgs);
+	const line: FisquaLine = {
+		...outbox,
+		detail: null,
+		problems: [],
+		problemsKind: 'problems',
+		omitted: 0,
+		incident: null
+	};
+	if (current.state === 'refused') return { ...line, ...refusalProblems(current, msgs) };
+	const own = statusOfCurrent(current, status);
+	return own ? statusLine(outbox, own, now, locale, msgs) : line;
+}
+
 /** The volume's Fisqua line, or null when the unit has no Fisqua configured (or the backend predates it). */
 export function volumeFisquaView(
 	fisqua: VolumeFisquaState | null | undefined,
@@ -390,77 +518,29 @@ export function volumeFisquaView(
 	const outbox = Array.isArray(fisqua.outbox) ? fisqua.outbox : [];
 	const current = outbox.find((row) => !HISTORY_ONLY.includes(row.state)) ?? null;
 	const configError = fisquaConfigErrorText(fisqua.config_error, msgs);
-
-	const history: FisquaHistoryItem[] = outbox
-		.filter((row) => row !== current)
-		.map((row) => {
-			const { kind, label } = outboxLine(row, now, locale, msgs);
-			const args = whenArgs(row.created_at, now, locale);
-			return { kind, label, when: args ? msgs.fisqua_when(...args) : null };
-		});
-
-	let kind = 'none';
-	let tone: FisquaTone = 'neutral';
-	let label = msgs.fisqua_out_none;
-	let detail: string | null = null;
-	let problems: FisquaProblemView[] = [];
-	let incident: FisquaIncidentView | null = null;
-	let problemsKind: 'problems' | 'notes' = 'problems';
-	let omitted = 0;
-
-	if (current) {
-		({ kind, tone, label } = outboxLine(current, now, locale, msgs));
-		if (current.state === 'refused') {
-			if (current.refusal === 'fisqua') {
-				incident = objectMissingIncident(current.problems, msgs);
-				const others = Array.isArray(current.problems)
-					? current.problems.filter(
-							(p) => !(typeof p === 'object' && p !== null && p.rule === RULE_OBJECT_MISSING)
-						)
-					: null;
-				problems = fisquaProblemViews(others, msgs);
-				omitted = omittedOf(others);
-			} else {
-				problems = captuaProblemViews(current.problems, msgs);
-			}
-		}
-		const status = fisqua.status;
-		// Fisqua's word on this manifest; one with no manifest id is its latest on the volume.
-		if (
-			current.state === 'delivered' &&
-			status &&
-			(status.manifest_id === null || status.manifest_id === current.manifest_id)
-		) {
-			const name = status.status;
-			if (typeof name === 'string' && (FISQUA_STATES as readonly string[]).includes(name)) {
-				kind = `status_${name}`;
-				tone = STATUS_TONE[name as FisquaStatusName];
-				label = statusLabel(name as FisquaStatusName, msgs);
-			} else if (typeof name === 'string') {
-				kind = 'status_other';
-				tone = 'neutral';
-				label = msgs.fisqua_st_other;
-			}
-			const args = whenArgs(status.status_checked_at, now, locale);
-			if (kind.startsWith('status_') && args) detail = msgs.fisqua_checked(...args);
-			problems = fisquaProblemViews(status.problems, msgs);
-			omitted = omittedOf(status.problems);
-			if (status.status !== 'refused') problemsKind = 'notes';
-		}
-	}
-
-	if (configError) tone = 'attention';
+	const line: FisquaLine = current
+		? currentLine(current, fisqua.status, now, locale, msgs)
+		: {
+				kind: 'none',
+				tone: 'neutral',
+				label: msgs.fisqua_out_none,
+				detail: null,
+				problems: [],
+				problemsKind: 'problems',
+				omitted: 0,
+				incident: null
+			};
 	return {
-		kind,
-		tone,
-		label,
-		detail,
-		problems,
-		problemsKind,
-		omitted,
+		kind: line.kind,
+		tone: configError ? 'attention' : line.tone,
+		label: line.label,
+		detail: line.detail,
+		problems: line.problems,
+		problemsKind: line.problemsKind,
+		omitted: line.omitted,
 		configError,
-		history,
-		incident
+		history: historyOf(outbox, current, now, locale, msgs),
+		incident: line.incident
 	};
 }
 

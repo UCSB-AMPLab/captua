@@ -125,18 +125,18 @@ def test_a_sidecar_is_in_previews_in_the_stem_layout_and_beside_its_master_other
 
 @pytest.mark.unit
 def test_the_capture_target_names_the_stem_of_a_volume_that_has_one(db_session, capture_settings):
-    from app.api.cameras import _resolve_capture_target
-    from app.models.collection import Collection
+    from app.api.cameras_capture_records import _resolve_capture_target
+    from app.models.volume import Volume
     from app.models.project import Project
 
     p = Project(name="P")
     db_session.add(p)
     db_session.commit()
-    a = Collection(name="Tomo 1", project_id=p.id, filename_stem="xx-test-001")
-    b = Collection(name="Tomo 1", project_id=p.id)
+    a = Volume(name="Tomo 1", project_id=p.id, filename_stem="xx-test-001")
+    b = Volume(name="Tomo 1", project_id=p.id)
     db_session.add_all([a, b])
     db_session.commit()
-    child = Collection(name="Hijo", parent_collection_id=a.id, filename_stem="xx-test-002")
+    child = Volume(name="Hijo", parent_volume_id=a.id, filename_stem="xx-test-002")
     db_session.add(child)
     db_session.commit()
 
@@ -179,7 +179,7 @@ def test_a_capture_into_a_stemmed_volume_writes_its_files_and_manifest_in_the_st
     monkeypatch.setattr(service, "get_backend", lambda: _FakeBackend(raw))
 
     path, capture_id, _ = service.single_capture_image(
-        "P", mock_camera_config, check_camera=False, collection_name="Tomo 1", stem="xx-test-001",
+        "P", mock_camera_config, check_camera=False, volume_name="Tomo 1", stem="xx-test-001",
         filename_index="xx-test-001-img_0001")
 
     vol = override_projects_root / "xx-test-001"
@@ -208,7 +208,7 @@ def test_a_capture_into_a_volume_without_a_stem_keeps_the_name_based_layout(
     monkeypatch.setattr(service, "get_backend", lambda: _FakeBackend(raw=True))
 
     path, capture_id, _ = service.single_capture_image(
-        "P", mock_camera_config, check_camera=False, collection_name="Tomo 1",
+        "P", mock_camera_config, check_camera=False, volume_name="Tomo 1",
         filename_index="tomo-1-img_0001")
 
     master = Path(str(path))
@@ -249,7 +249,7 @@ def test_the_capture_route_writes_the_thumbnail_into_the_volume_thumbnails(
     import capture.service as service
     import capture.project_manager as project_manager_module
     from PIL import Image
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import RecordImage
     from app.core.paths import preview_sidecar_of
@@ -276,12 +276,12 @@ def test_the_capture_route_writes_the_thumbnail_into_the_volume_thumbnails(
     p = Project(name="P")
     db_session.add(p)
     db_session.commit()
-    vol = Collection(name="Tomo 1", project_id=p.id, filename_stem="xx-test-001")
+    vol = Volume(name="Tomo 1", project_id=p.id, filename_stem="xx-test-001")
     db_session.add(vol)
     db_session.commit()
 
     resp = _as_admin(client).post("/cameras/capture",
-                                  json={"project_name": "P", "camera_index": 0, "collection_id": vol.id})
+                                  json={"project_name": "P", "camera_index": 0, "volume_id": vol.id})
 
     assert resp.status_code == 200, resp.text
     db_session.expire_all()
@@ -305,16 +305,16 @@ def placed(db_session, capture_settings, override_projects_root):
     `previews/`, its thumbnail in `thumbnails/`, and the volume manifest. P's
     project directory exists, as project initialisation leaves it.
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
 
     p, q = Project(name="P"), Project(name="Q")
     db_session.add_all([p, q])
     db_session.commit()
-    a = Collection(name="A", project_id=p.id, filename_stem="xx-test-a")
-    b = Collection(name="B", project_id=p.id)
-    c = Collection(name="C", project_id=q.id)
+    a = Volume(name="A", project_id=p.id, filename_stem="xx-test-a")
+    b = Volume(name="B", project_id=p.id)
+    c = Volume(name="C", project_id=q.id)
     db_session.add_all([a, b, c])
     db_session.commit()
     vol = override_projects_root / "xx-test-a"
@@ -329,7 +329,7 @@ def placed(db_session, capture_settings, override_projects_root):
     (override_projects_root / "p" / "packages").mkdir(parents=True)
     (override_projects_root / "p" / "metadata").mkdir(parents=True)
     (override_projects_root / "p" / "metadata" / "project_manifest.jsonl").write_text("{}\n")
-    rec = Record(title="r", collection_id=a.id, status="captured", capture_mode="single")
+    rec = Record(title="r", volume_id=a.id, status="captured", capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     db_session.add(RecordImage(record_id=rec.id, filename=master.name, file_path=str(master),
@@ -346,7 +346,7 @@ def _stem_files(placed) -> dict:
 def test_a_volume_rename_moves_no_file(client, db_session, placed):
     files, rows = _stem_files(placed), _rows(db_session)
 
-    resp = _as_admin(client).patch(f"/collections/{placed['a'].id}", json={"name": "A renamed"})
+    resp = _as_admin(client).patch(f"/volumes/{placed['a'].id}", json={"name": "A renamed"})
 
     assert resp.status_code == 200, resp.text
     assert _stem_files(placed) == files
@@ -358,11 +358,11 @@ def test_a_volume_rename_moves_no_file(client, db_session, placed):
 def test_a_reparent_within_or_across_projects_moves_no_file(client, db_session, placed, parent):
     files, rows = _stem_files(placed), _rows(db_session)
 
-    resp = _as_admin(client).patch(f"/collections/{placed['a'].id}",
-                                   json={"parent_collection_id": placed[parent].id})
+    resp = _as_admin(client).patch(f"/volumes/{placed['a'].id}",
+                                   json={"parent_volume_id": placed[parent].id})
 
     assert resp.status_code == 200, resp.text
-    assert resp.json()["parent_collection_id"] == placed[parent].id
+    assert resp.json()["parent_volume_id"] == placed[parent].id
     assert _stem_files(placed) == files
     assert _rows(db_session) == rows
 
@@ -371,7 +371,7 @@ def test_a_reparent_within_or_across_projects_moves_no_file(client, db_session, 
 def test_moving_a_volume_to_another_project_moves_no_file(client, db_session, placed, override_projects_root):
     files, rows = _files(override_projects_root), _rows(db_session)
 
-    resp = _as_admin(client).post(f"/projects/{placed['p'].id}/move-collections",
+    resp = _as_admin(client).post(f"/projects/{placed['p'].id}/move-volumes",
                                   json={"target_project_id": placed["q"].id})
 
     assert resp.status_code == 200, resp.text
@@ -396,7 +396,7 @@ def test_a_project_rename_touches_no_file_of_a_stemmed_volume(client, db_session
 
 @pytest.fixture
 def running_export():
-    """Start a registry job for a collection that runs until the test ends."""
+    """Start a registry job for a volume that runs until the test ends."""
     import threading
     import time
     from app.core.export_jobs import export_jobs
@@ -404,8 +404,8 @@ def running_export():
     release = threading.Event()
     jobs = []
 
-    def start(collection_id):
-        job = export_jobs.start(collection_id, lambda j: release.wait(30))
+    def start(volume_id):
+        job = export_jobs.start(volume_id, lambda j: release.wait(30))
         jobs.append(job)
         deadline = time.time() + 5
         while job.state == "queued" and time.time() < deadline:
@@ -420,18 +420,18 @@ def running_export():
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("change", ["rename", "reparent", "move_collections", "project_rename"])
+@pytest.mark.parametrize("change", ["rename", "reparent", "move_volumes", "project_rename"])
 def test_a_change_that_moves_no_file_of_a_stemmed_volume_is_not_refused_by_its_export(
         client, db_session, placed, running_export, change):
     """Its files do not move, so a running export of it is no reason to refuse."""
     running_export(placed["a"].id)
     api = _as_admin(client)
     if change == "rename":
-        resp = api.patch(f"/collections/{placed['a'].id}", json={"name": "A again"})
+        resp = api.patch(f"/volumes/{placed['a'].id}", json={"name": "A again"})
     elif change == "reparent":
-        resp = api.patch(f"/collections/{placed['a'].id}", json={"parent_collection_id": placed["c"].id})
-    elif change == "move_collections":
-        resp = api.post(f"/projects/{placed['p'].id}/move-collections", json={"target_project_id": placed["q"].id})
+        resp = api.patch(f"/volumes/{placed['a'].id}", json={"parent_volume_id": placed["c"].id})
+    elif change == "move_volumes":
+        resp = api.post(f"/projects/{placed['p'].id}/move-volumes", json={"target_project_id": placed["q"].id})
     else:
         resp = api.put(f"/projects/{placed['p'].id}", json={"name": "P renamed"})
     assert resp.status_code == 200, resp.text
@@ -442,7 +442,7 @@ def test_a_rename_of_a_volume_without_a_stem_is_still_refused_by_its_export(clie
                                                                            running_export):
     """Its name-based directory moves with the name, so its running export refuses the rename."""
     running_export(placed["b"].id)
-    resp = _as_admin(client).patch(f"/collections/{placed['b'].id}", json={"name": "B renamed"})
+    resp = _as_admin(client).patch(f"/volumes/{placed['b'].id}", json={"name": "B renamed"})
     assert resp.status_code == 409, resp.text
 
 
@@ -450,28 +450,28 @@ def test_a_rename_of_a_volume_without_a_stem_is_still_refused_by_its_export(clie
 def test_moving_records_into_a_stemmed_volume_moves_their_files_into_its_layout(
         client, db_session, capture_settings, override_projects_root):
     """Records still move their files between volumes: master to captures/, sidecar to previews/."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
 
     p = Project(name="P")
     db_session.add(p)
     db_session.commit()
-    src_vol = Collection(name="Old", project_id=p.id)
-    dst_vol = Collection(name="New", project_id=p.id, filename_stem="xx-test-new")
+    src_vol = Volume(name="Old", project_id=p.id)
+    dst_vol = Volume(name="New", project_id=p.id, filename_stem="xx-test-new")
     db_session.add_all([src_vol, dst_vol])
     db_session.commit()
     d = override_projects_root / "p" / "old" / "images" / "main"
     d.mkdir(parents=True)
     (d / "F.CR2").write_bytes(b"raw")
     (d / "F_preview.jpg").write_bytes(b"preview")
-    rec = Record(title="r", collection_id=src_vol.id, status="captured", capture_mode="single")
+    rec = Record(title="r", volume_id=src_vol.id, status="captured", capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     db_session.add(RecordImage(record_id=rec.id, filename="F.CR2", file_path=str(d / "F.CR2"), format="cr2"))
     db_session.commit()
 
-    resp = _as_admin(client).post(f"/collections/{src_vol.id}/move-records?target_collection_id={dst_vol.id}")
+    resp = _as_admin(client).post(f"/volumes/{src_vol.id}/move-records?target_volume_id={dst_vol.id}")
 
     assert resp.status_code == 200, resp.text
     assert "not_moved" not in resp.json()
@@ -536,21 +536,21 @@ def test_deleting_a_stemmed_image_removes_its_master_preview_and_thumbnail(clien
 def test_deleting_an_empty_stemmed_volume_removes_its_empty_directories(client, db_session, capture_settings,
                                                                        override_projects_root):
     """A stem never captured under reserves nothing; its directories, if empty, go with it."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     p = Project(name="P")
     db_session.add(p)
     db_session.commit()
-    a = Collection(name="Same", project_id=p.id, filename_stem="xx-test-a")
-    b = Collection(name="Same", project_id=p.id)
+    a = Volume(name="Same", project_id=p.id, filename_stem="xx-test-a")
+    b = Volume(name="Same", project_id=p.id)
     db_session.add_all([a, b])
     db_session.commit()
     for d in ("captures", "previews", "thumbnails", "metadata"):
         (override_projects_root / "xx-test-a" / d).mkdir(parents=True)
     (override_projects_root / "p" / "same" / "images" / "main").mkdir(parents=True)
 
-    resp = _as_admin(client).delete(f"/collections/{a.id}")
+    resp = _as_admin(client).delete(f"/volumes/{a.id}")
 
     assert resp.status_code == 204, resp.text
     assert not (override_projects_root / "xx-test-a").exists()
@@ -560,13 +560,13 @@ def test_deleting_an_empty_stemmed_volume_removes_its_empty_directories(client, 
 @pytest.mark.unit
 def test_deleting_an_empty_volume_keeps_a_file_no_row_references(client, db_session, capture_settings,
                                                                 caplog, override_projects_root):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     p = Project(name="P")
     db_session.add(p)
     db_session.commit()
-    c = Collection(name="C", project_id=p.id)
+    c = Volume(name="C", project_id=p.id)
     db_session.add(c)
     db_session.commit()
     main = override_projects_root / "p" / "c" / "images" / "main"
@@ -575,7 +575,7 @@ def test_deleting_an_empty_volume_keeps_a_file_no_row_references(client, db_sess
     stray = main / "stray.jpg"
     stray.write_bytes(b"no row")
 
-    resp = _as_admin(client).delete(f"/collections/{c.id}")
+    resp = _as_admin(client).delete(f"/volumes/{c.id}")
 
     assert resp.status_code == 204, resp.text
     assert stray.read_bytes() == b"no row"
@@ -604,7 +604,7 @@ def legacy(db_session, capture_settings, data_dir, override_projects_root):
     thumbnail in `proj/fondo_b`. A file no row references sits in the shared
     directory, and a project-level capture in `proj/images/main`.
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
 
@@ -612,12 +612,12 @@ def legacy(db_session, capture_settings, data_dir, override_projects_root):
     proj = Project(name="Proj")
     db_session.add(proj)
     db_session.commit()
-    a1 = Collection(name="Fondo A", project_id=proj.id, filename_stem=STEMS["a1"])
-    a2 = Collection(name="Fondo A", project_id=proj.id, filename_stem=STEMS["a2"])
-    u = Collection(name="Fondo B", project_id=proj.id)
+    a1 = Volume(name="Fondo A", project_id=proj.id, filename_stem=STEMS["a1"])
+    a2 = Volume(name="Fondo A", project_id=proj.id, filename_stem=STEMS["a2"])
+    u = Volume(name="Fondo B", project_id=proj.id)
     db_session.add_all([a1, a2, u])
     db_session.commit()
-    tomo = Collection(name="Tomo 1", parent_collection_id=a1.id, filename_stem=STEMS["tomo"])
+    tomo = Volume(name="Tomo 1", parent_volume_id=a1.id, filename_stem=STEMS["tomo"])
     db_session.add(tomo)
     db_session.commit()
 
@@ -631,8 +631,8 @@ def legacy(db_session, capture_settings, data_dir, override_projects_root):
         d.mkdir(parents=True, exist_ok=True)
     (root / "proj" / "metadata" / "manifest.jsonl").write_text("{}\n")
 
-    def record(collection_id=None, project_id=None):
-        rec = Record(title="r", collection_id=collection_id, project_id=project_id,
+    def record(volume_id=None, project_id=None):
+        rec = Record(title="r", volume_id=volume_id, project_id=project_id,
                      status="captured", capture_mode="single")
         db_session.add(rec)
         db_session.commit()
@@ -647,29 +647,29 @@ def legacy(db_session, capture_settings, data_dir, override_projects_root):
         db_session.commit()
         return img
 
-    r1 = record(collection_id=a1.id)
+    r1 = record(volume_id=a1.id)
     (shared / "IMG_0001_preview.jpg").write_bytes(b"preview of IMG_0001")
     t1 = shared_thumbs / "IMG_0001_thumb.jpg"
     t1.write_bytes(b"thumb of IMG_0001")
     i1 = image(r1, shared / "IMG_0001.CR2", t1)
 
-    r2 = record(collection_id=a2.id)
+    r2 = record(volume_id=a2.id)
     t2 = shared_thumbs / "IMG_0002_thumb.jpg"
     t2.write_bytes(b"thumb of IMG_0002")
     i2 = image(r2, shared / "IMG_0002.jpg", t2)
 
-    r3 = record(collection_id=a2.id)
+    r3 = record(volume_id=a2.id)
     (shared / "IMG_0003_preview.jpg").write_bytes(b"preview of IMG_0003")
     i3a = image(r3, shared / "IMG_0003.CR2", role="raw")
     i3b = image(r3, shared / "IMG_0003.jpg", role="single")
 
-    r4 = record(collection_id=tomo.id)
+    r4 = record(volume_id=tomo.id)
     i4 = image(r4, tomo_dir / "0001.jpg", tomo_dir.parent / "thumbnails" / "0001_thumb.jpg")
 
     r5 = record(project_id=proj.id)
     i5 = image(r5, project_dir / "p.jpg")
 
-    r9 = record(collection_id=u.id)
+    r9 = record(volume_id=u.id)
     (u_dir / "IMG_0009_preview.jpg").write_bytes(b"preview of IMG_0009")
     t9 = u_thumbs / "IMG_0009_thumb.jpg"
     t9.write_bytes(b"thumb of IMG_0009")
@@ -750,7 +750,8 @@ def _assert_migrated(db_session, L, manifest: bytes = b"{}\n"):
 
 @pytest.mark.unit
 def test_migration_moves_each_file_into_its_own_rows_volume_stem_layout(db_session, legacy):
-    from app.core.volume_layout import migrate_volume_layout, read_layout_journal
+    from app.core.volume_layout import migrate_volume_layout
+    from app.core.volume_layout_journal import read_layout_journal
 
     report = migrate_volume_layout(db_session)
 
@@ -804,7 +805,7 @@ def test_a_stem_set_later_is_migrated_at_the_next_run(client, db_session, legacy
     from app.models.record import RecordImage
 
     migrate_volume_layout(db_session)
-    resp = _as_admin(client).patch(f"/collections/{legacy['u'].id}", json={"filename_stem": "xx-test-b"})
+    resp = _as_admin(client).patch(f"/volumes/{legacy['u'].id}", json={"filename_stem": "xx-test-b"})
     assert resp.status_code == 200, resp.text
     # Setting the stem moves nothing: the files wait for the next run.
     assert (legacy["u_dir"] / "IMG_0009.CR2").exists()
@@ -867,6 +868,7 @@ class _Crash(BaseException):
 def test_a_crash_at_any_move_is_completed_by_the_next_run(db_session, legacy, monkeypatch, crash_at):
     """The legacy layout takes nine moves: five masters, two sidecars, two thumbnails."""
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
     real_move = vl._move
     count = {"n": 0}
@@ -881,14 +883,14 @@ def test_a_crash_at_any_move_is_completed_by_the_next_run(db_session, legacy, mo
     with pytest.raises(_Crash):
         vl.migrate_volume_layout(db_session)
     db_session.rollback()  # the process died: nothing uncommitted survives
-    assert vl.read_layout_journal() is not None
+    assert vlj.read_layout_journal() is not None
 
     monkeypatch.setattr(vl, "_move", real_move)
     report = vl.migrate_volume_layout(db_session)
 
     assert report["completed_journal"] is True
     _assert_migrated(db_session, legacy)
-    assert vl.read_layout_journal() is None
+    assert vlj.read_layout_journal() is None
 
 
 @pytest.mark.unit
@@ -910,6 +912,7 @@ def test_the_legacy_layout_takes_nine_moves(db_session, legacy, monkeypatch):
 @pytest.mark.unit
 def test_a_crash_after_the_commit_is_completed_by_the_next_run(db_session, legacy, monkeypatch):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
     real_clear = vl.clear_layout_journal
 
@@ -921,7 +924,7 @@ def test_a_crash_after_the_commit_is_completed_by_the_next_run(db_session, legac
         vl.migrate_volume_layout(db_session)
     db_session.rollback()
     monkeypatch.setattr(vl, "clear_layout_journal", real_clear)
-    assert vl.read_layout_journal() is not None
+    assert vlj.read_layout_journal() is not None
 
     vl.migrate_volume_layout(db_session)
 
@@ -931,6 +934,7 @@ def test_a_crash_after_the_commit_is_completed_by_the_next_run(db_session, legac
 @pytest.mark.unit
 def test_a_dry_run_with_a_pending_journal_reports_it_and_changes_nothing(db_session, legacy, monkeypatch):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
     real_move = vl._move
     count = {"n": 0}
@@ -946,14 +950,14 @@ def test_a_dry_run_with_a_pending_journal_reports_it_and_changes_nothing(db_sess
         vl.migrate_volume_layout(db_session)
     db_session.rollback()
     monkeypatch.setattr(vl, "_move", real_move)
-    files, rows, journal = _files(legacy["root"]), _rows(db_session), vl.read_layout_journal()
+    files, rows, journal = _files(legacy["root"]), _rows(db_session), vlj.read_layout_journal()
 
     dry = vl.migrate_volume_layout(db_session, dry_run=True)
 
     assert dry["pending_journal"] is True
     assert _files(legacy["root"]) == files
     assert _rows(db_session) == rows
-    assert vl.read_layout_journal() == journal
+    assert vlj.read_layout_journal() == journal
 
 
 @pytest.mark.unit
@@ -1072,6 +1076,7 @@ def test_startup_with_an_unusable_root_logs_and_serves(db_session, legacy, monke
 @pytest.mark.unit
 def test_startup_refuses_to_serve_when_a_journal_cannot_be_completed(db_session, legacy, monkeypatch):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
     real_move = vl._move
     count = {"n": 0}
@@ -1094,7 +1099,7 @@ def test_startup_refuses_to_serve_when_a_journal_cannot_be_completed(db_session,
     monkeypatch.setattr(db_session, "commit", failing_commit)
     with pytest.raises(RuntimeError):
         vl.migrate_volume_layout_at_startup(db_session)
-    assert vl.read_layout_journal() is not None
+    assert vlj.read_layout_journal() is not None
 
 
 @pytest.mark.unit
@@ -1207,18 +1212,18 @@ def test_a_restored_database_with_no_capture_checksums_is_not_pointed_at_files_b
 @pytest.mark.unit
 def test_an_old_layout_row_found_after_a_migrated_startup_is_migrated(db_session, legacy, override_projects_root):
     import app.core.volume_layout as vl
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record, RecordImage
 
     vl.migrate_volume_layout_at_startup(db_session)
-    c = Collection(name="Restored", project_id=legacy["proj"].id, filename_stem="xx-test-restored")
+    c = Volume(name="Restored", project_id=legacy["proj"].id, filename_stem="xx-test-restored")
     db_session.add(c)
     db_session.commit()
     old = override_projects_root / "proj" / "restored" / "images" / "main"
     old.mkdir(parents=True)
     f = old / "R_0001.jpg"
     f.write_bytes(b"restored")
-    rec = Record(title="r", collection_id=c.id, status="captured", capture_mode="single")
+    rec = Record(title="r", volume_id=c.id, status="captured", capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     img = RecordImage(record_id=rec.id, filename=f.name, file_path=str(f), format="jpg", role="single")
@@ -1235,6 +1240,7 @@ def test_an_old_layout_row_found_after_a_migrated_startup_is_migrated(db_session
 @pytest.mark.unit
 def test_a_startup_on_a_migrated_unit_touches_no_file_per_row(db_session, legacy, monkeypatch):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_plan as vlp
 
     vl.migrate_volume_layout_at_startup(db_session)
 
@@ -1242,6 +1248,7 @@ def test_a_startup_on_a_migrated_unit_touches_no_file_per_row(db_session, legacy
         raise AssertionError("the startup check looked at the disk")
 
     monkeypatch.setattr(vl, "resolve_within_storage", no_disk)
+    monkeypatch.setattr(vlp, "resolve_within_storage", no_disk)
     monkeypatch.setattr(vl, "_plan", no_disk)
     report = vl.migrate_volume_layout(db_session)
     assert report["out_of_place"] == 0 and report["moved"] == []
@@ -1295,12 +1302,13 @@ def test_a_name_differing_only_in_case_is_taken_and_the_master_gets_its_image_su
 @pytest.mark.unit
 def test_an_unreadable_journal_refuses_to_serve(db_session, legacy, data_dir):
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
-    (data_dir / vl.JOURNAL_NAME).write_text('{"version": 2, "root": ', encoding="utf-8")
+    (data_dir / vlj.JOURNAL_NAME).write_text('{"version": 2, "root": ', encoding="utf-8")
 
-    with pytest.raises(vl.VolumeLayoutError):
+    with pytest.raises(vlj.VolumeLayoutError):
         vl.migrate_volume_layout_at_startup(db_session)
-    assert (data_dir / vl.JOURNAL_NAME).exists()
+    assert (data_dir / vlj.JOURNAL_NAME).exists()
 
 
 @pytest.mark.unit
@@ -1397,18 +1405,18 @@ def test_a_renamed_master_keeps_its_capture_time_fixity(db_session, legacy, rena
 def test_relocation_records_stay_out_of_the_bag_manifest(db_session, legacy, renamed_capture):
     from app.core.export_service import _filtered_manifest_blob
     from app.core.volume_layout import migrate_volume_layout
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record
 
     migrate_volume_layout(db_session)
     db_session.expire_all()
-    collection = db_session.get(Collection, legacy["a2"].id)
-    records = db_session.query(Record).filter(Record.collection_id == collection.id).all()
+    volume = db_session.get(Volume, legacy["a2"].id)
+    records = db_session.query(Record).filter(Record.volume_id == volume.id).all()
     for r in records:
         for i in r.images:
             i.is_current = True
 
-    blob = _filtered_manifest_blob(db_session, collection, records)
+    blob = _filtered_manifest_blob(db_session, volume, records)
 
     lines = [json.loads(l) for l in blob.decode().splitlines()]
     assert [(l.get("record_type"), l["capture_id"]) for l in lines] == [(None, "cap-0002")]
@@ -1418,10 +1426,10 @@ def test_relocation_records_stay_out_of_the_bag_manifest(db_session, legacy, ren
 # Export after the migration
 # ---------------------------------------------------------------------------
 
-def _approve(db_session, collection_id):
+def _approve(db_session, volume_id):
     from app.models.record import Record
 
-    for r in db_session.query(Record).filter(Record.collection_id == collection_id).all():
+    for r in db_session.query(Record).filter(Record.volume_id == volume_id).all():
         r.status = "approved"
     db_session.commit()
 
@@ -1443,9 +1451,9 @@ def test_an_export_bag_after_the_migration_holds_the_moved_files_and_both_manife
     # A capture after the migration, into the volume's own layout and manifest.
     monkeypatch.setattr(service, "get_backend", lambda: _FakeBackend(raw=False))
     path, capture_id, _ = service.single_capture_image(
-        "Proj", mock_camera_config, check_camera=False, collection_name="Fondo A", stem=STEMS["a2"],
+        "Proj", mock_camera_config, check_camera=False, volume_name="Fondo A", stem=STEMS["a2"],
         filename_index=f"{STEMS['a2']}-img_0001")
-    rec = Record(title="new", collection_id=legacy["a2"].id, status="approved", capture_mode="single")
+    rec = Record(title="new", volume_id=legacy["a2"].id, status="approved", capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     db_session.add(RecordImage(record_id=rec.id, filename=Path(str(path)).name, file_path=str(path),
@@ -1503,9 +1511,9 @@ def test_a_mixed_layout_unit_passes_the_integrity_check(db_session, legacy, monk
     migrate_volume_layout(db_session)
     monkeypatch.setattr(service, "get_backend", lambda: _FakeBackend(raw=True))
     path, capture_id, _ = service.single_capture_image(
-        "Proj", mock_camera_config, check_camera=False, collection_name="Fondo A", stem=STEMS["a1"],
+        "Proj", mock_camera_config, check_camera=False, volume_name="Fondo A", stem=STEMS["a1"],
         filename_index=f"{STEMS['a1']}-img_0001")
-    rec = Record(title="new", collection_id=legacy["a1"].id, status="captured", capture_mode="single")
+    rec = Record(title="new", volume_id=legacy["a1"].id, status="captured", capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     db_session.add(RecordImage(record_id=rec.id, filename=Path(str(path)).name, file_path=str(path),
@@ -1549,12 +1557,12 @@ def test_a_renumber_renames_no_file_in_either_layout_on_one_unit(client, db_sess
     before_files = _tree(legacy["root"])
 
     for key in ("a1", "u"):
-        resp = _as_admin(client).post(f"/collections/{legacy[key].id}/images/renumber")
+        resp = _as_admin(client).post(f"/volumes/{legacy[key].id}/images/renumber")
         assert resp.status_code == 200, resp.text
 
     db_session.expire_all()
     assert _tree(legacy["root"]) == before_files
     assert {i.id: (i.filename, i.file_path) for i in db_session.query(RecordImage).all()} == before_rows
     for key in ("a1", "u"):
-        seqs = [r.sequence for r in db_session.query(Record).filter(Record.collection_id == legacy[key].id)]
+        seqs = [r.sequence for r in db_session.query(Record).filter(Record.volume_id == legacy[key].id)]
         assert sorted(seqs) == list(range(1, len(seqs) + 1))

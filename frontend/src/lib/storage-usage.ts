@@ -18,7 +18,12 @@
 // captures (507 `storage_reserve`). The "used / total" figures stay the
 // real ones. An older backend that sends no reserve is read as reserve 0.
 //
-// Version: 0.3.0
+// The files of freed images downloaded again at full size for 24 hours
+// (`temporary_full_size`, NEH-353) are part of `used_bytes`; the page names
+// how many there are and their size (temporaryFullSize), and an older
+// backend that sends none is read as none.
+//
+// Version: 0.5.0
 
 import type { StorageInfo } from './api';
 import { formatBytes } from './format-bytes';
@@ -37,6 +42,10 @@ export interface StorageUsage {
 
 const GIB = 1024 ** 3;
 
+function isFigure(n: unknown): n is number {
+	return typeof n === 'number' && Number.isFinite(n);
+}
+
 /**
  * The usage figures, or null when the answer carries none to trust: the
  * backend marks the root unavailable (it then sends zeros), or a figure is
@@ -46,11 +55,9 @@ const GIB = 1024 ** 3;
 export function storageUsage(info: StorageInfo | null | undefined): StorageUsage | null {
 	if (!info || info.available === false) return null;
 	const { used_bytes: used, total_bytes: total } = info;
-	if (typeof used !== 'number' || typeof total !== 'number') return null;
-	if (!Number.isFinite(used) || !Number.isFinite(total) || total <= 0 || used < 0) return null;
+	if (!isFigure(used) || !isFigure(total) || total <= 0 || used < 0) return null;
 	const reserve = info.reserve_bytes;
-	const reserveBytes =
-		typeof reserve === 'number' && Number.isFinite(reserve) && reserve > 0 ? reserve : 0;
+	const reserveBytes = isFigure(reserve) && reserve > 0 ? reserve : 0;
 	const percent = Math.min(100, Math.round(((used + reserveBytes) / total) * 100));
 	return {
 		usedGB: used / GIB,
@@ -59,6 +66,15 @@ export function storageUsage(info: StorageInfo | null | undefined): StorageUsage
 		alert: percent >= STORAGE_ALERT_THRESHOLD,
 		reserveBytes
 	};
+}
+
+/** The freed images downloaded again at full size, from GET /system/storage; null when there are none. */
+export function temporaryFullSize(
+	info: StorageInfo | null | undefined
+): { files: number; bytes: number } | null {
+	const t = info?.temporary_full_size;
+	if (!t || typeof t.files !== 'number' || typeof t.bytes !== 'number' || t.files <= 0) return null;
+	return { files: t.files, bytes: t.bytes };
 }
 
 /** The reserve in whole GB of 10^9 bytes, as CAPTUA_STORAGE_RESERVE_GB states it. */

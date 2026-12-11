@@ -17,8 +17,8 @@ const KEYS = [
 	'lv_capture_key_modifier_only',
 	'focus_test_step_take',
 	'focus_no_focus_light',
-	'col_err_glare_gloss',
-	'col_err_debris_gloss',
+	'vol_err_glare_gloss',
+	'vol_err_debris_gloss',
 	'dash_camera_missing_hint',
 	'lv_camera_missing'
 ] as const;

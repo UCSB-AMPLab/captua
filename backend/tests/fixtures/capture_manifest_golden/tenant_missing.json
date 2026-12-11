@@ -1,0 +1,12 @@
+{
+ "refused": "ManifestRefused",
+ "message": "The capture manifest cannot be exported, because Fisqua would refuse it: No tenant is configured on this unit, so the manifest has no transfer root. Set CAPTUA_OFFSITE_TENANT to the tenant's prefix and restart the backend.",
+ "problems": [
+  {
+   "rule": "tenant_missing",
+   "message": "No tenant is configured on this unit, so the manifest has no transfer root. Set CAPTUA_OFFSITE_TENANT to the tenant's prefix and restart the backend.",
+   "record_ids": [],
+   "image_ids": []
+  }
+ ]
+}

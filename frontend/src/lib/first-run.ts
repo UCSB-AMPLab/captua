@@ -11,9 +11,18 @@
 // failure of the direct status call counts as "not local". The registration
 // sets no session: the wizard signs in through the normal API afterwards.
 //
+// Both requests go through the check of which release answers
+// (backend-version.ts): a successful answer of another release is not used,
+// and the page sends nothing more and asks to be reloaded. The status call
+// then counts as "not local"; the registration throws BackendChangedError.
+//
 // No Svelte or SvelteKit imports, so the module runs in the Node test project.
+//
+// Version: 0.5.0
 
+import { fetchFromBackend } from './backend-version';
 import type { Locale } from './i18n';
+import { INTERFACE_VERSION, INTERFACE_VERSION_HEADER } from './interface-version';
 
 export const DIRECT_BACKEND_PORT = 8000;
 const LOOPBACK_NAMES = new Set(['localhost', '127.0.0.1']);
@@ -40,10 +49,12 @@ export async function isLocalUnit(
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), timeoutMs);
 	try {
-		const response = await fetchImpl(`${base}/auth/setup/status`, {
-			credentials: 'omit',
-			signal: controller.signal
-		});
+		const response = await fetchFromBackend(
+			fetchImpl,
+			`${base}/auth/setup/status`,
+			{ credentials: 'omit', signal: controller.signal },
+			{ latch: true }
+		);
 		if (!response.ok) return false;
 		const body = (await response.json()) as { local?: unknown };
 		return body?.local === true;
@@ -74,6 +85,28 @@ export class FirstRunTimeout extends Error {
 	}
 }
 
+/**
+ * Whether a failed registration is a refusal the backend made about what was
+ * entered, or the token's or set-up's refusal: the account was not created.
+ * A 401 or 403 that is not the token's means an account now exists (only an
+ * administrator creates accounts then); a timeout, an error with no status,
+ * or any other answer leaves it uncertain.
+ */
+export function isFieldRefusal(err: unknown): boolean {
+	if (err instanceof FirstRunTimeout) return false;
+	const status = (err as { status?: unknown } | null)?.status;
+	if (typeof status !== 'number') return false;
+	if (namesTokenOrSetup(err)) return true;
+	if (status === 401 || status === 403) return false;
+	return status >= 400 && status < 500;
+}
+
+// The refusal's message names the bootstrap token or the set-up being unavailable.
+function namesTokenOrSetup(err: unknown): boolean {
+	const detail = String((err as { message?: string } | null)?.message ?? '').toLowerCase();
+	return detail.includes('bootstrap token') || detail.includes('setup is unavailable');
+}
+
 export interface FirstAccount {
 	username: string;
 	password: string;
@@ -88,18 +121,40 @@ export async function registerAtUnit<T = unknown>(
 	fetchImpl: FetchLike = fetch,
 	timeoutMs = REGISTER_TIMEOUT_MS
 ): Promise<T> {
+	const { response, body } = await postRegistration(base, account, fetchImpl, timeoutMs);
+	if (!response.ok) throw registrationRefusal(response.status, body);
+	return body as T;
+}
+
+// The POST of the account and its answer, with the body read as JSON (null
+// when it is not); no complete answer within `timeoutMs` is a FirstRunTimeout.
+async function postRegistration(
+	base: string,
+	account: FirstAccount,
+	fetchImpl: FetchLike,
+	timeoutMs: number
+): Promise<{ response: Response; body: unknown }> {
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), timeoutMs);
 	let response: Response;
 	let body: unknown;
 	try {
-		response = await fetchImpl(`${base}/auth/register`, {
-			method: 'POST',
-			credentials: 'omit',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(account),
-			signal: controller.signal
-		});
+		response = await fetchFromBackend(
+			fetchImpl,
+			`${base}/auth/register`,
+			{
+				method: 'POST',
+				credentials: 'omit',
+				// The backend refuses a write without this interface's version.
+				headers: {
+					'Content-Type': 'application/json',
+					[INTERFACE_VERSION_HEADER]: INTERFACE_VERSION
+				},
+				body: JSON.stringify(account),
+				signal: controller.signal
+			},
+			{ latch: true }
+		);
 		body = await response.json().catch((error) => {
 			if (controller.signal.aborted) throw error;
 			return null;
@@ -110,13 +165,17 @@ export async function registerAtUnit<T = unknown>(
 	} finally {
 		clearTimeout(timer);
 	}
-	if (!response.ok) {
-		const detail = (body as { detail?: unknown } | null)?.detail;
-		const structured = typeof detail === 'object' && detail !== null;
-		const message = structured
-			? String((detail as { message?: unknown }).message ?? JSON.stringify(detail))
-			: String(detail ?? `HTTP ${response.status}`);
-		throw new FirstRunError(response.status, message, structured ? detail : undefined);
-	}
-	return body as T;
+	return { response, body };
+}
+
+// The error for a refused registration: the message of an object detail
+// (the detail written out when it has none) with the detail kept, or a
+// text detail, or the status.
+function registrationRefusal(status: number, body: unknown): FirstRunError {
+	const detail = (body as { detail?: unknown } | null)?.detail;
+	const structured = typeof detail === 'object' && detail !== null;
+	const message = structured
+		? String((detail as { message?: unknown }).message ?? JSON.stringify(detail))
+		: String(detail ?? `HTTP ${status}`);
+	return new FirstRunError(status, message, structured ? detail : undefined);
 }

@@ -8,8 +8,11 @@
 // unless the wording already holds it: a role change names the old and the
 // new role, translated, and a sign-in refused for a deactivated account
 // says so (detail `account_inactive`, or `cuenta inactiva`, which older rows
-// hold). An action this version does not know is shown as its name with
-// spaces for the underscores.
+// hold). The capture events about one camera store it as `camera <index>`,
+// counted from zero; the line names it as the interface names a camera by
+// its number (lv_camera_in_sentence), counted from one. An action this
+// version does not know is shown as its name with spaces for the
+// underscores.
 //
 // Each entry's time is the time alone for an entry from today, and the date
 // before it for an older one, with the year when it is not this year
@@ -17,7 +20,7 @@
 //
 // No import of api.ts, so this module runs in the node test project.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 
 import type { Messages } from './i18n';
 import { formatApiDate } from './format-date';
@@ -43,6 +46,25 @@ type Wording = string | ((actor: string, subject: string) => string);
 
 const INACTIVE_DETAILS = new Set(['account_inactive', 'cuenta inactiva']);
 
+// The capture events whose subject is the camera, stored as `camera <index>`
+// (capture/backends/gphoto2_exposure.py, gphoto2_capture.py and
+// gphoto2_settings.py), the index counted from zero.
+const CAMERA_SUBJECT_ACTIONS = new Set([
+	'capture_format_mismatch',
+	'capture_format_restore_failed',
+	'capture_exposure_set_back',
+	'capture_exposure_not_set_back'
+]);
+const CAMERA_SUBJECT = /^camera (\d+)$/;
+
+/** A camera event's subject as the interface names a camera by its number; any other subject as it is. */
+function subjectOf(log: LogRow, msgs: Messages): string {
+	const subject = log.subject ?? '';
+	if (!CAMERA_SUBJECT_ACTIONS.has(log.action)) return subject;
+	const camera = subject.match(CAMERA_SUBJECT);
+	return camera ? msgs.lv_camera_in_sentence({ number: Number(camera[1]) + 1 }) : subject;
+}
+
 function roleName(role: string, msgs: Messages): string {
 	const names: Record<string, string> = {
 		admin: msgs.role_admin,
@@ -53,29 +75,38 @@ function roleName(role: string, msgs: Messages): string {
 	return names[role] ?? role;
 }
 
+// A role change, with the two roles in the interface language when the
+// detail reads `<from> -> <to>`; otherwise the line without them, with the detail.
+function roleChangeLine(
+	actor: string,
+	subject: string,
+	detail: string | null,
+	msgs: Messages
+): LogLine {
+	const roles = detail?.match(/^\s*(\S+)\s*->\s*(\S+)\s*$/);
+	if (roles) {
+		return {
+			text: msgs.log_event_user_role_changed(
+				actor,
+				subject,
+				roleName(roles[1], msgs),
+				roleName(roles[2], msgs)
+			),
+			detail: null
+		};
+	}
+	return { text: msgs.log_event_user_role_changed(actor, subject), detail };
+}
+
 export function describeLogEntry(log: LogRow, msgs: Messages): LogLine {
 	const actor = log.actor ?? msgs.log_actor_system;
-	const subject = log.subject ?? '';
+	const subject = subjectOf(log, msgs);
 	const detail = log.detail || null;
 
 	if (log.action === 'login_failed' && detail && INACTIVE_DETAILS.has(detail)) {
 		return { text: msgs.log_event_login_failed_inactive(actor), detail: null };
 	}
-	if (log.action === 'user_role_changed') {
-		const roles = detail?.match(/^\s*(\S+)\s*->\s*(\S+)\s*$/);
-		if (roles) {
-			return {
-				text: msgs.log_event_user_role_changed(
-					actor,
-					subject,
-					roleName(roles[1], msgs),
-					roleName(roles[2], msgs)
-				),
-				detail: null
-			};
-		}
-		return { text: msgs.log_event_user_role_changed(actor, subject), detail };
-	}
+	if (log.action === 'user_role_changed') return roleChangeLine(actor, subject, detail, msgs);
 
 	const wording = (msgs as unknown as Record<string, Wording | undefined>)[
 		`log_event_${log.action}`

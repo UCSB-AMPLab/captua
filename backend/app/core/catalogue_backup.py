@@ -56,7 +56,7 @@ Three rules it is built around:
 Nothing here deletes or overwrites anything at the destination, and the B2 key
 is scoped so that it could not.
 
-Version: 0.4.0
+Version: 0.5.0
 """
 
 import gzip
@@ -251,13 +251,13 @@ def _rclone_argv(*args: str) -> list[str]:
 
 
 def _tenant() -> Optional[str]:
-    """The tenant prefix (app.core.image_upload.configured_tenant), or None when unset.
+    """The tenant prefix (app.core.image_upload_keys.configured_tenant), or None when unset.
 
     Raises ImageUploadMisconfigured, a BackupError, for a value that is not a
     prefix. Imported here rather than at the top: image_upload imports this
     module.
     """
-    from app.core.image_upload import configured_tenant
+    from app.core.image_upload_keys import configured_tenant
 
     return configured_tenant()
 
@@ -358,7 +358,7 @@ def _kill_dump(process: subprocess.Popen) -> None:
     The group is compared with this process's own before anything is signalled.
     A dump started without start_new_session=True shares the backend's group,
     and killing that group kills the backend: uvicorn, the API, the schedule.
-    start_new_session=True on the Popen in write_dump and this comparison are
+    start_new_session=True on the Popen in _start_dump and this comparison are
     one mechanism, and an edit that separates them must not be able to take
     the backend down, so the fallback kills only the child and lets the
     caller's existing timeout path report the stall.
@@ -380,32 +380,14 @@ def write_dump(dest: Path) -> tuple[int, str]:
     """Stream the catalogue dump through gzip into `dest`.
 
     Returns the uncompressed byte count and the gzip file's SHA1. Streamed
-    rather than buffered: a catalogue grows with the collection, and the
-    appliance has little memory to spare.
+    rather than buffered: a catalogue grows with the volume, and the
+    appliance has little memory to spare. Every failure is a BackupError,
+    a dump under _MIN_DUMP_BYTES among them.
     """
     argv = dump_argv()
-    digest = hashlib.sha1()
-    raw_bytes = 0
 
     with tempfile.TemporaryFile() as errfile:
-        try:
-            process = subprocess.Popen(
-                argv,
-                stdout=subprocess.PIPE,
-                stderr=errfile,
-                stdin=subprocess.DEVNULL,
-                # Its own process group, so the deadline can signal a wrapper
-                # and the children it started together (see _kill_dump).
-                start_new_session=True,
-            )
-        except OSError as exc:
-            # A binary that is missing or not executable fails here, before any
-            # path below can report it, and the caller is promised a status
-            # rather than an exception. The likeliest route is a
-            # PG_DUMP_COMMAND naming a wrapper that is not on this unit.
-            raise BackupError(
-                f"the catalogue dump could not be started ({argv[0]}): {exc}"
-            ) from exc
+        process = _start_dump(argv, errfile)
         # The read below blocks with no timeout of its own, and the wait after
         # the loop is only reached once the loop ends, so a child that neither
         # writes nor exits would hold the scheduler thread for the life of the
@@ -427,35 +409,10 @@ def write_dump(dest: Path) -> tuple[int, str]:
         watchdog.start()
         try:
             try:
-                # Created 0600 at open, not chmod'd afterwards: there is no
-                # moment at which another local user could read it. O_EXCL
-                # because the name is unique per run, so an existing file here
-                # is not one to write into.
-                fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                with os.fdopen(fd, "wb") as raw, \
-                        gzip.GzipFile(fileobj=raw, mode="wb") as out:
-                    while True:
-                        chunk = process.stdout.read(1 << 20)
-                        if not chunk:
-                            break
-                        raw_bytes += len(chunk)
-                        out.write(chunk)
+                raw_bytes = _stream_gzipped(process, dest)
             finally:
                 watchdog.cancel()
-                if process.stdout is not None:
-                    process.stdout.close()
-                try:
-                    returncode = process.wait(timeout=_DUMP_TIMEOUT_SECONDS)
-                except subprocess.TimeoutExpired:
-                    try:
-                        _kill_dump(process)
-                    except OSError:
-                        logger.exception("Could not kill the stalled catalogue dump")
-                    process.wait()
-                    raise BackupError(
-                        f"the catalogue dump did not finish within "
-                        f"{_DUMP_TIMEOUT_SECONDS}s"
-                    ) from None
+                returncode = _reap_dump(process)
         except OSError as exc:
             # A full card fails creating, writing or closing the file with
             # OSError (ENOSPC), and ENOSPC is the condition this module exists
@@ -466,26 +423,102 @@ def write_dump(dest: Path) -> tuple[int, str]:
             ) from exc
 
         if returncode != 0:
-            if deadline_passed.is_set():
-                # Checked inside this branch, not before it: a child that
-                # finished in the instant before the timer fired exits 0 and the
-                # kill is a no-op, and that run is not a timeout.
-                raise BackupError(
-                    f"the catalogue dump did not finish within "
-                    f"{_DUMP_TIMEOUT_SECONDS}s and was killed"
-                )
-            errfile.seek(0)
-            stderr = errfile.read().decode("utf-8", "replace").strip()
-            raise BackupError(
-                f"the catalogue dump failed (rc={returncode}): {stderr[:300]}"
-            )
+            _refuse_a_failed_dump(returncode, deadline_passed, errfile)
 
     if raw_bytes < _MIN_DUMP_BYTES:
         raise BackupError(
             f"the catalogue dump looks empty ({raw_bytes} bytes before "
             "compression); refusing to treat it as a backup"
         )
+    return raw_bytes, _sha1_of_dump(dest)
 
+
+def _start_dump(argv: list, errfile) -> subprocess.Popen:
+    """Start the dump in a session of its own, its stdout a pipe and its stderr `errfile`."""
+    try:
+        return subprocess.Popen(
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=errfile,
+            stdin=subprocess.DEVNULL,
+            # Its own process group, so the deadline can signal a wrapper
+            # and the children it started together (see _kill_dump).
+            start_new_session=True,
+        )
+    except OSError as exc:
+        # A binary that is missing or not executable fails here, before any
+        # path below can report it, and the caller is promised a status
+        # rather than an exception. The likeliest route is a
+        # PG_DUMP_COMMAND naming a wrapper that is not on this unit.
+        raise BackupError(
+            f"the catalogue dump could not be started ({argv[0]}): {exc}"
+        ) from exc
+
+
+def _stream_gzipped(process: subprocess.Popen, dest: Path) -> int:
+    """Copy the dump's stdout through gzip into a new `dest`; the uncompressed byte count.
+
+    Raises OSError when the file cannot be created, written or closed.
+    """
+    raw_bytes = 0
+    # Created 0600 at open, not chmod'd afterwards: there is no
+    # moment at which another local user could read it. O_EXCL
+    # because the name is unique per run, so an existing file here
+    # is not one to write into.
+    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as raw, \
+            gzip.GzipFile(fileobj=raw, mode="wb") as out:
+        while True:
+            chunk = process.stdout.read(1 << 20)
+            if not chunk:
+                break
+            raw_bytes += len(chunk)
+            out.write(chunk)
+    return raw_bytes
+
+
+def _reap_dump(process: subprocess.Popen) -> int:
+    """Close the dump's stdout and wait for it; its return code.
+
+    A process that has not exited within _DUMP_TIMEOUT_SECONDS is killed
+    with its group, waited for, and reported as a BackupError.
+    """
+    if process.stdout is not None:
+        process.stdout.close()
+    try:
+        return process.wait(timeout=_DUMP_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        try:
+            _kill_dump(process)
+        except OSError:
+            logger.exception("Could not kill the stalled catalogue dump")
+        process.wait()
+        raise BackupError(
+            f"the catalogue dump did not finish within "
+            f"{_DUMP_TIMEOUT_SECONDS}s"
+        ) from None
+
+
+def _refuse_a_failed_dump(returncode: int, deadline_passed: threading.Event, errfile) -> None:
+    """Raise the BackupError for a dump that exited non-zero: killed at the deadline, or failed with its stderr."""
+    if deadline_passed.is_set():
+        # Checked for a non-zero exit only, not before it: a child that
+        # finished in the instant before the timer fired exits 0 and the
+        # kill is a no-op, and that run is not a timeout.
+        raise BackupError(
+            f"the catalogue dump did not finish within "
+            f"{_DUMP_TIMEOUT_SECONDS}s and was killed"
+        )
+    errfile.seek(0)
+    stderr = errfile.read().decode("utf-8", "replace").strip()
+    raise BackupError(
+        f"the catalogue dump failed (rc={returncode}): {stderr[:300]}"
+    )
+
+
+def _sha1_of_dump(dest: Path) -> str:
+    """The SHA1 of the gzip file at `dest`, read back from the card."""
+    digest = hashlib.sha1()
     try:
         with dest.open("rb") as fh:
             for chunk in iter(lambda: fh.read(1 << 20), b""):
@@ -494,7 +527,7 @@ def write_dump(dest: Path) -> tuple[int, str]:
         raise BackupError(
             f"the catalogue dump could not be read back from {dest}: {exc}"
         ) from exc
-    return raw_bytes, digest.hexdigest()
+    return digest.hexdigest()
 
 
 def upload(local: Path) -> None:
@@ -710,6 +743,81 @@ def _record(db: Session, *, action: str, level: str, subject: Optional[str],
     )
 
 
+def _status_without_a_dump(db: Session, today: Optional[date]) -> Optional[dict]:
+    """The status of a run that takes no dump, in run_catalogue_backup's order, or None when the dump is due.
+
+    The mode and the hold are read on every run, after the sweep: a change
+    of mode takes effect at the next tick, and a held unit still clears its card.
+    """
+    if not config.settings.OFFSITE_REMOTE.strip():
+        return {"status": "disabled"}
+    try:
+        tenant = _tenant()
+    except BackupError as exc:
+        logger.error("Catalogue backup not run: %s", exc)
+        return {"status": "misconfigured", "error": str(exc)}
+    if tenant is None:
+        return {"status": "disabled"}
+
+    from app.core import unit_mode
+
+    if not unit_mode.offsite_on(db):
+        return unit_mode.off(db)
+    if offsite_hold.held("catalogue backup"):
+        return {"status": "held", "hold_file": str(offsite_hold.hold_file())}
+    if not needs_run_today(db, today):
+        state = last_verified_backup(db)
+        return {
+            "status": "up-to-date",
+            "object": state["object"],
+            "verified_at": state["verified_at"],
+        }
+    return None
+
+
+def _record_the_verified_run(db: Session, name: str, dump: Path, raw_bytes: int, sha1: str,
+                             verified_at: datetime) -> dict:
+    """Record a verified run and read the record back; the run's status.
+
+    "verified", or "failed" when system_logs does not report `name` as the
+    most recent verified backup afterwards.
+    """
+    # The destination by name, not a claim about its nature: OFFSITE_REMOTE
+    # may be a bucket, a mounted disk or a local path.
+    detail = (
+        f"verified at {remote_dir()}: {dump.stat().st_size} bytes encrypted, "
+        f"{raw_bytes} raw, sha1 {sha1}"
+    )
+    _record(db, action=VERIFIED_ACTION, level="INFO", subject=name,
+            detail=detail, created_at=verified_at)
+
+    # audit.log_event swallows a failed commit by design, so _record cannot
+    # report one and this is the only way to know the marker landed. It
+    # matters because needs_run_today reads that same marker: unread, a lost
+    # commit would have the unit dump and upload again on every interval,
+    # each time under a new name, on a key that cannot delete.
+    state = last_verified_backup(db)
+    if state is None or state["object"] != name:
+        error = (
+            f"the verified run was not recorded: system_logs does not "
+            f"report {name} as the most recent verified backup"
+        )
+        logger.error("Catalogue backup could not be recorded: %s", error)
+        _record(db, action=FAILED_ACTION, level="ERR", subject=name,
+                detail=error[:500])
+        return {"status": "failed", "object": name, "error": error}
+
+    logger.info("Catalogue backup verified at %s: %s", remote_dir(), name)
+    return {
+        "status": "verified",
+        "object": name,
+        "sha1": sha1,
+        "bytes": dump.stat().st_size,
+        "raw_bytes": raw_bytes,
+        "verified_at": state["verified_at"],
+    }
+
+
 def run_catalogue_backup(db: Session, today: Optional[date] = None) -> dict:
     """Dump, upload, verify, record. Never raises; the caller gets a status.
 
@@ -727,34 +835,9 @@ def run_catalogue_backup(db: Session, today: Optional[date] = None) -> dict:
     # and then lost OFFSITE_REMOTE would otherwise keep the dump on its card.
     _sweep_stale_dumps()
 
-    if not config.settings.OFFSITE_REMOTE.strip():
-        return {"status": "disabled"}
-    try:
-        tenant = _tenant()
-    except BackupError as exc:
-        logger.error("Catalogue backup not run: %s", exc)
-        return {"status": "misconfigured", "error": str(exc)}
-    if tenant is None:
-        return {"status": "disabled"}
-
-    # Read on every run, after the sweep: offline mode takes no dump, and a
-    # change of mode takes effect at the next tick (app.core.unit_mode).
-    from app.core import unit_mode
-
-    if not unit_mode.offsite_on(db):
-        return unit_mode.off(db)
-
-    # Read on every run, after the sweep: a held unit still clears its card.
-    if offsite_hold.held("catalogue backup"):
-        return {"status": "held", "hold_file": str(offsite_hold.hold_file())}
-
-    if not needs_run_today(db, today):
-        state = last_verified_backup(db)
-        return {
-            "status": "up-to-date",
-            "object": state["object"],
-            "verified_at": state["verified_at"],
-        }
+    early = _status_without_a_dump(db, today)
+    if early is not None:
+        return early
 
     # Before the dump: with no key to encrypt to, there is nothing to upload,
     # and a plaintext dump is never uploaded instead.
@@ -801,40 +884,7 @@ def run_catalogue_backup(db: Session, today: Optional[date] = None) -> dict:
                     detail=str(exc)[:500])
             return {"status": "failed", "object": name, "error": str(exc)}
 
-        # The destination by name, not a claim about its nature: OFFSITE_REMOTE
-        # may be a bucket, a mounted disk or a local path.
-        detail = (
-            f"verified at {remote_dir()}: {dump.stat().st_size} bytes encrypted, "
-            f"{raw_bytes} raw, sha1 {sha1}"
-        )
-        _record(db, action=VERIFIED_ACTION, level="INFO", subject=name,
-                detail=detail, created_at=verified_at)
-
-        # audit.log_event swallows a failed commit by design, so _record cannot
-        # report one and this is the only way to know the marker landed. It
-        # matters because needs_run_today reads that same marker: unread, a lost
-        # commit would have the unit dump and upload again on every interval,
-        # each time under a new name, on a key that cannot delete.
-        state = last_verified_backup(db)
-        if state is None or state["object"] != name:
-            error = (
-                f"the verified run was not recorded: system_logs does not "
-                f"report {name} as the most recent verified backup"
-            )
-            logger.error("Catalogue backup could not be recorded: %s", error)
-            _record(db, action=FAILED_ACTION, level="ERR", subject=name,
-                    detail=error[:500])
-            return {"status": "failed", "object": name, "error": error}
-
-        logger.info("Catalogue backup verified at %s: %s", remote_dir(), name)
-        return {
-            "status": "verified",
-            "object": name,
-            "sha1": sha1,
-            "bytes": dump.stat().st_size,
-            "raw_bytes": raw_bytes,
-            "verified_at": state["verified_at"],
-        }
+        return _record_the_verified_run(db, name, dump, raw_bytes, sha1, verified_at)
     finally:
         # Unconditional: a filling card must never accumulate dumps, and the
         # live database is the authoritative copy, so an unverified dump is

@@ -10,7 +10,7 @@ projects root, the journal's run id as `<run>`, and timestamps as `<t>`.
 
     python -m pytest tests/unit/test_adopt_no_shots_unchanged.py
 
-Version: 0.3.3
+Version: 0.5.0
 """
 
 import copy
@@ -78,6 +78,20 @@ def capture(db, root, monkeypatch) -> dict:
                     "manifests": manifests, "now": NOW.isoformat()}, root)
 
 
+def _cr2_entries_as_written(value):
+    """Set image/x-canon-cr2 on every files entry of a CR2 master in `value`, each of which holds image/jpg."""
+    if isinstance(value, dict):
+        path = value.get("relative_path")
+        if "mimetype" in value and isinstance(path, str) and path.lower().endswith(".cr2"):
+            assert value["mimetype"] == "image/jpg", value
+            value["mimetype"] = "image/x-canon-cr2"
+        for v in value.values():
+            _cr2_entries_as_written(v)
+    elif isinstance(value, list):
+        for v in value:
+            _cr2_entries_as_written(v)
+
+
 @pytest.mark.unit
 def test_a_pages_only_adoption_writes_what_it_wrote_before(db_session, override_projects_root, tenant, monkeypatch):
     got = capture(db_session, override_projects_root, monkeypatch)
@@ -88,14 +102,41 @@ def test_a_pages_only_adoption_writes_what_it_wrote_before(db_session, override_
     # The summary's colour card counts came with the shots; they are zero here, and every other key is as before.
     result = dict(got["result"])
     assert (result.pop("colour_card_sets"), result.pop("colour_card_shots")) == (0, 0)
-    # The one expected difference in the rows: collections.captures_adopted_at, set on the source when it is
-    # closed (a timestamp, `<t>`) and empty on the target. Every other value of every row is as before.
+    # The expected differences in the rows: volumes.captures_adopted_at, set on the source when it is
+    # closed (a timestamp, `<t>`) and empty on the target, and captures_adopted_into_id, the target's id on the
+    # source (NEH-424). Every other value of every row is as before.
     from app.core.db import Base
 
-    names = [c.name for c in Base.metadata.tables["collections"].columns]
-    at, ident = names.index("captures_adopted_at"), names.index("id")
-    closed = {}
-    for row in got_rows["collections"]:
-        closed[row[ident]] = row.pop(at)
+    # Revision 600735f4205d renamed the table to volumes and dropped collection_type, which the
+    # record holds after description, null on every row.
+    got_rows["volumes"] = got_rows.pop("volumes")
+    names = [c.name for c in Base.metadata.tables["volumes"].columns]
+    at, into, ident = (names.index("captures_adopted_at"), names.index("captures_adopted_into_id"),
+                       names.index("id"))
+    closed, targets = {}, {}
+    for row in got_rows["volumes"]:
+        targets[row[ident]] = row[into]
+        closed[row[ident]] = row[at]
+        for i in sorted((at, into), reverse=True):
+            row.pop(i)
+        row.insert(names.index("description") + 1, "None")
     assert closed == {"1": "<t>", "2": "None"}, closed
+    assert targets == {"1": "2", "2": "None"}, targets
+    # The records' focal length warnings and their notice (NEH-302) came after the record: an adopted
+    # record has none, and every other value is as before.
+    rec_names = [c.name for c in Base.metadata.tables["records"].columns]
+    focal = sorted((rec_names.index(n) for n in rec_names if n.startswith("focal_length_")), reverse=True)
+    assert len(focal) == 4
+    for row in got_rows["records"]:
+        for i in focal:
+            assert row.pop(i) == "None", row
+    # Each image's sharpness score (NEH-302) came after the record: an adopted image has none.
+    img_names = [c.name for c in Base.metadata.tables["record_images"].columns]
+    sharp = img_names.index("sharpness")
+    for row in got_rows["record_images"]:
+        assert row.pop(sharp) == "None", row
+    # A CR2 master's files entry is written image/x-canon-cr2, its type taken from its suffix
+    # (capture.manifestHandler._master_mimetype); the record, made earlier, holds image/jpg.
+    # The manifests and the journal both carry the lines; every other value of every line is as before.
+    _cr2_entries_as_written(want)
     assert {**got, "rows": got_rows, "result": result} == want

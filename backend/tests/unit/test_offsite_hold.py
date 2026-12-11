@@ -113,7 +113,7 @@ def test_the_run_after_the_hold_is_removed_uploads(remote, hold, db_session, ove
 @pytest.mark.unit
 def test_a_hold_created_while_the_scheduler_runs_takes_effect_at_the_next_tick(
         remote, hold, db_session, override_projects_root, ticks_on_test_db):
-    from app.core.image_upload import ImageUploadScheduler
+    from app.core.image_upload_schedule import ImageUploadScheduler
 
     scheduler = ImageUploadScheduler()
     vol = _volume(db_session)
@@ -157,7 +157,7 @@ def test_a_hold_created_during_a_drain_stops_it_after_the_object_in_progress(
 def test_both_schedulers_start_while_the_hold_exists(remote, offsite, hold, monkeypatch):
     from app.core import config
     from app.core.catalogue_backup import CatalogueBackupScheduler
-    from app.core.image_upload import ImageUploadScheduler
+    from app.core.image_upload_schedule import ImageUploadScheduler
 
     monkeypatch.setattr(config.settings, "OFFSITE_BACKUP_DELAY_SECONDS", 3600)
     hold.write_text("")
@@ -269,11 +269,11 @@ def test_the_free_route_answers_409_while_the_hold_exists(remote, hold, client, 
     _as("admin")
     vol, _, _ = _received(db_session, override_projects_root)
     hold.write_text("")
-    response = client.post(f"/collections/{vol.id}/offsite/free")
+    response = client.post(f"/volumes/{vol.id}/offsite/free")
     assert response.status_code == 409
     assert response.json()["detail"] == {"message": HOLD_MESSAGE, "hold_file": str(hold)}
     # The dry run changes nothing and is still answered.
-    assert client.get(f"/collections/{vol.id}/offsite/free").status_code == 200
+    assert client.get(f"/volumes/{vol.id}/offsite/free").status_code == 200
 
 
 @pytest.mark.unit
@@ -296,13 +296,13 @@ def test_the_status_routes_report_the_hold(remote, hold, client, db_session, ove
     body = client.get("/system/catalogue-backup").json()
     assert (body["held"], body["hold_file"]) == (False, str(hold))
     assert (body["images"]["held"], body["images"]["hold_file"]) == (False, str(hold))
-    vol_body = client.get(f"/collections/{vol.id}/offsite").json()
+    vol_body = client.get(f"/volumes/{vol.id}/offsite").json()
     assert (vol_body["held"], vol_body["hold_file"]) == (False, str(hold))
 
     hold.write_text("")
     body = client.get("/system/catalogue-backup").json()
     assert body["held"] is True and body["images"]["held"] is True
-    assert client.get(f"/collections/{vol.id}/offsite").json()["held"] is True
+    assert client.get(f"/volumes/{vol.id}/offsite").json()["held"] is True
 
     nostem = _volume(db_session, name="Sin raíz", stem=None)
-    assert client.get(f"/collections/{nostem.id}/offsite").json()["held"] is True
+    assert client.get(f"/volumes/{nostem.id}/offsite").json()["held"] is True

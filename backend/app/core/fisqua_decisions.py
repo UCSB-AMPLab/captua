@@ -1,4 +1,4 @@
-"""Applying Fisqua's QC decisions to a volume's records (contract 1.2 §9.5, 1.6, 1.9 §10.4).
+"""Applying Fisqua's QC decisions to a volume's records (contract 1.2 §9.5, 1.3, 1.6, 1.9 §10.4).
 
 Fisqua decides each opening (each Captua record): approved, rejected for
 retake with a reason, (contract 1.6) excluded, not a page of the volume, or
@@ -7,7 +7,7 @@ image's rotation. A set may also carry `requests` (1.9): openings Fisqua
 asks the unit to add as placeholders. Fisqua is
 authoritative for this second layer, so its decision is applied over a local
 one through the undo transitions. The status poll
-(app.core.fisqua_outbox.poll_fisqua_status) reads a volume's set when its
+(app.core.fisqua_outbox_status.poll_fisqua_status) reads a volume's set when its
 `decisionsId` is new, and hands it here.
 
 A set is applied only when its `manifestId` is the volume's current
@@ -33,6 +33,13 @@ record outside the volume is skipped without being locked:
   rejected otherwise goes rejected -> in_review -> rejected, so the
   rejection it carries is Fisqua's. It stays rejected until it is retaken.
   From excluded, excluded -> rejected.
+  The rejection keeps `side` (contract 1.3): which image of a pair needs
+  retaking, "left", "right" or "both", by the images' roles. Kept only for
+  a record whose current images are a pair; on a record with one image it
+  is ignored, and a rejection without it, or with any other value, is of the
+  whole opening (side None). It does not limit the retake, which captures
+  the pair again. A rejection that differs from the record's latest only in
+  its side replaces it as any other change does.
 * excluded: in_review -> excluded; from approved or rejected, through
   in_review; excluded stays excluded. No rejection is written and no image
   changes, its rotation corrections included. A later approval goes
@@ -107,10 +114,11 @@ transaction (app.core.fisqua_outbox.hand_over_again_after_missing_change).
 What applying did is kept on fisqua_status (decisions_report) for the
 volume page, and written to the system log as `fisqua_decisions_applied`.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any, Optional
@@ -162,28 +170,28 @@ def _shown_id(value: Any):
 PENDING = ("waiting_for_upload", "ready", "sending", "failed")
 
 
-def current_manifest_id(db: Session, collection_id: int) -> Optional[str]:
+def current_manifest_id(db: Session, volume_id: int) -> Optional[str]:
     """The manifest id of the volume's newest delivered outbox row: its current handover."""
-    row = _current_row(db, collection_id)
+    row = _current_row(db, volume_id)
     return row[1] if row is not None else None
 
 
-def _current_row(db: Session, collection_id: int):
+def _current_row(db: Session, volume_id: int):
     """(id, manifest id) of the volume's newest delivered outbox row, or None."""
     from app.models.fisqua import FisquaOutbox
 
     return (db.query(FisquaOutbox.id, FisquaOutbox.manifest_id)
-            .filter(FisquaOutbox.collection_id == collection_id, FisquaOutbox.state == "delivered")
+            .filter(FisquaOutbox.volume_id == volume_id, FisquaOutbox.state == "delivered")
             .order_by(FisquaOutbox.id.desc())
             .first())
 
 
-def _newer_pending(db: Session, collection_id: int, row_id: int) -> bool:
+def _newer_pending(db: Session, volume_id: int, row_id: int) -> bool:
     """Whether a handover after the current one is still on its way: a newer row not yet delivered or ended."""
     from app.models.fisqua import FisquaOutbox
 
     return db.query(FisquaOutbox.id).filter(
-        FisquaOutbox.collection_id == collection_id, FisquaOutbox.id > row_id,
+        FisquaOutbox.volume_id == volume_id, FisquaOutbox.id > row_id,
         FisquaOutbox.state.in_(PENDING)).first() is not None
 
 
@@ -233,49 +241,62 @@ def _current_images(db: Session, records) -> dict:
 def _why_not(decision: dict) -> Optional[str]:
     """Why a decision cannot be applied, from its content alone; None when it can.
 
-    A rejection is checked by RecordRejectRequest, the request
-    POST /records/{id}/reject validates a reviewer's rejection with: the
-    reason one of PREDEFINED_REJECTION_REASONS, and `other` with a comment.
+    Each kind of decision is checked by its own function. A rejection is
+    checked by RecordRejectRequest, the request POST /records/{id}/reject
+    validates a reviewer's rejection with: the reason one of
+    PREDEFINED_REJECTION_REASONS, and `other` with a comment.
     """
+    kind = decision.get(fc.F_DECISION)
+    if kind == fc.DECISION_MISSING_PAGE:
+        return _why_not_missing_page(decision)
+    if kind == fc.DECISION_EXCLUDED:
+        return _why_not_excluded(decision)
+    if kind == fc.DECISION_REJECTED:
+        return _why_not_rejected(decision)
+    if kind == fc.DECISION_APPROVED:
+        return None
+    return "invalid_decision"
+
+
+def _note_too_long(decision: dict) -> bool:
+    from app.schemas.record import REJECTION_COMMENT_MAX_LENGTH
+
+    note = decision.get(fc.F_NOTE)
+    return isinstance(note, str) and len(note) > REJECTION_COMMENT_MAX_LENGTH
+
+
+def _why_not_missing_page(decision: dict) -> Optional[str]:
+    if decision.get(fc.F_SIDE) not in fc.MISSING_PAGE_SIDES:
+        return "invalid_side"
+    return "note_too_long" if _note_too_long(decision) else None
+
+
+def _why_not_excluded(decision: dict) -> Optional[str]:
+    # An exclusion carries no reason and no rotations (contract 1.6). Any
+    # reason at all is refused; rotations arrive as a list, and an empty
+    # one, or none, lists none.
+    if decision.get(fc.F_REASON) is not None:
+        return "invalid_reason"
+    if decision.get(fc.F_ROTATIONS):
+        return "invalid_decision"
+    return "note_too_long" if _note_too_long(decision) else None
+
+
+def _why_not_rejected(decision: dict) -> Optional[str]:
     from pydantic import ValidationError
 
-    from app.schemas.record import (
-        PREDEFINED_REJECTION_REASONS, REJECTION_COMMENT_MAX_LENGTH, RecordRejectRequest,
-    )
+    from app.schemas.record import PREDEFINED_REJECTION_REASONS, RecordRejectRequest
 
-    kind = decision.get(fc.F_DECISION)
-    if kind not in (fc.DECISION_APPROVED, fc.DECISION_REJECTED, fc.DECISION_EXCLUDED, fc.DECISION_MISSING_PAGE):
-        return "invalid_decision"
-    if kind == fc.DECISION_MISSING_PAGE:
-        if decision.get(fc.F_SIDE) not in fc.MISSING_PAGE_SIDES:
-            return "invalid_side"
-        note = decision.get(fc.F_NOTE)
-        if isinstance(note, str) and len(note) > REJECTION_COMMENT_MAX_LENGTH:
-            return "note_too_long"
-        return None
-    if kind == fc.DECISION_EXCLUDED:
-        # An exclusion carries no reason and no rotations (contract 1.6). Any
-        # reason at all is refused; rotations arrive as a list, and an empty
-        # one, or none, lists none.
-        if decision.get(fc.F_REASON) is not None:
-            return "invalid_reason"
-        if decision.get(fc.F_ROTATIONS):
-            return "invalid_decision"
-        note = decision.get(fc.F_NOTE)
-        if isinstance(note, str) and len(note) > REJECTION_COMMENT_MAX_LENGTH:
-            return "note_too_long"
-        return None
-    if kind == fc.DECISION_REJECTED:
-        reason = decision.get(fc.F_REASON)
-        if reason not in PREDEFINED_REJECTION_REASONS:
-            return "invalid_reason"
-        note = decision.get(fc.F_NOTE)
-        if isinstance(note, str) and len(note) > REJECTION_COMMENT_MAX_LENGTH:
-            return "note_too_long"
-        try:
-            RecordRejectRequest(predefined_reason=reason, comment=note if isinstance(note, str) else None)
-        except ValidationError:
-            return "other_without_note" if reason == "other" else "invalid_reason"
+    reason = decision.get(fc.F_REASON)
+    if reason not in PREDEFINED_REJECTION_REASONS:
+        return "invalid_reason"
+    if _note_too_long(decision):
+        return "note_too_long"
+    note = decision.get(fc.F_NOTE)
+    try:
+        RecordRejectRequest(predefined_reason=reason, comment=note if isinstance(note, str) else None)
+    except ValidationError:
+        return "other_without_note" if reason == "other" else "invalid_reason"
     return None
 
 
@@ -290,9 +311,23 @@ def _actor(decision: dict) -> str:
     return (f"{ACTOR_PREFIX}: {name}" if name else ACTOR_PREFIX)[:255]
 
 
+def _side(rec, decision: dict) -> Optional[str]:
+    """The image of a pair a rejection names (contract 1.3), or None for the whole opening.
+
+    Only a record whose current images are a pair, one of each role, keeps
+    it; Fisqua gives it only for such an opening, and a receiver ignores it
+    on one with a single image.
+    """
+    side = decision.get(fc.F_SIDE)
+    if not isinstance(side, str) or side not in fc.REJECTION_SIDES:
+        return None
+    roles = sorted(img.role for img in rec.images if img.is_current)
+    return side if roles == ["left", "right"] else None
+
+
 def _apply_one(db: Session, rec, decision: dict) -> str:
     """Move one record to Fisqua's decision. Returns approved, rejected, excluded or unchanged; raises HTTPException if refused."""
-    from app.api.records import _apply_status_change, reject_locked_record
+    from app.api.records_status import _apply_status_change, reject_locked_record
     from app.schemas.record import DECISION_TRANSITIONS
 
     actor = _actor(decision)
@@ -313,49 +348,56 @@ def _apply_one(db: Session, rec, decision: dict) -> str:
         _apply_status_change(db, rec, "excluded", reviewer, DECISION_TRANSITIONS, note=_note(decision))
         return "excluded"
 
-    reason, note = decision[fc.F_REASON], _note(decision)
+    reason, note, side = decision[fc.F_REASON], _note(decision), _side(rec, decision)
     if rec.status == "rejected" and rec.rejections:
         latest = max(rec.rejections, key=lambda r: r.id)
-        if (latest.predefined_reason, latest.comment, latest.rejected_by) == (reason, note, actor):
+        if (latest.predefined_reason, latest.comment, latest.rejected_by, latest.side) == (reason, note, actor, side):
             return "unchanged"
     if rec.status in ("approved", "rejected"):
         _apply_status_change(db, rec, "in_review", reviewer)
-    reject_locked_record(db, rec, reason, note, actor)
+    reject_locked_record(db, rec, reason, note, actor, side)
     return "rejected"
 
 
 def _apply_rotations(rec, decision: dict, report: dict) -> None:
+    """Set each current image's rotation correction to the decision's, or clear it; report each one skipped."""
     current = {(img.capture_id, img.role): img for img in rec.images if img.is_current}
     wanted = {}
     rotations = decision.get(fc.F_ROTATIONS) or []
     if not isinstance(rotations, list):
         rotations = []
     for rotation in rotations:
-        turns = rotation.get(fc.F_QUARTER_TURNS) if isinstance(rotation, dict) else None
-        role = rotation.get(fc.F_ROLE) if isinstance(rotation, dict) else None
-        key = (rotation.get(fc.F_CAPTURE_ID), role) if isinstance(rotation, dict) else None
-        why = None
-        if isinstance(turns, bool) or not isinstance(turns, int) or turns not in fc.QUARTER_TURNS:
-            why = "invalid_quarter_turns"
-        elif role not in fc.ROTATION_ROLES:
-            why = "invalid_role"
-        elif key not in current:
-            why = "no_such_image"
+        why = _why_not_rotation(rotation, current)
         if why is not None:
             report["counts"]["rotations_skipped"] += 1
             report["rotation_skips"].append({"captua_record_id": rec.id, "reason": why})
             continue
-        wanted[key] = turns
+        wanted[(rotation.get(fc.F_CAPTURE_ID), rotation.get(fc.F_ROLE))] = rotation.get(fc.F_QUARTER_TURNS)
     for key, img in current.items():
         img.rotation_correction_quarter_turns = wanted.get(key)
     report["counts"]["rotations"] += len(wanted)
+
+
+def _why_not_rotation(rotation: Any, current: dict) -> Optional[str]:
+    """Why one rotation cannot be applied to the record's current images, by (capture id, role); None when it can."""
+    if not isinstance(rotation, dict):
+        return "invalid_quarter_turns"
+    turns = rotation.get(fc.F_QUARTER_TURNS)
+    if isinstance(turns, bool) or not isinstance(turns, int) or turns not in fc.QUARTER_TURNS:
+        return "invalid_quarter_turns"
+    role = rotation.get(fc.F_ROLE)
+    if role not in fc.ROTATION_ROLES:
+        return "invalid_role"
+    if (rotation.get(fc.F_CAPTURE_ID), role) not in current:
+        return "no_such_image"
+    return None
 
 
 def _lock_records(db: Session, ids: list) -> dict:
     """{id: record} for the records with these ids, with images and rejections, their rows locked in id order."""
     from app.models.record import Record
 
-    from app.api.records import read_after_lock
+    from app.api.records_status import read_after_lock
 
     if not ids:
         return {}
@@ -391,7 +433,7 @@ def _record_reopened(db: Session, rec, closed: tuple, actor: str, report: dict) 
     db.add(SystemLog(
         level="INFO", category="activity", action=REOPENED_ACTION, actor=actor[:150],
         subject=rec.title[:300] if rec.title else None,
-        detail=(f"record {rec.id} volume {rec.collection_id} was closed ({reason}) and misses "
+        detail=(f"record {rec.id} volume {rec.volume_id} was closed ({reason}) and misses "
                 f"{rec.missing_side} again; note: {note}")[:500],
         created_at=datetime.now(timezone.utc),
     ))
@@ -433,7 +475,7 @@ def _text(req: dict, key: str) -> Optional[str]:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
-def _apply_request(db: Session, collection, req: dict) -> list:
+def _apply_request(db: Session, volume, req: dict) -> list:
     """Make one request's placeholders and log them in the caller's transaction; return them."""
     from app.core import record_sequence
     from app.models.system_log import SystemLog
@@ -444,14 +486,14 @@ def _apply_request(db: Session, collection, req: dict) -> list:
     by = _text(req, fc.F_REQUESTED_BY)
     actor = (f"{ACTOR_PREFIX}: {by}" if by else ACTOR_PREFIX)[:255]
     made = record_sequence.insert_placeholders(
-        db, collection.id, after, count, expected=_text(req, fc.F_EXPECTED), note=_text(req, fc.F_NOTE),
+        db, volume.id, after, count, expected=_text(req, fc.F_EXPECTED), note=_text(req, fc.F_NOTE),
         request_id=rid, created_by=actor)
     requested_at = req.get(fc.F_REQUESTED_AT)
     # In the transaction, not app.core.audit.log_event, which commits at once.
     db.add(SystemLog(
         level="INFO", category="activity", action=PLACEHOLDERS_ACTION, actor=actor[:150],
-        subject=collection.filename_stem[:300] if collection.filename_stem else None,
-        detail=(f"volume {collection.id} after {after} count={count} requestId={rid} "
+        subject=volume.filename_stem[:300] if volume.filename_stem else None,
+        detail=(f"volume {volume.id} after {after} count={count} requestId={rid} "
                 f"requestedBy={by} requestedAt={requested_at if isinstance(requested_at, str) else None} "
                 f"records={[r.id for r in made]}")[:500],
         created_at=datetime.now(timezone.utc),
@@ -459,193 +501,286 @@ def _apply_request(db: Session, collection, req: dict) -> list:
     return made
 
 
-def apply_decisions(db: Session, collection_id: int, body: Any, now: Optional[datetime] = None) -> dict:
+def apply_decisions(db: Session, volume_id: int, body: Any, now: Optional[datetime] = None) -> dict:
     """Apply one decisions set to a volume (module header). Commits. Returns what it did.
 
     Statuses: "applied", "already_applied", "stale" (for another manifest),
     "pending_handover" (a newer handover of the volume is not yet
     delivered; nothing applied, read again next tick), "invalid" (no
-    decisionsId or no records list), "error" (rolled back).
+    decisionsId or no records list), "error" (rolled back). A set that is
+    neither applied already, nor for later (_not_applied_now), is applied
+    under the records' locks by _apply_set, and logged (_log_applied).
     """
-    from app.core import audit
-    from app.models.collection import Collection
-    from app.models.fisqua import FisquaStatus
-    from app.models.record import Record
+    from app.models.volume import Volume
 
     now = now or _now()
     if not isinstance(body, dict) or not isinstance(body.get(fc.F_DECISIONS_ID), str) \
             or not isinstance(body.get(fc.F_RECORDS), list):
         return {"status": "invalid"}
     decisions_id = body[fc.F_DECISIONS_ID][:255]
-    status = db.get(FisquaStatus, collection_id)
-    if status is None:
-        status = FisquaStatus(collection_id=collection_id, status_checked_at=now)
-        db.add(status)
+    status = _status_row(db, volume_id, now)
     if status.decisions_id == decisions_id:
         db.rollback()
         return {"status": "already_applied", "decisions_id": decisions_id}
 
-    collection = db.get(Collection, collection_id)
-    stem = collection.filename_stem if collection is not None else None
-    current_row = _current_row(db, collection_id)
+    volume = db.get(Volume, volume_id)
+    stem = volume.filename_stem if volume is not None else None
+    current_row = _current_row(db, volume_id)
+    not_now = _not_applied_now(db, status, volume_id, stem, decisions_id, body, current_row)
+    if not_now is not None:
+        return not_now
+
+    decisions = [d for d in body[fc.F_RECORDS] if isinstance(d, dict)]
+    requests = body.get(fc.F_REQUESTS)
+    the_set = _Set(
+        decisions_id=decisions_id, body=body, row_id=current_row[0], manifest_id=current_row[1],
+        report=_empty_report(), listed=_listed_captures(db, current_row[0]), decisions=decisions,
+        requests=requests if isinstance(requests, list) else [],
+        ids=sorted({i for i in (_record_id(d.get(fc.F_CAPTUA_RECORD_ID)) for d in decisions) if i is not None}))
+    try:
+        waiting = _apply_set(db, volume, volume_id, status, the_set, now)
+        if waiting is not None:
+            return waiting
+    except Exception:
+        db.rollback()
+        logger.exception("Applying Fisqua decisions %s to volume %s raised", decisions_id, volume_id)
+        return {"status": "error", "decisions_id": decisions_id}
+    _log_applied(db, stem, decisions_id, volume_id, the_set.report)
+    return {"status": "applied", "decisions_id": decisions_id, **the_set.report}
+
+
+@dataclass
+class _Set:
+    """One decisions set to apply, against the volume's current delivered manifest (row id and manifest id).
+
+    `listed` is that manifest's images by record (_listed_captures); `ids`
+    the record ids the decisions name, sorted; `report` what applying the
+    set did, filled as it goes (_empty_report).
+    """
+
+    decisions_id: str
+    body: dict
+    row_id: int
+    manifest_id: str
+    report: dict
+    listed: dict
+    decisions: list
+    requests: list
+    ids: list
+
+
+def _status_row(db: Session, volume_id: int, now: datetime):
+    """The volume's fisqua_status row, added to the session when there is none yet."""
+    from app.models.fisqua import FisquaStatus
+
+    status = db.get(FisquaStatus, volume_id)
+    if status is None:
+        status = FisquaStatus(volume_id=volume_id, status_checked_at=now)
+        db.add(status)
+    return status
+
+
+def _not_applied_now(db: Session, status, volume_id: int, stem: Optional[str], decisions_id: str, body: dict,
+                     current_row) -> Optional[dict]:
+    """What a set not to be applied now answers: pending_handover, or stale (recorded and logged); None otherwise."""
+    from app.core import audit
+
     current = current_row[1] if current_row is not None else None
     if current is not None and body.get(fc.F_MANIFEST_ID) == current \
-            and _newer_pending(db, collection_id, current_row[0]):
+            and _newer_pending(db, volume_id, current_row[0]):
         # A later handover is on its way: the records may already be what
         # it sends, not what this set decided. Not stale, since that
         # handover may yet be withdrawn or refused; read again next tick.
         db.rollback()
         logger.info("Fisqua decisions %s for volume %s wait: a newer handover is not yet delivered",
-                    decisions_id, collection_id)
+                    decisions_id, volume_id)
         return {"status": "pending_handover", "decisions_id": decisions_id}
     if current is None or body.get(fc.F_MANIFEST_ID) != current:
         status.decisions_stale_id = decisions_id
         db.commit()
         logger.info("Fisqua decisions %s for volume %s are for manifest %r, not the current %r; not applied",
-                    decisions_id, collection_id, body.get(fc.F_MANIFEST_ID), current)
+                    decisions_id, volume_id, body.get(fc.F_MANIFEST_ID), current)
         audit.log_event(db, level="INFO", category="activity", action=STALE_ACTION, subject=stem,
-                        detail=f"volume {collection_id} decisions={decisions_id} for another manifest")
+                        detail=f"volume {volume_id} decisions={decisions_id} for another manifest")
         return {"status": "stale", "decisions_id": decisions_id}
+    return None
 
-    report = _empty_report()
-    listed = _listed_captures(db, current_row[0])
-    decisions = [d for d in body[fc.F_RECORDS] if isinstance(d, dict)]
-    requests = body.get(fc.F_REQUESTS)
-    requests = requests if isinstance(requests, list) else []
-    ids = sorted({i for i in (_record_id(d.get(fc.F_CAPTUA_RECORD_ID)) for d in decisions) if i is not None})
-    try:
-        volume_ids: set = set()
-        if requests:
-            # Placeholders rewrite the volume's order: its records, then its
-            # row (module header). A decided record outside it is skipped as
-            # not_in_volume, so it is not locked after the row.
-            from app.core import record_sequence
-            _, volume_records = record_sequence.lock_volume_records(db, collection_id)
-            if status not in db:
-                # A retry inside the locks rolled back, dropping a new status row.
-                db.add(status)
-            volume_ids = {r.id for r in volume_records}
-            ids = [i for i in ids if i in volume_ids]
-        records = _lock_records(db, ids)
-        if not requests and any(d.get(fc.F_DECISION) == fc.DECISION_MISSING_PAGE for d in decisions):
-            # The volume's row, FOR UPDATE, before any status change, as
-            # recapture_turn.lock_rescan_volumes takes it: a status-history row
-            # takes FOR KEY SHARE on it, and the handover check would upgrade
-            # that lock. A set with requests holds the row already
-            # (lock_volume_records, above), in the same order.
-            from app.core import volume_stem
-            volume_stem.locked_volume_query(db, collection_id).first()
-        # Again, under the locks: a promotion may have committed while the
-        # locks were awaited. A promotion locks every record of the volume, so
-        # it waits for these locks and commits only after this set does; nor
-        # can anything else change these records' images, since a retake takes
-        # the record lock (app.api.cameras, through records._locked_record). The images
-        # check below reads the records as locked, so a decision is never
-        # applied to images other than those it decided.
-        relocked = _current_row(db, collection_id)
-        if relocked is None or relocked[0] != current_row[0] or _newer_pending(db, collection_id, current_row[0]):
-            db.rollback()
-            logger.info("Fisqua decisions %s for volume %s wait: a newer handover came while the "
-                        "records were being locked", decisions_id, collection_id)
-            return {"status": "pending_handover", "decisions_id": decisions_id}
-        current_images = _current_images(db, records.values())
 
-        for decision in decisions:
-            raw = decision.get(fc.F_CAPTUA_RECORD_ID)
-            rec = records.get(_record_id(raw))
+def _apply_set(db: Session, volume, volume_id: int, status, the_set: _Set, now: datetime) -> Optional[dict]:
+    """Apply the set under the records' locks and commit it; the pending_handover answer when it has to wait.
 
-            def skip(why):
-                report["counts"]["skipped"] += 1
-                report["skipped"].append({"captua_record_id": _shown_id(raw), "reason": why})
-
-            if rec is None or rec.collection_id != collection_id:
-                skip("not_in_volume")
-                continue
-            why = _why_not(decision)
-            if why is not None:
-                skip(why)
-                continue
-            if rec.status == "captured":
-                skip("captured")
-                continue
-            # The decision is about the images Fisqua was sent, image by
-            # image. A record retaken since, or one that lost, gained or
-            # swapped an image of its pair, has others, and the decision is
-            # not theirs.
-            if rec.id not in listed or current_images[rec.id] != listed[rec.id]:
-                skip("images_changed")
-                continue
-            if decision[fc.F_DECISION] == fc.DECISION_MISSING_PAGE:
-                from app.api.records import mark_missing_page, missing_page_refusal
-                refusal = missing_page_refusal(rec, decision[fc.F_SIDE])
-                if refusal is not None:
-                    skip(refusal)
-                    continue
-                closed = (rec.closed_reason, rec.closed_note) \
-                    if rec.missing_side not in (decision[fc.F_SIDE], "both") else (None, None)
-                changed = mark_missing_page(db, rec, decision[fc.F_SIDE], _note(decision), _actor(decision))
-                report["counts"]["missing_pages" if changed else "unchanged"] += 1
-                if closed[0] is not None:
-                    _record_reopened(db, rec, closed, _actor(decision), report)
-                continue
-            # Every transition _apply_one takes is in DECISION_TRANSITIONS (or,
-            # for a rejection, the in_review step before it in
-            # STATUS_TRANSITIONS) for a reviewer, from the statuses checked above, so none is refused
-            # part-way; the guard is for a table changed later.
-            try:
-                outcome = _apply_one(db, rec, decision)
-            except HTTPException:
-                skip("transition_refused")
-                continue
-            report["counts"][outcome] += 1
-            # An exclusion has no rotations, and leaves the images as they are.
-            if decision[fc.F_DECISION] != fc.DECISION_EXCLUDED:
-                _apply_rotations(rec, decision, report)
-
-        if requests:
-            db.flush()
-            for req in requests:
-                why = _request_why_not(db, req, volume_ids)
-                if why is not None:
-                    raw_id = req.get(fc.F_REQUEST_ID) if isinstance(req, dict) else None
-                    report["counts"]["requests_skipped"] += 1
-                    report["request_skips"].append({
-                        "request_id": raw_id[:_REQUEST_ID_LIMIT] if isinstance(raw_id, str) else None,
-                        "reason": why})
-                    continue
-                report["counts"]["placeholders"] += len(_apply_request(db, collection, req))
-
-        if report["counts"]["missing_pages"] or report["counts"]["placeholders"]:
-            # After every lock this set takes, as promotion queues its handover (contract 1.9 §10.4).
-            from app.core.fisqua_outbox import hand_over_again_after_missing_change
-            hand_over_again_after_missing_change(db, collection_id)
-
-        status.decisions_id = decisions_id
-        status.decisions_decided_at = _parse_time(body.get(fc.F_DECIDED_AT))
-        status.decisions_applied_at = now
-        status.decisions_manifest_id = current
-        status.decisions_report = report
-        status.decisions_stale_id = None
-        db.commit()
-    except Exception:
+    The decisions first (_apply_decision), then the requests'
+    placeholders, then, when either changed a missing record, the volume's
+    new handover, then the set is recorded on the status row.
+    """
+    records, volume_ids = _take_locks(db, volume_id, status, the_set)
+    # Again, under the locks: a promotion may have committed while the
+    # locks were awaited. A promotion locks every record of the volume, so
+    # it waits for these locks and commits only after this set does; nor
+    # can anything else change these records' images, since a retake takes
+    # the record lock (app.api.cameras, through records._locked_record). The images
+    # check below reads the records as locked, so a decision is never
+    # applied to images other than those it decided.
+    relocked = _current_row(db, volume_id)
+    if relocked is None or relocked[0] != the_set.row_id or _newer_pending(db, volume_id, the_set.row_id):
         db.rollback()
-        logger.exception("Applying Fisqua decisions %s to volume %s raised", decisions_id, collection_id)
-        return {"status": "error", "decisions_id": decisions_id}
+        logger.info("Fisqua decisions %s for volume %s wait: a newer handover came while the "
+                    "records were being locked", the_set.decisions_id, volume_id)
+        return {"status": "pending_handover", "decisions_id": the_set.decisions_id}
+    current_images = _current_images(db, records.values())
+    for decision in the_set.decisions:
+        _apply_decision(db, decision, records, volume_id, the_set, current_images)
+    report = the_set.report
+    if the_set.requests:
+        db.flush()
+        _apply_requests(db, volume, the_set.requests, volume_ids, report)
+
+    if report["counts"]["missing_pages"] or report["counts"]["placeholders"]:
+        # After every lock this set takes, as promotion queues its handover (contract 1.9 §10.4).
+        from app.core.fisqua_outbox import hand_over_again_after_missing_change
+        hand_over_again_after_missing_change(db, volume_id)
+
+    status.decisions_id = the_set.decisions_id
+    status.decisions_decided_at = _parse_time(the_set.body.get(fc.F_DECIDED_AT))
+    status.decisions_applied_at = now
+    status.decisions_manifest_id = the_set.manifest_id
+    status.decisions_report = report
+    status.decisions_stale_id = None
+    db.commit()
+    return None
+
+
+def _take_locks(db: Session, volume_id: int, status, the_set: _Set) -> tuple:
+    """({id: record} locked, the volume's record ids) for the set; the volume's ids are empty without requests.
+
+    A set with requests locks the volume's records, then its row, first
+    (record_sequence.lock_volume_records), and drops a decided record
+    outside it; one with a missing_page decision and no requests takes the
+    volume's row after the records it decides.
+    """
+    volume_ids: set = set()
+    ids = the_set.ids
+    if the_set.requests:
+        # Placeholders rewrite the volume's order: its records, then its
+        # row (module header). A decided record outside it is skipped as
+        # not_in_volume, so it is not locked after the row.
+        from app.core import record_sequence
+        _, volume_records = record_sequence.lock_volume_records(db, volume_id)
+        if status not in db:
+            # A retry inside the locks rolled back, dropping a new status row.
+            db.add(status)
+        volume_ids = {r.id for r in volume_records}
+        ids = [i for i in ids if i in volume_ids]
+    records = _lock_records(db, ids)
+    if not the_set.requests and any(d.get(fc.F_DECISION) == fc.DECISION_MISSING_PAGE for d in the_set.decisions):
+        # The volume's row, FOR UPDATE, before any status change, as
+        # recapture_turn.lock_rescan_volumes takes it: a status-history row
+        # takes FOR KEY SHARE on it, and the handover check would upgrade
+        # that lock. A set with requests holds the row already
+        # (lock_volume_records, above), in the same order.
+        from app.core import volume_stem
+        volume_stem.locked_volume_query(db, volume_id).first()
+    return records, volume_ids
+
+
+def _skip(report: dict, raw: Any, why: str) -> None:
+    report["counts"]["skipped"] += 1
+    report["skipped"].append({"captua_record_id": _shown_id(raw), "reason": why})
+
+
+def _apply_decision(db: Session, decision: dict, records: dict, volume_id: int, the_set: _Set,
+                    current_images: dict) -> None:
+    """Apply one record's decision, its rotations included, or report why it was skipped."""
+    report = the_set.report
+    raw = decision.get(fc.F_CAPTUA_RECORD_ID)
+    rec = records.get(_record_id(raw))
+    why = _why_skipped(rec, decision, volume_id, the_set.listed, current_images)
+    if why is not None:
+        _skip(report, raw, why)
+        return
+    if decision[fc.F_DECISION] == fc.DECISION_MISSING_PAGE:
+        _apply_missing_page(db, rec, decision, raw, report)
+        return
+    # Every transition _apply_one takes is in DECISION_TRANSITIONS (or,
+    # for a rejection, the in_review step before it in
+    # STATUS_TRANSITIONS) for a reviewer, from the statuses checked above, so none is refused
+    # part-way; the guard is for a table changed later.
+    try:
+        outcome = _apply_one(db, rec, decision)
+    except HTTPException:
+        _skip(report, raw, "transition_refused")
+        return
+    report["counts"][outcome] += 1
+    # An exclusion has no rotations, and leaves the images as they are.
+    if decision[fc.F_DECISION] != fc.DECISION_EXCLUDED:
+        _apply_rotations(rec, decision, report)
+
+
+def _why_skipped(rec, decision: dict, volume_id: int, listed: dict, current_images: dict) -> Optional[str]:
+    """Why a decision is skipped before it is applied: not the volume's, not applicable, captured, or retaken."""
+    if rec is None or rec.volume_id != volume_id:
+        return "not_in_volume"
+    why = _why_not(decision)
+    if why is not None:
+        return why
+    if rec.status == "captured":
+        return "captured"
+    # The decision is about the images Fisqua was sent, image by
+    # image. A record retaken since, or one that lost, gained or
+    # swapped an image of its pair, has others, and the decision is
+    # not theirs.
+    if rec.id not in listed or current_images[rec.id] != listed[rec.id]:
+        return "images_changed"
+    return None
+
+
+def _apply_missing_page(db: Session, rec, decision: dict, raw: Any, report: dict) -> None:
+    """Mark the page a missing_page decision names, reopening a closed record; or report why it was skipped."""
+    from app.api.records_status import mark_missing_page, missing_page_refusal
+
+    refusal = missing_page_refusal(rec, decision[fc.F_SIDE])
+    if refusal is not None:
+        _skip(report, raw, refusal)
+        return
+    closed = (rec.closed_reason, rec.closed_note) \
+        if rec.missing_side not in (decision[fc.F_SIDE], "both") else (None, None)
+    changed = mark_missing_page(db, rec, decision[fc.F_SIDE], _note(decision), _actor(decision))
+    report["counts"]["missing_pages" if changed else "unchanged"] += 1
+    if closed[0] is not None:
+        _record_reopened(db, rec, closed, _actor(decision), report)
+
+
+def _apply_requests(db: Session, volume, requests: list, volume_ids: set, report: dict) -> None:
+    """Make each applicable request's placeholders (_apply_request); report each one skipped."""
+    for req in requests:
+        why = _request_why_not(db, req, volume_ids)
+        if why is not None:
+            raw_id = req.get(fc.F_REQUEST_ID) if isinstance(req, dict) else None
+            report["counts"]["requests_skipped"] += 1
+            report["request_skips"].append({
+                "request_id": raw_id[:_REQUEST_ID_LIMIT] if isinstance(raw_id, str) else None,
+                "reason": why})
+            continue
+        report["counts"]["placeholders"] += len(_apply_request(db, volume, req))
+
+
+def _log_applied(db: Session, stem: Optional[str], decisions_id: str, volume_id: int, report: dict) -> None:
+    """One line for the journal and one entry in the system log for a set applied, with its counts."""
+    from app.core import audit
 
     c = report["counts"]
     logger.info("Fisqua decisions %s applied to volume %s: approved=%s rejected=%s excluded=%s unchanged=%s "
                 "skipped=%s rotations=%s rotations_skipped=%s missing_pages=%s placeholders=%s "
-                "requests_skipped=%s reopened=%s", decisions_id, collection_id, c["approved"],
+                "requests_skipped=%s reopened=%s", decisions_id, volume_id, c["approved"],
                 c["rejected"], c["excluded"], c["unchanged"], c["skipped"], c["rotations"], c["rotations_skipped"],
                 c["missing_pages"], c["placeholders"], c["requests_skipped"], c["reopened"])
     audit.log_event(db, level="INFO", category="activity", action=APPLIED_ACTION, subject=stem,
-                    detail=(f"volume {collection_id} decisions={decisions_id} approved={c['approved']} "
+                    detail=(f"volume {volume_id} decisions={decisions_id} approved={c['approved']} "
                             f"rejected={c['rejected']} excluded={c['excluded']} unchanged={c['unchanged']} "
                             f"skipped={c['skipped']} "
                             f"rotations={c['rotations']} rotations_skipped={c['rotations_skipped']} "
                             f"missing_pages={c['missing_pages']} placeholders={c['placeholders']} "
                             f"requests_skipped={c['requests_skipped']} reopened={c['reopened']}"))
-    return {"status": "applied", "decisions_id": decisions_id, **report}
 
 
 def decisions_state(status) -> Optional[dict]:

@@ -14,7 +14,7 @@ as they read a capture record: the fixity index (app.core.integrity), the
 export bag's capture records (capture_record_lines) and the startup repair
 of a volume's manifest (app.core.volume_layout).
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import hashlib
@@ -40,20 +40,20 @@ def _jpeg(colour="white") -> bytes:
 
 @pytest.fixture(autouse=True)
 def _records_data_dir(data_dir, monkeypatch):
-    from app.api import records
+    from app.api import records_images
 
-    monkeypatch.setattr(records.settings, "DATA_DIR", str(data_dir))
+    monkeypatch.setattr(records_images.settings, "DATA_DIR", str(data_dir))
 
 
 @pytest.fixture
 def volume(db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     p = Project(name="P")
     db_session.add(p)
     db_session.commit()
-    v = Collection(name="Tomo", project_id=p.id, filename_stem=STEM)
+    v = Volume(name="Tomo", project_id=p.id, filename_stem=STEM)
     db_session.add(v)
     db_session.commit()
     return v
@@ -62,7 +62,7 @@ def volume(db_session):
 def _record(db, volume):
     from app.models.record import Record
 
-    rec = Record(title="r", status="captured", capture_mode="single", collection_id=volume.id)
+    rec = Record(title="r", status="captured", capture_mode="single", volume_id=volume.id)
     db.add(rec)
     db.commit()
     return rec
@@ -93,7 +93,7 @@ def test_a_restored_catalogue_does_not_reuse_the_number_of_a_deleted_upload(
     assert api.delete(f"/records/images/{second['id']}").status_code == 200
     assert not (override_projects_root / STEM / "captures" / second["filename"]).exists()
     # The catalogue restored from a backup taken after the first upload.
-    db_session.execute(text("UPDATE collections SET capture_counter = 1 WHERE id = :i"), {"i": volume.id})
+    db_session.execute(text("UPDATE volumes SET capture_counter = 1 WHERE id = :i"), {"i": volume.id})
     db_session.commit()
 
     third = _upload(api, rec)

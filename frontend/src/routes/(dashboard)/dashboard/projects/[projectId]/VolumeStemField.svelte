@@ -14,7 +14,7 @@
 	// fills the field with its reference code and tells the form (`onchoose`).
 	// The admin can still type a whole code; saving checks it as before.
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 	import { onDestroy, untrack } from 'svelte';
 	import { m } from '$lib/i18n';
 	import { fisquaApi } from '$lib/api';
@@ -136,17 +136,8 @@
 
 	function onKeydown(event: KeyboardEvent) {
 		if (!search) return;
-		const count = view.results.length;
-		if (event.key === 'ArrowDown') {
-			if (count === 0) return;
-			event.preventDefault();
-			if (!open) {
-				open = true;
-				active = -1;
-				return;
-			}
-			show(Math.min(active + 1, count - 1));
-		} else if (event.key === 'ArrowUp') {
+		if (event.key === 'ArrowDown') arrowDown(event);
+		else if (event.key === 'ArrowUp') {
 			if (!expanded) return;
 			event.preventDefault();
 			show(Math.max(active - 1, 0));
@@ -154,14 +145,31 @@
 			if (!expanded || active < 0) return;
 			event.preventDefault();
 			choose(view.results[active]);
-		} else if (event.key === 'Escape') {
-			dropPending();
-			if (!expanded) return;
-			event.preventDefault();
-			event.stopPropagation();
-			open = false;
+		} else if (event.key === 'Escape') escape(event);
+	}
+
+	// Down opens a closed list with nothing marked, then marks the next match.
+	function arrowDown(event: KeyboardEvent) {
+		const count = view.results.length;
+		if (count === 0) return;
+		event.preventDefault();
+		if (!open) {
+			open = true;
 			active = -1;
+			return;
 		}
+		show(Math.min(active + 1, count - 1));
+	}
+
+	// Escape drops a search still waiting, and closes an open list without
+	// letting the key reach the dialog.
+	function escape(event: KeyboardEvent) {
+		dropPending();
+		if (!expanded) return;
+		event.preventDefault();
+		event.stopPropagation();
+		open = false;
+		active = -1;
 	}
 
 	// An empty required field shows its message from the start, since it is
@@ -177,14 +185,16 @@
 	let invalid = $derived((shownProblem !== null && announce) || !!shownServerError);
 </script>
 
-<div class="form-field">
-	<label class="field-label" for={inputId}>
+<div class="form-field s-routes-dashboard-projects-project-id-volume-stem-field">
+	<label class="field-label s-routes-dashboard-projects-project-id-volume-stem-field" for={inputId}>
 		{label ?? $m.pd_field_stem}
-		{#if required}<span class="field-required">*</span>{/if}
+		{#if required}<span
+				class="field-required s-routes-dashboard-projects-project-id-volume-stem-field">*</span
+			>{/if}
 	</label>
 	<input
 		id={inputId}
-		class="field-input"
+		class="field-input s-routes-dashboard-projects-project-id-volume-stem-field"
 		class:field-input--error={invalid}
 		class:field-input--locked={locked}
 		type="text"
@@ -217,7 +227,7 @@
 	{#if expanded}
 		<!-- Pressing the list (its scrollbar too) keeps the focus in the field. -->
 		<ul
-			class="matches"
+			class="matches s-routes-dashboard-projects-project-id-volume-stem-field"
 			id={listId}
 			role="listbox"
 			aria-label={$m.pd_search_list_label}
@@ -230,190 +240,76 @@
 				<!-- svelte-ignore a11y_click_events_have_key_events -->
 				<li
 					id={optionId(i)}
-					class="match"
+					class="match s-routes-dashboard-projects-project-id-volume-stem-field"
 					class:match--active={i === active}
 					role="option"
 					aria-selected={i === active}
 					onmousedown={(e) => e.preventDefault()}
 					onclick={() => choose(match)}
 				>
-					<div class="match-row">
-						<span class="match-code">{match.referenceCode}</span>
-						{#if meta}<span class="match-meta">{meta}</span>{/if}
+					<div class="match-row s-routes-dashboard-projects-project-id-volume-stem-field">
+						<span class="match-code s-routes-dashboard-projects-project-id-volume-stem-field"
+							>{match.referenceCode}</span
+						>
+						{#if meta}<span
+								class="match-meta s-routes-dashboard-projects-project-id-volume-stem-field"
+								>{meta}</span
+							>{/if}
 					</div>
-					{#if match.title}<div class="match-title">{match.title}</div>{/if}
+					{#if match.title}<div
+							class="match-title s-routes-dashboard-projects-project-id-volume-stem-field"
+						>
+							{match.title}
+						</div>{/if}
 				</li>
 			{/each}
 		</ul>
 	{/if}
 	<!-- The live region, rendered all along so each change is announced: the
        visible line, and the number of matches for screen readers only. -->
-	<p class="search-line" class:search-line--empty={!searchLine} id={statusId} role="status">
+	<p
+		class="search-line s-routes-dashboard-projects-project-id-volume-stem-field"
+		class:search-line--empty={!searchLine}
+		id={statusId}
+		role="status"
+	>
 		{#if searchLine}{searchLine}{/if}
-		{#if expanded}<span class="visually-hidden">{$m.pd_search_count(view.results.length)}</span
+		{#if expanded}<span
+				class="visually-hidden s-routes-dashboard-projects-project-id-volume-stem-field"
+				>{$m.pd_search_count(view.results.length)}</span
 			>{/if}
 	</p>
 	{#if locked}
-		<p class="stem-note stem-note--locked" id={helpId}>
-			<span class="material-symbols-outlined icon-sm" aria-hidden="true">lock</span>
+		<p
+			class="stem-note stem-note--locked s-routes-dashboard-projects-project-id-volume-stem-field"
+			id={helpId}
+		>
+			<span
+				class="material-symbols-outlined icon-sm s-routes-dashboard-projects-project-id-volume-stem-field"
+				aria-hidden="true">lock</span
+			>
 			{lockedNote ?? $m.pd_stem_locked}
 		</p>
 	{:else}
-		<p class="stem-note" id={helpId}>{search ? $m.pd_stem_search_help : $m.pd_stem_help}</p>
+		<p class="stem-note s-routes-dashboard-projects-project-id-volume-stem-field" id={helpId}>
+			{search ? $m.pd_stem_search_help : $m.pd_stem_help}
+		</p>
 	{/if}
 	{#if shownProblem}
-		<p class="stem-error" id={errorId} role={announce ? 'alert' : undefined}>
+		<p
+			class="stem-error s-routes-dashboard-projects-project-id-volume-stem-field"
+			id={errorId}
+			role={announce ? 'alert' : undefined}
+		>
 			{stemProblemText(shownProblem, $m)}
 		</p>
 	{:else if shownServerError}
-		<p class="stem-error" id={errorId} role="alert">{shownServerError}</p>
+		<p
+			class="stem-error s-routes-dashboard-projects-project-id-volume-stem-field"
+			id={errorId}
+			role="alert"
+		>
+			{shownServerError}
+		</p>
 	{/if}
 </div>
-
-<style>
-	/* The form's field styles, as the project page defines them. */
-	.form-field {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-
-	.field-label {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-
-	.field-required {
-		color: var(--color-error);
-		margin-left: 2px;
-	}
-
-	.field-input {
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 9px 12px;
-		outline: none;
-		transition: border-color var(--transition-base);
-		width: 100%;
-		min-height: var(--touch-target-min);
-	}
-	.field-input:focus {
-		border-color: var(--color-primary);
-	}
-	.field-input::placeholder {
-		color: var(--color-light-grey);
-		opacity: 0.5;
-	}
-	.field-input--error {
-		border-color: var(--color-error) !important;
-	}
-	.field-input--locked {
-		color: var(--color-light-grey);
-		cursor: default;
-	}
-
-	.stem-note {
-		display: flex;
-		align-items: flex-start;
-		gap: 6px;
-		font-size: 12px;
-		color: var(--color-light-grey);
-		margin: 0;
-		line-height: 1.4;
-	}
-
-	/* The matches (NEH-321): inside the form's card, scrolling within it. */
-	.matches {
-		list-style: none;
-		margin: 0;
-		padding: 4px;
-		max-height: 220px;
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-	}
-
-	.match {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		padding: 8px 10px;
-		min-height: var(--touch-target-min);
-		border-radius: var(--radius-sm);
-		cursor: pointer;
-		color: var(--color-light);
-	}
-
-	.match:hover,
-	.match--active {
-		background-color: var(--color-surface-alt);
-	}
-	.match--active {
-		outline: 1px solid var(--color-primary);
-		outline-offset: -1px;
-	}
-
-	/* First row: the code, and on its right the dates and level, which go to
-     a row of their own under the code when both do not fit. */
-	.match-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
-		column-gap: 12px;
-		row-gap: 2px;
-	}
-
-	.match-code {
-		font-family: monospace;
-		font-size: var(--text-sm);
-		overflow-wrap: anywhere;
-		min-width: 0;
-	}
-
-	.match-meta {
-		margin-left: auto;
-		font-size: 12px;
-		color: var(--color-light-grey);
-		text-align: right;
-		overflow-wrap: anywhere;
-		min-width: 0;
-	}
-
-	.match-title {
-		font-size: 12px;
-		color: var(--color-light-grey);
-		line-height: 1.4;
-		overflow-wrap: anywhere;
-	}
-
-	.search-line {
-		font-size: 12px;
-		color: var(--color-light-grey);
-		margin: 0;
-		line-height: 1.4;
-	}
-	/* Empty, it takes no room: the field's 6px gap is given back. */
-	.search-line--empty {
-		margin-top: -6px;
-	}
-
-	.stem-error {
-		font-size: 12px;
-		color: var(--color-error);
-		margin: 0;
-		line-height: 1.4;
-	}
-</style>

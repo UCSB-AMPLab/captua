@@ -1,19 +1,37 @@
 <script lang="ts">
-	// Version: 0.3.0
+	// A quick-scan-only account (NEH-354) opens the quick scan screen and the
+	// sign-in pages only (opensPage): on any other page nothing of the page is
+	// rendered and the browser is sent to /quick-scan, so the account never
+	// sees the navigation, a project, a volume, Settings or the capture
+	// screen, whatever address it opens. The backend refuses it those routes
+	// besides (app/core/space_routes.py).
+	//
+	// Version: 0.5.0
 
 	import '../app.css';
 	import favicon from '$lib/assets/brand/captua-favicon.svg';
 	import GuidedTour from '$lib/components/GuidedTour.svelte';
 	import { locale } from '$lib/i18n';
 	import { onMount } from 'svelte';
+	import { browser } from '$app/environment';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/stores';
 	import { initErrorCapture } from '$lib/bug-report/error-capture';
 	import { authApi, healthApi } from '$lib/api';
 	import { authStore } from '$lib/stores/auth';
 	import { startSessionKeepalive } from '$lib/session-keepalive';
 	import { startUnitWatch } from '$lib/unit-watch';
 	import UnitNotAnswering from '$lib/components/UnitNotAnswering.svelte';
+	import BackendChangedNotice from '$lib/components/BackendChangedNotice.svelte';
+	import { homeFor, opensPage } from '$lib/unit-mode';
 
 	let { children, data } = $props();
+
+	// The signed-in role may not open this page: nothing of it is rendered.
+	let refused = $derived(browser && !opensPage($authStore.user?.role, $page.url.pathname));
+	$effect(() => {
+		if (refused) goto(homeFor($authStore.user), { replaceState: true });
+	});
 
 	// Syncs the locale store with the cookie the server read. The language
 	// changes only on a full reload (see `setLanguage` in `$lib/i18n`), so
@@ -58,7 +76,14 @@
      answering (NEH-186). -->
 <UnitNotAnswering />
 
-{@render children?.()}
+{#if !refused}
+	{@render children?.()}
+{/if}
+
+<!-- Over every page once an answer of another release of Captua has been
+     refused (lib/backend-version.ts): the page sends nothing more, and its one
+     button reloads it. -->
+<BackendChangedNotice />
 
 <!-- The guided tour is mounted here, once, so that it survives route
      changes: its steps live on three different screens (NEH-95). -->

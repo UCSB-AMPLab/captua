@@ -1,9 +1,11 @@
 // NEH-253: Settings is open to every role, the other routes keep their
 // roles, the network indicator sits above the user button for every role
 // and links to Settings > Network, and the offsite copy indicator links to
-// its Settings section for administrators only.
+// its Settings section for administrators only. At 800x480 the offsite
+// copy's "could not check" line sits between the nav and the footer, and
+// every nav link can be scrolled into view with nothing over it.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { createRawSnippet } from 'svelte';
@@ -167,7 +169,7 @@ describe('the sidebar footer at 800x480 and on a tall screen', () => {
 		);
 	}
 
-	const TOUCH_MIN = 44; // app.css --touch-target-min
+	const TOUCH_MIN = 44; // src/styles --touch-target-min
 
 	async function mountAt(
 		width: number,
@@ -284,6 +286,39 @@ describe('the sidebar footer at 800x480 and on a tall screen', () => {
 		for (const child of [...sidebar.children] as HTMLElement[])
 			expect(within(child.getBoundingClientRect(), sideRect)).toBe(true);
 	});
+
+	for (const expanded of [true, false]) {
+		it(`800x480 ${expanded ? 'expanded' : 'collapsed'}: the offsite copy's "could not check" line takes its own space, and every nav link can be reached`, async () => {
+			const screen = await mountAt(800, 480, expanded);
+			// Every request but the network status and the user fails here, so
+			// the indicator says it could not check.
+			await expect
+				.poll(() => screen.container.querySelector('.backup-pill')?.getAttribute('data-level'))
+				.toBe('unknown');
+			const { sidebar, nav } = measure(screen.container, expanded);
+			const pill = sidebar.querySelector('.backup-pill') as HTMLElement;
+			const footer = sidebar.querySelector('.s-footer') as HTMLElement;
+			const sideRect = sidebar.getBoundingClientRect();
+			const pillRect = pill.getBoundingClientRect();
+			const navRect = nav.getBoundingClientRect();
+			// Between the nav and the footer, inside the sidebar, over neither.
+			expect(pillRect.top).toBeGreaterThanOrEqual(navRect.bottom - 0.5);
+			expect(pillRect.bottom).toBeLessThanOrEqual(footer.getBoundingClientRect().top + 0.5);
+			expect(within(pillRect, sideRect)).toBe(true);
+			// Each link, Users among them, scrolled into view, shows whole inside
+			// the nav, and nothing lies over it.
+			const items = [...nav.querySelectorAll('.s-item')] as HTMLElement[];
+			expect(items.some((i) => i.getAttribute('href') === '/dashboard/users')).toBe(true);
+			for (const item of items) {
+				item.scrollIntoView({ block: 'nearest' });
+				await new Promise((r) => requestAnimationFrame(() => r(null)));
+				const r = item.getBoundingClientRect();
+				expect(within(r, nav.getBoundingClientRect())).toBe(true);
+				const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+				expect(hit !== null && item.contains(hit)).toBe(true);
+			}
+		});
+	}
 
 	it('a tall screen keeps the three-row footer: bug report with its label, then the network status, then the user', async () => {
 		const screen = await mountAt(1280, 900, true);

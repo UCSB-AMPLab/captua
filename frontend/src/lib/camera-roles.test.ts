@@ -8,7 +8,7 @@
 // NEH-363: the CHDK body an administrator gives an identity to from that
 // screen, and the page parity written with it.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { describe, expect, it } from 'vitest';
 import { hardwareKey, identityToAssign, leftIndexFromRoles, whichScreen } from './camera-roles';
 import type { CameraDevice, CameraSetup, CameraSetupCode } from './api';
@@ -249,5 +249,22 @@ describe('identityToAssign (NEH-363)', () => {
 			device(2, { hardware_id: 'a2500_idx2', side: 'odd' })
 		];
 		expect(identityToAssign(reasons(['identity_missing', ['a2500_idx2']]), full)).toBeNull();
+	});
+
+	it('a card with no parity on it counts as none: even first, else odd', () => {
+		const card = { side: 'left' } as unknown as Partial<CameraDevice>;
+		expect(
+			identityToAssign(reasons(['identity_missing', ['a2500_idx1']]), [
+				device(0),
+				device(1, { hardware_id: 'a2500_idx1', ...card })
+			])
+		).toEqual({ index: 1, side: 'even' });
+		expect(
+			identityToAssign(reasons(['identity_missing', ['a2500_idx1']]), [
+				device(0, { side: 'even' }),
+				device(1, { hardware_id: 'a2500_idx1', ...card })
+			])
+		).toEqual({ index: 1, side: 'odd' });
+		expect(identityToAssign({ ...reasons(), reasons: [] }, [device(0)])).toBeNull();
 	});
 });

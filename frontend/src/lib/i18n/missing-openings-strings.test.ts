@@ -1,8 +1,10 @@
 // The strings of placeholder openings (NEH-317): the approved Spanish
-// verbatim, and the variants used while the app has no folio for a record
-// or no next capture number for a volume.
+// verbatim, and the variants used while the app has no next capture number
+// for a volume. No record has a folio (Fisqua sends none, and Captua creates
+// the records at capture), so no placeholder text names one: the opening is
+// placed by the record it goes after.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, expect, it } from 'vitest';
 import { es } from './es';
 import { en } from './en';
@@ -18,9 +20,6 @@ describe('placeholder openings, Spanish (approved)', () => {
 
 	it('the mark dialog', () => {
 		expect(es.mark_title).toBe('Marcar un par de páginas que falta');
-		expect(es.mark_body(95, '90r')).toBe(
-			'El par que falta va después del registro 95, que termina en el folio 90r. Captua pone ahí un par de páginas vacío y lo agrega a la lista Por recapturar.'
-		);
 		expect(es.mark_count_legend).toBe('¿Cuántos pares de páginas faltan?');
 		expect(es.mark_count_unknown).toBe('No se sabe: quien capture lo verá con el volumen abierto');
 		expect(es.mark_count_one).toBe('Uno');
@@ -32,13 +31,9 @@ describe('placeholder openings, Spanish (approved)', () => {
 	});
 
 	it('the capture screen', () => {
-		expect(es.cap_title('90r', 95)).toBe('Falta un par de páginas después del folio 90r');
 		expect(es.cap_where).toBe('Dónde va');
 		expect(es.cap_from_review).toBe('Marcado en la revisión de Fisqua');
 		expect(es.cap_after).toBe('Después de capturar');
-		expect(es.cap_another_q('92r')).toBe(
-			'Quedó capturado. ¿Falta otro par de páginas antes del folio 92r?'
-		);
 		expect(es.cap_another).toBe('Capturar otro aquí');
 		expect(es.cap_last).toBe('Ese era el último');
 		expect(es.cap_order_note(95, 'img_0798')).toBe(
@@ -49,9 +44,6 @@ describe('placeholder openings, Spanish (approved)', () => {
 
 	it('the close dialog', () => {
 		expect(es.close_title).toBe('Aquí no hay nada que capturar');
-		expect(es.close_body('90r')).toBe(
-			'Al cerrarlo, el par de páginas vacío que va después del folio 90r queda en el volumen con tu motivo, para que quienes revisan sepan qué comprobaste.'
-		);
 		expect(es.close_legend).toBe('¿Qué encontraste?');
 		expect(es.close_reason_skip).toBe('La foliación salta un número; no falta ninguna hoja');
 		expect(es.close_reason_leaf_missing).toBe('Al volumen le falta esa hoja');
@@ -83,42 +75,37 @@ describe('placeholder openings, Spanish (approved)', () => {
 	});
 });
 
-describe('placeholder openings, without a folio or a capture number (new, not yet reviewed)', () => {
+describe('placeholder openings, without a folio or a capture number', () => {
 	it('Spanish', () => {
-		expect(es.mark_body(95, null)).toBe(
+		expect(es.mark_body(95)).toBe(
 			'El par que falta va después del registro 95. Captua pone ahí un par de páginas vacío y lo agrega a la lista Por recapturar.'
 		);
-		expect(es.cap_title(null, 95)).toBe('Falta un par de páginas después del registro 95');
-		expect(es.cap_another_q(null)).toBe('Quedó capturado. ¿Falta otro par de páginas aquí?');
+		expect(es.cap_title(95)).toBe('Falta un par de páginas después del registro 95');
+		expect(es.cap_another_q).toBe('Quedó capturado. ¿Falta otro par de páginas aquí?');
 		expect(es.cap_order_note(1234, null)).toBe(
 			'El orden y los nombres de archivo son independientes. Este par va después del registro 1234; sus archivos llevan el siguiente número de captura del volumen.'
 		);
-		expect(es.close_body(null)).toBe(
-			'Al cerrarlo, el par de páginas vacío queda en el volumen con tu motivo, para que quienes revisan sepan qué comprobaste.'
+		expect(es.close_body).toBe(
+			'El par de páginas vacío queda cerrado en el volumen, con el motivo que indiques, para que quienes revisan sepan qué comprobaste.'
 		);
 		expect(es.retakes_volume_pending(1)).toBe('1 pendiente');
 		expect(es.retakes_volume_pending(4)).toBe('4 pendientes');
 	});
 
 	it('English', () => {
-		expect(en.mark_body(95, '90r')).toBe(
-			'After record 95, which ends at folio 90r. Captua puts an empty opening in its place, and it is listed with the retakes.'
-		);
-		expect(en.mark_body(95, null)).toBe(
+		expect(en.mark_body(95)).toBe(
 			'After record 95. Captua puts an empty opening in its place, and it is listed with the retakes.'
 		);
-		expect(en.cap_title('90r', 95)).toBe('Missing opening after folio 90r');
-		expect(en.cap_title(null, 95)).toBe('Missing opening after record 95');
-		expect(en.cap_another_q('92r')).toBe('Captured. Is another opening missing before folio 92r?');
-		expect(en.cap_another_q(null)).toBe('Captured. Is another opening missing here?');
+		expect(en.cap_title(95)).toBe('Missing opening after record 95');
+		expect(en.cap_another_q).toBe('Captured. Is another opening missing here?');
 		expect(en.cap_order_note(95, 'img_0798')).toBe(
 			"Order and file names are separate. This opening's place is after record 95. Its files take the volume's next capture number, img_0798."
 		);
 		expect(en.cap_order_note(95, null)).toBe(
 			"Order and file names are separate. This opening's place is after record 95. Its files take the volume's next capture number."
 		);
-		expect(en.close_body('90r')).toBe(
-			'The empty opening after folio 90r is closed and stays in the volume with your reason, so reviewers can see what was checked.'
+		expect(en.close_body).toBe(
+			'The empty opening is closed and stays in the volume with your reason, so reviewers can see what was checked.'
 		);
 		expect(en.retakes_page_missing_row('left')).toBe(
 			'The even/verso page was never photographed. A capture with both cameras replaces the opening.'
@@ -173,5 +160,15 @@ describe('reviewed changes to the new strings (round 3)', () => {
 		expect(es.close_page_body).toBe(
 			'Al cerrarla, la página que falta queda registrada en el volumen con tu motivo, para que quienes revisan sepan qué comprobaste.'
 		);
+	});
+});
+
+describe('no placeholder text names a folio', () => {
+	it('in either catalogue', () => {
+		for (const cat of [es, en]) {
+			for (const t of [cat.mark_body(95), cat.cap_title(95), cat.cap_another_q, cat.close_body]) {
+				expect(t).not.toMatch(/folio/i);
+			}
+		}
 	});
 });

@@ -44,16 +44,16 @@ def _refused(resp, status, code, message):
 
 @pytest.mark.unit
 def test_a_project_with_volumes_and_records_is_project_not_empty(client, db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     p = _project(db_session)
-    db_session.add(Collection(name="Tomo", project_id=p.id))
+    db_session.add(Volume(name="Tomo", project_id=p.id))
     db_session.commit()
     _record(db_session, project_id=p.id, title="R1")
     _record(db_session, project_id=p.id, title="R2")
     detail = _refused(
         _delete(client, p), 409, "project_not_empty",
-        "Cannot delete a non-empty project: 1 collection(s) and 2 record(s) remain. Move or delete them first.")
-    assert detail["collections"] == 1 and detail["records"] == 2
+        "Cannot delete a non-empty project: 1 volume(s) and 2 record(s) remain. Move or delete them first.")
+    assert detail["volumes"] == 1 and detail["records"] == 2
     assert _still_there(db_session, p)
 
 
@@ -118,9 +118,9 @@ def test_files_that_cannot_be_removed_are_project_files_remove_failed(client, db
 
 @pytest.mark.unit
 def test_an_unreadable_drive_for_a_testing_project_stays_a_503_with_a_string_detail(client, db_session, monkeypatch):
-    from app.core import testing_space
+    from app.core import testing_space, testing_space_files
     p = _project(db_session, name=testing_space.TESTING_PROJECT_PREFIX + "Pruebas", testing=True)
-    monkeypatch.setattr(testing_space, "remove_project_directory", lambda db, name: None)
+    monkeypatch.setattr(testing_space_files, "remove_project_directory", lambda db, name: None)
     resp = _delete(client, p)
     assert resp.status_code == 503, resp.text
     assert "cannot be read now" in resp.json()["detail"]

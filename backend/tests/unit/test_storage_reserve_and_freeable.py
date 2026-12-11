@@ -24,7 +24,7 @@ touched or anything written; the testing account keeps its own reserve
 
     python -m pytest tests/unit/test_storage_reserve_and_freeable.py
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 from datetime import datetime, timezone
@@ -44,7 +44,7 @@ def _wait(client, vol, job_id, timeout=30):
 
     deadline = time.time() + timeout
     while time.time() < deadline:
-        body = client.get(f"/collections/{vol.id}/offsite/jobs/{job_id}").json()
+        body = client.get(f"/volumes/{vol.id}/offsite/jobs/{job_id}").json()
         if body["state"] in ("done", "failed"):
             return body
         time.sleep(0.05)
@@ -62,11 +62,11 @@ def test_an_operator_may_plan_free_and_read_the_job(remote, client, db_session, 
     _as("operator")
     vol, _, _ = _received(db_session, override_projects_root)
 
-    plan = client.get(f"/collections/{vol.id}/offsite/free")
+    plan = client.get(f"/volumes/{vol.id}/offsite/free")
     assert plan.status_code == 200, plan.text
     assert plan.json()["would_free"]["files"] == 3
 
-    started = client.post(f"/collections/{vol.id}/offsite/free")
+    started = client.post(f"/volumes/{vol.id}/offsite/free")
     assert started.status_code == 202, started.text
     body = _wait(client, vol, started.json()["job_id"])
     assert body["state"] == "done" and body["result"]["freed"]["files"] == 3, body
@@ -84,17 +84,17 @@ def test_an_operator_is_refused_restore_and_a_restore_jobs_status(read_remote, c
     _free(db_session, vol)
 
     _as("operator")
-    assert client.post(f"/collections/{vol.id}/offsite/restore").status_code == 403
+    assert client.post(f"/volumes/{vol.id}/offsite/restore").status_code == 403
     assert not _paths(override_projects_root, "f2.jpg")[0].exists()
 
     _as("admin")
-    started = client.post(f"/collections/{vol.id}/offsite/restore")
+    started = client.post(f"/volumes/{vol.id}/offsite/restore")
     assert started.status_code == 202, started.text
     job_id = started.json()["job_id"]
     assert _wait(client, vol, job_id)["state"] == "done"
 
     _as("operator")
-    refused = client.get(f"/collections/{vol.id}/offsite/jobs/{job_id}")
+    refused = client.get(f"/volumes/{vol.id}/offsite/jobs/{job_id}")
     assert refused.status_code == 403, refused.text
     assert "result" not in refused.json()
 
@@ -103,10 +103,10 @@ def test_an_operator_is_refused_restore_and_a_restore_jobs_status(read_remote, c
 def test_the_reviewer_is_refused_every_offsite_route(remote, client, db_session, override_projects_root):
     vol, _, _ = _received(db_session, override_projects_root)
     _as("reviewer")
-    assert client.get(f"/collections/{vol.id}/offsite/free").status_code == 403
-    assert client.post(f"/collections/{vol.id}/offsite/free").status_code == 403
-    assert client.post(f"/collections/{vol.id}/offsite/restore").status_code == 403
-    assert client.get(f"/collections/{vol.id}/offsite/jobs/no-such-job").status_code == 403
+    assert client.get(f"/volumes/{vol.id}/offsite/free").status_code == 403
+    assert client.post(f"/volumes/{vol.id}/offsite/free").status_code == 403
+    assert client.post(f"/volumes/{vol.id}/offsite/restore").status_code == 403
+    assert client.get(f"/volumes/{vol.id}/offsite/jobs/no-such-job").status_code == 403
     assert client.get("/system/storage/freeable").status_code == 403
     assert _paths(override_projects_root, "f2.jpg")[0].exists()
 
@@ -114,10 +114,10 @@ def test_the_reviewer_is_refused_every_offsite_route(remote, client, db_session,
 @pytest.mark.unit
 def test_the_testing_account_is_refused_every_offsite_route_and_the_list(unit):
     vol = unit.real_volume.id
-    for method, path in (("GET", f"/collections/{vol}/offsite/free"),
-                         ("POST", f"/collections/{vol}/offsite/free"),
-                         ("POST", f"/collections/{vol}/offsite/restore"),
-                         ("GET", f"/collections/{vol}/offsite/jobs/no-such-job"),
+    for method, path in (("GET", f"/volumes/{vol}/offsite/free"),
+                         ("POST", f"/volumes/{vol}/offsite/free"),
+                         ("POST", f"/volumes/{vol}/offsite/restore"),
+                         ("GET", f"/volumes/{vol}/offsite/jobs/no-such-job"),
                          ("GET", "/system/storage/freeable")):
         resp = unit.client.request(method, path, headers=unit.headers["testing"])
         assert resp.status_code == 403, (method, path, resp.text)
@@ -142,10 +142,10 @@ def _project(db, name="P", testing=False):
 
 
 def _vol(db, name, stem, *, kept=False, testing=False):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     project = _project(db, TP + "Pruebas", testing=True) if testing else _project(db)
-    vol = Collection(name=name, project_id=project.id, filename_stem=stem, kept_on_unit=kept,
+    vol = Volume(name=name, project_id=project.id, filename_stem=stem, kept_on_unit=kept,
                      testing=testing)
     db.add(vol)
     db.commit()
@@ -161,7 +161,7 @@ def _img(db, vol, name, size, *, verified=True, preview=None, freed=False, previ
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage, RecordRejection
 
-    rec = Record(title=name, collection_id=vol.id, capture_mode="single", status=status,
+    rec = Record(title=name, volume_id=vol.id, capture_mode="single", status=status,
                  missing_side=missing_side, closed_reason=closed_reason)
     db.add(rec)
     db.commit()
@@ -216,18 +216,18 @@ def _world(db):
 
 @pytest.mark.unit
 def test_the_list_holds_only_the_volumes_freeing_is_on_offer_for_largest_first(db_session):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     a, b, half = _world(db_session)
 
     listed = freeable_volumes(db_session)
 
     assert listed["volumes"] == [
-        {"collection_id": b.id, "project_id": b.project_id, "name": "Tomo B", "filename_stem": "xx-b",
+        {"volume_id": b.id, "project_id": b.project_id, "name": "Tomo B", "filename_stem": "xx-b",
          "files": 2, "bytes": 1000, "unmeasured_files": 1},
-        {"collection_id": a.id, "project_id": a.project_id, "name": "Tomo A", "filename_stem": "xx-a",
+        {"volume_id": a.id, "project_id": a.project_id, "name": "Tomo A", "filename_stem": "xx-a",
          "files": 2, "bytes": 400, "unmeasured_files": 0},
-        {"collection_id": half.id, "project_id": half.project_id, "name": "Medio", "filename_stem": "xx-half",
+        {"volume_id": half.id, "project_id": half.project_id, "name": "Medio", "filename_stem": "xx-half",
          "files": 1, "bytes": 50, "unmeasured_files": 0},
     ]
     assert listed["total"] == {"volumes": 3, "files": 5, "bytes": 1450, "unmeasured_files": 1}
@@ -236,7 +236,7 @@ def test_the_list_holds_only_the_volumes_freeing_is_on_offer_for_largest_first(d
 
 @pytest.mark.unit
 def test_a_volume_with_a_record_not_sent_to_review_is_left_out_and_counted(db_session):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     a, b, half = _world(db_session)
     unsent = _vol(db_session, "Sin enviar", "xx-unsent")
@@ -260,7 +260,7 @@ def test_a_volume_with_a_record_not_sent_to_review_is_left_out_and_counted(db_se
 def test_only_a_record_sending_would_send_holds_a_volume_out_of_the_list(db_session):
     """An open missing record and a record prepared for a retake stay captured when the volume is sent, so they do
     not hold it back; a closed missing record still captured is sent, so it does."""
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     open_missing = _vol(db_session, "Falta abierta", "xx-open")
     _img(db_session, open_missing, "om1.jpg", 30)
@@ -300,7 +300,7 @@ def _raw_on_card(db, root, vol, name, *, master: bytes = None, preview: bytes = 
         side.parent.mkdir(parents=True, exist_ok=True)
         side.write_bytes(preview)
     size = len(master) if master is not None else 1000
-    rec = Record(title=name, collection_id=vol.id, capture_mode="single", status="in_review")
+    rec = Record(title=name, volume_id=vol.id, capture_mode="single", status="in_review")
     db.add(rec)
     db.commit()
     img = RecordImage(record_id=rec.id, filename=name, file_path=str(path), format="CR2",
@@ -320,7 +320,7 @@ def _raw_on_card(db, root, vol, name, *, master: bytes = None, preview: bytes = 
 @pytest.mark.unit
 def test_a_volume_whose_masters_are_freed_lists_the_bytes_of_its_previews_on_the_card(
         db_session, override_projects_root):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     vol = _vol(db_session, "Previas", "xx-previews")
     _raw_on_card(db_session, override_projects_root, vol, "p1.CR2", preview=b"x" * 1000, freed=True)
@@ -333,7 +333,7 @@ def test_a_volume_whose_masters_are_freed_lists_the_bytes_of_its_previews_on_the
 
 @pytest.mark.unit
 def test_a_mixed_volume_lists_its_masters_and_its_previews(db_session, override_projects_root):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     vol = _vol(db_session, "Mixto", "xx-mixed")
     _raw_on_card(db_session, override_projects_root, vol, "m1.CR2", master=b"m" * 500, preview=b"p" * 700)
@@ -353,14 +353,14 @@ def test_a_mixed_volume_lists_its_masters_and_its_previews(db_session, override_
 def test_a_preview_restored_between_the_aggregate_and_the_measurement_is_not_counted(
         db_session, override_projects_root, monkeypatch):
     """A row changed between the two reads: the measurement adds no file the aggregate did not count."""
-    import app.core.offsite_free as of
+    from app.core import offsite_freeable
     from app.models.record import RecordImage
 
     vol = _vol(db_session, "Restaurada", "xx-restored")
     img = _raw_on_card(db_session, override_projects_root, vol, "r1.CR2", master=b"m" * 500, preview=b"p" * 300)
     img.preview_freed_at, img.preview_freed_bytes = _NOW, 300
     db_session.commit()
-    real = of._measure_on_card
+    real = offsite_freeable._measure_on_card
 
     def restore_then_measure(db, volumes):
         # A restore of the preview commits between the aggregate and this read.
@@ -369,16 +369,16 @@ def test_a_preview_restored_between_the_aggregate_and_the_measurement_is_not_cou
         db.commit()
         real(db, volumes)
 
-    monkeypatch.setattr(of, "_measure_on_card", restore_then_measure)
+    monkeypatch.setattr(offsite_freeable, "_measure_on_card", restore_then_measure)
 
-    row, = of.freeable_volumes(db_session)["volumes"]
+    row, = offsite_freeable.freeable_volumes(db_session)["volumes"]
 
     assert (row["files"], row["bytes"], row["unmeasured_files"]) == (1, 500, 0)
 
 
 @pytest.mark.unit
 def test_a_preview_or_master_not_on_the_card_stays_unmeasured(db_session, override_projects_root):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     vol = _vol(db_session, "Falta", "xx-missing")
     _raw_on_card(db_session, override_projects_root, vol, "f1.CR2", master=b"m" * 100)  # no preview file
@@ -390,10 +390,83 @@ def test_a_preview_or_master_not_on_the_card_stays_unmeasured(db_session, overri
     assert (row["files"], row["bytes"], row["unmeasured_files"]) == (4, 150, 2)
 
 
+@pytest.fixture
+def drive(tmp_path, monkeypatch):
+    """An external drive named by a storage override file, as on a unit with one; returns the drive's projects root."""
+    import json
+
+    from app.core import storage_override
+
+    root = tmp_path / "drive" / "projects"
+    root.mkdir(parents=True)
+    override = tmp_path / "storage-override.json"
+    override.write_text(json.dumps({"projects_root": str(root)}))
+    monkeypatch.setattr(storage_override, "_OVERRIDE_FILE", override)
+    return root
+
+
+@pytest.mark.unit
+def test_the_list_reads_the_storage_override_once_however_many_files_it_measures(db_session, drive, monkeypatch):
+    """The storage roots are resolved once for the measurement, not once per file (NEH-495)."""
+    from app.core import offsite_freeable
+    from app.core import storage_override
+
+    vol = _vol(db_session, "Muchas previas", "xx-many")
+    for n in range(6):
+        _raw_on_card(db_session, drive, vol, f"m{n}.CR2", preview=b"p" * 10, freed=True)
+    reads = []
+    real_read = storage_override.get_storage_override
+
+    def counting_read():
+        reads.append(1)
+        return real_read()
+
+    monkeypatch.setattr(storage_override, "get_storage_override", counting_read)
+    during = []
+    real_measure = offsite_freeable._measure_on_card
+
+    def measure(db, volumes):
+        before = len(reads)
+        real_measure(db, volumes)
+        during.append(len(reads) - before)
+
+    monkeypatch.setattr(offsite_freeable, "_measure_on_card", measure)
+
+    row, = offsite_freeable.freeable_volumes(db_session)["volumes"]
+
+    assert (row["files"], row["bytes"], row["unmeasured_files"]) == (6, 60, 0)
+    assert during == [1]
+
+
+@pytest.mark.unit
+def test_the_list_measures_no_file_outside_storage_through_dots_or_a_symlink(db_session, drive, tmp_path):
+    """A stored path that leaves the storage roots is not measured, with the roots resolved once (NEH-495)."""
+    from app.core.offsite_freeable import freeable_volumes
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "d.jpg").write_bytes(b"o" * 111)
+    (outside / "s.jpg").write_bytes(b"o" * 222)
+    vol = _vol(db_session, "Fuera", "xx-out")
+    (drive / "xx-out" / "captures").mkdir(parents=True)
+    inside = drive / "xx-out" / "captures" / "i.jpg"
+    inside.write_bytes(b"i" * 5)
+    _img_at(db_session, vol, inside, None)
+    # Through `..`: the stored path starts in the volume's own folder and resolves outside every root.
+    _img_at(db_session, vol, drive / "xx-out" / "captures" / ".." / ".." / ".." / ".." / "outside" / "d.jpg", None)
+    # Through a symlink: a link inside the volume's folder to a directory outside every root.
+    (drive / "xx-out" / "linked").symlink_to(outside, target_is_directory=True)
+    _img_at(db_session, vol, drive / "xx-out" / "linked" / "s.jpg", None)
+
+    row, = freeable_volumes(db_session)["volumes"]
+
+    assert (row["files"], row["bytes"], row["unmeasured_files"]) == (3, 5, 2)
+
+
 @pytest.mark.unit
 def test_a_previews_only_volume_sorts_by_its_measured_size_and_the_total_adds_up(
         db_session, override_projects_root):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     small = _vol(db_session, "Pequeño", "xx-small")
     _img(db_session, small, "s1.jpg", 900)
@@ -408,7 +481,7 @@ def test_a_previews_only_volume_sorts_by_its_measured_size_and_the_total_adds_up
 
 @pytest.mark.unit
 def test_a_master_with_no_recorded_size_is_counted_as_unmeasured(db_session):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     vol = _vol(db_session, "Tomo", "xx-c")
     _img(db_session, vol, "c1.jpg", None)
@@ -420,7 +493,7 @@ def test_a_master_with_no_recorded_size_is_counted_as_unmeasured(db_session):
 
 @pytest.mark.unit
 def test_the_list_is_empty_on_a_unit_with_nothing_to_free(db_session):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     listed = freeable_volumes(db_session)
     assert (listed["volumes"], listed["total"]) == ([], {"volumes": 0, "files": 0, "bytes": 0, "unmeasured_files": 0})
@@ -450,7 +523,7 @@ class _Statements:
 @pytest.mark.unit
 def test_the_list_takes_the_same_few_queries_however_many_volumes_and_objects(db_session, tmp_path,
                                                                              override_projects_root):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     _world(db_session)
     on_card = _vol(db_session, "En la tarjeta", "xx-on-card")
@@ -497,7 +570,7 @@ def test_the_route_answers_the_administrator_and_the_operator(client, db_session
             resp = client.get("/system/storage/freeable")
             assert resp.status_code == 200, resp.text
             body = resp.json()
-            assert [v["collection_id"] for v in body["volumes"]] == [b.id, a.id, half.id]
+            assert [v["volume_id"] for v in body["volumes"]] == [b.id, a.id, half.id]
             assert body["total"]["bytes"] == 1450
             assert body["volumes_with_unsent_records"] == 0
             assert body["mode_allows"] is allows
@@ -563,10 +636,10 @@ def test_storage_that_cannot_be_read_reports_the_reserve_and_no_usable_space(cli
 def _route(unit, caller, name):
     project, volume = unit.real_project.name, unit.real_volume.id
     if name == "capture":
-        return unit.post(caller, "/cameras/capture", {"project_name": project, "collection_id": volume,
+        return unit.post(caller, "/cameras/capture", {"project_name": project, "volume_id": volume,
                                                        "camera_index": 0})
     if name == "dual":
-        return unit.post(caller, "/cameras/capture/dual", {"project_name": project, "collection_id": volume})
+        return unit.post(caller, "/cameras/capture/dual", {"project_name": project, "volume_id": volume})
     if name == "upload":
         return unit.client.post(f"/records/{unit.real_record_id}/images", headers=unit.headers[caller],
                                 files={"file": ("p.jpg", b"\xff\xd8upload", "image/jpeg")})
@@ -656,7 +729,7 @@ def test_creating_a_volume_is_not_refused_below_the_reserve(unit, disk, reserve)
     """Regression guard: the storage reserve refuses captures and uploads only, never a new volume."""
     reserve(2)
     disk.free = 0
-    resp = unit.post("admin", "/collections/", {"name": "Real 2", "project_id": unit.real_project.id,
+    resp = unit.post("admin", "/volumes/", {"name": "Real 2", "project_id": unit.real_project.id,
                                                 "filename_stem": "xx-real-2"})
     assert resp.status_code == 201, resp.text
 
@@ -665,7 +738,7 @@ def _testing_target(unit):
     project = unit.project()
     volume = unit.volume(project_id=project["id"])
     resp = unit.post("testing", "/records/", {"title": "Hoja", "capture_mode": "single",
-                                              "collection_id": volume["id"]})
+                                              "volume_id": volume["id"]})
     assert resp.status_code == 200, resp.text
     return project, volume, resp.json()["id"]
 
@@ -673,10 +746,10 @@ def _testing_target(unit):
 def _testing_route(unit, name, project, volume, record_id):
     if name == "capture":
         return unit.post("testing", "/cameras/capture", {"project_name": project["name"],
-                                                         "collection_id": volume["id"], "camera_index": 0})
+                                                         "volume_id": volume["id"], "camera_index": 0})
     if name == "dual":
         return unit.post("testing", "/cameras/capture/dual", {"project_name": project["name"],
-                                                              "collection_id": volume["id"]})
+                                                              "volume_id": volume["id"]})
     return unit.client.post(f"/records/{record_id}/images", headers=unit.headers["testing"],
                             files={"file": ("p.jpg", b"\xff\xd8upload", "image/jpeg")})
 
@@ -737,8 +810,8 @@ def test_an_unusable_drive_is_answered_as_before_not_by_the_reserve(unit, reserv
 # The refusals a capture had before the reserve come first: below the reserve, each still answers as it did.
 
 def _no_stem_volume(unit):
-    from app.models.collection import Collection
-    vol = Collection(name="Sin raíz", project_id=unit.real_project.id, filename_stem=None)
+    from app.models.volume import Volume
+    vol = Volume(name="Sin raíz", project_id=unit.real_project.id, filename_stem=None)
     unit.db.add(vol)
     unit.db.commit()
     return vol.id
@@ -751,13 +824,13 @@ def test_below_the_reserve_the_earlier_refusals_still_come_first(unit, disk, res
     reserve(2)
     disk.free = 0
     path = "/cameras/capture/dual" if dual else "/cameras/capture"
-    body = {"project_name": unit.real_project.name, "collection_id": unit.real_volume.id}
+    body = {"project_name": unit.real_project.name, "volume_id": unit.real_volume.id}
     if not dual:
         body["camera_index"] = 0
     if case == "missing-record":
         body["record_id"] = 999999
     elif case == "no-stem":
-        body["collection_id"] = _no_stem_volume(unit)
+        body["volume_id"] = _no_stem_volume(unit)
     elif dual:
         # afterRecordId inserts a record; it cannot be combined with record_id.
         body.update(record_id=unit.real_record_id, afterRecordId=unit.real_record_id)
@@ -779,7 +852,7 @@ def _img_at(db, vol, path, size):
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
 
-    rec = Record(title=str(path), collection_id=vol.id, capture_mode="single", status="in_review")
+    rec = Record(title=str(path), volume_id=vol.id, capture_mode="single", status="in_review")
     db.add(rec)
     db.commit()
     img = RecordImage(record_id=rec.id, filename=path.name, file_path=str(path), format="JPG", file_size=size)
@@ -793,7 +866,8 @@ def _img_at(db, vol, path, size):
 
 @pytest.mark.unit
 def test_a_volume_with_an_image_outside_its_own_folder_is_not_listed(db_session, override_projects_root):
-    from app.core.offsite_free import FreeRefused, NOT_IN_OWN_FOLDER_MESSAGE, freeable_volumes, plan_free
+    from app.core.offsite_free import FreeRefused, NOT_IN_OWN_FOLDER_MESSAGE, plan_free
+    from app.core.offsite_freeable import freeable_volumes
 
     root = override_projects_root
     own = _vol(db_session, "Propio", "xx-own")
@@ -815,8 +889,8 @@ def test_a_volume_with_an_image_outside_its_own_folder_is_not_listed(db_session,
 
 @pytest.mark.unit
 def test_the_list_probes_no_file_of_a_testing_or_kept_volume(db_session, monkeypatch):
-    import app.core.image_upload as image_upload
-    from app.core.offsite_free import freeable_volumes
+    from app.core import image_upload_keys
+    from app.core.offsite_freeable import freeable_volumes
 
     kept = _vol(db_session, "Guardado", "xx-kept")
     kept.kept_on_unit = True
@@ -827,13 +901,13 @@ def test_the_list_probes_no_file_of_a_testing_or_kept_volume(db_session, monkeyp
         _img(db_session, vol, name, 100)  # RAW, no preview row: the shared rule looks for its sidecar
 
     probed = []
-    real_local_file = image_upload.local_file
+    real_local_file = image_upload_keys.local_file
 
-    def recording(kind, file_path):
+    def recording(kind, file_path, *rest):
         probed.append(file_path)
-        return real_local_file(kind, file_path)
+        return real_local_file(kind, file_path, *rest)
 
-    monkeypatch.setattr(image_upload, "local_file", recording)
+    monkeypatch.setattr(image_upload_keys, "local_file", recording)
     listed = freeable_volumes(db_session)
 
     # Which volumes are listed is read from the database only: no file is looked
@@ -846,7 +920,8 @@ def test_the_list_probes_no_file_of_a_testing_or_kept_volume(db_session, monkeyp
 @pytest.mark.unit
 def test_restorable_is_whether_a_read_remote_is_configured(db_session, monkeypatch):
     from app.core import config
-    from app.core.offsite_free import freeable_volumes, restore_available
+    from app.core.offsite_freeable import freeable_volumes
+    from app.core.offsite_free import restore_available
 
     monkeypatch.setattr(config.settings, "OFFSITE_READ_REMOTE", "")
     assert restore_available() is False
@@ -867,12 +942,12 @@ def test_the_plan_and_the_free_say_whether_the_files_can_be_restored(remote, cli
     _as("operator")
     vol, raw, jpg = _received(db_session, override_projects_root)
     monkeypatch.setattr(config.settings, "OFFSITE_READ_REMOTE", "")
-    assert client.get(f"/collections/{vol.id}/offsite/free").json()["restorable"] is False
+    assert client.get(f"/volumes/{vol.id}/offsite/free").json()["restorable"] is False
     monkeypatch.setattr(config.settings, "OFFSITE_READ_REMOTE", str(remote.root))
-    assert client.get(f"/collections/{vol.id}/offsite/free").json()["restorable"] is True
+    assert client.get(f"/volumes/{vol.id}/offsite/free").json()["restorable"] is True
 
     monkeypatch.setattr(config.settings, "OFFSITE_READ_REMOTE", "")
-    started = client.post(f"/collections/{vol.id}/offsite/free")
+    started = client.post(f"/volumes/{vol.id}/offsite/free")
     assert started.status_code == 202, started.text
     body = _wait(client, vol, started.json()["job_id"])
     assert body["state"] == "done" and body["result"]["restorable"] is False, body
@@ -908,7 +983,7 @@ def test_the_export_refusal_for_freed_files_carries_restorable(remote, client, d
     _free(db_session, vol)
     monkeypatch.setattr(config.settings, "OFFSITE_READ_REMOTE", str(remote.root) if read_remote_set else "")
 
-    r = client.post(f"/collections/{vol.id}/export")
+    r = client.post(f"/volumes/{vol.id}/export")
     assert r.status_code == 409, r.text
     detail = r.json()["detail"]
     # The text is unchanged: the interface matches it.
@@ -929,9 +1004,9 @@ def test_the_volume_offsite_state_says_whether_a_restore_is_possible(client, db_
     vol = _vol(db_session, "Tomo", "xx-state")
     _as("reviewer")
     monkeypatch.setattr(config.settings, "OFFSITE_READ_REMOTE", "")
-    assert client.get(f"/collections/{vol.id}/offsite").json()["restorable"] is False
+    assert client.get(f"/volumes/{vol.id}/offsite").json()["restorable"] is False
     monkeypatch.setattr(config.settings, "OFFSITE_READ_REMOTE", "b2read:bucket")
-    assert client.get(f"/collections/{vol.id}/offsite").json()["restorable"] is True
+    assert client.get(f"/volumes/{vol.id}/offsite").json()["restorable"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -971,7 +1046,8 @@ def test_a_non_canonical_root_and_its_resolved_spelling_are_one_root(db_session,
     """Configured `<root>/cache/..`: an image stored under that spelling in `<stem>/` is in its own folder,
     as the free reads it; one outside `<stem>/` under both spellings is not. The list and the free agree."""
     from app.core import storage_override
-    from app.core.offsite_free import FreeRefused, NOT_IN_OWN_FOLDER_MESSAGE, _stem_volume, freeable_volumes
+    from app.core.offsite_free import FreeRefused, NOT_IN_OWN_FOLDER_MESSAGE, _stem_volume
+    from app.core.offsite_freeable import freeable_volumes
 
     root = override_projects_root
     (root / "cache").mkdir()
@@ -1000,7 +1076,7 @@ def test_the_old_layout_volumes_are_read_once_for_the_unit_and_no_null_empties_t
         db_session, override_projects_root):
     """The old-layout volumes are one set for the unit. A volume with no stem whose images are under the root, and a
     record outside every volume with its image there, neither enter the set nor empty the list."""
-    from app.core.offsite_free import _old_layout_volume_ids, freeable_volumes
+    from app.core.offsite_freeable import _old_layout_volume_ids, freeable_volumes
     from app.models.record import Record, RecordImage
 
     root = override_projects_root
@@ -1010,7 +1086,7 @@ def test_the_old_layout_volumes_are_read_once_for_the_unit_and_no_null_empties_t
     _img_at(db_session, legacy, root / "P" / "antiguo" / "images" / "main" / "l1.jpg", 20)
     no_stem = _vol(db_session, "Sin raíz", None)
     _img_at(db_session, no_stem, root / "P" / "sin" / "images" / "main" / "n1.jpg", 30)
-    loose = Record(title="suelto", collection_id=None, capture_mode="single", status="in_review")
+    loose = Record(title="suelto", volume_id=None, capture_mode="single", status="in_review")
     db_session.add(loose)
     db_session.commit()
     db_session.add(RecordImage(record_id=loose.id, filename="s1.jpg", file_path=str(root / "P" / "s1.jpg"),
@@ -1023,7 +1099,7 @@ def test_the_old_layout_volumes_are_read_once_for_the_unit_and_no_null_empties_t
 
 def _aggregate(statements: list) -> str:
     """The one statement of freeable_volumes that groups the verified objects by volume."""
-    grouped = [s for s in statements if "GROUP BY collections.id" in s and "offsite_objects" in s]
+    grouped = [s for s in statements if "GROUP BY volumes.id" in s and "offsite_objects" in s]
     assert len(grouped) == 1, grouped
     return grouped[0]
 
@@ -1033,7 +1109,7 @@ def test_the_aggregate_correlates_nothing_and_the_statements_do_not_grow_with_th
     """The per-volume aggregate is one SELECT with no subquery: the old-layout and records-to-send volumes are sets read
     once for the unit, not subqueries correlated with each volume (EXISTS, IN (SELECT ...) or a scalar subquery). A
     correlated subquery adds no statement, so the count alone cannot show it."""
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     small = _vol(db_session, "Uno", "xx-one")
     _img(db_session, small, "u1.jpg", 10)
@@ -1072,7 +1148,7 @@ def _raw_without_preview_row(db, root, vol, name, *, sidecar: bool):
 @pytest.mark.unit
 @pytest.mark.parametrize("sidecar", [False, True], ids=["no-sidecar", "sidecar-on-disk"])
 def test_a_volume_with_a_raw_image_and_no_preview_row_is_not_listed(db_session, override_projects_root, sidecar):
-    from app.core.offsite_free import freeable_volumes
+    from app.core.offsite_freeable import freeable_volumes
 
     root = override_projects_root
     jpg = _vol(db_session, "Con JPEG", "xx-jpg")
@@ -1135,7 +1211,7 @@ def test_the_list_route_touches_no_file_under_the_projects_root(client, db_sessi
 
 @pytest.mark.unit
 def test_the_list_reports_the_free_jobs_in_progress_and_no_restore_job(client, db_session):
-    from app.core.offsite_free import offsite_jobs
+    from app.core.offsite_free_jobs import offsite_jobs
 
     a = _vol(db_session, "Tomo A", "xx-ja")
     b = _vol(db_session, "Tomo B", "xx-jb")
@@ -1150,9 +1226,9 @@ def test_the_list_reports_the_free_jobs_in_progress_and_no_restore_job(client, d
     try:
         _as("operator")
         jobs = client.get("/system/storage/freeable").json()["jobs"]
-        assert sorted(jobs, key=lambda j: j["collection_id"]) == [
-            {"collection_id": a.id, "job_id": running.id, "state": "running"},
-            {"collection_id": b.id, "job_id": queued.id, "state": "queued"},
+        assert sorted(jobs, key=lambda j: j["volume_id"]) == [
+            {"volume_id": a.id, "job_id": running.id, "state": "running"},
+            {"volume_id": b.id, "job_id": queued.id, "state": "queued"},
         ]
     finally:
         for job in (running, queued, restore, done):

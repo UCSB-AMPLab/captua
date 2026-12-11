@@ -1,4 +1,4 @@
-"""The list import meets the stem directory checks of app.models.collection item by item.
+"""The list import meets the stem directory checks of app.models.volume item by item.
 
 A stem that is a project's directory, or whose `<projects root>/<stem>/`
 already holds files, is refused by the model's flush listener. The import
@@ -51,13 +51,13 @@ def test_an_item_whose_stem_is_a_project_directory_is_rejected_and_the_rest_crea
 
 @pytest.mark.unit
 def test_a_list_whose_project_would_take_a_stems_directory_is_refused_whole(client, db_session, reports_root):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     p = Project(name="Otro")
     db_session.add(p)
     db_session.commit()
-    db_session.add(Collection(name="V", project_id=p.id, filename_stem="xx-test-cesta"))
+    db_session.add(Volume(name="V", project_id=p.id, filename_stem="xx-test-cesta"))
     db_session.commit()
     _as("adm", "admin")
     doc = _list_with([_item(code="xx-test-950", stem="xx-test-950")])

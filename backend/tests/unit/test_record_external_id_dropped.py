@@ -1,7 +1,7 @@
 """`records` has no `external_id`; the reference code lives on the volume.
 
 Exchange contract 1.1 maps each Fisqua item onto a volume, so Fisqua's
-`referenceCode` is `collections.external_id` and a record carries none. The
+`referenceCode` is `volumes.external_id` and a record carries none. The
 column `c2d3e4f5a6b7` added to `records` had no writer and the frontend never
 read it, so `a7c1e9d2b4f6` drops it with its unique index, and the write-once
 guard that protected it goes with it.
@@ -24,10 +24,10 @@ def _user(username, role):
 
 def _client_as(client, username, role):
     from app.main import app
-    import app.api.records as records
+    import app.api.records_access as records_access
 
     user = _user(username, role)
-    for dep in (records.allow_contributor, records.allow_read_only):
+    for dep in (records_access.allow_contributor, records_access.allow_read_only):
         app.dependency_overrides[dep] = lambda u=user: u
     return client
 

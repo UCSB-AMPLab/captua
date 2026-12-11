@@ -1,5 +1,5 @@
-// The capture manifest download for Fisqua: GET /collections/{id}/capture-manifest
-// (export_capture_manifest in app/api/collections.py, built by
+// The capture manifest download for Fisqua: GET /volumes/{id}/capture-manifest
+// (export_capture_manifest in app/api/volumes.py, built by
 // app/core/capture_manifest.py).
 //
 // - Admins and operators only (allow_contributor), as with sending for review:
@@ -17,11 +17,11 @@
 //
 // No import of api.ts, so the tests run in plain node.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
-import type { Messages } from './i18n';
+import type { Messages, StringMessageKey } from './i18n';
 
-/** The roles allow_contributor admits (app/api/collections.py). */
+/** The roles allow_contributor admits (app/api/volumes.py). */
 const ALLOWED_ROLES = ['admin', 'operator'];
 
 /** RULES in app/core/capture_manifest.py, in the order problems are reported. */
@@ -69,6 +69,45 @@ function baseName(name: string): string {
 	return base.trim();
 }
 
+/** The file name Content-Disposition gives, quoted or not, without its path; null when it gives none. */
+function nameFromHeader(contentDisposition: string | null): string | null {
+	const match =
+		contentDisposition?.match(/filename="([^"]+)"/i) ??
+		contentDisposition?.match(/filename=([^;]+)/i);
+	return match ? baseName(match[1]) || null : null;
+}
+
+type ManifestBody = { generatedAt?: unknown; volumes?: { stem?: unknown }[] } | null;
+
+/** The first volume's stem in a manifest body; null when there is none. */
+function firstStem(doc: ManifestBody): string | null {
+	const stem = doc?.volumes?.[0]?.stem;
+	return typeof stem === 'string' && stem ? stem : null;
+}
+
+/** The YYYY-MM-DD of a manifest body's generatedAt; null when it has no whole date. */
+function generatedDate(doc: ManifestBody): string | null {
+	const date = typeof doc?.generatedAt === 'string' ? doc.generatedAt.slice(0, 10) : '';
+	return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
+}
+
+/**
+ * The name download_name would give, from the body's first stem and the date
+ * of generatedAt; null when the body is not JSON or lacks either.
+ */
+function nameFromBody(bodyText: string): string | null {
+	let doc: ManifestBody;
+	try {
+		doc = JSON.parse(bodyText);
+	} catch {
+		return null;
+	}
+	const stem = firstStem(doc);
+	const date = generatedDate(doc);
+	if (stem === null || date === null) return null;
+	return baseName(`capture-manifest_${stem}_${date}.json`) || null;
+}
+
 /**
  * The file name to save the manifest under: the server's, from
  * Content-Disposition; otherwise the one download_name would give, from the
@@ -78,70 +117,34 @@ export function captureManifestFilename(
 	contentDisposition: string | null,
 	bodyText: string
 ): string {
-	const match =
-		contentDisposition?.match(/filename="([^"]+)"/i) ??
-		contentDisposition?.match(/filename=([^;]+)/i);
-	if (match) {
-		const name = baseName(match[1]);
-		if (name) return name;
-	}
-	try {
-		const doc = JSON.parse(bodyText) as { generatedAt?: unknown; volumes?: { stem?: unknown }[] };
-		const stem = doc?.volumes?.[0]?.stem;
-		const date = typeof doc?.generatedAt === 'string' ? doc.generatedAt.slice(0, 10) : '';
-		if (typeof stem === 'string' && stem && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
-			const name = baseName(`capture-manifest_${stem}_${date}.json`);
-			if (name) return name;
-		}
-	} catch {
-		// Not JSON: the plain name below.
-	}
-	return FALLBACK_NAME;
+	return nameFromHeader(contentDisposition) ?? nameFromBody(bodyText) ?? FALLBACK_NAME;
 }
 
+const RULE_KEYS: Record<Rule, StringMessageKey> = {
+	tenant_missing: 'vol_manifest_rule_tenant_missing',
+	tenant_invalid: 'vol_manifest_rule_tenant_invalid',
+	no_stem: 'vol_manifest_rule_no_stem',
+	no_project: 'vol_manifest_rule_no_project',
+	records_captured: 'vol_manifest_rule_records_captured',
+	sequence_missing: 'vol_manifest_rule_sequence_missing',
+	sequence_repeated: 'vol_manifest_rule_sequence_repeated',
+	roles_invalid: 'vol_manifest_rule_roles_invalid',
+	capture_id_missing: 'vol_manifest_rule_capture_id_missing',
+	not_uploaded: 'vol_manifest_rule_not_uploaded',
+	preview_not_uploaded: 'vol_manifest_rule_preview_not_uploaded',
+	raw_without_preview: 'vol_manifest_rule_raw_without_preview',
+	upload_refused: 'vol_manifest_rule_upload_refused',
+	key_outside: 'vol_manifest_rule_key_outside',
+	filename_form: 'vol_manifest_rule_filename_form',
+	page_key_repeated: 'vol_manifest_rule_page_key_repeated',
+	sha256_missing: 'vol_manifest_rule_sha256_missing',
+	preview_sha256_missing: 'vol_manifest_rule_preview_sha256_missing',
+	no_pages: 'vol_manifest_rule_no_pages',
+	reference_code_differs: 'vol_manifest_rule_reference_code_differs'
+};
+
 function ruleText(rule: Rule, msgs: Messages): string {
-	switch (rule) {
-		case 'tenant_missing':
-			return msgs.col_manifest_rule_tenant_missing;
-		case 'tenant_invalid':
-			return msgs.col_manifest_rule_tenant_invalid;
-		case 'no_stem':
-			return msgs.col_manifest_rule_no_stem;
-		case 'no_project':
-			return msgs.col_manifest_rule_no_project;
-		case 'records_captured':
-			return msgs.col_manifest_rule_records_captured;
-		case 'sequence_missing':
-			return msgs.col_manifest_rule_sequence_missing;
-		case 'sequence_repeated':
-			return msgs.col_manifest_rule_sequence_repeated;
-		case 'roles_invalid':
-			return msgs.col_manifest_rule_roles_invalid;
-		case 'capture_id_missing':
-			return msgs.col_manifest_rule_capture_id_missing;
-		case 'not_uploaded':
-			return msgs.col_manifest_rule_not_uploaded;
-		case 'preview_not_uploaded':
-			return msgs.col_manifest_rule_preview_not_uploaded;
-		case 'raw_without_preview':
-			return msgs.col_manifest_rule_raw_without_preview;
-		case 'upload_refused':
-			return msgs.col_manifest_rule_upload_refused;
-		case 'key_outside':
-			return msgs.col_manifest_rule_key_outside;
-		case 'filename_form':
-			return msgs.col_manifest_rule_filename_form;
-		case 'page_key_repeated':
-			return msgs.col_manifest_rule_page_key_repeated;
-		case 'sha256_missing':
-			return msgs.col_manifest_rule_sha256_missing;
-		case 'preview_sha256_missing':
-			return msgs.col_manifest_rule_preview_sha256_missing;
-		case 'no_pages':
-			return msgs.col_manifest_rule_no_pages;
-		case 'reference_code_differs':
-			return msgs.col_manifest_rule_reference_code_differs;
-	}
+	return msgs[RULE_KEYS[rule]];
 }
 
 export interface ManifestProblemView {
@@ -173,13 +176,13 @@ export function manifestProblemViews(problems: unknown[], msgs: Messages): Manif
 		if (typeof rule !== 'string') continue;
 		const text = KNOWN_RULES.includes(rule)
 			? ruleText(rule as Rule, msgs)
-			: msgs.col_manifest_rule_other;
+			: msgs.vol_manifest_rule_other;
 		const ids = Array.isArray(record_ids)
 			? [...new Set(record_ids.filter((id): id is number => Number.isInteger(id)))].sort(
 					(a, b) => a - b
 				)
 			: [];
-		views.push({ rule, text, records: ids.length > 0 ? msgs.col_manifest_records(ids) : null });
+		views.push({ rule, text, records: ids.length > 0 ? msgs.vol_manifest_records(ids) : null });
 	}
 	return views;
 }
@@ -198,6 +201,6 @@ export function captureManifestRefusal(error: unknown, msgs: Messages): Manifest
 
 /** The message for a failed download that is not a refusal. */
 export function captureManifestErrorText(error: unknown, msgs: Messages): string {
-	if (statusOf(error) === 404) return msgs.col_manifest_err_not_found;
-	return msgs.col_manifest_err;
+	if (statusOf(error) === 404) return msgs.vol_manifest_err_not_found;
+	return msgs.vol_manifest_err;
 }

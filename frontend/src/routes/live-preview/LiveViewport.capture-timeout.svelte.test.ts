@@ -8,10 +8,11 @@
 // it behaves as after a successful capture; a 404 not_found says nothing
 // was saved; asks that fail for 180 s, an answer of in progress for 15
 // minutes, or a backend without the route say the outcome is unknown.
-// Every other failure behaves as before. Timers are faked; the capture and
-// the ask are mocked on camerasApi.
+// Every other failure behaves as before. An answer that arrives after
+// another volume, or after the viewport has gone, clears no notice written
+// since. Timers are faked; the capture and the ask are mocked on camerasApi.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { tick } from 'svelte';
@@ -120,12 +121,9 @@ const sentIds = (spy: { mock: { calls: unknown[][] } }) =>
 function baseProps(overrides: Record<string, unknown> = {}) {
 	return {
 		cameraMode: 'single' as const,
-		shutterSpeed: '1/125s',
-		iso: '100',
-		aperture: '5.6',
 		projectId: 1,
 		projectName: 'Test project',
-		collectionId: 1,
+		volumeId: 1,
 		onCaptureDone: vi.fn(),
 		devices: [],
 		rotateDeg: { 0: 0, 1: 0 },
@@ -510,7 +508,7 @@ describe('LiveViewport — a capture that ends in a timeout (NEH-381, NEH-401)',
 
 		press();
 		await settle();
-		await screen.rerender({ collectionId: 2 });
+		await screen.rerender({ volumeId: 2 });
 		await settle();
 		late.reject(new ApiError('x', { code: 'capture_abandoned', message: 'x' }, 409));
 		await settle();
@@ -648,7 +646,7 @@ describe('LiveViewport — a capture that ends in a timeout (NEH-381, NEH-401)',
 		await settle();
 		await endsUnknown(holder);
 		const asks = holder.lookup.mock.calls.length;
-		await screen.rerender({ collectionId: 2 });
+		await screen.rerender({ volumeId: 2 });
 		await settle();
 		holder.answers.splice(0, holder.answers.length, stored(6, [60]));
 		await advance(600_000);
@@ -727,7 +725,7 @@ describe('LiveViewport — a capture that ends in a timeout (NEH-381, NEH-401)',
 		await advance(5_000);
 		expect(holder.lookup).toHaveBeenCalledTimes(1);
 
-		await screen.rerender({ collectionId: 2 });
+		await screen.rerender({ volumeId: 2 });
 		await settle();
 		await advance(240_000);
 		expect(holder.lookup).toHaveBeenCalledTimes(1);
@@ -749,7 +747,7 @@ describe('LiveViewport — a capture belongs to the volume it began in (NEH-381)
 		press();
 		await settle();
 		await advance(60_000);
-		await screen.rerender({ collectionId: 2 });
+		await screen.rerender({ volumeId: 2 });
 		await settle();
 		await advance(60_000);
 		answer.reject(gatewayTimeout());
@@ -772,12 +770,41 @@ describe('LiveViewport — a capture belongs to the volume it began in (NEH-381)
 		press();
 		await settle();
 		await advance(5_000);
-		await screen.rerender({ collectionId: 2 });
+		await screen.rerender({ volumeId: 2 });
 		await settle();
 		await advance(10_000);
 		expect(get(cameraStatus).notice).toBeNull();
 		expect(noteText()).toBe('');
 	});
+
+	// The capture's answer arrives after the attempt stopped being the current
+	// one. The test writes a notice into the shared camera status in the
+	// meantime, standing in for whatever owns it then: the old attempt leaves it.
+	for (const [how, leave] of [
+		[
+			'another volume',
+			(screen: ReturnType<typeof renderViewport>) => screen.rerender({ volumeId: 2 })
+		],
+		['unmounted', (screen: ReturnType<typeof renderViewport>) => screen.unmount()]
+	] as const) {
+		it(`${how} while the request is pending: its answer leaves a notice written since`, async () => {
+			const answer = deferred<CaptureResponse>();
+			vi.spyOn(camerasApi, 'capture').mockReturnValue(answer.promise);
+			const holder = asker(running);
+			const screen = renderViewport(baseProps({ captureCheck: holder.captureCheck }));
+			await settle();
+
+			press();
+			await settle();
+			await leave(screen);
+			await settle();
+			cameraStatus.reportNotice('found');
+			answer.resolve({ success: true, record_id: 1, image_ids: [10] });
+			await settle();
+			expect(get(cameraStatus).notice).toBe('found');
+			expect(holder.confirmed).not.toHaveBeenCalled();
+		});
+	}
 
 	it('unmounted before 10 s: the still-working timer writes nothing into the shared camera status', async () => {
 		const answer = deferred<CaptureResponse>();
@@ -831,7 +858,7 @@ describe('LiveViewport — every other failure behaves as before (NEH-381)', () 
 		],
 		[
 			'a 404',
-			() => Promise.reject(new ApiError('Collection 7 not found', undefined, 404)),
+			() => Promise.reject(new ApiError('Volume 7 not found', undefined, 404)),
 			en.lv_err_volume_not_found
 		],
 		[

@@ -19,7 +19,9 @@
 #              db up and recreates the frontend container from the current tag.
 #   docker     keeps tags, the frontend container's image and whether db is
 #              running in files. `compose build frontend` points the tag at a
-#              new image id; `exec ... psql` saves what it is fed.
+#              new image id, one for each version of the checkout it builds
+#              (FAKE_BUILD_FAIL: the build fails, as it does offline);
+#              `exec ... psql` saves what it is fed.
 #   pixi       records each call with the lock it saw; `run db-upgrade` marks
 #              the database migrated.
 #   curl       answers /health when the unit is active and the version
@@ -40,13 +42,17 @@
 # file). With CAPTUA_TEST_DURABLE_LOG set to the case's log, each durable write
 # is logged among the fakes' calls.
 #
-# Version: 0.4.0
+# Version: 0.5.0
 
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(dirname "$HERE")"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/update-restore-test.XXXXXX")"
+# TMPDIR without the trailing slash it has on macOS, so the paths built
+# under WORK are the paths the scripts under test print.
+TMP_ROOT="${TMPDIR:-/tmp}"
+TMP_ROOT="${TMP_ROOT%/}"
+WORK="$(mktemp -d "$TMP_ROOT/update-restore-test.XXXXXX")"
 trap '[ -n "${KEEP_WORK:-}" ] || rm -rf "$WORK"' EXIT
 
 PASS=0
@@ -57,6 +63,9 @@ fail() { FAIL=$((FAIL + 1)); echo "  FAIL  $CASE: $1"; }
 
 OLD_IMG="sha256:$(printf 'a%.0s' $(seq 1 64))"
 NEW_IMG="sha256:$(printf 'b%.0s' $(seq 1 64))"
+# The image a build of A's code produces: a rollback that cannot put back the
+# image that served A builds one (NEH-428).
+A_BUILD_IMG="sha256:$(printf 'c%.0s' $(seq 1 64))"
 
 # ── Git, isolated from the user's configuration ─────────────────────────────
 export GIT_CONFIG_GLOBAL="$WORK/gitconfig"
@@ -250,7 +259,8 @@ if [ "$1" = compose ]; then
             exit 0 ;;
         build)
             [ -z "${FAKE_BUILD_FAIL:-}" ] || { echo "npm ERR! network" >&2; exit 1; }
-            echo "$NEW_IMG" > "$D/tag_captua-frontend_latest"; touch "$D/known_$NEW_IMG" ;;
+            case "$(cat "$PROJECT_ROOT/VERSION" 2>/dev/null)" in A) img="$A_BUILD_IMG" ;; *) img="$NEW_IMG" ;; esac
+            echo "$img" > "$D/tag_captua-frontend_latest"; touch "$D/known_$img" ;;
         up) touch "$D/db_running" ;;
         down) rm -f "$D/db_running" "$D/frontend_container" ;;
         stop) rm -f "$D/db_running" ;;
@@ -269,7 +279,9 @@ if [ "$1" = compose ]; then
                     # The tables the stem guard reads, in pg_dump's order. Rows
                     # may name @STATE@ for the case's state directory.
                     rows() { [ -z "$1" ] || printf '%b\n' "$1" | sed "s#@STATE@#$CAPTUA_TEST_STATE#g"; }
-                    printf 'COPY public.collections (id, name, description, filename_stem, created_at) FROM stdin;\n'
+                    # FAKE_DUMP_VOLUMES: a dump taken from revision 600735f4205d on.
+                    if [ -n "${FAKE_DUMP_VOLUMES:-}" ]; then vt=volumes; vc=volume_id; else vt=collections; vc=collection_id; fi
+                    printf 'COPY public.%s (id, name, description, filename_stem, created_at) FROM stdin;\n' "$vt"
                     rows "${FAKE_DUMP_COLLECTIONS:-}"
                     printf '\\.\n'
                     if [ -z "${FAKE_DUMP_NO_IMAGES:-}" ]; then
@@ -281,28 +293,79 @@ if [ "$1" = compose ]; then
                         rows "${FAKE_DUMP_RECORD_IMAGES:-}"
                         printf '\\.\n'
                     fi
-                    printf 'COPY public.records (id, title, collection_id, capture_mode) FROM stdin;\n'
+                    printf 'COPY public.records (id, title, %s, capture_mode) FROM stdin;\n' "$vc"
                     rows "${FAKE_DUMP_RECORDS:-}"
                     printf '\\.\n'
                     seq 1 300 ;;
                 psql)
+                    # Whether the schema has a version table (the stem guard asks when it
+                    # finds neither volumes table); FAKE_NO_ALEMBIC_VERSION: it has none.
+                    case "$*" in *"to_regclass('public.alembic_version')"*)
+                        [ -n "${FAKE_NO_ALEMBIC_VERSION:-}" ] || echo alembic_version; exit 0 ;; esac
                     case "$*" in *alembic_version*) echo "${FAKE_DB_REV:-rev-B}"; exit 0 ;; esac
                     case "$*" in
                         *"FROM pg_database WHERE datname"*)
                             [ -z "${FAKE_DB_UNREACHABLE:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
                             [ -n "${FAKE_DB_ABSENT:-}" ] || echo 1
                             exit 0 ;;
+                        # The sign-in sessions the rollback ends: whether the
+                        # database has users.token_version, its largest value,
+                        # and the update. FAKE_TV_NO_COLUMN_RESTORED: the
+                        # restored database lacks the column; FAKE_TV_READ_FAIL:
+                        # the reads of the database as it was before the
+                        # restore fail; FAKE_TV_UPDATE_FAIL: the update fails;
+                        # FAKE_TV_MAX: the largest value read before the restore.
+                        *users_token_version*)
+                            state="$(cat "$CASE_DIR/db_state" 2>/dev/null)"
+                            echo "token_version column asked of: $state" >> "$CASE_DIR/log"
+                            if [ "$state" = restored ]; then
+                                [ -n "${FAKE_TV_NO_COLUMN_RESTORED:-}" ] || echo 1
+                            else
+                                [ -z "${FAKE_TV_READ_FAIL:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                                echo 1
+                            fi
+                            exit 0 ;;
+                        *token_version_max*)
+                            echo "token_version max read from: $(cat "$CASE_DIR/db_state" 2>/dev/null)" >> "$CASE_DIR/log"
+                            [ -z "${FAKE_TV_READ_FAIL:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                            printf '%s\n' "${FAKE_TV_MAX:-0}"
+                            exit 0 ;;
+                        *"UPDATE public.users SET token_version"*)
+                            printf '%s\n' "$*" >> "$CASE_DIR/tv-updates"
+                            echo "token_version updated on: $(cat "$CASE_DIR/db_state" 2>/dev/null)" >> "$CASE_DIR/log"
+                            [ -z "${FAKE_TV_UPDATE_FAIL:-}" ] || { echo "ERROR: could not update" >&2; exit 1; }
+                            echo "UPDATE 3"
+                            exit 0 ;;
                         *"information_schema.columns"*)
                             [ -z "${FAKE_DB_UNREACHABLE:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                            # The guard asks about the table it found: FAKE_LIVE_TABLE, or collections.
+                            case "$*" in *"table_name = '${FAKE_LIVE_TABLE:-collections}'"*) ;; *) echo "psql: wrong table" >&2; exit 1 ;; esac
                             [ -n "${FAKE_NO_STEM_COLUMN:-}" ] || echo 1
+                            exit 0 ;;
+                        *volumes_tables*)
+                            [ -z "${FAKE_IDS_FAIL:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                            printf '%s\n' "${FAKE_VOLUMES_TABLES-collections}"
+                            exit 0 ;;
+                        *record_images_last_id*)
+                            printf '%s\n' "$*" >> "$CASE_DIR/id-queries"
+                            echo "images last id read from: $(cat "$CASE_DIR/db_state" 2>/dev/null)" >> "$CASE_DIR/log"
+                            [ -z "${FAKE_IDS_FAIL:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                            printf '%s\n' "${FAKE_IMAGES_LAST_ID:-}"
+                            exit 0 ;;
+                        *volumes_last_id*)
+                            printf '%s\n' "$*" >> "$CASE_DIR/id-queries"
+                            echo "volumes last id read from: $(cat "$CASE_DIR/db_state" 2>/dev/null)" >> "$CASE_DIR/log"
+                            [ -z "${FAKE_IDS_FAIL:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                            printf '%s\n' "${FAKE_VOLUMES_LAST_ID:-}"
                             exit 0 ;;
                         *to_regclass*)
                             [ -z "${FAKE_DB_UNREACHABLE:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
                             [ -z "${FAKE_DB_ABSENT:-}" ] || { echo "psql: database does not exist" >&2; exit 2; }
-                            [ -n "${FAKE_NO_COLLECTIONS_TABLE:-}" ] || echo "collections"
+                            [ -n "${FAKE_NO_COLLECTIONS_TABLE:-}" ] || echo "${FAKE_LIVE_TABLE:-collections}"
                             exit 0 ;;
                         *"filename_stem IS NOT NULL"*)
                             [ -z "${FAKE_DB_UNREACHABLE:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                            case "$*" in *"FROM ${FAKE_LIVE_TABLE:-collections} "*) ;; *) echo "psql: wrong table" >&2; exit 1 ;; esac
                             [ -z "${FAKE_NO_STEM_COLUMN:-}" ] || { echo "psql: column \"filename_stem\" does not exist" >&2; exit 1; }
                             [ -z "${FAKE_DB_ABSENT:-}" ] || { echo "psql: database does not exist" >&2; exit 2; }
                             [ -z "${FAKE_STEMMED:-}" ] || printf '%b\n' "$FAKE_STEMMED"
@@ -392,7 +455,7 @@ esac
 exec "$REAL_GIT" "$@"
 EOF2
 chmod +x "$FAKEBIN"/*
-export FAKEBIN OLD_IMG NEW_IMG
+export FAKEBIN OLD_IMG NEW_IMG A_BUILD_IMG
 
 # ── Fixture: one repository, deployed A, remote at B ───────────────────────
 UP="$WORK/up"
@@ -414,8 +477,15 @@ TESTPATHS="$TESTPATHS; s#/usr/local/bin/captua-system-helper#$FAKEBIN/captua-sys
 printf '#!/bin/sh\necho "helper $*" >> "$CASE_DIR/log"\nexit 0\n' > "$FAKEBIN/captua-system-helper"
 chmod +x "$FAKEBIN/captua-system-helper"
 sed "$TESTPATHS" "$SCRIPTS/update.sh" > "$UP/super/scripts/update.sh"
+for p in update-setup.sh update-rename-rows.sh update-rename-phase.sh update-dumps-crossing.sh update-restore.sh update-exit-pull.sh; do
+    sed "$TESTPATHS" "$SCRIPTS/$p" > "$UP/super/scripts/$p"
+done
 sed "$TESTPATHS" "$SCRIPTS/captua-rename.sh" > "$UP/super/scripts/captua-rename.sh"
+sed "$TESTPATHS" "$SCRIPTS/captua-rename-rows.sh" > "$UP/super/scripts/captua-rename-rows.sh"
 sed "$TESTPATHS" "$SCRIPTS/rollback-update.sh" > "$UP/super/scripts/rollback-update.sh"
+for p in rollback-update-setup.sh rollback-update-checks.sh rollback-update-move.sh; do
+    sed "$TESTPATHS" "$SCRIPTS/$p" > "$UP/super/scripts/$p"
+done
 cp "$SCRIPTS/captua-env.sh" "$UP/super/scripts/captua-env.sh"
 # captua-names.sh with its new names through the same paths, and its old
 # names (but the old update lock) under the case's state directory, where
@@ -502,6 +572,22 @@ g -C "$UP/super" checkout -q "$SHA_B" -- .
 g -C "$UP/super" commit -qam "B on A2"
 SHA_V2="$(branch_with v2 HEAD awk '{ print } NR == 1 { print "# captua-update-handover: 2" }')" || exit 1
 g -C "$UP/super" checkout -q dev
+
+# released <version>: a commit on A with <version> in VERSION, and a branch
+# up-<version> on it that carries B's files, for an update from a released
+# version and a rollback to it. Prints the first commit's id.
+released() {
+    g -C "$UP/super" checkout -q -b "rel-$1" "$SHA_A"
+    echo "$1" > "$UP/super/VERSION"
+    g -C "$UP/super" commit -qam "$1"
+    git -C "$UP/super" rev-parse HEAD
+    g -C "$UP/super" checkout -q -b "up-$1"
+    g -C "$UP/super" checkout -q "$SHA_B" -- .
+    g -C "$UP/super" commit -qam "B on $1"
+    g -C "$UP/super" checkout -q dev
+}
+SHA_REL_040="$(released 0.4.0)" || exit 1
+SHA_REL_050="$(released 0.5.0)" || exit 1
 
 # The unit: a clone on dev at A, tracking the remote's dev (at B).
 TEMPLATE="$WORK/template"
@@ -826,7 +912,8 @@ FAKE_NO_CONFIG_IMAGES=1 FAKE_NO_CONTAINER_NAME=1 FAKE_NO_PROJECT_NAME=1 \
 eq "$RC" 0 "exit status"
 head_is "$SHA_A" A
 has "THE FRONTEND IMAGE WAS NOT PUT BACK: Compose did not give the frontend image's name"
-tag_is "$NEW_IMG" "the new build (not put back)"
+logged "build frontend"
+tag_is "$A_BUILD_IMG" "a build of A's code"
 no_marker
 
 # ── An ordinary rollback: the environment the restored lock describes ───────
@@ -843,6 +930,43 @@ eq "$(cat "$CASE_DIR/pixi_env")" "lock-A" "pixi environment is A's again"
 before "pixi install --locked lock=lock-A" "systemctl start captua"
 has "Pixi env:  corresponds to the restored version (installed again for the restored backend/pixi.lock)"
 hasnt "NOT CONFIRMED"
+# The files of work done after the backup (NEH-340). A's VERSION is not a
+# release number, so the colour card sentence holds for any version.
+has "  Work done after the backup (pictures, colour card shots, retakes) is no
+  longer in the database; its pictures and shots remain on disk."
+has "  In a volume where a colour card set was photographed or retaken after
+  the backup, look at the volume's calibration folder before photographing
+  the next set there: a file in it can have no row in the restored
+  database, or a row made for an earlier shot, and a version before 0.5.0
+  numbers the next set from the database and can replace a file already
+  on disk."
+hasnt "the version put back"
+
+# The rollback to a release before 0.5.0 names it; one to 0.5.0 does not.
+FAKE_UNIT_AT="$SHA_REL_040" FAKE_UPSTREAM=up-0.4.0 FAKE_HEALTHY_VERSIONS="0.4.0 B" \
+    run_case "rollback to 0.4.0" --yes
+CASE="rollback to 0.4.0: the rollback"
+FAKE_HEALTHY_VERSIONS="0.4.0 B" \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+head_is "$SHA_REL_040" 0.4.0
+has "  Work done after the backup (pictures, colour card shots, retakes) is no
+  longer in the database; its pictures and shots remain on disk."
+has "  In a volume where a colour card set was photographed or retaken after
+  the backup, look at the volume's calibration folder before photographing
+  the next set there: the version put back (0.4.0) numbers the next set
+  from the database and can replace a file already on disk."
+
+FAKE_UNIT_AT="$SHA_REL_050" FAKE_UPSTREAM=up-0.5.0 FAKE_HEALTHY_VERSIONS="0.5.0 B" \
+    run_case "rollback to 0.5.0" --yes
+CASE="rollback to 0.5.0: the rollback"
+FAKE_HEALTHY_VERSIONS="0.5.0 B" \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+head_is "$SHA_REL_050" 0.5.0
+has "a version before 0.5.0
+  numbers the next set from the database"
+hasnt "the version put back"
 
 run_case "rollback after an update, offline" --yes
 CASE="rollback after an update, offline: the rollback"
@@ -856,7 +980,8 @@ has "/backend && pixi install --locked"
 has "      To fix: cd "
 hasnt "NOT CONFIRMED"
 
-# No record of the image that served A: one plain line, and no rebuild.
+# No record of the image that served A: the rollback builds the image from
+# A's code before it starts the unit, records it, and says so (NEH-428).
 run_case "rollback with no image recorded" --yes
 NO_IMG_STATE="$CAPTUA_TEST_STATE/backups/$(sed -n 's/^state: //p' "$CAPTUA_TEST_STATE/backups/pre-update-ref")"
 sed -i.bak 's/^previously-deployed-frontend-image:.*/previously-deployed-frontend-image: /' "$NO_IMG_STATE"
@@ -864,10 +989,67 @@ rm -f "$NO_IMG_STATE.bak"
 CASE="rollback with no image recorded: the rollback"
 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
 eq "$RC" 0 "exit status"
-has "Frontend:  no record of which image was serving when $SHA_A was deployed; the image was left as it is; $CAPTUA_TEST_STATE/backups/last-deployed-frontend removed, since the image that serves $SHA_A could not be confirmed."
+head_is "$SHA_A" A
+logged "build frontend"
+before "build frontend" "systemctl start captua"
+tag_is "$A_BUILD_IMG" "a build of A's code"
+eq "$(cat "$CASE_DIR/docker/frontend_container")" "$A_BUILD_IMG" "the frontend container runs the build of A's code"
+has "Frontend:  corresponds to the restored version (built again from the restored code)"
+eq "$(cat "$CAPTUA_TEST_STATE/backups/last-deployed-frontend")" "sha: $SHA_A"$'\n'"image: $A_BUILD_IMG" "last-deployed-frontend names A and the build"
+has "all"$'\n'"  correspond to the previous version."
 hasnt "Frontend:  UNKNOWN"
-hasnt "If in doubt"
-unlogged "build frontend"
+hasnt "not confirmed fully rolled back"
+
+# The same, offline: the build fails, the image is left as it is, and the
+# frontend line says so, with the command to run on a network.
+run_case "rollback with no image recorded, offline" --yes
+NO_IMG_STATE="$CAPTUA_TEST_STATE/backups/$(sed -n 's/^state: //p' "$CAPTUA_TEST_STATE/backups/pre-update-ref")"
+sed -i.bak 's/^previously-deployed-frontend-image:.*/previously-deployed-frontend-image: /' "$NO_IMG_STATE"
+rm -f "$NO_IMG_STATE.bak"
+CASE="rollback with no image recorded, offline: the rollback"
+FAKE_BUILD_FAIL=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+head_is "$SHA_A" A
+logged "build frontend"
+tag_is "$NEW_IMG" "B's build (left as it is)"
+active
+has "Frontend:  UNKNOWN: no record of which image was serving when $SHA_A was deployed; the image was left as it is; the build from the restored code failed, and it needs the npm registry"
+has "If in doubt: cd "
+has "build frontend && sudo systemctl restart captua"
+if [ -e "$CAPTUA_TEST_STATE/backups/last-deployed-frontend" ]; then fail "a frontend record remains"; else ok "no frontend record"; fi
+has "not confirmed fully rolled back"
+
+# No state record links the dump to the update (pre-update-ref is gone): the
+# code is still rolled back, so the environment is installed for A's lock and
+# the image is built from A's code (NEH-428).
+run_case "rollback with no state record" --yes
+rm -f "$CAPTUA_TEST_STATE/backups/pre-update-ref"
+CASE="rollback with no state record: the rollback"
+run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+head_is "$SHA_A" A
+logged "pixi install --locked lock=lock-A"
+eq "$(cat "$CASE_DIR/pixi_env")" "lock-A" "pixi environment is A's again"
+before "pixi install --locked lock=lock-A" "systemctl start captua"
+logged "build frontend"
+before "build frontend" "systemctl start captua"
+tag_is "$A_BUILD_IMG" "a build of A's code"
+has "Pixi env:  corresponds to the restored version (installed again for the restored backend/pixi.lock)"
+has "Frontend:  corresponds to the restored version (built again from the restored code)"
+hasnt "UNKNOWN"
+
+# The same, offline: neither the environment nor the image can be made; both
+# lines say so, as before.
+run_case "rollback with no state record, offline" --yes
+rm -f "$CAPTUA_TEST_STATE/backups/pre-update-ref"
+CASE="rollback with no state record, offline: the rollback"
+FAKE_PIXI_FAIL_LOCK=lock-A FAKE_BUILD_FAIL=1 \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+head_is "$SHA_A" A
+has "Pixi env:  does NOT correspond: the install for the restored backend/pixi.lock failed; it needs the network when packages are missing from pixi's cache."
+has "Frontend:  UNKNOWN: no pre-update-ref links a state record to this dump; the build from the restored code failed, and it needs the npm registry"
+tag_is "$NEW_IMG" "B's build (left as it is)"
 
 # A unit as setup.sh leaves it: last-deployed-SHA and the frontend record that
 # setup.sh writes for the version it installed. The first rollback finds the
@@ -906,14 +1088,34 @@ eq "$(sed -n 's/^previously-deployed-frontend-image: //p' "$CAPTUA_TEST_STATE/ba
 # says so.
 run_case "rollback whose image cannot be put back" --yes
 CASE="rollback whose image cannot be put back: the rollback"
-FAKE_RETAG_FAIL=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+FAKE_RETAG_FAIL=1 FAKE_BUILD_FAIL=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
 eq "$RC" 0 "exit status"
 has "THE FRONTEND IMAGE WAS NOT PUT BACK"
+logged "build frontend"
 if [ -e "$CAPTUA_TEST_STATE/backups/last-deployed-frontend" ]; then fail "a frontend record remains"; else ok "no frontend record"; fi
 case "$OUT" in
     *"Frontend:  "*"last-deployed-frontend removed, since the image that serves $SHA_A could not be confirmed"*) ok "the frontend line says the record was removed" ;;
     *) fail "the frontend line does not say the record was removed (output in $CASE_DIR/out)" ;;
 esac
+
+# The image cannot be put back, and the network is up: the rollback builds
+# it from A's code instead (NEH-428).
+run_case "rollback whose image cannot be put back, rebuilt" --yes
+CASE="rollback whose image cannot be put back, rebuilt: the rollback"
+FAKE_RETAG_FAIL=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+has "THE FRONTEND IMAGE WAS NOT PUT BACK"
+tag_is "$A_BUILD_IMG" "a build of A's code"
+has "Frontend:  corresponds to the restored version (built again from the restored code)"
+eq "$(cat "$CAPTUA_TEST_STATE/backups/last-deployed-frontend")" "sha: $SHA_A"$'\n'"image: $A_BUILD_IMG" "last-deployed-frontend names A and the build"
+
+# The image that served A is put back: nothing is built.
+run_case "rollback whose image is put back" --yes
+CASE="rollback whose image is put back: the rollback"
+run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+tag_is "$OLD_IMG" "the image that served A"
+unlogged "build frontend"
 
 # ── Failure after pixi reinstalled (before the stop) ────────────────────────
 CAPTUA_UPDATE_FAIL_AT=pixi run_case "fail after pixi" --yes
@@ -1085,8 +1287,13 @@ has "has NOT been started"
 has "rollback-update.sh --project-root="
 has "--yes $(dump_name)"
 hasnt "back online"
-if [ -x "$CAPTUA_TEST_STATE/rollback-update.sh" ] && cmp -s "$CAPTUA_TEST_STATE/rollback-update.sh" "$UP/super/scripts/rollback-update.sh"; then
-    ok "rollback-update.sh copied outside the checkout"
+COPIED=1
+for f in captua-names.sh captua-rename.sh captua-rename-rows.sh rollback-update-setup.sh rollback-update-checks.sh rollback-update-move.sh; do
+    cmp -s "$CAPTUA_TEST_STATE/$f" "$UP/super/scripts/$f" || COPIED=0
+done
+if [ -x "$CAPTUA_TEST_STATE/rollback-update.sh" ] && cmp -s "$CAPTUA_TEST_STATE/rollback-update.sh" "$UP/super/scripts/rollback-update.sh" \
+        && [ "$COPIED" -eq 1 ]; then
+    ok "rollback-update.sh copied outside the checkout, with the scripts it sources"
 else
     fail "rollback-update.sh not copied outside the checkout"
 fi
@@ -1122,6 +1329,65 @@ eq "$RC" 0 "exit status"
 head_is "$SHA_A" A
 db_is restored
 no_marker
+
+# ── The kept copy: all of it or none of it ──────────────────────────────────
+# The kept rollback-update.sh and the scripts it sources beside it are
+# written to <name>.tmp and renamed into place only when every copy is there.
+KEPT_FILES="captua-names.sh captua-rename-rows.sh captua-rename.sh rollback-update-setup.sh rollback-update-checks.sh rollback-update-move.sh rollback-update.sh"
+# An earlier kept copy, each file saying which it is, and a directory in the
+# way of captua-rename.sh's .tmp, so that one support file cannot be copied.
+KEPT_OLD='for f in $KEPT_FILES; do echo "old $f" > "$CAPTUA_TEST_STATE/$f"; done
+    chmod 755 "$CAPTUA_TEST_STATE/rollback-update.sh"
+    mkdir -p "$CASE_DIR/kept-before"; cp -p "$CAPTUA_TEST_STATE"/*.sh "$CASE_DIR/kept-before/"
+    mkdir "$CAPTUA_TEST_STATE/captua-rename.sh.tmp"'
+# Stale .tmp files of an interrupted earlier copy: replaced, never counted.
+KEPT_STALE='for f in $KEPT_FILES; do echo "stale $f" > "$CAPTUA_TEST_STATE/$f.tmp"; done'
+kept_unchanged() {  # every kept file byte for byte as before the attempt
+    local f same=1
+    for f in $KEPT_FILES; do cmp -s "$CAPTUA_TEST_STATE/$f" "$CASE_DIR/kept-before/$f" || same=0; done
+    if [ "$same" -eq 1 ]; then ok "the kept copy and the scripts beside it are as they were"; else fail "the kept copy changed: $(cd "$CAPTUA_TEST_STATE" && for f in $KEPT_FILES; do head -c 40 "$f" | head -n 1; done | tr '\n' '|')"; fi
+}
+kept_new() {  # every kept file is the checkout's, and no .tmp is left
+    local f same=1
+    for f in $KEPT_FILES; do cmp -s "$CAPTUA_TEST_STATE/$f" "$UP/super/scripts/$f" || same=0; done
+    if [ "$same" -eq 1 ] && [ -x "$CAPTUA_TEST_STATE/rollback-update.sh" ]; then ok "the kept copy and the scripts beside it are the checkout's"; else fail "the kept copy is not the checkout's"; fi
+    eq "$(find "$CAPTUA_TEST_STATE" -maxdepth 1 -name '*.tmp' | wc -l | tr -d ' ')" 0 "no .tmp file left beside the kept copy"
+}
+tmp_files() {  # the regular .tmp files beside the kept copy
+    find "$CAPTUA_TEST_STATE" -maxdepth 1 -type f -name '*.tmp' | wc -l | tr -d ' '
+}
+
+# update.sh's keep_rollback_copy, on a failed restore.
+FAKE_PRE="$KEPT_OLD" FAKE_MIGRATE_FAIL=1 FAKE_DIRTY_ON_MIGRATE=1 run_case "kept copy: one file cannot be copied" --yes
+eq "$RC" 1 "exit status"
+kept_unchanged
+eq "$(tmp_files)" 0 "no .tmp file left beside the kept copy"
+has "sudo $PROJECT_ROOT/scripts/rollback-update.sh --yes $(dump_name)"
+hasnt "rollback-update.sh --project-root="
+
+FAKE_PRE="$KEPT_STALE" FAKE_MIGRATE_FAIL=1 FAKE_DIRTY_ON_MIGRATE=1 run_case "kept copy: every file copied" --yes
+eq "$RC" 1 "exit status"
+kept_new
+has "sudo $CAPTUA_TEST_STATE/rollback-update.sh --project-root=$PROJECT_ROOT --yes $(dump_name)"
+
+# rollback-update.sh's copy of itself, run from the checkout.
+run_case "self copy: one file cannot be copied" --yes
+eval "$KEPT_OLD"
+CASE="self copy: one file cannot be copied: the rollback"
+run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 1 "exit status"
+has "Could not copy this script to $CAPTUA_TEST_STATE/rollback-update.sh"
+has "Aborting with nothing changed"
+kept_unchanged
+eq "$(tmp_files)" 0 "no .tmp file left beside the kept copy"
+active
+
+run_case "self copy: every file copied" --yes
+eval "$KEPT_STALE"
+CASE="self copy: every file copied: the rollback"
+run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+kept_new
 
 # ── The backend survives the stop: no backup, no migration ──────────────────
 FAKE_PGREP_STUCK=1 FAKE_MIGRATE_FAIL=1 run_case "backend survives the stop" --yes
@@ -1797,6 +2063,214 @@ eq "$RC" 0 "exit status"
 hasnt "may cut volumes off"
 db_is restored
 
+# The full-size files fetched before the restore are removed after it (4a);
+# a refused rollback leaves them, and nothing else under the root is touched.
+# Called after stem_case, which gives the case its own state directory.
+full_size_files() {
+    FULL_SIZE="$CAPTUA_TEST_STATE/projects/.captua-full-size"
+    mkdir -p "$FULL_SIZE/sub"
+    : > "$FULL_SIZE/img7-capture-0123abcd.jpg"
+    : > "$FULL_SIZE/.img8-capture-0123abcd.jpg.0a1b2c3d.part"
+    : > "$FULL_SIZE/sub/kept.jpg"
+}
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "full-size files fetched before the restore"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+full_size_files
+CASE="full-size files fetched before the restore: the rollback"
+FAKE_STEMMED="$STEMMED_7" run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+has "✓ Removed the full-size files fetched before the restore from $FULL_SIZE."
+if [ -z "$(find "$FULL_SIZE" -mindepth 1 -maxdepth 1 -type f)" ]; then ok "no full-size file is left"; else fail "full-size files are left: $(ls -A "$FULL_SIZE")"; fi
+if [ -e "$FULL_SIZE/sub/kept.jpg" ]; then ok "a subdirectory is left alone"; else fail "a subdirectory was emptied"; fi
+if [ -e "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg" ]; then ok "the volume's master is left"; else fail "the volume's master was removed"; fi
+
+# After the restore (4a), the reduced previews and export zips named for ids
+# above the restored sequences are removed: those ids have no row, and the
+# next images and volumes take them. Ids at or below keep their files. Export
+# zips are named volume_<id>_*.zip, and collection_<id>_*.zip when 0.4.x
+# wrote them; both are read (the 0.4.x name until 0.6.0).
+id_files() {
+    THUMBS="$CAPTUA_TEST_STATE/projects/libro-7/thumbnails"
+    EXPORTS="$CAPTUA_TEST_STATE/exports"
+    mkdir -p "$THUMBS" "$EXPORTS" "$CASE_DIR/elsewhere/thumbnails"
+    for n in 6 7 8 12; do : > "$THUMBS/img${n}_1600.jpg"; done
+    : > "$THUMBS/libro-7-img_0001_thumb.jpg"
+    : > "$THUMBS/img9_1600.jpg.part"
+    for n in 6 7 8 12; do
+        : > "$EXPORTS/collection_${n}_20261201T100000Z.zip"
+        : > "$EXPORTS/volume_${n}_20261202T100000Z.zip"
+    done
+    : > "$EXPORTS/collection_9_20261201T100000Z.zip.part"
+    : > "$EXPORTS/volume_9_20261202T100000Z.zip.part"
+    # Names that only resemble an export's are left alone.
+    : > "$EXPORTS/volumes_12_20261202T100000Z.zip"
+    : > "$EXPORTS/old-volume_12_20261202T100000Z.zip"
+    # A stem directory that is a symbolic link is not followed.
+    : > "$CASE_DIR/elsewhere/thumbnails/img99_1600.jpg"
+    ln -s "$CASE_DIR/elsewhere" "$CAPTUA_TEST_STATE/projects/linked-1"
+}
+present() { if [ -e "$1" ]; then ok "kept: ${1#"$CAPTUA_TEST_STATE/"}"; else fail "removed: ${1#"$CAPTUA_TEST_STATE/"}"; fi; }
+absent()  { if [ -e "$1" ]; then fail "left: ${1#"$CAPTUA_TEST_STATE/"}"; else ok "removed: ${1#"$CAPTUA_TEST_STATE/"}"; fi; }
+all_id_files_present() {
+    for n in 6 7 8 12; do
+        present "$THUMBS/img${n}_1600.jpg"
+        present "$EXPORTS/collection_${n}_20261201T100000Z.zip"; present "$EXPORTS/volume_${n}_20261202T100000Z.zip"
+    done
+}
+
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "files of ids above the restored sequences"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+id_files
+CASE="files of ids above the restored sequences: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_IMAGES_LAST_ID=7 FAKE_VOLUMES_LAST_ID=6 \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+logged "images last id read from: restored"
+logged "volumes last id read from: restored"
+present "$THUMBS/img6_1600.jpg"; present "$THUMBS/img7_1600.jpg"
+absent "$THUMBS/img8_1600.jpg"; absent "$THUMBS/img12_1600.jpg"
+present "$THUMBS/libro-7-img_0001_thumb.jpg"; present "$THUMBS/img9_1600.jpg.part"
+present "$EXPORTS/collection_6_20261201T100000Z.zip"; present "$EXPORTS/volume_6_20261202T100000Z.zip"
+absent "$EXPORTS/collection_7_20261201T100000Z.zip"; absent "$EXPORTS/collection_8_20261201T100000Z.zip"
+absent "$EXPORTS/collection_12_20261201T100000Z.zip"
+absent "$EXPORTS/volume_7_20261202T100000Z.zip"; absent "$EXPORTS/volume_8_20261202T100000Z.zip"
+absent "$EXPORTS/volume_12_20261202T100000Z.zip"
+present "$EXPORTS/collection_9_20261201T100000Z.zip.part"; present "$EXPORTS/volume_9_20261202T100000Z.zip.part"
+present "$EXPORTS/volumes_12_20261202T100000Z.zip"; present "$EXPORTS/old-volume_12_20261202T100000Z.zip"
+present "$CASE_DIR/elsewhere/thumbnails/img99_1600.jpg"
+has "✓ Removed 2 reduced preview(s) of images whose ids the restored database has not given yet (above 7)."
+has "✓ Removed 6 export(s) of volumes whose ids the restored database has not given yet (above 6)."
+hasnt "⚠ Could not read"
+# The value is never below the largest id in the table: a sequence set
+# below it (setval) would otherwise take rows' files. Only a real database
+# evaluates the query; the fake shows that each read asks for both.
+query_has() { if grep -qF -- "$1" "$CASE_DIR/id-queries" 2>/dev/null; then ok "the id query has: $1"; else fail "the id query lacks: $1"; fi; }
+query_has "GREATEST("
+query_has "(SELECT COALESCE(max(id), 0) FROM public.record_images)"
+query_has "(SELECT COALESCE(max(id), 0) FROM public.collections)"
+query_has "pg_get_serial_sequence('public.collections', 'id')"
+
+# A projects root that cannot be read (the drive of the storage override
+# disconnected, or a root that is not a directory) is named in a warning:
+# reduced previews there were not removed, and the operator is told which
+# files to remove by hand. The readable root is cleaned as before.
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "files of ids, a projects root that cannot be read"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+id_files
+printf '{\n  "projects_root": "%s"\n}\n' "$CASE_DIR/drive" > "$CAPTUA_TEST_STATE/storage-override.json"
+CASE="files of ids, a projects root that cannot be read: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_IMAGES_LAST_ID=7 FAKE_VOLUMES_LAST_ID=6 \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+present "$THUMBS/img7_1600.jpg"; absent "$THUMBS/img8_1600.jpg"; absent "$THUMBS/img12_1600.jpg"
+has "✓ Removed 2 reduced preview(s) of images whose ids the restored database has not given yet (above 7)."
+has "⚠ Could not read these projects roots, so the reduced previews in them were not removed:"
+has "      $CASE_DIR/drive"
+has "A page captured later and given an id above 7 can be shown the reduced preview of the earlier"
+has "<root>/<stem>/thumbnails/img<N>_1600.jpg, with N above 7"
+rm -f "$CAPTUA_TEST_STATE/storage-override.json"
+
+# After the rename the volumes table is `volumes`.
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "volumes table after the rename"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+id_files
+CASE="volumes table after the rename: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_VOLUMES_TABLES=volumes FAKE_IMAGES_LAST_ID=7 FAKE_VOLUMES_LAST_ID=6 \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+query_has "(SELECT COALESCE(max(id), 0) FROM public.volumes)"
+query_has "pg_get_serial_sequence('public.volumes', 'id')"
+absent "$EXPORTS/collection_7_20261201T100000Z.zip"; present "$EXPORTS/collection_6_20261201T100000Z.zip"
+absent "$EXPORTS/volume_7_20261202T100000Z.zip"; present "$EXPORTS/volume_6_20261202T100000Z.zip"
+
+# Both tables: which one holds the volumes cannot be told, so no export goes.
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "both volumes and collections tables"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+id_files
+CASE="both volumes and collections tables: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_VOLUMES_TABLES="volumes collections" FAKE_IMAGES_LAST_ID=7 FAKE_VOLUMES_LAST_ID=1 \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+unlogged "volumes last id read from"
+for n in 6 7 8 12; do present "$EXPORTS/collection_${n}_20261201T100000Z.zip"; present "$EXPORTS/volume_${n}_20261202T100000Z.zip"; done
+absent "$THUMBS/img8_1600.jpg"
+has "⚠ The restored database has both a volumes and a collections table; no export was removed."
+
+# Neither table.
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "no volumes table"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+id_files
+CASE="no volumes table: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_VOLUMES_TABLES="" FAKE_IMAGES_LAST_ID=7 FAKE_VOLUMES_LAST_ID=1 \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+unlogged "volumes last id read from"
+for n in 6 7 8 12; do present "$EXPORTS/collection_${n}_20261201T100000Z.zip"; present "$EXPORTS/volume_${n}_20261202T100000Z.zip"; done
+has "⚠ Could not read the last volume id of the restored database; no export was removed."
+
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "sequences that cannot be read"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+id_files
+CASE="sequences that cannot be read: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_IDS_FAIL=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+all_id_files_present
+has "⚠ Could not read the last image id of the restored database; no reduced preview was removed."
+has "⚠ Could not read the last volume id of the restored database; no export was removed."
+
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$NEW_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "sequences that are not numbers"
+: > "$CAPTUA_TEST_STATE/projects/libro-7/captures/libro-7-img_0001.jpg"
+id_files
+CASE="sequences that are not numbers: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_IMAGES_LAST_ID="" FAKE_VOLUMES_LAST_ID="7 8" \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+all_id_files_present
+has "⚠ Could not read the last image id of the restored database; no reduced preview was removed."
+has "⚠ Could not read the last volume id of the restored database; no export was removed."
+
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$OLD_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "files of ids, rollback refused"
+id_files
+CASE="files of ids, rollback refused: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_IMAGES_LAST_ID=1 FAKE_VOLUMES_LAST_ID=1 \
+    run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 1 "exit status"
+stems_untouched
+all_id_files_present
+
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$OLD_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "full-size files, rollback refused"
+full_size_files
+CASE="full-size files, rollback refused: the rollback"
+FAKE_STEMMED="$STEMMED_7" run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 1 "exit status"
+stems_untouched
+hasnt "Removed the full-size files"
+if [ -e "$FULL_SIZE/img7-capture-0123abcd.jpg" ]; then ok "the full-size files are left"; else fail "the full-size files were removed"; fi
+
 # Mixed: volume 7 intact, volume 8 not; a freed master missing on disk is
 # stored offsite and does not count; an image with no volume is reported.
 FAKE_DUMP_COLLECTIONS="$DUMP_7\n8\tLibro 8\t\\N\tlibro-8\t2026-10-01 00:00:00" \
@@ -1925,12 +2399,58 @@ has "✗ Could not check the current database for volumes with a stem directory"
 has "A check that cannot answer is not a clean result"
 stems_untouched
 
-stem_case "no collections table in the current database"
-CASE="no collections table in the current database: the rollback"
-FAKE_STEMMED="$STEMMED_7" FAKE_NO_COLLECTIONS_TABLE=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+stem_case "no volumes table and no schema version in the current database"
+CASE="no volumes table and no schema version in the current database: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_NO_COLLECTIONS_TABLE=1 FAKE_NO_ALEMBIC_VERSION=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
 eq "$RC" 0 "exit status"
 has "no volumes table, so no volume can lose its files"
 db_is restored
+
+# A database with a schema version and neither `volumes` nor `collections` is
+# one the guard cannot read: refused, never passed over.
+stem_case "neither volumes table in a database with a schema version"
+CASE="neither volumes table in a database with a schema version: the rollback"
+FAKE_STEMMED="$STEMMED_7" FAKE_NO_COLLECTIONS_TABLE=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 1 "exit status"
+has "✗ The current database has a schema version (alembic_version) but neither"
+hasnt "no volumes table, so no volume can lose its files"
+stems_untouched
+CASE="neither volumes table in a database with a schema version: accepted is still refused"
+FAKE_STEMMED="$STEMMED_7" FAKE_NO_COLLECTIONS_TABLE=1 run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes --accept-lost-stems "$(dump_name)"
+eq "$RC" 1 "exit status"
+stems_untouched
+
+# Revision 600735f4205d renamed collections to volumes: the unit's database
+# has `volumes` while a backup taken before the update has `collections`, and
+# a backup taken after it has `volumes` and records.volume_id. The guard reads
+# either.
+FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$OLD_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "volumes in the current database, collections in the backup"
+CASE="volumes in the current database, collections in the backup: the rollback"
+FAKE_LIVE_TABLE=volumes FAKE_STEMMED="$STEMMED_7" run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 1 "exit status"
+has "id 7  \"Libro 7\"  stem libro-7: 1 of 1 images not on disk"
+stems_untouched
+
+FAKE_DUMP_VOLUMES=1 FAKE_DUMP_COLLECTIONS="$DUMP_7" FAKE_DUMP_RECORDS="$RECORDS_7" \
+FAKE_DUMP_RECORD_IMAGES="700\t70\tlibro-7-img_0001.jpg\t$OLD_PATH\tjpg\tt\t\\N\t\\N" \
+    stem_case "volumes in the current database and in the backup"
+CASE="volumes in the current database and in the backup: the rollback"
+FAKE_LIVE_TABLE=volumes FAKE_STEMMED="$STEMMED_7" run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 1 "exit status"
+has "id 7  \"Libro 7\"  stem libro-7: 1 of 1 images not on disk"
+hasnt "some of them may be safe"
+list_has "7\tLibro 7\tlibro-7\t1\t1\t$CAPTUA_TEST_STATE/projects/rionegro/libro-7/images/main/libro-7-img_0001.jpg"
+stems_untouched
+
+# A volume the backup lacks is found through the current database's volumes table.
+FAKE_DUMP_VOLUMES=1 stem_case "volumes table: a volume the backup does not have"
+CASE="volumes table: a volume the backup does not have: the rollback"
+FAKE_LIVE_TABLE=volumes FAKE_STEMMED="$STEMMED_7" run_again "$PROJECT_ROOT/scripts/rollback-update.sh" --yes "$(dump_name)"
+eq "$RC" 1 "exit status"
+has "id 7  \"Libro 7\"  stem libro-7: not in the backup; its files are in $CAPTUA_TEST_STATE/projects/libro-7"
+stems_untouched
 
 stem_case "db container not running"
 rm -f "$CASE_DIR/docker/db_running" "$CASE_DIR/sys/active"
@@ -2468,6 +2988,97 @@ bash -c '. "$1/captua-names.sh"; . "$1/captua-rename.sh"; state_write 644 "$2" "
     _ "$SCRIPTS" "$KDIR/state/last-deployed-SHA" "$SHA_B"$'\n'
 eq "$(cat "$KDIR/state/last-deployed-SHA")" "$SHA_B" "replaces the file"
 if [ -e "$KDIR/state/last-deployed-SHA.tmp" ]; then fail "the temporary file is left"; else ok "no temporary file is left"; fi
+
+# ── A rollback ends every sign-in session ───────────────────────────────────
+# The largest token_version of the database as it was is read once the
+# backend is stopped, before the DROP; after the load every account's
+# token_version is set above both that value and its own restored value, in
+# one statement.
+TV_SQL_7="UPDATE public.users SET token_version = GREATEST(token_version, 7) + 1000000"
+TV_FILE_REL="backups/rollback-token-version"
+tv_update_is() {
+    eq "$(grep -c '' "$CASE_DIR/tv-updates" 2>/dev/null || echo 0)" 1 "one update of token_version"
+    case "$(cat "$CASE_DIR/tv-updates" 2>/dev/null)" in
+        *"-c $1") ok "the update is: $1" ;;
+        *) fail "the update is not '$1': $(cat "$CASE_DIR/tv-updates" 2>/dev/null)" ;;
+    esac
+}
+
+FAKE_HEALTHY_VERSIONS="A" run_case "sign-out" --yes
+CASE="sign-out: the rollback"
+FAKE_TV_MAX=7 run_again "$CAPTUA_TEST_STATE/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+logged "token_version max read from: migrated"
+before "systemctl stop captua" "token_version max read from: migrated"
+before "token_version max read from: migrated" "psql DROP"
+logged "token_version column asked of: restored"
+before "token_version column asked of: restored" "token_version updated on: restored"
+tv_update_is "$TV_SQL_7"
+before "token_version updated on: restored" "systemctl start captua"
+has "✓ Every sign-in session from before the rollback is ended: everyone signs in again."
+has "  Sign-in:   everyone has been signed out"
+hasnt "sessions from before the rollback may still be valid"
+if [ -e "$CAPTUA_TEST_STATE/$TV_FILE_REL" ]; then fail "the kept value is left"; else ok "the kept value is removed"; fi
+active
+
+# The database as it was cannot be read: the restored values + 1, with a
+# warning that sessions may still be valid.
+FAKE_HEALTHY_VERSIONS="A" run_case "sign-out, the read before fails" --yes
+CASE="sign-out, the read before fails: the rollback"
+FAKE_TV_READ_FAIL=1 run_again "$CAPTUA_TEST_STATE/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+tv_update_is "UPDATE public.users SET token_version = GREATEST(token_version, 0) + 1000000"
+has "⚠ Could not read the sign-in generations (users.token_version) of the database before the restore."
+has "Each account's was raised by 1000000 above its value in the backup"
+has "If this unit has been rolled back before, end every session once"
+has "      UPDATE public.users SET token_version = token_version + 1;"
+has "  Sign-in:   everyone has been signed out, but sessions from before the rollback may still be valid"
+active
+
+# The update fails: a warning with the statement to run, and the rollback
+# goes on.
+FAKE_HEALTHY_VERSIONS="A" run_case "sign-out, the update fails" --yes
+CASE="sign-out, the update fails: the rollback"
+FAKE_TV_MAX=7 FAKE_TV_UPDATE_FAIL=1 run_again "$CAPTUA_TEST_STATE/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+tv_update_is "$TV_SQL_7"
+has "⚠ Could not end the sign-in sessions: sign-in sessions from before the rollback may still be valid."
+has "Restarting the backend does not end them."
+has "$TV_SQL_7"
+has "  Sign-in:   sessions NOT ended"
+has "Rollback summary"
+active
+started "A B A "
+
+# A dump from before users.token_version (0.3.1): nothing to change.
+FAKE_HEALTHY_VERSIONS="A" run_case "sign-out, a dump without the column" --yes
+CASE="sign-out, a dump without the column: the rollback"
+FAKE_TV_MAX=7 FAKE_TV_NO_COLUMN_RESTORED=1 run_again "$CAPTUA_TEST_STATE/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+logged "token_version column asked of: restored"
+unlogged "token_version updated on"
+has "⚠ The restored database has no users.token_version (a version before 0.3.1), so the sign-in sessions were not ended."
+has "  Sign-in:   sessions NOT ended"
+active
+
+# A restore that failed after the DROP: the retry reads a database that is
+# not the one from before the rollback, and uses the value the first run
+# kept, when it is the larger.
+FAKE_HEALTHY_VERSIONS="A" run_case "sign-out, a retry after a failed restore" --yes
+CASE="sign-out, a retry after a failed restore: the failed run"
+FAKE_TV_MAX=7 FAKE_RESTORE_FAIL=1 run_again "$CAPTUA_TEST_STATE/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 1 "exit status"
+eq "$(cat "$CAPTUA_TEST_STATE/$TV_FILE_REL" 2>/dev/null)" 7 "the value read is kept"
+CASE="sign-out, a retry after a failed restore: the retry"
+FAKE_TV_MAX=2 run_again "$CAPTUA_TEST_STATE/rollback-update.sh" --project-root="$PROJECT_ROOT" --yes "$(dump_name)"
+eq "$RC" 0 "exit status"
+db_is restored
+tv_update_is "$TV_SQL_7"
+if [ -e "$CAPTUA_TEST_STATE/$TV_FILE_REL" ]; then fail "the kept value is left"; else ok "the kept value is removed"; fi
 
 # ── The test-only switch refuses an unknown point ───────────────────────────
 CAPTUA_UPDATE_FAIL_AT=nowhere run_case "unknown failure point" --yes

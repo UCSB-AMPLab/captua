@@ -10,12 +10,12 @@
 // is read again by nothing. Every request is answered by a fetch mock keyed
 // on the path.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
 const current = vi.hoisted(() => ({ url: '' }));
-const BASE_URL = 'http://localhost/live-preview?projectId=2&collectionId=9';
+const BASE_URL = 'http://localhost/live-preview?projectId=2&volumeId=9';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/stores', () => ({
@@ -60,7 +60,7 @@ type Rec = {
 	status: string;
 	sequence: number;
 	capture_mode: string;
-	collection_id: number;
+	volume_id: number;
 	images: Img[];
 	missing_side: string | null;
 	missing_expected: string | null;
@@ -89,7 +89,7 @@ function rec(id: number, sequence: number, mode: 'dual' | 'single'): Rec {
 		status: 'captured',
 		sequence,
 		capture_mode: mode,
-		collection_id: 9,
+		volume_id: 9,
 		images:
 			mode === 'dual'
 				? [img(id * 10, id, 'left'), img(id * 10 + 1, id, 'right')]
@@ -218,7 +218,7 @@ function serve() {
 			return json({ pendingRecords: 0, volumes: [], turn: { state: 'free', unlockedBy: null } });
 		if (path.endsWith('/imports/digitisation-lists')) return json([]);
 		if (/\/records\/\d+\/rejections$/.test(path)) return json([]);
-		if (path.endsWith('/collections/9'))
+		if (path.endsWith('/volumes/9'))
 			return json({
 				id: 9,
 				name: 'Tomo 17',
@@ -485,7 +485,7 @@ describe('capture screen: "Capture another here" refused (NEH-427, NEH-425)', ()
 			const screen = render(LivePreview);
 			const dialog = screen.getByRole('dialog');
 			await dialog.getByRole('button', { name: en.retakes_capture, exact: true }).click();
-			await expect.element(dialog.getByText(en.cap_another_q(null))).toBeVisible();
+			await expect.element(dialog.getByText(en.cap_another_q)).toBeVisible();
 			await settle();
 			const setupBefore = served.setupReads;
 			const cardBefore = served.cardReads;

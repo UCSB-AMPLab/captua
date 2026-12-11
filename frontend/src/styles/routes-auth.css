@@ -1,0 +1,980 @@
+/* ============================================================================
+   Captua styles — routes-auth
+   Scoped component sections, routes/(auth): credits, login, setup.
+   Loaded by ../app.css, in order.
+   ============================================================================ */
+/* Version: 0.5.0 */
+
+/* ============================================================================
+   routes/(auth)/credits/+page.svelte, scoped by .s-routes-credits-page
+   ============================================================================ */
+/* The page is laid out for the unit's 800×480 screen and scales as a whole
+     on a larger one: --u is 1px at 800×480 and grows with whichever of the
+     width or height is the tighter fit, never below 1px. */
+.page.s-routes-credits-page {
+	--u: max(1px, min(0.125vw, 0.20833vh));
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	height: 100vh;
+	padding: calc(24 * var(--u)) calc(40 * var(--u));
+	background-color: var(--color-bg);
+	font-family: var(--font-family);
+	color: var(--color-light);
+}
+
+.top.s-routes-credits-page {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: calc(16 * var(--u));
+}
+
+h1.s-routes-credits-page {
+	margin: 0;
+	font-size: calc(28 * var(--u));
+	font-weight: var(--fw-bold);
+}
+.es.s-routes-credits-page {
+	color: var(--color-light-grey);
+}
+
+/* Text on the left, capped so the lines stay readable, and the QR code
+     beside it. ch follows the scaled size set here. */
+.main.s-routes-credits-page {
+	flex: 1;
+	min-height: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 68ch) auto;
+	justify-content: start;
+	gap: calc(40 * var(--u));
+	align-items: start;
+	font-size: calc(16 * var(--u));
+}
+
+.body.s-routes-credits-page {
+	min-height: 0;
+	max-height: 100%;
+	overflow-y: auto;
+}
+/* app.css sets a size and a line height on every p, so the paragraphs
+     take theirs explicitly. */
+.body.s-routes-credits-page p:where(.s-routes-credits-page) {
+	margin: 0 0 calc(10 * var(--u));
+	font-size: calc(15 * var(--u));
+	line-height: 1.4;
+}
+.body.s-routes-credits-page .muted:where(.s-routes-credits-page) {
+	font-size: calc(13 * var(--u));
+	color: var(--color-light-grey);
+}
+
+.scan.s-routes-credits-page {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: calc(10 * var(--u));
+	width: calc(180 * var(--u));
+	margin: 0;
+}
+.qr.s-routes-credits-page {
+	width: calc(180 * var(--u));
+	height: calc(180 * var(--u));
+	border-radius: calc(8 * var(--u));
+}
+.scan.s-routes-credits-page figcaption:where(.s-routes-credits-page) {
+	text-align: center;
+	font-size: calc(12 * var(--u));
+	line-height: 1.4;
+	color: var(--color-light-grey);
+}
+
+.logos.s-routes-credits-page {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding-top: calc(16 * var(--u));
+	border-top: 1px solid var(--border-color);
+}
+
+.logo-box.s-routes-credits-page {
+	height: calc(64 * var(--u));
+	flex: none;
+}
+.logo-box.s-routes-credits-page img:where(.s-routes-credits-page) {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+.invert.s-routes-credits-page {
+	filter: brightness(0) invert(1);
+}
+
+.btn.s-routes-credits-page {
+	display: inline-flex;
+	align-items: center;
+	font-size: calc(16 * var(--u));
+	font-weight: var(--fw-semibold);
+	color: var(--color-secondary);
+	text-decoration: none;
+	border: 1.5px solid var(--color-secondary);
+	border-radius: calc(8 * var(--u));
+	padding: calc(10 * var(--u)) calc(24 * var(--u));
+	min-height: calc(44 * var(--u));
+	box-sizing: border-box;
+	transition: background-color var(--transition-base);
+}
+.btn.s-routes-credits-page {
+	background: none;
+	font-family: inherit;
+	cursor: pointer;
+}
+.btn.s-routes-credits-page:hover {
+	background-color: rgba(150, 177, 240, 0.1);
+}
+
+/* ============================================================================
+   routes/(auth)/login/+page.svelte, scoped by .s-routes-login-page
+   ============================================================================ */
+.login-wrapper.s-routes-login-page {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 100vh;
+	background-color: var(--color-bg);
+	padding: 24px 16px;
+}
+
+.login-card.s-routes-login-page {
+	position: relative;
+	width: 100%;
+	max-width: 370px;
+	background-color: var(--color-surface);
+	border-radius: var(--radius-xl);
+	overflow: hidden;
+	box-shadow: var(--shadow-lg);
+}
+
+.login-card.is-loading.s-routes-login-page .form-area:where(.s-routes-login-page) {
+	pointer-events: none;
+	opacity: 0.5;
+}
+
+.card-logo-area.s-routes-login-page {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	padding: 32px 24px 0;
+}
+
+.form-area.s-routes-login-page {
+	padding: 28px 24px 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.field-group.s-routes-login-page {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.field-label.s-routes-login-page {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	color: var(--color-light-grey);
+}
+
+.input-wrapper.s-routes-login-page {
+	position: relative;
+	display: flex;
+	align-items: center;
+}
+
+.input-icon.s-routes-login-page {
+	position: absolute;
+	left: 12px;
+	width: 18px;
+	height: 18px;
+	color: var(--color-light-grey);
+	pointer-events: none;
+}
+
+.input-wrapper.s-routes-login-page .input:where(.s-routes-login-page) {
+	padding-left: 40px;
+	background-color: var(--color-surface-alt);
+	border-color: #323a31;
+}
+
+.input-wrapper.s-routes-login-page .input:where(.s-routes-login-page):focus {
+	border-color: var(--color-primary);
+	outline: none;
+}
+
+.input-with-action.s-routes-login-page {
+	padding-right: 44px;
+}
+
+.input-action-btn.s-routes-login-page {
+	position: absolute;
+	right: 10px;
+	width: 32px;
+	height: 32px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: none;
+	border: none;
+	cursor: pointer;
+	color: var(--color-light-grey);
+	border-radius: var(--radius-sm);
+	transition: color var(--transition-fast);
+}
+
+.input-action-btn.s-routes-login-page:hover {
+	color: var(--color-light);
+}
+.input-action-btn.s-routes-login-page svg:where(.s-routes-login-page) {
+	width: 18px;
+	height: 18px;
+}
+
+.input-error.s-routes-login-page {
+	border-color: var(--color-error) !important;
+}
+
+/* There is no "remember me" checkbox: the session persists either way
+   (NEH-152). */
+.row-options.s-routes-login-page {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+.forgot-link.s-routes-login-page {
+	background: none;
+	border: none;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-secondary);
+	cursor: pointer;
+	padding: 0;
+	transition: opacity var(--transition-fast);
+	white-space: nowrap;
+}
+
+.forgot-link.s-routes-login-page:hover {
+	opacity: 0.8;
+}
+.forgot-link.s-routes-login-page:disabled {
+	opacity: 0.4;
+	cursor: not-allowed;
+}
+
+.notice.s-routes-login-page {
+	margin: 0 0 16px;
+	padding: 12px 14px;
+	border: 1px solid rgba(90, 140, 98, 0.4);
+	border-radius: var(--radius-md);
+	background-color: rgba(90, 140, 98, 0.08);
+	color: var(--color-light);
+	font-size: var(--text-sm);
+	line-height: 1.4;
+}
+.notice-title.s-routes-login-page {
+	margin: 0 0 4px;
+	font-weight: var(--fw-bold);
+}
+.notice-text.s-routes-login-page {
+	margin: 0;
+	color: var(--color-light-grey);
+}
+
+.alert.s-routes-login-page {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 14px;
+	border-radius: var(--radius-md);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+}
+
+.alert-error.s-routes-login-page {
+	background-color: var(--color-error-bg);
+	border: 1px solid var(--color-error);
+	color: var(--color-error);
+}
+
+.alert-icon.s-routes-login-page {
+	width: 18px;
+	height: 18px;
+	flex-shrink: 0;
+}
+
+.btn-login.s-routes-login-page {
+	width: 100%;
+	font-family: var(--font-family);
+	font-size: var(--text-base);
+	font-weight: var(--fw-semibold);
+	color: var(--color-light);
+	background-color: var(--color-primary);
+	border: none;
+	border-radius: var(--radius-md);
+	padding: 14px;
+	min-height: var(--touch-target-lg);
+	cursor: pointer;
+	transition:
+		background-color var(--transition-base),
+		opacity var(--transition-base);
+}
+
+.btn-login.s-routes-login-page:hover:not(:disabled) {
+	background-color: var(--color-primary-hover);
+}
+.btn-login.s-routes-login-page:active:not(:disabled) {
+	transform: scale(0.98);
+}
+.btn-login.s-routes-login-page:disabled {
+	opacity: 0.6;
+	cursor: not-allowed;
+	letter-spacing: 0.08em;
+}
+
+.card-footer.s-routes-login-page {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 12px 16px;
+	background-color: rgba(255, 255, 255, 0.03);
+	border-top: 1px solid var(--border-color);
+	min-height: 44px;
+}
+
+.credits-link.s-routes-login-page {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--touch-target-min);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	color: var(--color-secondary);
+}
+
+.connection-status.s-routes-login-page {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+
+.status-dot.s-routes-login-page {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	flex-shrink: 0;
+}
+
+.status-dot.success.s-routes-login-page {
+	background-color: var(--color-success);
+}
+.status-dot.error.s-routes-login-page {
+	background-color: var(--color-error);
+}
+.status-text.s-routes-login-page {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+
+/* The question for a person with no language yet. */
+.language-question.s-routes-login-page {
+	gap: 10px;
+}
+.question-title.s-routes-login-page {
+	margin: 0;
+	font-size: var(--text-h5);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	text-align: center;
+}
+.question-text.s-routes-login-page {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	text-align: center;
+	line-height: 1.45;
+}
+.question-options.s-routes-login-page {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.loading-overlay.s-routes-login-page {
+	position: absolute;
+	inset: 0;
+	background-color: rgba(19, 17, 16, 0.65);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 14px;
+	border-radius: var(--radius-xl);
+	z-index: 10;
+	backdrop-filter: blur(2px);
+}
+
+.spinner.s-routes-login-page {
+	width: 48px;
+	height: 48px;
+	border: 3px solid var(--border-color);
+	border-top-color: var(--color-light);
+	border-radius: 50%;
+	animation: s-routes-login-page-spin 0.8s linear infinite;
+}
+
+.loading-text.s-routes-login-page {
+	font-size: var(--text-base);
+	font-weight: var(--fw-medium);
+	color: var(--color-light);
+	margin: 0;
+}
+
+@keyframes s-routes-login-page-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.popup-backdrop.s-routes-login-page {
+	position: fixed;
+	inset: 0;
+	background-color: rgba(0, 0, 0, 0.65);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 100;
+	padding: 24px;
+	backdrop-filter: blur(3px);
+	animation: s-routes-login-page-fadeIn 0.15s ease;
+}
+
+.popup-card.s-routes-login-page {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 32px 28px;
+	width: 100%;
+	max-width: 320px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 16px;
+	box-shadow: var(--shadow-lg);
+	animation: s-routes-login-page-slideUp 0.2s ease;
+}
+
+.popup-icon-wrapper.s-routes-login-page {
+	width: 52px;
+	height: 52px;
+	border-radius: 50%;
+	background-color: rgba(150, 177, 240, 0.12);
+	border: 1px solid var(--color-secondary);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+
+.popup-icon.s-routes-login-page {
+	width: 26px;
+	height: 26px;
+	color: var(--color-secondary);
+}
+
+.popup-title.s-routes-login-page {
+	font-size: var(--text-h4); /* 20px */
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0;
+	text-align: center;
+}
+
+.popup-message.s-routes-login-page {
+	font-size: var(--text-base);
+	color: var(--color-light-grey);
+	text-align: center;
+	line-height: 1.6;
+	margin: 0;
+}
+
+.popup-close-btn.s-routes-login-page {
+	width: 100%;
+	font-family: var(--font-family);
+	font-size: var(--text-base);
+	font-weight: var(--fw-semibold);
+	color: var(--color-light);
+	background-color: var(--color-primary);
+	border: none;
+	border-radius: var(--radius-md);
+	padding: 12px;
+	min-height: var(--touch-target-min);
+	cursor: pointer;
+	margin-top: 4px;
+	transition: background-color var(--transition-base);
+}
+
+.popup-close-btn.s-routes-login-page:hover {
+	background-color: var(--color-primary-hover);
+}
+.popup-close-btn.s-routes-login-page:active {
+	transform: scale(0.98);
+}
+
+@keyframes s-routes-login-page-fadeIn {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes s-routes-login-page-slideUp {
+	from {
+		opacity: 0;
+		transform: translateY(16px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+/* ============================================================================
+   routes/(auth)/setup/+page.svelte, scoped by .s-routes-setup-page
+   ============================================================================ */
+/* Step 1: the splash, as the welcome screen had it. */
+.splash.s-routes-setup-page {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	min-height: 100vh;
+	background-color: var(--color-bg);
+}
+
+.main.s-routes-setup-page {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+}
+
+.credit.s-routes-setup-page {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	box-sizing: border-box;
+	width: 100%;
+	padding: 8px 24px;
+	border-top: 1px solid var(--border-color);
+}
+
+.seal.s-routes-setup-page {
+	height: 52px;
+	width: auto;
+	flex: none;
+}
+
+.credit.s-routes-setup-page p:where(.s-routes-setup-page) {
+	flex: 1;
+	margin: 0;
+	font-family: var(--font-family);
+	font-size: 11px;
+	line-height: 1.45;
+	color: var(--color-light-grey);
+}
+
+.credits-link.s-routes-setup-page {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--touch-target-min);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	color: var(--color-secondary);
+}
+
+@media (max-width: 639px) {
+	.credit.s-routes-setup-page {
+		flex-direction: column;
+		gap: 8px;
+		padding: 16px 16px 8px;
+		text-align: center;
+	}
+
+	.credit.s-routes-setup-page p:where(.s-routes-setup-page) {
+		flex: none;
+	}
+
+	.seal.s-routes-setup-page {
+		height: 72px;
+	}
+
+	.main.s-routes-setup-page {
+		padding: 0 16px;
+	}
+}
+
+.logo-heading.s-routes-setup-page > .logo-stacked:where(.s-routes-setup-page) {
+	display: none;
+}
+
+@media (min-height: 600px) {
+	.logo-heading.s-routes-setup-page > .logo-stacked:where(.s-routes-setup-page) {
+		display: block;
+	}
+	.logo-heading.s-routes-setup-page > .logo-beside:where(.s-routes-setup-page) {
+		display: none;
+	}
+}
+
+.header.s-routes-setup-page {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
+	margin-bottom: 24px;
+}
+
+.title.s-routes-setup-page {
+	font-family: var(--font-family);
+	font-size: var(--text-h2);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0 0 24px;
+	text-align: center;
+}
+
+.starts.s-routes-setup-page {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 16px;
+}
+
+.start.s-routes-setup-page {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+.logo-heading.s-routes-setup-page {
+	margin: 0;
+	font-size: inherit;
+}
+
+.logo-heading.s-routes-setup-page > span:where(.s-routes-setup-page) {
+	display: block;
+}
+
+.btn.s-routes-setup-page {
+	font-family: var(--font-family);
+	font-size: var(--text-base);
+	font-weight: var(--fw-semibold);
+	color: var(--color-secondary);
+	background: transparent;
+	border: 1.5px solid var(--color-secondary);
+	border-radius: var(--radius-md);
+	padding: 10px 24px;
+	min-height: var(--touch-target-min);
+	cursor: pointer;
+	transition: background-color var(--transition-base);
+}
+
+.btn.s-routes-setup-page:hover {
+	background-color: rgba(150, 177, 240, 0.1);
+}
+.btn.s-routes-setup-page:active {
+	transform: scale(0.97);
+}
+
+/* Step 2: the account form, two fields a row from 600px wide. */
+.wizard.s-routes-setup-page {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 100vh;
+	box-sizing: border-box;
+	background-color: var(--color-bg);
+	padding: 12px 16px;
+}
+
+.card.s-routes-setup-page {
+	width: 100%;
+	max-width: 640px;
+	box-sizing: border-box;
+	background-color: var(--color-surface);
+	border-radius: var(--radius-xl);
+	box-shadow: var(--shadow-lg);
+	padding: 16px 24px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+/* The unit's 800x480 screen: the form from another device, with the
+   token field and its note, still fits. */
+@media (max-height: 520px) {
+	.wizard.s-routes-setup-page {
+		padding: 8px 16px;
+	}
+	.card.s-routes-setup-page {
+		padding: 12px 20px;
+		gap: 10px;
+	}
+}
+
+.card.is-loading.s-routes-setup-page .fields:where(.s-routes-setup-page) {
+	pointer-events: none;
+	opacity: 0.5;
+}
+
+.card-head.s-routes-setup-page {
+	display: flex;
+	align-items: center;
+	gap: 20px;
+}
+
+.card-head.s-routes-setup-page .head-logo {
+	width: 150px;
+	height: auto;
+	flex: none;
+}
+
+.head-text.s-routes-setup-page {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.step.s-routes-setup-page {
+	margin: 0;
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+
+.card-title.s-routes-setup-page {
+	margin: 0;
+	font-size: var(--text-h5);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+}
+
+.card-subtitle.s-routes-setup-page {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.4;
+}
+
+.note.s-routes-setup-page {
+	margin: 0;
+	align-self: end;
+	padding: 6px 10px;
+	border-radius: var(--radius-md);
+	border: 1px solid var(--border-color);
+	background-color: var(--color-surface-alt);
+	font-size: 12px;
+	color: var(--color-light);
+	line-height: 1.35;
+}
+
+.checking.s-routes-setup-page {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+
+.fields.s-routes-setup-page {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: 10px 16px;
+}
+
+@media (min-width: 600px) {
+	.fields.s-routes-setup-page {
+		grid-template-columns: 1fr 1fr;
+	}
+}
+
+.field.s-routes-setup-page {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+
+/* The look of PasswordField's label and input, so the four fields match. */
+.field-label.s-routes-setup-page {
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+
+.field-input.s-routes-setup-page {
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 9px 12px;
+	outline: none;
+	min-height: var(--touch-target-min);
+	width: 100%;
+	box-sizing: border-box;
+	transition: border-color var(--transition-base);
+}
+
+.field-input.s-routes-setup-page:focus {
+	border-color: var(--color-primary);
+}
+
+.hint.s-routes-setup-page {
+	font-size: 11px;
+	color: var(--color-light-grey);
+}
+
+.alert.s-routes-setup-page {
+	padding: 8px 12px;
+	border-radius: var(--radius-md);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+}
+
+.alert-error.s-routes-setup-page {
+	background-color: var(--color-error-bg);
+	border: 1px solid var(--color-error);
+	color: var(--color-error);
+}
+
+.actions.s-routes-setup-page {
+	display: flex;
+	justify-content: flex-end;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+
+.btn-primary.s-routes-setup-page,
+.btn-secondary.s-routes-setup-page {
+	font-family: var(--font-family);
+	font-size: var(--text-base);
+	font-weight: var(--fw-semibold);
+	border-radius: var(--radius-md);
+	padding: 10px 20px;
+	min-height: var(--touch-target-min);
+	cursor: pointer;
+	transition: background-color var(--transition-base);
+}
+
+.btn-primary.s-routes-setup-page {
+	color: var(--color-light);
+	background-color: var(--color-primary);
+	border: none;
+}
+.btn-primary.s-routes-setup-page:hover:not(:disabled) {
+	background-color: var(--color-primary-hover);
+}
+
+.btn-secondary.s-routes-setup-page {
+	color: var(--color-light);
+	background-color: transparent;
+	border: 1px solid var(--border-color);
+}
+.btn-secondary.s-routes-setup-page:hover:not(:disabled) {
+	background-color: rgba(255, 255, 255, 0.05);
+}
+
+.btn-primary.s-routes-setup-page:disabled,
+.btn-secondary.s-routes-setup-page:disabled {
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+
+/* Steps 3 and 4: the body scrolls between a fixed head and foot. */
+.network-step.s-routes-setup-page {
+	display: flex;
+	flex-direction: column;
+	height: 100vh;
+	box-sizing: border-box;
+	background-color: var(--color-bg);
+}
+
+.network-head.s-routes-setup-page {
+	flex: none;
+	padding: 12px 24px 8px;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.network-body.s-routes-setup-page {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 8px 24px;
+}
+
+.tz-body.s-routes-setup-page {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	max-width: 480px;
+}
+
+.tz-select.s-routes-setup-page {
+	min-height: var(--touch-target-min);
+	max-width: 100%;
+	padding: 0 12px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	background-color: var(--color-surface-alt-2);
+	color: var(--color-light);
+	font-family: var(--font-family);
+	font-size: var(--text-base);
+}
+
+.tz-select.s-routes-setup-page:disabled {
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+
+.tz-value.s-routes-setup-page {
+	margin: 0;
+	font-size: var(--text-base);
+	color: var(--color-light-grey);
+}
+
+.tz-error.s-routes-setup-page {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-error);
+}
+
+.network-foot.s-routes-setup-page {
+	flex: none;
+	display: flex;
+	justify-content: flex-end;
+	gap: 12px;
+	padding: 10px 24px;
+	border-top: 1px solid var(--border-color);
+}

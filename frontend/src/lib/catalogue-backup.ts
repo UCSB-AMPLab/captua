@@ -9,7 +9,7 @@
 // The module imports only a type from the API client, so the classification,
 // the date wording and the polling schedule are tested in the server project.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type { CatalogueBackupStatus } from '$lib/api';
 import { parseApiDate } from './pipeline';
@@ -71,6 +71,11 @@ export function classifyBackup(
 	if (Number.isNaN(verifiedAt.getTime())) return { level: 'unknown', verifiedAt: null };
 
 	const age = (typeof now === 'number' ? now : now.getTime()) - verifiedAt.getTime();
+	return classifyAge(age, verifiedAt);
+}
+
+/** The level of a verified copy `age` ms old; unknown, with no date, beyond the clock skew. */
+function classifyAge(age: number, verifiedAt: Date): BackupClassification {
 	if (age < -MAX_CLOCK_SKEW_MS) return { level: 'unknown', verifiedAt: null };
 	if (age <= CURRENT_MAX_AGE_MS) return { level: 'current', verifiedAt };
 	if (age <= LATE_MAX_AGE_MS) return { level: 'late', verifiedAt };

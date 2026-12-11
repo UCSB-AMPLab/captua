@@ -1,4 +1,4 @@
-# Version: 0.3.0
+# Version: 0.5.0
 
 from logging.config import fileConfig
 import os
@@ -20,7 +20,7 @@ from app.core.config import settings
 import app.models.record  # noqa: F401
 import app.models.camera  # noqa: F401
 import app.models.project  # noqa: F401
-import app.models.collection  # noqa: F401
+import app.models.volume  # noqa: F401
 import app.models.user  # noqa: F401
 import app.models.system_log  # noqa: F401
 import app.models.project_member  # noqa: F401
@@ -30,6 +30,7 @@ import app.models.unit_settings  # noqa: F401
 import app.models.capture_request  # noqa: F401
 import app.models.adoption_request  # noqa: F401
 import app.models.colour_card  # noqa: F401
+import app.models.quick_scan  # noqa: F401
 
 config = context.config
 

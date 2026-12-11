@@ -67,7 +67,8 @@ order:
    after the target's highest, in their listing order (as move-records
    assigns them), each image's filename, file_path, thumbnail_path and
    pair_id, the target's capture_counter, and the source's
-   captures_adopted_at, which closes it (app.models.collection; an undone
+   captures_adopted_at, which closes it, with captures_adopted_into_id, the
+   target (app.models.volume; an undone
    adoption leaves it null, a finished one, by recovery too, leaves it set,
    since the commit decides both). The source must then hold no
    record (`source_records_changed` otherwise, once everything is put
@@ -112,7 +113,7 @@ what a killed process leaves, and startup recovery
 (app.core.adopt_journal.recover_adoption_at_startup) finishes or undoes it.
 
 Colour card shots move with the pages, in the same transaction and journal
-(app.core.adopt_captures.ShotRename). In order: step 7 also retires every
+(app.core.adopt_shots.ShotRename). In order: step 7 also retires every
 colour_card_objects row of the source's shots (offsite_retired.
 retire_card_rows; one not verified refuses, nothing moved); step 8 makes
 the target's `calibration/` with its four directories and renames each
@@ -124,7 +125,7 @@ lines carry the shots too (app.core.adopt_manifest). A source with no
 colour card set writes exactly what it wrote before: no shot key in the
 journal, the same moves, rows and lines.
 
-Version: 0.3.3
+Version: 0.5.0
 """
 
 import json
@@ -222,12 +223,12 @@ class _OutsideStorage(Exception):
 def bucket_keys_under_stem(tenant: str, stem: str) -> list:
     """Every object key under `<tenant>/<stem>/` in a fresh listing, sorted. Raises VerificationUnavailable.
 
-    The stem's directory is listed first (image_upload._entries), which
+    The stem's directory is listed first (image_upload_keys._entries), which
     reads its absence only on positive evidence; when it is there, it is
     listed recursively, files only.
     """
     from app.core.catalogue_backup import lsjson_rows
-    from app.core.image_upload import _entries, remote_path
+    from app.core.image_upload_keys import _entries, remote_path
 
     prefix = f"{tenant}/{stem}"
     if _entries(prefix, tenant) is None:
@@ -331,7 +332,7 @@ def _refuse_plan(db: Session, plan) -> None:
 
 def _list_target(plan, lister) -> None:
     from app.core.catalogue_backup import VerificationUnavailable
-    from app.core.image_upload import configured_tenant_or_none
+    from app.core.image_upload_status import configured_tenant_or_none
 
     try:
         held = lister(configured_tenant_or_none(), plan.target_stem)
@@ -349,11 +350,11 @@ def _lock(db: Session, source_id: int, target_id: int) -> list:
     from app.models.record import Record
 
     for _ in range(LOCK_ATTEMPTS):
-        records = (db.query(Record).filter(Record.collection_id == source_id)
+        records = (db.query(Record).filter(Record.volume_id == source_id)
                    .order_by(Record.id).with_for_update().all())
         for cid in sorted({source_id, target_id}):
             volume_stem.locked_volume_query(db, cid).first()
-        now_ids = {rid for (rid,) in db.query(Record.id).filter(Record.collection_id == source_id)}
+        now_ids = {rid for (rid,) in db.query(Record.id).filter(Record.volume_id == source_id)}
         if now_ids == {r.id for r in records}:
             return records
         db.rollback()
@@ -362,9 +363,58 @@ def _lock(db: Session, source_id: int, target_id: int) -> list:
 
 def _adopt_held(db: Session, source_id: int, target_id: int, *, actor, now: datetime, lister,
                 request_id: Optional[str] = None) -> dict:
+    from app.core.storage_ops import volume_root_dir
+    from app.models.volume import Volume
+
+    # 2, 3 and 4. The plan without locks, the bucket, then the plan under the locks.
+    plan, records = _plan_and_lock(db, source_id, target_id, lister)
+    source, target = db.get(Volume, source_id), db.get(Volume, target_id)
+    src_root, tgt_root = volume_root_dir(db, source), volume_root_dir(db, target)
+
+    # 5. The lines of both manifests.
+    target_lines, source_lines = _manifest_lines(db, plan, src_root, now)
+
+    # 6. The source's relocation records, which stay whatever follows (module header).
+    _append_source_lines_or_stop(db, src_root, source_lines)
+
+    # 7. The offsite rows of every source image, retired in this transaction.
+    retired, retired_cards = _retire_offsite_rows(db, plan, now)
+
+    # 8 and 9. The journal, the directories, the files, the rows, then the commit.
+    #
+    # Shots, in the order pages have them: (a) the shots' offsite rows are retired above, in this
+    # transaction, uncommitted; (b) the journal lists every shot rename, the shots' and sets' ids and
+    # old and new paths, before the first rename; (c) the shots' files are renamed after the pages';
+    # (d) the sets and shots rows are written beside the records and images; (e) one commit lands all
+    # rows, the retirement included; (f) the journal is marked committed and the target's lines
+    # (with the shots' calibration lines) appended; (g) the upload queues each shot again on its own,
+    # since a shot with no row is pending (image_upload_cards.colour_card_work), once the commit is visible.
+    # A failure before (e) puts every renamed file back and rolls back (a) and (d) together; a kill
+    # leaves the journal, and recovery decides by the records, checks the images' and the shots'
+    # rows against that decision, and renames every listed file forward or back. After (e) a
+    # failure leaves the adoption landed, and recovery only finishes (f). Nothing is queued before
+    # the commit, so a rolled-back adoption leaves no upload of a new key.
+    moves = planned_moves(plan)
+    to_create = _dirs_to_create(tgt_root, calibration=bool(plan.shot_renames))
+    journal = _journal(plan, records, retired, moves, to_create, tgt_root, target_lines, actor=actor, now=now,
+                       retired_cards=retired_cards)
+    if request_id is not None:
+        journal["request_id"] = request_id
+    _create_journal(db, journal)
+    moved: List[Tuple[Path, Path]] = []
+    _move_and_write(db, plan, records, journal, moves, moved, to_create, tgt_root, source_id, target_id, now=now,
+                    request_id=request_id, retired=retired, retired_cards=retired_cards, source_lines=source_lines)
+    _commit(db, plan, source_id, target_id, moved, to_create, journal)
+    # From here the adoption has landed: a journal that cannot be rewritten or removed is finished at the next start.
+    appended, pending = _finish_landed(db, journal, tgt_root, target_lines)
+    return {**_summary(plan, records, moved, retired, retired_cards, source_lines, appended=appended,
+                       pending=pending),
+            "_source_stem": plan.source_stem, "_target_stem": plan.target_stem}
+
+
+def _plan_and_lock(db: Session, source_id: int, target_id: int, lister) -> tuple:
+    """(the plan made under the locks, the source's records, locked); refuses as the plan or the bucket does."""
     from app.core.adopt_captures import plan_adopt_captures
-    from app.core.storage_ops import collection_root_dir
-    from app.models.collection import Collection
 
     # 2. The plan without locks, then the bucket, with no row locked.
     plan = plan_adopt_captures(db, source_id, target_id)
@@ -379,13 +429,10 @@ def _adopt_held(db: Session, source_id: int, target_id: int, *, actor, now: date
     if plan.records != len(records):
         db.rollback()
         raise AdoptRefused(409, ["source_records_changed"], message=CHANGED_MESSAGE)
-    source, target = db.get(Collection, source_id), db.get(Collection, target_id)
-    src_root, tgt_root = collection_root_dir(db, source), collection_root_dir(db, target)
+    return plan, records
 
-    # 5. The lines of both manifests.
-    target_lines, source_lines = _manifest_lines(db, plan, src_root, now)
 
-    # 6. The source's relocation records, which stay whatever follows (module header).
+def _append_source_lines_or_stop(db: Session, src_root: Path, source_lines: list) -> None:
     try:
         _append_source_lines(src_root, source_lines)
     except OSError as exc:
@@ -394,7 +441,9 @@ def _adopt_held(db: Session, source_id: int, target_id: int, *, actor, now: date
                      f"{exc}; nothing was changed")
         raise AdoptFailed("The source's manifest could not be written. Nothing was changed.", restored=True) from exc
 
-    # 7. The offsite rows of every source image, retired in this transaction.
+
+def _retire_offsite_rows(db: Session, plan, now: datetime) -> tuple:
+    """(the images' retired rows, the shots' retired rows), retired in the adoption's transaction."""
     try:
         retired = offsite_retired.retire_rows(db, [r.image_id for r in plan.renames], now=now)
     except offsite_retired.RetireRefused as exc:
@@ -409,27 +458,10 @@ def _adopt_held(db: Session, source_id: int, target_id: int, *, actor, now: date
             db.rollback()
             raise AdoptRefused(409, ["offsite_rows_not_verified"], {"offsite_rows_not_verified": exc.unverified},
                                message=NOT_VERIFIED_MESSAGE) from exc
+    return retired, retired_cards
 
-    # 8 and 9. The journal, the directories, the files, the rows, then the commit.
-    #
-    # Shots, in the order pages have them: (a) the shots' offsite rows are retired above, in this
-    # transaction, uncommitted; (b) the journal lists every shot rename, the shots' and sets' ids and
-    # old and new paths, before the first rename; (c) the shots' files are renamed after the pages';
-    # (d) the sets and shots rows are written beside the records and images; (e) one commit lands all
-    # rows, the retirement included; (f) the journal is marked committed and the target's lines
-    # (with the shots' calibration lines) appended; (g) the upload queues each shot again on its own,
-    # since a shot with no row is pending (image_upload.colour_card_work), once the commit is visible.
-    # A failure before (e) puts every renamed file back and rolls back (a) and (d) together; a kill
-    # leaves the journal, and recovery decides by the records, checks the images' and the shots'
-    # rows against that decision, and renames every listed file forward or back. After (e) a
-    # failure leaves the adoption landed, and recovery only finishes (f). Nothing is queued before
-    # the commit, so a rolled-back adoption leaves no upload of a new key.
-    moves = planned_moves(plan)
-    to_create = _dirs_to_create(tgt_root, calibration=bool(plan.shot_renames))
-    journal = _journal(plan, records, retired, moves, to_create, tgt_root, target_lines, actor=actor, now=now,
-                       retired_cards=retired_cards)
-    if request_id is not None:
-        journal["request_id"] = request_id
+
+def _create_journal(db: Session, journal: dict) -> None:
     try:
         adopt_journal.create_journal(journal)
     except adopt_journal.JournalTaken as exc:
@@ -442,7 +474,12 @@ def _adopt_held(db: Session, source_id: int, target_id: int, *, actor, now: date
     except BaseException:
         _rollback_logged(db, OPERATION)
         raise
-    moved: List[Tuple[Path, Path]] = []
+
+
+def _move_and_write(db: Session, plan, records: list, journal: dict, moves: list, moved: list, to_create: list,
+                    tgt_root: Path, source_id: int, target_id: int, *, now: datetime, request_id: Optional[str],
+                    retired: list, retired_cards: list, source_lines: list) -> None:
+    """Make the directories, rename the files into `moved`, and write the rows; put everything back on a failure."""
     try:
         _make_target_dirs(plan.target_stem, tgt_root if plan.shot_renames else None)
         # Again just before the first rename: a directory made a link elsewhere since the plan.
@@ -467,8 +504,10 @@ def _adopt_held(db: Session, source_id: int, target_id: int, *, actor, now: date
     except BaseException:
         _rollback_logged(db, OPERATION)
         raise
-    _commit(db, plan, source_id, target_id, moved, to_create, journal)
-    # From here the adoption has landed: a journal that cannot be rewritten or removed is finished at the next start.
+
+
+def _finish_landed(db: Session, journal: dict, tgt_root: Path, target_lines: list) -> tuple:
+    """(appended, pending): mark the journal committed, append the target's lines, then remove the journal."""
     pending = False
     journal["phase"] = "committed"
     try:
@@ -502,9 +541,7 @@ def _adopt_held(db: Session, source_id: int, target_id: int, *, actor, now: date
         _audit(db, PENDING_ACTION, "WARN", journal,
                f"adopted; {'the target lines are pending; ' if not appended else ''}startup recovery finishes "
                f"it at the next start from {adopt_journal.journal_file()}")
-    return {**_summary(plan, records, moved, retired, retired_cards, source_lines, appended=appended,
-                       pending=pending),
-            "_source_stem": plan.source_stem, "_target_stem": plan.target_stem}
+    return appended, pending
 
 
 def _summary(plan, records, moved, retired, retired_cards, source_lines, *, appended: bool, pending: bool) -> dict:
@@ -674,12 +711,12 @@ def _rename_all(moves: List[Tuple[Path, Path]], moved: List[Tuple[Path, Path]]) 
 
 def _write_rows(db: Session, plan, records: list, source_id: int, target_id: int, *, now: datetime) -> None:
     from app.core import record_sequence
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record, RecordImage
 
     sequences = record_sequence.next_sequences(db, target_id, len(records))
     for rec, seq in zip(record_sequence.listing_order(records), sequences or []):
-        rec.collection_id = target_id
+        rec.volume_id = target_id
         rec.sequence = seq
     by_id = {r.image_id: r for r in plan.renames}
     ids = list(by_id)
@@ -691,18 +728,21 @@ def _write_rows(db: Session, plan, records: list, source_id: int, target_id: int
             img.pair_id = r.new_pair_id
             if r.new_thumbnail_path is not None:
                 img.thumbnail_path = str(r.new_thumbnail_path)
-    db.get(Collection, target_id).capture_counter = plan.counter_after
-    # The source is closed in this transaction (Collection.captures_adopted_at): an undone adoption leaves it open.
-    db.get(Collection, source_id).captures_adopted_at = now.replace(tzinfo=None)
+    db.get(Volume, target_id).capture_counter = plan.counter_after
+    # The source is closed in this transaction (Volume.captures_adopted_at): an undone adoption leaves it open.
+    # The target is recorded with it (NEH-424), so the emptied volume can name where its captures went.
+    source = db.get(Volume, source_id)
+    source.captures_adopted_at = now.replace(tzinfo=None)
+    source.captures_adopted_into_id = target_id
     if plan.card_set_ids:
         _write_card_rows(db, plan, target_id)
     db.flush()
-    if db.query(Record.id).filter(Record.collection_id == source_id).first() is not None:
+    if db.query(Record.id).filter(Record.volume_id == source_id).first() is not None:
         raise _SourceChanged("the source still holds a record once its records were moved")
     if plan.card_set_ids:
         from app.models.colour_card import ColourCardSet
 
-        if db.query(ColourCardSet.id).filter(ColourCardSet.collection_id == source_id).first() is not None:
+        if db.query(ColourCardSet.id).filter(ColourCardSet.volume_id == source_id).first() is not None:
             raise _SourceChanged("the source still holds a colour card set once its sets were moved")
 
 
@@ -711,7 +751,7 @@ def _write_card_rows(db: Session, plan, target_id: int) -> None:
     from app.models.colour_card import ColourCardSet, ColourCardShot
 
     for card_set in db.query(ColourCardSet).filter(ColourCardSet.id.in_(plan.card_set_ids)):
-        card_set.collection_id = target_id
+        card_set.volume_id = target_id
     by_id = {r.shot_id: r for r in plan.shot_renames}
     ids = list(by_id)
     for start in range(0, len(ids), 500):

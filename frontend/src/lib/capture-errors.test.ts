@@ -1,4 +1,4 @@
-// Version: 0.4.0
+// Version: 0.5.0
 
 import { describe, expect, it, vi } from 'vitest';
 import { es } from './i18n/es';
@@ -48,7 +48,7 @@ describe('captureErrorText', () => {
 			[new ApiError(NO_VOLUME, undefined, 409), es.lv_err_no_volume],
 			[new ApiError(NO_STEM, undefined, 409), es.lv_needs_stem],
 			[new ApiError(RETAKE_VOLUME, undefined, 409), es.lv_err_retake_volume],
-			[new ApiError('Collection 7 not found', undefined, 404), es.lv_err_volume_not_found],
+			[new ApiError('Volume 7 not found', undefined, 404), es.lv_err_volume_not_found],
 			[new ApiError('Record 12 not found', undefined, 404), es.lv_err_record_not_found],
 			[new ApiError(MODE_DUAL, undefined, 422), es.lv_err_retake_mode('dual')],
 			[new ApiError(MODE_SINGLE, undefined, 422), es.lv_err_retake_mode('single')],
@@ -151,7 +151,7 @@ describe('captureErrorText', () => {
 
 	it('matches a refusal only on its status as well as its text', () => {
 		expect(captureErrorText(new ApiError(NO_VOLUME, undefined, 422), es)).toBe(es.lv_capture_error);
-		expect(captureErrorText(new ApiError('Collection 7 not found', undefined, 409), es)).toBe(
+		expect(captureErrorText(new ApiError('Volume 7 not found', undefined, 409), es)).toBe(
 			es.lv_capture_error
 		);
 		expect(captureErrorText(new ApiError(MODE_DUAL, undefined, 409), es)).toBe(es.lv_capture_error);
@@ -172,7 +172,7 @@ describe('captureErrorText', () => {
 			),
 			new CaptureFailed(undefined),
 			new CaptureFailed(null),
-			new ApiError('Collection 7 is not attached to a project', undefined, 422),
+			new ApiError('Volume 7 is not attached to a project', undefined, 422),
 			new ApiError('Some other conflict', { message: 'Some other conflict' }, 409),
 			new ApiError('Internal Server Error', undefined, 500),
 			new Error('Failed to fetch'),
@@ -181,6 +181,29 @@ describe('captureErrorText', () => {
 		]) {
 			expect(captureErrorText(error, es)).toBe(es.lv_capture_error);
 		}
+	});
+
+	it('reads capture_abandoned on an object that is not an Error, and nothing else on one', () => {
+		expect(captureErrorText({ status: 409, detail: { code: 'capture_abandoned' } }, es)).toBe(
+			es.lv_capture_not_saved
+		);
+		for (const error of [
+			{ status: 409, detail: { code: 'colour_card_pending' } },
+			{ status: 507, detail: { code: 'storage_reserve' } },
+			{ status: 409, message: NO_VOLUME },
+			{ status: 404, message: 'Record 12 not found' }
+		]) {
+			expect(captureErrorText(error, es)).toBe(es.lv_capture_error);
+		}
+	});
+
+	it('takes the camera number of a camera not connected only from the whole text', () => {
+		expect(captureErrorText(new CaptureFailed('Camera 12 is not connected'), en)).toBe(
+			en.lv_err_camera_not_connected(12)
+		);
+		expect(captureErrorText(new CaptureFailed('Camera 1 is not connected.'), en)).toBe(
+			en.lv_capture_error
+		);
 	});
 });
 
@@ -248,6 +271,35 @@ describe('captureErrorText: a volume closed by a move of its captures (NEH-419)'
 			for (const role of ['admin', 'operator']) {
 				expect(captureErrorText(refusal(), msgs, role)).toBe(msgs.adopt_closed_refusal);
 			}
+		}
+	});
+});
+
+describe('captureErrorText: the volume the captures were moved into (NEH-424)', () => {
+	const refusal = (into: unknown) =>
+		new ApiError('English', { code: 'captures_adopted_away', message: 'English', into }, 409);
+
+	it('names the target by its name and reference code', () => {
+		const into = { id: 9, name: 'Volumen 009', external_id: 'co-ahrb-aht-009', deleted: false };
+		for (const msgs of [es, en]) {
+			expect(captureErrorText(refusal(into), msgs, 'operator')).toBe(
+				msgs.adopt_closed_refusal_into('Volumen 009 (co-ahrb-aht-009)')
+			);
+		}
+	});
+
+	it('says that the target was deleted, once it has been', () => {
+		const into = { id: 9, name: null, external_id: null, deleted: true };
+		for (const msgs of [es, en]) {
+			expect(captureErrorText(refusal(into), msgs, 'operator')).toBe(
+				msgs.adopt_closed_refusal_deleted
+			);
+		}
+	});
+
+	it('keeps the general message when the target was not recorded', () => {
+		for (const msgs of [es, en]) {
+			expect(captureErrorText(refusal(null), msgs, 'operator')).toBe(msgs.adopt_closed_refusal);
 		}
 	});
 });
@@ -411,5 +463,165 @@ describe('lvm_retake_error', () => {
 		expect(es.lvm_retake_error(es.lv_needs_stem)).toBe(
 			'No se pudo volver a capturar el registro. Para capturar imágenes de este volumen, primero hay que asignarle una raíz. Se conservaron las imágenes originales.'
 		);
+	});
+});
+
+describe('a capture refused while another person quick scans (NEH-354)', () => {
+	it('names the holder, before any other refusal is matched', () => {
+		const until = '2026-12-04T15:10:00+00:00';
+		const error = new ApiError(
+			'ana is using the cameras',
+			{ code: 'quick_scan_holds_cameras', message: 'x', username: 'ana', until },
+			409
+		);
+		expect(captureErrorText(error, en, 'operator')).toBe(en.qs_err_holds_cameras('ana'));
+		expect(captureErrorText(error, es, 'testing')).toBe(es.qs_err_holds_cameras('ana'));
+	});
+});
+
+describe('captureErrorText: a camera that is not answering (NEH-466)', () => {
+	const notAnswering = (index: number | null) =>
+		new ApiError(
+			'Camera 1 is not answering.',
+			{ code: 'camera_not_answering', camera_index: index, message: 'x' },
+			503
+		);
+
+	it('names the camera by the page it takes, as the capture screen names it', () => {
+		for (const msgs of [es, en]) {
+			expect(captureErrorText(notAnswering(0), msgs, 'operator', false, 0)).toBe(
+				msgs.lv_camera_not_answering(msgs.lv_camera_in_sentence({ role: 'left' }))
+			);
+			expect(captureErrorText(notAnswering(1), msgs, 'operator', false, 0)).toBe(
+				msgs.lv_camera_not_answering(msgs.lv_camera_in_sentence({ role: 'right' }))
+			);
+			expect(captureErrorText(notAnswering(0), msgs, 'operator', false, 1)).toBe(
+				msgs.lv_camera_not_answering(msgs.lv_camera_in_sentence({ role: 'right' }))
+			);
+		}
+	});
+
+	it('names the one camera plainly in single-camera mode', () => {
+		expect(captureErrorText(notAnswering(0), en, 'operator', true, 0)).toBe(
+			en.lv_camera_not_answering(en.lv_camera_in_sentence({ single: true }))
+		);
+	});
+
+	it('names a camera the backend does not know plainly', () => {
+		expect(captureErrorText(notAnswering(null), es, 'operator', false, 0)).toBe(
+			es.lv_camera_not_answering(es.lv_camera_in_sentence({ single: true }))
+		);
+	});
+
+	it('names the camera by its number while the roles do not name the cameras (NEH-499)', () => {
+		for (const msgs of [es, en]) {
+			expect(captureErrorText(notAnswering(1), msgs, 'operator', false, 0, false)).toBe(
+				msgs.lv_camera_not_answering(msgs.lv_camera_in_sentence({ number: 2 }))
+			);
+			expect(captureErrorText(notAnswering(0), msgs, 'operator', false, 1, false)).toBe(
+				msgs.lv_camera_not_answering(msgs.lv_camera_in_sentence({ number: 1 }))
+			);
+		}
+		expect(captureErrorText(notAnswering(1), en, 'operator', false, 0, false)).toBe(
+			'Captua gets no answer from camera 2. Turn it off and on again. If that does not help, restart the unit.'
+		);
+		expect(captureErrorText(notAnswering(1), en, 'operator', true, 0, false)).toBe(
+			en.lv_camera_not_answering(en.lv_camera_in_sentence({ single: true }))
+		);
+	});
+
+	it('is matched on the 503 and the code', () => {
+		const other = new ApiError('x', { code: 'camera_not_answering', camera_index: 0 }, 500);
+		expect(captureErrorText(other, en, 'operator')).toBe(en.lv_capture_error);
+	});
+});
+
+describe('captureErrorText: a lens Captua could not set (NEH-500)', () => {
+	const lensNotSet = (index: number | null) =>
+		new CaptureFailed('Captua could not set the focus of camera 1', {
+			code: 'focus_lens_not_set',
+			camera_index: index
+		});
+
+	it('names the camera by the page it takes, as the capture screen names it', () => {
+		for (const msgs of [es, en]) {
+			expect(captureErrorText(lensNotSet(0), msgs, 'operator', false, 0)).toBe(
+				msgs.lv_err_focus_lens_not_set(msgs.lv_camera_in_sentence({ role: 'left' }))
+			);
+			expect(captureErrorText(lensNotSet(1), msgs, 'operator', false, 0)).toBe(
+				msgs.lv_err_focus_lens_not_set(msgs.lv_camera_in_sentence({ role: 'right' }))
+			);
+		}
+	});
+
+	it('names the camera plainly in single-camera mode and when the index is unknown', () => {
+		expect(captureErrorText(lensNotSet(1), en, 'operator', true, 0)).toBe(
+			en.lv_err_focus_lens_not_set(en.lv_camera_in_sentence({ single: true }))
+		);
+		expect(captureErrorText(lensNotSet(null), es, 'operator', false, 0)).toBe(
+			es.lv_err_focus_lens_not_set(es.lv_camera_in_sentence({ single: true }))
+		);
+	});
+
+	it('never shows the backend text', () => {
+		const text = captureErrorText(lensNotSet(0), en, 'operator', false, 0);
+		expect(text).not.toContain('camera 1');
+	});
+
+	it('a failure without the code keeps the generic message', () => {
+		expect(captureErrorText(new CaptureFailed('boom', { code: null }), en, 'operator')).toBe(
+			en.lv_capture_error
+		);
+	});
+});
+
+describe('captureErrorText: a stored format Captua could not set (NEH-475)', () => {
+	const notSet = (code: string, index: number | null) =>
+		new CaptureFailed('Captua could not set camera 1 to its stored capture format', {
+			code,
+			camera_index: index
+		});
+	const cases = [
+		['capture_format_not_set', 'lv_err_format_not_set'],
+		['capture_format_body_unknown', 'lv_err_format_body_unknown']
+	] as const;
+
+	it('names the camera by the page it takes, as the capture screen names it', () => {
+		for (const msgs of [es, en]) {
+			for (const [code, key] of cases) {
+				expect(captureErrorText(notSet(code, 0), msgs, 'operator', false, 0)).toBe(
+					msgs[key](msgs.lv_camera_in_sentence({ role: 'left' }))
+				);
+				expect(captureErrorText(notSet(code, 1), msgs, 'operator', false, 0)).toBe(
+					msgs[key](msgs.lv_camera_in_sentence({ role: 'right' }))
+				);
+			}
+		}
+	});
+
+	it('names the camera by its number while the roles do not name the cameras', () => {
+		for (const [code, key] of cases) {
+			expect(captureErrorText(notSet(code, 1), en, 'operator', false, 0, false)).toBe(
+				en[key](en.lv_camera_in_sentence({ number: 2 }))
+			);
+		}
+	});
+
+	it('names the camera plainly in single-camera mode and when the index is unknown', () => {
+		for (const [code, key] of cases) {
+			expect(captureErrorText(notSet(code, 1), en, 'operator', true, 0)).toBe(
+				en[key](en.lv_camera_in_sentence({ single: true }))
+			);
+			expect(captureErrorText(notSet(code, null), es, 'operator', false, 0)).toBe(
+				es[key](es.lv_camera_in_sentence({ single: true }))
+			);
+		}
+	});
+
+	it('never shows the backend text', () => {
+		for (const [code] of cases)
+			expect(captureErrorText(notSet(code, 0), en, 'operator', false, 0)).not.toContain(
+				'stored capture format'
+			);
 	});
 });

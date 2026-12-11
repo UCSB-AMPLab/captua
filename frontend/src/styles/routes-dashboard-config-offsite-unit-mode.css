@@ -1,0 +1,817 @@
+/* ============================================================================
+   Captua styles — routes-dashboard-config-offsite-unit-mode
+   Scoped component sections, dashboard config: off-site settings through the unit mode card.
+   Loaded by ../app.css, in order.
+   ============================================================================ */
+/* Version: 0.5.0 */
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/OffsiteSettingsCard.svelte, scoped by .s-routes-dashboard-config-offsite-settings-card
+   ============================================================================ */
+/* The tokens and shapes of FisquaLinkCard and CatalogueBackupCard, on the same page. */
+.os-card.s-routes-dashboard-config-offsite-settings-card {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	max-width: 860px;
+	margin-bottom: 16px;
+}
+
+.os-title.s-routes-dashboard-config-offsite-settings-card {
+	margin: 0;
+	font-size: var(--text-lead);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+}
+.os-subtitle.s-routes-dashboard-config-offsite-settings-card {
+	margin: 0;
+	font-size: var(--text-base);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+}
+.os-line.s-routes-dashboard-config-offsite-settings-card {
+	margin: 0;
+	font-size: var(--text-base);
+	color: var(--color-light);
+	line-height: 1.45;
+}
+.os-ok.s-routes-dashboard-config-offsite-settings-card {
+	font-weight: var(--fw-bold);
+}
+.os-muted.s-routes-dashboard-config-offsite-settings-card {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.45;
+	max-width: 760px;
+}
+.os-error.s-routes-dashboard-config-offsite-settings-card {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-error);
+	line-height: 1.45;
+}
+
+.os-values.s-routes-dashboard-config-offsite-settings-card {
+	margin: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 12px 24px;
+}
+.os-value.s-routes-dashboard-config-offsite-settings-card {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+.os-value.s-routes-dashboard-config-offsite-settings-card
+	dd:where(.s-routes-dashboard-config-offsite-settings-card) {
+	margin: 0;
+}
+.os-label.s-routes-dashboard-config-offsite-settings-card {
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+.os-mono.s-routes-dashboard-config-offsite-settings-card {
+	font-family: monospace;
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	overflow-wrap: anywhere;
+}
+
+.os-block.s-routes-dashboard-config-offsite-settings-card {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding-top: 12px;
+	border-top: 1px solid var(--border-color);
+}
+
+.os-form.s-routes-dashboard-config-offsite-settings-card {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.os-field.s-routes-dashboard-config-offsite-settings-card {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	max-width: 520px;
+}
+.os-input.s-routes-dashboard-config-offsite-settings-card {
+	min-height: var(--touch-target-min);
+	padding: 0 12px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	background-color: var(--color-surface-alt-2);
+	color: var(--color-light);
+	font-family: var(--font-family);
+	font-size: var(--text-base);
+}
+
+.os-replace.s-routes-dashboard-config-offsite-settings-card {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	cursor: pointer;
+}
+.os-replace.s-routes-dashboard-config-offsite-settings-card
+	input:where(.s-routes-dashboard-config-offsite-settings-card) {
+	margin-top: 4px;
+}
+.os-replace-desc.s-routes-dashboard-config-offsite-settings-card {
+	display: block;
+}
+
+.os-actions.s-routes-dashboard-config-offsite-settings-card {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+	padding-top: 4px;
+}
+
+.os-btn-save.s-routes-dashboard-config-offsite-settings-card {
+	min-height: var(--touch-target-min);
+	padding: 0 22px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background-color: var(--color-primary);
+	color: white;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	cursor: pointer;
+	transition: background-color var(--transition-base);
+}
+.os-btn-save.s-routes-dashboard-config-offsite-settings-card:hover:not(:disabled) {
+	background-color: var(--color-primary-hover);
+}
+.os-btn-save.s-routes-dashboard-config-offsite-settings-card:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.os-btn-ghost.s-routes-dashboard-config-offsite-settings-card {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--touch-target-min);
+	padding: 0 18px;
+	background: none;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	color: var(--color-light-grey);
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	text-decoration: none;
+	cursor: pointer;
+	transition: all var(--transition-fast);
+}
+.os-btn-ghost.s-routes-dashboard-config-offsite-settings-card:hover:not(:disabled) {
+	color: var(--color-light);
+	border-color: rgba(255, 255, 255, 0.2);
+}
+.os-btn-ghost.s-routes-dashboard-config-offsite-settings-card:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/OffsiteUploadNow.svelte, scoped by .s-routes-dashboard-config-offsite-upload-now
+   ============================================================================ */
+.upload-now.s-routes-dashboard-config-offsite-upload-now {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.row.s-routes-dashboard-config-offsite-upload-now {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+}
+.row-info.s-routes-dashboard-config-offsite-upload-now {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+.row-label.s-routes-dashboard-config-offsite-upload-now {
+	font-weight: var(--fw-medium);
+	color: var(--color-light);
+}
+.row-desc.s-routes-dashboard-config-offsite-upload-now {
+	font-size: var(--text-sm);
+	line-height: 1.4;
+	color: var(--color-light-grey);
+	max-width: 68ch;
+}
+.btn-upload-now.s-routes-dashboard-config-offsite-upload-now {
+	flex-shrink: 0;
+	padding: 6px 14px;
+	border-radius: var(--radius-md);
+	border: 1px solid var(--border-color);
+	background-color: var(--color-surface-alt);
+	color: var(--color-light);
+	font-size: var(--text-sm);
+	cursor: pointer;
+}
+.btn-upload-now.s-routes-dashboard-config-offsite-upload-now:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.status.s-routes-dashboard-config-offsite-upload-now {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.status-line.s-routes-dashboard-config-offsite-upload-now,
+.outcome.s-routes-dashboard-config-offsite-upload-now {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: 1.4;
+	color: var(--color-light-grey);
+}
+.status-running.s-routes-dashboard-config-offsite-upload-now {
+	color: var(--color-light);
+}
+.outcome-refused.s-routes-dashboard-config-offsite-upload-now {
+	color: var(--color-error);
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/SignalBars.svelte, scoped by .s-routes-dashboard-config-signal-bars
+   ============================================================================ */
+.sig.s-routes-dashboard-config-signal-bars {
+	flex-shrink: 0;
+}
+.off.s-routes-dashboard-config-signal-bars {
+	opacity: 0.22;
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/TestingSpaceCard.svelte, scoped by .s-routes-dashboard-config-testing-space-card
+   ============================================================================ */
+/* The tokens and shapes of FisquaLinkCard, beside it on the same page. */
+.t-desc.s-routes-dashboard-config-testing-space-card {
+	margin: -6px 0 14px;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.5;
+	max-width: 760px;
+}
+
+.t-card.s-routes-dashboard-config-testing-space-card {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	max-width: 860px;
+}
+
+.t-muted.s-routes-dashboard-config-testing-space-card {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.45;
+}
+.t-error.s-routes-dashboard-config-testing-space-card {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-error);
+	line-height: 1.45;
+}
+
+.t-facts.s-routes-dashboard-config-testing-space-card {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 24px;
+}
+.t-fact.s-routes-dashboard-config-testing-space-card {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.t-value.s-routes-dashboard-config-testing-space-card {
+	font-size: var(--text-base);
+	color: var(--color-light);
+	font-weight: var(--fw-bold);
+}
+.t-label.s-routes-dashboard-config-testing-space-card {
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+
+.t-form.s-routes-dashboard-config-testing-space-card {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+.t-field.s-routes-dashboard-config-testing-space-card {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	max-width: 420px;
+}
+.t-input.s-routes-dashboard-config-testing-space-card {
+	min-height: var(--touch-target-min);
+	padding: 0 12px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	background-color: var(--color-surface-alt-2);
+	color: var(--color-light);
+	font-family: var(--font-family);
+	font-size: var(--text-base);
+}
+.t-input-short.s-routes-dashboard-config-testing-space-card {
+	max-width: 120px;
+}
+
+.t-notice.s-routes-dashboard-config-testing-space-card {
+	padding: 14px 16px;
+	border-radius: var(--radius-md);
+	background-color: var(--color-error-bg);
+	border: 1px solid rgba(214, 103, 74, 0.45);
+	color: var(--color-light);
+	font-size: var(--text-sm);
+	line-height: 1.45;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.t-notice-line.s-routes-dashboard-config-testing-space-card {
+	margin: 0;
+}
+
+.t-actions.s-routes-dashboard-config-testing-space-card {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding-top: 4px;
+}
+
+.t-btn-save.s-routes-dashboard-config-testing-space-card {
+	min-height: var(--touch-target-min);
+	padding: 0 22px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background-color: var(--color-primary);
+	color: white;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	cursor: pointer;
+	transition: background-color var(--transition-base);
+}
+.t-btn-save.s-routes-dashboard-config-testing-space-card:hover:not(:disabled) {
+	background-color: var(--color-primary-hover);
+}
+.t-btn-save.s-routes-dashboard-config-testing-space-card:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.t-btn-ghost.s-routes-dashboard-config-testing-space-card {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--touch-target-min);
+	padding: 0 18px;
+	background: none;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	color: var(--color-light-grey);
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+}
+.t-btn-ghost.s-routes-dashboard-config-testing-space-card:hover:not(:disabled) {
+	color: var(--color-light);
+	border-color: rgba(255, 255, 255, 0.2);
+}
+.t-btn-ghost.s-routes-dashboard-config-testing-space-card:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.t-btn-danger.s-routes-dashboard-config-testing-space-card {
+	min-height: var(--touch-target-min);
+	padding: 0 18px;
+	background: none;
+	border: 1px solid var(--color-error);
+	border-radius: var(--radius-md);
+	color: var(--color-error);
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	cursor: pointer;
+}
+.t-btn-danger.s-routes-dashboard-config-testing-space-card:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/ThisUnitCard.svelte, scoped by .s-routes-dashboard-config-this-unit-card
+   ============================================================================ */
+.this-unit-card.s-routes-dashboard-config-this-unit-card {
+	margin-top: 12px;
+	max-width: 860px;
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	overflow: hidden;
+}
+.tu-row.s-routes-dashboard-config-this-unit-card {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 12px 20px;
+	padding: 18px 20px;
+}
+.tu-row.s-routes-dashboard-config-this-unit-card
+	+ .tu-row:where(.s-routes-dashboard-config-this-unit-card),
+.tu-note.s-routes-dashboard-config-this-unit-card
+	+ .tu-row:where(.s-routes-dashboard-config-this-unit-card) {
+	border-top: 1px solid var(--border-color);
+}
+.tu-info.s-routes-dashboard-config-this-unit-card {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+	flex: 1 1 280px;
+}
+.tu-label.s-routes-dashboard-config-this-unit-card {
+	font-size: var(--text-base);
+	color: var(--color-light);
+	font-weight: var(--fw-medium);
+}
+.tu-desc.s-routes-dashboard-config-this-unit-card {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.5;
+}
+.tu-value.s-routes-dashboard-config-this-unit-card {
+	font-size: var(--text-base);
+	color: var(--color-light-grey);
+}
+.tu-link.s-routes-dashboard-config-this-unit-card {
+	font-size: var(--text-sm);
+	color: var(--color-primary);
+}
+.tu-tz-controls.s-routes-dashboard-config-this-unit-card {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	align-items: center;
+}
+.tu-select.s-routes-dashboard-config-this-unit-card {
+	min-height: var(--touch-target-min);
+	max-width: 100%;
+	padding: 0 12px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	background-color: var(--color-surface-alt-2);
+	color: var(--color-light);
+	font-family: var(--font-family);
+	font-size: var(--text-base);
+}
+.tu-select.s-routes-dashboard-config-this-unit-card:disabled {
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+.tu-btn-save.s-routes-dashboard-config-this-unit-card {
+	min-height: var(--touch-target-min);
+	padding: 0 22px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background-color: var(--color-primary);
+	color: white;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	cursor: pointer;
+	transition: background-color var(--transition-base);
+}
+.tu-btn-save.s-routes-dashboard-config-this-unit-card:hover:not(:disabled) {
+	background-color: var(--color-primary-hover);
+}
+.tu-btn-save.s-routes-dashboard-config-this-unit-card:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.tu-note.s-routes-dashboard-config-this-unit-card {
+	margin: 0;
+	padding: 0 20px 16px;
+	font-size: var(--text-sm);
+}
+.tu-error.s-routes-dashboard-config-this-unit-card {
+	color: var(--color-error);
+}
+.tu-saved.s-routes-dashboard-config-this-unit-card {
+	color: var(--color-light-grey);
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/UnitModeCard.svelte, scoped by .s-routes-dashboard-config-unit-mode-card
+   ============================================================================ */
+.unit-desc.s-routes-dashboard-config-unit-mode-card {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.5;
+	max-width: 760px;
+}
+.unit-load-error.s-routes-dashboard-config-unit-mode-card {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-error);
+}
+
+.unit-card.s-routes-dashboard-config-unit-mode-card {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	max-width: 860px;
+}
+.unit-card.s-routes-dashboard-config-unit-mode-card
+	+ .unit-card:where(.s-routes-dashboard-config-unit-mode-card) {
+	margin-top: 12px;
+}
+
+.unit-modes.s-routes-dashboard-config-unit-mode-card {
+	border: 0;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.unit-legend.s-routes-dashboard-config-unit-mode-card {
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	padding-bottom: 8px;
+}
+
+.unit-mode.s-routes-dashboard-config-unit-mode-card {
+	display: flex;
+	gap: 14px;
+	align-items: flex-start;
+	padding: 14px 16px;
+	border-radius: var(--radius-md);
+	border: 1px solid var(--border-color);
+	background-color: var(--color-surface-alt-2);
+	cursor: pointer;
+}
+.unit-mode.is-selected.s-routes-dashboard-config-unit-mode-card {
+	border-color: var(--color-selected);
+	box-shadow: var(--selected-ring);
+}
+.unit-mode.s-routes-dashboard-config-unit-mode-card
+	input:where(.s-routes-dashboard-config-unit-mode-card) {
+	margin-top: 3px;
+	width: 20px;
+	height: 20px;
+	flex-shrink: 0;
+	accent-color: var(--color-selected);
+	cursor: pointer;
+}
+
+.unit-mode-text.s-routes-dashboard-config-unit-mode-card {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	flex: 1;
+	min-width: 0;
+}
+.unit-mode-name.s-routes-dashboard-config-unit-mode-card {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	font-size: var(--text-base);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+}
+.unit-mode-desc.s-routes-dashboard-config-unit-mode-card {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.45;
+}
+.unit-current.s-routes-dashboard-config-unit-mode-card {
+	font-size: 11px;
+	font-weight: var(--fw-semibold);
+	padding: 2px 8px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--border-color);
+	color: var(--color-light-grey);
+}
+
+.unit-refused.s-routes-dashboard-config-unit-mode-card {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 14px 16px;
+	border-radius: var(--radius-md);
+	background-color: var(--color-error-bg);
+	border: 1px solid rgba(214, 103, 74, 0.45);
+	color: var(--color-light);
+	font-size: var(--text-sm);
+}
+.unit-refused.s-routes-dashboard-config-unit-mode-card
+	strong:where(.s-routes-dashboard-config-unit-mode-card) {
+	font-size: var(--text-base);
+}
+.unit-refused.s-routes-dashboard-config-unit-mode-card
+	ul:where(.s-routes-dashboard-config-unit-mode-card) {
+	margin: 0;
+	padding-left: 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	line-height: 1.45;
+}
+
+.unit-set-by.s-routes-dashboard-config-unit-mode-card {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.45;
+}
+
+.unit-save-error.s-routes-dashboard-config-unit-mode-card {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-error);
+}
+
+.unit-actions.s-routes-dashboard-config-unit-mode-card {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding-top: 4px;
+}
+
+.unit-btn-save.s-routes-dashboard-config-unit-mode-card {
+	margin-left: auto;
+	min-height: var(--touch-target-min);
+	padding: 0 22px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background-color: var(--color-primary);
+	color: white;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	cursor: pointer;
+	transition: background-color var(--transition-base);
+}
+.unit-btn-save.s-routes-dashboard-config-unit-mode-card:hover:not(:disabled) {
+	background-color: var(--color-primary-hover);
+}
+.unit-btn-save.s-routes-dashboard-config-unit-mode-card:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.unit-btn-ghost.s-routes-dashboard-config-unit-mode-card {
+	min-height: var(--touch-target-min);
+	padding: 0 18px;
+	background: none;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	color: var(--color-light-grey);
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+}
+.unit-btn-ghost.s-routes-dashboard-config-unit-mode-card:hover:not(:disabled) {
+	color: var(--color-light);
+	border-color: rgba(255, 255, 255, 0.2);
+}
+.unit-btn-ghost.s-routes-dashboard-config-unit-mode-card:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.unit-projects.s-routes-dashboard-config-unit-mode-card {
+	flex-direction: row;
+	align-items: center;
+	gap: 16px;
+	padding: 16px 20px;
+}
+.unit-projects.is-off.s-routes-dashboard-config-unit-mode-card {
+	opacity: 0.55;
+}
+.unit-projects-toggle.s-routes-dashboard-config-unit-mode-card {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: var(--touch-target-min);
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	flex-shrink: 0;
+}
+.unit-projects-toggle.s-routes-dashboard-config-unit-mode-card
+	input:where(.s-routes-dashboard-config-unit-mode-card) {
+	width: 20px;
+	height: 20px;
+	accent-color: var(--color-primary);
+	cursor: pointer;
+}
+.unit-projects-toggle.s-routes-dashboard-config-unit-mode-card
+	input:where(.s-routes-dashboard-config-unit-mode-card):disabled {
+	cursor: not-allowed;
+}
+
+/* The confirmation, as PowerControl's. */
+.modal-backdrop.s-routes-dashboard-config-unit-mode-card {
+	position: fixed;
+	inset: 0;
+	background-color: rgba(0, 0, 0, 0.65);
+	backdrop-filter: blur(4px);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 100;
+	padding: 24px;
+}
+.modal-card.s-routes-dashboard-config-unit-mode-card {
+	background-color: var(--color-surface-alt);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 28px;
+	width: 100%;
+	max-width: 440px;
+	box-shadow: var(--shadow-lg);
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+.confirm-title.s-routes-dashboard-config-unit-mode-card {
+	font-size: var(--text-h3);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0;
+}
+.confirm-desc.s-routes-dashboard-config-unit-mode-card {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.6;
+	margin: 0;
+}
+.modal-actions.s-routes-dashboard-config-unit-mode-card {
+	display: flex;
+	gap: 12px;
+	padding-top: 12px;
+	border-top: 1px solid var(--border-color);
+}
+.modal-actions.s-routes-dashboard-config-unit-mode-card
+	.unit-btn-save:where(.s-routes-dashboard-config-unit-mode-card) {
+	margin-left: 0;
+	flex: 1;
+}
+.modal-actions.s-routes-dashboard-config-unit-mode-card
+	.unit-btn-ghost:where(.s-routes-dashboard-config-unit-mode-card) {
+	flex: 1;
+}
+.kept-actions.s-routes-dashboard-config-unit-mode-card {
+	flex-wrap: wrap;
+}
+.kept-list.s-routes-dashboard-config-unit-mode-card {
+	margin: 0;
+	padding: 0 0 0 20px;
+	max-height: 200px;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	line-height: 1.45;
+}
+.kept-files.s-routes-dashboard-config-unit-mode-card {
+	color: var(--color-light-grey);
+}

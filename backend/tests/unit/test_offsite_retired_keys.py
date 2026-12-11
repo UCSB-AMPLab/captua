@@ -15,7 +15,7 @@ directory remote of tests/unit/test_image_upload.py.
 
     python -m pytest tests/unit/test_offsite_retired_keys.py
 
-Version: 0.3.3
+Version: 0.5.0
 """
 
 import hashlib
@@ -69,7 +69,7 @@ def _run_op(engine, fn):
 
 def _table_before(engine, backend_root):
     """record_images with two rows, offsite_objects as the previous head leaves it, with one verified row, and the
-    colour card tables of the previous head (collections and unit_settings as their neighbours)."""
+    colour card tables of the previous head (volumes and unit_settings as their neighbours)."""
     md = sa.MetaData()
     sa.Table("record_images", md, sa.Column("id", sa.Integer, primary_key=True))
     sa.Table("collections", md, sa.Column("id", sa.Integer, primary_key=True))
@@ -255,13 +255,14 @@ def test_the_model_matches_the_migration(backend_root, tmp_path):
     import app.models.colour_card  # noqa: F401
     import app.models.offsite_object  # noqa: F401
     import app.models.record  # noqa: F401
+    from tests.unit.test_volumes_rename_migration import through_the_rename
 
     a = sa.create_engine(f"sqlite:///{tmp_path / 'orm.db'}")
     b = sa.create_engine(f"sqlite:///{tmp_path / 'mig.db'}")
     try:
         md = sa.MetaData()
         sa.Table("record_images", md, sa.Column("id", sa.Integer, primary_key=True))
-        sa.Table("collections", md, sa.Column("id", sa.Integer, primary_key=True))
+        sa.Table("volumes", md, sa.Column("id", sa.Integer, primary_key=True))
         md.create_all(a)
         for name in ("offsite_objects", "colour_card_sets", "colour_card_shots", "colour_card_objects"):
             Base.metadata.tables[name].to_metadata(md)
@@ -280,7 +281,8 @@ def test_the_model_matches_the_migration(backend_root, tmp_path):
                        for f in insp.get_foreign_keys(t)),
             )
         for name in ("offsite_objects", "colour_card_objects"):
-            assert shape(a, name) == shape(b, name), name
+            # The model has the names revision 600735f4205d gives.
+            assert shape(a, name) == through_the_rename(shape(b, name)), name
     finally:
         a.dispose()
         b.dispose()
@@ -578,14 +580,14 @@ def _adopt_on_disk(db, root, image, vol, new_name):
     old.rename(new)
     image.file_path = str(new)
     image.filename = new_name
-    db.get(Record, image.record_id).collection_id = vol.id
+    db.get(Record, image.record_id).volume_id = vol.id
     db.commit()
 
 
 @pytest.mark.unit
 def test_an_image_whose_rows_were_retired_is_pending_again_under_its_current_name_and_stem(
         remote, db_session, override_projects_root):
-    from app.core.image_upload import pending_work
+    from app.core.image_upload_keys import pending_work
     from app.core.offsite_retired import retire_rows
 
     old = _volume(db_session)
@@ -614,7 +616,7 @@ def test_an_image_whose_rows_were_retired_is_pending_again_under_its_current_nam
 
 @pytest.mark.unit
 def test_a_volume_is_not_received_until_the_new_rows_verify(remote, db_session, override_projects_root):
-    from app.core.image_upload import volume_upload_state
+    from app.core.image_upload_status import volume_upload_state
     from app.core.offsite_retired import retire_rows
 
     vol = _volume(db_session)
@@ -633,18 +635,18 @@ def test_a_volume_is_not_received_until_the_new_rows_verify(remote, db_session, 
 
 @pytest.mark.unit
 def test_the_old_stem_stays_reserved_by_its_retired_keys(db_session, override_projects_root):
-    from app.models.collection import offsite_keys_under_stem
+    from app.models.volume import offsite_keys_under_stem
 
     vol, a, b = _retired_fixture(db_session, override_projects_root)
 
     assert offsite_keys_under_stem(db_session, STEM) is True
-    assert offsite_keys_under_stem(db_session, STEM, collection=vol) is True
+    assert offsite_keys_under_stem(db_session, STEM, volume=vol) is True
 
 
 @pytest.mark.unit
 def test_an_image_with_only_retired_rows_is_still_stored_offsite(db_session, override_projects_root, monkeypatch):
     from app.core import config
-    from app.core.image_upload import offsite_keys_under_volume, records_stored_offsite
+    from app.core.image_upload_status import offsite_keys_under_volume, records_stored_offsite
 
     monkeypatch.setattr(config.settings, "OFFSITE_TENANT", TENANT)
     vol, a, b = _retired_fixture(db_session, override_projects_root)
@@ -683,7 +685,7 @@ def test_the_capture_manifest_sees_only_attached_rows(db_session, override_proje
 
 @pytest.mark.unit
 def test_a_retired_key_is_never_adopted_again(remote, db_session, override_projects_root):
-    from app.core.image_upload import adopt_objects
+    from app.core.image_upload_adopt import adopt_objects
     from app.core.offsite_retired import retire_rows
 
     vol = _volume(db_session)

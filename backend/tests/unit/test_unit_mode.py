@@ -128,10 +128,10 @@ def recipient(monkeypatch):
 @pytest.fixture
 def link(fisqua, monkeypatch):
     """Fisqua configured, the operators already sent, and the link's transport a LinkTransport."""
-    from app.core import fisqua_queue, unit_mode
+    from app.core import fisqua_lookup, fisqua_queue, unit_mode
     transport = LinkTransport()
     monkeypatch.setattr(unit_mode, "get_transport", lambda: transport)
-    monkeypatch.setattr(unit_mode, "get_lookup_transport", lambda: transport)
+    monkeypatch.setattr(fisqua_lookup, "get_lookup_transport", lambda: transport)
     monkeypatch.setattr(fisqua_queue, "get_transport", lambda: transport)
     monkeypatch.setattr(fisqua_queue, "_operators", fisqua_queue._OperatorsState(due=False))
     return transport
@@ -147,8 +147,8 @@ def _project(db, name):
 
 
 def _volume(db, project, stem="xx-test-100", external_id=None, name="Tomo"):
-    from app.models.collection import Collection
-    c = Collection(name=name, project_id=project.id, filename_stem=stem, external_id=external_id)
+    from app.models.volume import Volume
+    c = Volume(name=name, project_id=project.id, filename_stem=stem, external_id=external_id)
     db.add(c)
     db.commit()
     db.refresh(c)
@@ -416,14 +416,14 @@ def _no_rclone(monkeypatch):
 
 @pytest.mark.unit
 def test_offline_sends_nothing_offsite_and_makes_no_fisqua_call(db_session, link, monkeypatch):
-    from app.core import catalogue_backup, fisqua_outbox, fisqua_queue, image_upload
+    from app.core import catalogue_backup, fisqua_outbox_send, fisqua_outbox_status, fisqua_queue, fisqua_queue_sync, image_upload
     calls = _no_rclone(monkeypatch)
     _unit(db_session, "offline")
     assert image_upload.run_image_upload(db_session)["status"] == "off_in_this_mode"
     assert catalogue_backup.run_catalogue_backup(db_session)["status"] == "off_in_this_mode"
-    assert fisqua_outbox.run_fisqua_outbox(db_session, transport=link)["status"] == "off_in_this_mode"
-    assert fisqua_outbox.poll_fisqua_status(db_session, transport=link)["status"] == "off_in_this_mode"
-    assert fisqua_queue.sync_fisqua_queue(db_session, transport=link)["status"] == "off_in_this_mode"
+    assert fisqua_outbox_send.run_fisqua_outbox(db_session, transport=link)["status"] == "off_in_this_mode"
+    assert fisqua_outbox_status.poll_fisqua_status(db_session, transport=link)["status"] == "off_in_this_mode"
+    assert fisqua_queue_sync.sync_fisqua_queue(db_session, transport=link)["status"] == "off_in_this_mode"
     fisqua_queue.mark_operators_due()
     assert fisqua_queue.send_operators(db_session, transport=link)["status"] == "off_in_this_mode"
     assert calls == []
@@ -432,15 +432,15 @@ def test_offline_sends_nothing_offsite_and_makes_no_fisqua_call(db_session, link
 
 @pytest.mark.unit
 def test_backup_uploads_and_dumps_but_makes_no_fisqua_call(db_session, link, monkeypatch):
-    from app.core import catalogue_backup, fisqua_outbox, fisqua_queue, image_upload
+    from app.core import catalogue_backup, fisqua_outbox_send, fisqua_outbox_status, fisqua_queue, fisqua_queue_sync, image_upload
     calls = _no_rclone(monkeypatch)
     _unit(db_session, "backup")
     assert image_upload.run_image_upload(db_session)["status"] == "done"
     assert catalogue_backup.run_catalogue_backup(db_session)["status"] == "up-to-date"
     assert calls == ["listed", "dump"]
-    assert fisqua_outbox.run_fisqua_outbox(db_session, transport=link)["status"] == "off_in_this_mode"
-    assert fisqua_outbox.poll_fisqua_status(db_session, transport=link)["status"] == "off_in_this_mode"
-    assert fisqua_queue.sync_fisqua_queue(db_session, transport=link)["status"] == "off_in_this_mode"
+    assert fisqua_outbox_send.run_fisqua_outbox(db_session, transport=link)["status"] == "off_in_this_mode"
+    assert fisqua_outbox_status.poll_fisqua_status(db_session, transport=link)["status"] == "off_in_this_mode"
+    assert fisqua_queue_sync.sync_fisqua_queue(db_session, transport=link)["status"] == "off_in_this_mode"
     fisqua_queue.mark_operators_due()
     assert fisqua_queue.send_operators(db_session, transport=link)["status"] == "off_in_this_mode"
     assert link.operators_sent == [] and link.other_calls == []
@@ -448,12 +448,12 @@ def test_backup_uploads_and_dumps_but_makes_no_fisqua_call(db_session, link, mon
 
 @pytest.mark.unit
 def test_fisqua_mode_makes_the_calls(db_session, link, monkeypatch):
-    from app.core import fisqua_queue
+    from app.core import fisqua_queue, fisqua_queue_sync
     _unit(db_session, "fisqua")
     link.operators_answers = [_result("delivered")]
     fisqua_queue.mark_operators_due()
     assert fisqua_queue.send_operators(db_session, transport=link)["status"] == "sent"
-    assert fisqua_queue.sync_fisqua_queue(db_session, transport=link)["status"] == "unchanged"
+    assert fisqua_queue_sync.sync_fisqua_queue(db_session, transport=link)["status"] == "unchanged"
     assert "get_queue" in link.other_calls
 
 
@@ -462,7 +462,7 @@ def test_switching_down_changes_no_outbox_row(client, db_session, link):
     from app.models.fisqua import FisquaOutbox
     p = _project(db_session, "P")
     vol = _volume(db_session, p)
-    db_session.add(FisquaOutbox(collection_id=vol.id, manifest_id="m-1", stem=vol.filename_stem,
+    db_session.add(FisquaOutbox(volume_id=vol.id, manifest_id="m-1", stem=vol.filename_stem,
                                 state="ready", attempts=0))
     db_session.commit()
     _unit(db_session, "fisqua")
@@ -634,7 +634,7 @@ def _detail(resp, status, code):
 def test_an_operator_cannot_create_a_volume_in_fisqua_mode(client, db_session, link):
     _unit(db_session, "fisqua")
     p = _project(db_session, "P")
-    resp = _as(client, "operator").post("/collections/", json={"name": "T", "project_id": p.id,
+    resp = _as(client, "operator").post("/volumes/", json={"name": "T", "project_id": p.id,
                                                                "filename_stem": "xx-test-200"})
     detail = _detail(resp, 403, "volumes_from_fisqua")
     assert "Fisqua" in detail["message"] and "queue" in detail["message"]
@@ -647,7 +647,7 @@ def test_an_operator_cannot_create_a_volume_in_fisqua_mode(client, db_session, l
 def test_an_operator_cannot_change_a_stem_or_code_in_fisqua_mode(client, db_session, link, change):
     _unit(db_session, "fisqua")
     vol = _volume(db_session, _project(db_session, "P"))
-    resp = _as(client, "operator").patch(f"/collections/{vol.id}", json=change)
+    resp = _as(client, "operator").patch(f"/volumes/{vol.id}", json=change)
     _detail(resp, 403, "volumes_from_fisqua")
 
 
@@ -655,7 +655,7 @@ def test_an_operator_cannot_change_a_stem_or_code_in_fisqua_mode(client, db_sess
 def test_an_operator_may_change_other_fields_or_resend_the_same_stem_in_fisqua_mode(client, db_session, link):
     _unit(db_session, "fisqua")
     vol = _volume(db_session, _project(db_session, "P"))
-    resp = _as(client, "operator").patch(f"/collections/{vol.id}",
+    resp = _as(client, "operator").patch(f"/volumes/{vol.id}",
                                          json={"name": "Otro", "filename_stem": "xx-test-100"})
     assert resp.status_code == 200, resp.text
     assert link.descriptions_asked == []
@@ -671,15 +671,15 @@ def test_an_operator_cannot_import_a_list_in_fisqua_mode(client, db_session, lin
 
 @pytest.mark.unit
 def test_an_admin_creates_a_volume_after_fisqua_knows_its_code_and_it_is_logged(client, db_session, link):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(db_session, "fisqua")
     p = _project(db_session, "P")
     link.description_answers = [_result("description", response={"referenceCode": "xx-test-200"})]
-    resp = _as(client, "admin", "boss").post("/collections/", json={
+    resp = _as(client, "admin", "boss").post("/volumes/", json={
         "name": "T", "project_id": p.id, "filename_stem": "xx-test-200", "external_id": "xx-test-200"})
     assert resp.status_code == 201, resp.text
     assert link.descriptions_asked == ["xx-test-200"]
-    assert db_session.query(Collection).filter_by(filename_stem="xx-test-200").count() == 1
+    assert db_session.query(Volume).filter_by(filename_stem="xx-test-200").count() == 1
     logs = _logs(db_session, "volume_created_override")
     assert len(logs) == 1 and logs[0].actor == "boss" and "xx-test-200" in logs[0].detail
 
@@ -697,16 +697,16 @@ def test_an_admin_creates_a_volume_after_fisqua_knows_its_code_and_it_is_logged(
     (httpx.ReadTimeout("slow"), 409, "fisqua_unreachable"),
 ])
 def test_an_admin_volume_is_refused_unless_fisqua_knows_its_code(client, db_session, link, answer, status, code):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(db_session, "fisqua")
     p = _project(db_session, "P")
     link.description_answers = [answer]
-    resp = _as(client, "admin").post("/collections/", json={"name": "T", "project_id": p.id,
+    resp = _as(client, "admin").post("/volumes/", json={"name": "T", "project_id": p.id,
                                                             "filename_stem": "xx-test-200"})
     detail = _detail(resp, status, code)
     if status == 409:
         assert "list" in detail["message"] and "Fisqua" in detail["message"]
-    assert db_session.query(Collection).count() == 0
+    assert db_session.query(Volume).count() == 0
     assert _logs(db_session, "volume_created_override") == []
 
 
@@ -716,7 +716,7 @@ def test_a_401_on_the_lookup_takes_the_link_config_error_handling(client, db_ses
     _unit(db_session, "fisqua")
     p = _project(db_session, "P")
     link.description_answers = [_result("config_error", status_code=401, reason="token", error="x")]
-    _as(client, "admin").post("/collections/", json={"name": "T", "project_id": p.id,
+    _as(client, "admin").post("/volumes/", json={"name": "T", "project_id": p.id,
                                                      "filename_stem": "xx-test-200"})
     assert fisqua_outbox.config_error() is not None
 
@@ -726,7 +726,7 @@ def test_an_admin_changing_a_stem_in_fisqua_mode_is_checked_and_logged(client, d
     _unit(db_session, "fisqua")
     vol = _volume(db_session, _project(db_session, "P"), stem=None)
     link.description_answers = [_found("xx-test-300")]
-    resp = _as(client, "admin").patch(f"/collections/{vol.id}", json={"filename_stem": "xx-test-300"})
+    resp = _as(client, "admin").patch(f"/volumes/{vol.id}", json={"filename_stem": "xx-test-300"})
     assert resp.status_code == 200, resp.text
     assert link.descriptions_asked == ["xx-test-300"]
     logs = _logs(db_session, "volume_code_override")
@@ -735,14 +735,14 @@ def test_an_admin_changing_a_stem_in_fisqua_mode_is_checked_and_logged(client, d
 
 @pytest.mark.unit
 def test_an_admin_stem_change_fisqua_does_not_know_is_refused(client, db_session, link):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(db_session, "fisqua")
     vol = _volume(db_session, _project(db_session, "P"), stem=None)
     link.description_answers = [_result("unknown_code", status_code=404)]
-    resp = _as(client, "admin").patch(f"/collections/{vol.id}", json={"filename_stem": "xx-test-300"})
+    resp = _as(client, "admin").patch(f"/volumes/{vol.id}", json={"filename_stem": "xx-test-300"})
     _detail(resp, 422, "unknown_reference_code")
     db_session.expire_all()
-    assert db_session.get(Collection, vol.id).filename_stem is None
+    assert db_session.get(Volume, vol.id).filename_stem is None
 
 
 @pytest.mark.unit
@@ -762,10 +762,10 @@ def test_an_admin_list_import_in_fisqua_mode_is_logged(client, db_session, link,
 def test_offline_and_backup_leave_operators_free(client, db_session, link, mode):
     _unit(db_session, mode, projects_enabled=True)
     p = _project(db_session, "P")
-    resp = _as(client, "operator").post("/collections/", json={"name": "T", "project_id": p.id,
+    resp = _as(client, "operator").post("/volumes/", json={"name": "T", "project_id": p.id,
                                                                "filename_stem": "xx-test-200"})
     assert resp.status_code == 201, resp.text
-    resp = _as(client, "operator").patch(f"/collections/{resp.json()['id']}", json={"filename_stem": "xx-test-201"})
+    resp = _as(client, "operator").patch(f"/volumes/{resp.json()['id']}", json={"filename_stem": "xx-test-201"})
     assert resp.status_code == 200, resp.text
     assert link.descriptions_asked == []
     assert _logs(db_session, "volume_created_override") == []
@@ -837,7 +837,7 @@ def test_the_lookup_takes_from_the_call_budget(client, db_session, link, monkeyp
     _unit(db_session, "fisqua")
     p = _project(db_session, "P")
     monkeypatch.setattr(fisqua_outbox, "call_budget", fisqua_outbox.CallBudget(limit=0))
-    resp = _as(client, "admin").post("/collections/", json={"name": "T", "project_id": p.id,
+    resp = _as(client, "admin").post("/volumes/", json={"name": "T", "project_id": p.id,
                                                             "filename_stem": "xx-test-200"})
     _detail(resp, 409, "fisqua_unreachable")
     assert link.descriptions_asked == []
@@ -848,22 +848,22 @@ def test_the_lookup_takes_from_the_call_budget(client, db_session, link, monkeyp
 # ---------------------------------------------------------------------------
 
 def _project_of(db, volume_id):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     db.expire_all()
-    return db.get(Project, db.get(Collection, volume_id).project_id)
+    return db.get(Project, db.get(Volume, volume_id).project_id)
 
 
 @pytest.mark.unit
 def test_hidden_projects_file_a_new_volume_in_a_created_default_project(client, db_session):
     from app.core import unit_mode
-    resp = _as(client, "operator").post("/collections/", json={"name": "T", "filename_stem": "xx-test-400"})
+    resp = _as(client, "operator").post("/volumes/", json={"name": "T", "filename_stem": "xx-test-400"})
     assert resp.status_code == 201, resp.text
     project = _project_of(db_session, resp.json()["id"])
     assert project.name == "default"
     assert unit_mode.current(db_session).default_project_id == project.id
     assert len(_logs(db_session, "default_project_set")) == 1
-    resp = _as(client, "operator").post("/collections/", json={"name": "U", "filename_stem": "xx-test-401"})
+    resp = _as(client, "operator").post("/volumes/", json={"name": "U", "filename_stem": "xx-test-401"})
     assert _project_of(db_session, resp.json()["id"]).id == project.id
     assert len(_logs(db_session, "default_project_set")) == 1
 
@@ -871,7 +871,7 @@ def test_hidden_projects_file_a_new_volume_in_a_created_default_project(client, 
 @pytest.mark.unit
 def test_the_only_project_is_adopted_as_the_default(client, db_session):
     only = _project(db_session, "AHR Digitalización 2026")
-    resp = _as(client, "operator").post("/collections/", json={"name": "T", "filename_stem": "xx-test-400"})
+    resp = _as(client, "operator").post("/volumes/", json={"name": "T", "filename_stem": "xx-test-400"})
     assert resp.status_code == 201, resp.text
     assert _project_of(db_session, resp.json()["id"]).id == only.id
 
@@ -880,7 +880,7 @@ def test_the_only_project_is_adopted_as_the_default(client, db_session):
 def test_with_several_projects_a_default_one_is_created(client, db_session):
     _project(db_session, "A")
     _project(db_session, "B")
-    resp = _as(client, "operator").post("/collections/", json={"name": "T", "filename_stem": "xx-test-400"})
+    resp = _as(client, "operator").post("/volumes/", json={"name": "T", "filename_stem": "xx-test-400"})
     assert _project_of(db_session, resp.json()["id"]).name == "default"
 
 
@@ -889,14 +889,14 @@ def test_a_stored_default_project_is_used(client, db_session):
     _project(db_session, "A")
     b = _project(db_session, "B")
     _unit(db_session, "offline", default_project_id=b.id)
-    resp = _as(client, "operator").post("/collections/", json={"name": "T", "filename_stem": "xx-test-400"})
+    resp = _as(client, "operator").post("/volumes/", json={"name": "T", "filename_stem": "xx-test-400"})
     assert _project_of(db_session, resp.json()["id"]).id == b.id
 
 
 @pytest.mark.unit
 def test_with_projects_shown_a_volume_still_needs_a_project(client, db_session):
     _unit(db_session, "offline", projects_enabled=True)
-    resp = _as(client, "operator").post("/collections/", json={"name": "T", "filename_stem": "xx-test-400"})
+    resp = _as(client, "operator").post("/volumes/", json={"name": "T", "filename_stem": "xx-test-400"})
     assert resp.status_code == 400
 
 
@@ -924,15 +924,15 @@ def test_shown_projects_keep_a_list_import_in_its_own_project(client, db_session
 
 @pytest.mark.unit
 def test_the_queue_sync_files_new_volumes_in_the_default_project(db_session, link, reports_root):
-    from app.core import fisqua_queue
+    from app.core import fisqua_queue_sync
     from tests.unit.test_fisqua_queue import QueueTransport, _ok_ack, _qitem, _queue
     _project(db_session, "A")
     _project(db_session, "B")
     transport = QueueTransport(queues=[_queue([_qitem()])], acks=[_ok_ack()])
-    result = fisqua_queue.sync_fisqua_queue(db_session, transport=transport)
+    result = fisqua_queue_sync.sync_fisqua_queue(db_session, transport=transport)
     assert result["status"] == "applied", result
-    from app.models.collection import Collection
-    vol = db_session.query(Collection).filter_by(external_id="xx-test-901").one()
+    from app.models.volume import Volume
+    vol = db_session.query(Volume).filter_by(external_id="xx-test-901").one()
     assert _project_of(db_session, vol.id).name == "default"
 
 
@@ -941,7 +941,7 @@ def test_nothing_moves_existing_volumes(client, db_session):
     a = _project(db_session, "A")
     _project(db_session, "B")
     old = _volume(db_session, a, stem="xx-test-500")
-    _as(client, "operator").post("/collections/", json={"name": "T", "filename_stem": "xx-test-400"})
+    _as(client, "operator").post("/volumes/", json={"name": "T", "filename_stem": "xx-test-400"})
     assert _project_of(db_session, old.id).id == a.id
 
 
@@ -951,37 +951,37 @@ def test_nothing_moves_existing_volumes(client, db_session):
 
 @pytest.mark.unit
 def test_an_admin_volume_without_a_stem_is_refused_in_fisqua_mode(client, db_session, link):
-    # POST /collections/ already requires a stem in every mode (CollectionCreate,
+    # POST /volumes/ already requires a stem in every mode (VolumeCreate,
     # contract 1.1 §3), so the refusal is the schema's 422 and nothing is asked of Fisqua.
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(db_session, "fisqua")
     p = _project(db_session, "P")
-    resp = _as(client, "admin").post("/collections/", json={"name": "T", "project_id": p.id})
+    resp = _as(client, "admin").post("/volumes/", json={"name": "T", "project_id": p.id})
     assert resp.status_code == 422, resp.text
     assert resp.json()["detail"][0]["loc"] == ["body", "filename_stem"]
-    resp = _as(client, "admin").post("/collections/", json={"name": "T", "project_id": p.id,
+    resp = _as(client, "admin").post("/volumes/", json={"name": "T", "project_id": p.id,
                                                             "filename_stem": None})
     assert resp.status_code == 422, resp.text
-    assert db_session.query(Collection).count() == 0
+    assert db_session.query(Volume).count() == 0
     assert link.descriptions_asked == []
 
 
 @pytest.mark.unit
 def test_an_admin_cannot_clear_a_stem_in_fisqua_mode(client, db_session, link):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(db_session, "fisqua")
     vol = _volume(db_session, _project(db_session, "P"))
-    resp = _as(client, "admin").patch(f"/collections/{vol.id}", json={"filename_stem": None})
+    resp = _as(client, "admin").patch(f"/volumes/{vol.id}", json={"filename_stem": None})
     _detail(resp, 422, "stem_required")
     db_session.expire_all()
-    assert db_session.get(Collection, vol.id).filename_stem == "xx-test-100"
+    assert db_session.get(Volume, vol.id).filename_stem == "xx-test-100"
 
 
 @pytest.mark.unit
 def test_clearing_a_stem_is_still_allowed_outside_fisqua_mode(client, db_session):
     _unit(db_session, "backup", projects_enabled=True)
     vol = _volume(db_session, _project(db_session, "P"))
-    resp = _as(client, "admin").patch(f"/collections/{vol.id}", json={"filename_stem": None})
+    resp = _as(client, "admin").patch(f"/volumes/{vol.id}", json={"filename_stem": None})
     assert resp.status_code == 200, resp.text
 
 
@@ -1014,10 +1014,10 @@ def test_override_events_are_info_in_activity(client, db_session, link, reports_
     _unit(db_session, "fisqua")
     p = _project(db_session, "P")
     link.description_answers = [_found("xx-test-200")] * 2
-    resp = _as(client, "admin").post("/collections/", json={"name": "T", "project_id": p.id,
+    resp = _as(client, "admin").post("/volumes/", json={"name": "T", "project_id": p.id,
                                                             "filename_stem": "xx-test-200"})
     assert resp.status_code == 201, resp.text
-    resp = _as(client, "admin").patch(f"/collections/{resp.json()['id']}", json={"external_id": "xx-test-200"})
+    resp = _as(client, "admin").patch(f"/volumes/{resp.json()['id']}", json={"external_id": "xx-test-200"})
     assert resp.status_code == 200, resp.text
     _as_importer("boss", "admin")
     assert _post(client, _list_with([_item()])).status_code == 200
@@ -1068,14 +1068,14 @@ def test_a_switch_to_offline_stops_the_upload_drain_before_the_next_object(db_se
 
 def _ready_row(db, vol, manifest_id):
     from app.models.fisqua import FisquaOutbox
-    db.add(FisquaOutbox(collection_id=vol.id, manifest_id=manifest_id, stem=vol.filename_stem,
+    db.add(FisquaOutbox(volume_id=vol.id, manifest_id=manifest_id, stem=vol.filename_stem,
                         state="ready", attempts=0, manifest={"id": manifest_id}))
     db.commit()
 
 
 @pytest.mark.unit
 def test_a_switch_down_stops_the_outbox_between_sends(db_session, link):
-    from app.core import fisqua_outbox
+    from app.core import fisqua_outbox_send
     from app.models.fisqua import FisquaOutbox
     _unit(db_session, "fisqua")
     p = _project(db_session, "P")
@@ -1089,7 +1089,7 @@ def test_a_switch_down_stops_the_outbox_between_sends(db_session, link):
             _unit(db_session, "backup")
             return _result("delivered", external_id="fq-1", response={"volumeId": "fq-1"})
 
-    result = fisqua_outbox.run_fisqua_outbox(db_session, transport=Switching())
+    result = fisqua_outbox_send.run_fisqua_outbox(db_session, transport=Switching())
     assert sent == ["m-1"]
     assert result["status"] == "off_in_this_mode"
     db_session.expire_all()
@@ -1098,10 +1098,10 @@ def test_a_switch_down_stops_the_outbox_between_sends(db_session, link):
 
 @pytest.mark.unit
 def test_a_switch_down_stops_the_poll_between_batches(db_session, link, monkeypatch):
-    from app.core import fisqua_contract, fisqua_outbox
+    from app.core import fisqua_contract, fisqua_outbox_status
     _unit(db_session, "fisqua")
     monkeypatch.setattr(fisqua_contract, "MAX_REFS_PER_CALL", 1)
-    monkeypatch.setattr(fisqua_outbox, "volumes_to_poll", lambda db: {"xx-a": (1, "m-a"), "xx-b": (2, "m-b")})
+    monkeypatch.setattr(fisqua_outbox_status, "volumes_to_poll", lambda db: {"xx-a": (1, "m-a"), "xx-b": (2, "m-b")})
     asked = []
 
     class Switching(LinkTransport):
@@ -1110,7 +1110,7 @@ def test_a_switch_down_stops_the_poll_between_batches(db_session, link, monkeypa
             _unit(db_session, "offline")
             return _result("status", volumes=[])
 
-    result = fisqua_outbox.poll_fisqua_status(db_session, transport=Switching())
+    result = fisqua_outbox_status.poll_fisqua_status(db_session, transport=Switching())
     assert asked == [["xx-a"]]
     assert result["status"] == "off_in_this_mode"
 
@@ -1217,15 +1217,15 @@ def test_a_valid_recipient_completes_the_dump(db_session, tenant, monkeypatch):
 @pytest.mark.unit
 @pytest.mark.parametrize("external_id, answered", [("xx-test-200", "xx-test-201"), (".", "xx-test-200")])
 def test_a_200_for_another_code_is_an_unknown_code(client, db_session, link, external_id, answered):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _unit(db_session, "fisqua")
     p = _project(db_session, "P")
     link.description_answers = ([_found(answered)] if external_id == "xx-test-200"
                                 else [_found("xx-test-200"), _found(answered)])
-    resp = _as(client, "admin").post("/collections/", json={
+    resp = _as(client, "admin").post("/volumes/", json={
         "name": "T", "project_id": p.id, "filename_stem": "xx-test-200", "external_id": external_id})
     _detail(resp, 422, "unknown_reference_code")
-    assert db_session.query(Collection).count() == 0
+    assert db_session.query(Volume).count() == 0
 
 
 @pytest.mark.unit
@@ -1234,7 +1234,7 @@ def test_a_200_without_a_string_reference_code_is_unreachable(client, db_session
     _unit(db_session, "fisqua")
     p = _project(db_session, "P")
     link.description_answers = [_result("description", response=body)]
-    resp = _as(client, "admin").post("/collections/", json={"name": "T", "project_id": p.id,
+    resp = _as(client, "admin").post("/volumes/", json={"name": "T", "project_id": p.id,
                                                             "filename_stem": "xx-test-200"})
     _detail(resp, 409, "fisqua_unreachable")
 
@@ -1252,7 +1252,7 @@ def test_a_dot_code_is_sent_as_one_segment_not_a_dot_segment():
 def test_hidden_projects_ignore_a_given_project_id(client, db_session):
     a = _project(db_session, "A")
     _project(db_session, "B")
-    resp = _as(client, "operator").post("/collections/", json={"name": "T", "project_id": a.id,
+    resp = _as(client, "operator").post("/volumes/", json={"name": "T", "project_id": a.id,
                                                                "filename_stem": "xx-test-700"})
     assert resp.status_code == 201, resp.text
     assert _project_of(db_session, resp.json()["id"]).name == "default"
@@ -1263,21 +1263,21 @@ def test_shown_projects_keep_a_given_project_id(client, db_session):
     _unit(db_session, "offline", projects_enabled=True)
     a = _project(db_session, "A")
     _project(db_session, "B")
-    resp = _as(client, "operator").post("/collections/", json={"name": "T", "project_id": a.id,
+    resp = _as(client, "operator").post("/volumes/", json={"name": "T", "project_id": a.id,
                                                                "filename_stem": "xx-test-700"})
     assert _project_of(db_session, resp.json()["id"]).id == a.id
 
 
 @pytest.mark.unit
-def test_hidden_projects_keep_subcollections_outside_fisqua_mode(client, db_session):
-    from app.models.collection import Collection
+def test_hidden_projects_keep_subvolumes_outside_fisqua_mode(client, db_session):
+    from app.models.volume import Volume
     parent = _volume(db_session, _project(db_session, "A"), stem="xx-test-701")
-    resp = _as(client, "operator").post("/collections/", json={
-        "name": "T", "parent_collection_id": parent.id, "filename_stem": "xx-test-702"})
+    resp = _as(client, "operator").post("/volumes/", json={
+        "name": "T", "parent_volume_id": parent.id, "filename_stem": "xx-test-702"})
     assert resp.status_code == 201, resp.text
     db_session.expire_all()
-    child = db_session.get(Collection, resp.json()["id"])
-    assert (child.parent_collection_id, child.project_id) == (parent.id, None)
+    child = db_session.get(Volume, resp.json()["id"])
+    assert (child.parent_volume_id, child.project_id) == (parent.id, None)
 
 
 # 7. Freeing, restore and mark-freed in offline mode.
@@ -1286,7 +1286,7 @@ def test_hidden_projects_keep_subcollections_outside_fisqua_mode(client, db_sess
 def test_offline_refuses_freeing(client, db_session, link):
     _unit(db_session, "offline")
     vol = _volume(db_session, _project(db_session, "P"))
-    resp = _as(client, "admin").post(f"/collections/{vol.id}/offsite/free")
+    resp = _as(client, "admin").post(f"/volumes/{vol.id}/offsite/free")
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"]["code"] == "off_in_this_mode"
 
@@ -1295,14 +1295,14 @@ def test_offline_refuses_freeing(client, db_session, link):
 def test_backup_lets_freeing_reach_its_own_checks(client, db_session, link):
     _unit(db_session, "backup")
     vol = _volume(db_session, _project(db_session, "P"))
-    resp = _as(client, "admin").post(f"/collections/{vol.id}/offsite/free")
+    resp = _as(client, "admin").post(f"/volumes/{vol.id}/offsite/free")
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"].get("code") != "off_in_this_mode"
 
 
 @pytest.mark.unit
 def test_offline_refuses_mark_freed(db_session, link):
-    from app.core.offsite_free import mark_freed
+    from app.core.offsite_mark_freed import mark_freed
     _unit(db_session, "offline")
     _volume(db_session, _project(db_session, "P"))
     with pytest.raises(ValueError, match="offline"):
@@ -1321,12 +1321,12 @@ def test_put_unit_refuses_unknown_keys(client, db_session):
 
 @pytest.mark.unit
 def test_the_token_never_reaches_the_lookup_refusal_or_the_log(client, db_session, link, monkeypatch, caplog):
-    from app.core import unit_mode
+    from app.core import fisqua_lookup
     server = Server(httpx.ConnectError(f"refused for {TOKEN}"))
-    monkeypatch.setattr(unit_mode, "get_lookup_transport", lambda: _http(server))
+    monkeypatch.setattr(fisqua_lookup, "get_lookup_transport", lambda: _http(server))
     _unit(db_session, "fisqua")
     p = _project(db_session, "P")
-    resp = _as(client, "admin").post("/collections/", json={"name": "T", "project_id": p.id,
+    resp = _as(client, "admin").post("/volumes/", json={"name": "T", "project_id": p.id,
                                                             "filename_stem": "xx-test-200"})
     _detail(resp, 409, "fisqua_unreachable")
     assert server.requests and TOKEN not in resp.text
@@ -1339,7 +1339,7 @@ def test_a_retry_after_on_the_lookup_cools_the_link(client, db_session, link):
     _unit(db_session, "fisqua")
     p = _project(db_session, "P")
     link.description_answers = [_result("error", status_code=429, error="HTTP 429", retry_after=30.0)]
-    _as(client, "admin").post("/collections/", json={"name": "T", "project_id": p.id,
+    _as(client, "admin").post("/volumes/", json={"name": "T", "project_id": p.id,
                                                      "filename_stem": "xx-test-200"})
     assert fisqua_outbox.call_budget.cooling()
 
@@ -1433,22 +1433,22 @@ def test_only_unit_mode_asks_for_a_bypass(backend_root):
 @pytest.mark.unit
 def test_the_lookup_transport_is_gated_and_the_mode_change_transport_is_not(fisqua):
     """The lookup needs no bypass; only the mode-change PUTs use one."""
-    from app.core import unit_mode
-    assert unit_mode.get_lookup_transport()._bypass_mode is False
+    from app.core import fisqua_lookup, unit_mode
+    assert fisqua_lookup.get_lookup_transport()._bypass_mode is False
     assert unit_mode.get_transport()._bypass_mode is True
 
 
 @pytest.mark.unit
 def test_a_send_refused_by_the_gate_leaves_the_row_ready_without_an_attempt(db_session, fisqua, monkeypatch):
     """With the run's own mode checks out of the way, the transport still sends nothing."""
-    from app.core import fisqua_outbox, unit_mode
+    from app.core import fisqua_outbox_send, unit_mode
     from app.models.fisqua import FisquaOutbox
     p = _project(db_session, "P")
     _ready_row(db_session, _volume(db_session, p, stem="xx-test-801"), "m-1")
     _unit(db_session, "offline")
     monkeypatch.setattr(unit_mode, "link_on", lambda db: True)
     server = Server()
-    result = fisqua_outbox.run_fisqua_outbox(db_session, transport=_http(server))
+    result = fisqua_outbox_send.run_fisqua_outbox(db_session, transport=_http(server))
     assert server.requests == []
     assert result["status"] == "off_in_this_mode"
     db_session.expire_all()
@@ -1460,15 +1460,15 @@ def test_a_send_refused_by_the_gate_leaves_the_row_ready_without_an_attempt(db_s
 
 @pytest.mark.unit
 def test_an_ack_refused_by_the_mode_is_kept_and_posted_after_the_return(db_session, link, reports_root):
-    from app.core import fisqua_queue
+    from app.core import fisqua_queue, fisqua_queue_sync
     from tests.unit.test_fisqua_queue import QueueTransport, _ok_ack, _qitem, _queue
     transport = QueueTransport(queues=[_queue([_qitem()], revision="r1")],
                                acks=[_result("off_in_this_mode", error="not in fisqua mode"), _ok_ack()])
-    result = fisqua_queue.sync_fisqua_queue(db_session, transport=transport)
+    result = fisqua_queue_sync.sync_fisqua_queue(db_session, transport=transport)
     assert result["status"] == "off_in_this_mode", result
     pending = fisqua_queue._read_state()["pendingAck"]
     assert pending["revision"] == "r1"
-    result = fisqua_queue.sync_fisqua_queue(db_session, transport=transport)
+    result = fisqua_queue_sync.sync_fisqua_queue(db_session, transport=transport)
     assert len(transport.acks_sent) == 2 and transport.acks_sent[1] == pending
     assert fisqua_queue._read_state() == {"revision": "r1", "pendingAck": None}
 
@@ -1514,20 +1514,20 @@ def test_a_regular_operators_send_waits_for_a_switch_and_then_follows_it(db_sess
 
 @pytest.mark.unit
 def test_offline_allows_restore(db_session, link, monkeypatch):
-    from app.core import config, offsite_free
+    from app.core import config, offsite_restore
     monkeypatch.setattr(config.settings, "OFFSITE_READ_REMOTE", "b2read:bucket")
     _unit(db_session, "offline")
     vol = _volume(db_session, _project(db_session, "P"))
-    collection, hold = offsite_free._prepare_restore(db_session, vol.id)
+    volume, hold = offsite_restore._prepare_restore(db_session, vol.id)
     hold.release()
-    assert collection.id == vol.id
+    assert volume.id == vol.id
 
 
 @pytest.mark.unit
 def test_offline_allows_the_free_dry_run(client, db_session, link):
     _unit(db_session, "offline")
     vol = _volume(db_session, _project(db_session, "P"))
-    resp = _as(client, "admin").get(f"/collections/{vol.id}/offsite/free")
+    resp = _as(client, "admin").get(f"/volumes/{vol.id}/offsite/free")
     detail = resp.json().get("detail") if resp.status_code != 200 else {}
     assert not (isinstance(detail, dict) and detail.get("code") == "off_in_this_mode"), resp.text
 
@@ -1537,27 +1537,27 @@ def test_offline_allows_the_free_dry_run(client, db_session, link):
 @pytest.mark.unit
 def test_a_retest_stopped_by_a_switch_is_labelled_off_in_this_mode(db_session, link, monkeypatch):
     from datetime import datetime
-    from app.core import fisqua_outbox, unit_mode
+    from app.core import fisqua_outbox, fisqua_outbox_send, unit_mode
     fisqua_outbox.record_config_error(400, "version", datetime(2020, 1, 1))
     answers = iter([True])
     monkeypatch.setattr(unit_mode, "link_on", lambda db: next(answers, False))
-    result = fisqua_outbox.run_fisqua_outbox(db_session, transport=link)
+    result = fisqua_outbox_send.run_fisqua_outbox(db_session, transport=link)
     assert result["status"] == "off_in_this_mode"
 
 
-# 6. An admin subcollection in fisqua mode.
+# 6. An admin subvolume in fisqua mode.
 
 @pytest.mark.unit
-def test_an_admin_subcollection_in_fisqua_mode_is_checked_and_logged(client, db_session, link):
-    from app.models.collection import Collection
+def test_an_admin_subvolume_in_fisqua_mode_is_checked_and_logged(client, db_session, link):
+    from app.models.volume import Volume
     _unit(db_session, "fisqua")
     parent = _volume(db_session, _project(db_session, "P"), stem="xx-test-901")
     link.description_answers = [_found("xx-test-902")]
-    resp = _as(client, "admin").post("/collections/", json={
-        "name": "T", "parent_collection_id": parent.id, "filename_stem": "xx-test-902"})
+    resp = _as(client, "admin").post("/volumes/", json={
+        "name": "T", "parent_volume_id": parent.id, "filename_stem": "xx-test-902"})
     assert resp.status_code == 201, resp.text
     assert link.descriptions_asked == ["xx-test-902"]
     db_session.expire_all()
-    assert db_session.get(Collection, resp.json()["id"]).parent_collection_id == parent.id
+    assert db_session.get(Volume, resp.json()["id"]).parent_volume_id == parent.id
     logs = _logs(db_session, "volume_created_override")
     assert len(logs) == 1 and "xx-test-902" in logs[0].detail

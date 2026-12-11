@@ -151,7 +151,7 @@ for (const [w, h] of [
 				render(CameraCheck, {
 					leftIndex: 0,
 					projectName: 'Rionegro',
-					collectionName: 'Tomo 6',
+					volumeName: 'Tomo 6',
 					rotateDeg: { 0: 90, 1: 270 },
 					onClose: vi.fn(),
 					onChangeRoles: vi.fn()
@@ -187,7 +187,7 @@ for (const [w, h] of [
 				render(CameraCheck, {
 					leftIndex: 0,
 					projectName: 'Rionegro',
-					collectionName: 'Tomo 6',
+					volumeName: 'Tomo 6',
 					rotateDeg: { 0: 90, 1: 270 },
 					onClose: vi.fn(),
 					onChangeRoles: vi.fn()
@@ -222,7 +222,7 @@ for (const [w, h] of [
 				render(CameraCheck, {
 					leftIndex: 0,
 					projectName: 'Rionegro',
-					collectionName: 'Tomo 6',
+					volumeName: 'Tomo 6',
 					rotateDeg: { 0: 90, 1: 270 },
 					onClose: vi.fn(),
 					onChangeRoles: vi.fn()

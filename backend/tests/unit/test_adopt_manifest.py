@@ -184,7 +184,7 @@ def _adopt(db, root, plan, tgt, target_lines, source_lines, *, write=("target", 
         img.filename, img.file_path, img.pair_id = r.new_name, str(r.new_path), r.new_pair_id
         if r.new_thumbnail_path is not None:
             img.thumbnail_path = str(r.new_thumbnail_path)
-        db.get(Record, r.record_id).collection_id = tgt.id
+        db.get(Record, r.record_id).volume_id = tgt.id
         for kind, key in r.new_keys.items():
             db.query(OffsiteObject).filter(OffsiteObject.record_image_id == r.image_id,
                                            OffsiteObject.kind == kind).update({"object_key": key})
@@ -335,9 +335,9 @@ def test_the_hash_check_and_the_integrity_report_find_nothing_wrong(db_session, 
     src, tgt, _, plan, target_lines, source_lines = _build(db_session, root)
     _adopt(db_session, root, plan, tgt, target_lines, source_lines)
     adopted = (db_session.query(RecordImage).join(Record, RecordImage.record_id == Record.id)
-               .filter(Record.collection_id == tgt.id).all())
+               .filter(Record.volume_id == tgt.id).all())
     assert len(adopted) == len(plan.renames)
-    assert db_session.query(Record).filter(Record.collection_id == src.id).count() == 0
+    assert db_session.query(Record).filter(Record.volume_id == src.id).count() == 0
 
     assert verify_images_against_manifest(adopted) == []
     report = run_integrity_check(db_session)
@@ -459,7 +459,7 @@ def test_the_bag_takes_one_capture_record_per_capture_with_the_new_paths(db_sess
     _, tgt, _, plan, target_lines, source_lines = _build(db_session, root)
     _adopt(db_session, root, plan, tgt, target_lines, source_lines)
     db_session.expire_all()
-    records = db_session.query(Record).filter(Record.collection_id == tgt.id).all()
+    records = db_session.query(Record).filter(Record.volume_id == tgt.id).all()
 
     lines = [json.loads(line) for line in _filtered_manifest_blob(db_session, tgt, records).decode().splitlines()]
 

@@ -2,7 +2,7 @@
 // and the join dialog. Every code the backend sends is translated here; the
 // backend's English is never shown.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 
 import type { Messages } from '$lib/i18n';
 import type { WifiNetwork, WifiSecurity } from '$lib/api';
@@ -134,61 +134,45 @@ export type JoinField =
 	| 'serverName'
 	| 'dialog';
 
+// Each refusal code shown beside a field; every other code is shown in the dialog.
+const REFUSAL_FIELDS = new Map<string, JoinField>([
+	['password_required', 'password'],
+	['password_invalid', 'password'],
+	['password_length', 'password'],
+	['identity_required', 'identity'],
+	['identity_invalid', 'identity'],
+	['anonymous_identity_invalid', 'anonymousIdentity'],
+	['method_required', 'method'],
+	['inner_method_invalid', 'method'],
+	['server_name_required', 'serverName'],
+	['server_name_invalid', 'serverName']
+]);
+
 export function refusalField(code: string): JoinField {
-	switch (code) {
-		case 'password_required':
-		case 'password_invalid':
-		case 'password_length':
-			return 'password';
-		case 'identity_required':
-		case 'identity_invalid':
-			return 'identity';
-		case 'anonymous_identity_invalid':
-			return 'anonymousIdentity';
-		case 'method_required':
-		case 'inner_method_invalid':
-			return 'method';
-		case 'server_name_required':
-		case 'server_name_invalid':
-			return 'serverName';
-		default:
-			return 'dialog';
-	}
+	return REFUSAL_FIELDS.get(code) ?? 'dialog';
 }
 
+// The sentence for each refusal code; every other code reads network_refusal_other.
+const REFUSAL_TEXTS = new Map<string, (msgs: Messages) => string>([
+	['ssid_invalid', (msgs) => msgs.network_refusal_ssid_invalid],
+	['password_required', (msgs) => msgs.network_refusal_password_required],
+	['password_invalid', (msgs) => msgs.network_refusal_password_invalid],
+	['password_length', (msgs) => msgs.network_refusal_password_length],
+	['identity_required', (msgs) => msgs.network_refusal_identity_required],
+	['identity_invalid', (msgs) => msgs.network_refusal_identity_invalid],
+	['anonymous_identity_invalid', (msgs) => msgs.network_refusal_anonymous_identity_invalid],
+	['method_required', (msgs) => msgs.network_refusal_method_required],
+	['server_name_required', (msgs) => msgs.network_refusal_server_name_required],
+	['server_name_invalid', (msgs) => msgs.network_refusal_server_name_invalid],
+	['inner_method_invalid', (msgs) => msgs.network_refusal_inner_method_invalid],
+	['no_wifi_device', (msgs) => msgs.network_no_wifi_device],
+	['not_permitted', (msgs) => msgs.network_refusal_not_permitted],
+	['join_in_progress', (msgs) => msgs.network_refusal_join_in_progress]
+]);
+
 export function refusalText(code: string, msgs: Messages): string {
-	switch (code) {
-		case 'ssid_invalid':
-			return msgs.network_refusal_ssid_invalid;
-		case 'password_required':
-			return msgs.network_refusal_password_required;
-		case 'password_invalid':
-			return msgs.network_refusal_password_invalid;
-		case 'password_length':
-			return msgs.network_refusal_password_length;
-		case 'identity_required':
-			return msgs.network_refusal_identity_required;
-		case 'identity_invalid':
-			return msgs.network_refusal_identity_invalid;
-		case 'anonymous_identity_invalid':
-			return msgs.network_refusal_anonymous_identity_invalid;
-		case 'method_required':
-			return msgs.network_refusal_method_required;
-		case 'server_name_required':
-			return msgs.network_refusal_server_name_required;
-		case 'server_name_invalid':
-			return msgs.network_refusal_server_name_invalid;
-		case 'inner_method_invalid':
-			return msgs.network_refusal_inner_method_invalid;
-		case 'no_wifi_device':
-			return msgs.network_no_wifi_device;
-		case 'not_permitted':
-			return msgs.network_refusal_not_permitted;
-		case 'join_in_progress':
-			return msgs.network_refusal_join_in_progress;
-		default:
-			return msgs.network_refusal_other;
-	}
+	const text = REFUSAL_TEXTS.get(code);
+	return text ? text(msgs) : msgs.network_refusal_other;
 }
 
 /** The problem codes of a 409 {message, problems}, or null for any other error. */
@@ -201,6 +185,42 @@ export function refusalCodes(error: unknown): string[] | null {
 	return problems.map((p) =>
 		p && typeof p === 'object' && typeof p.code === 'string' ? p.code : ''
 	);
+}
+
+/**
+ * What Settings > Network does after a refused or failed forget of a saved
+ * network: 'reread' when no HTTP answer came (the unit may have forgotten
+ * it), 'confirm' for the network in use when the forget was not forced,
+ * otherwise the refusal to show: not permitted, gone (404), Wi-Fi not
+ * available (501), the service not answering (503), or a failure.
+ */
+export type ForgetOutcome =
+	| 'reread'
+	| 'confirm'
+	| 'not_permitted'
+	| 'gone'
+	| 'not_available'
+	| 'service_unavailable'
+	| 'failed';
+
+export function forgetOutcome(error: unknown, force: boolean): ForgetOutcome {
+	const status = (error as { status?: unknown } | null)?.status;
+	if (typeof status !== 'number') return 'reread';
+	return forgetRefusalByCode(refusalCodes(error), force) ?? forgetRefusalByStatus(status);
+}
+
+// The problem codes of a 409 that decide a forget's outcome, or null.
+function forgetRefusalByCode(codes: string[] | null, force: boolean): ForgetOutcome | null {
+	if (!codes) return null;
+	if (codes.includes('connection_active') && !force) return 'confirm';
+	return codes.includes('not_permitted') ? 'not_permitted' : null;
+}
+
+function forgetRefusalByStatus(status: number): ForgetOutcome {
+	if (status === 404) return 'gone';
+	if (status === 501) return 'not_available';
+	if (status === 503) return 'service_unavailable';
+	return 'failed';
 }
 
 // The backend's _LINE_BREAKS: a value with one would end its passwd-file line early.
@@ -236,28 +256,40 @@ export interface JoinForm {
 
 /**
  * The refusal codes the form can find before anything is sent: those of the
- * backend's join_problems (app/core/network.py), in its order, for what the
- * form can hold. method_required and inner_method_invalid cannot arise,
- * since the form always sends a method and, for PEAP, MSCHAPv2.
+ * backend's join_problems (app/core/network_credentials.py), in its order,
+ * for what the form can hold. method_required and inner_method_invalid
+ * cannot arise, since the form always sends a method and, for PEAP,
+ * MSCHAPv2.
  */
 export function joinFormProblems(form: JoinForm): string[] {
 	const codes: string[] = [];
 	if (!form.ssid || utf8Length(form.ssid) > 32 || LINE_BREAK.test(form.ssid))
 		codes.push('ssid_invalid');
-	if (form.security === 'password') {
-		if (!form.password) codes.push('password_required');
-		else if (CONTROL_CHARACTER.test(form.password)) codes.push('password_invalid');
-		else if (utf8Length(form.password) < 8 || utf8Length(form.password) > 63)
-			codes.push('password_length');
-	} else if (form.security === 'enterprise') {
-		if (!form.password) codes.push('password_required');
-		else if (LINE_BREAK.test(form.password)) codes.push('password_invalid');
-		if (!form.identity) codes.push('identity_required');
-		else if (LINE_BREAK.test(form.identity)) codes.push('identity_invalid');
-		if (form.anonymousIdentity && LINE_BREAK.test(form.anonymousIdentity))
-			codes.push('anonymous_identity_invalid');
-		if (!form.serverName) codes.push('server_name_required');
-		else if (!validServerName(form.serverName)) codes.push('server_name_invalid');
-	}
+	if (form.security === 'password') codes.push(...passphraseProblems(form.password));
+	else if (form.security === 'enterprise') codes.push(...enterpriseProblems(form));
+	return codes;
+}
+
+// A WPA2/WPA3 passphrase: given, with no control character, 8 to 63 bytes.
+function passphraseProblems(password: string): string[] {
+	if (!password) return ['password_required'];
+	if (CONTROL_CHARACTER.test(password)) return ['password_invalid'];
+	const length = utf8Length(password);
+	return length < 8 || length > 63 ? ['password_length'] : [];
+}
+
+// An institutional network: the password, the username and the outer
+// identity without line breaks, and a valid sign-in server name, in the
+// backend's order.
+function enterpriseProblems(form: JoinForm): string[] {
+	const codes: string[] = [];
+	if (!form.password) codes.push('password_required');
+	else if (LINE_BREAK.test(form.password)) codes.push('password_invalid');
+	if (!form.identity) codes.push('identity_required');
+	else if (LINE_BREAK.test(form.identity)) codes.push('identity_invalid');
+	if (form.anonymousIdentity && LINE_BREAK.test(form.anonymousIdentity))
+		codes.push('anonymous_identity_invalid');
+	if (!form.serverName) codes.push('server_name_required');
+	else if (!validServerName(form.serverName)) codes.push('server_name_invalid');
 	return codes;
 }

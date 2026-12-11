@@ -5,17 +5,20 @@
 // runs every interval while the page is visible and stops once the page has
 // been hidden for long.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	groupCode,
 	pairingErrorCode,
+	pairingFinalText,
+	pairingOutcomeText,
 	pairingPanel,
 	pairingRefusalText,
 	pollPairing,
 	readPairingStatus,
 	PAIRING_HIDDEN_STOP_MS,
-	PAIRING_POLL_MS
+	PAIRING_POLL_MS,
+	type PairingStatus
 } from './fisqua-pairing';
 import { es as m } from './i18n/es';
 import { en } from './i18n/en';
@@ -314,5 +317,110 @@ describe('pairingRefusalText for an offsite settings save in progress (NEH-341)'
 			expect(text).toBe(msgs.fisqua_link_offsite_save_running);
 			expect(text).not.toBe(msgs.fisqua_link_generic);
 		}
+	});
+});
+
+describe('pairingRefusalText, pairingFinalText and pairingOutcomeText, line by line', () => {
+	const status = (over: Partial<PairingStatus>): PairingStatus => ({ ...ANSWER, ...over });
+
+	it('gives each refusal code its own line, and the generic line to any other', () => {
+		const lines: [string | null, string][] = [
+			['unit_name', m.fisqua_link_name_invalid],
+			['mode_not_eligible', m.fisqua_link_not_eligible],
+			['offsite_held', m.fisqua_link_held],
+			['rclone_missing', m.fisqua_link_rclone_missing],
+			['busy_capturing', m.fisqua_link_busy_capturing],
+			['device_id_invalid', m.fisqua_link_device_id_invalid],
+			['script_too_old', m.fisqua_link_script_too_old],
+			['script_missing', m.fisqua_link_script_missing],
+			['restart_required', m.fisqua_link_restart_required],
+			['offsite_job_running', m.fisqua_link_offsite_job_running],
+			['offsite_save_running', m.fisqua_link_offsite_save_running],
+			['device_id_missing', m.fisqua_link_device_id_invalid],
+			['device_id_unreadable', m.fisqua_link_device_id_invalid],
+			['other', m.fisqua_link_generic],
+			['toString', m.fisqua_link_generic],
+			[null, m.fisqua_link_generic]
+		];
+		for (const [code, line] of lines) expect(pairingRefusalText(code, m)).toBe(line);
+	});
+
+	it('gives each final state its own line, and the generic line to any other', () => {
+		const lines: [string, string][] = [
+			['lapsed', m.fisqua_link_lapsed],
+			['lost_answer', m.fisqua_link_lost],
+			['unknown', m.fisqua_link_unknown],
+			['script_missing', m.fisqua_link_script_missing],
+			['script_too_old', m.fisqua_link_script_too_old],
+			['cannot_pair', m.fisqua_link_cannot_pair],
+			['wrong_environment', m.fisqua_link_wrong_env],
+			['bad_payload', m.fisqua_link_bad_payload],
+			['apply_unverified', m.fisqua_link_unverified],
+			['settings_overridden', m.fisqua_link_overridden],
+			['error', m.fisqua_link_generic],
+			['showing', m.fisqua_link_generic],
+			['toString', m.fisqua_link_generic]
+		];
+		for (const [state, line] of lines) expect(pairingFinalText(status({ state }), m)).toBe(line);
+	});
+
+	it('words not_eligible by its reason', () => {
+		expect(pairingFinalText(status({ state: 'not_eligible', reason: 'offsite_held' }), m)).toBe(
+			m.fisqua_link_held
+		);
+		expect(pairingFinalText(status({ state: 'not_eligible', reason: null }), m)).toBe(
+			m.fisqua_link_generic
+		);
+	});
+
+	it('names the linked workspace for other_workspace, else the current one', () => {
+		const linked = { configured: true, tenant: 'otro', environment: 'production' };
+		expect(
+			pairingFinalText(status({ state: 'other_workspace', linked, currentTenant: 'este' }), m)
+		).toBe(m.fisqua_link_other_workspace('otro'));
+		expect(
+			pairingFinalText(
+				status({
+					state: 'other_workspace',
+					linked: { ...linked, tenant: null },
+					currentTenant: 'este'
+				}),
+				m
+			)
+		).toBe(m.fisqua_link_other_workspace('este'));
+	});
+
+	it('words apply_failed by its reason', () => {
+		const lines: [string | null, string][] = [
+			['uploads_still_running', m.fisqua_link_uploads_still_running],
+			['offsite_jobs_still_running', m.fisqua_link_offsite_jobs_still_running],
+			['prepare_failed', m.fisqua_link_prepare_failed],
+			['shutting_down', m.fisqua_link_shutting_down],
+			['other', m.fisqua_link_failed],
+			[null, m.fisqua_link_failed]
+		];
+		for (const [reason, line] of lines)
+			expect(pairingFinalText(status({ state: 'apply_failed', reason }), m)).toBe(line);
+	});
+
+	it('names how the last session ended, with its reason only while it is that outcome', () => {
+		expect(pairingOutcomeText(status({ lastOutcome: null }), m)).toBeNull();
+		expect(pairingOutcomeText(status({ lastOutcome: 'cancelled' }), m)).toBeNull();
+		expect(pairingOutcomeText(status({ lastOutcome: 'ended' }), m)).toBeNull();
+		expect(pairingOutcomeText(status({ lastOutcome: 'restart_needed' }), m)).toBe(
+			m.fisqua_link_last_outcome(m.fisqua_link_restart_manual)
+		);
+		expect(
+			pairingOutcomeText(
+				status({ state: 'apply_failed', reason: 'prepare_failed', lastOutcome: 'apply_failed' }),
+				m
+			)
+		).toBe(m.fisqua_link_last_outcome(m.fisqua_link_prepare_failed));
+		expect(
+			pairingOutcomeText(
+				status({ state: 'idle', reason: 'prepare_failed', lastOutcome: 'apply_failed' }),
+				m
+			)
+		).toBe(m.fisqua_link_last_outcome(m.fisqua_link_failed));
 	});
 });

@@ -3,6 +3,8 @@
 	// and its confirming read. A press captures the displayed run; a POST never
 	// chooses a run from a later report. Answers stay unpublished until a report
 	// confirms they belong here. Authorization failures require manual Retry.
+	//
+	// Version: 0.5.0
 
 	import { onDestroy, untrack } from 'svelte';
 	import { systemApi } from '$lib/api';
@@ -80,27 +82,57 @@
 		const checking = repairState?.phase === 'checking' ? repairState : null;
 		const result = await fetchReport();
 		if (!alive || !isAdmin) return;
-		readError = result.kind === 'failed' ? (result.refused ? 'refused' : 'failed') : null;
-		if (result.kind !== 'failed') {
-			const next = result.kind === 'report' ? result.u : null;
-			if (outcome && (outcome.result.done || next?.runId !== outcome.for.runId)) outcome = null;
-			unfinished = next;
-			running = result.running;
-			if (repairState?.phase === 'confirming') {
-				if (repairOutcomeFitsReport(repairState.result, repairState.for, result))
-					outcome = { result: repairState.result, for: repairState.for };
-				repairState = null;
-			} else if (repairState?.phase === 'lost' && !running && next?.state !== 'recovering') {
-				repairState = null;
-			}
-		}
+		const error = readErrorOf(result);
+		readError = error;
+		applyReport(result);
 		onRead?.(result);
-		if (checking && repairState === checking) {
-			if (result.kind === 'report' && repairStillOffered(checking.for, result))
-				return sendRepair(result.u);
+		const sending = endCheck(checking, result);
+		if (sending) return sending;
+		if (error === 'refused') return HALT;
+	}
+
+	/**
+	 * The check a press started (`repair`), still the current one, ends with
+	 * this read: the repair is sent when the report still offers it for the
+	 * run the press saw, and is dropped otherwise. Null when nothing is sent.
+	 */
+	function endCheck(checking: Repair | null, result: ReportRead) {
+		if (!checking || repairState !== checking) return null;
+		if (result.kind === 'report' && repairStillOffered(checking.for, result))
+			return sendRepair(result.u);
+		repairState = null;
+		return null;
+	}
+
+	/** Whether a read failed, and whether it was refused (401 or 403), which stops the reader. */
+	function readErrorOf(result: ReportRead): 'failed' | 'refused' | null {
+		if (result.kind !== 'failed') return null;
+		return result.refused ? 'refused' : 'failed';
+	}
+
+	/** What a report that was read (`read`) changes: the move it shows, the lock, the repair. A failed read changes none of them. */
+	function applyReport(result: ReportRead) {
+		if (result.kind === 'failed') return;
+		const next = result.kind === 'report' ? result.u : null;
+		if (outcome && (outcome.result.done || next?.runId !== outcome.for.runId)) outcome = null;
+		unfinished = next;
+		running = result.running;
+		settleRepair(result, next);
+	}
+
+	/**
+	 * A repair waiting for this report: one being confirmed publishes its
+	 * outcome when the report shows it belongs here, and ends; one whose
+	 * answer was lost ends once nothing holds the lock and nothing recovers.
+	 */
+	function settleRepair(result: ReportRead, next: UnfinishedAdoption | null) {
+		if (repairState?.phase === 'confirming') {
+			if (repairOutcomeFitsReport(repairState.result, repairState.for, result))
+				outcome = { result: repairState.result, for: repairState.for };
+			repairState = null;
+		} else if (repairState?.phase === 'lost' && !running && next?.state !== 'recovering') {
 			repairState = null;
 		}
-		if (result.kind === 'failed' && result.refused) return HALT;
 	}
 
 	async function sendRepair(before: UnfinishedAdoption) {
@@ -203,9 +235,11 @@
 </script>
 
 {#snippet doneLine(text: string)}
-	<p class="notice-body">{text}</p>
-	{#if readError}<button type="button" class="btn btn-ghost" onclick={() => again.now()}
-			>{$m.common_retry}</button
+	<p class="notice-body s-adoption-notice">{text}</p>
+	{#if readError}<button
+			type="button"
+			class="btn btn-ghost s-adoption-notice"
+			onclick={() => again.now()}>{$m.common_retry}</button
 		>{/if}
 {/snippet}
 
@@ -214,211 +248,118 @@
 	{#if onVolume}
 		<!-- On a volume's page the strip is short: the heading with Repair beside it, the
 		     missing files, then the rest, read on in the strip's own scroll. -->
-		<div class="notice-head">
-			<p class="notice-title">{$m.unsettled_heading}</p>
+		<div class="notice-head s-adoption-notice">
+			<p class="notice-title s-adoption-notice">{$m.unsettled_heading}</p>
 			{#if repairOffered}
-				<button type="button" class="btn btn-primary" onclick={repair}>{$m.unsettled_repair}</button
+				<button type="button" class="btn btn-primary s-adoption-notice" onclick={repair}
+					>{$m.unsettled_repair}</button
 				>
 			{/if}
 		</div>
 		{#each u.missing as name (name)}
-			<p class="notice-body">{$m.unsettled_missing(name)}</p>
+			<p class="notice-body s-adoption-notice">{$m.unsettled_missing(name)}</p>
 		{/each}
 		{#if u.source !== null && u.target !== null}
-			<p class="notice-body">{$m.unsettled_what(u.source, u.target)}</p>
-			<p class="notice-body">{$m.unsettled_blocked(u.source, u.target)}</p>
+			<p class="notice-body s-adoption-notice">{$m.unsettled_what(u.source, u.target)}</p>
+			<p class="notice-body s-adoption-notice">{$m.unsettled_blocked(u.source, u.target)}</p>
 		{/if}
 	{:else}
-		<p class="notice-title">{$m.unsettled_heading}</p>
+		<p class="notice-title s-adoption-notice">{$m.unsettled_heading}</p>
 		{#if u.source !== null && u.target !== null}
-			<p class="notice-body">{$m.unsettled_what(u.source, u.target)}</p>
+			<p class="notice-body s-adoption-notice">{$m.unsettled_what(u.source, u.target)}</p>
 		{/if}
 		{#each u.missing as name (name)}
-			<p class="notice-body">{$m.unsettled_missing(name)}</p>
+			<p class="notice-body s-adoption-notice">{$m.unsettled_missing(name)}</p>
 		{/each}
 		{#if u.source !== null && u.target !== null}
-			<p class="notice-body">{$m.unsettled_blocked(u.source, u.target)}</p>
+			<p class="notice-body s-adoption-notice">{$m.unsettled_blocked(u.source, u.target)}</p>
 		{/if}
 	{/if}
 	{#if working}
-		<p class="notice-body notice-working">
-			<span class="spinner" aria-hidden="true"></span>
-			<span>{$m.unsettled_repairing}</span>
+		<p class="notice-body notice-working s-adoption-notice">
+			<span class="spinner s-adoption-notice" aria-hidden="true"></span>
+			<span class="s-adoption-notice">{$m.unsettled_repairing}</span>
 		</p>
 	{:else}
 		{#if failure}
-			<p class="notice-body notice-fail" role="alert">{failureText}</p>
+			<p class="notice-body notice-fail s-adoption-notice" role="alert">{failureText}</p>
 		{/if}
 		{#if repairOffered}
 			{#if !failure}
-				<p class="notice-meta">{$m.unsettled_repair_desc}</p>
+				<p class="notice-meta s-adoption-notice">{$m.unsettled_repair_desc}</p>
 			{/if}
 			{#if !onVolume}
-				<div class="notice-actions">
-					<button type="button" class="btn btn-primary" onclick={repair}
+				<div class="notice-actions s-adoption-notice">
+					<button type="button" class="btn btn-primary s-adoption-notice" onclick={repair}
 						>{$m.unsettled_repair}</button
 					>
 				</div>
 			{/if}
 		{:else}
 			{#each blockedLines.filter((l) => l !== failureText) as text (text)}
-				<p class="notice-body">{text}</p>
+				<p class="notice-body s-adoption-notice">{text}</p>
 			{/each}
 		{/if}
 	{/if}
-	{#if readError}<button type="button" class="btn btn-ghost" onclick={() => again.now()}
-			>{$m.common_retry}</button
+	{#if readError}<button
+			type="button"
+			class="btn btn-ghost s-adoption-notice"
+			onclick={() => again.now()}>{$m.common_retry}</button
 		>{/if}
 {/snippet}
 
 {#if isAdmin && done && !onVolume}
 	<!-- On the Overview: one of the "Needs attention" notices (AttentionNotice), in the error tone. -->
-	<div class="adoption-frame" data-adoption-notice>
+	<div class="adoption-frame s-adoption-notice" data-adoption-notice>
 		<AttentionNotice icon="warn">
 			{@render doneLine(repairOutcomeText(done.result, done.for, $m))}
 		</AttentionNotice>
 	</div>
 {:else if isAdmin && done}
-	<div class="adoption-notice ok small" role="status" data-adoption-notice>
-		<span class="material-symbols-outlined notice-icon" aria-hidden="true">check_circle</span>
-		<div class="notice-main">
+	<div class="adoption-notice ok small s-adoption-notice" role="status" data-adoption-notice>
+		<span class="material-symbols-outlined notice-icon s-adoption-notice" aria-hidden="true"
+			>check_circle</span
+		>
+		<div class="notice-main s-adoption-notice">
 			{@render doneLine(repairOutcomeText(done.result, done.for, $m))}
 		</div>
 	</div>
 {:else if isAdmin && shownUnfinished && !onVolume}
-	<div class="adoption-frame" data-adoption-notice>
+	<div class="adoption-frame s-adoption-notice" data-adoption-notice>
 		<AttentionNotice icon="warn">{@render body(shownUnfinished)}</AttentionNotice>
 	</div>
 {:else if isAdmin && shownUnfinished}
-	<div class="adoption-notice small" role="status" data-adoption-notice>
-		<span class="material-symbols-outlined notice-icon" aria-hidden="true">warning</span>
-		<div class="notice-main">{@render body(shownUnfinished)}</div>
+	<div class="adoption-notice small s-adoption-notice" role="status" data-adoption-notice>
+		<span class="material-symbols-outlined notice-icon s-adoption-notice" aria-hidden="true"
+			>warning</span
+		>
+		<div class="notice-main s-adoption-notice">{@render body(shownUnfinished)}</div>
 	</div>
 {:else if isAdmin && runningHere}
 	<!-- A move of this volume is running and is not unfinished: the strip's working row. -->
-	<div class="adoption-running" role="status" data-adoption-notice>
-		<span class="spinner" aria-hidden="true"></span>
-		<span>{$m.adopt_action} {$m.common_loading_ellipsis}</span>
-		{#if readError}<button type="button" class="btn btn-ghost" onclick={() => again.now()}
-				>{$m.common_retry}</button
+	<div class="adoption-running s-adoption-notice" role="status" data-adoption-notice>
+		<span class="spinner s-adoption-notice" aria-hidden="true"></span>
+		<span class="s-adoption-notice">{$m.adopt_action} {$m.common_loading_ellipsis}</span>
+		{#if readError}<button
+				type="button"
+				class="btn btn-ghost s-adoption-notice"
+				onclick={() => again.now()}>{$m.common_retry}</button
 			>{/if}
 	</div>
 {:else if isAdmin && readError}
-	<div class="adoption-running" data-adoption-notice>
-		<span>{$m.api_request_failed}</span>
-		<button type="button" class="btn btn-ghost" onclick={() => again.now()}
+	<div class="adoption-running s-adoption-notice" data-adoption-notice>
+		<span class="s-adoption-notice">{$m.api_request_failed}</span>
+		<button type="button" class="btn btn-ghost s-adoption-notice" onclick={() => again.now()}
 			>{$m.common_retry}</button
 		>
 	</div>
 {:else if !isAdmin && role !== null && onVolume && (named || shownUnfinished)}
-	<div class="adoption-notice small" role="status" data-adoption-notice>
-		<span class="material-symbols-outlined notice-icon" aria-hidden="true">warning</span>
-		<div class="notice-main">
-			<p class="notice-body">{$m.unsettled_operator}</p>
+	<div class="adoption-notice small s-adoption-notice" role="status" data-adoption-notice>
+		<span class="material-symbols-outlined notice-icon s-adoption-notice" aria-hidden="true"
+			>warning</span
+		>
+		<div class="notice-main s-adoption-notice">
+			<p class="notice-body s-adoption-notice">{$m.unsettled_operator}</p>
 		</div>
 	</div>
 {/if}
-
-<style>
-	.adoption-frame {
-		display: contents;
-	}
-	.adoption-running {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		font-size: var(--text-sm);
-		line-height: 1.5;
-		color: var(--color-light-grey);
-	}
-	.adoption-running .spinner {
-		flex-shrink: 0;
-		width: 16px;
-		height: 16px;
-	}
-	/* Red, as the Overview's storage alert. */
-	.adoption-notice {
-		display: flex;
-		align-items: flex-start;
-		gap: 12px;
-		padding: 14px 18px;
-		background-color: rgba(214, 103, 74, 0.08);
-		border: 1px solid rgba(214, 103, 74, 0.3);
-		border-radius: var(--radius-md);
-		color: var(--color-error);
-		font-size: var(--text-sm);
-		line-height: 1.5;
-		margin-bottom: 24px;
-	}
-	.adoption-notice.ok {
-		background-color: rgba(111, 191, 115, 0.08);
-		border-color: rgba(111, 191, 115, 0.3);
-		color: var(--color-success);
-	}
-	.adoption-notice.small {
-		padding: 8px 12px;
-		gap: 8px;
-		margin: 0;
-		font-size: var(--text-xs);
-		line-height: 1.4;
-	}
-	.notice-icon {
-		flex-shrink: 0;
-		font-size: 18px;
-	}
-	.notice-main {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		min-width: 0;
-	}
-	.notice-main p {
-		margin: 0;
-		overflow-wrap: anywhere;
-	}
-	.notice-title {
-		font-weight: var(--fw-bold);
-	}
-	.notice-body {
-		color: var(--color-light);
-	}
-	.notice-meta {
-		color: var(--color-light-grey);
-	}
-	.notice-fail {
-		color: var(--color-error);
-	}
-	.notice-working {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-	.notice-working .spinner {
-		flex-shrink: 0;
-		width: 14px;
-		height: 14px;
-	}
-	.notice-actions {
-		display: flex;
-		margin-top: 4px;
-	}
-	.notice-actions .btn {
-		min-height: var(--touch-target-min);
-	}
-	/* On a volume's page: the heading, and Repair beside it while the width allows. */
-	.notice-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 4px 12px;
-	}
-	.notice-head .notice-title {
-		flex: 1 1 200px;
-		min-width: 0;
-	}
-	.notice-head .btn {
-		flex-shrink: 0;
-		min-height: var(--touch-target-min);
-	}
-</style>

@@ -6,13 +6,13 @@
 // No import of api.ts, so the tests run in plain node: errors are matched by
 // shape (`status`, `detail`, `message`), as volume-stem.ts does.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type { Messages } from './i18n';
 import { FILENAME_STEM_MAX_LENGTH, stemConflict, stemConflictText } from './volume-stem';
 import { fileHoldText, storedOffsiteCount } from './volume-refusals';
 import { testingRefusalText } from './testing-space';
-import { isAdoptedAway } from './adoption';
+import { adoptedAwayText, isAdoptedAway } from './adoption';
 
 // Constraint names app/core/db_errors.py reports in a 409's `constraint`.
 function constraintOf(error: unknown): unknown {
@@ -39,7 +39,7 @@ export function referenceCodeDiffers(error: unknown): { externalId: string; stem
 }
 
 // Fisqua mode's refusals of a volume create or update (NEH-311,
-// app/api/collections.py): each code at the status the backend gives it.
+// app/api/volumes.py): each code at the status the backend gives it.
 const FISQUA_REFUSALS: { [code: string]: number } = {
 	volumes_from_fisqua: 403,
 	unknown_reference_code: 422,
@@ -103,20 +103,20 @@ export function volumeSaveErrorText(error: unknown, msgs: Messages, role?: strin
 	const hold = fileHoldText(error, msgs);
 	if (hold) return hold;
 	switch (constraintOf(error)) {
-		case 'check_collection_date_range':
+		case 'check_volume_date_range':
 			return msgs.pd_val_date_range;
-		case 'check_collection_filename_stem_pattern':
+		case 'check_volume_filename_stem_pattern':
 			return msgs.pd_val_stem_pattern;
-		case 'check_collection_filename_stem_length':
+		case 'check_volume_filename_stem_length':
 			return msgs.pd_val_stem_too_long(FILENAME_STEM_MAX_LENGTH);
 	}
-	return msgs.pd_err_create_collection;
+	return msgs.pd_err_create_volume;
 }
 
 /**
  * Whether a records move was refused because Captua keeps one of the two
  * volumes on the unit and not the other (NEH-320: 409 `kept_on_unit_move`
- * from POST /collections/{id}/move-records, refuse_kept_move in
+ * from POST /volumes/{id}/move-records, refuse_kept_move in
  * app/core/kept_volumes.py). The delete modal's move is the only caller
  * that can meet it: no screen re-parents a volume, or moves a single record
  * between volumes, so the re-parent refusal of the same code has no string.
@@ -132,9 +132,9 @@ export function isKeptMoveRefusal(error: unknown): boolean {
 }
 
 // The start of the backend's 409 detail for a volume that still holds
-// records or sub-volumes (delete_collection in app/api/collections.py). The
+// records or sub-volumes (delete_volume in app/api/volumes.py). The
 // rest of the text carries the counts, so only the start is matched.
-const NOT_EMPTY_PREFIX = 'Cannot delete a non-empty collection';
+const NOT_EMPTY_PREFIX = 'Cannot delete a non-empty volume';
 
 /** Whether a delete was refused because the volume still has records or sub-volumes. */
 export function isNotEmptyRefusal(error: unknown): boolean {
@@ -145,8 +145,8 @@ export function isNotEmptyRefusal(error: unknown): boolean {
 	);
 }
 
-// The counts in that detail: "... {n} sub-collection(s) and {m} record(s) remain ...".
-const NOT_EMPTY_COUNTS = /(\d+) sub-collection\(s\) and (\d+) record\(s\)/;
+// The counts in that detail: "... {n} sub-volume(s) and {m} record(s) remain ...".
+const NOT_EMPTY_COUNTS = /(\d+) sub-volume\(s\) and (\d+) record\(s\)/;
 
 /**
  * The sub-volume and record counts a not-empty refusal reports, or null for
@@ -183,9 +183,17 @@ export function volumeDeleteErrorText(
 ): string {
 	const testing = testingRefusalText(error, msgs, role);
 	if (testing) return testing;
+	const move = moveRefusalText(error, msgs);
+	if (move !== null) return move;
+	if (isNotEmptyRefusal(error)) return notEmptyText(error, msgs);
+	return msgs.pd_err_delete_volume;
+}
+
+// The message for a refused move of records before a delete, or null for any other error.
+function moveRefusalText(error: unknown, msgs: Messages): string | null {
 	if (isKeptMoveRefusal(error)) return msgs.pd_err_move_kept_line;
 	// Records moved into a volume whose captures a move took into another (NEH-419).
-	if (isAdoptedAway(error)) return msgs.adopt_closed_refusal;
+	if (isAdoptedAway(error)) return adoptedAwayText(error, msgs);
 	const conflict = stemConflict(error);
 	if (conflict) return stemConflictText(conflict, msgs);
 	const stored = storedOffsiteCount(error);
@@ -194,11 +202,13 @@ export function volumeDeleteErrorText(
 	if (hold) return hold;
 	const blocked = moveBlockedCount(error);
 	if (blocked !== null) return msgs.pd_err_move_under_review(blocked);
-	if (isNotEmptyRefusal(error)) {
-		const counts = notEmptyCounts(error);
-		if (counts && counts.records === 0 && counts.subVolumes > 0)
-			return msgs.pd_err_delete_has_subvolumes;
-		return msgs.pd_err_delete_not_empty;
-	}
-	return msgs.pd_err_delete_collection;
+	return null;
+}
+
+// A volume not empty: sub-volumes alone block the delete, or records do.
+function notEmptyText(error: unknown, msgs: Messages): string {
+	const counts = notEmptyCounts(error);
+	if (counts && counts.records === 0 && counts.subVolumes > 0)
+		return msgs.pd_err_delete_has_subvolumes;
+	return msgs.pd_err_delete_not_empty;
 }

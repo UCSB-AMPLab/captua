@@ -1,9 +1,10 @@
-# Version: 0.4.0
+# Version: 0.5.0
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
+import logging
 import threading
 
 from app.core.db import init_db
@@ -19,7 +20,7 @@ log_environment_names()
 from app.api.records import router as records_router
 from app.api.cameras import router as cameras_router
 from app.api.projects import router as projects_router
-from app.api.collections import router as collections_router
+from app.api.volumes import router as volumes_router
 from app.api.colour_card import router as colour_card_router
 from app.api.auth import router as auth_router, users_router
 from app.api.system import router as system_router
@@ -27,6 +28,8 @@ from app.api.activity import router as activity_router
 from app.api.imports import router as imports_router
 from app.api.fisqua import router as fisqua_router
 from app.api.network import router as network_router
+from app.api.quick_scan import router as quick_scan_router
+from app.api.quick_scan_admin import router as quick_scan_admin_router
 from app.api.space import enforce_space
 
 # How long the shutdown waits for the CHDK start-up scan to end before it
@@ -40,7 +43,7 @@ def _start_camera_startup_scan(backend_name):
 
     The backend is otherwise built on the first camera request, so until
     someone opens the dashboard no body is open and the keep-alive has no
-    backend to run in (capture/backends/chdk_backend.py, _KEEPALIVE_INTERVAL_S).
+    backend to run in (capture/backends/chdk_keepalive.py, _KEEPALIVE_INTERVAL_S).
     Start-up does not wait for the cameras, and a failure is logged at
     WARNING and is not fatal. Nothing is done for the other backends.
 
@@ -55,6 +58,7 @@ def _start_camera_startup_scan(backend_name):
         return None
     from app.core import restart_latch
     from capture import service as capture_service
+    from capture import service_log
 
     def scan():
         try:
@@ -65,7 +69,7 @@ def _start_camera_startup_scan(backend_name):
                 return
             backend.list_devices()
         except Exception as exc:
-            capture_service.subprocess_logger.warning(
+            service_log.subprocess_logger.warning(
                 f"[chdk] start-up camera scan failed ({exc!r}); the cameras "
                 "are opened at the first camera request instead"
             )
@@ -101,7 +105,7 @@ async def lifespan(app: FastAPI):
     camera_backend = assert_camera_backend_configured()
     # Finish or discard any project rename interrupted by a crash/power loss before serving requests
     from app.core.db import SessionLocal
-    from app.core.storage_ops import reconcile_pending_rename
+    from app.core.project_rename_recovery import reconcile_pending_rename
     db = SessionLocal()
     try:
         reconcile_pending_rename(db)
@@ -117,8 +121,28 @@ async def lifespan(app: FastAPI):
         # (app.core.volume_layout).
         from app.core.volume_layout import migrate_volume_layout_at_startup
         migrate_volume_layout_at_startup(db)
+        # A quick scan whose removal a stop cut short is open again, so its
+        # owner can collect or remove what is left (app.core.quick_scan). A
+        # failure is logged and the start goes on: the session then waits in
+        # `removing` until the next start.
+        from app.core.quick_scan_removal import reopen_interrupted_removals
+        try:
+            reopen_interrupted_removals(db)
+        except Exception as exc:
+            logging.getLogger(__name__).warning(f"Quick scan: interrupted removals not reopened at start: {exc!r}")
     finally:
         db.close()
+    # The quick scans' accounting of running time takes its starting point,
+    # before any request (app.core.quick_scan_expiry); the time the backend
+    # was not running is not counted.
+    from app.core.quick_scan_expiry import start_accounting
+
+    start_accounting()
+    # Remove the temporary full-size files whose day is over, and the staging
+    # files of a fetch the last stop cut short (app.core.full_size_fetch).
+    from app.core import full_size_fetch
+
+    full_size_fetch.sweep(at_startup=True)
     # Write the unit's mode on first start after the upgrade that brought it,
     # with the mode the configuration implies (app.core.unit_mode); a no-op
     # once written. Before the schedulers, whose runs read it.
@@ -138,19 +162,24 @@ async def lifespan(app: FastAPI):
     catalogue_backup_scheduler.start()
     # Schedule the offsite image upload (NEH-227). A no-op on a unit with no
     # offsite remote or no tenant prefix configured.
-    from app.core.image_upload import image_upload_scheduler
+    from app.core.image_upload_schedule import image_upload_scheduler
 
     image_upload_scheduler.start()
     # Poll Fisqua for the status of sent volumes, every ten minutes
     # (app.core.fisqua_outbox). A no-op on a unit with Fisqua not configured.
-    from app.core.fisqua_outbox import fisqua_status_scheduler
+    from app.core.fisqua_outbox_status import fisqua_status_scheduler
 
     fisqua_status_scheduler.start()
     # Remove expired testing material every hour, whether the testing space
     # is on or off (app.core.testing_space).
-    from app.core.testing_space import testing_expiry_scheduler
+    from app.core.testing_space_purge import testing_expiry_scheduler
 
     testing_expiry_scheduler.start()
+    # Remove every hour the quick-scan pictures nobody collected in time
+    # (app.core.quick_scan_expiry).
+    from app.core.quick_scan_expiry import quick_scan_expiry_scheduler
+
+    quick_scan_expiry_scheduler.start()
     # Open the CHDK cameras now rather than at the first camera request, so
     # the keep-alive covers a body switched on before anyone opens the
     # dashboard. Last, so a start-up step that fails leaves no camera open.
@@ -167,6 +196,7 @@ async def lifespan(app: FastAPI):
 
     pairing_registry.shutdown()
     testing_expiry_scheduler.stop()
+    quick_scan_expiry_scheduler.stop()
     fisqua_status_scheduler.stop()
     image_upload_scheduler.stop()
     catalogue_backup_scheduler.stop()
@@ -187,26 +217,51 @@ async def lifespan(app: FastAPI):
 
     shutdown_backend()
 
-app = FastAPI(lifespan=lifespan)
+# A request that names a volume by its 0.4.0 name (collection_id and the
+# others) is refused on every route before the route's own dependencies and
+# its handler run (app.core.old_api_names); removed in 0.6.0.
+from app.core.old_api_names import refuse_old_api_names
+
+app = FastAPI(lifespan=lifespan, dependencies=[Depends(refuse_old_api_names)])
+
+# A request that can change something (any method but GET, HEAD and OPTIONS)
+# is refused unless it says it comes from an interface build of this
+# backend's own version (app.core.interface_version). A middleware, not a
+# dependency, so it runs before routing, before FastAPI reads and parses a
+# body, and for every route of every router alike. Added first, so it runs
+# after the CORS middlewares below: they answer preflights, and a refusal of
+# a cross-origin request carries their headers.
+from app.core.interface_version import (
+    BACKEND_HEADER as BACKEND_VERSION_HEADER,
+    HEADER as INTERFACE_VERSION_HEADER,
+    BackendVersionMiddleware,
+    InterfaceVersionMiddleware,
+)
+
+app.add_middleware(InterfaceVersionMiddleware)
 
 # Allow Svelte frontend API access. Origins use a deployment allowlist. On an
 # appliance the kiosk opens the frontend container at http://localhost:3000
 # while the API is reached through nginx at http://<host>/api, so the kiosk is
 # cross-origin too, not only the dev server. A response header the frontend
 # reads must be listed in expose_headers: Retry-After is, so the login page
-# can say how long a lockout lasts.
-# The browser session is an httpOnly cookie (app/api/auth.py), so credentials
+# can say how long a lockout lasts, and X-Captua-Backend-Version is, so the
+# page can check which release answered (app.core.interface_version).
+# The browser session is an httpOnly cookie (app/api/auth_request.py), so credentials
 # are allowed and the origins must be an explicit list, never "*"
 # (app/core/config.py refuses to start with one). X-Requested-With is the
-# CSRF header that a cookie-authenticated state change must carry.
+# CSRF header that a cookie-authenticated state change must carry, and
+# X-Captua-Interface-Version the version of the interface that sends it.
 # Methods and headers are restricted to those required by the app.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Authorization", "Content-Type", "X-Bootstrap-Token", "X-Requested-With"],
-    expose_headers=["X-Capture-Seconds", "X-Capture-Bytes", "X-Focal-Length", "X-Page-Layout", "Retry-After"],
+    allow_headers=["Authorization", "Content-Type", "X-Bootstrap-Token", "X-Requested-With",
+                   INTERFACE_VERSION_HEADER],
+    expose_headers=["X-Capture-Seconds", "X-Capture-Bytes", "X-Focal-Length", "X-Page-Layout", "Retry-After",
+                    BACKEND_VERSION_HEADER],
 )
 # The kiosk's first-run page, at http://localhost, asks the backend's
 # loopback address for GET /auth/setup/status and POST /auth/register, and
@@ -215,6 +270,17 @@ app.add_middleware(
 from app.core.first_run_cors import FirstRunCORSMiddleware
 
 app.add_middleware(FirstRunCORSMiddleware, configured_origins=settings.CORS_ORIGINS)
+# The quick scan screen on the kiosk asks the backend's loopback address for
+# its USB drives and the start of a copy, with the session cookie, and for
+# nothing else (app.core.kiosk_cors); those routes answer local requests only.
+from app.core.kiosk_cors import KioskCORSMiddleware
+
+app.add_middleware(KioskCORSMiddleware, configured_origins=settings.CORS_ORIGINS)
+# Every answer states the release this backend runs, so that a page of
+# another build uses nothing from it (app.core.interface_version). Added
+# last, so it runs first and its header is on the CORS middlewares' own
+# answers too.
+app.add_middleware(BackendVersionMiddleware)
 
 # Every router runs the testing space's access rule (app.api.space), so a
 # route added to any of them later runs it too.
@@ -222,8 +288,8 @@ _SPACE = [Depends(enforce_space)]
 app.include_router(records_router, prefix="/records", tags=["records"], dependencies=_SPACE)
 app.include_router(cameras_router, prefix="/cameras", tags=["cameras"], dependencies=_SPACE)
 app.include_router(projects_router, prefix="/projects", tags=["projects"], dependencies=_SPACE)
-app.include_router(collections_router, prefix="/collections", tags=["collections"], dependencies=_SPACE)
-app.include_router(colour_card_router, prefix="/collections", tags=["colour-card"], dependencies=_SPACE)
+app.include_router(volumes_router, prefix="/volumes", tags=["volumes"], dependencies=_SPACE)
+app.include_router(colour_card_router, prefix="/volumes", tags=["colour-card"], dependencies=_SPACE)
 app.include_router(auth_router, prefix="/auth", tags=["auth"], dependencies=_SPACE)
 app.include_router(users_router, prefix="/users", tags=["users"], dependencies=_SPACE)
 app.include_router(system_router, prefix="/system", tags=["system"], dependencies=_SPACE)
@@ -231,10 +297,12 @@ app.include_router(activity_router, prefix="/activity", tags=["activity"], depen
 app.include_router(imports_router, prefix="/imports", tags=["imports"], dependencies=_SPACE)
 app.include_router(fisqua_router, prefix="/fisqua", tags=["fisqua"], dependencies=_SPACE)
 app.include_router(network_router, prefix="/network", tags=["network"], dependencies=_SPACE)
+app.include_router(quick_scan_router, prefix="/quick-scan", tags=["quick-scan"], dependencies=_SPACE)
+app.include_router(quick_scan_admin_router, prefix="/quick-scan", tags=["quick-scan"], dependencies=_SPACE)
 
 
 from app.core.storage_override import StorageUnavailableError
-from app.models.collection import (
+from app.models.volume import (
     ReferenceCodeDiffersFromStemError,
     StemDirectoryCollisionError,
     StemHeldOffsiteError,

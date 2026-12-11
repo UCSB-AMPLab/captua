@@ -34,14 +34,18 @@
 #   sudo, flock, chown, sleep, ss, pkill, pgrep, journalctl  as in
 #              update-restore.test.sh.
 #
-# Version: 0.4.0
+# Version: 0.5.0
 
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(dirname "$HERE")"
 REPO="$(dirname "$SCRIPTS")"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}"/update-rename-test.XXXXXX)"
+# TMPDIR without the trailing slash it has on macOS, so the paths built
+# under WORK are the paths the scripts under test print.
+TMP_ROOT="${TMPDIR:-/tmp}"
+TMP_ROOT="${TMP_ROOT%/}"
+WORK="$(mktemp -d "$TMP_ROOT"/update-rename-test.XXXXXX)"
 WORK="$(cd "$WORK" && pwd)"
 trap '[ -n "${KEEP_WORK:-}" ] || rm -rf "$WORK"' EXIT
 
@@ -366,6 +370,7 @@ if [ "$1" = compose ]; then
                             echo "restored a dump owned by ${owner:-nobody}" >> "$CASE_DIR/log"
                             exit 0 ;;
                         *"FROM pg_database WHERE datname"*) echo 1; exit 0 ;;
+                        *"to_regclass('public.alembic_version')"*) echo; exit 0 ;;
                         *"to_regclass('public.collections')"*) echo; exit 0 ;;
                     esac
                     # The stored paths: "<table>|<column>|<value>" lines in $D/paths.
@@ -534,9 +539,16 @@ SHA_A="$(git -C "$UP/super" rev-parse HEAD)"
 
 # B: this checkout's scripts.
 sed "$TESTPATHS" "$SCRIPTS/update.sh" > "$UP/super/scripts/update.sh"
+for p in update-setup.sh update-rename-rows.sh update-rename-phase.sh update-dumps-crossing.sh update-restore.sh update-exit-pull.sh; do
+    sed "$TESTPATHS" "$SCRIPTS/$p" > "$UP/super/scripts/$p"
+done
 sed "s/'/\"/g; $TESTPATHS" "$SCRIPTS/captua-names.sh" > "$UP/super/scripts/captua-names.sh"
 sed "$TESTPATHS" "$SCRIPTS/captua-rename.sh" > "$UP/super/scripts/captua-rename.sh"
+sed "$TESTPATHS" "$SCRIPTS/captua-rename-rows.sh" > "$UP/super/scripts/captua-rename-rows.sh"
 sed "$TESTPATHS" "$SCRIPTS/rollback-update.sh" > "$UP/super/scripts/rollback-update.sh"
+for p in rollback-update-setup.sh rollback-update-checks.sh rollback-update-move.sh; do
+    sed "$TESTPATHS" "$SCRIPTS/$p" > "$UP/super/scripts/$p"
+done
 cp "$SCRIPTS/captua-env.sh" "$UP/super/scripts/captua-env.sh"
 # The templates keep /home/pi/captua: the install puts the checkout's path in.
 TEMPLATEPATHS="${TESTPATHS#*; }"
@@ -570,11 +582,12 @@ echo "C" > "$UP/super/VERSION"
 g -C "$UP/super" commit -qam C
 SHA_C="$(git -C "$UP/super" rev-parse HEAD)"
 g -C "$UP/super" checkout -q dev
-# D: B with an update.sh that says which script ran the phase.
+# D: B with an update.sh that says which script ran the phase (rename_phase
+# is in update.sh's part update-rename-phase.sh).
 g -C "$UP/super" checkout -q -b newscript "$SHA_B"
-awk '{ print } /^rename_phase\(\) \{$/ { print "    echo \"the phase runs in D'"'"'s update.sh\" >> \"$CASE_DIR/log\"" }' "$UP/super/scripts/update.sh" > "$WORK/d.sh"
+awk '{ print } /^rename_phase\(\) \{$/ { print "    echo \"the phase runs in D'"'"'s update.sh\" >> \"$CASE_DIR/log\"" }' "$UP/super/scripts/update-rename-phase.sh" > "$WORK/d.sh"
 grep -q "runs in D" "$WORK/d.sh" || { echo "fixture: could not mark D's update.sh"; exit 1; }
-cp "$WORK/d.sh" "$UP/super/scripts/update.sh"
+cp "$WORK/d.sh" "$UP/super/scripts/update-rename-phase.sh"
 g -C "$UP/super" commit -qam D
 SHA_D="$(git -C "$UP/super" rev-parse HEAD)"
 g -C "$UP/super" checkout -q dev

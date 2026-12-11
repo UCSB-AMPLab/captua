@@ -23,9 +23,16 @@ folder, the manifest's fields, contract 1.12 §13).
 **Settings, per driver** (read_settings). What a set records for each
 camera, and what is compared:
 
-- gphoto2 (a DSLR over PTP): `iso`, `shutter_speed`, `aperture` and
-  `image_format`, as GET /cameras/dslr/{i}/settings reads them from the
-  camera. Compared: `iso`, `shutter_speed`, `aperture`. Without reading the
+- gphoto2 (a DSLR over PTP): `iso`, `shutter_speed`, `aperture`,
+  `white_balance` and `image_format`, as GET /cameras/dslr/{i}/settings
+  reads them from the camera. Compared: `iso`, `shutter_speed`, `aperture`,
+  `white_balance`, since a card shot under one white balance does not
+  describe pages taken under another. A set recorded before white balance
+  was read has none stored, and is not asked again for it. A Canon body on
+  automatic exposure or white balance reports "Auto" for these, so a change
+  is not seen; a set's answer then names, for each camera, the settings it
+  read as automatic (`automatic`, NEH-412), and the step says so without
+  refusing the shots. Without reading the
   camera they are unknown, so a stored-only answer for a volume that has a
   set is None.
 - chdk (a compact): `zoom_step`, the step the body last confirmed, held by
@@ -37,7 +44,9 @@ camera, and what is compared:
   asked for at the start only.
 
 A shot records more (shot_settings): the camera settings above, read just
-before it is taken; the backend's capture metadata (picamera2's exposure
+before it is taken, with a gphoto2 body's exposure replaced by what the
+capture read on the camera just before its shutter, None for a value it
+could not read (_held_at_the_shutter); the backend's capture metadata (picamera2's exposure
 time, analogue gain, colour gains, colour temperature, lens position); and
 the EXIF of the JPEG written (exposure time, f-number, ISO, focal length,
 white balance), where the file carries it.
@@ -55,25 +64,65 @@ because the unit's clock cannot be relied on after a power cut.
 it there, since the folder is not `captures/`). The backend writes under a
 temporary name in the same folder, which is renamed to the shot's name once
 the photograph is on disk, replacing the camera's earlier shot in the set.
+A file already at one of the shot's names that is not the earlier shot's
+(no row holds it: a set number given again after a database rollback) is
+kept under a backup name (`<name>.old-<hex>`) instead of being replaced.
 Each shot appends a `calibration` line to the volume's manifest
 (capture.manifestHandler.append_calibration_record).
+
+**Set numbers.** A new set (open_set, skip) is numbered one above the
+highest number in the volume's rows, in the names in its `calibration/`
+folder (shot_set_number) and in the `set_number` of its manifest's
+`calibration` lines. Only a name Captua writes for a shot counts, and only
+a number up to SET_NUMBER_MAX, far above any set a volume has and far
+below what the set number column holds; any
+other file in the folder, and any other `set_number`, is ignored. When a rollback restores a database dump, the rows no
+longer name sets whose files and lines stay on the drive; their numbers are
+not given again. A folder or manifest that does not exist holds no number
+(a new volume has neither). When one exists and cannot be read, or the
+projects drive cannot be used, the new set is refused instead of being
+numbered from the rows alone.
+
+**The body.** A shot's `hardware_id`, in its row and its manifest line, is
+the body that took it: on the gphoto2 and CHDK backends the one the backend
+reports under the camera lock (CameraConfig.body_id), the position's id for
+a body with no identity; on picamera2 and rpicam-subprocess, whose bodies are
+fixed at their positions, the one the set recorded when it was opened, else
+the one read when the shot was asked for.
+
+**The format.** A shot is taken only in the format stored for the body
+(CameraConfig.stored_format_required). A gphoto2 body that refuses that
+format, or whose identity is ambiguous so that it cannot be read, is
+refused 409 with the code of CaptureFormatNotSetError and the camera's
+index, before the shutter; nothing is kept.
+
+This module holds the rules, the settings, the answers and the requests
+but one. Taking and saving a shot (take_shot) is in
+app.core.colour_card_shot, and the volume's `calibration` in its Fisqua
+manifest (evaluate, manifest_problems, uploadable_counts) in
+app.core.colour_card_manifest.
+
+Its tests are in backend/tests/unit (test_colour_card*.py,
+test_adopt_colour_card.py, test_unit_exposure.py); run them with pytest
+from backend/.
+
+Version: 0.5.0
 """
 
 from __future__ import annotations
 
 import logging
 import os
-import secrets
-import threading
-import uuid
+import re
 from datetime import datetime, timezone
 from pathlib import Path
-from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from fastapi import HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
+
+from app.core.paths import RAW_SIDECAR_SUFFIX, RAW_SUFFIXES
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +132,7 @@ TAKEN = "taken"
 
 # What is compared for "settings changed", per driver (module header).
 COMPARED: Dict[str, Tuple[str, ...]] = {
-    "gphoto2": ("iso", "shutter_speed", "aperture"),
+    "gphoto2": ("iso", "shutter_speed", "aperture", "white_balance"),
     "chdk": ("zoom_step",),
 }
 
@@ -111,6 +160,9 @@ NO_PREVIEW = "colour_card_no_preview"
 NO_PREVIEW_MESSAGE = "This colour card shot has no image a browser can show."
 PENDING = "colour_card_pending"
 PENDING_MESSAGE = "This volume's colour card shots come before its pages. Take them or skip them, then capture."
+FOLDER_UNREADABLE = "colour_card_folder_unreadable"
+FOLDER_UNREADABLE_MESSAGE = ("This volume's calibration folder or manifest could not be read, so the next set's number "
+                             "is not known. Check the projects drive and try again.")
 
 
 def refusal(status: int, code: str, message: str, **extra) -> HTTPException:
@@ -138,10 +190,10 @@ def enabled(db: Session, volume, setting: Optional[bool] = None) -> bool:
     return setting_on(db) if setting is None else bool(setting)
 
 
-def _sets(db: Session, collection_id: int) -> list:
+def _sets(db: Session, volume_id: int) -> list:
     from app.models.colour_card import ColourCardSet
 
-    return (db.query(ColourCardSet).filter(ColourCardSet.collection_id == collection_id)
+    return (db.query(ColourCardSet).filter(ColourCardSet.volume_id == volume_id)
             .order_by(ColourCardSet.number).all())
 
 
@@ -149,21 +201,21 @@ def _completed(sets) -> list:
     return [s for s in sets if s.outcome is not None]
 
 
-def _page_image_ids(db: Session, collection_id: int) -> List[int]:
+def _page_image_ids(db: Session, volume_id: int) -> List[int]:
     """The ids of the volume's current page images, in capture order."""
     from app.models.record import Record, RecordImage
 
     return [i for (i,) in db.query(RecordImage.id)
             .join(Record, RecordImage.record_id == Record.id)
-            .filter(Record.collection_id == collection_id, RecordImage.is_current.is_(True))
+            .filter(Record.volume_id == volume_id, RecordImage.is_current.is_(True))
             .order_by(RecordImage.id).all()]
 
 
-def _has_pages(db: Session, collection_id: int) -> bool:
+def _has_pages(db: Session, volume_id: int) -> bool:
     from app.models.record import Record, RecordImage
 
     return db.query(RecordImage.id).join(Record, RecordImage.record_id == Record.id).filter(
-        Record.collection_id == collection_id).first() is not None
+        Record.volume_id == volume_id).first() is not None
 
 
 def _status_of(completed, first_page_id: Optional[int], undeliverable=frozenset()) -> str:
@@ -206,7 +258,7 @@ def read_settings(camera_index: int, *, read_camera: bool) -> Optional[dict]:
             if not read_camera:
                 return None
             raw = backend.get_dslr_settings(camera_index)
-            return {k: raw.get(k) for k in ("iso", "shutter_speed", "aperture", "image_format")}
+            return {k: raw.get(k) for k in ("iso", "shutter_speed", "aperture", "white_balance", "image_format")}
         if name == "chdk":
             held = backend.held_zoom(camera_index)
             if held is None:
@@ -217,6 +269,22 @@ def read_settings(camera_index: int, *, read_camera: bool) -> Optional[dict]:
     except Exception as exc:  # a camera that does not answer is unknown, never a failure of the request
         logger.warning(f"Colour card: the settings of camera {camera_index} could not be read: {exc!r}")
         return None
+
+
+def _held_at_the_shutter(read: Optional[dict], camera_config) -> Optional[dict]:
+    """The settings a shot records: those read before it, with the exposure the capture read before its shutter.
+
+    A gphoto2 capture reads the exposure again under the camera lock and
+    may set a value back (GPhoto2Backend.capture_image); it leaves what the
+    camera then held on the configuration as exposure_held, None for a value
+    it could not read. Those replace the values read before the shot. A
+    capture that leaves none (nothing chosen for the unit, another driver)
+    changes nothing.
+    """
+    held = getattr(camera_config, "exposure_held", None)
+    if not isinstance(held, dict) or not held:
+        return read
+    return {**(read or {}), **held}
 
 
 def driver_name() -> Optional[str]:
@@ -329,11 +397,11 @@ def _is_raw_name(name: str) -> bool:
     return is_raw_suffix(Path(name))
 
 
-def shot_url(collection_id: int, shot_id: int) -> str:
-    return f"/collections/{collection_id}/colour-card/shots/{shot_id}/preview"
+def shot_url(volume_id: int, shot_id: int) -> str:
+    return f"/volumes/{volume_id}/colour-card/shots/{shot_id}/preview"
 
 
-def shot_dict(shot, collection_id: int) -> dict:
+def shot_dict(shot, volume_id: int) -> dict:
     return {
         "id": shot.id,
         "camera_index": shot.camera_index,
@@ -351,7 +419,7 @@ def shot_dict(shot, collection_id: int) -> dict:
         "captured_at": shot.captured_at.isoformat() if shot.captured_at else None,
         "captured_by": shot.captured_by,
         "settings": shot.settings,
-        "url": shot_url(collection_id, shot.id),
+        "url": shot_url(volume_id, shot.id),
     }
 
 
@@ -361,7 +429,7 @@ def delivery(db: Session, card_set) -> tuple:
     `sent`: every object verified offsite. `waiting`, with the reason the
     uploader last skipped one of its objects for, or None when none was
     skipped. `undeliverable`, with `file_missing` or `upload_refused` (an
-    upload refused, which a skip repeated image_upload.SKIP_LIMIT times
+    upload refused, which a skip repeated image_upload_cards.SKIP_LIMIT times
     becomes).
     """
     if card_set.outcome != TAKEN:
@@ -384,6 +452,35 @@ def delivery(db: Session, card_set) -> tuple:
     return "waiting", skipped
 
 
+def _unit_exposure() -> Optional[dict]:
+    try:
+        from capture.camera_registry import CameraRegistry
+
+        return CameraRegistry().get_exposure()
+    except Exception as exc:
+        logger.warning(f"Colour card: the unit's exposure could not be read: {exc!r}")
+        return None
+
+
+def _cameras_with_automatic(cameras) -> list:
+    """The set's cameras, each with `automatic`: the settings it read as automatic when the set opened (NEH-412).
+
+    A setting the unit chose and the camera read back with that value is not
+    listed (capture.exposure.automatic_keys). Not stored: computed for the
+    answer from the settings the set recorded.
+    """
+    from capture.exposure import automatic_keys
+
+    cameras = list(cameras or [])
+    if not any(isinstance(c, dict) and c.get("settings") for c in cameras):
+        return [dict(c, automatic=[]) if isinstance(c, dict) else c for c in cameras]
+    chosen = _unit_exposure()
+    return [
+        dict(c, automatic=automatic_keys(c.get("settings"), chosen)) if isinstance(c, dict) else c
+        for c in cameras
+    ]
+
+
 def set_dict(card_set) -> dict:
     from sqlalchemy.orm import object_session
 
@@ -393,12 +490,12 @@ def set_dict(card_set) -> dict:
         "number": card_set.number,
         "outcome": card_set.outcome,
         "capture_mode": card_set.capture_mode,
-        "cameras": card_set.cameras,
+        "cameras": _cameras_with_automatic(card_set.cameras),
         "opened_at": card_set.opened_at.isoformat() if card_set.opened_at else None,
         "opened_by": card_set.opened_by,
         "completed_at": card_set.completed_at.isoformat() if card_set.completed_at else None,
         "completed_by": card_set.completed_by,
-        "shots": [shot_dict(s, card_set.collection_id) for s in card_set.shots],
+        "shots": [shot_dict(s, card_set.volume_id) for s in card_set.shots],
         # Whether the taken set's shots are offsite (evaluate's limit: a set
         # that could not be delivered is carried by the volume's next handover).
         "delivery": state,
@@ -407,7 +504,7 @@ def set_dict(card_set) -> dict:
 
 
 def volume_answer(db: Session, volume, *, read_cameras: bool) -> dict:
-    """The GET /collections/{id}/colour-card body."""
+    """The GET /volumes/{id}/colour-card body."""
     if bool(getattr(volume, "testing", False)):
         return {"enabled": False, "needed": False, "reason": None, "status": NONE, "sets": []}
     on = enabled(db, volume)
@@ -422,7 +519,7 @@ def summaries(db: Session, volumes) -> Dict[int, dict]:
     A fixed number of queries whatever the number of volumes, and no file is
     looked at: the status is from the rows (sets taken and skipped, pages
     before the first set), so it can read `present` for a volume whose shot
-    file has since gone missing. GET /collections/{id}/colour-card, the
+    file has since gone missing. GET /volumes/{id}/colour-card, the
     manifest and integrity look at the files and report it.
     """
     from app.models.colour_card import ColourCardSet
@@ -437,14 +534,14 @@ def summaries(db: Session, volumes) -> Dict[int, dict]:
     if not asked:
         return out
     sets: Dict[int, list] = {}
-    for s in (db.query(ColourCardSet).filter(ColourCardSet.collection_id.in_(asked),
+    for s in (db.query(ColourCardSet).filter(ColourCardSet.volume_id.in_(asked),
                                              ColourCardSet.outcome.isnot(None))
               .order_by(ColourCardSet.number)):
-        sets.setdefault(s.collection_id, []).append(s)
-    firsts = dict(db.query(Record.collection_id, func.min(RecordImage.id))
+        sets.setdefault(s.volume_id, []).append(s)
+    firsts = dict(db.query(Record.volume_id, func.min(RecordImage.id))
                   .join(RecordImage, RecordImage.record_id == Record.id)
-                  .filter(Record.collection_id.in_(asked), RecordImage.is_current.is_(True))
-                  .group_by(Record.collection_id).all())
+                  .filter(Record.volume_id.in_(asked), RecordImage.is_current.is_(True))
+                  .group_by(Record.volume_id).all())
     for cid in asked:
         completed = sets.get(cid, [])
         out[cid] = {"enabled": True, "status": _status_of(completed, firsts.get(cid)),
@@ -456,7 +553,7 @@ def summaries(db: Session, volumes) -> Dict[int, dict]:
 # Requests
 # ---------------------------------------------------------------------------
 
-def _locked_volume(db: Session, collection_id: int):
+def _locked_volume(db: Session, volume_id: int):
     """The volume's row, locked; 409 `adoption_unfinished` while an adoption's journal names it.
 
     Every change to a volume's sets and shots (open_set, skip, complete,
@@ -465,7 +562,7 @@ def _locked_volume(db: Session, collection_id: int):
     is read again once the lock is held, in the transaction the change
     commits in: a request that waited for the lock while an adoption held it
     sees the journal the adoption left. The read before the lock only
-    refuses early. A volume an adoption closed (Collection.captures_adopted_at)
+    refuses early. A volume an adoption closed (Volume.captures_adopted_at)
     is refused `captures_adopted_away`, read under the same lock: its next
     set would be number 1 again, under a file name whose old key a retired
     row holds, and it exists only to be deleted.
@@ -473,17 +570,17 @@ def _locked_volume(db: Session, collection_id: int):
     from app.core import volume_stem
     from app.core.adopt_journal import refuse_if_adopted_away, refuse_if_journaled
 
-    refuse_if_journaled([collection_id])
-    volume = volume_stem.locked_volume_query(db, collection_id).first()
+    refuse_if_journaled([volume_id])
+    volume = volume_stem.locked_volume_query(db, volume_id).first()
     if volume is None:
-        raise HTTPException(status_code=404, detail=f"Collection {collection_id} not found")
+        raise HTTPException(status_code=404, detail=f"Volume {volume_id} not found")
     try:
-        refuse_if_journaled([collection_id])
+        refuse_if_journaled([volume_id])
     except HTTPException:
         db.rollback()
         raise
     try:
-        refuse_if_adopted_away(db, [collection_id])
+        refuse_if_adopted_away(db, [volume_id])
     except HTTPException:
         db.rollback()
         raise
@@ -505,7 +602,7 @@ def _capture_mode(db: Session, volume, requested: Optional[str]) -> str:
         return requested
     from app.models.record import Record
 
-    latest = (db.query(Record.capture_mode).filter(Record.collection_id == volume.id)
+    latest = (db.query(Record.capture_mode).filter(Record.volume_id == volume.id)
               .order_by(Record.id.desc()).first())
     if latest is not None and latest[0] in ("single", "dual"):
         return latest[0]
@@ -547,19 +644,77 @@ def _camera_entries(capture_mode: str, camera_index: Optional[int]) -> List[dict
     return entries
 
 
-def _open_set(db: Session, collection_id: int):
+def _open_set(db: Session, volume_id: int):
     from app.models.colour_card import ColourCardSet
 
-    return (db.query(ColourCardSet).filter(ColourCardSet.collection_id == collection_id,
+    return (db.query(ColourCardSet).filter(ColourCardSet.volume_id == volume_id,
                                            ColourCardSet.outcome.is_(None))
             .order_by(ColourCardSet.number.desc()).first())
 
 
-def _next_number(db: Session, collection_id: int) -> int:
-    from app.models.colour_card import ColourCardSet
+def _numbers_on_disk(stem: str) -> List[int]:
+    """Set numbers in the names of the volume's `calibration/` folder and in its manifest's `calibration` lines.
 
-    top = db.query(func.max(ColourCardSet.number)).filter(ColourCardSet.collection_id == collection_id).scalar()
-    return (top or 0) + 1
+    A folder or manifest that does not exist gives none. One that exists
+    and cannot be read raises OSError; a projects drive that cannot be used
+    raises StorageUnavailableError (capture.project_manager.projects_root).
+    """
+    import json
+
+    from app.core.paths import CALIBRATION_DIR
+    from capture.manifestHandler import CALIBRATION_RECORD_TYPE
+    from capture.project_manager import projects_root, volume_root
+
+    root = volume_root(stem, projects_root())
+    numbers: List[int] = []
+    try:
+        with os.scandir(root / CALIBRATION_DIR) as entries:
+            for entry in entries:
+                number = shot_set_number(stem, entry.name)
+                if number is not None:
+                    numbers.append(number)
+    except FileNotFoundError:
+        pass
+    try:
+        with open(root / "metadata" / "manifest.jsonl", "rb") as manifest:
+            for raw in manifest:
+                if CALIBRATION_RECORD_TYPE.encode() not in raw:
+                    continue
+                try:
+                    line = json.loads(raw)
+                except ValueError:
+                    continue
+                if not (isinstance(line, dict) and line.get("record_type") == CALIBRATION_RECORD_TYPE):
+                    continue
+                number = line.get("set_number")
+                if type(number) is int and 0 <= number <= SET_NUMBER_MAX:
+                    numbers.append(number)
+    except FileNotFoundError:
+        pass
+    return numbers
+
+
+def _next_number(db: Session, volume) -> int:
+    """One above every set number of the volume's rows, its calibration folder and its manifest (module header).
+
+    Refuses 503 `colour_card_folder_unreadable` when the folder or the
+    manifest exists and cannot be read; the rollback of the caller's
+    transaction releases the volume's lock.
+    """
+    from app.models.colour_card import ColourCardSet
+    from app.core.storage_override import StorageUnavailableError
+
+    top = db.query(func.max(ColourCardSet.number)).filter(ColourCardSet.volume_id == volume.id).scalar()
+    try:
+        on_disk = _numbers_on_disk(volume.filename_stem)
+    except StorageUnavailableError:
+        db.rollback()
+        raise
+    except OSError as exc:
+        db.rollback()
+        logger.error(f"Colour card: volume {volume.id}'s calibration folder or manifest could not be read: {exc}")
+        raise refusal(503, FOLDER_UNREADABLE, FOLDER_UNREADABLE_MESSAGE)
+    return max([top or 0, *on_disk]) + 1
 
 
 def _last_image_id(db: Session) -> int:
@@ -568,25 +723,25 @@ def _last_image_id(db: Session) -> int:
     return db.query(func.max(RecordImage.id)).scalar() or 0
 
 
-def open_set(db: Session, collection_id: int, user, capture_mode: Optional[str] = None,
+def open_set(db: Session, volume_id: int, user, capture_mode: Optional[str] = None,
              camera_index: Optional[int] = None):
     """The volume's open set, or a new one recording the cameras' current settings; committed."""
     from app.models.colour_card import ColourCardSet
 
-    volume = _locked_volume(db, collection_id)
+    volume = _locked_volume(db, volume_id)
     _refuse_unless_asked(db, volume)
-    existing = _open_set(db, collection_id)
+    existing = _open_set(db, volume_id)
     if existing is not None:
         db.commit()
         return existing
     mode = _capture_mode(db, volume, capture_mode)
-    card_set = ColourCardSet(collection_id=collection_id, number=_next_number(db, collection_id),
+    card_set = ColourCardSet(volume_id=volume_id, number=_next_number(db, volume),
                              capture_mode=mode, cameras=_camera_entries(mode, camera_index),
                              opened_at=_now(), opened_by=user.username)
     db.add(card_set)
     db.commit()
     db.refresh(card_set)
-    logger.info(f"Colour card: set {card_set.number} opened in volume {collection_id} ({mode})")
+    logger.info(f"Colour card: set {card_set.number} opened in volume {volume_id} ({mode})")
     return card_set
 
 
@@ -612,18 +767,18 @@ def _shot_files(shot) -> list:
     return files
 
 
-def skip(db: Session, collection_id: int, user, capture_mode: Optional[str] = None,
+def skip(db: Session, volume_id: int, user, capture_mode: Optional[str] = None,
          camera_index: Optional[int] = None):
     """Record a skipped request: the open set, its shots removed, or a new set with the current settings; committed."""
     from app.models.colour_card import ColourCardSet
 
-    volume = _locked_volume(db, collection_id)
+    volume = _locked_volume(db, volume_id)
     _refuse_unless_asked(db, volume)
-    card_set = _open_set(db, collection_id)
+    card_set = _open_set(db, volume_id)
     removed = []
     if card_set is None:
         mode = _capture_mode(db, volume, capture_mode)
-        card_set = ColourCardSet(collection_id=collection_id, number=_next_number(db, collection_id),
+        card_set = ColourCardSet(volume_id=volume_id, number=_next_number(db, volume),
                                  capture_mode=mode, cameras=_camera_entries(mode, camera_index),
                                  opened_at=_now(), opened_by=user.username)
         db.add(card_set)
@@ -638,25 +793,25 @@ def skip(db: Session, collection_id: int, user, capture_mode: Optional[str] = No
     db.commit()
     db.refresh(card_set)
     _remove_files(removed)
-    logger.info(f"Colour card: set {card_set.number} skipped in volume {collection_id} by {user.username}")
+    logger.info(f"Colour card: set {card_set.number} skipped in volume {volume_id} by {user.username}")
     return card_set
 
 
-def _set_of(db: Session, collection_id: int, set_id: int):
+def _set_of(db: Session, volume_id: int, set_id: int):
     from app.models.colour_card import ColourCardSet
 
     card_set = db.get(ColourCardSet, set_id)
-    if card_set is None or card_set.collection_id != collection_id:
+    if card_set is None or card_set.volume_id != volume_id:
         db.rollback()
         raise refusal(404, SET_NOT_FOUND, SET_NOT_FOUND_MESSAGE)
     return card_set
 
 
-def complete(db: Session, collection_id: int, set_id: int, user):
+def complete(db: Session, volume_id: int, set_id: int, user):
     """Mark the set taken; refused unless every camera of its mode has a shot. Committed."""
-    volume = _locked_volume(db, collection_id)
+    volume = _locked_volume(db, volume_id)
     _refuse_unless_asked(db, volume)
-    card_set = _set_of(db, collection_id, set_id)
+    card_set = _set_of(db, volume_id, set_id)
     if card_set.outcome is not None:
         db.rollback()
         raise refusal(409, SET_CLOSED, SET_CLOSED_MESSAGE)
@@ -672,236 +827,73 @@ def complete(db: Session, collection_id: int, set_id: int, user):
     card_set.after_image_id = _last_image_id(db)
     db.commit()
     db.refresh(card_set)
-    logger.info(f"Colour card: set {card_set.number} taken in volume {collection_id}")
+    logger.info(f"Colour card: set {card_set.number} taken in volume {volume_id}")
     return card_set
 
 
-# One shot at a time per camera in this process; a page capture on the same
-# camera waits on the backend's own lock instead.
-_camera_guards: Dict[int, threading.Lock] = {}
-_camera_guards_mutex = threading.Lock()
-
-
-def _camera_guard(camera_index: int) -> threading.Lock:
-    with _camera_guards_mutex:
-        return _camera_guards.setdefault(camera_index, threading.Lock())
+# A shot's name: `<stem>{SHOT_MARK}<nn>{CAMERA_MARK}<n>`, then its suffix (module header).
+SHOT_MARK, CAMERA_MARK = "-cal_", "_c"
 
 
 def shot_stem(stem: str, number: int, camera_index: int) -> str:
-    return f"{stem}-cal_{number:02d}_c{camera_index}"
+    return f"{stem}{SHOT_MARK}{number:02d}{CAMERA_MARK}{camera_index}"
 
 
-def take_shot(db: Session, collection_id: int, set_id: int, camera_index: int, user,
-              resolution: str = "high"):
-    """Photograph the colour card with one camera of an open set; returns the shot row (module header).
+# The highest set number counted from a name or a manifest line. A volume
+# has a handful of sets; a higher number in a name is not a set Captua made.
+# The bound is far below the INTEGER column of colour_card_sets.number, so a
+# name cannot bring the numbers the rows then continue from near its end.
+SET_NUMBER_MAX = 9999
 
-    Under the volume's row lock, held through the shot as a page capture
-    holds it, and the backend's lock on the camera. A second shot of the
-    camera in the set replaces the first: its file is replaced, its row
-    updated with a new capture id.
+# What follows a shot_stem in the names take_shot and _save_shot write: a
+# master's or an extra file's suffix (the capture encodings of CameraConfig,
+# a RAW suffix, a raw sidecar's `.raw`), `_preview.jpg`, a backup name's
+# `.old-<hex>` before either, or a temporary name's `.part-<hex>` before
+# either (the backend may change the temporary master's suffix).
+_SHOT_SUFFIX = "|".join(sorted({"jpg", "jpeg", "png", "bmp", "rgb", "yuv420", RAW_SIDECAR_SUFFIX.lstrip(".")}
+                               | {suffix.lstrip(".") for suffix in RAW_SUFFIXES}))
+_HEX = "[0-9a-f]{8}"
+_SHOT_TAIL = re.compile(
+    rf"(?:\.part-{_HEX})?(?:_preview(?:\.old-{_HEX})?\.jpg|(?:\.old-{_HEX})?\.(?i:{_SHOT_SUFFIX}))")
+
+
+def shot_set_number(stem: str, name: str) -> Optional[int]:
+    """The set number in `name` when it is a name Captua writes for a shot of `stem`; else None.
+
+    The name must be a shot_stem of `stem` exactly (the number and camera
+    read from it, put back through shot_stem, give the same characters),
+    followed by one of the tails Captua writes (_SHOT_TAIL): a suffix,
+    `_preview.jpg`, or a temporary or backup name's `.part-<hex>` or
+    `.old-<hex>`, so every file a shot leaves keeps its number. Any other
+    file in the folder (a note, a copy under another name) is ignored, and
+    so is a number above SET_NUMBER_MAX.
     """
-    from app.api.cameras import _put_capture_format
-    from app.core import storage_override
-    from app.core.paths import CALIBRATION_DIR, PREVIEW_SIDECAR_SUFFIX, is_raw_suffix, preview_sidecar_of, raw_sidecar_of
-    from app.models.colour_card import ColourCardShot
-    from capture.camera import CameraConfig, recorded_rotation
-    from capture.manifestHandler import append_calibration_record
-    from capture.project_manager import default_camera_config_from_registry, projects_root, volume_root
-    from capture.service import colour_card_capture, is_camera_connected
-    from capture.utils import compute_sha256
-
-    volume = _locked_volume(db, collection_id)
-    _refuse_unless_asked(db, volume)
-    card_set = _set_of(db, collection_id, set_id)
-    if card_set.outcome is not None:
-        db.rollback()
-        raise refusal(409, SET_CLOSED, SET_CLOSED_MESSAGE)
-    entry = next((c for c in card_set.cameras or [] if int(c.get("camera_index", -1)) == camera_index), None)
-    if entry is None:
-        db.rollback()
-        raise refusal(422, CAMERA_NOT_IN_SET, CAMERA_NOT_IN_SET_MESSAGE)
-    guard = _camera_guard(camera_index)
-    if not guard.acquire(blocking=False):
-        db.rollback()
-        raise refusal(409, CAMERA_BUSY, CAMERA_BUSY_MESSAGE)
-    written: List[Path] = []
-    try:
-        if not is_camera_connected(camera_index):
-            db.rollback()
-            raise refusal(409, CAMERA_NOT_CONNECTED, CAMERA_NOT_CONNECTED_MESSAGE)
-        config_dict, hw_id = default_camera_config_from_registry(camera_index, resolution)
-        _put_capture_format(db, config_dict, camera_index, collection_id)
-        camera_config = CameraConfig(**config_dict)
-        root = projects_root()
-        folder = volume_root(volume.filename_stem, root) / CALIBRATION_DIR
-        try:
-            storage_override.refuse_below_storage_reserve(root)
-        except HTTPException:
-            db.rollback()
-            raise
-        camera_settings = read_settings(camera_index, read_camera=True)
-        final_stem = shot_stem(volume.filename_stem, card_set.number, camera_index)
-        temp = folder / f"{final_stem}.part-{secrets.token_hex(4)}.{camera_config.encoding.lstrip('.')}"
-        try:
-            paths, metadata = colour_card_capture(camera_config, temp)
-        except Exception as exc:
-            logger.exception(f"Colour card shot failed on camera {camera_index}: {exc}")
-            written = [temp, preview_sidecar_of(temp), raw_sidecar_of(temp)]
-            db.rollback()
-            raise refusal(502, CAPTURE_FAILED, CAPTURE_FAILED_MESSAGE)
-        master_tmp = paths[0]
-        preview_tmp = preview_sidecar_of(master_tmp)
-        written = list(paths) + [preview_tmp]
-        has_preview = is_raw_suffix(master_tmp) and preview_tmp.is_file()
-        master = folder / f"{final_stem}{master_tmp.suffix}"
-        preview = folder / f"{final_stem}{PREVIEW_SIDECAR_SUFFIX}"
-        moves = [(master_tmp, master)] + [(extra, folder / f"{final_stem}{extra.suffix}") for extra in paths[1:]]
-        if has_preview:
-            moves.append((preview_tmp, preview))
-        shot = (db.query(ColourCardShot)
-                .filter(ColourCardShot.set_id == card_set.id, ColourCardShot.camera_index == camera_index)
-                .one_or_none())
-        try:
-            return _save_shot(db, shot, card_set, camera_index, entry, hw_id, user, camera_config, metadata,
-                              camera_settings, volume, root, folder, moves, master, preview, has_preview,
-                              master_tmp, preview_tmp)
-        except HTTPException:
-            raise
-        except Exception as exc:
-            logger.exception(f"Colour card shot on camera {camera_index} was not saved: {exc}")
-            raise refusal(502, CAPTURE_FAILED, CAPTURE_FAILED_MESSAGE)
-    finally:
-        guard.release()
-        for leftover in written:
-            try:
-                Path(leftover).unlink(missing_ok=True)
-            except OSError:
-                pass
+    head = f"{stem}{SHOT_MARK}"
+    if not name.startswith(head):
+        return None
+    digits, mark, rest = name[len(head):].partition(CAMERA_MARK)
+    if not mark or not (digits.isascii() and digits.isdigit()):
+        return None
+    camera = rest[:len(rest) - len(rest.lstrip("0123456789"))]
+    if not camera:
+        return None
+    number = int(digits)
+    end = len(head) + len(digits) + len(mark) + len(camera)
+    if name[:end] != shot_stem(stem, number, int(camera)):
+        return None
+    if number > SET_NUMBER_MAX or not _SHOT_TAIL.fullmatch(name[end:]):
+        return None
+    return number
 
 
-def _backup_name(path: Path) -> Path:
-    """`<stem>.old-<8 hex><suffix>` beside `path`: where a shot's earlier file waits while its replacement is saved."""
-    return path.with_name(f"{path.stem}.old-{secrets.token_hex(4)}{path.suffix}")
-
-
-def _save_shot(db, shot, card_set, camera_index, entry, hw_id, user, camera_config, metadata, camera_settings,
-               volume, root, folder, moves, master, preview, has_preview, master_tmp, preview_tmp):
-    """Save a shot written under its temporary names; the camera's earlier shot is removed only once this one is committed.
-
-    The order, so that a failure at any step leaves the earlier shot's row
-    and files as they were:
-
-    1. the new files are hashed under their temporary names;
-    2. each file of the earlier shot is renamed to a backup name
-       (`<name>.old-<hex>`) in the same folder;
-    3. the new files are renamed to the shot's names;
-    4. the shot's manifest line is appended and the row updated (new
-       capture id, names, digests) in one transaction, which is committed;
-    5. the backups are removed.
-
-    A failure in 1 to 4 rolls the row back, removes the new files placed in
-    3, renames the backups back and removes the temporary files. The line of
-    a failed commit stays in the append-only manifest, naming a capture id
-    no row has; such a line makes no file known (app.core.integrity).
-
-    Between 3 and the commit the row still holds the earlier shot's digest
-    while the new file is at its path. A crash in that window leaves the new
-    bytes at the path, the earlier row and the earlier bytes in the backup:
-    integrity reports the shot's digest mismatch (colour_card_mismatches)
-    and the backup as an orphan file. A crash between 2 and 3 leaves no file
-    at the row's path, reported as a missing shot file, with the backup as
-    an orphan.
-    """
-    from app.core.paths import CALIBRATION_DIR, is_raw_suffix
-    from app.models.colour_card import ColourCardShot
-    from capture.camera import recorded_rotation
-    from capture.manifestHandler import append_calibration_record
-    from capture.project_manager import volume_root
-    from capture.utils import compute_sha256
-
-    sha = compute_sha256(str(master_tmp))
-    preview_sha = compute_sha256(str(preview_tmp)) if has_preview else None
-    backups: List[Tuple[Path, Path]] = []
-    placed: List[Path] = []
-    try:
-        if shot is not None:
-            from app.core.paths import resolve_within_storage
-            for raw in _shot_files(shot):
-                old = resolve_within_storage(raw) if raw else None
-                if old is not None and old.is_file():
-                    backup = _backup_name(old)
-                    os.replace(old, backup)
-                    backups.append((old, backup))
-        for src, dst in moves:
-            os.replace(src, dst)
-            placed.append(dst)
-        rotate = recorded_rotation(camera_config)
-        capture_id = str(uuid.uuid4())
-        settings = shot_settings(camera_settings, metadata, preview if has_preview else master)
-        hw_identity, role = entry.get("hardware_id") or hw_id, entry.get("role")
-        files = [{"role": "calibration", "relative_path": f"{CALIBRATION_DIR}/{master.name}",
-                  "bytes": master.stat().st_size, "mimetype": "image/jpeg" if not is_raw_suffix(master)
-                  else "application/octet-stream", "sha256": sha, "rotate_deg": rotate}]
-        if has_preview:
-            files.append({"role": "calibration_preview", "relative_path": f"{CALIBRATION_DIR}/{preview.name}",
-                          "bytes": preview.stat().st_size, "mimetype": "image/jpeg", "sha256": preview_sha,
-                          "rotate_deg": rotate})
-        fields = dict(hardware_id=hw_identity, role=role, capture_id=capture_id, filename=master.name,
-                      file_path=str(master), file_size=master.stat().st_size, sha256=sha,
-                      preview_filename=preview.name if has_preview else None,
-                      preview_path=str(preview) if has_preview else None,
-                      preview_sha256=preview_sha, rotate_deg=rotate, captured_at=_now(),
-                      captured_by=user.username, settings=settings)
-        if shot is None:
-            shot = ColourCardShot(set_id=card_set.id, camera_index=camera_index, **fields)
-            db.add(shot)
-        else:
-            for name, value in fields.items():
-                setattr(shot, name, value)
-        append_calibration_record(volume_root(volume.filename_stem, root), {
-            "capture_id": capture_id,
-            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-            "set_number": card_set.number,
-            "camera_index": camera_index,
-            "hardware_id": hw_identity,
-            "role": role,
-            "files": files,
-            "cameras": [{"camera_index": camera_index, "config": camera_config.to_dict(),
-                         "camera_controls_metadata": metadata if isinstance(metadata, dict) else None}],
-            "settings": settings,
-        })
-        db.commit()
-    except Exception:
-        db.rollback()
-        for dst in placed:
-            try:
-                dst.unlink(missing_ok=True)
-            except OSError:
-                pass
-        for old, backup in backups:
-            try:
-                os.replace(backup, old)
-            except OSError as exc:
-                logger.error(f"Colour card: the earlier shot {old} could not be put back from {backup}: {exc}")
-        raise
-    for _old, backup in backups:
-        try:
-            backup.unlink(missing_ok=True)
-        except OSError as exc:
-            logger.warning(f"Colour card: could not remove {backup}: {exc}")
-    db.refresh(shot)
-    logger.info(f"Colour card: shot {master.name} taken in volume {volume.id}, capture_id={shot.capture_id}")
-    return shot
-
-
-def shot_of(db: Session, collection_id: int, shot_id: int):
+def shot_of(db: Session, volume_id: int, shot_id: int):
     from app.models.colour_card import ColourCardSet, ColourCardShot
 
     shot = db.get(ColourCardShot, shot_id)
     if shot is None:
         raise refusal(404, SHOT_NOT_FOUND, SHOT_NOT_FOUND_MESSAGE)
     card_set = db.get(ColourCardSet, shot.set_id)
-    if card_set is None or card_set.collection_id != collection_id:
+    if card_set is None or card_set.volume_id != volume_id:
         raise refusal(404, SHOT_NOT_FOUND, SHOT_NOT_FOUND_MESSAGE)
     return shot
 
@@ -910,21 +902,21 @@ def shot_of(db: Session, collection_id: int, shot_id: int):
 # A volume's shots on disk
 # ---------------------------------------------------------------------------
 
-def volume_shots(db: Session, collection_id: int) -> list:
+def volume_shots(db: Session, volume_id: int) -> list:
     """Every shot of the volume, in set and camera order."""
     from app.models.colour_card import ColourCardSet, ColourCardShot
 
     return (db.query(ColourCardShot).join(ColourCardSet, ColourCardShot.set_id == ColourCardSet.id)
-            .filter(ColourCardSet.collection_id == collection_id)
+            .filter(ColourCardSet.volume_id == volume_id)
             .order_by(ColourCardSet.number, ColourCardShot.camera_index).all())
 
 
-def shot_file_paths(db: Session, collection_id: int) -> List[Path]:
+def shot_file_paths(db: Session, volume_id: int) -> List[Path]:
     """The resolved paths of every file of the volume's shots (master, preview, raw buffer), as stored."""
     from app.core.paths import resolve_within_storage
 
     out = []
-    for shot in volume_shots(db, collection_id):
+    for shot in volume_shots(db, volume_id):
         for raw in _shot_files(shot):
             p = resolve_within_storage(raw) if raw else None
             if p is not None:
@@ -932,10 +924,10 @@ def shot_file_paths(db: Session, collection_id: int) -> List[Path]:
     return out
 
 
-def remove_volume_shots(db: Session, collection_id: int) -> list:
+def remove_volume_shots(db: Session, volume_id: int) -> list:
     """Delete the volume's sets and shots (in the caller's transaction); return the files to remove after it commits."""
     files: list = []
-    for card_set in _sets(db, collection_id):
+    for card_set in _sets(db, volume_id):
         for shot in card_set.shots:
             files.extend(_shot_files(shot))
         db.delete(card_set)
@@ -949,13 +941,13 @@ remove_files = _remove_files
 # Offsite and the Fisqua manifest (contract 1.12 §13)
 # ---------------------------------------------------------------------------
 
-def _taken_shots(db: Session, collection_id: int) -> list:
+def _taken_shots(db: Session, volume_id: int) -> list:
     """(set, shot) for every shot of a taken set, in set and camera order."""
     from app.models.colour_card import ColourCardSet, ColourCardShot
 
     return (db.query(ColourCardSet, ColourCardShot)
             .join(ColourCardShot, ColourCardShot.set_id == ColourCardSet.id)
-            .filter(ColourCardSet.collection_id == collection_id, ColourCardSet.outcome == TAKEN)
+            .filter(ColourCardSet.volume_id == volume_id, ColourCardSet.outcome == TAKEN)
             .order_by(ColourCardSet.number, ColourCardShot.camera_index).all())
 
 
@@ -972,36 +964,11 @@ def _verified(row) -> bool:
     return row is not None and row.verified_at is not None
 
 
-def _applies(card_set, completed, page_ids) -> Optional[int]:
-    """The first page image id the set's shots apply to: above its after_image_id, at most the next completed set's."""
-    later = [s for s in completed if s.number > card_set.number]
-    start = card_set.after_image_id or 0
-    end = later[0].after_image_id if later else None
-    return next((i for i in page_ids if i > start and (end is None or i <= end)), None)
-
-
-def undeliverable_sets(db: Session, collection_id: int) -> set:
+def undeliverable_sets(db: Session, volume_id: int) -> set:
     """The ids of the volume's taken sets with a shot that cannot be delivered (_undeliverable_reason)."""
-    pairs = _taken_shots(db, collection_id)
+    pairs = _taken_shots(db, volume_id)
     rows = _objects(db, [shot.id for _s, shot in pairs])
     return {s.id for s, shot in pairs if _undeliverable_reason(shot, rows) is not None}
-
-
-def _iso(value: Optional[datetime]) -> Optional[str]:
-    if value is None:
-        return None
-    if value.tzinfo is not None:
-        value = value.astimezone(timezone.utc).replace(tzinfo=None)
-    return value.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-@dataclass
-class Calibration:
-    """What one evaluation of a volume's shots gives its manifest (evaluate)."""
-    status: str                                     # calibrationStatus
-    entries: List[dict] = field(default_factory=list)  # the `calibration` entries
-    waiting: int = 0                                # objects of carried shots not yet verified offsite
-    undeliverable: Dict[int, str] = field(default_factory=dict)  # set id -> file_missing | upload_refused
 
 
 def _undeliverable_reason(shot, rows) -> Optional[str]:
@@ -1023,152 +990,3 @@ def _undeliverable_reason(shot, rows) -> Optional[str]:
         if row is not None and row.refused_at is not None:
             return "upload_refused"
     return None
-
-
-def evaluate(db: Session, collection, tenant: Optional[str], pages: List[dict]) -> Calibration:
-    """The volume's calibrationStatus and `calibration`, and what they still wait for, from one read of the setting and the sets.
-
-    `pages` are the manifest's image entries, each with its image's id under
-    `_image_id`. app.core.capture_manifest builds the manifest from this
-    result and refuses to build it while `waiting` is above zero
-    (CalibrationWaiting), which keeps the volume in the outbox: readiness
-    and content come from the same evaluation. Each shot of a taken set
-    that applies to a page (its set's window, _applies) is in one of three
-    cases:
-
-    1. deliverable and verified offsite (the shot and any preview): carried;
-    2. deliverable and not yet verified: not carried, and counted in
-       `waiting`, so the manifest is not sent without it;
-    3. undeliverable (a file missing on disk, an upload refused): not
-       carried and not waited for; its set is in `undeliverable` and the
-       volume is `skipped`.
-
-    A shot no page follows is neither carried nor waited for. With the
-    unit's setting off, or in a testing volume, nothing is carried or
-    waited for, and the volume is `skipped`.
-
-    A limit of this version: a volume sent as `skipped` because a shot
-    could not be delivered is not sent again by itself when the shot later
-    becomes deliverable; the volume's next handover carries it. GET
-    /collections/{id}/colour-card shows each taken set's `delivery`.
-    """
-    from app.core import config
-    from app.core.capture_manifest import ROTATE_DEGREES
-
-    if not enabled(db, collection):
-        return Calibration(SKIPPED)
-    completed = _completed(_sets(db, collection.id))
-    by_id = {p["_image_id"]: p for p in sorted(pages, key=lambda p: p["_image_id"])}
-    pairs = _taken_shots(db, collection.id)
-    rows = _objects(db, [shot.id for _s, shot in pairs])
-    prefix = f"{tenant}/" if tenant else ""
-    result = Calibration(NONE)
-    for card_set, shot in pairs:
-        reason = _undeliverable_reason(shot, rows)
-        if reason is not None:
-            result.undeliverable.setdefault(card_set.id, reason)
-        first = _applies(card_set, completed, list(by_id))
-        if first is None or reason is not None:
-            continue
-        obj, preview = rows.get((shot.id, "shot")), rows.get((shot.id, "preview"))
-        unverified = (0 if _verified(obj) else 1) + (1 if shot.preview_path and not _verified(preview) else 0)
-        if unverified:
-            result.waiting += unverified
-            continue
-        entry = {
-            "captureId": shot.capture_id,
-            "filename": shot.filename,
-            "objectKey": obj.object_key[len(prefix):] if obj.object_key.startswith(prefix) else obj.object_key,
-            "sha256": shot.sha256,
-        }
-        if shot.preview_path:
-            key = preview.object_key
-            entry["previewObjectKey"] = key[len(prefix):] if key.startswith(prefix) else key
-            entry["previewSha256"] = shot.preview_sha256
-        if config.settings.FISQUA_ROTATE_DEG and shot.rotate_deg in ROTATE_DEGREES:
-            entry["rotateDeg"] = int(shot.rotate_deg)
-        # `camera` is the camera's name in the file names (`_c<n>`); the body
-        # that took the shot goes with its settings, which Fisqua stores as given.
-        entry.update({
-            "camera": f"c{shot.camera_index}",
-            "capturedAt": _iso(shot.captured_at),
-            "settings": {**(shot.settings or {}), "body": {"hardwareId": shot.hardware_id, "role": shot.role,
-                                                       "cameraIndex": shot.camera_index}},
-            "appliesFromCaptureId": by_id[first]["captureId"],
-        })
-        result.entries.append(entry)
-    page_ids = sorted(by_id)
-    status_now = _status_of(completed, page_ids[0] if page_ids else None, set(result.undeliverable))
-    result.status = PRESENT if status_now == PRESENT else SKIPPED
-    return result
-
-
-MAX_NAME_BYTES = 200
-
-
-def name_problem(name) -> Optional[str]:
-    """Why `name` is not a shot's file name under contract 1.12 §13 (one path segment of at most 200 bytes), or None."""
-    if not isinstance(name, str) or name in ("", ".", ".."):
-        return "empty, . or .."
-    if "/" in name or "\\" in name:
-        return "holds / or \\"
-    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in name):
-        return "holds a control character"
-    try:
-        size = len(name.encode("utf-8"))
-    except UnicodeEncodeError:
-        return "holds an unpaired surrogate"
-    if size > MAX_NAME_BYTES:
-        return f"is {size} bytes long"
-    return None
-
-
-def manifest_problems(stem: str, shots: List[dict], pages: List[dict]) -> Tuple[List[str], List[str]]:
-    """(key problems, identity problems) of the volume's `calibration` entries; both empty when the manifest may be written."""
-    keys: List[str] = []
-    identity: List[str] = []
-    for shot in shots:
-        name = shot.get("filename")
-        why = name_problem(name)
-        if why is not None:
-            keys.append(f"{name!r} {why}")
-            continue
-        preview_name = f"{Path(name).stem}_preview.jpg"
-        why = name_problem(preview_name)
-        if why is not None:
-            keys.append(f"{preview_name!r} {why}")
-        if shot.get("objectKey") != f"{stem}/calibration/{name}":
-            keys.append(f"{shot.get('objectKey')} is not {stem}/calibration/{name}")
-        if "previewObjectKey" in shot and shot["previewObjectKey"] != f"{stem}/calibration/{preview_name}":
-            keys.append(f"{shot['previewObjectKey']} is not {stem}/calibration/{preview_name}")
-    seen: Dict[Tuple[str, str], str] = {}
-    for page in pages:
-        for field in ("captureId", "objectKey", "previewObjectKey"):
-            if page.get(field):
-                seen[("id" if field == "captureId" else "key", page[field])] = "a page"
-    for shot in shots:
-        for field in ("captureId", "objectKey", "previewObjectKey"):
-            value = shot.get(field)
-            if not value:
-                continue
-            slot = ("id" if field == "captureId" else "key", value)
-            if slot in seen:
-                identity.append(f"{field} {value} is also {seen[slot]}'s")
-            else:
-                seen[slot] = "another shot"
-    return keys, identity
-
-
-def uploadable_counts(db: Session, collection_ids) -> Dict[int, int]:
-    """Per volume, how many objects its taken shots have to copy offsite (each shot, and a RAW shot's preview)."""
-    from app.models.colour_card import ColourCardSet, ColourCardShot
-
-    ids = list(collection_ids)
-    out: Dict[int, int] = {}
-    if not ids:
-        return out
-    for cid, preview in (db.query(ColourCardSet.collection_id, ColourCardShot.preview_path)
-                         .join(ColourCardShot, ColourCardShot.set_id == ColourCardSet.id)
-                         .filter(ColourCardSet.collection_id.in_(ids), ColourCardSet.outcome == TAKEN)):
-        out[cid] = out.get(cid, 0) + (2 if preview else 1)
-    return out

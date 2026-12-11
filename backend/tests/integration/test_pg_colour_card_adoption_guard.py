@@ -43,7 +43,7 @@ def pg(monkeypatch, tmp_path):
     # Every table, so that create_all makes the ones a volume's commit reads (offsite_objects, the colour card's).
     from app.models import (camera, capture_request, colour_card as _cc, fisqua, offsite_object,  # noqa: F401
                             project_member, record, system_log, unit_settings, user)
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     schema = f"captua_cardguard_{uuid.uuid4().hex[:12]}"
@@ -68,7 +68,7 @@ def pg(monkeypatch, tmp_path):
             p = Project(name="P")
             db.add(p)
             db.commit()
-            v = Collection(name="V", project_id=p.id, filename_stem="co-test-card")
+            v = Volume(name="V", project_id=p.id, filename_stem="co-test-card")
             db.add(v)
             db.commit()
             volume_id = v.id
@@ -110,7 +110,7 @@ def test_pg_a_colour_card_set_opened_while_an_adoption_held_the_volume_is_refuse
         assert error is not None and getattr(error, "status_code", None) == 409, out
         assert error.detail["code"] == "adoption_unfinished"
         with pg["Session"]() as db:
-            assert db.query(ColourCardSet).filter(ColourCardSet.collection_id == pg["volume"]).count() == 0
+            assert db.query(ColourCardSet).filter(ColourCardSet.volume_id == pg["volume"]).count() == 0
     finally:
         holder.rollback()
         holder.close()

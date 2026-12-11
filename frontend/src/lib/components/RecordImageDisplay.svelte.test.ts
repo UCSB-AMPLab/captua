@@ -4,7 +4,7 @@
 // The live-preview modal opens on thumbnails (0.3.1); these tests are of its
 // full-size view, so its helper presses the full-size toggle right after rendering.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { flushSync } from 'svelte';
@@ -12,7 +12,7 @@ import { flushSync } from 'svelte';
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 import { recordsApi, type Record as ApiRecord, type RecordImage } from '$lib/api';
-import GalleryModal from '../../routes/(dashboard)/dashboard/projects/[projectId]/collections/[collectionId]/ImageViewerModal.svelte';
+import GalleryModal from '../../routes/(dashboard)/dashboard/projects/[projectId]/volumes/[volumeId]/ImageViewerModal.svelte';
 import LiveModal from '../../routes/live-preview/ImageViewerModal.svelte';
 
 const FILE_URL = 'http://captua.invalid/records/images/1/file';
@@ -32,6 +32,21 @@ function canvasPng(w: number, h: number): string {
 }
 const PREVIEW_URL = canvasPng(120, 80);
 const THUMB_URL = canvasPng(60, 40);
+
+// NEH-353: the temporary full size and the reduced preview, absent unless a
+// test gives them (each URL fails to load, as a 404 does).
+const NO_TEMPORARY = 'data:image/png;base64,CCCC';
+const NO_REDUCED = 'data:image/png;base64,DDDD';
+let temporarySpy: ReturnType<typeof vi.spyOn>;
+let reducedSpy: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+	temporarySpy = vi.spyOn(recordsApi, 'getImageFullSizeFileUrl').mockReturnValue(NO_TEMPORARY);
+	reducedSpy = vi.spyOn(recordsApi, 'getImageReducedUrl').mockReturnValue(NO_REDUCED);
+});
+afterEach(() => {
+	temporarySpy.mockRestore();
+	reducedSpy.mockRestore();
+});
 
 function makeImage(overrides: Partial<RecordImage> = {}): RecordImage {
 	return {
@@ -122,7 +137,7 @@ describe.each(modals)('%s — RAW images (NEH-139)', (_name, renderModal) => {
 		await expect
 			.poll(() => screen.container.querySelector('img')?.getAttribute('src'))
 			.toBe(PREVIEW_URL);
-		await expect.element(screen.getByText('Vista previa (RAW)')).toBeVisible();
+		await expect.element(screen.getByText('Original', { exact: true })).toBeVisible();
 		expect(srcs).not.toContain(FILE_URL);
 	});
 
@@ -134,7 +149,7 @@ describe.each(modals)('%s — RAW images (NEH-139)', (_name, renderModal) => {
 		await expect
 			.poll(() => screen.container.querySelector('img')?.getAttribute('src'))
 			.toBe(THUMB_URL);
-		await expect.element(screen.getByText('Miniatura (RAW)')).toBeVisible();
+		await expect.element(screen.getByText('Miniatura (600 px)', { exact: true })).toBeVisible();
 		expect(srcs).not.toContain(FILE_URL);
 	});
 
@@ -193,7 +208,7 @@ describe.each(modals)('%s — RAW images (NEH-139)', (_name, renderModal) => {
 		} as ApiRecord);
 		const srcs = recordImgSrcs(screen.container);
 
-		await expect.element(screen.getByText('Miniatura (RAW)')).toBeVisible();
+		await expect.element(screen.getByText('Miniatura (600 px)', { exact: true })).toBeVisible();
 		const now = [...screen.container.querySelectorAll('img')].map((i) => i.getAttribute('src'));
 		expect(now).toEqual(expect.arrayContaining([PREVIEW_URL, THUMB_URL]));
 		expect(srcs.some((u) => u.endsWith('/file'))).toBe(false);
@@ -226,7 +241,7 @@ describe.each(modals)('%s — non-RAW images (NEH-139)', (_name, renderModal) =>
 		await expect
 			.poll(() => screen.container.querySelector('img')?.getAttribute('src'))
 			.toBe(THUMB_URL);
-		await expect.element(screen.getByText('Miniatura', { exact: true })).toBeVisible();
+		await expect.element(screen.getByText('Miniatura (600 px)', { exact: true })).toBeVisible();
 		expect(screen.container.textContent).not.toContain('RAW');
 		expect(srcs).not.toContain(PREVIEW_URL);
 		expect(srcs).not.toContain(FILE_URL);
@@ -255,7 +270,7 @@ describe.each(modals)('%s — non-RAW images (NEH-139)', (_name, renderModal) =>
 		await expect
 			.poll(() => screen.container.querySelector('img')?.getAttribute('src'))
 			.toBe(THUMB_URL);
-		await expect.element(screen.getByText('Miniatura', { exact: true })).toBeVisible();
+		await expect.element(screen.getByText('Miniatura (600 px)', { exact: true })).toBeVisible();
 	});
 
 	it('unmounting aborts the in-flight existence check', async () => {
@@ -375,7 +390,9 @@ describe.each(modals)('%s — images freed from the card (NEH-248)', (_name, ren
 		await expect
 			.element(screen.getByText('Lo que ves es la miniatura, que Captua conserva en el equipo.'))
 			.toBeVisible();
-		expect(screen.container.textContent).not.toContain('Miniatura (RAW)');
+		// The label names the thumbnail, at the top: the notice takes the bottom.
+		await expect.element(screen.getByTestId('image-level')).toHaveClass('image-level-badge-top');
+		expect(screen.getByTestId('image-level').element().textContent).toBe('Miniatura (600 px)');
 		expect(fetchSpy).toHaveBeenCalledWith(
 			BROKEN,
 			expect.objectContaining({ credentials: 'include' })
@@ -421,7 +438,7 @@ describe.each(modals)('%s — images freed from the card (NEH-248)', (_name, ren
 		await expect
 			.poll(() => screen.container.querySelector('img')?.getAttribute('src'))
 			.toBe(THUMB_URL);
-		expect(screen.container.textContent).not.toContain('Miniatura');
+		expect(screen.getByTestId('image-level').element().textContent).toBe('Miniatura (600 px)');
 	});
 
 	it('a freed file with no thumbnail: the panel alone, never "not found" or "cannot display"', async () => {
@@ -460,7 +477,7 @@ describe.each(modals)('%s — images freed from the card (NEH-248)', (_name, ren
 		fetchSpy.mockResolvedValue(new Response('', { status: 404 }));
 		const screen = renderModal(makeRecord([makeImage()]));
 
-		await expect.element(screen.getByText('Miniatura (RAW)')).toBeVisible();
+		await expect.element(screen.getByText('Miniatura (600 px)', { exact: true })).toBeVisible();
 		await new Promise((r) => setTimeout(r, 50));
 		expect(screen.container.textContent).not.toContain('Imagen guardada en la copia externa');
 	});
@@ -499,13 +516,13 @@ describe.each(modals)(
 			await expect
 				.element(screen.getByText('Lo que ves es la miniatura, que Captua conserva en el equipo.'))
 				.toBeVisible();
-			expect(screen.container.textContent).not.toContain('Miniatura');
+			expect(screen.getByTestId('image-level').element().textContent).toBe('Miniatura (600 px)');
 		});
 
 		it('a TIFF whose master is on the card keeps the ordinary thumbnail badge', async () => {
 			const screen = renderModal(makeRecord([makeImage({ format: 'tif', filename: 'f.tif' })]));
 
-			await expect.element(screen.getByText('Miniatura', { exact: true })).toBeVisible();
+			await expect.element(screen.getByText('Miniatura (600 px)', { exact: true })).toBeVisible();
 			expect(screen.container.textContent).not.toContain('Imagen guardada en la copia externa');
 		});
 
@@ -551,7 +568,7 @@ describe('gallery modal — a RAW preview restored on its own (NEH-248)', () => 
 			.poll(() => screen.container.querySelector('img')?.getAttribute('src'))
 			.toBe(PREVIEW_URL);
 		await expect.element(screen.getByTestId('image-freed')).not.toBeInTheDocument();
-		await expect.element(screen.getByText('Vista previa (RAW)')).toBeVisible();
+		await expect.element(screen.getByText('Original', { exact: true })).toBeVisible();
 		previewSpy.mockRestore();
 		thumbSpy.mockRestore();
 		fetchSpy.mockRestore();
@@ -776,3 +793,206 @@ describe('the freed hint follows the volume state (NEH-380)', () => {
 		});
 	}
 });
+
+// NEH-353: a label names which of the four sizes is on screen, a freed image
+// is shown by its reduced preview, and an operator can have its full size
+// downloaded again for 24 hours.
+const REDUCED_URL = canvasPng(100, 70);
+const TEMPORARY_URL = canvasPng(140, 90);
+
+function json(body: unknown, status = 200): Response {
+	return new Response(JSON.stringify(body), {
+		status,
+		headers: { 'Content-Type': 'application/json' }
+	});
+}
+
+function fullSize(over: { [key: string]: unknown } = {}) {
+	return {
+		image_id: 1,
+		state: 'none',
+		fetched_at: null,
+		expires_at: null,
+		bytes: null,
+		can_fetch: true,
+		refusal: null,
+		error: null,
+		...over
+	};
+}
+
+function ready(expiresInMs = 24 * 3600 * 1000) {
+	return fullSize({
+		state: 'ready',
+		fetched_at: new Date().toISOString(),
+		expires_at: new Date(Date.now() + expiresInMs).toISOString(),
+		bytes: 1234
+	});
+}
+
+const levelText = (screen: { getByTestId: (id: string) => { element(): Element } }) =>
+	screen.getByTestId('image-level').element().textContent;
+
+describe.each(modals)(
+	'%s — the four sizes, and the full size again (NEH-353)',
+	(_name, renderModal) => {
+		let previewSpy: ReturnType<typeof vi.spyOn>;
+		let thumbSpy: ReturnType<typeof vi.spyOn>;
+		let fetchSpy: ReturnType<typeof vi.spyOn>;
+		// What GET and POST .../full-size answer, read at each call.
+		let onGet: () => Response;
+		let onPost: () => Response;
+		let gets: number;
+
+		beforeEach(() => {
+			previewSpy = vi.spyOn(recordsApi, 'getImagePreviewUrl').mockReturnValue(BROKEN);
+			thumbSpy = vi.spyOn(recordsApi, 'getImageThumbnailUrl').mockReturnValue(THUMB_URL);
+			reducedSpy.mockReturnValue(REDUCED_URL);
+			temporarySpy.mockReturnValue(TEMPORARY_URL);
+			onGet = () => json(fullSize());
+			onPost = () => json(fullSize({ state: 'fetching' }));
+			gets = 0;
+			fetchSpy = vi
+				.spyOn(globalThis, 'fetch')
+				.mockImplementation((u: RequestInfo | URL, init?: RequestInit) => {
+					const url = String(u);
+					if (url === BROKEN) return Promise.resolve(freed410('capture'));
+					if (url.endsWith('/full-size')) {
+						if (init?.method === 'POST') return Promise.resolve(onPost());
+						gets += 1;
+						return Promise.resolve(onGet());
+					}
+					return Promise.resolve(new Response('', { status: 200 }));
+				});
+		});
+		afterEach(() => {
+			previewSpy.mockRestore();
+			thumbSpy.mockRestore();
+			fetchSpy.mockRestore();
+		});
+
+		const jpeg = () => makeRecord([makeImage({ format: 'jpg', filename: 'f.jpg' })]);
+
+		it('labels a JPEG on the card Original, at the bottom, and asks nothing about its full size', async () => {
+			previewSpy.mockReturnValue(PREVIEW_URL);
+			const screen = renderModal(jpeg());
+
+			await expect
+				.poll(() => screen.container.querySelector('img')?.getAttribute('src'))
+				.toBe(PREVIEW_URL);
+			await expect
+				.element(screen.getByTestId('image-level'))
+				.toHaveAttribute('data-level', 'original');
+			expect(levelText(screen)).toBe('Original');
+			expect(screen.getByTestId('image-level').element().classList).not.toContain(
+				'image-level-badge-top'
+			);
+			expect(gets).toBe(0);
+		});
+
+		it('shows a freed JPEG by its reduced preview, labelled, with the notice over it', async () => {
+			onGet = () => json(fullSize({ can_fetch: false, refusal: 'role' }));
+			const screen = renderModal(jpeg());
+
+			await expect
+				.poll(() => screen.container.querySelector('img')?.getAttribute('src'))
+				.toBe(REDUCED_URL);
+			await expect.element(screen.getByText('Imagen guardada en la copia externa')).toBeVisible();
+			expect(levelText(screen)).toBe('Vista previa reducida (1.600 px)');
+			await screen.getByRole('button', { name: 'Mostrar todo' }).click();
+			await expect
+				.element(
+					screen.getByText(
+						'Lo que ves es la vista previa reducida, que Captua conserva en el equipo.'
+					)
+				)
+				.toBeVisible();
+			// The backend says this person may not fetch it: no button.
+			await expect.poll(() => gets).toBeGreaterThan(0);
+			expect(screen.container.querySelector('[data-testid="full-size-fetch"]')).toBeNull();
+		});
+
+		it('downloads the full size again, says so while it runs, then shows it labelled temporary', async () => {
+			const screen = renderModal(jpeg());
+			const button = screen.getByRole('button', { name: 'Volver a descargar en tamaño completo' });
+			await expect.element(button).toBeVisible();
+
+			onGet = () => json(fullSize({ state: 'fetching' }));
+			await button.click();
+			await expect
+				.element(screen.getByRole('button', { name: 'Descargando en tamaño completo…' }))
+				.toBeDisabled();
+
+			onGet = () => json(ready());
+			await expect
+				.poll(() => screen.container.querySelector('img')?.getAttribute('src'), { timeout: 6000 })
+				.toBe(TEMPORARY_URL);
+			expect(levelText(screen)).toBe('Tamaño completo temporal');
+			expect(screen.container.querySelector('[data-testid="full-size-fetch"]')).toBeNull();
+			await screen.getByRole('button', { name: 'Mostrar todo' }).click();
+			await expect
+				.element(screen.getByText('Lo que ves es la imagen en tamaño completo', { exact: false }))
+				.toBeVisible();
+		});
+
+		it('goes back to the reduced preview when the 24 hours are over', async () => {
+			onGet = () => json(ready(400));
+			const screen = renderModal(jpeg());
+
+			await expect
+				.poll(() => screen.container.querySelector('img')?.getAttribute('src'))
+				.toBe(TEMPORARY_URL);
+			onGet = () => json(fullSize());
+			await expect
+				.poll(() => screen.container.querySelector('img')?.getAttribute('src'), { timeout: 3000 })
+				.toBe(REDUCED_URL);
+			expect(levelText(screen)).toBe('Vista previa reducida (1.600 px)');
+		});
+
+		it('says when there is not enough space, and keeps the button', async () => {
+			onPost = () =>
+				json({ detail: { code: 'storage_reserve', message: 'below the reserve' } }, 507);
+			const screen = renderModal(jpeg());
+
+			await screen.getByRole('button', { name: 'Volver a descargar en tamaño completo' }).click();
+
+			await expect
+				.element(screen.getByRole('alert'))
+				.toHaveTextContent(
+					'No hay suficiente espacio libre en el equipo para descargar la imagen en tamaño completo.'
+				);
+			await expect
+				.element(screen.getByRole('button', { name: 'Volver a descargar en tamaño completo' }))
+				.toBeEnabled();
+		});
+
+		it('says when a download failed', async () => {
+			onGet = () =>
+				json(fullSize({ state: 'failed', error: { code: 'copy_failed', message: 'x' } }));
+			const screen = renderModal(jpeg());
+
+			await expect
+				.element(screen.getByRole('alert'))
+				.toHaveTextContent(
+					'No se pudo descargar la imagen en tamaño completo. Vuelve a intentarlo más tarde.'
+				);
+		});
+
+		it('a freed RAW preview with no reduced preview: the thumbnail, labelled 600 px', async () => {
+			reducedSpy.mockReturnValue(NO_REDUCED);
+			fetchSpy.mockImplementation((u: RequestInfo | URL) =>
+				Promise.resolve(
+					String(u) === BROKEN
+						? freed410('preview')
+						: json(fullSize({ can_fetch: false, refusal: 'no_read_remote' }))
+				)
+			);
+			const screen = renderModal(makeRecord([makeImage()]));
+
+			await expect
+				.poll(() => screen.container.querySelector('img')?.getAttribute('src'))
+				.toBe(THUMB_URL);
+			expect(levelText(screen)).toBe('Miniatura (600 px)');
+		});
+	}
+);

@@ -60,7 +60,7 @@
 	// unmounted, the key is cleared at once and a save still running is
 	// aborted (its AbortController is passed to the request).
 	//
-	// Version: 0.4.0
+	// Version: 0.5.0
 
 	import { onMount } from 'svelte';
 	import { m } from '$lib/i18n';
@@ -312,19 +312,10 @@
 		try {
 			const result = await call(ctrl.signal);
 			if (!alive) return;
-			outcome = result.outcome;
-			stickFile = fromStick ? result.stickFile : null;
-			replaceAsked = false;
-			replace = false;
-			if (result.outcome === 'restarting') waitForRestart();
-			if (result.outcome === 'restart_needed') restartFirst = true;
+			showSaved(result, fromStick);
 		} catch (err) {
 			if (!alive) return;
-			const d = detailOf(err);
-			refusal = d;
-			stickFile = fromStick && d.stickFile === 'kept' ? 'kept' : null;
-			if (d.code === 'replace_required' || d.code === 'saved_credential_unusable')
-				replaceAsked = true;
+			showRefused(detailOf(err), fromStick);
 		} finally {
 			if (pending === ctrl) pending = null;
 			applicationKey = '';
@@ -332,6 +323,24 @@
 			// The save invalidated any read in flight; `restarting` reads in its wait.
 			if (alive && !restarting) readSettings();
 		}
+	}
+
+	function showSaved(result: OffsiteSaveResult, fromStick: boolean) {
+		outcome = result.outcome;
+		stickFile = fromStick ? result.stickFile : null;
+		replaceAsked = false;
+		replace = false;
+		if (result.outcome === 'restarting') waitForRestart();
+		if (result.outcome === 'restart_needed') restartFirst = true;
+	}
+
+	// A refused save: its detail, the stick's file kept when the unit says so,
+	// and the Replace box asked for when the credential must be replaced.
+	function showRefused(d: Detail, fromStick: boolean) {
+		refusal = d;
+		stickFile = fromStick && d.stickFile === 'kept' ? 'kept' : null;
+		if (d.code === 'replace_required' || d.code === 'saved_credential_unusable')
+			replaceAsked = true;
 	}
 
 	function importStick() {
@@ -386,79 +395,112 @@
 	);
 </script>
 
-<div class="os-card" data-offsite-settings>
-	<h3 class="os-title">{$m.offsite_set_title}</h3>
-	<p class="os-muted">{$m.offsite_set_desc}</p>
+<div class="os-card s-routes-dashboard-config-offsite-settings-card" data-offsite-settings>
+	<h3 class="os-title s-routes-dashboard-config-offsite-settings-card">{$m.offsite_set_title}</h3>
+	<p class="os-muted s-routes-dashboard-config-offsite-settings-card">{$m.offsite_set_desc}</p>
 
 	{#if current}
 		{#if values.length}
-			<dl class="os-values">
+			<dl class="os-values s-routes-dashboard-config-offsite-settings-card">
 				{#each values as row (row.label)}
-					<div class="os-value">
-						<dt class="os-label">{row.label}</dt>
-						<dd class="os-mono">{row.value ?? '—'}</dd>
+					<div class="os-value s-routes-dashboard-config-offsite-settings-card">
+						<dt class="os-label s-routes-dashboard-config-offsite-settings-card">{row.label}</dt>
+						<dd class="os-mono s-routes-dashboard-config-offsite-settings-card">
+							{row.value ?? '—'}
+						</dd>
 					</div>
 				{/each}
 			</dl>
 		{:else}
-			<p class="os-line">{$m.offsite_set_none}</p>
+			<p class="os-line s-routes-dashboard-config-offsite-settings-card">{$m.offsite_set_none}</p>
 		{/if}
 	{:else if readFailed}
-		<p class="os-error">{$m.api_request_failed}</p>
+		<p class="os-error s-routes-dashboard-config-offsite-settings-card">{$m.api_request_failed}</p>
 	{:else}
-		<p class="os-muted">{$m.common_loading_ellipsis}</p>
+		<p class="os-muted s-routes-dashboard-config-offsite-settings-card">
+			{$m.common_loading_ellipsis}
+		</p>
 	{/if}
-	<p class="os-muted">{$m.offsite_set_key_note}</p>
+	<p class="os-muted s-routes-dashboard-config-offsite-settings-card">{$m.offsite_set_key_note}</p>
 
 	{#if mustRestart}
-		<p class="os-line" role="status">{$m.offsite_set_saved_restart_needed}</p>
+		<p class="os-line s-routes-dashboard-config-offsite-settings-card" role="status">
+			{$m.offsite_set_saved_restart_needed}
+		</p>
 	{:else}
-		<div class="os-block">
-			<p class="os-subtitle">{$m.offsite_set_import}</p>
-			<p class="os-muted">{$m.offsite_set_import_desc}</p>
+		<div class="os-block s-routes-dashboard-config-offsite-settings-card">
+			<p class="os-subtitle s-routes-dashboard-config-offsite-settings-card">
+				{$m.offsite_set_import}
+			</p>
+			<p class="os-muted s-routes-dashboard-config-offsite-settings-card">
+				{$m.offsite_set_import_desc}
+			</p>
 			{#if drives.length}
-				<div class="os-field">
-					<label class="os-label" for="offsite-drive">{$m.offsite_set_choose_drive}</label>
-					<select id="offsite-drive" class="os-input" bind:value={drive} disabled={busy}>
+				<div class="os-field s-routes-dashboard-config-offsite-settings-card">
+					<label
+						class="os-label s-routes-dashboard-config-offsite-settings-card"
+						for="offsite-drive">{$m.offsite_set_choose_drive}</label
+					>
+					<select
+						id="offsite-drive"
+						class="os-input s-routes-dashboard-config-offsite-settings-card"
+						bind:value={drive}
+						disabled={busy}
+					>
 						{#each drives as d (d.mountpoint)}
-							<option value={d.mountpoint}>{d.label ?? d.name} ({d.size})</option>
+							<option class="s-routes-dashboard-config-offsite-settings-card" value={d.mountpoint}
+								>{d.label ?? d.name} ({d.size})</option
+							>
 						{/each}
 					</select>
 				</div>
 			{:else}
-				<p class="os-line">{$m.offsite_set_no_drive}</p>
+				<p class="os-line s-routes-dashboard-config-offsite-settings-card">
+					{$m.offsite_set_no_drive}
+				</p>
 			{/if}
-			<div class="os-actions">
+			<div class="os-actions s-routes-dashboard-config-offsite-settings-card">
 				<button
 					type="button"
-					class="os-btn-save"
+					class="os-btn-save s-routes-dashboard-config-offsite-settings-card"
 					onclick={importStick}
 					disabled={busy || !drives.length}>{$m.offsite_set_import}</button
 				>
-				<a class="os-btn-ghost" href={systemApi.offsiteTemplateUrl()} download
-					>{$m.offsite_set_template}</a
+				<a
+					class="os-btn-ghost s-routes-dashboard-config-offsite-settings-card"
+					href={systemApi.offsiteTemplateUrl()}
+					download>{$m.offsite_set_template}</a
 				>
 			</div>
 		</div>
 
-		<div class="os-block">
+		<div class="os-block s-routes-dashboard-config-offsite-settings-card">
 			{#if !formOpen}
-				<div class="os-actions">
+				<div class="os-actions s-routes-dashboard-config-offsite-settings-card">
 					<button
 						type="button"
-						class="os-btn-ghost"
+						class="os-btn-ghost s-routes-dashboard-config-offsite-settings-card"
 						onclick={() => (formOpen = true)}
 						disabled={busy}>{$m.offsite_set_enter}</button
 					>
 				</div>
 			{:else}
-				<p class="os-subtitle">{$m.offsite_set_enter}</p>
-				<form class="os-form" onsubmit={saveForm} autocomplete="off">
-					<div class="os-field">
-						<label class="os-label" for="offsite-bucket">{$m.offsite_set_bucket}</label>
+				<p class="os-subtitle s-routes-dashboard-config-offsite-settings-card">
+					{$m.offsite_set_enter}
+				</p>
+				<form
+					class="os-form s-routes-dashboard-config-offsite-settings-card"
+					onsubmit={saveForm}
+					autocomplete="off"
+				>
+					<div class="os-field s-routes-dashboard-config-offsite-settings-card">
+						<label
+							class="os-label s-routes-dashboard-config-offsite-settings-card"
+							for="offsite-bucket">{$m.offsite_set_bucket}</label
+						>
 						<input
 							id="offsite-bucket"
-							class="os-input"
+							class="os-input s-routes-dashboard-config-offsite-settings-card"
 							type="text"
 							autocomplete="off"
 							spellcheck="false"
@@ -466,11 +508,14 @@
 							disabled={busy}
 						/>
 					</div>
-					<div class="os-field">
-						<label class="os-label" for="offsite-key-id">{$m.offsite_set_key_id}</label>
+					<div class="os-field s-routes-dashboard-config-offsite-settings-card">
+						<label
+							class="os-label s-routes-dashboard-config-offsite-settings-card"
+							for="offsite-key-id">{$m.offsite_set_key_id}</label
+						>
 						<input
 							id="offsite-key-id"
-							class="os-input"
+							class="os-input s-routes-dashboard-config-offsite-settings-card"
 							type="text"
 							autocomplete="off"
 							spellcheck="false"
@@ -478,11 +523,14 @@
 							disabled={busy}
 						/>
 					</div>
-					<div class="os-field">
-						<label class="os-label" for="offsite-app-key">{$m.offsite_set_app_key}</label>
+					<div class="os-field s-routes-dashboard-config-offsite-settings-card">
+						<label
+							class="os-label s-routes-dashboard-config-offsite-settings-card"
+							for="offsite-app-key">{$m.offsite_set_app_key}</label
+						>
 						<input
 							id="offsite-app-key"
-							class="os-input"
+							class="os-input s-routes-dashboard-config-offsite-settings-card"
 							type="password"
 							autocomplete="off"
 							spellcheck="false"
@@ -491,11 +539,14 @@
 							disabled={busy}
 						/>
 					</div>
-					<div class="os-field">
-						<label class="os-label" for="offsite-tenant">{$m.offsite_set_tenant}</label>
+					<div class="os-field s-routes-dashboard-config-offsite-settings-card">
+						<label
+							class="os-label s-routes-dashboard-config-offsite-settings-card"
+							for="offsite-tenant">{$m.offsite_set_tenant}</label
+						>
 						<input
 							id="offsite-tenant"
-							class="os-input"
+							class="os-input s-routes-dashboard-config-offsite-settings-card"
 							type="text"
 							autocomplete="off"
 							spellcheck="false"
@@ -503,11 +554,14 @@
 							disabled={busy}
 						/>
 					</div>
-					<div class="os-field">
-						<label class="os-label" for="offsite-public-key">{$m.offsite_set_public_key}</label>
+					<div class="os-field s-routes-dashboard-config-offsite-settings-card">
+						<label
+							class="os-label s-routes-dashboard-config-offsite-settings-card"
+							for="offsite-public-key">{$m.offsite_set_public_key}</label
+						>
 						<input
 							id="offsite-public-key"
-							class="os-input"
+							class="os-input s-routes-dashboard-config-offsite-settings-card"
 							type="text"
 							autocomplete="off"
 							spellcheck="false"
@@ -515,217 +569,60 @@
 							disabled={busy}
 						/>
 					</div>
-					<div class="os-actions">
-						<button type="submit" class="os-btn-save" disabled={busy}>{$m.offsite_set_save}</button>
+					<div class="os-actions s-routes-dashboard-config-offsite-settings-card">
+						<button
+							type="submit"
+							class="os-btn-save s-routes-dashboard-config-offsite-settings-card"
+							disabled={busy}>{$m.offsite_set_save}</button
+						>
 					</div>
 				</form>
 			{/if}
 		</div>
 
 		{#if canSwitchMode}
-			<div class="os-actions">
-				<a class="os-btn-ghost" href="?section=unit-mode">{$m.offsite_set_switch_mode}</a>
+			<div class="os-actions s-routes-dashboard-config-offsite-settings-card">
+				<a
+					class="os-btn-ghost s-routes-dashboard-config-offsite-settings-card"
+					href="?section=unit-mode">{$m.offsite_set_switch_mode}</a
+				>
 			</div>
 		{/if}
 
 		{#if showReplace}
-			<label class="os-replace">
-				<input type="checkbox" bind:checked={replace} disabled={busy} />
-				<span>
-					<span class="os-line">{$m.offsite_set_replace}</span>
-					<span class="os-muted os-replace-desc">{$m.offsite_set_replace_desc}</span>
+			<label class="os-replace s-routes-dashboard-config-offsite-settings-card">
+				<input
+					class="s-routes-dashboard-config-offsite-settings-card"
+					type="checkbox"
+					bind:checked={replace}
+					disabled={busy}
+				/>
+				<span class="s-routes-dashboard-config-offsite-settings-card">
+					<span class="os-line s-routes-dashboard-config-offsite-settings-card"
+						>{$m.offsite_set_replace}</span
+					>
+					<span class="os-muted os-replace-desc s-routes-dashboard-config-offsite-settings-card"
+						>{$m.offsite_set_replace_desc}</span
+					>
 				</span>
 			</label>
 		{/if}
 	{/if}
 
-	<div aria-live="polite">
+	<div class="s-routes-dashboard-config-offsite-settings-card" aria-live="polite">
 		{#if saving}
-			<p class="os-line">{$m.offsite_set_saving}</p>
+			<p class="os-line s-routes-dashboard-config-offsite-settings-card">{$m.offsite_set_saving}</p>
 		{/if}
 		{#if outcomeText}
-			<p class="os-line os-ok">{outcomeText}</p>
+			<p class="os-line os-ok s-routes-dashboard-config-offsite-settings-card">{outcomeText}</p>
 		{/if}
 		{#if refusal}
-			<p class="os-error" role="alert">{refusalText(refusal, $m)}</p>
+			<p class="os-error s-routes-dashboard-config-offsite-settings-card" role="alert">
+				{refusalText(refusal, $m)}
+			</p>
 		{/if}
 		{#if stickText}
-			<p class="os-line">{stickText}</p>
+			<p class="os-line s-routes-dashboard-config-offsite-settings-card">{stickText}</p>
 		{/if}
 	</div>
 </div>
-
-<style>
-	/* The tokens and shapes of FisquaLinkCard and CatalogueBackupCard, on the same page. */
-	.os-card {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 20px;
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		max-width: 860px;
-		margin-bottom: 16px;
-	}
-
-	.os-title {
-		margin: 0;
-		font-size: var(--text-lead);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-	.os-subtitle {
-		margin: 0;
-		font-size: var(--text-base);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-	.os-line {
-		margin: 0;
-		font-size: var(--text-base);
-		color: var(--color-light);
-		line-height: 1.45;
-	}
-	.os-ok {
-		font-weight: var(--fw-bold);
-	}
-	.os-muted {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.45;
-		max-width: 760px;
-	}
-	.os-error {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-error);
-		line-height: 1.45;
-	}
-
-	.os-values {
-		margin: 0;
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-		gap: 12px 24px;
-	}
-	.os-value {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		min-width: 0;
-	}
-	.os-value dd {
-		margin: 0;
-	}
-	.os-label {
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-	.os-mono {
-		font-family: monospace;
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		overflow-wrap: anywhere;
-	}
-
-	.os-block {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		padding-top: 12px;
-		border-top: 1px solid var(--border-color);
-	}
-
-	.os-form {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	.os-field {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		max-width: 520px;
-	}
-	.os-input {
-		min-height: var(--touch-target-min);
-		padding: 0 12px;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		background-color: var(--color-surface-alt-2);
-		color: var(--color-light);
-		font-family: var(--font-family);
-		font-size: var(--text-base);
-	}
-
-	.os-replace {
-		display: flex;
-		align-items: flex-start;
-		gap: 10px;
-		cursor: pointer;
-	}
-	.os-replace input {
-		margin-top: 4px;
-	}
-	.os-replace-desc {
-		display: block;
-	}
-
-	.os-actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 12px;
-		padding-top: 4px;
-	}
-
-	.os-btn-save {
-		min-height: var(--touch-target-min);
-		padding: 0 22px;
-		border: 0;
-		border-radius: var(--radius-md);
-		background-color: var(--color-primary);
-		color: white;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		cursor: pointer;
-		transition: background-color var(--transition-base);
-	}
-	.os-btn-save:hover:not(:disabled) {
-		background-color: var(--color-primary-hover);
-	}
-	.os-btn-save:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	.os-btn-ghost {
-		display: inline-flex;
-		align-items: center;
-		min-height: var(--touch-target-min);
-		padding: 0 18px;
-		background: none;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		color: var(--color-light-grey);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		text-decoration: none;
-		cursor: pointer;
-		transition: all var(--transition-fast);
-	}
-	.os-btn-ghost:hover:not(:disabled) {
-		color: var(--color-light);
-		border-color: rgba(255, 255, 255, 0.2);
-	}
-	.os-btn-ghost:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-</style>

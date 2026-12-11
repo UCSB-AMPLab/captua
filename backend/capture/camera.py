@@ -1,4 +1,4 @@
-# Version: 0.4.0
+# Version: 0.5.0
 
 from dataclasses import dataclass, asdict
 from typing import Optional, Tuple
@@ -38,6 +38,11 @@ class CameraConfig:
     timeout: int = 50  # Preview timeout in ms (needed for autofocus/auto-exposure)
     autofocus_on_capture: bool = True
     lens_position: Optional[float] = None  # Manual focus lens position in dioptres (overrides autofocus)
+    # The lens position as the lens control's raw focus_absolute value (0 to
+    # 4095 on the IMX519's motor), which the rpicam-still driver writes to
+    # the control before the capture (capture.rpicam_lens). Never in
+    # dioptres; picamera2 ignores it.
+    focus_absolute: Optional[int] = None
     buffer_count: int = 2
     thumbnail: bool = False
     nopreview: bool = True
@@ -64,24 +69,93 @@ class CameraConfig:
     shutter_speed: Optional[str] = None  # e.g. "1/250" (PTP shutterspeed string)
     aperture: Optional[str] = None       # e.g. "5.6" (PTP aperture string)
     image_format: Optional[str] = None   # "JPEG" (default), "RAW" (.cr2, or .dng on CHDK), "RAW+JPEG"
+    # The white balance preset as the camera names it ("Daylight"), from the
+    # unit's exposure (capture.exposure); None leaves the camera's own. Only
+    # gphoto2 sets it (the whitebalance widget). Not the Pi cameras' `awb`.
+    white_balance: Optional[str] = None
 
     # Not a dataclass field (no annotation), so never in to_dict() or the
     # manifest. True when rotate_deg is the rotation resolved for the body at
     # camera_index when the request was read, rather than one the caller
     # named: a capture on a backend that identifies bodies at capture then
     # applies the rotation of the body that took the picture instead
-    # (capture.service._capture_with_body_rotation). Set on the instance by
+    # (capture.service_files._capture_with_body_rotation). Set on the instance by
     # the page capture routes.
     rotation_from_body = False
 
+    # Not dataclass fields either. Set by
+    # capture.service_files._capture_with_body_rotation on a backend that
+    # identifies bodies at capture: body_reported True once the backend has
+    # reported, under the camera lock, the body that took the picture, and
+    # body_id that body's registry id (its hardware id, or for a body with no
+    # identity the id of the position it was taken at; None when it reported
+    # neither). A colour card shot records body_id as its hardware_id.
+    body_reported = False
+    body_id = None
+
+    # Not a dataclass field either, so never in to_dict() or a manifest. True
+    # for a quick scan (capture.service.quick_scan_capture): the capture must
+    # be taken in image_format ("JPEG") whatever the unit stores for the body,
+    # and nothing is written to the stored format. A volume capture leaves it
+    # False. CHDK and picamera2 take the format from the config on every
+    # capture already; gphoto2 writes it under the camera lock and writes the
+    # camera's own value back after the capture
+    # (GPhoto2Backend._require_format_locked), or refuses before the shutter
+    # (CaptureFormatUnavailableError). A file in another format is refused
+    # afterwards (app.core.quick_scan.refuse_what_is_not_jpeg).
+    image_format_required = False
+
+    # Not a dataclass field either. True for a page, a retake and a colour
+    # card shot (app.api.cameras_capture_records._capture_configs, app.core.colour_card): the
+    # capture is taken only in the format stored for the body. gphoto2 sets
+    # that format under the camera lock and refuses before the shutter
+    # (CaptureFormatNotSetError) when the camera refuses it or when the body's
+    # identity is ambiguous, so the format cannot be read. A test capture, the focus check and a
+    # quick scan leave it False. CHDK and picamera2 take the format from the
+    # config on every capture and ignore it.
+    stored_format_required = False
+
+    # Not a dataclass field either. The exposure settings (capture.exposure.
+    # KEYS) whose value on the camera Captua could not read for this capture,
+    # so their null in the record means "not known", not "left to the
+    # camera". Only gphoto2 sets it (_record_held_exposure); CHDK and the Pi
+    # cameras read nothing back and never name a setting here.
+    exposure_unread = ()
+
     def to_dict(self):
-        """Convert to dictionary for logging/serialization."""
-        return asdict(self)
+        """Convert to dictionary for logging/serialization.
+
+        white_balance is left out while it is None (no white balance chosen
+        for the unit), so a capture's manifest record is as it was before the
+        field existed until an administrator chooses one; focus_absolute is
+        left out while it is None too, so only a capture taken at a position
+        Captua set records it. exposure_unread is
+        added, as a list, only when it names a setting, so a record with
+        every setting read or left to the camera is as it was before the key
+        existed; a record without it has nothing unread.
+        """
+        out = asdict(self)
+        if out.get("white_balance") is None:
+            out.pop("white_balance", None)
+        if out.get("focus_absolute") is None:
+            out.pop("focus_absolute", None)
+        if self.exposure_unread:
+            out["exposure_unread"] = list(self.exposure_unread)
+        return out
     
     @classmethod
     def from_dict(cls, data: dict):
-        """Create from dictionary (e.g., from JSON config file)."""
-        return cls(**data)
+        """Create from dictionary (e.g., from JSON config file, or a capture record's `config`).
+
+        A record's exposure_unread is put back on the instance, not passed
+        to the constructor.
+        """
+        data = dict(data)
+        unread = data.pop("exposure_unread", None)
+        config = cls(**data)
+        if unread:
+            config.exposure_unread = list(unread)
+        return config
     
     def __repr__(self):
         return f"CameraConfig(cam{self.camera_index}, {self.img_size[0]}x{self.img_size[1]}, awb={self.awb})"
@@ -96,7 +170,7 @@ def recorded_rotation(camera_config) -> Optional[int]:
 
     One of 0, 90, 180, 270, the unit CameraConfig.rotate_deg and the
     registry's per-body `orientation` hold, or None for any other value,
-    which capture.service._apply_rotation does not apply either. Recorded in the capture
+    which capture.service_files._apply_rotation does not apply either. Recorded in the capture
     record's `files` entries, on RecordImage, and in an export's
     metadata.json, because a RAW master does not carry it in its own EXIF.
     """

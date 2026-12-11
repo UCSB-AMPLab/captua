@@ -23,7 +23,7 @@ is the production path.
 
     python -m pytest tests/unit/test_catalogue_backup.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import errno
@@ -605,13 +605,13 @@ def reader_client(client):
     """
     from app.main import app
     from app.models.user import User
-    import app.api.system as system
+    import app.api.system_access as system_access
 
     def _reader():
         return User(username="reader1", email="r@example.com",
                     hashed_password="x", role="reviewer", is_active=True)
 
-    app.dependency_overrides[system.allow_read_only] = _reader
+    app.dependency_overrides[system_access.allow_read_only] = _reader
     yield client
 
 
@@ -1537,3 +1537,87 @@ def test_the_scheduler_sweeps_at_startup_when_it_has_nothing_to_schedule(
         assert offsite.leftovers() == []
     finally:
         scheduler.stop()
+
+
+# ---------------------------------------------------------------------------
+# write_dump's error paths not reached above
+# ---------------------------------------------------------------------------
+
+def _dump_script(tmp_path, monkeypatch, body: str) -> None:
+    from app.core.config import settings
+
+    script = tmp_path / "dump.sh"
+    script.write_text("#!/bin/sh\n" + body)
+    script.chmod(0o755)
+    monkeypatch.setattr(settings, "PG_DUMP_COMMAND", str(script), raising=False)
+
+
+@pytest.mark.unit
+def test_a_dump_that_exits_non_zero_reports_its_code_and_stderr(tmp_path, monkeypatch):
+    import app.core.catalogue_backup as cb
+
+    _dump_script(tmp_path, monkeypatch, "echo partial\necho 'role does not exist' >&2\nexit 3\n")
+    with pytest.raises(cb.BackupError) as exc:
+        cb.write_dump(tmp_path / "out.sql.gz")
+    assert str(exc.value) == "the catalogue dump failed (rc=3): role does not exist"
+
+
+@pytest.mark.unit
+def test_a_dump_whose_destination_exists_is_not_written_into(tmp_path, monkeypatch):
+    import app.core.catalogue_backup as cb
+
+    _dump_script(tmp_path, monkeypatch, "echo data\n")
+    dest = tmp_path / "out.sql.gz"
+    dest.write_bytes(b"earlier")
+    with pytest.raises(cb.BackupError) as exc:
+        cb.write_dump(dest)
+    assert str(exc.value).startswith(f"the catalogue dump could not be written to {dest}: ")
+    assert dest.read_bytes() == b"earlier"
+
+
+@pytest.mark.unit
+def test_a_dump_returns_its_raw_size_and_the_sha1_of_the_gzip(tmp_path, monkeypatch):
+    import app.core.catalogue_backup as cb
+
+    payload = "x" * (cb._MIN_DUMP_BYTES + 10)
+    _dump_script(tmp_path, monkeypatch, f"printf '%s' '{payload}'\n")
+    dest = tmp_path / "out.sql.gz"
+    raw_bytes, sha1 = cb.write_dump(dest)
+    assert raw_bytes == len(payload)
+    assert sha1 == hashlib.sha1(dest.read_bytes()).hexdigest()
+    assert gzip.decompress(dest.read_bytes()).decode() == payload
+
+
+@pytest.mark.unit
+def test_a_dump_that_cannot_be_read_back_is_reported(tmp_path, monkeypatch):
+    import app.core.catalogue_backup as cb
+
+    payload = "x" * (cb._MIN_DUMP_BYTES + 10)
+    _dump_script(tmp_path, monkeypatch, f"printf '%s' '{payload}'\n")
+    dest = tmp_path / "out.sql.gz"
+    real_open = Path.open
+
+    def refuse_read(self, mode="r", *a, **kw):
+        if self == dest and mode == "rb":
+            raise PermissionError(13, "Permission denied")
+        return real_open(self, mode, *a, **kw)
+
+    monkeypatch.setattr(Path, "open", refuse_read)
+    with pytest.raises(cb.BackupError) as exc:
+        cb.write_dump(dest)
+    assert str(exc.value) == (f"the catalogue dump could not be read back from {dest}: "
+                              "[Errno 13] Permission denied")
+
+
+@pytest.mark.unit
+def test_a_dump_whose_process_will_not_exit_after_eof_is_killed(tmp_path, monkeypatch):
+    """The pipe closes but the process does not exit: the wait times out, the group is killed."""
+    import app.core.catalogue_backup as cb
+
+    monkeypatch.setattr(cb, "_DUMP_TIMEOUT_SECONDS", 1)
+    _dump_script(tmp_path, monkeypatch, "exec >/dev/null\nsleep 30\n")
+    started = time.monotonic()
+    with pytest.raises(cb.BackupError) as exc:
+        cb.write_dump(tmp_path / "out.sql.gz")
+    assert str(exc.value) == "the catalogue dump did not finish within 1s"
+    assert time.monotonic() - started < 10

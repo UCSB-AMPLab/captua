@@ -39,7 +39,7 @@ class _Statements:
 
 def _record_with_image(db_session, volume_id, status="captured"):
     from app.models.record import Record, RecordImage
-    rec = Record(title="folio", status=status, capture_mode="single", collection_id=volume_id)
+    rec = Record(title="folio", status=status, capture_mode="single", volume_id=volume_id)
     db_session.add(rec)
     db_session.commit()
     img = RecordImage(record_id=rec.id, filename="a.jpg", file_path="/a.jpg",
@@ -51,8 +51,8 @@ def _record_with_image(db_session, volume_id, status="captured"):
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
-    v = Collection(name="V", project_id=test_project.id, filename_stem="co-test-v")
+    from app.models.volume import Volume
+    v = Volume(name="V", project_id=test_project.id, filename_stem="co-test-v")
     db_session.add(v)
     db_session.commit()
     return v
@@ -64,7 +64,7 @@ def _from_records_alone(sql):
 
 @pytest.mark.unit
 def test_the_locked_loader_reads_the_images_in_a_statement_after_the_lock(db_session, volume):
-    from app.api.records import _locked_record
+    from app.api.records_status import _locked_record
 
     rec, _ = _record_with_image(db_session, volume.id)
     db_session.expire_all()
@@ -82,7 +82,7 @@ def test_the_locked_loader_reads_the_images_in_a_statement_after_the_lock(db_ses
 def test_the_locked_loader_replaces_the_images_the_session_held(db_session, volume):
     """Another transaction's retake, committed before this lock, is what the handler sees."""
     from sqlalchemy.orm import Session
-    from app.api.records import _locked_record
+    from app.api.records_status import _locked_record
     from app.models.record import Record, RecordImage
 
     rec, old = _record_with_image(db_session, volume.id)
@@ -104,7 +104,7 @@ def test_the_locked_loader_replaces_the_images_the_session_held(db_session, volu
 
 @pytest.mark.unit
 def test_without_images_the_loader_reads_none(db_session, volume):
-    from app.api.records import _locked_record
+    from app.api.records_status import _locked_record
 
     rec, _ = _record_with_image(db_session, volume.id)
     db_session.expire_all()

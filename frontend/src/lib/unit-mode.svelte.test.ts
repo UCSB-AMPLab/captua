@@ -10,7 +10,7 @@ const gotoMock = vi.hoisted(() => vi.fn());
 vi.mock('$app/navigation', () => ({ goto: gotoMock }));
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
-import { AuthError, collectionsApi, systemApi } from './api';
+import { AuthError, volumesApi, systemApi } from './api';
 import { authStore, type AuthUser } from './stores/auth';
 import { ensureUnit, reloadUnit, unitState, writeUnit } from './unit-mode';
 
@@ -65,7 +65,7 @@ describe('a 403 with a structured detail', () => {
 			message: "In Fisqua mode, volumes come from Fisqua's queue."
 		};
 		vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ detail }, 403));
-		const error = await collectionsApi.create({ name: 'Tomo 1' }).catch((e) => e);
+		const error = await volumesApi.create({ name: 'Tomo 1' }).catch((e) => e);
 		expect(error).toBeInstanceOf(AuthError);
 		expect(error.status).toBe(403);
 		expect(error.detail).toEqual(detail);
@@ -76,7 +76,7 @@ describe('a 403 with a structured detail', () => {
 
 	it('has no detail when the 403 carries a string', async () => {
 		vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ detail: 'Forbidden' }, 403));
-		const error = await collectionsApi.create({ name: 'Tomo 1' }).catch((e) => e);
+		const error = await volumesApi.create({ name: 'Tomo 1' }).catch((e) => e);
 		expect(error).toBeInstanceOf(AuthError);
 		expect(error.detail).toBeUndefined();
 		expect(error.message).toBe('Forbidden');
@@ -89,7 +89,7 @@ describe('a 401 (regression)', () => {
 		vi.spyOn(globalThis, 'fetch').mockResolvedValue(
 			json({ detail: { code: 'x', message: 'Not authenticated' } }, 401)
 		);
-		const error = await collectionsApi.create({ name: 'Tomo 1' }).catch((e) => e);
+		const error = await volumesApi.create({ name: 'Tomo 1' }).catch((e) => e);
 		expect(error).toBeInstanceOf(AuthError);
 		expect(error.status).toBe(401);
 		expect(error.message).toBe('Not authenticated');

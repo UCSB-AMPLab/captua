@@ -18,7 +18,7 @@ old volume had OFFSET numbers, and the new files take OFFSET + 1 on.
 
     python -m pytest tests/unit/test_rebuild_volume.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import hashlib
@@ -121,13 +121,13 @@ def _rebuild(db, bundle, apply=False, stem=STEM):
 
 def _snapshot(db, root: Path):
     """Everything a run could write: rows, the counter, logs, and files under the volume's directory."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
     from app.models.system_log import SystemLog
 
     db.expire_all()
-    vol = db.query(Collection).filter(Collection.filename_stem == STEM).one_or_none()
+    vol = db.query(Volume).filter(Volume.filename_stem == STEM).one_or_none()
     files = sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file())
     return {
         "records": db.query(Record).count(), "images": db.query(RecordImage).count(),
@@ -184,7 +184,7 @@ def test_the_dry_run_reports_and_writes_nothing(remote, db_session, override_pro
 # ---------------------------------------------------------------------------
 
 def _refused(db, bundle, root, *, match, stem=STEM):
-    from app.core.rebuild_volume import RebuildRefused
+    from app.core.rebuild_volume_bundle import RebuildRefused
 
     before = _snapshot(db, root)
     with pytest.raises(RebuildRefused, match=match) as caught:
@@ -213,7 +213,7 @@ def test_a_volume_with_a_record_of_its_own_is_refused(remote, db_session, overri
     from app.models.record import Record
 
     vol = _volume(db_session)
-    db_session.add(Record(title="t", collection_id=vol.id, capture_mode="single", sequence=1))
+    db_session.add(Record(title="t", volume_id=vol.id, capture_mode="single", sequence=1))
     db_session.commit()
     bundle = _bundle(tmp_path, remote)
     refusal = _refused(db_session, bundle, override_projects_root, match="already has records")
@@ -223,7 +223,7 @@ def test_a_volume_with_a_record_of_its_own_is_refused(remote, db_session, overri
 def _set_counter(db, vol, n):
     from sqlalchemy import text
 
-    db.execute(text("UPDATE collections SET capture_counter = :n WHERE id = :i"), {"n": n, "i": vol.id})
+    db.execute(text("UPDATE volumes SET capture_counter = :n WHERE id = :i"), {"n": n, "i": vol.id})
     db.commit()
 
 
@@ -240,14 +240,14 @@ def test_a_volume_whose_counter_is_between_0_and_counter_after_is_refused(
 @pytest.mark.unit
 def test_a_counter_already_at_counter_after_is_accepted(remote, db_session, override_projects_root, tmp_path):
     """An earlier run raised it and stopped before its first record."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     vol = _volume(db_session)
     _set_counter(db_session, vol, COUNTER_AFTER)
     report = _rebuild(db_session, _bundle(tmp_path, remote), apply=True)
     assert len(report["created"]) == 3
     db_session.expire_all()
-    assert db_session.get(Collection, vol.id).capture_counter == COUNTER_AFTER
+    assert db_session.get(Volume, vol.id).capture_counter == COUNTER_AFTER
 
 
 @pytest.mark.unit
@@ -435,7 +435,7 @@ def test_a_listing_with_another_sha1_or_size_is_refused_naming_each(remote, db_s
 @pytest.mark.unit
 def test_a_full_rebuild_writes_each_record_whole(remote, db_session, override_projects_root, tmp_path):
     from app.core.capture_manifest import build_capture_manifest
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
     from app.models.system_log import SystemLog
@@ -450,7 +450,7 @@ def test_a_full_rebuild_writes_each_record_whole(remote, db_session, override_pr
     assert len(report["created"]) == 3 and report["skipped"] == []
     db_session.expire_all()
     records = db_session.query(Record).order_by(Record.sequence).all()
-    assert [(r.sequence, r.capture_mode, r.status, r.collection_id) for r in records] == [
+    assert [(r.sequence, r.capture_mode, r.status, r.volume_id) for r in records] == [
         (1, "dual", "captured", vol.id), (2, "dual", "captured", vol.id), (3, "single", "captured", vol.id)]
     assert [r.title for r in records] == ["P - Dual capture", "P - Dual capture", f"P - {Path(_name(3)).stem}"]
 
@@ -501,7 +501,7 @@ def test_a_full_rebuild_writes_each_record_whole(remote, db_session, override_pr
     assert [(f["key"], f["bytes"], f["method"]) for f in freed] == [
         (_key(name), len(_master(v)), "rebuild") for v, name, _, _ in FILES]
 
-    assert db_session.get(Collection, vol.id).capture_counter == COUNTER_AFTER
+    assert db_session.get(Volume, vol.id).capture_counter == COUNTER_AFTER
     actions = [a for (a,) in db_session.query(SystemLog.action).all()]
     assert actions.count("volume_rebuilt") == 1
     assert remote.calls("copyto") == []
@@ -510,7 +510,7 @@ def test_a_full_rebuild_writes_each_record_whole(remote, db_session, override_pr
     for rec in records:
         rec.status = "in_review"
     db_session.commit()
-    doc = build_capture_manifest(db_session, db_session.get(Collection, vol.id))
+    doc = build_capture_manifest(db_session, db_session.get(Volume, vol.id))
     listed = [(r["sequence"], i["captureId"], i["pairId"], i["filename"], i["role"], i["objectKey"], i["sha256"])
               for r in doc["volumes"][0]["records"] for i in r["images"]]
     assert listed == [
@@ -582,7 +582,7 @@ def _interrupted(db, bundle, monkeypatch, *, on_call):
 def test_a_rerun_after_an_interruption_between_records_completes_the_rest(
         remote, db_session, override_projects_root, tmp_path, monkeypatch, on_call):
     """The second pair fails at its first or its second thumbnail and leaves nothing of itself."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
 
@@ -600,7 +600,7 @@ def test_a_rerun_after_an_interruption_between_records_completes_the_rest(
     assert len(_thumbs(root)) == 2
     assert [line["capture_id"] for line in _manifest_lines(root)] == [_capture_id(1)]
     assert sorted(f["key"] for f in _freed_lines(root)) == sorted(KEYS[:2])
-    assert db_session.get(Collection, vol.id).capture_counter == COUNTER_AFTER
+    assert db_session.get(Volume, vol.id).capture_counter == COUNTER_AFTER
 
     report = _rebuild(db_session, bundle, apply=True)
 
@@ -611,13 +611,13 @@ def test_a_rerun_after_an_interruption_between_records_completes_the_rest(
     assert len(_thumbs(root)) == 5
     assert [line["capture_id"] for line in _manifest_lines(root)] == [_capture_id(n) for n in (1, 2, 3)]
     assert sorted(f["key"] for f in _freed_lines(root)) == sorted(KEYS)
-    assert db_session.get(Collection, vol.id).capture_counter == COUNTER_AFTER
+    assert db_session.get(Volume, vol.id).capture_counter == COUNTER_AFTER
 
 
 @pytest.mark.unit
 def test_a_failed_commit_removes_both_thumbnails_and_a_rerun_adds_no_second_manifest_line(
         remote, db_session, override_projects_root, tmp_path, monkeypatch):
-    from app.core import image_upload
+    from app.core import image_upload_rows
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
 
@@ -625,13 +625,13 @@ def test_a_failed_commit_removes_both_thumbnails_and_a_rerun_adds_no_second_mani
     bundle = _bundle(tmp_path, remote)
     root = override_projects_root
 
-    real = image_upload._claim
+    real = image_upload_rows._claim
 
     def refuse(db, *args, **kwargs):
         db.rollback()
-        raise image_upload._ImageMoved()
+        raise image_upload_rows._ImageMoved()
 
-    monkeypatch.setattr(image_upload, "_claim", refuse)
+    monkeypatch.setattr(image_upload_rows, "_claim", refuse)
     with pytest.raises(RuntimeError, match="changed while"):
         _rebuild(db_session, bundle, apply=True)
     db_session.expire_all()
@@ -640,7 +640,7 @@ def test_a_failed_commit_removes_both_thumbnails_and_a_rerun_adds_no_second_mani
     assert _thumbs(root) == []
     assert len(_manifest_lines(root)) == 1  # append-only: the line stays, as a capture's does
 
-    monkeypatch.setattr(image_upload, "_claim", real)
+    monkeypatch.setattr(image_upload_rows, "_claim", real)
     report = _rebuild(db_session, bundle, apply=True)
     assert [c["capture_id"] for c in report["created"]] == [_capture_id(n) for n in (1, 2, 3)]
     assert [line["capture_id"] for line in _manifest_lines(root)] == [_capture_id(n) for n in (1, 2, 3)]
@@ -663,7 +663,7 @@ def _capture_meanwhile(db, vol, root: Path):
         "capture_id": capture_id, "project_name": "P", "pair_id": None, "cameras": [],
         "files": [{"role": "single", "relative_path": f"captures/{name}", "bytes": 19, "mimetype": "image/jpeg",
                    "sha256": hashlib.sha256(b"a capture meanwhile").hexdigest(), "rotate_deg": 0}]})])
-    rec = Record(title=f"P - {index}_c0", collection_id=vol.id, capture_mode="single",
+    rec = Record(title=f"P - {index}_c0", volume_id=vol.id, capture_mode="single",
                  sequence=next_sequences(db, vol.id, 1)[0])
     db.add(rec)
     db.flush()
@@ -676,7 +676,7 @@ def _capture_meanwhile(db, vol, root: Path):
 @pytest.mark.unit
 def test_a_capture_during_a_run_takes_the_number_after_counter_after_and_the_rerun_completes(
         remote, db_session, override_projects_root, tmp_path, monkeypatch):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record
 
     vol = _volume(db_session)
@@ -692,11 +692,11 @@ def test_a_capture_during_a_run_takes_the_number_after_counter_after_and_the_rer
     assert [c["capture_id"] for c in report["created"]] == [_capture_id(2), _capture_id(3)]
     db_session.expire_all()
     order = [(r.id == captured_id, r.sequence)
-             for r in db_session.query(Record).filter(Record.collection_id == vol.id).order_by(Record.sequence)]
+             for r in db_session.query(Record).filter(Record.volume_id == vol.id).order_by(Record.sequence)]
     # The bundle's records keep their ordinals; the capture, taken after them, follows them.
     assert order == [(False, 1), (False, 2), (False, 3), (True, 4)]
     assert report["resequenced"] == [{"record_id": captured_id, "from": 2, "to": 4}]
-    assert db_session.get(Collection, vol.id).capture_counter == COUNTER_AFTER + 1
+    assert db_session.get(Volume, vol.id).capture_counter == COUNTER_AFTER + 1
 
 
 @pytest.mark.unit
@@ -730,7 +730,7 @@ def test_a_rerun_refuses_a_record_that_is_not_the_earlier_runs(remote, db_sessio
     vol = _volume(db_session)
     bundle = _bundle(tmp_path, remote)
     _interrupted(db_session, bundle, monkeypatch, on_call=3)
-    db_session.add(Record(title="a capture meanwhile", collection_id=vol.id, capture_mode="single", sequence=9))
+    db_session.add(Record(title="a capture meanwhile", volume_id=vol.id, capture_mode="single", sequence=9))
     db_session.commit()
 
     _refused(db_session, bundle, override_projects_root, match="already has records")
@@ -771,7 +771,8 @@ def test_the_command_reports_a_refused_row_and_exits_2(remote, db_session, overr
                                                        capsys, monkeypatch):
     from sqlalchemy.exc import IntegrityError
 
-    from app.core import image_upload, rebuild_volume
+    from app.core import rebuild_volume
+    from app.core import image_upload_rows
 
     _volume(db_session)
     bundle = _bundle(tmp_path, remote)
@@ -779,7 +780,7 @@ def test_the_command_reports_a_refused_row_and_exits_2(remote, db_session, overr
     def refuse(db, *args, **kwargs):
         raise IntegrityError("INSERT", {}, Exception("UNIQUE constraint failed: offsite_objects.object_key"))
 
-    monkeypatch.setattr(image_upload, "_claim", refuse)
+    monkeypatch.setattr(image_upload_rows, "_claim", refuse)
     assert rebuild_volume.main([STEM, str(bundle), "--apply"]) == 2
     err = capsys.readouterr().err
     assert err.startswith("error: ") and "UNIQUE constraint failed" in err
@@ -795,7 +796,7 @@ def test_a_capture_between_the_checks_and_the_raise_refuses_the_run(remote, db_s
                                                                     tmp_path, monkeypatch):
     """The capture took planned number 1 before the counter was raised; no record is written over it."""
     from app.core import capture_counter
-    from app.core.rebuild_volume import RebuildRefused
+    from app.core.rebuild_volume_bundle import RebuildRefused
     from app.models.offsite_object import OffsiteObject
     from app.models.record import RecordImage
 
@@ -825,7 +826,7 @@ def test_a_capture_between_the_checks_and_the_raise_refuses_the_run(remote, db_s
 def test_a_counter_above_counter_after_with_no_other_records_completes(remote, db_session, override_projects_root,
                                                                        tmp_path, monkeypatch):
     """A capture taken during the run and then deleted leaves only its manifest line, numbered above counterAfter."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record, RecordImage
 
     vol = _volume(db_session)
@@ -840,7 +841,7 @@ def test_a_counter_above_counter_after_with_no_other_records_completes(remote, d
 
     assert [c["capture_id"] for c in report["created"]] == [_capture_id(2), _capture_id(3)]
     db_session.expire_all()
-    assert db_session.get(Collection, vol.id).capture_counter == COUNTER_AFTER + 1
+    assert db_session.get(Volume, vol.id).capture_counter == COUNTER_AFTER + 1
 
 
 @pytest.mark.unit
@@ -875,7 +876,7 @@ def test_a_planned_key_or_capture_id_recorded_elsewhere_is_refused(remote, db_se
 
     _volume(db_session)
     other = _volume(db_session, name="Tomo 2", stem="xx-test-002")
-    rec = Record(title="t", collection_id=other.id, capture_mode="single", sequence=1)
+    rec = Record(title="t", volume_id=other.id, capture_mode="single", sequence=1)
     db_session.add(rec)
     db_session.commit()
     img = RecordImage(record_id=rec.id, filename="x.jpg", file_path="/nowhere/x.jpg", format="jpg",
@@ -951,7 +952,7 @@ def test_a_second_run_while_one_holds_the_volume_is_refused(remote, db_session, 
     lock.parent.mkdir(parents=True)
     with open(lock, "w") as fh:
         fcntl.flock(fh, fcntl.LOCK_EX)
-        from app.core.rebuild_volume import RebuildRefused
+        from app.core.rebuild_volume_bundle import RebuildRefused
         with pytest.raises(RebuildRefused, match="another rebuild"):
             _rebuild(db_session, bundle, apply=True)
     assert _snapshot(db_session, override_projects_root)["records"] == 0
@@ -961,7 +962,7 @@ def test_a_second_run_while_one_holds_the_volume_is_refused(remote, db_session, 
 def test_a_lock_file_a_killed_run_left_is_not_foreign_to_the_layout_pass(remote, db_session, override_projects_root,
                                                                          tmp_path):
     from app.core.rebuild_volume import LOCK_NAME
-    from app.core.volume_layout import _foreign_entries
+    from app.core.volume_layout_plan import _foreign_entries
 
     vol = _volume(db_session)
     _rebuild(db_session, _bundle(tmp_path, remote), apply=True)
@@ -1120,7 +1121,8 @@ def test_a_rerun_compares_a_done_records_source_key_and_exif_orientation(
 def test_a_leftover_line_that_differs_is_refused(remote, db_session, override_projects_root, tmp_path,
                                                  line_over, fields):
     """A line a failed commit left is reused, not appended again, so it must be the plan's in every field."""
-    from app.core.rebuild_volume import _capture_line, load_bundle
+    from app.core.rebuild_volume import _capture_line
+    from app.core.rebuild_volume_bundle import load_bundle
     from capture.manifestHandler import append_manifest_lines
 
     _volume(db_session)
@@ -1136,7 +1138,8 @@ def test_a_leftover_line_that_differs_is_refused(remote, db_session, override_pr
 
 @pytest.mark.unit
 def test_a_leftover_line_that_is_the_plans_is_reused(remote, db_session, override_projects_root, tmp_path):
-    from app.core.rebuild_volume import _capture_line, load_bundle
+    from app.core.rebuild_volume import _capture_line
+    from app.core.rebuild_volume_bundle import load_bundle
     from capture.manifestHandler import append_manifest_lines
 
     _volume(db_session)
@@ -1403,7 +1406,7 @@ def _emptied(db, vol, root: Path, *, k=OFFSET, keep=()):
     records, lines = [], []
     for n in range(1, k + 1):
         name = _name(n)
-        rec = Record(title=f"P - {Path(name).stem}", collection_id=vol.id, capture_mode="single", sequence=n)
+        rec = Record(title=f"P - {Path(name).stem}", volume_id=vol.id, capture_mode="single", sequence=n)
         db.add(rec)
         db.flush()
         img = RecordImage(record_id=rec.id, filename=name, file_path=str(root / STEM / "captures" / name),
@@ -1432,7 +1435,7 @@ def _emptied(db, vol, root: Path, *, k=OFFSET, keep=()):
 def test_an_index_offset_names_the_files_after_the_old_numbers(remote, db_session, override_projects_root,
                                                               tmp_path):
     from app.core.capture_naming import take_filename_index
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record
 
@@ -1445,7 +1448,7 @@ def test_an_index_offset_names_the_files_after_the_old_numbers(remote, db_sessio
 
     assert len(report["created"]) == 3 and report["counter_before"] == OFFSET
     db_session.expire_all()
-    records = db_session.query(Record).filter(Record.collection_id == vol.id).order_by(Record.sequence).all()
+    records = db_session.query(Record).filter(Record.volume_id == vol.id).order_by(Record.sequence).all()
     assert [r.sequence for r in records] == [1, 2, 3]
     for (ordinal, mode, files), rec in zip(LAYOUT, records):
         n = ordinal + OFFSET
@@ -1463,7 +1466,7 @@ def test_an_index_offset_names_the_files_after_the_old_numbers(remote, db_sessio
     assert [f["relative_path"] for n in (1, 2, 3) for f in lines[_capture_id(n)]["files"]] == [
         f"captures/{name}" for name in names]
     assert lines[_capture_id(1)]["pair_id"] == _pair_id(1 + OFFSET)
-    assert db_session.get(Collection, vol.id).capture_counter == OFFSET + COUNTER_AFTER
+    assert db_session.get(Volume, vol.id).capture_counter == OFFSET + COUNTER_AFTER
 
     index = take_filename_index(db_session, vol.id, STEM, root / STEM / "captures")
     db_session.rollback()
@@ -1485,7 +1488,7 @@ def test_a_missing_side_and_a_single_record_under_an_offset_are_named_after_it(
     _rebuild(db_session, bundle, apply=True)
 
     db_session.expire_all()
-    records = db_session.query(Record).filter(Record.collection_id == vol.id).order_by(Record.sequence).all()
+    records = db_session.query(Record).filter(Record.volume_id == vol.id).order_by(Record.sequence).all()
     [img] = records[1].images
     assert (records[1].sequence, records[1].missing_side) == (2, side)
     assert (img.filename, img.role, img.pair_id) == (_name(2 + OFFSET, _camera(role)), role, _pair_id(2 + OFFSET))
@@ -1528,7 +1531,7 @@ def test_an_old_manifest_line_whose_capture_id_an_image_still_holds_is_refused(
     vol = _volume(db_session)
     _emptied(db_session, vol, override_projects_root)
     other = _volume(db_session, name="Tomo 2", stem="xx-test-002")
-    rec = Record(title="t", collection_id=other.id, capture_mode="single", sequence=1)
+    rec = Record(title="t", volume_id=other.id, capture_mode="single", sequence=1)
     db_session.add(rec)
     db_session.flush()
     db_session.add(RecordImage(record_id=rec.id, filename="x.jpg", file_path="/nowhere/x.jpg", format="jpg",

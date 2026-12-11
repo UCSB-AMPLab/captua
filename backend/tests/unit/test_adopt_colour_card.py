@@ -46,7 +46,7 @@ def _shots(db, vol, root, *, verified=True):
     from app.models.colour_card import ColourCardObject, ColourCardSet, ColourCardShot
     from capture.manifestHandler import append_calibration_record
 
-    card_set = ColourCardSet(collection_id=vol.id, number=1, outcome="taken", capture_mode="dual", cameras=[],
+    card_set = ColourCardSet(volume_id=vol.id, number=1, outcome="taken", capture_mode="dual", cameras=[],
                              opened_at=OPENED, completed_at=OPENED, after_image_id=0)
     db.add(card_set)
     db.commit()
@@ -179,7 +179,7 @@ def test_an_adoption_moves_the_shots_and_retires_their_old_keys(db_session, over
     _adopt(db_session, src, tgt)
 
     db_session.expire_all()
-    assert db_session.get(ColourCardSet, card_set.id).collection_id == tgt.id
+    assert db_session.get(ColourCardSet, card_set.id).volume_id == tgt.id
     for shot_id, (old_master, old_preview) in old_paths.items():
         shot = db_session.get(ColourCardShot, shot_id)
         name = f"{TGT}-cal_01_c{shot.camera_index}.CR2"
@@ -231,7 +231,7 @@ def test_the_targets_fisqua_manifest_carries_the_adopted_shots(remote, db_sessio
     from app.core.capture_manifest import VERSION, build_capture_manifest
     from app.core.image_upload import run_image_upload
     from app.core.offsite_retired import retired_keys
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.colour_card import ColourCardObject
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record
@@ -248,7 +248,7 @@ def test_the_targets_fisqua_manifest_carries_the_adopted_shots(remote, db_sessio
     _adopt(db_session, src, tgt)
     status = run_image_upload(db_session)
     assert status["status"] == "done", status
-    for rec in db_session.query(Record).filter(Record.collection_id == tgt.id):
+    for rec in db_session.query(Record).filter(Record.volume_id == tgt.id):
         rec.status = "approved"
     db_session.commit()
 
@@ -256,7 +256,7 @@ def test_the_targets_fisqua_manifest_carries_the_adopted_shots(remote, db_sessio
     assert len(shot_keys) == 4 and all(k["deletable"] for k in shot_keys)
     assert all(k["current_key"].startswith(f"{TENANT}/{TGT}/calibration/{TGT}-cal_01_c") for k in shot_keys)
 
-    doc = build_capture_manifest(db_session, db_session.get(Collection, tgt.id))
+    doc = build_capture_manifest(db_session, db_session.get(Volume, tgt.id))
 
     assert doc["version"] == VERSION == "1.12"
     volume = doc["volumes"][0]
@@ -282,7 +282,7 @@ def test_a_capture_request_replayed_after_an_adoption_answers_the_stored_capture
     r = plan.renames[0]
     request_id, fingerprint = str(uuid.uuid4()), "f" * 64
     db_session.add(StoredCaptureRequest(client_capture_id=request_id, space="real", kind="single",
-                                        collection_id=src.id, record_id=r.record_id, image_ids=[r.image_id],
+                                        volume_id=src.id, record_id=r.record_id, image_ids=[r.image_id],
                                         request_fingerprint=fingerprint))
     db_session.commit()
 
@@ -302,7 +302,7 @@ def test_a_capture_request_replayed_after_an_adoption_answers_the_stored_capture
 def _set(db, vol, number, outcome):
     from app.models.colour_card import ColourCardSet
 
-    card_set = ColourCardSet(collection_id=vol.id, number=number, outcome=outcome, capture_mode="dual", cameras=[],
+    card_set = ColourCardSet(volume_id=vol.id, number=number, outcome=outcome, capture_mode="dual", cameras=[],
                              opened_at=OPENED, completed_at=None if outcome is None else OPENED, after_image_id=0)
     db.add(card_set)
     db.commit()
@@ -332,9 +332,9 @@ def test_a_skipped_set_moves_to_the_target_with_the_others(db_session, override_
     _adopt(db_session, src, tgt)
 
     db_session.expire_all()
-    assert {s.id for s in db_session.query(ColourCardSet).filter(ColourCardSet.collection_id == tgt.id)} == {
+    assert {s.id for s in db_session.query(ColourCardSet).filter(ColourCardSet.volume_id == tgt.id)} == {
         taken.id, skipped.id}
-    assert db_session.query(ColourCardSet).filter(ColourCardSet.collection_id == src.id).count() == 0
+    assert db_session.query(ColourCardSet).filter(ColourCardSet.volume_id == src.id).count() == 0
 
 
 @pytest.mark.unit
@@ -348,7 +348,7 @@ def test_a_source_with_only_a_skipped_set_moves_it(db_session, override_projects
     _adopt(db_session, src, tgt)
 
     db_session.expire_all()
-    assert db_session.get(ColourCardSet, skipped.id).collection_id == tgt.id
+    assert db_session.get(ColourCardSet, skipped.id).volume_id == tgt.id
 
 
 # ---------------------------------------------------------------------------
@@ -395,7 +395,7 @@ def test_a_shot_key_under_the_targets_stem_refuses(db_session, override_projects
 @pytest.mark.unit
 def test_a_source_whose_shots_were_adopted_away_is_deletable_and_its_stem_stays_held(client, db_session,
                                                                                      override_projects_root, tenant):
-    from app.models.collection import Collection, offsite_keys_under_stem
+    from app.models.volume import Volume, offsite_keys_under_stem
     from tests.unit.test_offsite_free import _as
 
     root = override_projects_root
@@ -407,18 +407,18 @@ def test_a_source_whose_shots_were_adopted_away_is_deletable_and_its_stem_stays_
     new_paths = [root / TGT / "calibration" / p.name.replace(SRC, TGT) for p in new_paths]
     _as("admin")
 
-    r = client.delete(f"/collections/{src_id}")
+    r = client.delete(f"/volumes/{src_id}")
 
     assert r.status_code == 204, r.text
     db_session.expire_all()
-    assert db_session.get(Collection, src_id) is None
+    assert db_session.get(Volume, src_id) is None
     assert all(p.is_file() for p in new_paths)
     assert offsite_keys_under_stem(db_session, SRC)
 
 
 @pytest.mark.unit
 def test_a_source_with_a_shot_key_not_retired_is_not_adopted_away(db_session, override_projects_root, tenant):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.colour_card import ColourCardObject
 
     root = override_projects_root
@@ -428,7 +428,7 @@ def test_a_source_with_a_shot_key_not_retired_is_not_adopted_away(db_session, ov
                                     local_sha1="4" * 40, verified_at=OPENED))
     db_session.commit()
 
-    assert db_session.get(Collection, src.id).deletable_after_adoption() is False
+    assert db_session.get(Volume, src.id).deletable_after_adoption() is False
 
 
 # ---------------------------------------------------------------------------
@@ -531,7 +531,7 @@ def test_a_kill_after_the_rows_are_committed_is_finished_at_the_next_start(db_se
 
     assert report["outcome"] == "completed", report
     db_session.expire_all()
-    assert db_session.get(ColourCardSet, card_set.id).collection_id == tgt.id
+    assert db_session.get(ColourCardSet, card_set.id).volume_id == tgt.id
     for shot in shots:
         row = db_session.get(ColourCardShot, shot.id)
         assert Path(row.file_path).is_file() and Path(row.preview_path).is_file()
@@ -585,14 +585,14 @@ def test_the_dry_run_and_the_result_show_the_sets_and_shots(client, db_session, 
     src, tgt, _, card_set, shots = _with_shots(db_session, root)
     _as("admin")
 
-    plan = client.get(f"/collections/{src.id}/adopt-into/{tgt.id}").json()
+    plan = client.get(f"/volumes/{src.id}/adopt-into/{tgt.id}").json()
 
     assert plan["colour_card_set_ids"] == [card_set.id]
     assert [r["new_name"] for r in plan["shot_renames"]] == [f"{TGT}-cal_01_c0.CR2", f"{TGT}-cal_01_c1.CR2"]
     assert plan["shot_renames"][0]["new_keys"]["shot"] == f"{TENANT}/{TGT}/calibration/{TGT}-cal_01_c0.CR2"
     assert plan["shot_bytes"] > 0
 
-    done = client.post(f"/collections/{src.id}/adopt-into/{tgt.id}")
+    done = client.post(f"/volumes/{src.id}/adopt-into/{tgt.id}")
 
     assert done.status_code == 200, done.text
     assert (done.json()["colour_card_sets"], done.json()["colour_card_shots"]) == (1, 2)
@@ -611,7 +611,7 @@ def test_a_target_whose_shots_are_offsite_only_under_retired_keys_cannot_be_kept
     shots' retired rows, linked by retired_shot_id, say that the volume's files are offsite.
     """
     from app.core import kept_volumes
-    from app.core.image_upload import colour_card_work
+    from app.core.image_upload_cards import colour_card_work
     from app.models.record import Record
     from tests.unit.test_offsite_free import _as
 
@@ -619,7 +619,7 @@ def test_a_target_whose_shots_are_offsite_only_under_retired_keys_cannot_be_kept
     src, tgt, _, _, shots = _with_shots(db_session, root)
     _adopt(db_session, src, tgt)
     _as("admin")
-    for rec_id in [r.id for r in db_session.query(Record).filter(Record.collection_id == tgt.id)]:
+    for rec_id in [r.id for r in db_session.query(Record).filter(Record.volume_id == tgt.id)]:
         assert client.delete(f"/records/{rec_id}").status_code in (200, 204)
     db_session.expire_all()
     assert len(colour_card_work(db_session)) == 4
@@ -652,10 +652,10 @@ def test_a_journal_written_while_a_colour_card_change_waited_for_the_lock_refuse
     monkeypatch.setattr(colour_card, "_refuse_unless_asked", lambda db, volume: None)
     real = volume_stem.locked_volume_query
 
-    def lock_after_the_adoption(db, collection_id):
+    def lock_after_the_adoption(db, volume_id):
         _journal().write_text('{"version": 1, "run_id": "x", "source_id": %d, "target_id": %d}'
                               % (src.id, tgt.id))
-        return real(db, collection_id)
+        return real(db, volume_id)
 
     monkeypatch.setattr(volume_stem, "locked_volume_query", lock_after_the_adoption)
 
@@ -664,7 +664,7 @@ def test_a_journal_written_while_a_colour_card_change_waited_for_the_lock_refuse
 
     assert refused.value.status_code == 409 and refused.value.detail["code"] == "adoption_unfinished"
     db_session.expire_all()
-    assert db_session.query(ColourCardSet).filter(ColourCardSet.collection_id == tgt.id).count() == 0
+    assert db_session.query(ColourCardSet).filter(ColourCardSet.volume_id == tgt.id).count() == 0
 
 
 # ---------------------------------------------------------------------------
@@ -691,14 +691,14 @@ def test_an_adopted_away_source_takes_no_colour_card_set(db_session, override_pr
             call()
         assert refused.value.status_code == 409 and refused.value.detail["code"] == "captures_adopted_away"
     db_session.expire_all()
-    assert db_session.query(ColourCardSet).filter(ColourCardSet.collection_id == src.id).count() == 0
+    assert db_session.query(ColourCardSet).filter(ColourCardSet.volume_id == src.id).count() == 0
 
 
 @pytest.mark.unit
 def test_an_adopted_away_source_takes_no_page_capture(db_session, override_projects_root, tenant):
     from fastapi import HTTPException
 
-    from app.api.cameras import _refuse_capture_without_volume_or_stem
+    from app.api.cameras_capture_checks import _refuse_capture_without_volume_or_stem
 
     root = override_projects_root
     src, tgt, _, _ = _setup(db_session, root)
@@ -714,7 +714,7 @@ def test_an_adopted_away_source_takes_no_page_capture(db_session, override_proje
 def test_a_source_with_a_set_of_its_own_is_not_adopted_away_and_keeps_its_shot(client, db_session,
                                                                               override_projects_root, tenant):
     """A set and shot written into the emptied source by another path: it is not deletable, and the shot stays."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from tests.unit.test_offsite_free import _as
 
     root = override_projects_root
@@ -724,14 +724,14 @@ def test_a_source_with_a_set_of_its_own_is_not_adopted_away_and_keeps_its_shot(c
     _as("admin")
 
     db_session.expire_all()
-    assert db_session.get(Collection, src.id).deletable_after_adoption() is False
-    r = client.delete(f"/collections/{src.id}")
+    assert db_session.get(Volume, src.id).deletable_after_adoption() is False
+    r = client.delete(f"/volumes/{src.id}")
     assert r.status_code == 409, r.text
     assert all(Path(s.file_path).is_file() for s in shots)
 
 
 # ---------------------------------------------------------------------------
-# Closure is recorded by the adoption (collections.captures_adopted_at), not derived from keys
+# Closure is recorded by the adoption (volumes.captures_adopted_at), not derived from keys
 # ---------------------------------------------------------------------------
 
 def _adopted_after_a_deleted_record(client, db_session, root):
@@ -749,7 +749,7 @@ def _adopted_after_a_deleted_record(client, db_session, root):
     db_session.expire_all()
     _adopt(db_session, src, tgt)
     db_session.expire_all()
-    assert db_session.query(Record).filter(Record.collection_id == src.id).count() == 0
+    assert db_session.query(Record).filter(Record.volume_id == src.id).count() == 0
     return src, tgt
 
 
@@ -758,9 +758,9 @@ def test_a_source_closed_by_its_adoption_takes_no_set_even_with_a_key_it_never_a
         client, db_session, override_projects_root, tenant):
     from fastapi import HTTPException
 
-    from app.api.cameras import _refuse_capture_without_volume_or_stem
+    from app.api.cameras_capture_checks import _refuse_capture_without_volume_or_stem
     from app.core import colour_card
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.user import User
 
     src, tgt = _adopted_after_a_deleted_record(client, db_session, override_projects_root)
@@ -772,9 +772,9 @@ def test_a_source_closed_by_its_adoption_takes_no_set_even_with_a_key_it_never_a
         _refuse_capture_without_volume_or_stem(db_session, src.id, None)
     assert refused.value.status_code == 409 and refused.value.detail["code"] == "captures_adopted_away"
     # Its delete is still governed by its keys: the deleted record's key is not retired.
-    assert client.delete(f"/collections/{src.id}").status_code == 409
+    assert client.delete(f"/volumes/{src.id}").status_code == 409
     db_session.expire_all()
-    assert db_session.get(Collection, src.id).captures_adopted_at is not None
+    assert db_session.get(Volume, src.id).captures_adopted_at is not None
 
 
 @pytest.mark.unit
@@ -788,19 +788,19 @@ def test_no_record_is_created_moved_into_or_given_an_image_in_a_closed_source(cl
     src, tgt, _, _ = _setup(db_session, root)
     _adopt(db_session, src, tgt)
     other = _volume(db_session, "Otro", "xx-other-001")
-    loose = Record(title="loose", collection_id=other.id, capture_mode="single", status="captured")
+    loose = Record(title="loose", volume_id=other.id, capture_mode="single", status="captured")
     db_session.add(loose)
     db_session.commit()
     # A record put into the closed source by no route (a repair by hand), to reach the image upload.
-    planted = Record(title="planted", collection_id=src.id, capture_mode="single", status="captured")
+    planted = Record(title="planted", volume_id=src.id, capture_mode="single", status="captured")
     db_session.add(planted)
     db_session.commit()
     _as("admin")
 
     responses = {
-        "create": client.post("/records/", json={"title": "new", "collection_id": src.id, "capture_mode": "single"}),
-        "move-records": client.post(f"/collections/{other.id}/move-records", params={"target_collection_id": src.id}),
-        "record move": client.patch(f"/records/{loose.id}", json={"collection_id": src.id}),
+        "create": client.post("/records/", json={"title": "new", "volume_id": src.id, "capture_mode": "single"}),
+        "move-records": client.post(f"/volumes/{other.id}/move-records", params={"target_volume_id": src.id}),
+        "record move": client.patch(f"/records/{loose.id}", json={"volume_id": src.id}),
         "image upload": client.post(f"/records/{planted.id}/images",
                                     files={"file": ("x.jpg", b"jpeg", "image/jpeg")}),
     }
@@ -809,14 +809,14 @@ def test_no_record_is_created_moved_into_or_given_an_image_in_a_closed_source(cl
         assert r.status_code == 409, (name, r.status_code, r.text)
         assert r.json()["detail"]["code"] == "captures_adopted_away", (name, r.text)
     db_session.expire_all()
-    assert db_session.get(Record, loose.id).collection_id == other.id
+    assert db_session.get(Record, loose.id).volume_id == other.id
 
 
 @pytest.mark.unit
 def test_an_undone_adoption_leaves_the_source_open(db_session, override_projects_root, tenant, monkeypatch):
     from app.core import adopt_apply
     from app.core.adopt_apply import AdoptFailed
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     root = override_projects_root
     src, tgt, _, _, _ = _with_shots(db_session, root)
@@ -832,4 +832,4 @@ def test_an_undone_adoption_leaves_the_source_open(db_session, override_projects
         _adopt(db_session, src, tgt)
 
     db_session.expire_all()
-    assert getattr(db_session.get(Collection, src.id), "captures_adopted_at", "no such column") is None
+    assert getattr(db_session.get(Volume, src.id), "captures_adopted_at", "no such column") is None

@@ -76,7 +76,9 @@ def capture_name_taken(output_dir: Path, name_stem: str) -> bool:
     `name_stem` is a file name without its suffix (`<index>_c0`), or the
     filename index alone (`<index>`), which covers every camera of the event.
     A file carries it when its name, casefolded, is `name_stem` followed by
-    a suffix, by `_c<n>` for an index, or by `_preview.jpg`. The suffix is
+    a suffix, by `_c<n>` for an index, or by `_preview.jpg`; a resolution
+    part (`_<width>x<height>`, which image_filename can put after `_c<n>`)
+    may come before the suffix or the `_preview.jpg`. The suffix is
     not known before the shot (the gphoto2 backend writes `.cr2` for a
     request for `.jpg`), so every suffix counts. Names are casefolded
     because exFAT, vfat and APFS by default treat names differing only in
@@ -88,6 +90,10 @@ def capture_name_taken(output_dir: Path, name_stem: str) -> bool:
     return bool(files_carrying(output_dir, name_stem, first_only=True))
 
 
+# The resolution part capture.service_files.image_filename puts after `_c<n>` when asked to.
+_RESOLUTION_PART = re.compile(r"^_\d+x\d+(?=\.|" + re.escape(PREVIEW_SIDECAR_SUFFIX) + ")")
+
+
 def files_carrying(output_dir: Path, name_stem: str, first_only: bool = False) -> list:
     """The files in `output_dir` and its sidecar directory that carry `name_stem` (see capture_name_taken)."""
     target = name_stem.casefold()
@@ -97,6 +103,9 @@ def files_carrying(output_dir: Path, name_stem: str, first_only: bool = False) -
         if not name.startswith(target):
             return False
         rest = name[len(target):]
+        # A name with its resolution after the camera (image_filename's
+        # `_<width>x<height>`) carries the name before it.
+        rest = _RESOLUTION_PART.sub("", rest, count=1)
         return rest.startswith(".") or rest.startswith("_c") or rest.startswith(PREVIEW_SIDECAR_SUFFIX)
 
     dirs = [output_dir]
@@ -202,7 +211,7 @@ def offsite_capture_numbers(db: Session, stem: str) -> Set[int]:
     return numbers
 
 
-def take_filename_index(db: Session, collection_id: int, stem: str, output_dir: Path) -> str:
+def take_filename_index(db: Session, volume_id: int, stem: str, output_dir: Path) -> str:
     """Raise the volume's capture counter and return the event's `<stem>-img_<nnnn>`.
 
     Called once per capture event or upload, before any camera is touched
@@ -224,7 +233,7 @@ def take_filename_index(db: Session, collection_id: int, stem: str, output_dir: 
     gaps in <nnnn> and forbids reuse.
 
     Into a testing volume, the event sets testing_expires_at on the volume
-    and every ancestor to now plus the term (testing_space.refresh_expiry),
+    and every ancestor to now plus the term (testing_space_expiry.refresh_expiry),
     in the same transaction.
 
     Raises CaptureNameRefused, leaving the rollback to the caller, when the
@@ -237,19 +246,19 @@ def take_filename_index(db: Session, collection_id: int, stem: str, output_dir: 
     in_manifest = manifest_capture_numbers(output_dir.parent / METADATA_DIR / "manifest.jsonl", stem)
     offsite = offsite_capture_numbers(db, stem)
     for _ in range(MAX_NUMBERS_PASSED_OVER + 1):
-        number: Optional[int] = next_capture_number(db, collection_id)
+        number: Optional[int] = next_capture_number(db, volume_id)
         if number is None:
-            raise RuntimeError(f"Collection {collection_id} has no capture counter")
+            raise RuntimeError(f"Volume {volume_id} has no capture counter")
         if number > MAX_CAPTURE_NUMBER:
-            logger.warning(f"Collection {collection_id} would need capture number {number}, "
+            logger.warning(f"Volume {volume_id} would need capture number {number}, "
                            f"past {MAX_CAPTURE_NUMBER}; capture refused")
             raise CaptureNameRefused(CAPTURE_LIMIT_DETAIL)
         index = capture_filename_index(stem, number)
         if number not in in_manifest and number not in offsite and not capture_name_taken(output_dir, index):
             # A capture event or an upload into a testing volume keeps it, and
             # every ancestor, for another term (app.core.testing_space).
-            from app.core.testing_space import refresh_expiry
-            refresh_expiry(db, collection_id)
+            from app.core.testing_space_expiry import refresh_expiry
+            refresh_expiry(db, volume_id)
             return index
-        logger.warning(f"Capture number {number} of collection {collection_id} is already on disk, in the manifest or offsite ({index}); taking the next")
+        logger.warning(f"Capture number {number} of volume {volume_id} is already on disk, in the manifest or offsite ({index}); taking the next")
     raise CaptureNameRefused(CAPTURE_NUMBERS_TAKEN_DETAIL)

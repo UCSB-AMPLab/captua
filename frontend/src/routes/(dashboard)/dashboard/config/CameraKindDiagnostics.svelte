@@ -23,87 +23,69 @@
 </script>
 
 {#if report}
-	<div class="diag" data-camera-kind-diagnostics>
-		<div class="diag-row">
-			<span class="diag-label">{$m.diag_camera_kind}</span>
-			<span class="diag-value"
-				>{kindName(report.configured, $m)} <code>{report.configured}</code></span
+	<div class="diag s-routes-dashboard-config-camera-kind-diagnostics" data-camera-kind-diagnostics>
+		<div class="diag-row s-routes-dashboard-config-camera-kind-diagnostics">
+			<span class="diag-label s-routes-dashboard-config-camera-kind-diagnostics"
+				>{$m.diag_camera_kind}</span
+			>
+			<span class="diag-value s-routes-dashboard-config-camera-kind-diagnostics"
+				>{kindName(report.configured, $m)}
+				<code class="s-routes-dashboard-config-camera-kind-diagnostics">{report.configured}</code
+				></span
 			>
 		</div>
-		<div class="diag-row">
-			<span class="diag-label">{$m.diag_camera_kind_source}</span>
-			<span class="diag-value"
-				><code>{report.source}</code>
+		<div class="diag-row s-routes-dashboard-config-camera-kind-diagnostics">
+			<span class="diag-label s-routes-dashboard-config-camera-kind-diagnostics"
+				>{$m.diag_camera_kind_source}</span
+			>
+			<span class="diag-value s-routes-dashboard-config-camera-kind-diagnostics"
+				><code class="s-routes-dashboard-config-camera-kind-diagnostics">{report.source}</code>
 				{sourceText(report.source, $m) ?? ''}</span
 			>
 		</div>
-		<div class="diag-row">
-			<span class="diag-label">{$m.diag_camera_kind_stored}</span>
-			<span class="diag-value">
+		<div class="diag-row s-routes-dashboard-config-camera-kind-diagnostics">
+			<span class="diag-label s-routes-dashboard-config-camera-kind-diagnostics"
+				>{$m.diag_camera_kind_stored}</span
+			>
+			<span class="diag-value s-routes-dashboard-config-camera-kind-diagnostics">
 				{#if report.stored}
-					{kindName(report.stored, $m)} <code>{report.stored}</code>
+					{kindName(report.stored, $m)}
+					<code class="s-routes-dashboard-config-camera-kind-diagnostics">{report.stored}</code>
 				{:else}
 					{$m.diag_camera_kind_stored_none}
 				{/if}
 			</span>
 		</div>
-		<div class="diag-row">
-			<span class="diag-label">{$m.diag_camera_kind_connected}</span>
-			<ul class="diag-list">
+		<div class="diag-row s-routes-dashboard-config-camera-kind-diagnostics">
+			<span class="diag-label s-routes-dashboard-config-camera-kind-diagnostics"
+				>{$m.diag_camera_kind_connected}</span
+			>
+			<ul class="diag-list s-routes-dashboard-config-camera-kind-diagnostics">
 				{#each CAMERA_KINDS as kind (kind)}
-					<li>
-						{kindName(kind, $m)} <code>{kind}</code>:
-						<strong>{report.connected[kind] ?? $m.camera_kind_count_unknown}</strong>
+					<li class="s-routes-dashboard-config-camera-kind-diagnostics">
+						{kindName(kind, $m)}
+						<code class="s-routes-dashboard-config-camera-kind-diagnostics">{kind}</code>:
+						<strong class="s-routes-dashboard-config-camera-kind-diagnostics"
+							>{report.connected[kind] ?? $m.camera_kind_count_unknown}</strong
+						>
 					</li>
 				{/each}
 			</ul>
 		</div>
-		<div class="diag-row">
-			<span class="diag-label">{$m.diag_camera_kind_available}</span>
-			<span class="diag-value">
+		<div class="diag-row s-routes-dashboard-config-camera-kind-diagnostics">
+			<span class="diag-label s-routes-dashboard-config-camera-kind-diagnostics"
+				>{$m.diag_camera_kind_available}</span
+			>
+			<span class="diag-value s-routes-dashboard-config-camera-kind-diagnostics">
 				{#if drivers.length === 0}
 					{$m.diag_camera_kind_available_none}
 				{:else}
-					{#each drivers as kind, i (kind)}{i > 0 ? ', ' : ''}<code>{kind}</code>{/each}
+					{#each drivers as kind, i (kind)}{i > 0 ? ', ' : ''}<code
+							class="s-routes-dashboard-config-camera-kind-diagnostics">{kind}</code
+						>{/each}
 				{/if}
 			</span>
 		</div>
 		<CameraKindNotice />
 	</div>
 {/if}
-
-<style>
-	.diag {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		padding: 16px 20px;
-		min-width: 0;
-	}
-	.diag-row {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-	}
-	.diag-label {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-	.diag-value,
-	.diag-list {
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		line-height: 1.45;
-		overflow-wrap: anywhere;
-	}
-	.diag-list {
-		margin: 0;
-		padding-left: 18px;
-	}
-	code {
-		font-family: var(--font-mono, monospace);
-		font-size: 12px;
-		color: var(--color-light-grey);
-	}
-</style>

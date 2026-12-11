@@ -23,13 +23,29 @@
 # on the filesystem test-uuid, mounted at /. A signal "at a phase" is sent
 # by a fake to the update.sh whose pid is in the update lock file.
 #
-# Version: 0.4.0
+# Version: 0.5.0
 
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(dirname "$HERE")"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/update-crossed-test.XXXXXX")"
+# TMPDIR without the trailing slash it has on macOS, so the paths built
+# under WORK are the paths the scripts under test print.
+TMP_ROOT="${TMPDIR:-/tmp}"
+TMP_ROOT="${TMP_ROOT%/}"
+WORK="$(mktemp -d "$TMP_ROOT/update-crossed-test.XXXXXX")"
+# inlined <script> <prefix>: the script with each part it loads from beside
+# it (a file named <prefix>*, loaded with `. "$SCRIPT_DIR/<part>"`) in place
+# of its `.` line: the text in the order bash runs it.
+inlined() {
+    awk -v d="$(dirname "$1")" -v p="$2" '
+        index($0, ". \"$SCRIPT_DIR/" p) == 1 {
+            f = substr($0, length(". \"$SCRIPT_DIR/") + 1); sub(/"$/, "", f)
+            while ((getline l < (d "/" f)) > 0) print l
+            close(d "/" f); next
+        }
+        { print }' "$1"
+}
 trap '[ -n "${KEEP_WORK:-}" ] || rm -rf "$WORK"' EXIT
 
 PASS=0
@@ -282,7 +298,9 @@ if [ "$1" = compose ]; then
                     # The tables the stem guard reads, in pg_dump's order. Rows
                     # may name @STATE@ for the case's state directory.
                     rows() { [ -z "$1" ] || printf '%b\n' "$1" | sed "s#@STATE@#$CAPTUA_TEST_STATE#g"; }
-                    printf 'COPY public.collections (id, name, description, filename_stem, created_at) FROM stdin;\n'
+                    # FAKE_DUMP_VOLUMES: a dump taken from revision 600735f4205d on.
+                    if [ -n "${FAKE_DUMP_VOLUMES:-}" ]; then vt=volumes; vc=volume_id; else vt=collections; vc=collection_id; fi
+                    printf 'COPY public.%s (id, name, description, filename_stem, created_at) FROM stdin;\n' "$vt"
                     rows "${FAKE_DUMP_COLLECTIONS:-}"
                     printf '\\.\n'
                     if [ -z "${FAKE_DUMP_NO_IMAGES:-}" ]; then
@@ -294,7 +312,7 @@ if [ "$1" = compose ]; then
                         rows "${FAKE_DUMP_RECORD_IMAGES:-}"
                         printf '\\.\n'
                     fi
-                    printf 'COPY public.records (id, title, collection_id, capture_mode) FROM stdin;\n'
+                    printf 'COPY public.records (id, title, %s, capture_mode) FROM stdin;\n' "$vc"
                     rows "${FAKE_DUMP_RECORDS:-}"
                     printf '\\.\n'
                     seq 1 300
@@ -304,6 +322,10 @@ if [ "$1" = compose ]; then
                         echo "pg_dump: error after writing" >&2; exit 1
                     fi ;;
                 psql)
+                    # Whether the schema has a version table (the stem guard asks when it
+                    # finds neither volumes table); FAKE_NO_ALEMBIC_VERSION: it has none.
+                    case "$*" in *"to_regclass('public.alembic_version')"*)
+                        [ -n "${FAKE_NO_ALEMBIC_VERSION:-}" ] || echo alembic_version; exit 0 ;; esac
                     case "$*" in *alembic_version*) echo "${FAKE_DB_REV:-rev-B}"; exit 0 ;; esac
                     case "$*" in
                         *"FROM pg_database WHERE datname"*)
@@ -312,15 +334,18 @@ if [ "$1" = compose ]; then
                             exit 0 ;;
                         *"information_schema.columns"*)
                             [ -z "${FAKE_DB_UNREACHABLE:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                            # The guard asks about the table it found: FAKE_LIVE_TABLE, or collections.
+                            case "$*" in *"table_name = '${FAKE_LIVE_TABLE:-collections}'"*) ;; *) echo "psql: wrong table" >&2; exit 1 ;; esac
                             [ -n "${FAKE_NO_STEM_COLUMN:-}" ] || echo 1
                             exit 0 ;;
                         *to_regclass*)
                             [ -z "${FAKE_DB_UNREACHABLE:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
                             [ -z "${FAKE_DB_ABSENT:-}" ] || { echo "psql: database does not exist" >&2; exit 2; }
-                            [ -n "${FAKE_NO_COLLECTIONS_TABLE:-}" ] || echo "collections"
+                            [ -n "${FAKE_NO_COLLECTIONS_TABLE:-}" ] || echo "${FAKE_LIVE_TABLE:-collections}"
                             exit 0 ;;
                         *"filename_stem IS NOT NULL"*)
                             [ -z "${FAKE_DB_UNREACHABLE:-}" ] || { echo "psql: could not connect" >&2; exit 2; }
+                            case "$*" in *"FROM ${FAKE_LIVE_TABLE:-collections} "*) ;; *) echo "psql: wrong table" >&2; exit 1 ;; esac
                             [ -z "${FAKE_NO_STEM_COLUMN:-}" ] || { echo "psql: column \"filename_stem\" does not exist" >&2; exit 1; }
                             [ -z "${FAKE_DB_ABSENT:-}" ] || { echo "psql: database does not exist" >&2; exit 2; }
                             [ -z "${FAKE_STEMMED:-}" ] || printf '%b\n' "$FAKE_STEMMED"
@@ -453,8 +478,15 @@ TESTPATHS="$TESTPATHS; s#^CROSS_GEN_READER=\"ioctl\"#CROSS_GEN_READER=\"fake\"#"
 printf '#!/bin/sh\necho "helper $*" >> "$CASE_DIR/log"\nexit 0\n' > "$FAKEBIN/captua-system-helper"
 chmod +x "$FAKEBIN/captua-system-helper"
 sed "$TESTPATHS" "$SCRIPTS/update.sh" > "$UP/super/scripts/update.sh"
+for p in update-setup.sh update-rename-rows.sh update-rename-phase.sh update-dumps-crossing.sh update-restore.sh update-exit-pull.sh; do
+    sed "$TESTPATHS" "$SCRIPTS/$p" > "$UP/super/scripts/$p"
+done
 sed "$TESTPATHS" "$SCRIPTS/captua-rename.sh" > "$UP/super/scripts/captua-rename.sh"
+sed "$TESTPATHS" "$SCRIPTS/captua-rename-rows.sh" > "$UP/super/scripts/captua-rename-rows.sh"
 sed "$TESTPATHS" "$SCRIPTS/rollback-update.sh" > "$UP/super/scripts/rollback-update.sh"
+for p in rollback-update-setup.sh rollback-update-checks.sh rollback-update-move.sh; do
+    sed "$TESTPATHS" "$SCRIPTS/$p" > "$UP/super/scripts/$p"
+done
 cp "$SCRIPTS/captua-env.sh" "$UP/super/scripts/captua-env.sh"
 # captua-names.sh with its new names through the same paths, and its old
 # names (but the old update lock) under the case's state directory, where
@@ -725,7 +757,7 @@ rollback_refused_crossing() {
 
 # ── Part 1: one repository, no submodule command ───────────────────────────
 CASE="update.sh"
-eq "$(grep -n 'submodule' "$SCRIPTS/update.sh")" "" "no 'submodule' in scripts/update.sh"
+eq "$(inlined "$SCRIPTS/update.sh" update- | grep -n 'submodule')" "" "no 'submodule' in scripts/update.sh and its parts"
 
 # ── No record: an ordinary update, C to D ───────────────────────────────────
 setup_unit "no record: ordinary update" ordinary

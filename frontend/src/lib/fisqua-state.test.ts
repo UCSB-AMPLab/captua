@@ -1,4 +1,4 @@
-// Version: 0.3.0
+// Version: 0.5.0
 
 import { describe, expect, it } from 'vitest';
 import { es } from './i18n/es';
@@ -150,13 +150,13 @@ describe('volumeFisquaView', () => {
 		expect(view.kind).toBe('not_exportable');
 		expect(view.label).toBe(en.fisqua_out_not_exportable);
 		expect(view.problems).toEqual([
-			{ text: en.col_manifest_rule_reference_code_differs, records: null, fromFisqua: false },
+			{ text: en.vol_manifest_rule_reference_code_differs, records: null, fromFisqua: false },
 			{
-				text: en.col_manifest_rule_sha256_missing,
-				records: en.col_manifest_records([2, 4]),
+				text: en.vol_manifest_rule_sha256_missing,
+				records: en.vol_manifest_records([2, 4]),
 				fromFisqua: false
 			},
-			{ text: en.col_manifest_rule_other, records: null, fromFisqua: false }
+			{ text: en.vol_manifest_rule_other, records: null, fromFisqua: false }
 		]);
 		// The backend's English texts are not shown.
 		expect(JSON.stringify(view)).not.toContain('it is not sent');
@@ -173,7 +173,7 @@ describe('volumeFisquaView', () => {
 			en
 		)!;
 		expect(view.problems).toEqual([
-			{ text: en.col_manifest_rule_reference_code_differs, records: null, fromFisqua: false }
+			{ text: en.vol_manifest_rule_reference_code_differs, records: null, fromFisqua: false }
 		]);
 	});
 
@@ -234,7 +234,7 @@ describe('volumeFisquaView', () => {
 					key: 'rionegro/co-x/co-x_0001_L.cr2',
 					captureId: 'cap-1',
 					kind: en.fisqua_kind_capture,
-					role: en.col_role_left
+					role: en.vol_role_left
 				},
 				{
 					key: 'rionegro/co-x/co-x_0002.jpg',
@@ -557,13 +557,196 @@ describe('volumeFisquaView', () => {
 				en
 			)!;
 			expect(view.configError).toBe(en[key]);
-			expect(view.configError).toContain('Ask whoever manages the unit');
+			expect(view.configError).toContain('An administrator has to');
 			expect(view.tone).toBe('attention');
 		}
 	);
 
 	it('has no warning without a configuration error', () => {
 		expect(volumeFisquaView(fisqua({ outbox: [row()] }), NOW, 'en', en)!.configError).toBeNull();
+	});
+});
+
+// Branches of volumeFisquaView and its problem list that the cases above do
+// not reach: entries that are not objects, empty keys and texts, a status
+// whose name is not a string, and dates that cannot be read.
+describe('volumeFisquaView, edge cases', () => {
+	const refusedByFisqua = (problems: unknown) =>
+		row({ state: 'refused', refusal: 'fisqua', problems: problems as never, attempts: 1 });
+
+	it('lists nothing for a Fisqua refusal that holds no problem list', () => {
+		const view = volumeFisquaView(fisqua({ outbox: [refusedByFisqua(null)] }), NOW, 'en', en)!;
+		expect(view.kind).toBe('refused_by_fisqua');
+		expect(view.problems).toEqual([]);
+		expect(view.incident).toBeNull();
+		expect(view.omitted).toBe(0);
+		expect(view.problemsKind).toBe('problems');
+	});
+
+	it('skips entries that are not objects, and entries with neither a message nor a rule', () => {
+		const problems = [null, 'text', 7, { rule: '  ', message: '   ' }, {}, { message: 'kept' }];
+		const view = volumeFisquaView(fisqua({ outbox: [refusedByFisqua(problems)] }), NOW, 'en', en)!;
+		expect(view.problems).toEqual([
+			{ text: en.fisqua_problem_from_fisqua('kept'), records: null, fromFisqua: true }
+		]);
+	});
+
+	it("trims Fisqua's message, and falls back to the trimmed rule when the message is blank", () => {
+		const problems = [
+			{ rule: 'blur', message: '  page 3  ' },
+			{ rule: '  id-reused  ', message: '  ' },
+			{ rule: 'run-started', message: 12 }
+		];
+		const view = volumeFisquaView(fisqua({ outbox: [refusedByFisqua(problems)] }), NOW, 'en', en)!;
+		expect(view.problems.map((p) => p.text)).toEqual([
+			en.fisqua_problem_from_fisqua('page 3'),
+			en.fisqua_problem_from_fisqua('id-reused'),
+			en.fisqua_problem_from_fisqua('run-started')
+		]);
+	});
+
+	it("shows a note with no object key as Fisqua's own text", () => {
+		const problems = [
+			{ rule: 'unlisted-object', message: 'a stray object', objectKey: '' },
+			{ rule: 'missing-object', message: 'an absent object' }
+		];
+		const view = volumeFisquaView(
+			fisqua({ outbox: [delivered], status: status({ status: 'registered', problems }) }),
+			NOW,
+			'en',
+			en
+		)!;
+		expect(view.problems).toEqual([
+			{ text: en.fisqua_problem_from_fisqua('a stray object'), records: null, fromFisqua: true },
+			{ text: en.fisqua_problem_from_fisqua('an absent object'), records: null, fromFisqua: true }
+		]);
+	});
+
+	it('counts only whole positive omitted numbers of the truncation entries', () => {
+		const problems = [
+			{ rule: 'problems-truncated', omitted: 3 },
+			{ rule: 'problems-truncated', omitted: 2.5 },
+			{ rule: 'problems-truncated', omitted: -4 },
+			{ rule: 'problems-truncated', omitted: '9' },
+			{ rule: 'problems-truncated', omitted: 5 },
+			{ rule: 'capture-key', omitted: 100 },
+			null
+		];
+		const view = volumeFisquaView(fisqua({ outbox: [refusedByFisqua(problems)] }), NOW, 'en', en)!;
+		expect(view.omitted).toBe(8);
+	});
+
+	it('lists in an incident only the missing objects that name a key, with unknown roles and kinds as given', () => {
+		const problems = [
+			{ rule: 'object-missing', objectKey: '' },
+			{ rule: 'object-missing', objectKey: 'k/1', captureId: '', role: 'top', kind: 'sidecar' },
+			{ rule: 'object-missing', objectKey: 'k/2', role: '', kind: 3, captureId: 4 },
+			{ rule: 'object-missing', objectKey: 'k/3', role: 'right' }
+		];
+		const view = volumeFisquaView(fisqua({ outbox: [refusedByFisqua(problems)] }), NOW, 'en', en)!;
+		expect(view.incident).toEqual({
+			text: en.fisqua_incident_object_missing,
+			missing: [
+				{ key: 'k/1', captureId: null, kind: 'sidecar', role: 'top' },
+				{ key: 'k/2', captureId: null, kind: null, role: null },
+				{ key: 'k/3', captureId: null, kind: null, role: en.vol_role_right }
+			]
+		});
+		expect(view.problems).toEqual([]);
+	});
+
+	it("keeps the outbox line, but takes Fisqua's problems as notes, when the status has no name", () => {
+		const problems = [{ rule: 'blur', message: 'page 3' }];
+		const view = volumeFisquaView(
+			fisqua({
+				outbox: [delivered],
+				status: status({ status: null as never, problems })
+			}),
+			NOW,
+			'en',
+			en
+		)!;
+		expect(view.kind).toBe('delivered');
+		expect(view.tone).toBe('progress');
+		expect(view.label).toBe(en.fisqua_out_delivered);
+		expect(view.detail).toBeNull();
+		expect(view.problemsKind).toBe('notes');
+		expect(view.problems).toEqual([
+			{ text: en.fisqua_problem_from_fisqua('page 3'), records: null, fromFisqua: true }
+		]);
+	});
+
+	it('shows a known status with no detail when its check time cannot be read', () => {
+		const view = volumeFisquaView(
+			fisqua({
+				outbox: [delivered],
+				status: status({ status: 'queued', status_checked_at: 'not a date' })
+			}),
+			NOW,
+			'en',
+			en
+		)!;
+		expect(view.kind).toBe('status_queued');
+		expect(view.detail).toBeNull();
+	});
+
+	it('ignores a status for another manifest of a delivered volume', () => {
+		const view = volumeFisquaView(
+			fisqua({
+				outbox: [delivered],
+				status: status({ status: 'published', manifest_id: 'another' })
+			}),
+			NOW,
+			'en',
+			en
+		)!;
+		expect(view.kind).toBe('delivered');
+		expect(view.problemsKind).toBe('problems');
+	});
+
+	it('ignores the status of a volume whose current manifest is not delivered', () => {
+		const view = volumeFisquaView(
+			fisqua({
+				outbox: [row({ state: 'sending' })],
+				status: status({ status: 'published', manifest_id: null })
+			}),
+			NOW,
+			'en',
+			en
+		)!;
+		expect(view.kind).toBe('sending');
+		expect(view.detail).toBeNull();
+	});
+
+	it('gives a history item no time when its creation time cannot be read', () => {
+		const view = volumeFisquaView(
+			fisqua({ outbox: [row({ state: 'withdrawn', created_at: null as never })] }),
+			NOW,
+			'en',
+			en
+		)!;
+		expect(view.history).toEqual([
+			{ kind: 'withdrawn', label: en.fisqua_out_withdrawn, when: null }
+		]);
+	});
+
+	it('takes an outbox that is not a list as empty', () => {
+		const view = volumeFisquaView(fisqua({ outbox: null as never }), NOW, 'en', en)!;
+		expect(view.kind).toBe('none');
+		expect(view.history).toEqual([]);
+	});
+
+	it('warns about a configuration error on a volume with nothing sent', () => {
+		const config_error = {
+			at: naiveUtc(TODAY_0930),
+			status_code: 401,
+			reason: 'token',
+			config_fingerprint: 'ab12cd34'
+		};
+		const view = volumeFisquaView(fisqua({ config_error }), NOW, 'en', en)!;
+		expect(view.kind).toBe('none');
+		expect(view.tone).toBe('attention');
+		expect(view.configError).toBe(en.fisqua_cfg_token);
 	});
 });
 

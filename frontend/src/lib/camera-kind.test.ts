@@ -232,3 +232,40 @@ describe('the notice for a value set aside, exactly as approved (NEH-405)', () =
 		);
 	});
 });
+
+describe('readCameraKind, field by field', () => {
+	it('refuses an answer without a configured driver or a source as strings', () => {
+		expect(readCameraKind(wire({ configured: 3 }))).toBeNull();
+		expect(readCameraKind(wire({ source: null }))).toBeNull();
+		expect(readCameraKind('picamera2')).toBeNull();
+	});
+
+	it('keeps as null a count that is not a whole number of zero or more', () => {
+		expect(report({ connected: { picamera2: -1, gphoto2: 1.5, chdk: '2' } }).connected).toEqual({
+			picamera2: null,
+			gphoto2: null,
+			chdk: null
+		});
+	});
+
+	it('reads no counts and nothing available when the answer has neither', () => {
+		const r = report({ connected: undefined, available: undefined });
+		expect(r.connected).toEqual({ picamera2: null, gphoto2: null, chdk: null });
+		expect(r.available).toEqual({ picamera2: false, gphoto2: false, chdk: false });
+	});
+
+	it('counts as available only true, and stores only a known kind', () => {
+		const r = report({
+			available: { picamera2: 'yes', gphoto2: 1, chdk: true },
+			stored: 'mock',
+			pending_restart: 'yes',
+			mixed: true,
+			mismatch: 1
+		});
+		expect(r.available).toEqual({ picamera2: false, gphoto2: false, chdk: true });
+		expect(r.stored).toBeNull();
+		expect(r.pendingRestart).toBe(false);
+		expect(r.mixed).toBe(true);
+		expect(r.mismatch).toBe(false);
+	});
+});

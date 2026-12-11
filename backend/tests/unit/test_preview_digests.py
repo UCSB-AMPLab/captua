@@ -18,7 +18,7 @@ digest has to be in the capture manifest as the master's is.
 
     python -m pytest tests/unit/test_preview_digests.py
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import hashlib
@@ -115,8 +115,8 @@ def backend(monkeypatch, rotate):
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
-    v = Collection(name="Tomo 1", project_id=test_project.id, filename_stem=STEM)
+    from app.models.volume import Volume
+    v = Volume(name="Tomo 1", project_id=test_project.id, filename_stem=STEM)
     db_session.add(v)
     db_session.commit()
     return v
@@ -124,7 +124,7 @@ def volume(db_session, test_project):
 
 def _capture(client, project, volume, dual):
     api = _client_as(client)
-    payload = {"project_name": project.name, "collection_id": volume.id}
+    payload = {"project_name": project.name, "volume_id": volume.id}
     if not dual:
         payload["camera_index"] = 0
     resp = api.post("/cameras/capture/dual" if dual else "/cameras/capture", json=payload)
@@ -271,7 +271,7 @@ def test_a_bag_export_of_a_volume_with_both_kinds_of_preview_record(client, db_s
     import time
     import zipfile
     from app.core import config
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
 
@@ -281,10 +281,10 @@ def test_a_bag_export_of_a_volume_with_both_kinds_of_preview_record(client, db_s
     p = Project(name="P")
     db_session.add(p)
     db_session.commit()
-    col = Collection(name="Tomo", project_id=p.id, filename_stem=STEM)
+    col = Volume(name="Tomo", project_id=p.id, filename_stem=STEM)
     db_session.add(col)
     db_session.commit()
-    rec = Record(title="r", collection_id=col.id, status="approved", sequence=1, capture_mode="single")
+    rec = Record(title="r", volume_id=col.id, status="approved", sequence=1, capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     raw = _write(vol / "captures" / f"{STEM}-img_0001_c0.cr2", b"raw")
@@ -303,7 +303,7 @@ def test_a_bag_export_of_a_volume_with_both_kinds_of_preview_record(client, db_s
                              "sha256": _sha256(prev)}], "computed_at": "x", "backfilled": True})
 
     api = _client_as(client, "admin")
-    resp = api.post(f"/collections/{col.id}/export")
+    resp = api.post(f"/volumes/{col.id}/export")
     assert resp.status_code == 202, resp.text
     status_url = resp.json()["status_url"]
     for _ in range(200):
@@ -312,7 +312,7 @@ def test_a_bag_export_of_a_volume_with_both_kinds_of_preview_record(client, db_s
             break
         time.sleep(0.05)
     assert body["state"] == "done", body
-    [zpath] = sorted(config.settings.exports_dir.glob(f"collection_{col.id}_*.zip"))
+    [zpath] = sorted(config.settings.exports_dir.glob(f"volume_{col.id}_*.zip"))
     with zipfile.ZipFile(zpath) as z:
         names = z.namelist()
         [manifest] = [n for n in names if n.endswith("manifest.jsonl")]
@@ -462,7 +462,7 @@ def test_a_jpeg_masters_relocation_gives_no_preview(override_projects_root):
 
 def _stemmed_raw(db, root, stem, name="IMG_0001.cr2", capture_id="cap-r1"):
     """A volume with one RAW image whose capture record lists its preview, as capture writes it."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
 
@@ -474,14 +474,14 @@ def _stemmed_raw(db, root, stem, name="IMG_0001.cr2", capture_id="cap-r1"):
         p = Project(name="P")
         db.add(p)
         db.commit()
-    col = Collection(name=stem, project_id=p.id, filename_stem=stem)
+    col = Volume(name=stem, project_id=p.id, filename_stem=stem)
     db.add(col)
     db.commit()
     if name is None:
         return col, None, None
     raw = _write(vol / "captures" / name, b"raw " + name.encode())
     prev = _write(vol / "previews" / f"{Path(name).stem}_preview.jpg", b"preview " + name.encode())
-    rec = Record(title="r", collection_id=col.id, status="approved", sequence=1, capture_mode="single")
+    rec = Record(title="r", volume_id=col.id, status="approved", sequence=1, capture_mode="single")
     db.add(rec)
     db.commit()
     img = RecordImage(record_id=rec.id, capture_id=capture_id, role="single", filename=name,
@@ -509,7 +509,7 @@ def test_a_preview_renamed_by_relocate_image_keeps_its_digest(db_session, overri
 
     relocations = []
     assert relocate_image(img, target, relocations=relocations)
-    img.record.collection_id = dst_col.id
+    img.record.volume_id = dst_col.id
     db_session.commit()
     write_relocation_records(relocations)
 

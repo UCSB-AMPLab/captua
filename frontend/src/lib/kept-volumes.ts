@@ -1,12 +1,12 @@
 // Keeping a volume on the unit, and releasing it (NEH-320): which action the
 // volume page offers an administrator, and the message for each refusal of
-// POST /collections/{id}/keep-on-unit and /release-from-unit
+// POST /volumes/{id}/keep-on-unit and /release-from-unit
 // (app/core/kept_volumes.py). The backend's English text is never shown.
 //
 // No import of api.ts, so the tests run in plain node: errors are matched by
 // shape (`status`, `detail`), as volume-errors.ts does.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type { Messages } from './i18n';
 import type { VolumeOffsiteState } from '$lib/api';
@@ -33,9 +33,27 @@ export function keptActionOf(
 	mode: UnitMode | null = null
 ): KeptAction | null {
 	if (!isAdmin || !state || typeof state.kept_on_unit !== 'boolean') return null;
-	if (state.kept_on_unit) return mode !== null && mode !== 'offline' ? 'release' : null;
-	if (state.verified > 0 || (state.freed_files ?? 0) > 0) return null;
+	if (state.kept_on_unit) return releaseOffered(mode) ? 'release' : null;
+	if (hasCopiesOffsite(state)) return null;
 	return 'keep';
+}
+
+// The release is offered once the mode is known and is not Scanner only.
+function releaseOffered(mode: UnitMode | null): boolean {
+	return mode !== null && mode !== 'offline';
+}
+
+// A file of the volume is verified or freed offsite: the backend refuses the keep.
+function hasCopiesOffsite(state: VolumeOffsiteState): boolean {
+	return state.verified > 0 || (state.freed_files ?? 0) > 0;
+}
+
+/** The code of a 409's object detail; undefined for any other error. */
+function conflictCode(error: unknown): unknown {
+	if (typeof error !== 'object' || error === null) return undefined;
+	const e = error as { status?: unknown; detail?: unknown };
+	if (e.status !== 409 || typeof e.detail !== 'object' || e.detail === null) return undefined;
+	return (e.detail as { code?: unknown }).code;
 }
 
 /**
@@ -48,16 +66,16 @@ export function keptActionOf(
 export function keptActionErrorText(error: unknown, msgs: Messages): string {
 	const fisqua = fisquaVolumeRefusal(error);
 	if (fisqua) return fisquaRefusalText(fisqua, msgs);
-	if (typeof error === 'object' && error !== null) {
-		const e = error as { status?: unknown; detail?: unknown };
-		const code =
-			typeof e.detail === 'object' && e.detail !== null
-				? (e.detail as { code?: unknown }).code
-				: undefined;
-		if (e.status === 409 && code === 'already_left_unit') return msgs.kept_err_already_left;
-		if (e.status === 409 && code === 'already_kept_on_unit') return msgs.kept_err_already_kept;
-		if (e.status === 409 && code === 'not_kept_on_unit') return msgs.kept_err_not_kept;
-		if (e.status === 409 && code === 'kept_parent') return msgs.kept_err_kept_parent;
+	switch (conflictCode(error)) {
+		case 'already_left_unit':
+			return msgs.kept_err_already_left;
+		case 'already_kept_on_unit':
+			return msgs.kept_err_already_kept;
+		case 'not_kept_on_unit':
+			return msgs.kept_err_not_kept;
+		case 'kept_parent':
+			return msgs.kept_err_kept_parent;
+		default:
+			return msgs.kept_err_other;
 	}
-	return msgs.kept_err_other;
 }

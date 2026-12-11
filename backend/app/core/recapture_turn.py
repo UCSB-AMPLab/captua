@@ -17,10 +17,10 @@ new_volume_started, so it leaves the turn as it was; until its first
 promotion, finishing its retakes writes no recapture_volume_completed either,
 so a rescan earns one turn, not two. After it, its retakes earn turns as any
 volume's do. Sending it to review
-(POST /collections/{id}/promote, app/api/collections.py) completes it as
+(POST /volumes/{id}/promote, app/api/volumes.py) completes it as
 finishing a volume's recaptures does, and opens the turn for one new volume.
 It is sent to review when none of its records is left captured, through
-whichever route moved the last one: POST /collections/{id}/promote, PATCH
+whichever route moved the last one: POST /volumes/{id}/promote, PATCH
 /records/{id}/status or POST /records/bulk-status, each of which calls
 award_rescan_turns. The first time that holds, rescan_volume_completed is
 written, and never again, so taking the volume back and sending it again
@@ -42,7 +42,7 @@ pending_reason names which of the three holds.
 The promotion refusal counts only the first two (retake_clause,
 volume_retakes_pending): an open missing record does not hold its volume
 back. Promotion and the status routes leave it captured on the unit, and
-send the volume's other records (app.api.collections.promote_collection);
+send the volume's other records (app.api.volumes.promote_volume);
 its volume's manifest lists it as missing (app.core.capture_manifest).
 
 The turn is "free" when no record is pending; otherwise "new" when the
@@ -52,12 +52,12 @@ means a higher system_logs id, not a later created_at: both events are
 inserted while lock_turn is held, so their ids are in the order the turn
 changed, while created_at defaults to the start of each transaction.
 
-The capture endpoints (app/api/cameras.py) refuse an operator's capture that
+The capture endpoints (app/api/cameras_capture.py) refuse an operator's capture that
 would start a new volume during the recaptures turn; an admin's is let
 through, and a full rescan's is never refused. They take lock_turn before reading the turn or writing either event,
 after the record and volume row locks they already hold, so two operators
 cannot both start a new volume on one completion. Promotion of a volume with
-a record waiting for a retake is refused separately (app/api/collections.py). The
+a record waiting for a retake is refused separately (app/api/volumes.py). The
 routes that send a full rescan to review hold their record locks, then take
 the volume's row, then lock_turn (award_rescan_turns): the order of every
 path that takes lock_turn.
@@ -69,7 +69,7 @@ and takes no turn lock (app.api.cameras), closing a testing record writes
 no completion (app.api.records.close_missing_record), and no testing
 volume is a full rescan for the turn (lock_rescan_volumes).
 
-Version: 0.3.0
+Version: 0.5.0
 """
 from datetime import datetime, timezone
 import json
@@ -79,7 +79,8 @@ from typing import Optional
 from sqlalchemy import and_, case, exists, func, or_, text
 from sqlalchemy.orm import Session
 
-from app.models.collection import Collection
+from app.core.stored_names import DETAIL_VOLUME_ID
+from app.models.volume import Volume
 from app.models.record import Record, RecordImage
 from app.models.system_log import SystemLog
 
@@ -103,7 +104,9 @@ RECAPTURE_TURN_DETAIL = {
 	),
 }
 
-_DETAIL_COLLECTION = re.compile(r"collection_id=(\d+)")
+# The volume id in a turn event's detail (record_event), as LIKE and regex patterns.
+_DETAIL_LIKE_PREFIX = DETAIL_VOLUME_ID.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+_DETAIL_VOLUME = re.compile(re.escape(DETAIL_VOLUME_ID) + r"(\d+)")
 
 
 def lock_turn(db: Session) -> None:
@@ -197,30 +200,30 @@ def real_work_clause():
 	return not_(testing_clause(Record))
 
 
-def volume_pending(db: Session, collection_id: int) -> int:
+def volume_pending(db: Session, volume_id: int) -> int:
 	"""How many records of the volume are pending."""
 	return (
 		db.query(func.count(Record.id))
-		.filter(Record.collection_id == collection_id, pending_clause())
+		.filter(Record.volume_id == volume_id, pending_clause())
 		.scalar() or 0
 	)
 
 
-def volume_retakes_pending(db: Session, collection_id: int) -> int:
+def volume_retakes_pending(db: Session, volume_id: int) -> int:
 	"""How many records of the volume wait for the retake of a rejection; what refuses its promotion."""
 	return (
 		db.query(func.count(Record.id))
-		.filter(Record.collection_id == collection_id, retake_clause())
+		.filter(Record.volume_id == volume_id, retake_clause())
 		.scalar() or 0
 	)
 
 
-def volume_is_empty(db: Session, collection_id: int) -> bool:
+def volume_is_empty(db: Session, volume_id: int) -> bool:
 	"""Whether the volume has no record. Read under the volume's row lock, which every path adding a record takes."""
-	return db.query(Record.id).filter(Record.collection_id == collection_id).first() is None
+	return db.query(Record.id).filter(Record.volume_id == volume_id).first() is None
 
 
-def volume_is_full_rescan(volume: Collection) -> bool:
+def volume_is_full_rescan(volume: Volume) -> bool:
 	"""Whether the volume's queue action is a full rescan.
 
 	True only when custom_attributes parse as a JSON object whose `fisqua` is
@@ -238,7 +241,7 @@ def volume_is_full_rescan(volume: Collection) -> bool:
 	return isinstance(fisqua, dict) and fisqua.get("action") == FULL_RESCAN
 
 
-def has_event(db: Session, action: str, collection_id: int) -> bool:
+def has_event(db: Session, action: str, volume_id: int) -> bool:
 	"""Whether a turn event of this kind was ever recorded for the volume.
 
 	Matched on the detail record_event writes, "collection_id=<id> ...", with
@@ -246,11 +249,11 @@ def has_event(db: Session, action: str, collection_id: int) -> bool:
 	"""
 	return db.query(SystemLog.id).filter(
 		SystemLog.action == action,
-		SystemLog.detail.like(f"collection\\_id={collection_id} %", escape="\\"),
+		SystemLog.detail.like(f"{_DETAIL_LIKE_PREFIX}{volume_id} %", escape="\\"),
 	).first() is not None
 
 
-def lock_rescan_volumes(db: Session, collection_ids) -> list:
+def lock_rescan_volumes(db: Session, volume_ids) -> list:
 	"""Lock the rows of the full rescans among the volumes, in id order; return their ids.
 
 	Called by the routes that move records out of captured, after their
@@ -266,8 +269,8 @@ def lock_rescan_volumes(db: Session, collection_ids) -> list:
 
 	with db.no_autoflush:
 		rescans = sorted({
-			cid for cid in collection_ids
-			if cid is not None and (volume := db.get(Collection, cid)) is not None
+			cid for cid in volume_ids
+			if cid is not None and (volume := db.get(Volume, cid)) is not None
 			and not volume.testing and volume_is_full_rescan(volume)
 		})
 	for cid in rescans:
@@ -295,9 +298,9 @@ def award_rescan_turns(db: Session, rescans: list, actor: Optional[str]) -> None
 	for cid in rescans:
 		if has_event(db, RESCAN_COMPLETED_ACTION, cid):
 			continue
-		statuses = [s for (s,) in db.query(Record.status).filter(Record.collection_id == cid).distinct()]
+		statuses = [s for (s,) in db.query(Record.status).filter(Record.volume_id == cid).distinct()]
 		if statuses and "captured" not in statuses:
-			record_event(db, RESCAN_COMPLETED_ACTION, db.get(Collection, cid), actor)
+			record_event(db, RESCAN_COMPLETED_ACTION, db.get(Volume, cid), actor)
 
 
 def _newest(db: Session, *actions: str) -> Optional[SystemLog]:
@@ -325,19 +328,19 @@ def turn(db: Session, pending: Optional[int] = None) -> dict:
 	started = _newest(db, STARTED_ACTION)
 	if completed is None or (started is not None and started.id > completed.id):
 		return {"state": "recaptures", "unlockedBy": None}
-	match = _DETAIL_COLLECTION.search(completed.detail or "")
-	collection_id = int(match.group(1)) if match else None
-	volume = db.get(Collection, collection_id) if collection_id is not None else None
+	match = _DETAIL_VOLUME.search(completed.detail or "")
+	volume_id = int(match.group(1)) if match else None
+	volume = db.get(Volume, volume_id) if volume_id is not None else None
 	return {
 		"state": "new",
 		"unlockedBy": {
-			"collectionId": collection_id,
+			"volumeId": volume_id,
 			"name": volume.name if volume is not None else completed.subject,
 		},
 	}
 
 
-def record_event(db: Session, action: str, volume: Collection, actor: Optional[str]) -> None:
+def record_event(db: Session, action: str, volume: Volume, actor: Optional[str]) -> None:
 	"""Add one of the three turn events to the caller's transaction, which commits it with the capture.
 
 	Not app.core.audit.log_event, which commits at once: the event must stand
@@ -352,6 +355,6 @@ def record_event(db: Session, action: str, volume: Collection, actor: Optional[s
 		action=action,
 		actor=actor[:150] if actor else None,
 		subject=volume.name[:300] if volume.name else None,
-		detail=f"collection_id={volume.id} filename_stem={volume.filename_stem}",
+		detail=f"{DETAIL_VOLUME_ID}{volume.id} filename_stem={volume.filename_stem}",
 		created_at=datetime.now(timezone.utc),
 	))

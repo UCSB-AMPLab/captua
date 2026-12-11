@@ -1,0 +1,755 @@
+/* ============================================================================
+   Captua styles — routes-dashboard-project-volume-modals
+   Scoped component sections, project volume modals, row menu and stem field.
+   Loaded by ../app.css, in order.
+   ============================================================================ */
+/* Version: 0.5.0 */
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/projects/[projectId]/VolumeDeleteModal.svelte, scoped by .s-routes-dashboard-projects-project-id-volume-delete-modal
+   ============================================================================ */
+/* As the project page drew it. */
+.modal-backdrop.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	position: fixed;
+	inset: 0;
+	background-color: rgba(0, 0, 0, 0.65);
+	backdrop-filter: blur(4px);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 100;
+	padding: 24px;
+}
+
+.modal-card.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	background-color: var(--color-surface-alt);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 24px;
+	width: 100%;
+	max-width: 420px;
+	box-shadow: var(--shadow-lg);
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+.modal-header.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+}
+.modal-title.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	font-size: var(--text-h3);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0 0 4px;
+}
+.modal-subtitle.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	font-size: var(--text-sm);
+	color: var(--color-secondary);
+	margin: 0;
+}
+
+.modal-close.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	width: 28px;
+	height: 28px;
+	background: none;
+	border: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-light-grey);
+	cursor: pointer;
+	border-radius: var(--radius-sm);
+	transition: all var(--transition-fast);
+	flex-shrink: 0;
+}
+
+.modal-close.s-routes-dashboard-projects-project-id-volume-delete-modal:hover {
+	background-color: var(--color-surface);
+	color: var(--color-light);
+}
+
+.field-label.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+
+.field-input.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 9px 12px;
+	outline: none;
+	transition: border-color var(--transition-base);
+	width: 100%;
+}
+
+.field-input.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	min-height: var(--touch-target-min);
+}
+.field-input.s-routes-dashboard-projects-project-id-volume-delete-modal:focus {
+	border-color: var(--color-primary);
+}
+
+.create-error.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 14px;
+	background-color: var(--color-error-bg);
+	border: 1px solid var(--color-error);
+	border-radius: var(--radius-md);
+	font-size: var(--text-sm);
+	color: var(--color-error);
+	line-height: 1.4;
+}
+
+.modal-actions.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	display: flex;
+	gap: 12px;
+	justify-content: flex-end;
+	padding-top: 4px;
+	border-top: 1px solid var(--border-color);
+}
+
+.btn-ghost.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	background: none;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 9px 14px;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+	min-height: var(--touch-target-min);
+	white-space: nowrap;
+}
+
+.btn-ghost.s-routes-dashboard-projects-project-id-volume-delete-modal:hover {
+	color: var(--color-light);
+	border-color: rgba(255, 255, 255, 0.2);
+}
+
+.spinner.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	width: 30px;
+	height: 30px;
+	border: 3px solid var(--border-color);
+	border-top-color: var(--color-primary);
+	border-radius: 50%;
+	animation: s-routes-dashboard-projects-project-id-volume-delete-modal-spin 0.8s linear infinite;
+}
+
+@keyframes s-routes-dashboard-projects-project-id-volume-delete-modal-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/* ── Delete volume modal ─────────────────────────────── */
+.delete-modal-card.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	max-width: 460px;
+}
+
+.delete-loading.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 12px 0;
+	color: var(--color-light-grey);
+	font-size: var(--text-sm);
+}
+
+.delete-warning.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	display: flex;
+	gap: 14px;
+	align-items: flex-start;
+	background: rgba(220, 80, 60, 0.08);
+	border: 1px solid rgba(220, 80, 60, 0.25);
+	border-radius: var(--radius-md);
+	padding: 14px 16px;
+}
+
+.delete-warning-icon.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	color: var(--color-error);
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	padding-top: 1px;
+}
+
+.delete-warning-title.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	color: var(--color-error);
+	margin: 0 0 4px;
+}
+
+.delete-warning-body.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	margin: 0;
+	line-height: 1.5;
+}
+
+.delete-move-section.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.delete-move-hint.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	font-size: 12px;
+	color: var(--color-light-grey);
+	margin: 0;
+	line-height: 1.4;
+}
+
+.delete-confirm-text.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	margin: 0;
+	line-height: 1.5;
+}
+
+.btn-danger.s-routes-dashboard-projects-project-id-volume-delete-modal {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	background-color: var(--color-error);
+	color: white;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	border: none;
+	border-radius: var(--radius-md);
+	padding: 9px 18px;
+	min-height: var(--touch-target-min);
+	cursor: pointer;
+	transition: filter var(--transition-base);
+}
+
+.btn-danger.s-routes-dashboard-projects-project-id-volume-delete-modal:hover:not(:disabled) {
+	filter: brightness(1.15);
+}
+.btn-danger.s-routes-dashboard-projects-project-id-volume-delete-modal:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/projects/[projectId]/VolumeFormModal.svelte, scoped by .s-routes-dashboard-projects-project-id-volume-form-modal
+   ============================================================================ */
+.kept-toggle.s-routes-dashboard-projects-project-id-volume-form-modal {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: var(--touch-target-min);
+	font-size: var(--text-sm);
+	color: var(--color-light);
+}
+.kept-toggle.s-routes-dashboard-projects-project-id-volume-form-modal
+	input:where(.s-routes-dashboard-projects-project-id-volume-form-modal) {
+	width: 20px;
+	height: 20px;
+	accent-color: var(--color-primary);
+	cursor: pointer;
+}
+.kept-toggle.s-routes-dashboard-projects-project-id-volume-form-modal
+	input:where(.s-routes-dashboard-projects-project-id-volume-form-modal):disabled {
+	cursor: not-allowed;
+}
+.kept-note.s-routes-dashboard-projects-project-id-volume-form-modal {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.45;
+}
+
+/* The form's styles, as the project page defined them. */
+.modal-backdrop.s-routes-dashboard-projects-project-id-volume-form-modal {
+	position: fixed;
+	inset: 0;
+	background-color: rgba(0, 0, 0, 0.65);
+	backdrop-filter: blur(4px);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 100;
+	padding: 24px;
+}
+
+.modal-card.s-routes-dashboard-projects-project-id-volume-form-modal {
+	background-color: var(--color-surface-alt);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 24px;
+	width: 100%;
+	max-width: 420px;
+	/* Within the backdrop's 24px padding on both sides, so Guardar stays on screen. */
+	max-height: calc(100dvh - 48px);
+	box-shadow: var(--shadow-lg);
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+.modal-header.s-routes-dashboard-projects-project-id-volume-form-modal {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+}
+.modal-title.s-routes-dashboard-projects-project-id-volume-form-modal {
+	font-size: var(--text-h3);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0 0 4px;
+}
+.modal-subtitle.s-routes-dashboard-projects-project-id-volume-form-modal {
+	font-size: var(--text-sm);
+	color: var(--color-secondary);
+	margin: 0;
+}
+
+.modal-close.s-routes-dashboard-projects-project-id-volume-form-modal {
+	width: 28px;
+	height: 28px;
+	background: none;
+	border: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-light-grey);
+	cursor: pointer;
+	border-radius: var(--radius-sm);
+	transition: all var(--transition-fast);
+	flex-shrink: 0;
+}
+
+.modal-close.s-routes-dashboard-projects-project-id-volume-form-modal:hover {
+	background-color: var(--color-surface);
+	color: var(--color-light);
+}
+
+.modal-body.s-routes-dashboard-projects-project-id-volume-form-modal {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.form-field.s-routes-dashboard-projects-project-id-volume-form-modal {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.field-label.s-routes-dashboard-projects-project-id-volume-form-modal {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+
+.field-input.s-routes-dashboard-projects-project-id-volume-form-modal,
+.field-textarea.s-routes-dashboard-projects-project-id-volume-form-modal {
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 9px 12px;
+	outline: none;
+	transition: border-color var(--transition-base);
+	width: 100%;
+}
+
+.field-input.s-routes-dashboard-projects-project-id-volume-form-modal {
+	min-height: var(--touch-target-min);
+}
+.field-textarea.s-routes-dashboard-projects-project-id-volume-form-modal {
+	min-height: 80px;
+	resize: vertical;
+}
+.field-input.s-routes-dashboard-projects-project-id-volume-form-modal:focus,
+.field-textarea.s-routes-dashboard-projects-project-id-volume-form-modal:focus {
+	border-color: var(--color-primary);
+}
+.field-input.s-routes-dashboard-projects-project-id-volume-form-modal::placeholder,
+.field-textarea.s-routes-dashboard-projects-project-id-volume-form-modal::placeholder {
+	color: var(--color-light-grey);
+	opacity: 0.5;
+}
+
+.field-input--error.s-routes-dashboard-projects-project-id-volume-form-modal {
+	border-color: var(--color-error) !important;
+}
+
+.field-required.s-routes-dashboard-projects-project-id-volume-form-modal {
+	color: var(--color-error);
+	margin-left: 2px;
+}
+
+.date-range-row.s-routes-dashboard-projects-project-id-volume-form-modal {
+	display: flex;
+	align-items: flex-end;
+	gap: 10px;
+}
+
+.date-field.s-routes-dashboard-projects-project-id-volume-form-modal {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	flex: 1;
+	min-width: 0;
+}
+
+.date-sub-label.s-routes-dashboard-projects-project-id-volume-form-modal {
+	font-size: 10px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+}
+
+.date-sep.s-routes-dashboard-projects-project-id-volume-form-modal {
+	color: var(--color-light-grey);
+	padding-bottom: 10px;
+	flex-shrink: 0;
+	font-size: var(--text-base);
+}
+
+.date-error.s-routes-dashboard-projects-project-id-volume-form-modal {
+	font-size: 12px;
+	color: var(--color-error);
+	margin: 2px 0 0;
+	line-height: 1.4;
+}
+
+/* Fisqua mode (NEH-311): the admin's note, in the secondary blue, and the
+     notice when Fisqua cannot check the code, in the warning sand. */
+.fisqua-note.s-routes-dashboard-projects-project-id-volume-form-modal {
+	margin: 0;
+	padding: 12px 14px;
+	border-radius: var(--radius-md);
+	background-color: rgba(150, 177, 240, 0.14);
+	border: 1px solid rgba(150, 177, 240, 0.35);
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	line-height: 1.45;
+}
+
+.fisqua-notice.s-routes-dashboard-projects-project-id-volume-form-modal {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 12px 14px;
+	border-radius: var(--radius-md);
+	background-color: var(--color-warning-bg);
+	border: 1px solid rgba(208, 154, 68, 0.45);
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	line-height: 1.45;
+}
+
+.create-error.s-routes-dashboard-projects-project-id-volume-form-modal {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 14px;
+	background-color: var(--color-error-bg);
+	border: 1px solid var(--color-error);
+	border-radius: var(--radius-md);
+	font-size: var(--text-sm);
+	color: var(--color-error);
+	line-height: 1.4;
+}
+
+.modal-actions.s-routes-dashboard-projects-project-id-volume-form-modal {
+	display: flex;
+	gap: 12px;
+	justify-content: flex-end;
+	padding-top: 4px;
+	border-top: 1px solid var(--border-color);
+}
+
+.btn-ghost.s-routes-dashboard-projects-project-id-volume-form-modal {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	background: none;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 9px 14px;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+	min-height: var(--touch-target-min);
+	white-space: nowrap;
+}
+
+.btn-ghost.s-routes-dashboard-projects-project-id-volume-form-modal:hover {
+	color: var(--color-light);
+	border-color: rgba(255, 255, 255, 0.2);
+}
+
+.btn-crear.s-routes-dashboard-projects-project-id-volume-form-modal {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	background-color: var(--color-primary);
+	color: white;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	border: none;
+	border-radius: var(--radius-md);
+	padding: 9px 18px;
+	min-height: var(--touch-target-min);
+	cursor: pointer;
+	transition: background-color var(--transition-base);
+}
+
+.btn-crear.s-routes-dashboard-projects-project-id-volume-form-modal:hover {
+	background-color: var(--color-primary-hover);
+}
+.btn-crear.s-routes-dashboard-projects-project-id-volume-form-modal:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/projects/[projectId]/VolumeRowMenu.svelte, scoped by .s-routes-dashboard-projects-project-id-volume-row-menu
+   ============================================================================ */
+/* As the project page drew it. */
+.action-menu-wrap.s-routes-dashboard-projects-project-id-volume-row-menu {
+	position: relative;
+	display: inline-flex;
+	justify-content: flex-end;
+}
+
+.btn-menu.s-routes-dashboard-projects-project-id-volume-row-menu {
+	width: 32px;
+	height: 32px;
+	background: none;
+	border: 1px solid transparent;
+	border-radius: var(--radius-sm);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-light-grey);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+}
+
+.btn-menu.s-routes-dashboard-projects-project-id-volume-row-menu:hover {
+	background-color: var(--color-surface-alt);
+	border-color: var(--border-color);
+	color: var(--color-light);
+}
+
+.action-menu.s-routes-dashboard-projects-project-id-volume-row-menu {
+	position: absolute;
+	top: calc(100% + 4px);
+	right: 0;
+	background-color: var(--color-surface-alt);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	box-shadow: var(--shadow-lg);
+	min-width: 140px;
+	z-index: 50;
+	overflow: hidden;
+}
+
+.action-item.s-routes-dashboard-projects-project-id-volume-row-menu {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 9px 14px;
+	background: none;
+	border: none;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	cursor: pointer;
+	text-align: left;
+	transition: background-color var(--transition-fast);
+}
+
+.action-item.s-routes-dashboard-projects-project-id-volume-row-menu:hover {
+	background-color: var(--color-surface);
+	color: var(--color-light);
+}
+.action-item-danger.s-routes-dashboard-projects-project-id-volume-row-menu:hover {
+	color: var(--color-error);
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/projects/[projectId]/VolumeStemField.svelte, scoped by .s-routes-dashboard-projects-project-id-volume-stem-field
+   ============================================================================ */
+/* The form's field styles, as the project page defines them. */
+.form-field.s-routes-dashboard-projects-project-id-volume-stem-field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.field-label.s-routes-dashboard-projects-project-id-volume-stem-field {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+
+.field-required.s-routes-dashboard-projects-project-id-volume-stem-field {
+	color: var(--color-error);
+	margin-left: 2px;
+}
+
+.field-input.s-routes-dashboard-projects-project-id-volume-stem-field {
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 9px 12px;
+	outline: none;
+	transition: border-color var(--transition-base);
+	width: 100%;
+	min-height: var(--touch-target-min);
+}
+.field-input.s-routes-dashboard-projects-project-id-volume-stem-field:focus {
+	border-color: var(--color-primary);
+}
+.field-input.s-routes-dashboard-projects-project-id-volume-stem-field::placeholder {
+	color: var(--color-light-grey);
+	opacity: 0.5;
+}
+.field-input--error.s-routes-dashboard-projects-project-id-volume-stem-field {
+	border-color: var(--color-error) !important;
+}
+.field-input--locked.s-routes-dashboard-projects-project-id-volume-stem-field {
+	color: var(--color-light-grey);
+	cursor: default;
+}
+
+.stem-note.s-routes-dashboard-projects-project-id-volume-stem-field {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	font-size: 12px;
+	color: var(--color-light-grey);
+	margin: 0;
+	line-height: 1.4;
+}
+
+/* The matches (NEH-321): inside the form's card, scrolling within it. */
+.matches.s-routes-dashboard-projects-project-id-volume-stem-field {
+	list-style: none;
+	margin: 0;
+	padding: 4px;
+	max-height: 220px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+}
+
+.match.s-routes-dashboard-projects-project-id-volume-stem-field {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 8px 10px;
+	min-height: var(--touch-target-min);
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+	color: var(--color-light);
+}
+
+.match.s-routes-dashboard-projects-project-id-volume-stem-field:hover,
+.match--active.s-routes-dashboard-projects-project-id-volume-stem-field {
+	background-color: var(--color-surface-alt);
+}
+.match--active.s-routes-dashboard-projects-project-id-volume-stem-field {
+	outline: 1px solid var(--color-primary);
+	outline-offset: -1px;
+}
+
+/* First row: the code, and on its right the dates and level, which go to
+     a row of their own under the code when both do not fit. */
+.match-row.s-routes-dashboard-projects-project-id-volume-stem-field {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	column-gap: 12px;
+	row-gap: 2px;
+}
+
+.match-code.s-routes-dashboard-projects-project-id-volume-stem-field {
+	font-family: monospace;
+	font-size: var(--text-sm);
+	overflow-wrap: anywhere;
+	min-width: 0;
+}
+
+.match-meta.s-routes-dashboard-projects-project-id-volume-stem-field {
+	margin-left: auto;
+	font-size: 12px;
+	color: var(--color-light-grey);
+	text-align: right;
+	overflow-wrap: anywhere;
+	min-width: 0;
+}
+
+.match-title.s-routes-dashboard-projects-project-id-volume-stem-field {
+	font-size: 12px;
+	color: var(--color-light-grey);
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+.search-line.s-routes-dashboard-projects-project-id-volume-stem-field {
+	font-size: 12px;
+	color: var(--color-light-grey);
+	margin: 0;
+	line-height: 1.4;
+}
+/* Empty, it takes no room: the field's 6px gap is given back. */
+.search-line--empty.s-routes-dashboard-projects-project-id-volume-stem-field {
+	margin-top: -6px;
+}
+
+.stem-error.s-routes-dashboard-projects-project-id-volume-stem-field {
+	font-size: 12px;
+	color: var(--color-error);
+	margin: 0;
+	line-height: 1.4;
+}

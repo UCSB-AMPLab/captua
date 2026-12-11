@@ -43,11 +43,11 @@ def _install_capture_fakes(monkeypatch, tmp_path):
         return {"camera_index": camera_index, "rotate_deg": 0}, "hw"
 
     def fake_single(project_name, camera_config, check_camera=False,
-                    include_resolution=False, collection_name=None, stem=None, filename_index=None, root=None):
+                    include_resolution=False, volume_name=None, stem=None, filename_index=None, root=None):
         return str(tmp_path / "cap.jpg"), "cap-1", None
 
     def fake_dual(project_name, cam1_config, cam2_config, check_camera=False,
-                  include_resolution=False, stagger_ms=0, collection_name=None, stem=None, filename_index=None, root=None, roles=None):
+                  include_resolution=False, stagger_ms=0, volume_name=None, stem=None, filename_index=None, root=None, roles=None):
         return (str(tmp_path / "cap_c0.jpg"), str(tmp_path / "cap_c1.jpg"),
                 "cap-2", "pair-1")
 
@@ -55,7 +55,7 @@ def _install_capture_fakes(monkeypatch, tmp_path):
     monkeypatch.setattr(capture_service, "single_capture_image", fake_single)
     monkeypatch.setattr(capture_service, "dual_capture_image", fake_dual)
     # The cameras' pages are taken as set: test_capture_refusals_set_up.py covers that refusal.
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_camera_setup_is_needed", lambda: None)
     monkeypatch.setattr(project_manager_module,
                         "default_camera_config_from_registry", fake_config)
@@ -64,8 +64,8 @@ def _install_capture_fakes(monkeypatch, tmp_path):
 @pytest.fixture
 def volume(db_session, test_project):
     """The volume every capture here goes into; a capture needs one, with a stem."""
-    from app.models.collection import Collection
-    v = Collection(name="V", project_id=test_project.id, filename_stem="co-test-v")
+    from app.models.volume import Volume
+    v = Volume(name="V", project_id=test_project.id, filename_stem="co-test-v")
     db_session.add(v)
     db_session.commit()
     return v
@@ -74,7 +74,7 @@ def volume(db_session, test_project):
 def _record_with_image(db_session, volume, status, capture_mode="single"):
     from app.models.record import Record, RecordImage
     rec = Record(title="folio", status=status, capture_mode=capture_mode,
-                 collection_id=volume.id)
+                 volume_id=volume.id)
     db_session.add(rec)
     db_session.commit()
     db_session.refresh(rec)
@@ -109,7 +109,7 @@ def test_a_fresh_single_capture_is_born_captured(client, db_session, test_projec
     _install_capture_fakes(monkeypatch, tmp_path)
     api = _client_as(client, "op", "operator")
 
-    resp = _capture(api, test_project.name, collection_id=volume.id)
+    resp = _capture(api, test_project.name, volume_id=volume.id)
     assert resp.status_code == 200, resp.text
 
     rec = db_session.query(Record).order_by(Record.id.desc()).first()
@@ -123,7 +123,7 @@ def test_a_fresh_dual_capture_is_born_captured(client, db_session, test_project,
     _install_capture_fakes(monkeypatch, tmp_path)
     api = _client_as(client, "op", "operator")
 
-    resp = _capture_dual(api, test_project.name, collection_id=volume.id)
+    resp = _capture_dual(api, test_project.name, volume_id=volume.id)
     assert resp.status_code == 200, resp.text
 
     rec = db_session.query(Record).order_by(Record.id.desc()).first()
@@ -141,7 +141,7 @@ def test_retaking_a_captured_record_supersedes_but_does_not_promote(
     rec, old = _record_with_image(db_session, volume, "captured")
     api = _client_as(client, "op", "operator")
 
-    resp = _capture(api, test_project.name, collection_id=volume.id, record_id=rec.id)
+    resp = _capture(api, test_project.name, volume_id=volume.id, record_id=rec.id)
     assert resp.status_code == 200, resp.text
 
     db_session.refresh(rec)
@@ -159,7 +159,7 @@ def test_retaking_a_rejected_record_supersedes_and_returns_it_to_captured(
     rec, old = _record_with_image(db_session, volume, "rejected")
     api = _client_as(client, "op", "operator")
 
-    resp = _capture(api, test_project.name, collection_id=volume.id, record_id=rec.id)
+    resp = _capture(api, test_project.name, volume_id=volume.id, record_id=rec.id)
     assert resp.status_code == 200, resp.text
 
     db_session.refresh(rec)
@@ -175,7 +175,7 @@ def test_retaking_a_rejected_dual_record_returns_it_to_captured(
     rec, old = _record_with_image(db_session, volume, "rejected", capture_mode="dual")
     api = _client_as(client, "op", "operator")
 
-    resp = _capture_dual(api, test_project.name, collection_id=volume.id, record_id=rec.id)
+    resp = _capture_dual(api, test_project.name, volume_id=volume.id, record_id=rec.id)
     assert resp.status_code == 200, resp.text
 
     db_session.refresh(rec)
@@ -191,7 +191,7 @@ def test_retaking_a_captured_dual_record_supersedes_but_does_not_promote(
     rec, old = _record_with_image(db_session, volume, "captured", capture_mode="dual")
     api = _client_as(client, "op", "operator")
 
-    resp = _capture_dual(api, test_project.name, collection_id=volume.id, record_id=rec.id)
+    resp = _capture_dual(api, test_project.name, volume_id=volume.id, record_id=rec.id)
     assert resp.status_code == 200, resp.text
 
     db_session.refresh(rec)
@@ -207,7 +207,7 @@ def test_a_captured_record_can_only_be_retaken_in_its_own_capture_mode(
     rec, _ = _record_with_image(db_session, volume, "captured", capture_mode="dual")
     api = _client_as(client, "op", "operator")
 
-    resp = _capture(api, test_project.name, collection_id=volume.id, record_id=rec.id)
+    resp = _capture(api, test_project.name, volume_id=volume.id, record_id=rec.id)
     assert resp.status_code == 422, resp.text
 
 
@@ -219,26 +219,26 @@ def test_a_record_in_review_or_approved_is_not_retaken(client, db_session, test_
     """Refused before any number is taken or camera touched: the record is a reviewer's,
     and approved work may already have left the appliance."""
     from app.core.volume_stem import RETAKE_STATUS_DETAIL
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     _install_capture_fakes(monkeypatch, tmp_path)
     calls = []
     monkeypatch.setattr(capture_service, "single_capture_image", lambda *a, **k: calls.append("single"))
     monkeypatch.setattr(capture_service, "dual_capture_image", lambda *a, **k: calls.append("dual"))
     # The set-up check's camera listing is a camera call too.
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_camera_setup_is_needed",
                         lambda: calls.append("camera_list"))
     rec, old = _record_with_image(db_session, volume, status, capture_mode=mode)
     api = _client_as(client, "op", "operator")
 
     take = _capture if mode == "single" else _capture_dual
-    resp = take(api, test_project.name, collection_id=volume.id, record_id=rec.id)
+    resp = take(api, test_project.name, volume_id=volume.id, record_id=rec.id)
 
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"] == RETAKE_STATUS_DETAIL
     assert calls == []
     db_session.expire_all()
-    assert db_session.get(Collection, volume.id).capture_counter == 0
+    assert db_session.get(Volume, volume.id).capture_counter == 0
     assert db_session.get(type(rec), rec.id).status == status
     old = db_session.get(type(old), old.id)
     assert old.is_current is True and old.superseded_at is None

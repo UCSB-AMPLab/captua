@@ -5,7 +5,7 @@
 	// show it only while the unit's cameras offer both formats. The radios
 	// always show `value`, which the owner changes.
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { m } from '$lib/i18n';
 	import type { CaptureFormat } from '$lib/api';
@@ -35,11 +35,14 @@
 	}
 </script>
 
-<fieldset class="format-choice" bind:this={group}>
-	<legend class="field-label">{$m.cam_format}</legend>
+<fieldset class="format-choice s-routes-dashboard-projects-testing-format-choice" bind:this={group}>
+	<legend class="field-label s-routes-dashboard-projects-testing-format-choice"
+		>{$m.cam_format}</legend
+	>
 	{#each [['JPEG', $m.testing_format_jpeg], ['RAW+JPEG', $m.testing_format_raw]] as [format, label] (format)}
-		<label class="format-option">
+		<label class="format-option s-routes-dashboard-projects-testing-format-choice">
 			<input
+				class="s-routes-dashboard-projects-testing-format-choice"
 				type="radio"
 				{name}
 				value={format}
@@ -47,49 +50,11 @@
 				{disabled}
 				onchange={() => choose(format as CaptureFormat)}
 			/>
-			<span>{label}</span>
+			<span class="s-routes-dashboard-projects-testing-format-choice">{label}</span>
 		</label>
 	{/each}
-	<p class="format-note">{$m.testing_format_note}</p>
-	{#if hint}<p class="format-note">{hint}</p>{/if}
+	<p class="format-note s-routes-dashboard-projects-testing-format-choice">
+		{$m.testing_format_note}
+	</p>
+	{#if hint}<p class="format-note s-routes-dashboard-projects-testing-format-choice">{hint}</p>{/if}
 </fieldset>
-
-<style>
-	.format-choice {
-		border: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-	}
-	.field-label {
-		font-size: 11px;
-		font-weight: var(--fw-semibold);
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--color-light-grey);
-		margin-bottom: 4px;
-		padding: 0;
-	}
-	.format-option {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-height: var(--touch-target-min);
-		font-size: var(--text-sm);
-		color: var(--color-light);
-	}
-	.format-option input {
-		width: 20px;
-		height: 20px;
-		accent-color: var(--color-primary);
-		cursor: pointer;
-	}
-	.format-note {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.45;
-	}
-</style>

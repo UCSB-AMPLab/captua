@@ -1,9 +1,25 @@
-# Version: 0.4.0
+"""The /auth and /users routes, and the dependencies that read the signed-in user.
+
+Holds the routers (`router`, mounted at /auth, and `users_router`, at
+/users), sign-in and sign-out, token refresh and password reset, the first
+account (bootstrap token or a request from the unit itself), the user
+administration routes, the sign-in lockout's answers, and the dependencies
+other routes take: get_current_user, session_user_or_none, RoleChecker and
+the role checks built from it. end_sessions ends every session of a user.
+
+The session cookie, the CSRF header and the client address are read in
+app.api.auth_request.
+
+Tests: python -m pytest tests/unit/test_session_cookie.py tests/unit/test_login_throttle.py
+tests/unit/test_signout_ends_sessions.py tests/unit/test_first_run.py tests/unit/test_set_password.py
+
+Version: 0.5.0
+"""
 
 import hmac
 import ipaddress
-import logging
 import threading
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Security, Query, Header, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -13,15 +29,18 @@ from typing import List, Optional
 
 from app.api.deps import get_db_dependency
 from app.models.user import User
-from app.schemas.user import (LanguageUpdate, UserCreate, UserLogin, UserRead, UserRoleUpdate, PasswordReset,
-                              PasswordResetRequest, PasswordSet, TokenRefresh)
+from app.schemas.user import (LanguageUpdate, QuickScanUpdate, UserCreate, UserLogin, UserRead, UserRoleUpdate,
+                              PasswordReset, PasswordSet, TokenRefresh)
 from app.core.security import hash_password, verify_password, create_access_token, verify_access_token, needs_rehash
 from app.core.config import settings, is_dev_env
-from app.core.login_throttle import login_throttle
+from app.core.login_throttle import Attempt, login_throttle
 from app.core.audit import log_event
 from app.core.fisqua_queue import notify_operators_changed
+from app.api.auth_request import (
+    CSRF_HEADER, _client_ip, _require_csrf_header, _session_token, _token_is_current,
+    clear_session_cookie, logger, set_session_cookie,
+)
 
-logger = logging.getLogger(__name__)
 
 router = APIRouter()
 users_router = APIRouter()  # mounted at /users in main.py
@@ -32,117 +51,6 @@ users_router = APIRouter()  # mounted at /users in main.py
 # answer"); each dependency below raises HTTPException(401, ...) explicitly.
 # See NEH-167.
 _optional_bearer = HTTPBearer(auto_error=False)
-
-
-# ---------------------------------------------------------------------------
-# Session cookie (NEH-61)
-#
-# The browser app authenticates with an httpOnly cookie that holds the same
-# signed token login issues. No page script can read the cookie, and no URL
-# carries the token: the browser attaches the cookie itself to fetch calls,
-# <img src> requests and download links. API clients and the e2e scripts
-# authenticate with `Authorization: Bearer`; when a request carries both, the
-# backend uses the header and ignores the cookie. The backend reads no
-# `?token=` query parameter anywhere.
-#
-# CSRF: with SameSite=Strict, the browser leaves the cookie off any request
-# that a cross-site page starts. In addition, a cookie-authenticated request
-# with a state-changing method must carry an X-Requested-With header. A
-# cross-site page can add a custom header only through a CORS preflight, and
-# CORSMiddleware answers the preflight only for the origins in CORS_ORIGINS,
-# so a forged form post or a no-cors fetch from another site cannot include
-# it. The backend checks this header rather than Origin because the allowed
-# origins differ per unit (the unit's host name or IP, localhost in the
-# kiosk, the dev server), and an Origin check would have to repeat CORS_ORIGINS exactly.
-# Bearer requests skip the check: a browser never adds an Authorization header
-# on its own.
-#
-# Tokens are signed, not stored. A token carries its user's session
-# generation (`ver`, users.token_version; 0 when absent), and every route
-# that reads a token to a user refuses one whose `ver` is not the user's
-# current value (_token_is_current). Raising token_version ends every
-# session of that user. Logout raises it for every role but testing
-# (end_sessions), set_user_active when it deactivates a user, and
-# reset_password with the user's own new password, set_user_password with
-# the new password an administrator gives another user, each in one UPDATE
-# that adds one in the database; app.core.testing_space raises the testing
-# account's when it deactivates it or gives it a new password.
-# ---------------------------------------------------------------------------
-
-SESSION_COOKIE_NAME = "captua_session"
-CSRF_HEADER = "X-Requested-With"
-_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-
-
-def _request_is_https(request: Request) -> bool:
-    """True when the browser reached the backend over HTTPS, directly or through nginx.
-
-    The appliance serves plain HTTP on the LAN (nginx.conf listens on 80
-    only), and a browser never returns a Secure cookie over HTTP, so the
-    backend sets Secure only when the request really is HTTPS. nginx passes
-    the scheme it received in X-Forwarded-Proto; without that header the
-    backend uses the scheme of the request it received.
-    """
-    forwarded = request.headers.get("x-forwarded-proto", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip().lower() == "https"
-    return request.url.scheme == "https"
-
-
-def set_session_cookie(response: Response, request: Request, token: str) -> None:
-    """Set the session cookie on `response`, with a Max-Age equal to the token's lifetime."""
-    response.set_cookie(
-        key=SESSION_COOKIE_NAME,
-        value=token,
-        max_age=settings.ACCESS_TOKEN_EXPIRE_SECONDS,
-        path="/",
-        httponly=True,
-        samesite="strict",
-        secure=_request_is_https(request),
-    )
-
-
-def clear_session_cookie(response: Response, request: Request) -> None:
-    """Tell the browser to drop the session cookie (Max-Age=0, same Path and flags)."""
-    response.delete_cookie(
-        key=SESSION_COOKIE_NAME,
-        path="/",
-        httponly=True,
-        samesite="strict",
-        secure=_request_is_https(request),
-    )
-
-
-def _require_csrf_header(request: Request) -> None:
-    if not request.headers.get(CSRF_HEADER):
-        raise HTTPException(status_code=403, detail=f"Missing {CSRF_HEADER} header")
-
-
-def _session_token(
-    request: Request, credentials: Optional[HTTPAuthorizationCredentials]
-) -> tuple[Optional[str], Optional[str]]:
-    """Return the raw token a request carries and where the backend found it.
-
-    Returns (token, "bearer"), (token, "cookie") or (None, None). Raises 403
-    when the token came from the cookie on a state-changing request that
-    lacks the CSRF header.
-    """
-    if credentials:
-        return credentials.credentials, "bearer"
-    cookie = request.cookies.get(SESSION_COOKIE_NAME)
-    if not cookie:
-        return None, None
-    if request.method.upper() not in _SAFE_METHODS:
-        _require_csrf_header(request)
-    return cookie, "cookie"
-
-
-def _token_is_current(payload: dict, user: User) -> bool:
-    """Whether a token's session generation (`ver`, 0 when absent) is the user's current one."""
-    try:
-        return int(payload.get("ver", 0)) == int(user.token_version or 0)
-    except (TypeError, ValueError):
-        return False
 
 
 def end_sessions(db: Session, user_id: int) -> None:
@@ -279,36 +187,49 @@ def register(
         return _register(payload, request, credentials, bootstrap_token, background_tasks, db)
 
 
+def _is_first_account(request, bootstrap_token, db) -> bool:
+    """Whether this registration makes the unit's first account, with the settings row held when it does."""
+    from app.core import unit_mode
+
+    if db.query(User).count() != 0:
+        return False
+    # Unauthenticated first-user bootstrap requires a local bootstrap
+    # token, or a request from the unit itself.
+    if not request_is_local(request):
+        _authorize_bootstrap(bootstrap_token)
+    unit_mode.lock_for_first_account(db)
+    if db.query(User).count() != 0:
+        # Another process created the first account meanwhile.
+        db.rollback()
+        return False
+    return True
+
+
+def _admin_caller(request, credentials, db) -> User:
+    """The administrator whose current token the request carries; 401 or 403 otherwise."""
+    raw_token, _ = _session_token(request, credentials)
+    if not raw_token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    token_payload = verify_access_token(raw_token)
+    if not token_payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    caller = db.query(User).filter(
+        User.id == int(token_payload.get("sub")), User.is_active == True
+    ).first()
+    if caller is not None and not _token_is_current(token_payload, caller):
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    if not caller or caller.role != "admin":
+        raise HTTPException(status_code=403, detail="Only admins can register new users")
+    return caller
+
+
 def _register(payload, request, credentials, bootstrap_token, background_tasks, db):
     from app.core import unit_mode
 
-    is_first_user = db.query(User).count() == 0
-
-    if is_first_user:
-        # Unauthenticated first-user bootstrap requires a local bootstrap
-        # token, or a request from the unit itself.
-        if not request_is_local(request):
-            _authorize_bootstrap(bootstrap_token)
-        unit_mode.lock_for_first_account(db)
-        if db.query(User).count() != 0:
-            # Another process created the first account meanwhile.
-            db.rollback()
-            is_first_user = False
+    is_first_user = _is_first_account(request, bootstrap_token, db)
     if not is_first_user:
         # After bootstrap, only admins may create accounts.
-        raw_token, _ = _session_token(request, credentials)
-        if not raw_token:
-            raise HTTPException(status_code=401, detail="Not authenticated")
-        token_payload = verify_access_token(raw_token)
-        if not token_payload:
-            raise HTTPException(status_code=401, detail="Invalid or expired token")
-        caller = db.query(User).filter(
-            User.id == int(token_payload.get("sub")), User.is_active == True
-        ).first()
-        if caller is not None and not _token_is_current(token_payload, caller):
-            raise HTTPException(status_code=401, detail="Invalid or expired token")
-        if not caller or caller.role != "admin":
-            raise HTTPException(status_code=403, detail="Only admins can register new users")
+        caller = _admin_caller(request, credentials, db)
 
     # Only compare email when one was given (NEH-162): SQLAlchemy compiles
     # `User.email == None` to `users.email IS NULL`, which would match every
@@ -384,56 +305,6 @@ def _operators_changed(background_tasks: Optional[BackgroundTasks]) -> None:
         background_tasks.add_task(notify_operators_changed)
 
 
-def _trusted_proxies() -> list:
-    """The networks of TRUSTED_PROXIES; an entry that is not an address or a network is left out."""
-    networks = []
-    for entry in settings.TRUSTED_PROXIES.split(","):
-        entry = entry.strip()
-        if not entry:
-            continue
-        try:
-            networks.append(ipaddress.ip_network(entry, strict=False))
-        except ValueError:
-            logger.warning("TRUSTED_PROXIES: %r is not an address or a network; left out", entry)
-    return networks
-
-
-def _is_trusted_proxy(peer: str) -> bool:
-    try:
-        address = ipaddress.ip_address(peer)
-    except ValueError:
-        return False
-    return any(address in network for network in _trusted_proxies())
-
-
-def _client_ip(request: Request) -> str:
-    """The client address the sign-in lockout counts under (NEH-430).
-
-    The socket peer, unless it is one of TRUSTED_PROXIES: then the address
-    the proxy names. nginx reaches the backend from the appliance's Docker
-    network and sets X-Real-IP to the address of the connection it received,
-    replacing any the browser sent, and appends that address to
-    X-Forwarded-For (nginx.conf); so X-Real-IP is read first, then the last
-    entry of X-Forwarded-For, never an entry the browser wrote. From any
-    other peer, the unit itself included, the headers are ignored: the
-    backend listens on port 8000 of every interface, and a client reaching it
-    there could otherwise name any address and spread its failures over as
-    many machine counts as it liked. The peer is the socket's because
-    uvicorn runs with --no-proxy-headers (pixi.toml); the per-account count
-    holds whatever the address.
-    """
-    peer = request.client.host if request.client else "unknown"
-    if not _is_trusted_proxy(peer):
-        return peer
-    xri = request.headers.get("x-real-ip", "").strip()
-    if xri:
-        return xri
-    xff = [part.strip() for part in request.headers.get("x-forwarded-for", "").split(",") if part.strip()]
-    if xff:
-        return xff[-1]
-    return peer
-
-
 ACCOUNT_LOCKED = "account_locked"
 ACCOUNT_LOCKED_MESSAGE = "Too many failed login attempts for this account. Try again later."
 MACHINE_LOCKED = "machine_locked"
@@ -454,9 +325,16 @@ def _throttle_keys(username: str, request: Request) -> tuple[str, str]:
     return f"user:{username}", f"ip:{_client_ip(request)}"
 
 
-def _lockout(acct_key: str, ip_key: str) -> Optional[HTTPException]:
-    """The 429 for a locked account or client, as POST /auth/login and POST
-    /auth/password-reset answer it, or None when neither is locked.
+def _admit(acct_key: str, ip_key: str) -> tuple[Optional[HTTPException], Optional[Attempt]]:
+    """Count a password check against the account and the client before it is made.
+
+    The check and the count are one step (LoginThrottle.admit), so requests
+    sent at the same moment cannot together check more passwords than a
+    limit allows. Answers (None, the attempt) when neither key is locked: a
+    wrong password then needs nothing more, and a right one takes the attempt
+    back (login_throttle.withdraw). Otherwise (the 429, None), with nothing
+    counted: the 429 for a locked account or client, as POST /auth/login and
+    POST /auth/password-reset answer it.
 
     `detail.code` names the lock: `account_locked` when the account is locked,
     whether or not the client is too, since that lock follows the person to
@@ -464,14 +342,14 @@ def _lockout(acct_key: str, ip_key: str) -> Optional[HTTPException]:
     is the wait until both are free, the earliest a sign-in from this client
     can be checked.
     """
-    retry, locked = login_throttle.lockout(acct_key, ip_key)
+    retry, locked, attempt = login_throttle.admit(acct_key, ip_key)
     if not locked:
-        return None
+        return None, attempt
     if acct_key in locked:
         detail = {"code": ACCOUNT_LOCKED, "message": ACCOUNT_LOCKED_MESSAGE}
     else:
         detail = {"code": MACHINE_LOCKED, "message": MACHINE_LOCKED_MESSAGE}
-    return HTTPException(status_code=429, detail=detail, headers={"Retry-After": str(retry)})
+    return HTTPException(status_code=429, detail=detail, headers={"Retry-After": str(retry)}), None
 
 
 @router.post("/login")
@@ -479,7 +357,7 @@ def login(payload: UserLogin, request: Request, response: Response, db: Session 
     # Throttle brute force per account and per client IP on the untrusted LAN.
     acct_key, ip_key = _throttle_keys(payload.username, request)
 
-    locked = _lockout(acct_key, ip_key)
+    locked, attempt = _admit(acct_key, ip_key)
     if locked is not None:
         log_event(db, level="WARN", category="access", action="login_throttled",
                   actor=payload.username,
@@ -487,7 +365,7 @@ def login(payload: UserLogin, request: Request, response: Response, db: Session 
         raise locked
 
     def refuse_credentials():
-        login_throttle.record_failure(acct_key, ip_key)
+        # Already counted as a failure, when it was admitted.
         log_event(db, level="WARN", category="access", action="login_failed",
                   actor=payload.username)
         raise HTTPException(status_code=401, detail="Invalid credentials")
@@ -505,7 +383,9 @@ def login(payload: UserLogin, request: Request, response: Response, db: Session 
         refuse_credentials()
     if not active:
         # Only after the password is checked, so the answer says that an
-        # account is inactive only to someone who knows its password.
+        # account is inactive only to someone who knows its password. The
+        # password was right, so the attempt is not counted as a failure.
+        login_throttle.withdraw(attempt)
         log_event(db, level="WARN", category="access", action="login_failed",
                   actor=username, detail=ACCOUNT_INACTIVE)
         raise HTTPException(status_code=403, detail={"code": ACCOUNT_INACTIVE, "message": ACCOUNT_INACTIVE_MESSAGE})
@@ -522,10 +402,16 @@ def login(payload: UserLogin, request: Request, response: Response, db: Session 
         if upgraded != 1:
             refuse_credentials()
 
-    # The sign-in has succeeded: clear the account's failure count. The
-    # machine's count stays: one valid account must not reset the count of a
-    # station from which other accounts are being tried.
+    # The sign-in has succeeded: this attempt is taken out of the counts and
+    # the account's failure count is cleared. The machine's other failures
+    # stay: one valid account must not reset the count of a station from
+    # which other accounts are being tried.
+    login_throttle.withdraw(attempt)
     login_throttle.reset(acct_key)
+    # The users list shows when each account last signed in (NEH-226).
+    db.query(User).filter(User.id == user_id).update(
+        {User.last_login_at: datetime.now(timezone.utc).replace(tzinfo=None)}, synchronize_session=False)
+    db.commit()
     log_event(db, level="INFO", category="access", action="login_success",
               actor=username)
     token = create_access_token(subject=str(user_id), version=version)
@@ -643,15 +529,15 @@ def reset_password(
 
     # The current password counts against the login throttle as a sign-in
     # does: while the account or the client is locked the route answers as
-    # POST /auth/login does without checking it, a wrong one is recorded
-    # against the same keys, and a change that is written clears the account's
-    # count, never the machine's, as a successful sign-in does.
+    # POST /auth/login does without checking it; otherwise the check is
+    # counted against the same keys before it is made, so a wrong one stays
+    # counted, and a change that is written takes the attempt back and clears
+    # the account's count, never the machine's, as a successful sign-in does.
     acct_key, ip_key = _throttle_keys(user.username, request)
-    locked = _lockout(acct_key, ip_key)
+    locked, attempt = _admit(acct_key, ip_key)
     if locked is not None:
         raise locked
     if not verify_password(payload.old_password, user.hashed_password):
-        login_throttle.record_failure(acct_key, ip_key)
         raise HTTPException(status_code=401, detail="Old password incorrect")
 
     # The new password and the raise of token_version in one UPDATE, so every
@@ -668,8 +554,10 @@ def reset_password(
                          synchronize_session=False))
     if written != 1:
         db.rollback()
+        login_throttle.withdraw(attempt)
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     db.commit()
+    login_throttle.withdraw(attempt)
     login_throttle.reset(acct_key)
     # Neither the password nor its hash is logged.
     log_event(db, level="INFO", category="access", action="user_password_changed",
@@ -740,10 +628,16 @@ class RoleChecker:
     in no list, passes exactly on the routes app.core.space_routes admits
     it to (`testing=True`), found by the route that matched the request;
     on every other route, and on a route with no entry, it is refused.
+    A quick-scan-only account (role `quick_scan`, NEH-354), also in no
+    list, passes in the same way exactly where the table has
+    `quick_scan=True`; its role is the capability, so its switch is never
+    read. With `needs_quick_scan`, a caller in `allowed_roles` passes only
+    when their account has quick scan switched on (User.quick_scan).
     """
 
-    def __init__(self, allowed_roles: list[str]):
+    def __init__(self, allowed_roles: list[str], *, needs_quick_scan: bool = False):
         self.allowed_roles = allowed_roles
+        self.needs_quick_scan = needs_quick_scan
 
     def admits(self, user: User, route_key) -> bool:
         """Whether `user` passes this check on the route keyed (method, full path)."""
@@ -753,6 +647,11 @@ class RoleChecker:
         if user.role == TESTING_ROLE:
             entry = space_routes.entry_for(route_key)
             return entry is not None and entry.testing
+        if user.role == space_routes.QUICK_SCAN_ROLE:
+            entry = space_routes.entry_for(route_key)
+            return entry is not None and entry.quick_scan
+        if self.needs_quick_scan and not user.quick_scan:
+            return False
         return user.role in self.allowed_roles
 
     def __call__(self, request: Request, user: User = Depends(get_current_user)):
@@ -826,6 +725,22 @@ def get_user(
     return UserRead.model_validate(user)
 
 
+def _end_hold_without_right(db: Session, user_id: int) -> None:
+    """Ends the account's camera hold when, as committed, it may no longer take a quick scan picture.
+
+    The rule is the capture route's role check in its SQL form
+    (app.core.camera_hold.may_take_pictures), together with an active
+    account. A hold left in place would come back if the right came back
+    within ten minutes of the person's last picture, and refuse another
+    person's camera work although nobody had asked for the cameras since.
+    """
+    from app.core import camera_hold
+
+    if db.query(User.id).filter(User.id == user_id, User.is_active.is_(True),
+                                camera_hold.may_take_pictures()).first() is None:
+        camera_hold.forget_owner(user_id)
+
+
 @router.patch("/users/{user_id}/role", response_model=UserRead)
 def update_user_role(
     user_id: int,
@@ -838,6 +753,17 @@ def update_user_role(
 
     The testing role is never given (UserRoleUpdate does not accept it) and
     the testing account's role is never changed (409 `testing_account`).
+    A change to reviewer or to a quick-scan-only account (`quick_scan`)
+    switches quick scan off (User.quick_scan): a reviewer has none, and a
+    quick-scan-only account has it by its role. A change back to operator
+    or administrator leaves it off until an administrator switches it on.
+    Every call sends the operators list to Fisqua after the response, so a
+    change to or from `quick_scan` takes the person out of the list or
+    puts them back (fisqua_queue.operators_body lists administrators and
+    operators only). The person's sessions are not ended: the role is read
+    on every request, so the new role applies from their next one. A role
+    that cannot take a quick scan picture ends the person's camera hold
+    after the commit (_end_hold_without_right).
     A change logs `user_role_changed` with the administrator as actor, the
     user as subject and "old -> new" as detail; the role the user already
     has logs nothing.
@@ -850,9 +776,14 @@ def update_user_role(
         raise HTTPException(status_code=400, detail=_refusal(OWN_ROLE_CHANGE))
     old_role = user.role
     user.role = payload.role
+    # The switch is an administrator's or an operator's; a reviewer has no
+    # quick scan, and a quick-scan-only account has it by its role.
+    if payload.role not in QUICK_SCAN_ROLES:
+        user.quick_scan = False
     db.add(user)
     db.commit()
     db.refresh(user)
+    _end_hold_without_right(db, user.id)
     if old_role != payload.role:
         log_event(db, level="INFO", category="access", action="user_role_changed",
                   actor=current_user.username, subject=user.username, detail=f"{old_role} -> {payload.role}")
@@ -872,7 +803,8 @@ def set_user_active(
 
     Deactivating an active user raises their token_version in the same
     UPDATE, so every token issued to them before stays refused once they
-    are active again; making a user active leaves it. A change logs
+    are active again; making a user active leaves it. Deactivating ends
+    the user's camera hold after the commit (_end_hold_without_right). A change logs
     `user_deactivated` or `user_activated` with the administrator as actor
     and the user as subject; a status set to what it is logs nothing.
     """
@@ -893,11 +825,57 @@ def set_user_active(
                              synchronize_session=False))
     db.commit()
     db.refresh(user)
+    if not is_active:
+        _end_hold_without_right(db, user.id)
     if changed:
         log_event(db, level="INFO", category="access",
                   action="user_activated" if is_active else "user_deactivated",
                   actor=current_user.username, subject=user.username)
     _operators_changed(background_tasks)
+    return UserRead.model_validate(user)
+
+
+QUICK_SCAN_ROLES = ("admin", "operator")
+QUICK_SCAN_NOT_FOR_ROLE = "quick_scan_not_for_role"
+QUICK_SCAN_NOT_FOR_ROLE_MESSAGE = "Quick scan can be switched on for an administrator or an operator only."
+
+
+@router.patch("/users/{user_id}/quick-scan", response_model=UserRead)
+def set_user_quick_scan(
+    user_id: int,
+    payload: QuickScanUpdate,
+    current_user: User = Depends(allow_admin),
+    db: Session = Depends(get_db_dependency),
+):
+    """Switch quick scan on or off for an administrator or an operator. Admin only.
+
+    An administrator may switch their own. Refused with {code, message} and
+    nothing written: 404 `user_not_found`; the testing account, 409
+    `testing_account`; any other role, a quick-scan-only account included
+    (whose role is the capability), 422 `quick_scan_not_for_role`. A
+    change logs `user_quick_scan_changed` with the administrator as actor,
+    the user as subject and "on" or "off" as detail; a value set to what it
+    is logs nothing. Fisqua's operator list carries no such field, so
+    nothing is sent to Fisqua. Switching it off ends the user's camera hold
+    after the commit (_end_hold_without_right).
+    """
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail=_refusal(USER_NOT_FOUND, "User not found"))
+    _refuse_testing_account(user)
+    if user.role not in QUICK_SCAN_ROLES:
+        raise HTTPException(status_code=422, detail={"code": QUICK_SCAN_NOT_FOR_ROLE,
+                                                     "message": QUICK_SCAN_NOT_FOR_ROLE_MESSAGE})
+    changed = (db.query(User)
+                 .filter(User.id == user.id, User.quick_scan == (not payload.enabled))
+                 .update({User.quick_scan: payload.enabled}, synchronize_session=False))
+    db.commit()
+    db.refresh(user)
+    if not payload.enabled:
+        _end_hold_without_right(db, user.id)
+    if changed:
+        log_event(db, level="INFO", category="access", action="user_quick_scan_changed",
+                  actor=current_user.username, subject=user.username, detail="on" if payload.enabled else "off")
     return UserRead.model_validate(user)
 
 
@@ -979,8 +957,18 @@ def delete_user(
         if other_active_admins == 0:
             raise HTTPException(status_code=400, detail=_refusal(LAST_ACTIVE_ADMIN))
     deleted_username = user.username
+    # The person's uncollected quick-scan pictures stay, under the username
+    # kept on their sessions, and expire as usual (app.core.quick_scan_expiry);
+    # an administrator reaches them in Settings > Storage. The foreign key
+    # sets owner_id null too; it is set here so that no session points at an
+    # id a later account could take, whatever the database enforces.
+    from app.models.quick_scan import QuickScanSession
+    (db.query(QuickScanSession).filter(QuickScanSession.owner_id == user.id)
+       .update({QuickScanSession.owner_id: None}, synchronize_session=False))
     db.delete(user)
     db.commit()
+    from app.core import camera_hold
+    camera_hold.forget_owner(user_id)
     log_event(db, level="INFO", category="access", action="user_deleted",
               actor=current_user.username, subject=deleted_username)
     _operators_changed(background_tasks)

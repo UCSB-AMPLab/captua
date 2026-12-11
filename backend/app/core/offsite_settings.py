@@ -87,7 +87,7 @@ The application key reaches the two temporary files only: never a
 response, a log record, an audit entry or an exception message.
 Audited: `offsite_settings_saved` and `offsite_settings_refused`.
 
-Version: 0.4.0
+Version: 0.5.0
 """
 
 import errno
@@ -273,7 +273,7 @@ def template_text() -> str:
 
 
 def _valid_tenant(value: str) -> bool:
-    from app.core.image_upload import TENANT_MAX_LENGTH, TENANT_PATTERN, TENANT_RESERVED
+    from app.core.image_upload_keys import TENANT_MAX_LENGTH, TENANT_PATTERN, TENANT_RESERVED
 
     return (len(value) <= TENANT_MAX_LENGTH and TENANT_PATTERN.fullmatch(value) is not None
             and value not in TENANT_RESERVED)
@@ -404,6 +404,15 @@ def read_stick(stick: StickDirectory) -> OffsiteValues:
     drive's top level, so it could not delete the file after a save);
     `file_unreadable`; `file_not_text`; and parse_text's refusals.
     """
+    _check_stick_file(stick)
+    opened, data = _read_stick_file(stick)
+    values = parse_text(_stick_text(data))
+    stick.identity = (opened.st_dev, opened.st_ino)
+    return values
+
+
+def _check_stick_file(stick: StickDirectory) -> None:
+    """Refused unless STICK_FILE is a regular file within MAX_FILE_BYTES that the backend could delete."""
     try:
         found = os.stat(STICK_FILE, dir_fd=stick.fd, follow_symlinks=False)
     except FileNotFoundError:
@@ -416,6 +425,10 @@ def read_stick(stick: StickDirectory) -> OffsiteValues:
         raise Refused(FILE_TOO_LARGE)
     if not os.access(".", os.W_OK | os.X_OK, dir_fd=stick.fd):
         raise Refused(FILE_NOT_DELETABLE)
+
+
+def _read_stick_file(stick: StickDirectory) -> tuple:
+    """(fstat of the open file, at most MAX_FILE_BYTES + 1 of its bytes); the file is closed again."""
     try:
         fd = os.open(STICK_FILE, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0), dir_fd=stick.fd)
     except OSError as exc:
@@ -434,6 +447,11 @@ def read_stick(stick: StickDirectory) -> OffsiteValues:
         raise Refused(FILE_UNREADABLE) from None
     finally:
         os.close(fd)
+    return opened, data
+
+
+def _stick_text(data: bytes) -> str:
+    """The bytes read as UTF-8 text without NUL; refused when too large or not text."""
     if len(data) > MAX_FILE_BYTES:
         raise Refused(FILE_TOO_LARGE)
     try:
@@ -442,9 +460,7 @@ def read_stick(stick: StickDirectory) -> OffsiteValues:
         raise Refused(FILE_NOT_TEXT) from None
     if "\x00" in text:
         raise Refused(FILE_NOT_TEXT)
-    values = parse_text(text)
-    stick.identity = (opened.st_dev, opened.st_ino)
-    return values
+    return text
 
 
 # ---------------------------------------------------------------------------
@@ -477,8 +493,8 @@ def _pairing_running(registry) -> bool:
     return session is not None and session.running
 
 
-def _gate(values: OffsiteValues, replace: bool) -> tuple:
-    """Everything checked, once admitted, before anything runs. Answers (script, whether to pass --replace-credential); raises Refused."""
+def _refuse_unit_not_ready() -> None:
+    """_gate's checks of the unit, in order, before the script is looked for; raises Refused."""
     from app.core import fisqua_outbox, offsite_hold, restart_latch, unit_activity
 
     if restart_latch.is_stale():
@@ -495,6 +511,11 @@ def _gate(values: OffsiteValues, replace: bool) -> tuple:
         raise Refused("offsite_held")
     if not runner.rclone_available():
         raise Refused("rclone_missing")
+
+
+def _gate(values: OffsiteValues, replace: bool) -> tuple:
+    """Everything checked, once admitted, before anything runs. Answers (script, whether to pass --replace-credential); raises Refused."""
+    _refuse_unit_not_ready()
     script = runner.provision_script()
     if not script.is_file():
         raise Refused("script_missing")

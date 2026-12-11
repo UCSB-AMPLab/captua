@@ -87,7 +87,7 @@ def _ok_ack():
 
 
 def _sync(db, transport, now=None):
-    from app.core.fisqua_queue import sync_fisqua_queue
+    from app.core.fisqua_queue_sync import sync_fisqua_queue
     return sync_fisqua_queue(db, transport=transport, now=now)
 
 
@@ -104,9 +104,9 @@ def synced(fisqua, reports_root, monkeypatch):
 
 
 def _volumes(db):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     db.expire_all()
-    return {c.external_id: c for c in db.query(Collection).all()}
+    return {c.external_id: c for c in db.query(Volume).all()}
 
 
 def _user(db, username, role, active=True):
@@ -119,9 +119,9 @@ def _user(db, username, role, active=True):
     return user
 
 
-def _record(db, collection_id):
+def _record(db, volume_id):
     from app.models.record import Record
-    rec = Record(collection_id=collection_id, title="f1", status="captured", capture_mode="single")
+    rec = Record(volume_id=volume_id, title="f1", status="captured", capture_mode="single")
     db.add(rec)
     db.commit()
     return rec
@@ -306,12 +306,12 @@ def test_a_new_item_goes_into_the_only_project_as_the_default(synced, db_session
 
 @pytest.mark.unit
 def test_an_existing_volume_is_updated_and_keeps_its_project_stem_and_code(synced, db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     other = Project(name="Otro fondo")
     db_session.add(other)
     db_session.commit()
-    vol = Collection(project_id=other.id, name="Tomo propio", external_id="xx-test-901",
+    vol = Volume(project_id=other.id, name="Tomo propio", external_id="xx-test-901",
                      filename_stem="xx-test-901", sequence=9,
                      custom_attributes=json.dumps({"fisqua": {"action": "complete", "keep": 1}, "mine": True}))
     db_session.add(vol)
@@ -335,16 +335,16 @@ def test_an_existing_volume_is_updated_and_keeps_its_project_stem_and_code(synce
 
 @pytest.mark.unit
 def test_a_queue_update_never_changes_a_record_status(synced, db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record
     project = Project(name=LIST_NAME)
     db_session.add(project)
     db_session.commit()
-    vol = Collection(project_id=project.id, name="T", external_id="xx-test-901", filename_stem="xx-test-901")
+    vol = Volume(project_id=project.id, name="T", external_id="xx-test-901", filename_stem="xx-test-901")
     db_session.add(vol)
     db_session.commit()
-    rec = Record(collection_id=vol.id, title="f1", status="approved", capture_mode="single")
+    rec = Record(volume_id=vol.id, title="f1", status="approved", capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     _sync(db_session, QueueTransport(queues=[_queue([_qitem(action="spot-recapture",
@@ -393,12 +393,12 @@ def test_a_withdrawn_item_whose_volume_has_records_changes_nothing_and_is_applie
 
 @pytest.mark.unit
 def test_invalid_items_are_skipped_with_reason_codes(synced, db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     project = Project(name="Otro")
     db_session.add(project)
     db_session.commit()
-    db_session.add(Collection(project_id=project.id, name="sin código", filename_stem="xx-test-904"))
+    db_session.add(Volume(project_id=project.id, name="sin código", filename_stem="xx-test-904"))
     db_session.commit()
     items = [
         _qitem("xx-test-901", filenameStem="xx-test-999"),
@@ -479,7 +479,7 @@ def test_the_queue_appears_in_the_digitisation_lists(client, synced, db_session)
     by_code = {i["referenceCode"]: i for i in queue["items"]}
     assert by_code["xx-test-901"]["assignee"] == "ana"
     assert by_code["xx-test-901"]["withdrawn"] is False
-    assert by_code["xx-test-901"]["collectionId"] == _volumes(db_session)["xx-test-901"].id
+    assert by_code["xx-test-901"]["volumeId"] == _volumes(db_session)["xx-test-901"].id
     assert by_code["xx-test-902"]["withdrawn"] is True
 
 
@@ -513,7 +513,7 @@ def test_notes_come_from_the_newest_of_a_file_import_and_a_queue_revision(client
         vid = _volumes(db_session)["xx-test-901"].id
         for entry in _lists(client):
             for item in entry["items"]:
-                if item["collectionId"] == vid:
+                if item["volumeId"] == vid:
                     return item["notes"]
         return None
 
@@ -628,10 +628,10 @@ def test_the_migration_upgrade_and_downgrade(tmp_path):
 
 
 @pytest.mark.unit
-def test_the_collection_read_schema_exposes_assignee_and_hidden():
-    from app.schemas.collection import CollectionRead, CollectionUpdate
-    assert {"assignee_username", "queue_hidden_at"} <= set(CollectionRead.model_fields)
-    assert not {"assignee_username", "queue_hidden_at"} & set(CollectionUpdate.model_fields)
+def test_the_volume_read_schema_exposes_assignee_and_hidden():
+    from app.schemas.volume import VolumeRead, VolumeUpdate
+    assert {"assignee_username", "queue_hidden_at"} <= set(VolumeRead.model_fields)
+    assert not {"assignee_username", "queue_hidden_at"} & set(VolumeUpdate.model_fields)
 
 
 # ---------------------------------------------------------------------------
@@ -901,8 +901,8 @@ def test_a_rate_limited_operators_send_takes_the_link_backoff(fisqua, reports_ro
 def test_unknown_item_ids_in_the_ack_answer_are_logged_once_and_not_sent_again(
         synced, db_session, monkeypatch, caplog):
     import logging
-    from app.core import fisqua_queue
-    monkeypatch.setattr(fisqua_queue, "_unknown_item_ids", set())
+    from app.core import fisqua_queue_sync
+    monkeypatch.setattr(fisqua_queue_sync, "_unknown_item_ids", set())
     a, b = _qitem("xx-test-901"), _qitem("xx-test-902")
     transport = QueueTransport(
         queues=[_queue([a, b], "r1"), _queue([a, b], "r2")],
@@ -980,10 +980,10 @@ def test_the_live_entry_gets_the_volume_when_a_withdrawn_one_names_the_same_code
     _sync(db_session, QueueTransport(queues=[_queue(items)], acks=[_ok_ack()]))
     vol = _volumes(db_session)["xx-test-901"]
     by_id = {i["itemId"]: i for i in _queue_list(client)["items"]}
-    assert by_id[live["itemId"]]["collectionId"] == vol.id
+    assert by_id[live["itemId"]]["volumeId"] == vol.id
     assert by_id[live["itemId"]]["projectId"] == vol.project_id
     assert by_id[live["itemId"]]["status"] is not None
-    assert by_id[gone["itemId"]]["collectionId"] is None
+    assert by_id[gone["itemId"]]["volumeId"] is None
 
 
 @pytest.mark.unit
@@ -992,7 +992,7 @@ def test_a_withdrawn_entry_alone_keeps_the_binding(client, synced, db_session):
     _sync(db_session, QueueTransport(queues=[_queue([item], "r1")], acks=[_ok_ack()]))
     _sync(db_session, QueueTransport(queues=[_queue([{**item, "withdrawn": True}], "r2")], acks=[_ok_ack()]))
     [only] = _queue_list(client)["items"]
-    assert only["collectionId"] == _volumes(db_session)["xx-test-901"].id
+    assert only["volumeId"] == _volumes(db_session)["xx-test-901"].id
 
 
 @pytest.mark.unit

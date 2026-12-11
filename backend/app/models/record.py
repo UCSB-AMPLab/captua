@@ -1,7 +1,7 @@
-# Version: 0.3.0
+# Version: 0.5.0
 
 from datetime import datetime, timezone
-from sqlalchemy import BigInteger, Column, Integer, String, Date, DateTime, Text, ForeignKey, CheckConstraint, JSON, Boolean
+from sqlalchemy import BigInteger, Column, Float, Integer, String, Date, DateTime, Text, ForeignKey, CheckConstraint, JSON, Boolean
 from sqlalchemy.orm import relationship
 
 from app.core.db import Base
@@ -54,16 +54,16 @@ class Record(Base):
 
 	# Organizational hierarchy
 	project_id = Column(Integer, ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True)
-	collection_id = Column(Integer, ForeignKey("collections.id", ondelete="SET NULL"), nullable=True, index=True)
+	volume_id = Column(Integer, ForeignKey("volumes.id", ondelete="SET NULL"), nullable=True, index=True)
 	
 	# QA workflow. A record is born "captured" and stays there until the
-	# operator promotes the collection it belongs to (NEH-260); "in_review"
+	# operator promotes the volume it belongs to (NEH-260); "in_review"
 	# means handed over for review, which is why deletion is locked from that
 	# point on. "excluded" is set only by a Fisqua decision (contract 1.6):
 	# the opening is not a page of the volume. See app/schemas/record.py for
 	# the transition table.
 	status = Column(String(20), nullable=False, default="captured")  # captured, in_review, rejected, approved, excluded
-	sequence = Column(Integer, nullable=True)  # ordering within a collection
+	sequence = Column(Integer, nullable=True)  # ordering within a volume
 
 	# Which camera setup produced this document: "single" (one image) or
 	# "dual" (an L+R pair fired together on one shutter press). Set once at
@@ -79,10 +79,10 @@ class Record(Base):
 	# a Fisqua `missing_page` decision (app.core.fisqua_decisions), set
 	# "left" or "right" on a dual record with no current image of that side.
 	# A placeholder (app.core.record_sequence.insert_placeholders, from POST
-	# /collections/{id}/records/missing-opening or a Fisqua request) is a
+	# /volumes/{id}/records/missing-opening or a Fisqua request) is a
 	# dual record with no image and "both". The record is pending
 	# (app.core.recapture_turn) until a dual capture into it writes both
-	# images, which clears it (app.api.cameras.trigger_dual_capture), or the
+	# images, which clears it (app.api.cameras_capture.trigger_dual_capture), or the
 	# operator closes it (closed_reason below). An open one stays captured on
 	# the unit when its volume is promoted; a closed one is promoted.
 	missing_side = Column(String(5), nullable=True)
@@ -100,6 +100,21 @@ class Record(Base):
 	closed_reason = Column(String(32), nullable=True)  # foliation_skip, leaf_missing_from_volume, captured_elsewhere, other
 	closed_note = Column(Text, nullable=True)
 
+	# A camera's focal length that changed during the volume (app.core.
+	# focal_length): the warnings of the record's latest capture, a list of
+	# {"kind": "pair", "left": mm, "right": mm} and {"kind": "volume",
+	# "role": ..., "start": mm, "now": mm}, and a picture markedly less sharp
+	# than its camera's earlier ones (app.core.sharpness), {"kind":
+	# "sharpness", "role": ..., "score": ..., "baseline": ...}; or null. The
+	# three share the notice. A capture whose warning
+	# is new also raises a notice the operator dismisses: notice_at is when
+	# it was raised, and the volume's next capture is refused until
+	# dismissed_at is set. Each capture into the record rewrites all four.
+	focal_length_warnings = Column(JSON, nullable=True)
+	focal_length_notice_at = Column(DateTime, nullable=True)
+	focal_length_dismissed_at = Column(DateTime, nullable=True)
+	focal_length_dismissed_by = Column(String(255), nullable=True)
+
 	# Audit fields
 	created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 	modified_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
@@ -108,7 +123,7 @@ class Record(Base):
 	# Relationships
 	images = relationship("RecordImage", back_populates="record", cascade="all, delete-orphan")
 	project = relationship("Project", back_populates="records")
-	collection = relationship("Collection", back_populates="records")
+	volume = relationship("Volume", back_populates="records")
 	annotations = relationship("RecordAnnotation", back_populates="record", cascade="all, delete-orphan", order_by="RecordAnnotation.created_at.desc()")
 	rejections = relationship("RecordRejection", back_populates="record", cascade="all, delete-orphan", order_by="RecordRejection.rejected_at.desc()")
 	# No delete cascade: a deleted record's history is kept. On delete the ORM
@@ -116,10 +131,10 @@ class Record(Base):
 	# in the database.
 	status_changes = relationship("RecordStatusChange", back_populates="record", order_by="RecordStatusChange.id.desc()")
 
-	# Constraint: must have either project_id OR collection_id (or neither, but not both)
+	# Constraint: must have either project_id OR volume_id (or neither, but not both)
 	__table_args__ = (
 		CheckConstraint(
-			'NOT (project_id IS NOT NULL AND collection_id IS NOT NULL)',
+			'NOT (project_id IS NOT NULL AND volume_id IS NOT NULL)',
 			name='check_record_single_parent'
 		),
 		CheckConstraint(
@@ -224,6 +239,11 @@ class RecordImage(Base):
 	preview_freed_at = Column(DateTime, nullable=True)
 	preview_freed_bytes = Column(BigInteger, nullable=True)
 
+	# The picture's sharpness score (app.core.sharpness), measured when it
+	# was captured; null when it has no detail to judge, could not be read,
+	# or was not captured by this release.
+	sharpness = Column(Float, nullable=True)
+
 	__table_args__ = (
 		CheckConstraint(
 			"rotate_deg IS NULL OR rotate_deg IN (0, 90, 180, 270)",
@@ -271,6 +291,10 @@ class RecordAnnotation(Base):
 	record = relationship("Record", back_populates="annotations")
 
 
+# The sides record_rejections.side may hold, or null (migration c4e6a8b0d2f3).
+REJECTION_SIDE_CHECK = "side IS NULL OR side IN ('left','right','both')"
+
+
 class RecordRejection(Base):
 	"""
 	Audit record of a single rejection event on a Record (NEH-208).
@@ -290,6 +314,12 @@ class RecordRejection(Base):
 
 	predefined_reason = Column(String(20), nullable=False)  # one of PREDEFINED_REJECTION_REASONS (app/schemas/record.py)
 	comment = Column(Text, nullable=True)
+	# Which image of a pair Fisqua rejected (contract 1.3 §9.5): "left",
+	# "right" or "both", the image's role; null for a rejection of the whole
+	# opening, as every local rejection and every one of a single-image
+	# opening is (app.core.fisqua_decisions). It tells the operator what to
+	# fix; the pair is still retaken whole.
+	side = Column(String(5), nullable=True)
 
 	rejected_by = Column(String(255), nullable=True)
 	rejected_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
@@ -303,6 +333,7 @@ class RecordRejection(Base):
 			"'framing','obstruction','other')",
 			name='check_record_rejection_reason'
 		),
+		CheckConstraint(REJECTION_SIDE_CHECK, name='check_record_rejection_side'),
 	)
 
 
@@ -320,9 +351,9 @@ class RecordStatusChange(Base):
 	going NULL when its record is deleted.
 
 	A record's history outlives the record. Deleting it sets record_id to
-	NULL on its rows; collection_id, stored at each change, keeps them
-	listed under the collection the record was in, so a count of that
-	collection's reviews still includes the work done on it.
+	NULL on its rows; volume_id, stored at each change, keeps them
+	listed under the volume the record was in, so a count of that
+	volume's reviews still includes the work done on it.
 
 	Records that existed before this table have no rows for their earlier
 	changes. Nothing is backfilled, because the only candidate, modified_at,
@@ -332,10 +363,10 @@ class RecordStatusChange(Base):
 
 	id = Column(Integer, primary_key=True, index=True)
 	record_id = Column(Integer, ForeignKey("records.id", ondelete="SET NULL"), nullable=True, index=True)
-	# The collection the record was in when the change was made. Read only
+	# The volume the record was in when the change was made. Read only
 	# once the record is deleted: a live record's history follows the record
-	# to its current collection.
-	collection_id = Column(Integer, ForeignKey("collections.id", ondelete="SET NULL"), nullable=True, index=True)
+	# to its current volume.
+	volume_id = Column(Integer, ForeignKey("volumes.id", ondelete="SET NULL"), nullable=True, index=True)
 
 	from_status = Column(String(20), nullable=False)
 	to_status = Column(String(20), nullable=False)

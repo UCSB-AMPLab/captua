@@ -1,7 +1,7 @@
 """
 Pytest configuration and fixtures for the Captua backend tests.
 
-Version: 0.4.0
+Version: 0.5.0
 """
 
 import os
@@ -15,6 +15,31 @@ from pathlib import Path
 backend_dir = Path(__file__).parent.parent
 if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
+
+
+def _send_the_interface_version_by_default():
+    """Every test client sends X-Captua-Interface-Version with the backend's own version.
+
+    The backend refuses a write without it (app.core.interface_version), as
+    it refuses one from an interface build of another version. Every client
+    the tests build, here or in a test, sends it, as the interface does; a
+    test that needs a request without it removes it from its client's
+    headers.
+    """
+    import starlette.testclient
+
+    init = starlette.testclient.TestClient.__init__
+
+    def with_interface_version(self, *args, **kwargs):
+        init(self, *args, **kwargs)
+        from app.core.interface_version import HEADER, own_version
+
+        self.headers.setdefault(HEADER, own_version())
+
+    starlette.testclient.TestClient.__init__ = with_interface_version
+
+
+_send_the_interface_version_by_default()
 
 
 @pytest.fixture(scope="session")
@@ -279,8 +304,8 @@ def db_session(override_projects_root):
 
     # Import all models so their tables are registered on Base.metadata
     from app.models import (  # noqa: F401
-        user, project, project_member, collection, record, camera, system_log,
-        offsite_object, fisqua, unit_settings, capture_request, colour_card, adoption_request,
+        user, project, project_member, volume, record, camera, system_log,
+        offsite_object, fisqua, unit_settings, capture_request, colour_card, adoption_request, quick_scan,
     )
     
     temp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
@@ -370,18 +395,21 @@ def test_project(db_session, test_user):
 @pytest.fixture(autouse=True)
 def _clean_process_state():
     """Every test starts and ends with no unit work counted, no restart pending, no offsite block,
-    a clear restart latch, no shutdown begun and no capture id in flight or closed: these are
-    process-wide (app.core.unit_activity, app.core.restart_latch, app.core.capture_requests), so
-    one test's leftovers would otherwise reach the next."""
-    from app.core import capture_requests, restart_latch, unit_activity
+    a clear restart latch, no shutdown begun, no capture id in flight or closed and no camera work
+    noted: these are process-wide (app.core.unit_activity, app.core.restart_latch,
+    app.core.capture_requests, app.core.camera_hold), so one test's leftovers would otherwise
+    reach the next."""
+    from app.core import camera_hold, capture_requests, restart_latch, unit_activity
 
     unit_activity._reset_for_tests()
     restart_latch._reset_for_tests()
     capture_requests._reset_for_tests()
+    camera_hold._reset_for_tests()
     yield
     unit_activity._reset_for_tests()
     restart_latch._reset_for_tests()
     capture_requests._reset_for_tests()
+    camera_hold._reset_for_tests()
 
 
 @pytest.fixture(autouse=True)
@@ -432,6 +460,19 @@ def _no_real_chdk_keepalive_thread(request, monkeypatch):
     monkeypatch.setattr(chdk_backend, "_start_thread", _UnstartedThread)
 
 
+@pytest.fixture(autouse=True)
+def _no_reduced_preview_worker(monkeypatch):
+    """No capture or upload in a test makes its reduced preview on the background worker.
+
+    The worker writes into the volume's `thumbnails/` at a moment the test
+    does not control, after the test may have checked or removed that
+    directory. A test of the worker turns it on itself.
+    """
+    from app.core import reduced_preview
+
+    monkeypatch.setattr(reduced_preview.worker, "enabled", False)
+
+
 def _rpicam_listing_not_run():
     from app.core import camera_kind
 
@@ -471,6 +512,6 @@ def _camera_kind_isolated(monkeypatch, tmp_path_factory):
 @pytest.fixture(autouse=True)
 def _gphoto2_init_backoff_isolated(monkeypatch):
     """Each test owns its process-wide failed-init back-off state."""
-    from capture.backends import gphoto2_backend
+    from capture.backends import gphoto2_init
 
-    monkeypatch.setattr(gphoto2_backend, "_init_backoff", {})
+    monkeypatch.setattr(gphoto2_init, "_init_backoff", {})

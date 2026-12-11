@@ -25,7 +25,7 @@ G. The image file routes serve a testing image to the testing account and
 
     python -m pytest tests/unit/test_testing_space_access.py
 
-Version: 0.4.1
+Version: 0.5.0
 """
 
 import ast
@@ -62,6 +62,10 @@ ROLE_LISTS_BEFORE = {
     ('GET', '/records/images/{img_id}/file'): (('admin', 'operator', 'reviewer'),),
     ('GET', '/records/images/{img_id}/preview'): (('admin', 'operator', 'reviewer'),),
     ('GET', '/records/images/{img_id}/thumbnail'): (('admin', 'operator', 'reviewer'),),
+    ('GET', '/records/images/{img_id}/reduced'): (('admin', 'operator', 'reviewer'),),
+    ('GET', '/records/images/{img_id}/full-size'): (('admin', 'operator', 'reviewer'),),
+    ('POST', '/records/images/{img_id}/full-size'): (('admin', 'operator'),),
+    ('GET', '/records/images/{img_id}/full-size/file'): (('admin', 'operator', 'reviewer'),),
     ('GET', '/records/{rec_id}/annotations'): (('admin', 'operator', 'reviewer'),),
     ('POST', '/records/{rec_id}/annotations'): (('admin', 'operator', 'reviewer'),),
     ('DELETE', '/records/annotations/{annotation_id}'): (('admin', 'operator', 'reviewer'),),
@@ -85,12 +89,19 @@ ROLE_LISTS_BEFORE = {
     ('DELETE', '/cameras/focus-lock/{camera_index}'): (('admin', 'operator'),),
     ('POST', '/cameras/settings/{camera_index}'): (('admin', 'operator'),),
     ('POST', '/cameras/test-capture/{camera_index}'): (('admin', 'operator'),),
+    ('GET', '/cameras/alignment'): (('admin', 'operator', 'reviewer'),),
+    ('POST', '/cameras/alignment-check/{camera_index}'): (('admin', 'operator'),),
+    ('POST', '/cameras/alignment/{camera_index}'): (('admin',),),
     ('POST', '/cameras/capture'): (('admin', 'operator'),),
     ('POST', '/cameras/capture/dual'): (('admin', 'operator'),),
     ('GET', '/cameras/capture-requests/{client_capture_id}'): (('admin', 'operator'),),
+    ('GET', '/cameras/focal-length-notice'): (('admin', 'operator', 'reviewer'),),
+    ('POST', '/cameras/focal-length-notice/dismiss'): (('admin', 'operator'),),
     ('POST', '/cameras/calibrate'): (('admin', 'operator'),),
     ('POST', '/cameras/calibrate/white-balance'): (('admin', 'operator'),),
     ('POST', '/cameras/calibrate/white-balance/manual'): (('admin', 'operator'),),
+    ('GET', '/cameras/exposure'): (('admin', 'operator', 'reviewer'),),
+    ('PUT', '/cameras/exposure'): (('admin',),),
     ('GET', '/cameras/dslr/{camera_index}/settings'): (('admin', 'operator', 'reviewer'),),
     ('PUT', '/cameras/dslr/{camera_index}/settings'): (('admin', 'operator'),),
     ('PUT', '/cameras/{camera_index}/orientation'): (('admin', 'operator'),),
@@ -105,49 +116,51 @@ ROLE_LISTS_BEFORE = {
     ('POST', '/projects/{project_id}/add_record/{rec_id}'): (('admin', 'operator'),),
     ('POST', '/projects/{project_id}/remove_record/{rec_id}'): (('admin', 'operator'),),
     ('PUT', '/projects/{project_id}'): (('admin', 'operator'),),
-    ('POST', '/projects/{project_id}/move-collections'): (('admin', 'operator'),),
+    ('POST', '/projects/{project_id}/move-volumes'): (('admin', 'operator'),),
     ('DELETE', '/projects/{project_id}'): (('admin',),),
     ('POST', '/projects/{project_id}/initialize'): (('admin', 'operator'),),
     ('GET', '/projects/{project_id}/records'): (('admin', 'operator', 'reviewer'),),
     ('GET', '/projects/{project_id}/members'): (('admin', 'operator', 'reviewer'),),
     ('POST', '/projects/{project_id}/members'): (('admin',),),
     ('DELETE', '/projects/{project_id}/members/{user_id}'): (('admin',),),
-    ('POST', '/collections/'): (('admin', 'operator'),),
-    ('GET', '/collections/'): (('admin', 'operator', 'reviewer'),),
-    ('GET', '/collections/count'): (('admin', 'operator', 'reviewer'),),
-    ('GET', '/collections/to-send'): (('admin', 'operator'),),
-    ('GET', '/collections/{collection_id}'): (('admin', 'operator', 'reviewer'),),
-    ('GET', '/collections/{collection_id}/offsite'): (('admin', 'operator', 'reviewer'),),
-    ('POST', '/collections/{collection_id}/release-from-unit'): (('admin',),),
-    ('POST', '/collections/{collection_id}/keep-on-unit'): (('admin',),),
-    ('GET', '/collections/{collection_id}/offsite/free'): (('admin', 'operator'),),
-    ('POST', '/collections/{collection_id}/offsite/free'): (('admin', 'operator'),),
-    ('POST', '/collections/{collection_id}/offsite/restore'): (('admin',),),
-    ('GET', '/collections/{collection_id}/offsite/jobs/{job_id}'): (('admin', 'operator'),),
-    ('GET', '/collections/{collection_id}/capture-manifest'): (('admin', 'operator'),),
-    ('GET', '/collections/{collection_id}/colour-card'): (('admin', 'operator'),),
-    ('POST', '/collections/{collection_id}/colour-card/sets'): (('admin', 'operator'),),
-    ('POST', '/collections/{collection_id}/colour-card/sets/{set_id}/shots'): (('admin', 'operator'),),
-    ('POST', '/collections/{collection_id}/colour-card/sets/{set_id}/complete'): (('admin', 'operator'),),
-    ('POST', '/collections/{collection_id}/colour-card/skip'): (('admin', 'operator'),),
-    ('GET', '/collections/{collection_id}/colour-card/shots/{shot_id}/preview'): (('admin', 'operator', 'reviewer'),),
-    ('GET', '/collections/{collection_id}/hierarchy'): (('admin', 'operator', 'reviewer'),),
-    ('PATCH', '/collections/{collection_id}'): (('admin', 'operator'),),
-    ('POST', '/collections/{collection_id}/move-records'): (('admin', 'operator'),),
-    ('DELETE', '/collections/{collection_id}'): (('admin', 'operator'),),
-    ('PATCH', '/collections/{collection_id}/records/reorder'): (('admin', 'operator'),),
-    ('POST', '/collections/{collection_id}/records/missing-opening'): (('admin', 'operator'),),
-    ('POST', '/collections/{collection_id}/images/renumber'): (('admin', 'operator'),),
-    ('POST', '/collections/{collection_id}/promote'): (('admin', 'operator'),),
-    ('POST', '/collections/{collection_id}/take-back'): (('admin', 'operator'),),
-    ('GET', '/collections/{collection_id}/status-changes'): (('admin', 'operator', 'reviewer'),),
-    ('POST', '/collections/{collection_id}/export'): (('admin', 'operator', 'reviewer'),),
-    ('GET', '/collections/{collection_id}/export/status/{job_id}'): (('admin', 'operator', 'reviewer'),),
-    ('GET', '/collections/{collection_id}/export/download'): (('admin', 'operator', 'reviewer'),),
-    ('GET', '/collections/{source_id}/adopt-into/{target_id}'): (('admin',),),
-    ('POST', '/collections/{source_id}/adopt-into/{target_id}'): (('admin',),),
-    ('POST', '/collections/{collection_id}/usb-copy'): (('admin',),),
-    ('GET', '/collections/{collection_id}/usb-copy/status/{job_id}'): (('admin',),),
+    ('POST', '/volumes/'): (('admin', 'operator'),),
+    ('GET', '/volumes/'): (('admin', 'operator', 'reviewer'),),
+    ('GET', '/volumes/count'): (('admin', 'operator', 'reviewer'),),
+    ('GET', '/volumes/to-send'): (('admin', 'operator'),),
+    ('GET', '/volumes/{volume_id}'): (('admin', 'operator', 'reviewer'),),
+    ('GET', '/volumes/{volume_id}/offsite'): (('admin', 'operator', 'reviewer'),),
+    ('POST', '/volumes/{volume_id}/release-from-unit'): (('admin',),),
+    ('POST', '/volumes/{volume_id}/keep-on-unit'): (('admin',),),
+    ('GET', '/volumes/{volume_id}/offsite/free'): (('admin', 'operator'),),
+    ('POST', '/volumes/{volume_id}/offsite/free'): (('admin', 'operator'),),
+    ('POST', '/volumes/{volume_id}/offsite/restore'): (('admin',),),
+    ('GET', '/volumes/{volume_id}/offsite/jobs/{job_id}'): (('admin', 'operator'),),
+    ('GET', '/volumes/{volume_id}/capture-manifest'): (('admin', 'operator'),),
+    ('GET', '/volumes/{volume_id}/colour-card'): (('admin', 'operator'),),
+    ('POST', '/volumes/{volume_id}/colour-card/sets'): (('admin', 'operator'),),
+    ('POST', '/volumes/{volume_id}/colour-card/sets/{set_id}/shots'): (('admin', 'operator'),),
+    ('POST', '/volumes/{volume_id}/colour-card/sets/{set_id}/complete'): (('admin', 'operator'),),
+    ('POST', '/volumes/{volume_id}/colour-card/skip'): (('admin', 'operator'),),
+    ('GET', '/volumes/{volume_id}/colour-card/shots/{shot_id}/preview'): (('admin', 'operator', 'reviewer'),),
+    ('GET', '/volumes/{volume_id}/hierarchy'): (('admin', 'operator', 'reviewer'),),
+    ('PATCH', '/volumes/{volume_id}'): (('admin', 'operator'),),
+    ('POST', '/volumes/{volume_id}/move-records'): (('admin', 'operator'),),
+    ('DELETE', '/volumes/{volume_id}'): (('admin', 'operator'),),
+    ('PATCH', '/volumes/{volume_id}/records/reorder'): (('admin', 'operator'),),
+    ('POST', '/volumes/{volume_id}/records/missing-opening'): (('admin', 'operator'),),
+    ('POST', '/volumes/{volume_id}/images/renumber'): (('admin', 'operator'),),
+    ('POST', '/volumes/{volume_id}/promote'): (('admin', 'operator'),),
+    ('POST', '/volumes/{volume_id}/take-back'): (('admin', 'operator'),),
+    ('GET', '/volumes/{volume_id}/exchange-pages'): (('admin',),),
+    ('POST', '/volumes/{volume_id}/exchange-pages'): (('admin',),),
+    ('GET', '/volumes/{volume_id}/status-changes'): (('admin', 'operator', 'reviewer'),),
+    ('POST', '/volumes/{volume_id}/export'): (('admin', 'operator', 'reviewer'),),
+    ('GET', '/volumes/{volume_id}/export/status/{job_id}'): (('admin', 'operator', 'reviewer'),),
+    ('GET', '/volumes/{volume_id}/export/download'): (('admin', 'operator', 'reviewer'),),
+    ('GET', '/volumes/{source_id}/adopt-into/{target_id}'): (('admin',),),
+    ('POST', '/volumes/{source_id}/adopt-into/{target_id}'): (('admin',),),
+    ('POST', '/volumes/{volume_id}/usb-copy'): (('admin',),),
+    ('GET', '/volumes/{volume_id}/usb-copy/status/{job_id}'): (('admin',),),
     ('GET', '/auth/setup/status'): (),
     ('POST', '/auth/register'): (),
     ('POST', '/auth/login'): (),
@@ -158,6 +171,7 @@ ROLE_LISTS_BEFORE = {
     ('GET', '/auth/users/{user_id}'): (('admin',),),
     ('PATCH', '/auth/users/{user_id}/role'): (('admin',),),
     ('PATCH', '/auth/users/{user_id}/active'): (('admin',),),
+    ('PATCH', '/auth/users/{user_id}/quick-scan'): (('admin',),),
     ('PUT', '/auth/users/{user_id}/password'): (('admin',),),
     ('DELETE', '/auth/users/{user_id}'): (('admin',),),
     ('GET', '/users/me'): (),
@@ -181,6 +195,7 @@ ROLE_LISTS_BEFORE = {
     ('POST', '/system/offsite'): (('admin',),),
     ('GET', '/system/offsite/template'): (('admin',),),
     ('POST', '/system/offsite/import'): (('admin',),),
+    ('POST', '/system/offsite/upload-run'): (('admin', 'operator'),),
     ('GET', '/system/adoption'): (('admin',),),
     ('POST', '/system/adoption/repair'): (('admin',),),
     ('GET', '/system/adoption/requests/{request_id}'): (('admin',),),
@@ -199,7 +214,7 @@ ROLE_LISTS_BEFORE = {
     ('GET', '/system/camera-kind'): (('admin', 'operator', 'reviewer'),),
     ('PUT', '/system/camera-kind'): (('admin',),),
     ('DELETE', '/system/camera-kind'): (('admin',),),
-    ('GET', '/activity/collections'): (('admin', 'operator', 'reviewer'),),
+    ('GET', '/activity/volumes'): (('admin', 'operator', 'reviewer'),),
     ('GET', '/activity/daily'): (('admin', 'operator', 'reviewer'),),
     ('POST', '/imports/digitisation-list'): (('admin', 'operator'),),
     ('GET', '/imports/digitisation-lists'): (('admin', 'operator', 'reviewer'),),
@@ -212,6 +227,28 @@ ROLE_LISTS_BEFORE = {
     ('POST', '/network/wifi/join'): (('admin', 'operator'),),
     ('DELETE', '/network/wifi/saved/{uuid}'): (('admin', 'operator'),),
     ('GET', '/network/tailscale'): (('admin', 'operator', 'reviewer'),),
+    # Quick scan: an administrator or an operator with quick scan switched on (RoleChecker's needs_quick_scan).
+    ('GET', '/quick-scan/session'): (('admin', 'operator'),),
+    ('POST', '/quick-scan/session'): (('admin', 'operator'),),
+    ('POST', '/quick-scan/sessions/{session_id}/capture'): (('admin', 'operator'),),
+    ('GET', '/quick-scan/sessions/{session_id}/images/{seq}/thumbnail'): (('admin', 'operator'),),
+    ('GET', '/quick-scan/sessions/{session_id}/images/{seq}/file'): (('admin', 'operator'),),
+    ('DELETE', '/quick-scan/sessions/{session_id}/images/{seq}'): (('admin', 'operator'),),
+    ('GET', '/quick-scan/sessions/{session_id}/download'): (('admin', 'operator'),),
+    ('POST', '/quick-scan/sessions/{session_id}/collected'): (('admin', 'operator'),),
+    ('POST', '/quick-scan/sessions/{session_id}/discard'): (('admin', 'operator'),),
+    ('POST', '/quick-scan/session/finish'): (('admin', 'operator'),),
+    ('GET', '/quick-scan/usb-drives'): (('admin', 'operator'),),
+    ('POST', '/quick-scan/sessions/{session_id}/usb-copy'): (('admin', 'operator'),),
+    ('GET', '/quick-scan/sessions/{session_id}/usb-copy/status/{job_id}'): (('admin', 'operator'),),
+    ('POST', '/quick-scan/hold/release'): (('admin',),),
+    # Everyone's quick scans: the administrator's view (app.api.quick_scan_admin).
+    ('GET', '/quick-scan/sessions'): (('admin',),),
+    ('GET', '/quick-scan/sessions/{session_id}/admin'): (('admin',),),
+    ('GET', '/quick-scan/sessions/{session_id}/admin/images/{seq}/thumbnail'): (('admin',),),
+    ('GET', '/quick-scan/sessions/{session_id}/admin/images/{seq}/file'): (('admin',),),
+    ('GET', '/quick-scan/sessions/{session_id}/admin/download'): (('admin',),),
+    ('DELETE', '/quick-scan/sessions/{session_id}/admin'): (('admin',),),
     ('GET', '/health'): (),
 }
 
@@ -311,19 +348,20 @@ def _query_and_body_names(dependant):
 # Path parameters that name material, by name, and the kind each names.
 PATH_MATERIAL = {
     "project_id": "project",
-    "collection_id": "collection",
+    "volume_id": "volume",
     "rec_id": "record",
     "img_id": "image",
     "annotation_id": "annotation",
-    "source_id": "collection",
-    "target_id": "collection",
+    "source_id": "volume",
+    "target_id": "volume",
 }
 # `id` names a camera settings row on these routes; each row belongs to one image.
 CAMERA_SETTINGS_PATHS = {"/cameras/{id}", "/cameras/settings/{id}"}
 # Path parameters that name no material, and why.
 PATH_NOT_MATERIAL = {
     "camera_index": "a camera body's index on the unit",
-    "job_id": "an export or offsite job; the handler answers 404 unless the job is the path's volume's",
+    "job_id": "an export, offsite or USB copy job; the handler answers 404 unless the job is the path's volume's, "
+              "or for a quick scan's copy, unless the caller started it for the path's session",
     "set_id": "a volume's set of colour card shots; the handler answers 404 unless it is the path's volume's",
     "shot_id": "a colour card shot; the handler answers 404 unless it is of the path's volume",
     "user_id": "a user account",
@@ -333,14 +371,17 @@ PATH_NOT_MATERIAL = {
     "client_capture_id": "a client's id for one capture request; the lookup answers only a stored capture whose "
                          "record is in the caller's space, and 404 for any other",
     "request_id": "a client's id for one adoption request; adoptions are an administrator's and real work only",
+    "session_id": "a quick scan session; the handler answers 404 unless it is the caller's, or the caller is an "
+                  "administrator on an administrator's route (app.api.quick_scan_admin)",
+    "seq": "a picture's number within a quick scan session, read only within the caller's own session",
 }
 # Query and body fields that name material, and the kind each names.
 FIELD_MATERIAL = {
     "project_id": "project",
     "target_project_id": "project",
-    "collection_id": "collection",
-    "parent_collection_id": "collection",
-    "target_collection_id": "collection",
+    "volume_id": "volume",
+    "parent_volume_id": "volume",
+    "target_volume_id": "volume",
     "record_id": "record",
     "after_record_id": "record",
     "afterRecordId": "record",
@@ -526,8 +567,46 @@ def test_the_role_checker_admits_the_testing_account_where_the_table_does():
         for checker in _role_checkers(dependant):
             assert checker.admits(tester, (method, path)) is ROUTES[(method, path)].testing, (method, path)
             for role in ("admin", "operator", "reviewer"):
-                user = User(username=role, role=role, is_active=True)
-                assert checker.admits(user, (method, path)) is (role in checker.allowed_roles), (method, path)
+                for flag in (False, True):
+                    user = User(username=role, role=role, is_active=True, quick_scan=flag)
+                    expected = role in checker.allowed_roles and (flag or not checker.needs_quick_scan)
+                    assert checker.admits(user, (method, path)) is expected, (method, path, role, flag)
+
+
+QUICK_SCAN_NEEDS_SWITCH = {
+    ("POST", "/quick-scan/session"),
+    ("POST", "/quick-scan/sessions/{session_id}/capture"),
+}
+
+# The administrator's quick scan routes: not a quick scan route of the caller's own, so no quick_scan entry.
+QUICK_SCAN_ADMIN = {
+    ("POST", "/quick-scan/hold/release"),
+    ("GET", "/quick-scan/sessions"),
+    ("GET", "/quick-scan/sessions/{session_id}/admin"),
+    ("GET", "/quick-scan/sessions/{session_id}/admin/images/{seq}/thumbnail"),
+    ("GET", "/quick-scan/sessions/{session_id}/admin/images/{seq}/file"),
+    ("GET", "/quick-scan/sessions/{session_id}/admin/download"),
+    ("DELETE", "/quick-scan/sessions/{session_id}/admin"),
+}
+
+
+@pytest.mark.unit
+def test_the_quick_scan_routes_need_the_switch_and_their_entries_say_so():
+    """Starting a session and a capture need the switch; every /quick-scan entry but an administrator's has
+    quick_scan=True; the testing account reaches no /quick-scan route."""
+    from app.core.space_routes import ROUTES
+    for method, path, context in _route_contexts():
+        dependant = _dependant(context)
+        if dependant is None:
+            continue
+        needs = [c.needs_quick_scan for c in _role_checkers(dependant)]
+        on_quick_scan = path.startswith("/quick-scan/") and (method, path) not in QUICK_SCAN_ADMIN
+        # Starting a session and a capture need the switch; the owner's reading, deletion, download,
+        # volume and discard of their own pictures need the role and ownership only.
+        switch = (method, path) in QUICK_SCAN_NEEDS_SWITCH
+        assert needs == ([switch] if on_quick_scan else [False] * len(needs)), (method, path)
+        # Which routes admit the quick-scan-only account is section H's.
+        assert not ROUTES[(method, path)].testing or not on_quick_scan, (method, path)
 
 
 # ---------------------------------------------------------------------------
@@ -545,7 +624,7 @@ class World:
     def __init__(self, db, root, names=None):
         from app.core.security import create_access_token
         from app.models.camera import CameraSettings
-        from app.models.collection import Collection
+        from app.models.volume import Volume
         from app.models.project import Project
         from app.models.record import Record, RecordAnnotation, RecordImage
         from app.models.user import User
@@ -572,14 +651,14 @@ class World:
             db.commit()
             vols = []
             for n in (1, 2):
-                vol = Collection(name=given.get("volume", f"Tomo {tag}") + f" {n}",
+                vol = Volume(name=given.get("volume", f"Tomo {tag}") + f" {n}",
                                  filename_stem=stem if n == 1 else f"{base}{tag}-{n}",
                                  external_id=stem if n == 1 and names else None,
                                  project_id=project.id, **({"kept_on_unit": True} if names and n == 1 else {}))
                 db.add(vol)
                 db.commit()
                 vols.append(vol)
-            rec = Record(title=given.get("record", f"r {tag}"), collection_id=vols[0].id, status="captured",
+            rec = Record(title=given.get("record", f"r {tag}"), volume_id=vols[0].id, status="captured",
                          capture_mode="single", sequence=1)
             db.add(rec)
             db.commit()
@@ -611,7 +690,7 @@ class World:
         return {
             "project": lambda: self.P[space].id,
             "project_name": lambda: self.P[space].display_name if caller == "testing" else self.P[space].name,
-            "collection": lambda: self.V[space].id,
+            "volume": lambda: self.V[space].id,
             "record": lambda: self.R[space].id,
             "record_list": lambda: [self.R[space].id],
             "image": lambda: self.I[space].id,
@@ -624,12 +703,12 @@ class World:
         """Every row of the material's tables, read afresh."""
         from sqlalchemy import select
         from app.models.camera import CameraSettings
-        from app.models.collection import Collection
+        from app.models.volume import Volume
         from app.models.project import Project
         from app.models.record import Record, RecordAnnotation, RecordImage
         self.db.expire_all()
         return {m.__tablename__: sorted(tuple(r) for r in self.db.execute(select(m.__table__)).all())
-                for m in (Project, Collection, Record, RecordImage, RecordAnnotation, CameraSettings)}
+                for m in (Project, Volume, Record, RecordImage, RecordAnnotation, CameraSettings)}
 
 
 @pytest.fixture
@@ -659,7 +738,8 @@ def _role_admitted(caller, key, entry):
 _DUMMY_PATH = {"camera_index": "0", "job_id": "no-such-job", "list_id": "0", "position": "0", "uuid": "x",
                "set_id": "999999", "shot_id": "999999",
                "client_capture_id": "00000000-0000-4000-8000-000000000000",
-               "request_id": "00000000-0000-4000-8000-000000000000"}
+               "request_id": "00000000-0000-4000-8000-000000000000",
+               "session_id": "0" * 32, "seq": "1"}
 
 
 def _body_base(world, key, space, caller):
@@ -669,7 +749,7 @@ def _body_base(world, key, space, caller):
         ("POST", "/records/bulk-status"): lambda: {"status": "in_review"},
         ("POST", "/cameras/capture"): lambda: {"project_name": world.value("project_name", space, caller)},
         ("POST", "/cameras/capture/dual"): lambda: {"project_name": world.value("project_name", space, caller)},
-        ("POST", "/collections/"): lambda: {"name": "Nuevo", "filename_stem": (T if space else "xx-") + "zz-1"},
+        ("POST", "/volumes/"): lambda: {"name": "Nuevo", "filename_stem": (T if space else "xx-") + "zz-1"},
     }.get(key, dict)()
 
 
@@ -782,10 +862,10 @@ def test_an_admins_space_parameter_decides_its_list_targets(world, client, calle
     """On a list route an administrator's targets are read in the space `space` asks for."""
     real, test = world.V[REAL].id, world.V[TESTING].id
     h = world.headers[caller]
-    assert _not_found(client.get("/records/", params={"collection_id": test}, headers=h))
+    assert _not_found(client.get("/records/", params={"volume_id": test}, headers=h))
     if caller == "admin":
-        assert client.get("/records/", params={"collection_id": test, "space": "testing"}, headers=h).status_code == 200
-        assert _not_found(client.get("/records/", params={"collection_id": real, "space": "testing"}, headers=h))
+        assert client.get("/records/", params={"volume_id": test, "space": "testing"}, headers=h).status_code == 200
+        assert _not_found(client.get("/records/", params={"volume_id": real, "space": "testing"}, headers=h))
     else:
         assert client.get("/records/", params={"space": "testing"}, headers=h).status_code == 403
 
@@ -809,21 +889,21 @@ def test_a_body_list_with_one_record_of_the_other_space_is_refused_whole(world, 
 def test_a_string_id_in_a_body_is_resolved_as_the_route_validates_it(world, client):
     """Pydantic takes "7" for an int; so does the rule."""
     resp = client.patch(f"/records/{world.R[TESTING].id}", headers=world.headers["testing"],
-                        json={"collection_id": str(world.V[REAL].id)})
+                        json={"volume_id": str(world.V[REAL].id)})
     assert _not_found(resp), resp.text
 
 
 @pytest.mark.unit
 def test_the_testing_account_moves_records_within_its_space_only(world, client):
     h = world.headers["testing"]
-    resp = client.post(f"/collections/{world.V[TESTING].id}/move-records", headers=h,
-                       params={"target_collection_id": world.V[REAL].id})
+    resp = client.post(f"/volumes/{world.V[TESTING].id}/move-records", headers=h,
+                       params={"target_volume_id": world.V[REAL].id})
     assert _not_found(resp), resp.text
-    resp = client.post(f"/collections/{world.V[TESTING].id}/move-records", headers=h,
-                       params={"target_collection_id": world.V2[TESTING].id})
+    resp = client.post(f"/volumes/{world.V[TESTING].id}/move-records", headers=h,
+                       params={"target_volume_id": world.V2[TESTING].id})
     assert resp.status_code == 200, resp.text
     world.db.expire_all()
-    assert world.db.get(type(world.R[TESTING]), world.R[TESTING].id).collection_id == world.V2[TESTING].id
+    assert world.db.get(type(world.R[TESTING]), world.R[TESTING].id).volume_id == world.V2[TESTING].id
 
 
 @pytest.mark.unit
@@ -865,22 +945,22 @@ LIST_CASES = {
     ("GET", "/records/to-retake"): (lambda r: {row["recordId"] for row in r.json()}, lambda w, s: {w.R[s].id}),
     ("GET", "/records/to-retake/count"): (_count, lambda w, s: {1}),
     ("GET", "/records/to-retake/summary"): (
-        lambda r: {("volume", v["collectionId"]) for v in r.json()["volumes"]} | {("pending", r.json()["pendingRecords"])},
+        lambda r: {("volume", v["volumeId"]) for v in r.json()["volumes"]} | {("pending", r.json()["pendingRecords"])},
         lambda w, s: {("volume", w.V[s].id), ("pending", 1)}),
     ("GET", "/projects/"): (_ids, lambda w, s: {w.P[s].id}),
-    ("GET", "/collections/"): (_ids, lambda w, s: {w.V[s].id, w.V2[s].id}),
-    ("GET", "/collections/count"): (_count, lambda w, s: {2}),
+    ("GET", "/volumes/"): (_ids, lambda w, s: {w.V[s].id, w.V2[s].id}),
+    ("GET", "/volumes/count"): (_count, lambda w, s: {2}),
     # Each space's one record is rejected in `listed`, so no volume has records to send;
     # tests/unit/test_volumes_to_send.py lists a volume in each space.
-    ("GET", "/collections/to-send"): (lambda r: {v["collectionId"] for v in r.json()}, lambda w, s: set()),
-    ("GET", "/activity/collections"): (lambda r: {row["collection_id"] for row in r.json()},
+    ("GET", "/volumes/to-send"): (lambda r: {v["volumeId"] for v in r.json()}, lambda w, s: set()),
+    ("GET", "/activity/volumes"): (lambda r: {row["volume_id"] for row in r.json()},
                                        lambda w, s: {w.V[s].id, w.V2[s].id}),
     ("GET", "/activity/daily"): (
         lambda r: {("images", sum(d["captured_images"] for d in r.json())),
                    ("reviewed", sum(d["reviewed_records"] for d in r.json()))},
         lambda w, s: {("images", 1), ("reviewed", 1)}),
     ("GET", "/imports/digitisation-lists"): (
-        lambda r: {i["collectionId"] for entry in r.json() for i in entry["items"] if i["collectionId"]},
+        lambda r: {i["volumeId"] for entry in r.json() for i in entry["items"] if i["volumeId"]},
         lambda w, s: {w.V[s].id}),
     ("GET", "/cameras/"): (_ids, lambda w, s: {w.CS[s].id}),
 }
@@ -894,7 +974,7 @@ def listed(world, monkeypatch):
     from app.models.record import RecordStatusChange
     for space in (REAL, TESTING):
         world.R[space].status = "rejected"
-        world.db.add(RecordStatusChange(record_id=world.R[space].id, collection_id=world.V[space].id,
+        world.db.add(RecordStatusChange(record_id=world.R[space].id, volume_id=world.V[space].id,
                                         from_status="in_review", to_status="rejected", changed_by="u-admin"))
     world.db.commit()
     entry = {"listId": str(_uuid.uuid4()), "listName": "Lista", "projectId": None, "importedAt": None,
@@ -922,7 +1002,7 @@ def test_a_list_holds_only_the_callers_space(listed, client, key, caller):
     extract, expected = LIST_CASES[key]
     h = listed.headers[caller]
     resp = client.get(path, headers=h)
-    # A list route closed to the caller's role, as GET /collections/to-send is to a reviewer.
+    # A list route closed to the caller's role, as GET /volumes/to-send is to a reviewer.
     if not _role_admitted(caller, key, ROUTES[key]):
         assert resp.status_code == 403, resp.text
         return
@@ -1035,7 +1115,7 @@ CANARY = {
            "record": "CanRealRegistro", "file": "canreal-img_0001"},
     TESTING: {"project": "CanTestProyecto", "volume": "CanTestTomo", "stem": T + "cantest-1",
               "record": "CanTestRegistro", "file": "cantest-img_0001",
-              # Made by the testing account through POST /projects/, POST /collections/ and a dual capture.
+              # Made by the testing account through POST /projects/, POST /volumes/ and a dual capture.
               "routed_project": "CanTestRutaProyecto", "routed_volume": "CanTestRutaTomo",
               "routed_record": "CanTestRutaRegistro"},
 }
@@ -1064,7 +1144,7 @@ class CanaryWorld(World):
             self.R[space].status = "rejected"
             db.add(RecordRejection(record_id=self.R[space].id, predefined_reason="blur",
                                    comment=names["record"], rejected_by="u-admin"))
-            db.add(RecordStatusChange(record_id=self.R[space].id, collection_id=self.V[space].id,
+            db.add(RecordStatusChange(record_id=self.R[space].id, volume_id=self.V[space].id,
                                       from_status="in_review", to_status="rejected", changed_by="u-admin"))
             db.commit()
         row = db.get(UnitSettings, 1)
@@ -1100,12 +1180,12 @@ class CanaryWorld(World):
         resp = client.post("/projects/", headers=h, json={"name": names["routed_project"]})
         assert resp.status_code == 200, resp.text
         self.routed_project_id = resp.json()["id"]
-        resp = client.post("/collections/", headers=h,
+        resp = client.post("/volumes/", headers=h,
                            json={"name": names["routed_volume"], "project_id": self.routed_project_id})
         assert resp.status_code == 201, resp.text
         self.routed_volume_id = resp.json()["id"]
         resp = client.post("/cameras/capture/dual", headers=h,
-                           json={"project_name": names["routed_project"], "collection_id": self.routed_volume_id,
+                           json={"project_name": names["routed_project"], "volume_id": self.routed_volume_id,
                                  "record_title": names["routed_record"]})
         assert resp.status_code == 200 and resp.json()["success"], resp.text
         self.routed_record_id = resp.json()["record_id"]
@@ -1218,7 +1298,7 @@ def test_the_canaries_are_seen_in_their_own_space(canaries, client):
     seen = client.get("/records/", headers=canaries.headers["testing"])
     assert CANARY[TESTING]["record"].encode() in seen.content
     assert CANARY[TESTING]["routed_record"].encode() in seen.content
-    seen = client.get("/collections/", headers=canaries.headers["admin"], params={"space": "testing"})
+    seen = client.get("/volumes/", headers=canaries.headers["admin"], params={"space": "testing"})
     assert CANARY[TESTING]["routed_volume"].encode() in seen.content
     seen = client.get("/system/unit", headers=canaries.headers["operator"])
     assert CANARY[REAL]["volume"].encode() in seen.content
@@ -1353,12 +1433,12 @@ def _export_bag_manifest(client, world, monkeypatch, tmp_path, volume):
     exports.mkdir(exist_ok=True)
     monkeypatch.setattr(config.settings, "EXPORTS_ROOT", str(exports))
     h = world.headers["admin"]
-    resp = client.post(f"/collections/{volume.id}/export", headers=h)
+    resp = client.post(f"/volumes/{volume.id}/export", headers=h)
     assert resp.status_code == 202, resp.text
     job = resp.json()["job_id"]
     deadline = time.time() + 15
     while True:
-        st = client.get(f"/collections/{volume.id}/export/status/{job}", headers=h).json()
+        st = client.get(f"/volumes/{volume.id}/export/status/{job}", headers=h).json()
         if st["state"] in ("done", "failed") or time.time() > deadline:
             break
         time.sleep(0.05)
@@ -1472,9 +1552,9 @@ def test_a_real_image_is_never_verified_against_a_testing_manifest(world, overri
 @pytest.mark.unit
 def test_a_scalar_query_parameter_is_checked_in_the_value_the_handler_uses(world, client):
     h = world.headers["operator"]
-    last_testing = [("collection_id", world.V[REAL].id), ("collection_id", world.V[TESTING].id)]
+    last_testing = [("volume_id", world.V[REAL].id), ("volume_id", world.V[TESTING].id)]
     assert _not_found(client.get("/records/", headers=h, params=last_testing))
-    earlier_testing = [("collection_id", world.V[TESTING].id), ("collection_id", world.V[REAL].id)]
+    earlier_testing = [("volume_id", world.V[TESTING].id), ("volume_id", world.V[REAL].id)]
     resp = client.get("/records/", headers=h, params=earlier_testing)
     assert resp.status_code == 200 and _ids(resp) == {world.R[REAL].id}, resp.text
 
@@ -1518,7 +1598,9 @@ def test_the_body_is_not_read_where_no_body_names_material(world, client, monkey
 def test_the_body_is_parsed_once_and_only_with_a_session(world, client, body_reads):
     url = f"/records/{world.R[TESTING].id}"
     client.patch(url, json={"title": "t"})
-    assert body_reads == {"json": 1, "parse": 1}, "FastAPI's own read only, without a session"
+    # FastAPI's own read, and the old-name check's (app.core.old_api_names),
+    # which reuses the parsed copy; none by the space rule without a session.
+    assert body_reads == {"json": 2, "parse": 1}, "FastAPI's and the old-name check's reads only, without a session"
     body_reads.update(json=0, parse=0)
     resp = client.patch(url, headers=world.headers["testing"], json={"title": "nuevo"})
     assert resp.status_code == 200, resp.text
@@ -1540,7 +1622,7 @@ def test_a_deeply_nested_body_answers_what_the_route_answers(world, client):
 
 @pytest.mark.unit
 def test_the_testing_account_works_its_own_material_end_to_end(world, client, override_projects_root):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
     db, h = world.db, world.headers["testing"]
@@ -1548,37 +1630,37 @@ def test_the_testing_account_works_its_own_material_end_to_end(world, client, ov
 
     assert client.patch(f"/records/{rec.id}", headers=h, json={"title": "Retitulado"}).status_code == 200
     assert client.patch(f"/records/images/{img.id}", headers=h, json={"sequence": 4}).status_code == 200
-    assert client.patch(f"/collections/{vol.id}", headers=h, json={"name": "Tomo renombrado"}).status_code == 200
-    second = Record(title="r2", collection_id=vol.id, status="captured", capture_mode="single", sequence=2)
+    assert client.patch(f"/volumes/{vol.id}", headers=h, json={"name": "Tomo renombrado"}).status_code == 200
+    second = Record(title="r2", volume_id=vol.id, status="captured", capture_mode="single", sequence=2)
     db.add(second)
     db.commit()
-    assert client.patch(f"/collections/{vol.id}/records/reorder", headers=h,
+    assert client.patch(f"/volumes/{vol.id}/records/reorder", headers=h,
                         json={"ordered_ids": [second.id, rec.id]}).status_code == 200
-    assert client.post(f"/collections/{vol.id}/images/renumber", headers=h).status_code == 200
+    assert client.post(f"/volumes/{vol.id}/images/renumber", headers=h).status_code == 200
     db.expire_all()
     assert db.get(Record, rec.id).title == "Retitulado"
-    assert db.get(Collection, vol.id).name == "Tomo renombrado"
+    assert db.get(Volume, vol.id).name == "Tomo renombrado"
     assert db.get(Record, second.id).sequence < db.get(Record, rec.id).sequence
 
     # A record moved, and a volume re-parented, inside the testing space.
-    resp = client.post(f"/collections/{vol.id}/move-records", headers=h,
-                       params={"target_collection_id": world.V2[TESTING].id})
+    resp = client.post(f"/volumes/{vol.id}/move-records", headers=h,
+                       params={"target_volume_id": world.V2[TESTING].id})
     assert resp.status_code == 200, resp.text
     db.expire_all()
-    assert db.get(Record, rec.id).collection_id == world.V2[TESTING].id
-    resp = client.post(f"/collections/{world.V2[TESTING].id}/move-records", headers=h,
-                       params={"target_collection_id": vol.id})
+    assert db.get(Record, rec.id).volume_id == world.V2[TESTING].id
+    resp = client.post(f"/volumes/{world.V2[TESTING].id}/move-records", headers=h,
+                       params={"target_volume_id": vol.id})
     assert resp.status_code == 200, resp.text
-    resp = client.patch(f"/collections/{world.V2[TESTING].id}", headers=h, json={"parent_collection_id": vol.id})
-    assert resp.status_code == 200 and resp.json()["parent_collection_id"] == vol.id, resp.text
+    resp = client.patch(f"/volumes/{world.V2[TESTING].id}", headers=h, json={"parent_volume_id": vol.id})
+    assert resp.status_code == 200 and resp.json()["parent_volume_id"] == vol.id, resp.text
     db.expire_all()
-    assert db.get(Record, rec.id).collection_id == vol.id
+    assert db.get(Record, rec.id).volume_id == vol.id
 
     db.delete(db.get(Record, second.id))
     # A record left approved by review, as no route of the testing account leaves one.
     db.get(Record, rec.id).status = "approved"
     db.commit()
-    # An approved record's images are deleted by an admin only (records.py, LOCKED_STATUSES): the testing
+    # An approved record's images are deleted by an admin only (records_images.py, LOCKED_STATUSES): the testing
     # account is refused as an operator is, then deletes once the record is back to captured.
     assert client.delete(f"/records/images/{img.id}", headers=h).status_code == 409
     db.get(Record, rec.id).status = "captured"
@@ -1588,10 +1670,10 @@ def test_the_testing_account_works_its_own_material_end_to_end(world, client, ov
     db.expire_all()
     assert db.get(RecordImage, img.id) is None and db.get(Record, rec.id) is None
     vol_id, vol2_id = vol.id, world.V2[TESTING].id
-    assert client.delete(f"/collections/{vol2_id}", headers=h).status_code == 204
-    assert client.delete(f"/collections/{vol_id}", headers=h).status_code == 204
+    assert client.delete(f"/volumes/{vol2_id}", headers=h).status_code == 204
+    assert client.delete(f"/volumes/{vol_id}", headers=h).status_code == 204
     db.expire_all()
-    assert db.get(Collection, vol_id) is None and db.get(Collection, vol2_id) is None
+    assert db.get(Volume, vol_id) is None and db.get(Volume, vol2_id) is None
     tp = world.P[TESTING]
     assert client.put(f"/projects/{tp.id}", headers=h, json={"name": "Pruebas renombradas"}).status_code == 200
     db.expire_all()
@@ -1622,32 +1704,45 @@ ADMIN_READS = {
     ("GET", "/records/images/{img_id}/file"): lambda w, r: b"test" in r.content,
     ("GET", "/records/images/{img_id}/preview"): lambda w, r: b"test" in r.content,
     ("GET", "/records/images/{img_id}/thumbnail"): lambda w, r: b"test" in r.content,
+    # The testing image's master is not a picture, so past the rule the handler finds no reduced preview
+    # to make; a testing volume has no offsite copy, so nothing is fetched at full size. Exercised in
+    # tests/unit/test_reduced_preview.py and tests/unit/test_full_size_fetch.py.
+    ("GET", "/records/images/{img_id}/reduced"): lambda w, r: (r.status_code, r.json()["detail"]) == (
+        404, "No reduced preview exists for this image"),
+    ("GET", "/records/images/{img_id}/full-size"): lambda w, r: (r.json()["image_id"], r.json()["state"]) == (
+        w.I[TESTING].id, "none"),
+    ("GET", "/records/images/{img_id}/full-size/file"): lambda w, r: (r.status_code, r.json()["detail"]) == (
+        404, "No temporary full-size file exists for this image"),
     ("GET", "/records/{rec_id}/annotations"): lambda w, r: [a["id"] for a in r.json()] == [w.A[TESTING].id],
     ("GET", "/records/{rec_id}/rejections"): lambda w, r: [x["comment"] for x in r.json()] == ["rechazo de prueba"],
     ("GET", "/projects/{project_id}"): lambda w, r: (r.json()["id"], r.json()["name"]) == (
         w.P[TESTING].id, "Proyecto test"),
     ("GET", "/projects/{project_id}/records"): lambda w, r: [x["id"] for x in r.json()] == [w.stray.id],
-    ("GET", "/collections/{collection_id}"): lambda w, r: r.json()["id"] == w.V[TESTING].id,
-    ("GET", "/collections/{collection_id}/hierarchy"): lambda w, r: r.json()["id"] == w.V[TESTING].id,
-    ("GET", "/collections/{collection_id}/status-changes"): lambda w, r: [
+    ("GET", "/volumes/{volume_id}"): lambda w, r: r.json()["id"] == w.V[TESTING].id,
+    ("GET", "/volumes/{volume_id}/hierarchy"): lambda w, r: r.json()["id"] == w.V[TESTING].id,
+    ("GET", "/volumes/{volume_id}/status-changes"): lambda w, r: [
         (x["record_id"], x["to_status"]) for x in r.json()] == [(w.R[TESTING].id, "rejected")],
     # The USB copy routes: past the rule, the handler answers the empty body and the unknown job itself.
     # The copy is exercised in tests/unit/test_testing_space_usb.py.
-    ("POST", "/collections/{collection_id}/usb-copy"): lambda w, r: r.status_code == 422,
-    ("GET", "/collections/{collection_id}/usb-copy/status/{job_id}"): lambda w, r: (
+    ("POST", "/volumes/{volume_id}/usb-copy"): lambda w, r: r.status_code == 422,
+    ("GET", "/volumes/{volume_id}/usb-copy/status/{job_id}"): lambda w, r: (
         r.status_code, r.json()["detail"]) == (404, "USB copy not found"),
     # Colour card shots (app.core.colour_card): a testing volume answers as not enabled. Exercised in
     # tests/unit/test_colour_card.py.
-    ("GET", "/collections/{collection_id}/colour-card"): lambda w, r: r.json()["enabled"] is False,
-    ("POST", "/collections/{collection_id}/colour-card/sets"): lambda w, r: (
+    ("GET", "/volumes/{volume_id}/colour-card"): lambda w, r: r.json()["enabled"] is False,
+    ("POST", "/volumes/{volume_id}/colour-card/sets"): lambda w, r: (
         r.status_code, r.json()["detail"]["code"]) == (409, "colour_card_not_enabled"),
-    ("POST", "/collections/{collection_id}/colour-card/sets/{set_id}/shots"): lambda w, r: r.status_code == 422,
-    ("POST", "/collections/{collection_id}/colour-card/sets/{set_id}/complete"): lambda w, r: (
+    ("POST", "/volumes/{volume_id}/colour-card/sets/{set_id}/shots"): lambda w, r: r.status_code == 422,
+    ("POST", "/volumes/{volume_id}/colour-card/sets/{set_id}/complete"): lambda w, r: (
         r.status_code, r.json()["detail"]["code"]) == (409, "colour_card_not_enabled"),
-    ("POST", "/collections/{collection_id}/colour-card/skip"): lambda w, r: (
+    ("POST", "/volumes/{volume_id}/colour-card/skip"): lambda w, r: (
         r.status_code, r.json()["detail"]["code"]) == (409, "colour_card_not_enabled"),
-    ("GET", "/collections/{collection_id}/colour-card/shots/{shot_id}/preview"): lambda w, r: (
+    ("GET", "/volumes/{volume_id}/colour-card/shots/{shot_id}/preview"): lambda w, r: (
         r.status_code, r.json()["detail"]["code"]) == (404, "colour_card_shot_not_found"),
+    # A volume's focal length notice (app.core.focal_length): the testing volume has none open.
+    # Exercised in tests/unit/test_focal_length_warnings.py.
+    ("GET", "/cameras/focal-length-notice"): lambda w, r: r.json()["notice"] is None,
+    ("POST", "/cameras/focal-length-notice/dismiss"): lambda w, r: r.json()["dismissed"] == 0,
 }
 
 
@@ -1668,20 +1763,23 @@ def test_an_administrator_reads_testing_material_by_id(world, client, key, monke
     # A rejection, a status change and a record directly in the project, so each read has something to show.
     db.add(RecordRejection(record_id=world.R[TESTING].id, predefined_reason="blur", comment="rechazo de prueba",
                            rejected_by="u-admin"))
-    db.add(RecordStatusChange(record_id=world.R[TESTING].id, collection_id=world.V[TESTING].id,
+    db.add(RecordStatusChange(record_id=world.R[TESTING].id, volume_id=world.V[TESTING].id,
                               from_status="in_review", to_status="rejected", changed_by="u-admin"))
     world.stray = Record(title="suelto", project_id=world.P[TESTING].id, status="captured", capture_mode="single")
     db.add(world.stray)
     db.commit()
     method, path = key
-    resp = _request(world, client, "admin", method, path, ROUTES[key], own=TESTING)
+    entry = ROUTES[key]
+    # A route whose target is a query or body field gets it from `tested`; a path target is filled from `own`.
+    tested = next((t for t in entry.targets if t.where != "path"), None)
+    resp = _request(world, client, "admin", method, path, entry, tested=tested, tested_space=TESTING, own=TESTING)
     assert not _not_found(resp), resp.text
     assert ADMIN_READS[key](world, resp), (resp.status_code, resp.text[:300])
 
 
-EXPORT_ROUTES = [("POST", "/collections/{collection_id}/export"),
-                 ("GET", "/collections/{collection_id}/export/status/{job_id}"),
-                 ("GET", "/collections/{collection_id}/export/download")]
+EXPORT_ROUTES = [("POST", "/volumes/{volume_id}/export"),
+                 ("GET", "/volumes/{volume_id}/export/status/{job_id}"),
+                 ("GET", "/volumes/{volume_id}/export/download")]
 
 
 @pytest.mark.unit
@@ -1702,7 +1800,7 @@ def test_no_one_exports_a_testing_volume(world, client, monkeypatch, tmp_path, m
     world.R[TESTING].status = "approved"
     world.db.commit()
     before = world.snapshot()
-    url = path.replace("{collection_id}", str(world.V[TESTING].id)).replace("{job_id}", "no-such-job")
+    url = path.replace("{volume_id}", str(world.V[TESTING].id)).replace("{job_id}", "no-such-job")
     assert client.request(method, url, headers=world.headers["testing"]).status_code == 403
     for caller in ("admin", "operator", "reviewer"):
         assert _not_found(client.request(method, url, headers=world.headers[caller])), caller
@@ -1776,10 +1874,10 @@ def contended(monkeypatch):
     import os
     from sqlalchemy import event
     from sqlalchemy.orm import Session
-    from app.core import list_import
+    from app.core import list_import, list_import_files
     from app.models.project import Project
 
-    path = list_import.reports_dir() / list_import.PROJECT_LOCK_NAME
+    path = list_import_files.reports_dir() / list_import.PROJECT_LOCK_NAME
     path.parent.mkdir(parents=True, exist_ok=True)
     state = {"fd": None, "waited": 0, "flushes": []}
     real_flock = fcntl.flock
@@ -1881,7 +1979,7 @@ def _journal_world(db, root, data_dir, monkeypatch):
 def test_the_recovery_does_not_give_a_project_a_directory_another_projects_name_maps_to(
         db_session, override_projects_root, tmp_path, monkeypatch):
     """DB at the old name, the new directory there and the old one gone: it is another project's, not a moved tree."""
-    import app.core.storage_ops as so
+    import app.core.project_rename_recovery as rr
     from app.models.system_log import SystemLog
     other, moving = _journal_world(db_session, override_projects_root, tmp_path / "data", monkeypatch)
     old_root, new_root = override_projects_root / "viejo", override_projects_root / "otro"
@@ -1890,14 +1988,14 @@ def test_the_recovery_does_not_give_a_project_a_directory_another_projects_name_
     # The project had a tree when the rename began, and it is gone now: only the other
     # project's name mapping to the new directory tells that the directory there is not this tree.
     old_root.mkdir(parents=True)
-    so.write_rename_journal(moving.id, "Viejo", "OTRO", old_root, new_root)
-    assert so.read_rename_journal()["old_root_existed"] is True
+    rr.write_rename_journal(moving.id, "Viejo", "OTRO", old_root, new_root)
+    assert rr.read_rename_journal()["old_root_existed"] is True
     old_root.rmdir()
-    so.reconcile_pending_rename(db_session)
+    rr.reconcile_pending_rename(db_session)
     db_session.expire_all()
     assert db_session.get(type(moving), moving.id).name == "Viejo"
     assert (new_root / "images" / "a.jpg").read_bytes() == b"other's"
-    assert so.read_rename_journal() is not None
+    assert rr.read_rename_journal() is not None
     [log] = db_session.query(SystemLog).filter(SystemLog.action == "project_rename_not_completed").all()
     assert log.level == "ERR"
 
@@ -1906,13 +2004,13 @@ def test_the_recovery_does_not_give_a_project_a_directory_another_projects_name_
 def test_the_recovery_does_not_complete_onto_a_directory_that_existed_before_the_move(
         db_session, override_projects_root, tmp_path, monkeypatch):
     """The project had no tree when the rename began: a directory at the new name now is not its tree."""
-    import app.core.storage_ops as so
+    import app.core.project_rename_recovery as rr
     from app.models.system_log import SystemLog
     _, moving = _journal_world(db_session, override_projects_root, tmp_path / "data", monkeypatch)
     old_root, new_root = override_projects_root / "viejo", override_projects_root / "nuevo"
-    so.write_rename_journal(moving.id, "Viejo", "Nuevo", old_root, new_root)
+    rr.write_rename_journal(moving.id, "Viejo", "Nuevo", old_root, new_root)
     (new_root / "images").mkdir(parents=True)
-    so.reconcile_pending_rename(db_session)
+    rr.reconcile_pending_rename(db_session)
     db_session.expire_all()
     assert db_session.get(type(moving), moving.id).name == "Viejo"
     assert db_session.query(SystemLog).filter(SystemLog.action == "project_rename_not_completed").count() == 1
@@ -1922,19 +2020,19 @@ def test_the_recovery_does_not_complete_onto_a_directory_that_existed_before_the
 def test_the_recovery_does_not_move_a_tree_into_a_directory_another_projects_name_maps_to(
         db_session, override_projects_root, tmp_path, monkeypatch):
     """DB at the new name and the tree at the old one, while another project's name maps to the new directory."""
-    import app.core.storage_ops as so
+    import app.core.project_rename_recovery as rr
     from app.models.project import Project
     from app.models.system_log import SystemLog
     _, moving = _journal_world(db_session, override_projects_root, tmp_path / "data", monkeypatch)
     old_root, new_root = override_projects_root / "viejo", override_projects_root / "gemelo"
     (old_root / "images").mkdir(parents=True)
-    so.write_rename_journal(moving.id, "Viejo", "Gemelo", old_root, new_root)
+    rr.write_rename_journal(moving.id, "Viejo", "Gemelo", old_root, new_root)
     moving.name = "Gemelo"
     db_session.add(Project(name="GEMELO"))
     db_session.commit()
-    so.reconcile_pending_rename(db_session)
+    rr.reconcile_pending_rename(db_session)
     assert (old_root / "images").exists() and not new_root.exists()
-    assert so.read_rename_journal() is not None
+    assert rr.read_rename_journal() is not None
     assert db_session.query(SystemLog).filter(SystemLog.action == "project_rename_not_completed").count() == 1
 
 
@@ -1992,23 +2090,23 @@ def test_the_rule_names_no_alias_of_its_own():
 
 @pytest.mark.unit
 def test_a_stem_refused_as_a_projects_directory_does_not_name_the_project(world, client):
-    from app.models.collection import Collection, StemIsProjectDirectoryError
+    from app.models.volume import Volume, StemIsProjectDirectoryError
     from app.models.project import Project
     _project_row(world.db, "Alfa-Beta Secreto")
     h = world.headers["operator"]
-    resp = client.patch(f"/collections/{world.V2[REAL].id}", headers=h, json={"filename_stem": "alfa-beta_secreto"})
+    resp = client.patch(f"/volumes/{world.V2[REAL].id}", headers=h, json={"filename_stem": "alfa-beta_secreto"})
     assert resp.status_code in (409, 422), resp.text
     _project_row(world.db, "Gamma-Oculto")
-    resp = client.patch(f"/collections/{world.V2[REAL].id}", headers=h, json={"filename_stem": "gamma-oculto"})
+    resp = client.patch(f"/volumes/{world.V2[REAL].id}", headers=h, json={"filename_stem": "gamma-oculto"})
     assert resp.status_code == 409 and "Gamma" not in resp.text, resp.text
     # The same refusal at the flush, for a writer no route checked first.
-    world.db.add(Collection(name="X", project_id=world.P[REAL].id, filename_stem="gamma-oculto"))
+    world.db.add(Volume(name="X", project_id=world.P[REAL].id, filename_stem="gamma-oculto"))
     with pytest.raises(StemIsProjectDirectoryError) as exc:
         world.db.commit()
     world.db.rollback()
     assert "Gamma" not in str(exc.value)
     world.db.add_all([Project(name="Delta-Escondido"),
-                      Collection(name="Y", project_id=world.P[REAL].id, filename_stem="delta-escondido")])
+                      Volume(name="Y", project_id=world.P[REAL].id, filename_stem="delta-escondido")])
     with pytest.raises(StemIsProjectDirectoryError) as exc:
         world.db.commit()
     world.db.rollback()
@@ -2049,10 +2147,10 @@ def test_a_real_project_is_never_named_in_the_testing_namespace(world, client, c
 def test_a_list_named_in_the_testing_namespace_is_refused_through_the_route(world, client, caller):
     import json as _json
     import uuid as _uuid
-    from app.core import list_import
+    from app.core import list_import_checks
     from app.models.project import Project
     for name in RESERVED:
-        doc = {"contract": list_import.CONTRACT_NAME, "kind": list_import.LIST_KIND, "version": "1.0",
+        doc = {"contract": list_import_checks.CONTRACT_NAME, "kind": list_import_checks.LIST_KIND, "version": "1.0",
                "id": str(_uuid.uuid4()), "list": {"name": name}, "items": []}
         resp = client.post("/imports/digitisation-list", headers=world.headers[caller],
                            files={"file": ("l.json", _json.dumps(doc).encode(), "application/json")})
@@ -2064,34 +2162,34 @@ def test_a_list_named_in_the_testing_namespace_is_refused_through_the_route(worl
 @pytest.mark.parametrize("caller", ["admin", "operator"])
 @pytest.mark.parametrize("field", ["filename_stem", "external_id"])
 def test_a_real_volumes_codes_are_never_in_the_testing_namespace_through_the_routes(world, client, caller, field):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     h = world.headers[caller]
-    before = world.db.query(Collection).count()
+    before = world.db.query(Volume).count()
     values = [T + "r9"] + (["CAPTUA-TESTING-R9", "Cáptua-testing-r9"] if field == "external_id" else [])
     for value in values:
-        _reserved(client.post("/collections/", headers=h, json={"name": "Nuevo", "filename_stem": "xx-zz-9",
+        _reserved(client.post("/volumes/", headers=h, json={"name": "Nuevo", "filename_stem": "xx-zz-9",
                                                                  field: value}))
-        _reserved(client.patch(f"/collections/{world.V2[REAL].id}", headers=h, json={field: value}))
+        _reserved(client.patch(f"/volumes/{world.V2[REAL].id}", headers=h, json={field: value}))
     world.db.expire_all()
-    assert world.db.query(Collection).count() == before
-    assert getattr(world.db.get(Collection, world.V2[REAL].id), field) in (None, "xx-real-2")
+    assert world.db.query(Volume).count() == before
+    assert getattr(world.db.get(Volume, world.V2[REAL].id), field) in (None, "xx-real-2")
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("field", ["filename_stem", "external_id"])
 def test_the_testing_account_does_not_set_or_change_a_volumes_codes(world, client, field):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     h = world.headers["testing"]
     cases = [(world.V2[TESTING], T + "nuevo"), (world.V[TESTING], T + "otro")]
     if field == "filename_stem":
         cases.append((world.V2[TESTING], None))  # clearing it is a change too
     for vol, value in cases:
-        resp = client.patch(f"/collections/{vol.id}", headers=h, json={field: value})
+        resp = client.patch(f"/volumes/{vol.id}", headers=h, json={field: value})
         assert resp.status_code == 409 and resp.json()["detail"]["code"] == "testing_volume_codes", resp.text
     world.db.expire_all()
-    stored = world.db.get(Collection, world.V[TESTING].id)
+    stored = world.db.get(Volume, world.V[TESTING].id)
     # The value it already has changes nothing, and is let through with the rest of the body.
-    resp = client.patch(f"/collections/{stored.id}", headers=h,
+    resp = client.patch(f"/volumes/{stored.id}", headers=h,
                         json={field: getattr(stored, field), "name": "Renombrado"})
     assert resp.status_code == 200 and resp.json()["name"] == "Renombrado", resp.text
 
@@ -2115,7 +2213,7 @@ def test_review_i_a_testing_project_named_like_the_default_project_stalls_no_rea
     from datetime import datetime, timezone
     from app.core import unit_mode
     from app.core.fisqua_queue import apply_queue
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from tests.unit.test_testing_space_schema import _queue_body
     # Two real projects, so the default project is the one named "default", created on first use.
@@ -2126,11 +2224,11 @@ def test_review_i_a_testing_project_named_like_the_default_project_stalls_no_rea
     for n, name in enumerate(["Défault", "default", "Default "], start=1):
         resp = client.put(f"/projects/{tp.id}", headers=world.headers["testing"], json={"name": name})
         assert resp.status_code == 200 and resp.json()["name"] == name, resp.text
-        resp = client.post("/collections/", headers=world.headers["operator"],
+        resp = client.post("/volumes/", headers=world.headers["operator"],
                            json={"name": f"V{n}", "filename_stem": f"xx-def-{n}"})
         assert resp.status_code == 201, resp.text
         world.db.expire_all()
-        project = world.db.get(Project, world.db.get(Collection, resp.json()["id"]).project_id)
+        project = world.db.get(Project, world.db.get(Volume, resp.json()["id"]).project_id)
         assert (project.name, project.testing) == ("default", False)
         assert default_id in (None, project.id)
         default_id = project.id
@@ -2151,7 +2249,7 @@ def test_review_ii_a_retired_real_manifest_stays_real_when_a_testing_project_tak
     from app.core.capture_manifest import ManifestRefused, build_capture_manifest
     from app.core.integrity import RETIRED_MANIFESTS_DIR, build_fixity_index
     from app.core.testing_space import manifest_filter
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import RecordImage
     root = override_projects_root
     line = _real_image_for_export(world, root, "cid-retired")
@@ -2180,7 +2278,7 @@ def test_review_ii_a_retired_real_manifest_stays_real_when_a_testing_project_tak
 
     monkeypatch.setattr(integrity, "build_fixity_index", recording)
     try:
-        build_capture_manifest(world.db, world.db.get(Collection, world.V[REAL].id))
+        build_capture_manifest(world.db, world.db.get(Volume, world.V[REAL].id))
     except ManifestRefused:
         pass  # a tenant or an offsite copy missing in the test; the index was built first
     assert built and built[0].expected("cid-retired", img.id, path) == sha
@@ -2202,7 +2300,7 @@ def test_review_iii_a_retired_testing_manifest_never_reaches_real_work(
     assert client.delete(f"/records/images/{world.I[TESTING].id}", headers=h).status_code == 200
     assert client.delete(f"/records/{world.R[TESTING].id}", headers=h).status_code == 200
     for vol in (world.V2[TESTING], world.V[TESTING]):
-        assert client.delete(f"/collections/{vol.id}", headers=h).status_code == 204
+        assert client.delete(f"/volumes/{vol.id}", headers=h).status_code == 204
     assert client.delete(f"/projects/{tp.id}", headers=h).status_code == 200
     # Removed with the project's directory, never retired.
     assert list((root / RETIRED_MANIFESTS_DIR).glob(f"{directory}-*-manifest.jsonl")) == []
@@ -2243,13 +2341,13 @@ def test_review_iv_directories_are_unique_in_the_testing_space_and_apart_from_re
 
 @pytest.fixture
 def lookups(monkeypatch):
-    from app.core import unit_mode
+    from app.core import fisqua_lookup
     asked = []
 
     def check(db, codes):
         asked.append(list(codes))
 
-    monkeypatch.setattr(unit_mode, "check_reference_codes", check)
+    monkeypatch.setattr(fisqua_lookup, "check_reference_codes", check)
     return asked
 
 
@@ -2259,13 +2357,13 @@ def lookups(monkeypatch):
     {"name": "Nuevo", "filename_stem": "xx-zz-9", "external_id": "CAPTUA-TESTING-R9"},
     {"name": "Captua-Testing-Tomo", "filename_stem": "xx-zz-9"},
 ], ids=["stem", "external_id", "name"])
-def test_post_collections_refuses_the_namespace_before_asking_fisqua(world, client, link, lookups, body):
-    from app.models.collection import Collection
+def test_post_volumes_refuses_the_namespace_before_asking_fisqua(world, client, link, lookups, body):
+    from app.models.volume import Volume
     _unit(world.db, "fisqua")
-    before = world.db.query(Collection).count()
-    _reserved(client.post("/collections/", headers=world.headers["admin"], json=body))
+    before = world.db.query(Volume).count()
+    _reserved(client.post("/volumes/", headers=world.headers["admin"], json=body))
     assert lookups == []
-    assert world.db.query(Collection).count() == before
+    assert world.db.query(Volume).count() == before
 
 
 @pytest.mark.unit
@@ -2273,14 +2371,14 @@ def test_post_collections_refuses_the_namespace_before_asking_fisqua(world, clie
                                   # With a new code beside it, which the route would otherwise ask Fisqua about.
                                   {"name": "captua-testing-tomo", "external_id": "xx-real-2"}],
                          ids=["stem", "external_id", "name"])
-def test_patch_collections_refuses_the_namespace_before_asking_fisqua(world, client, link, lookups, body):
-    from app.models.collection import Collection
+def test_patch_volumes_refuses_the_namespace_before_asking_fisqua(world, client, link, lookups, body):
+    from app.models.volume import Volume
     _unit(world.db, "fisqua")
     vol = world.V2[REAL]
-    _reserved(client.patch(f"/collections/{vol.id}", headers=world.headers["admin"], json=body))
+    _reserved(client.patch(f"/volumes/{vol.id}", headers=world.headers["admin"], json=body))
     assert lookups == []
     world.db.expire_all()
-    stored = world.db.get(Collection, vol.id)
+    stored = world.db.get(Volume, vol.id)
     assert (stored.name, stored.filename_stem, stored.external_id) == ("Tomo real 2", "xx-real-2", None)
 
 
@@ -2288,9 +2386,9 @@ def test_patch_collections_refuses_the_namespace_before_asking_fisqua(world, cli
 def test_a_testing_project_renamed_as_a_stems_tail_meets_no_stem(world, client):
     """A testing project's directory begins with the project prefix, which no stem does: the two never meet."""
     from app.core.paths import project_dir_name
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
-    vol = Collection(name="Choque", project_id=world.P[TESTING].id, filename_stem=T + "choque")
+    vol = Volume(name="Choque", project_id=world.P[TESTING].id, filename_stem=T + "choque")
     world.db.add(vol)
     world.db.commit()
     resp = client.put(f"/projects/{world.P[TESTING].id}", headers=world.headers["testing"], json={"name": "choque"})
@@ -2469,14 +2567,22 @@ def test_a_body_without_a_content_type_is_refused_by_the_handler_and_skipped_by_
 # RecordImage, as (module, function). Each has been checked against the space rule: it writes a path the
 # server derives from the row's own volume or project directory.
 IMAGE_PATH_WRITERS = {
-    ("app/api/records.py", "add_image_to_record"),      # the upload, into the record's volume
-    ("app/api/records.py", "get_image_thumbnail"),      # a thumbnail regenerated beside its source
-    ("app/api/cameras.py", "trigger_capture"),          # the single capture
-    ("app/api/cameras.py", "create_image_record"),      # the dual capture's rows
+    ("app/api/records_images.py", "add_image_to_record"),      # the upload, into the record's volume
+    ("app/api/records_media.py", "get_image_thumbnail"),      # a thumbnail regenerated beside its source
+    ("app/api/cameras_capture.py", "trigger_capture"),          # the single capture
+    ("app/api/cameras_capture_records.py", "create_image_record"),      # the dual capture's rows
     ("app/core/rebuild_volume.py", "_write_record"),    # a volume rebuilt from its bundle
     ("app/core/storage_ops.py", "relocate_image"),      # a record's files moved with it
-    ("app/core/storage_ops.py", "reconcile_pending_rename"),  # an interrupted project rename completed
-    ("app/core/volume_layout.py", "_execute"),          # the move into the stem layout
+    ("app/core/storage_ops.py", "_drop_the_thumbnail"),  # relocate_image's thumbnail, cleared
+    ("app/core/project_rename_recovery.py", "_rebase_the_renamed_project"),  # an interrupted project rename completed
+    # The move into the stem layout (volume_layout._execute): a row pointed at its adopted or moved file,
+    # and at its moved thumbnail.
+    ("app/core/volume_layout.py", "_settle_adoption"),
+    ("app/core/volume_layout.py", "_point_row"),
+    ("app/core/volume_layout.py", "_settle_thumbnail"),
+    # The same move, for a row whose file is already in its volume's `captures/` under another spelling of
+    # that directory: the row is pointed at the file's own path, which the plan resolved; no file moves.
+    ("app/core/volume_layout.py", "_respell_rows"),
     ("app/api/projects.py", "_update_project_held"),    # a project rename's rebase
     # An adoption's renames, built by its plan from the target's own directory; both volumes real work.
     ("app/core/adopt_apply.py", "_write_rows"),
@@ -2541,3 +2647,372 @@ def test_stored_image_paths_are_written_by_the_server_only():
                 if isinstance(annotation, type) and issubclass(annotation, RecordImageBase):
                     bodies.append((sorted(route.methods), route.path))
     assert bodies == []
+
+
+# ---------------------------------------------------------------------------
+# H. The quick-scan-only account (NEH-354)
+# ---------------------------------------------------------------------------
+
+# Every route the quick-scan-only account (role `quick_scan`) is admitted to,
+# and why. Every other route of the application refuses it with a 403: an
+# entry admits it only with quick_scan=True, which no entry has by default.
+# A route set to admit it, or a route that admits it any other way, fails
+# test_the_table_admits_the_quick_scan_account_to_these_routes_only until it
+# is listed here.
+QUICK_SCAN_ACCOUNT_ROUTES = {
+    ("GET", "/users/me"): "its own profile, which every page's session check reads",
+    ("PUT", "/users/me/language"): "its own language",
+    ("GET", "/system/unit"): "the capture key; an answer of named keys only (app.api.system_unit.get_unit)",
+    ("GET", "/network/status"): "the unit's name and addresses, for collecting on another device; "
+                                "a reduced answer with no Wi-Fi, gateway, DNS or connection details",
+    ("GET", "/cameras/devices"): "which connected body is the left and which the right camera, for the live "
+                                 "panes; an answer of named fields only",
+    ("GET", "/cameras/setup"): "whether the cameras need setting up before a capture; an answer of one field",
+    ("GET", "/cameras/capabilities"): "whether the backend gives a continuous preview; an answer of one field",
+    ("GET", "/cameras/preview/{camera_index}"): "the live panes",
+    ("GET", "/quick-scan/session"): "its own session",
+    ("POST", "/quick-scan/session"): "starting a session",
+    ("POST", "/quick-scan/sessions/{session_id}/capture"): "taking pictures",
+    ("GET", "/quick-scan/sessions/{session_id}/images/{seq}/thumbnail"): "its own pictures",
+    ("GET", "/quick-scan/sessions/{session_id}/images/{seq}/file"): "its own pictures",
+    ("DELETE", "/quick-scan/sessions/{session_id}/images/{seq}"): "deleting one of its own pictures",
+    ("GET", "/quick-scan/sessions/{session_id}/download"): "collecting its own pictures",
+    ("POST", "/quick-scan/sessions/{session_id}/collected"): "collecting its own pictures",
+    ("POST", "/quick-scan/sessions/{session_id}/discard"): "removing its own pictures",
+    ("POST", "/quick-scan/session/finish"): "giving up the cameras its session holds (app.core.camera_hold)",
+    ("GET", "/quick-scan/usb-drives"): "the USB drives its pictures can be copied to on the unit; an answer of "
+                                       "named fields only, naming only its own copy",
+    ("POST", "/quick-scan/sessions/{session_id}/usb-copy"): "collecting its own pictures on a USB drive",
+    ("GET", "/quick-scan/sessions/{session_id}/usb-copy/status/{job_id}"): "the status of its own copy; an "
+                                                                           "answer of named fields only",
+}
+
+# Objects in app.routes that are not one route of the table, and why each is
+# served without it. None today: the backend mounts no static files, serves
+# no websocket and no other application. nginx serves the update page
+# (@captua_update_page) from its own folder while Captua is stopped; it
+# reaches no backend route and holds no material.
+ROUTES_OUTSIDE_THE_TABLE = {}
+
+
+@pytest.fixture
+def qs_world(world):
+    """The world with a quick-scan-only account, `quick_scan`, with its switch off."""
+    from app.core.security import create_access_token
+    from app.models.user import User
+    user = User(username="u-quick-scan", hashed_password="x", role="quick_scan", is_active=True)
+    world.db.add(user)
+    world.db.commit()
+    world.db.refresh(user)
+    world.users["quick_scan"] = user
+    world.headers["quick_scan"] = {"Authorization": f"Bearer {create_access_token(str(user.id))}"}
+    return world
+
+
+@pytest.mark.unit
+def test_every_object_of_app_routes_is_a_route_of_the_table_or_listed_outside_it():
+    """app.routes itself, included routers walked: a mount, a websocket or a host must be decided too.
+
+    Every object is an HTTP route (a Starlette Route, FastAPI's APIRoute and its subclasses included), or an included
+    router whose own routes are walked the same way, or is listed in
+    ROUTES_OUTSIDE_THE_TABLE. The HTTP routes are as many as the route
+    contexts the table is checked against (test_every_route_has_exactly_one_entry_and_every_entry_a_route),
+    so none is served without an entry.
+    """
+    from fastapi.routing import iter_route_contexts
+    from starlette.routing import Route
+    from app.main import app
+
+    leaves = []
+
+    def walk(routes):
+        for route in routes:
+            if type(route).__name__ == "_IncludedRouter":
+                walk(route.original_router.routes)
+                continue
+            path = getattr(route, "path", None)
+            if path in ROUTES_OUTSIDE_THE_TABLE:
+                continue
+            # An HTTP route, FastAPI's or a subclass of it; a Mount, a WebSocketRoute or a Host is not a Route.
+            assert isinstance(route, Route), f"{type(route).__name__} {path} is not in the table"
+            leaves.append(route)
+
+    walk(app.routes)
+    assert len(leaves) == len(list(iter_route_contexts(app.routes)))
+
+
+# The administrator's quick scan routes, refused to the quick-scan-only account by decision: they
+# reach other people's sessions and pictures (app.api.quick_scan_admin).
+QUICK_SCAN_ACCOUNT_REFUSED_ADMIN = {
+    ("POST", "/quick-scan/hold/release"): "releases another person's hold on the cameras",
+    ("GET", "/quick-scan/sessions"): "lists every person's quick scans",
+    ("GET", "/quick-scan/sessions/{session_id}/admin"): "opens another person's pictures",
+    ("GET", "/quick-scan/sessions/{session_id}/admin/images/{seq}/thumbnail"): "another person's pictures",
+    ("GET", "/quick-scan/sessions/{session_id}/admin/images/{seq}/file"): "another person's pictures",
+    ("GET", "/quick-scan/sessions/{session_id}/admin/download"): "a ZIP of another person's pictures",
+    ("DELETE", "/quick-scan/sessions/{session_id}/admin"): "deletes another person's pictures",
+}
+
+
+@pytest.mark.unit
+def test_the_administrators_quick_scan_routes_admit_neither_restricted_account():
+    from app.core.space_routes import ROUTES, Entry
+    assert set(QUICK_SCAN_ACCOUNT_REFUSED_ADMIN) == QUICK_SCAN_ADMIN
+    for key in QUICK_SCAN_ACCOUNT_REFUSED_ADMIN:
+        assert key not in QUICK_SCAN_ACCOUNT_ROUTES, key
+        assert ROUTES[key] == Entry(), key
+        assert ROLE_LISTS_BEFORE[key] == (("admin",),), key
+
+
+@pytest.mark.unit
+def test_the_table_admits_the_quick_scan_account_to_these_routes_only():
+    from app.core.space_routes import ROUTES
+    assert {key for key, entry in ROUTES.items() if entry.quick_scan} == set(QUICK_SCAN_ACCOUNT_ROUTES)
+    for key in QUICK_SCAN_ACCOUNT_ROUTES:
+        assert not ROUTES[key].public and not ROUTES[key].targets and not ROUTES[key].lists, key
+
+
+@pytest.mark.unit
+def test_the_role_checker_admits_the_quick_scan_account_where_the_table_does():
+    """With its switch on or off: the role is the capability, and the switch is never read for it."""
+    from app.core.space_routes import ROUTES
+    from app.models.user import User
+    for flag in (False, True):
+        account = User(username="qs", role="quick_scan", is_active=True, quick_scan=flag)
+        for method, path, context in _route_contexts():
+            dependant = _dependant(context)
+            if dependant is None:
+                continue
+            for checker in _role_checkers(dependant):
+                assert checker.admits(account, (method, path)) is ROUTES[(method, path)].quick_scan, \
+                    (method, path, flag)
+
+
+def _quick_scan_refused():
+    from app.core.space_routes import ROUTES
+    return [pytest.param(m, p, id=f"{m} {p}") for (m, p), e in ROUTES.items()
+            if not e.public and (m, p) not in QUICK_SCAN_ACCOUNT_ROUTES]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("method,path", _quick_scan_refused())
+def test_the_quick_scan_account_is_refused_where_not_admitted(qs_world, client, method, path):
+    """Every route of the table but the public ones and QUICK_SCAN_ACCOUNT_ROUTES: a route added later is in it too."""
+    from app.core.space_routes import ROUTES
+    before = qs_world.snapshot()
+    resp = _request(qs_world, client, "quick_scan", method, path, ROUTES[(method, path)])
+    assert resp.status_code == 403, resp.text
+    assert resp.json() == {"detail": "Operation not permitted"}
+    assert qs_world.snapshot() == before
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("method,path", sorted(QUICK_SCAN_ACCOUNT_ROUTES), ids=lambda v: str(v))
+def test_the_quick_scan_account_passes_the_rule_on_its_routes(qs_world, client, method, path):
+    """Past enforce_space and the route's own RoleChecker (replaced by a 418 here; its admits is tested above)."""
+    from app.core.space_routes import ROUTES
+    _trap_role_checkers((method, path))
+    if not _checkers_of((method, path)):
+        return  # the profile routes, exercised in test_the_quick_scan_account_reads_and_sets_its_own_profile
+    resp = _request(qs_world, client, "quick_scan", method, path, ROUTES[(method, path)])
+    assert resp.status_code == 418, resp.text
+
+
+@pytest.mark.unit
+def test_the_quick_scan_account_reads_and_sets_its_own_profile(qs_world, client):
+    h = qs_world.headers["quick_scan"]
+    me = client.get("/users/me", headers=h)
+    assert me.status_code == 200 and me.json()["role"] == "quick_scan", me.text
+    resp = client.put("/users/me/language", headers=h, json={"language": "en"})
+    assert resp.status_code == 200 and resp.json()["language"] == "en", resp.text
+
+
+@pytest.mark.unit
+def test_a_route_with_no_entry_refuses_the_quick_scan_account(qs_world, db_session):
+    from fastapi import HTTPException
+    from starlette.requests import Request
+    import asyncio
+    from app.api.space import enforce_space
+    from app.main import app
+    token = qs_world.headers["quick_scan"]["Authorization"].encode()
+    request = Request({"type": "http", "method": "GET", "path": "/elsewhere", "query_string": b"",
+                       "headers": [(b"authorization", token)], "route": object(), "app": app,
+                       "path_params": {}})
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(enforce_space(request, db=db_session))
+    assert refused.value.status_code == 403
+
+
+@pytest.mark.unit
+def test_the_quick_scan_account_reads_the_capture_key_and_what_the_unit_state_needs_only(
+        qs_world, client, db_session, monkeypatch):
+    """Named keys only: a key unit_mode.as_api gains later does not reach the account, and nothing is counted for it."""
+    from datetime import datetime
+    from app.core import kept_volumes, unit_mode
+    row = unit_mode._ensure_row(db_session)
+    row.mode_set_by, row.mode_set_at = "u-admin", datetime(2026, 12, 1, 9, 0)
+    db_session.commit()
+    unit_mode.set_capture_key(db_session, {"code": "KeyB", "key": "b"}, actor="u-admin")
+    unit_mode.default_project(db_session, actor="u-admin")
+    db_session.commit()
+    real = unit_mode.as_api
+    monkeypatch.setattr(unit_mode, "as_api", lambda db: {**real(db), "lastOperator": "u-somebody"})
+    full = client.get("/system/unit", headers=qs_world.headers["admin"]).json()
+    assert full["lastOperator"] == "u-somebody" and full["defaultProjectId"] is not None
+
+    def not_for_the_account(*a, **k):
+        raise AssertionError("computed for the quick-scan-only account")
+
+    monkeypatch.setattr(unit_mode, "as_api", not_for_the_account)
+    monkeypatch.setattr(unit_mode, "prerequisites", not_for_the_account)
+    monkeypatch.setattr(kept_volumes, "kept_volumes", not_for_the_account)
+    resp = client.get("/system/unit", headers=qs_world.headers["quick_scan"])
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"mode": full["mode"], "projectsEnabled": False, "projectsShown": False,
+                           "captureKey": {"code": "KeyB", "key": "b"}}
+
+
+@pytest.fixture
+def identified_cameras(monkeypatch):
+    """Two bodies with hardware ids, serials, ports and calibration, roles confirmed; one not answering."""
+    import capture.service as capture_service
+    from app.api import cameras_devices
+
+    class Backend:
+        def list_devices(self):
+            return [{"hardware_id": "hw-a", "index": 0, "model": "Canon EOS", "usb_port": "1-1.2",
+                     "serial": "SN-A", "not_answering": False},
+                    {"hardware_id": "hw-b", "index": 1, "model": "Canon EOS", "usb_port": "1-1.3",
+                     "serial": "SN-B", "not_answering": True}]
+
+        def get_capabilities(self):
+            return {"live_preview": True, "continuous_preview": False, "dslr_settings": True, "zoom": False}
+
+        def get_backend_name(self):
+            return "gphoto2"
+
+        def exposure_keys(self):
+            return ("iso",)
+
+    class Registry:
+        records = {"hw-a": {"role": "left", "role_confirmed_at": "2026-12-01T00:00:00",
+                            "usb_port_at_confirmation": "1-1.2", "machine_id": "m-a", "label": "Izquierda",
+                            "calibration": {"focus": {"success": True, "lens_position": 2.5}}},
+                   "hw-b": {"role": "right", "role_confirmed_at": "2026-12-01T00:00:00",
+                            "usb_port_at_confirmation": "1-1.9", "machine_id": "m-b", "label": "Derecha"}}
+
+        def get_camera_by_id(self, hw_id):
+            return self.records.get(hw_id)
+
+        def get_role_records(self, ids):
+            return {i: {k: self.records.get(i, {}).get(k) for k in
+                        ("role", "role_confirmed_at", "usb_port_at_confirmation")} for i in ids}
+
+        def get_confirmed_pair(self):
+            return {"left": "hw-a", "right": "hw-b"}
+
+        def get_exposure(self):
+            return {"iso": "200"}
+
+        def __getattr__(self, name):
+            return lambda *a, **k: None
+
+    backend = Backend()
+    monkeypatch.setattr(capture_service, "get_backend", lambda: backend)
+    monkeypatch.setattr(capture_service, "_backend", backend, raising=False)
+    monkeypatch.setattr(cameras_devices, "_get_camera_registry", lambda: Registry())
+    from app.core import camera_kind
+    monkeypatch.setattr(camera_kind, "report", lambda b: {"configured": "gphoto2", "source": "stored",
+                                                          "detected": "gphoto2", "connected": {"gphoto2": 2},
+                                                          "mixed": False, "mismatch": False})
+    return backend
+
+
+@pytest.mark.unit
+def test_the_quick_scan_account_reads_each_cameras_side_and_state_only(qs_world, client, identified_cameras):
+    full = client.get("/cameras/devices", headers=qs_world.headers["operator"])
+    assert full.status_code == 200, full.text
+    assert {d["hardware_id"] for d in full.json()} == {"hw-a", "hw-b"}
+    resp = client.get("/cameras/devices", headers=qs_world.headers["quick_scan"])
+    assert resp.status_code == 200, resp.text
+    by_index = {d["index"]: d for d in full.json()}
+    assert resp.json() == [
+        {"index": i, "role": by_index[i]["role"], "role_confirmed": by_index[i]["role_confirmed"],
+         "not_answering": by_index[i]["not_answering"]} for i in (0, 1)]
+    assert resp.json()[0]["role"] == "left" and resp.json()[0]["role_confirmed"] is True
+
+
+@pytest.mark.unit
+def test_the_quick_scan_account_reads_whether_set_up_is_needed_only(qs_world, client, identified_cameras,
+                                                                     monkeypatch):
+    """With every camera answering, set-up is needed; with one not answering, the route reports none needed (NEH-499)."""
+    silent = client.get("/cameras/setup", headers=qs_world.headers["operator"]).json()
+    assert silent["needs_setup"] is False and silent["confirmed_pair"]
+    resp = client.get("/cameras/setup", headers=qs_world.headers["quick_scan"])
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"needs_setup": False}
+
+    rows = [dict(row, not_answering=False) for row in identified_cameras.list_devices()]
+    monkeypatch.setattr(identified_cameras, "list_devices", lambda: rows, raising=False)
+    full = client.get("/cameras/setup", headers=qs_world.headers["operator"]).json()
+    assert full["needs_setup"] is True and full["reasons"] and full["confirmed_pair"]
+    resp = client.get("/cameras/setup", headers=qs_world.headers["quick_scan"])
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"needs_setup": True}
+
+
+@pytest.mark.unit
+def test_the_quick_scan_account_reads_whether_the_preview_is_continuous_only(qs_world, client,
+                                                                             identified_cameras):
+    full = client.get("/cameras/capabilities", headers=qs_world.headers["operator"]).json()
+    assert full["backend"] == "gphoto2" and full["connected"]
+    resp = client.get("/cameras/capabilities", headers=qs_world.headers["quick_scan"])
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"continuous_preview": False}
+
+
+@pytest.mark.unit
+def test_enforce_space_alone_refuses_the_account_on_a_route_with_no_role_checker(qs_world, client):
+    """POST /system/power takes any signed-in user (get_current_user) and its entry has no quick_scan flag."""
+    from app.core.space_routes import ROUTES
+    key = ("POST", "/system/power")
+    assert _checkers_of(key) == [] and not ROUTES[key].quick_scan and not ROUTES[key].public
+    before = qs_world.snapshot()
+    resp = client.post("/system/power", headers=qs_world.headers["quick_scan"], json={"action": "reboot"})
+    assert resp.status_code == 403 and resp.json() == {"detail": "Operation not permitted"}
+    assert qs_world.snapshot() == before
+
+
+@pytest.mark.unit
+def test_the_quick_scan_accounts_profile_has_these_keys(qs_world, client):
+    body = client.get("/users/me", headers=qs_world.headers["quick_scan"]).json()
+    assert set(body) == {"id", "username", "email", "role", "is_active", "created_at", "language",
+                         "last_login_at", "quick_scan"}
+    assert body["role"] == "quick_scan" and body["quick_scan"] is False
+
+
+@pytest.mark.unit
+def test_the_quick_scan_account_reads_the_units_name_and_addresses_only(qs_world, client, monkeypatch):
+    from app.api import network as network_api
+    from app.core import network
+    full = {
+        "hostname": "captua", "wifiDevice": "wlan0",
+        "permissions": {"scan": True, "control": True, "modify": True},
+        "interfaces": [{"device": "wlan0", "type": "wifi", "state": "connected", "connection": "Archivo",
+                        "mac": "aa:bb", "ipv4": ["192.168.1.20/24"], "ipv6": ["fe80::1/64"],
+                        "gateway": "192.168.1.1", "dns": ["192.168.1.1"], "ssid": "Archivo", "signal": 70,
+                        "connectionUuid": "u-1"}],
+        "problems": [{"code": "no_address", "device": "eth0"}],
+    }
+    monkeypatch.setattr(network_api, "_require_nmcli", lambda: None)
+    monkeypatch.setattr(network, "status", lambda: full)
+    assert client.get("/network/status", headers=qs_world.headers["operator"]).json() == full
+    body = client.get("/network/status", headers=qs_world.headers["quick_scan"]).json()
+    assert body == {
+        "hostname": "captua", "wifiDevice": None,
+        "permissions": {"scan": False, "control": False, "modify": False},
+        "interfaces": [{"device": "wlan0", "type": "wifi", "state": "connected", "connection": None,
+                        "mac": None, "ipv4": ["192.168.1.20/24"], "ipv6": [], "gateway": None, "dns": [],
+                        "ssid": None, "signal": None, "connectionUuid": None}],
+        "problems": [],
+    }

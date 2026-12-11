@@ -23,15 +23,29 @@
 	// entry in `NAV_ITEMS` listing the roles allowed to open it.
 	// The network status above the user button (NetworkIndicator, NEH-253)
 	// is every role's and links to Settings > Network.
+	// Quick scan (NEH-354) is shown to an administrator or an operator whose
+	// account has it switched on (canQuickScan); it opens /quick-scan, a
+	// full-screen route outside this group that checks the session itself.
+	// An administrator or an operator whose quick scan is switched off sees it
+	// while their own session holds pictures, so they can collect them
+	// (NEH-491): for them alone, GET /quick-scan/session is read once each
+	// time this layout is mounted (sign-in, a reload, a return from a
+	// full-screen route such as /quick-scan), not on every navigation; a read
+	// that fails is made again at the next navigation inside the dashboard,
+	// until one succeeds.
+	// A quick-scan-only account (NEH-354) has no page here: whatever it
+	// opens, this layout shows the splash only and sends it to /quick-scan
+	// (homeFor), as the root layout does too.
 	//
-	// Version: 0.4.0
+	// Version: 0.5.0
 
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import { authStore, type AuthUser } from '$lib/stores/auth';
 	import { tour } from '$lib/tour';
-	import { recordsApi } from '$lib/api';
+	import { quickScanApi, recordsApi } from '$lib/api';
+	import { hasQuickScanPictures } from '$lib/quick-scan';
 	import { sessionRetryDelay } from '$lib/session-check';
 	import { checkSession } from '$lib/stores/session';
 	import { m, roleLabel, type StringMessageKey } from '$lib/i18n';
@@ -42,9 +56,13 @@
 	import NetworkIndicator from './dashboard/config/NetworkIndicator.svelte';
 	import {
 		canManageOffsite,
+		canQuickScan,
+		collectsQuickScanOnly,
 		ensureUnit,
+		homeFor,
 		inTestingSpace,
 		projectsShownIn,
+		quickScanOnly,
 		takesPartInWorkflow,
 		unitState
 	} from '$lib/unit-mode';
@@ -79,7 +97,9 @@
 			// straight away does not want it on every start, and the help button
 			// reopens it whenever they want.
 			// The testing account is shared and has no tour (NEH-391).
-			if (s.user && !inTestingSpace(s.user.role)) tour.startIfFirstTime(s.user.id);
+			// Nor has a quick-scan-only account, which leaves this layout (NEH-354).
+			if (s.user && !inTestingSpace(s.user.role) && !quickScanOnly(s.user.role))
+				tour.startIfFirstTime(s.user.id);
 		});
 
 		// Validation on mount: a user saved in localStorage does not guarantee
@@ -184,6 +204,13 @@
 					roles: ['admin', 'operator', 'reviewer']
 				},
 				{
+					id: 'quick-scan',
+					labelKey: 'nav_quick_scan',
+					icon: 'camera',
+					path: '/quick-scan',
+					roles: ['admin', 'operator']
+				},
+				{
 					id: 'users',
 					labelKey: 'nav_users',
 					icon: 'users',
@@ -230,6 +257,42 @@
 		};
 	});
 
+	// Whether a person whose quick scan is switched off still has pictures on
+	// the unit (NEH-491). The session is read once for the account: a
+	// navigation reads nothing again, unless the last read failed, in which
+	// case the next navigation reads it again, until one read succeeds.
+	let quickScanPictures = $state(false);
+	let collectorId = $derived(
+		!isValidatingSession && currentUser && collectsQuickScanOnly(currentUser)
+			? currentUser.id
+			: null
+	);
+	// The account whose session was read, or is being read; null before the
+	// first read and after a read that failed. Not reactive: a change of it
+	// must not start a read by itself.
+	let sessionReadFor: number | null = null;
+
+	$effect(() => {
+		void currentPath;
+		const id = collectorId;
+		if (id === null) {
+			sessionReadFor = null;
+			quickScanPictures = false;
+			return;
+		}
+		if (sessionReadFor === id) return;
+		sessionReadFor = id;
+		quickScanPictures = false;
+		quickScanApi
+			.session()
+			.then((held) => {
+				if (sessionReadFor === id) quickScanPictures = hasQuickScanPictures(held);
+			})
+			.catch(() => {
+				if (sessionReadFor === id) sessionReadFor = null;
+			});
+	});
+
 	// The unit's mode and projects setting, read once the session is valid.
 	$effect(() => {
 		if (!isValidatingSession && currentUser) ensureUnit();
@@ -246,6 +309,9 @@
 				.filter((item) => item.roles.length === 0 || item.roles.includes(currentUser?.role ?? ''))
 				.filter((item) =>
 					item.id === 'projects' ? showProjects : item.id === 'volumes' ? !showProjects : true
+				)
+				.filter(
+					(item) => item.id !== 'quick-scan' || canQuickScan(currentUser) || quickScanPictures
 				)
 				.map((item) => (item.id === 'retakes' ? { ...item, badge: retakeCount } : item))
 		})).filter((section) => section.items.length > 0)
@@ -272,7 +338,7 @@
 		return item.roles.length === 0 || item.roles.includes(currentUser?.role ?? '');
 	}
 
-	let hasRoleAccess = $derived(canAccess(currentPath));
+	let hasRoleAccess = $derived(!quickScanOnly(currentUser?.role) && canAccess(currentPath));
 
 	// The off-site copy indicator links to its section of Settings, which is
 	// one of the administrator's sections (settings-sections.ts), so only an
@@ -283,7 +349,7 @@
 	// (on mount, or on client-side navigation to another restricted route).
 	$effect(() => {
 		if (!isValidatingSession && currentUser && !hasRoleAccess) {
-			goto('/dashboard');
+			goto(homeFor(currentUser));
 		}
 	});
 
@@ -298,23 +364,23 @@
 <!-- Splash while the session is validated with /users/me. No protected
      content is rendered until it finishes (NEH-63). -->
 {#if isValidatingSession || !currentUser || !hasRoleAccess}
-	<div class="session-splash" role="status" aria-live="polite">
-		<div class="spinner"></div>
+	<div class="session-splash s-routes-layout" role="status" aria-live="polite">
+		<div class="spinner s-routes-layout"></div>
 		{#if isWaitingForBackend}
-			<p class="splash-text">{$m.session_backend_waiting}</p>
-			<p class="splash-detail">{$m.session_backend_waiting_detail}</p>
+			<p class="splash-text s-routes-layout">{$m.session_backend_waiting}</p>
+			<p class="splash-detail s-routes-layout">{$m.session_backend_waiting_detail}</p>
 		{:else}
-			<p class="splash-text">{$m.session_validating}</p>
+			<p class="splash-text s-routes-layout">{$m.session_validating}</p>
 		{/if}
 	</div>
 {:else}
-	<div class="shell">
+	<div class="shell s-routes-layout">
 		<!-- ══════════════════════ SIDEBAR ══════════════════════ -->
-		<aside class="sidebar" class:expanded>
-			<div class="s-header">
+		<aside class="sidebar s-routes-layout" class:expanded>
+			<div class="s-header s-routes-layout">
 				<!-- The seedling and wordmark when expanded, the seedling alone when
 			     collapsed. Thick ink: the seedling is drawn at about 40px. -->
-				<div class="logo-wrap">
+				<div class="logo-wrap s-routes-layout">
 					{#if expanded}
 						<CaptuaLogo class="sidebar-lockup" />
 					{:else}
@@ -323,11 +389,12 @@
 				</div>
 
 				<button
-					class="collapse-btn"
+					class="collapse-btn s-routes-layout"
 					onclick={() => (expanded = !expanded)}
 					aria-label={expanded ? $m.nav_collapse_sidebar : $m.nav_expand_sidebar}
 				>
 					<svg
+						class="s-routes-layout"
 						width="14"
 						height="14"
 						viewBox="0 0 24 24"
@@ -336,35 +403,36 @@
 						stroke-width="2"
 						style="transform: rotate({expanded ? 0 : 180}deg); transition: transform 0.3s ease"
 					>
-						<polyline points="15 18 9 12 15 6" />
+						<polyline class="s-routes-layout" points="15 18 9 12 15 6" />
 					</svg>
 				</button>
 			</div>
 
-			<nav class="s-nav">
+			<nav class="s-nav s-routes-layout">
 				{#each visibleNav as section (section.sectionKey)}
 					{#if expanded}
-						<p class="s-section-title">{$m[section.sectionKey]}</p>
+						<p class="s-section-title s-routes-layout">{$m[section.sectionKey]}</p>
 					{:else}
-						<div style="height:8px"></div>
+						<div class="s-routes-layout" style="height:8px"></div>
 					{/if}
 
 					{#each section.items as item (item.id)}
 						<a
 							href={item.path}
-							class="s-item"
+							class="s-item s-routes-layout"
 							class:active={isActive(item.path)}
 							class:is-retake={item.id === 'retakes' && !!item.badge}
 							data-tour={item.id === 'queue' ? 'cola' : undefined}
 							title={!expanded ? $m[item.labelKey] : undefined}
 						>
 							{#if isActive(item.path)}
-								<div class="active-bar"></div>
+								<div class="active-bar s-routes-layout"></div>
 							{/if}
 
-							<span class="s-icon" class:active-icon={isActive(item.path)}>
+							<span class="s-icon s-routes-layout" class:active-icon={isActive(item.path)}>
 								{#if item.icon === 'grid'}
 									<svg
+										class="s-routes-layout"
 										width="18"
 										height="18"
 										viewBox="0 0 24 24"
@@ -372,13 +440,14 @@
 										stroke="currentColor"
 										stroke-width="2"
 									>
-										<rect x="3" y="3" width="7" height="7" />
-										<rect x="14" y="3" width="7" height="7" />
-										<rect x="14" y="14" width="7" height="7" />
-										<rect x="3" y="14" width="7" height="7" />
+										<rect class="s-routes-layout" x="3" y="3" width="7" height="7" />
+										<rect class="s-routes-layout" x="14" y="3" width="7" height="7" />
+										<rect class="s-routes-layout" x="14" y="14" width="7" height="7" />
+										<rect class="s-routes-layout" x="3" y="14" width="7" height="7" />
 									</svg>
 								{:else if item.icon === 'folder'}
 									<svg
+										class="s-routes-layout"
 										width="18"
 										height="18"
 										viewBox="0 0 24 24"
@@ -387,11 +456,13 @@
 										stroke-width="2"
 									>
 										<path
+											class="s-routes-layout"
 											d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"
 										/>
 									</svg>
 								{:else if item.icon === 'queue'}
 									<svg
+										class="s-routes-layout"
 										width="18"
 										height="18"
 										viewBox="0 0 24 24"
@@ -399,15 +470,16 @@
 										stroke="currentColor"
 										stroke-width="2"
 									>
-										<line x1="10" y1="6" x2="21" y2="6" />
-										<line x1="10" y1="12" x2="21" y2="12" />
-										<line x1="10" y1="18" x2="21" y2="18" />
-										<path d="M4 6h1v4" />
-										<path d="M4 10h2" />
-										<path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1" />
+										<line class="s-routes-layout" x1="10" y1="6" x2="21" y2="6" />
+										<line class="s-routes-layout" x1="10" y1="12" x2="21" y2="12" />
+										<line class="s-routes-layout" x1="10" y1="18" x2="21" y2="18" />
+										<path class="s-routes-layout" d="M4 6h1v4" />
+										<path class="s-routes-layout" d="M4 10h2" />
+										<path class="s-routes-layout" d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1" />
 									</svg>
 								{:else if item.icon === 'retake'}
 									<svg
+										class="s-routes-layout"
 										width="18"
 										height="18"
 										viewBox="0 0 24 24"
@@ -415,11 +487,28 @@
 										stroke="currentColor"
 										stroke-width="2"
 									>
-										<path d="M3 12a9 9 0 1 0 3-6.7" />
-										<polyline points="3 3 3 9 9 9" />
+										<path class="s-routes-layout" d="M3 12a9 9 0 1 0 3-6.7" />
+										<polyline class="s-routes-layout" points="3 3 3 9 9 9" />
+									</svg>
+								{:else if item.icon === 'camera'}
+									<svg
+										class="s-routes-layout"
+										width="18"
+										height="18"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2"
+									>
+										<path
+											class="s-routes-layout"
+											d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
+										/>
+										<circle class="s-routes-layout" cx="12" cy="13" r="4" />
 									</svg>
 								{:else if item.icon === 'users'}
 									<svg
+										class="s-routes-layout"
 										width="18"
 										height="18"
 										viewBox="0 0 24 24"
@@ -427,13 +516,14 @@
 										stroke="currentColor"
 										stroke-width="2"
 									>
-										<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-										<circle cx="9" cy="7" r="4" />
-										<path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-										<path d="M16 3.13a4 4 0 0 1 0 7.75" />
+										<path class="s-routes-layout" d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+										<circle class="s-routes-layout" cx="9" cy="7" r="4" />
+										<path class="s-routes-layout" d="M23 21v-2a4 4 0 0 0-3-3.87" />
+										<path class="s-routes-layout" d="M16 3.13a4 4 0 0 1 0 7.75" />
 									</svg>
 								{:else if item.icon === 'settings'}
 									<svg
+										class="s-routes-layout"
 										width="18"
 										height="18"
 										viewBox="0 0 24 24"
@@ -441,8 +531,9 @@
 										stroke="currentColor"
 										stroke-width="2"
 									>
-										<circle cx="12" cy="12" r="3" />
+										<circle class="s-routes-layout" cx="12" cy="12" r="3" />
 										<path
+											class="s-routes-layout"
 											d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
 										/>
 									</svg>
@@ -450,19 +541,24 @@
 							</span>
 
 							{#if expanded}
-								<span class="s-label">{$m[item.labelKey]}</span>
+								<span class="s-label s-routes-layout">{$m[item.labelKey]}</span>
 								{#if item.badge}
 									<span
-										class="s-badge"
+										class="s-badge s-routes-layout"
 										class:s-badge-retake={item.id === 'retakes'}
 										aria-hidden={item.id === 'retakes' ? 'true' : undefined}>{item.badge}</span
 									>
 								{/if}
 							{:else if item.badge}
-								<span class="s-badge-dot" class:s-badge-retake={item.id === 'retakes'}></span>
+								<span
+									class="s-badge-dot s-routes-layout"
+									class:s-badge-retake={item.id === 'retakes'}
+								></span>
 							{/if}
 							{#if item.id === 'retakes' && item.badge}
-								<span class="visually-hidden">{$m.nav_retakes_count(item.badge)}</span>
+								<span class="visually-hidden s-routes-layout"
+									>{$m.nav_retakes_count(item.badge)}</span
+								>
 							{/if}
 						</a>
 					{/each}
@@ -480,7 +576,7 @@
 				/>
 			{/if}
 
-			<div class="s-footer">
+			<div class="s-footer s-routes-layout">
 				<!-- On a tall screen the footer has three rows: Report a problem, the
 			     network status (NEH-253) and the account menu, which holds Help,
 			     shut down, restart and sign out (NEH-189) and opens upward over
@@ -493,26 +589,31 @@
 			     so they stay stacked. The navigation between header and footer
 			     takes what is left and scrolls, so every item stays reachable
 			     (measured in nav-settings.svelte.test.ts). -->
-				<div class="s-footer-row">
-					<div class="f-bug"><BugReportButton {expanded} /></div>
-					<div class="f-net"><NetworkIndicator {expanded} /></div>
+				<div class="s-footer-row s-routes-layout">
+					<div class="f-bug s-routes-layout"><BugReportButton {expanded} /></div>
+					<div class="f-net s-routes-layout"><NetworkIndicator {expanded} /></div>
 				</div>
 
 				<AccountMenu placement="above-start" fill>
 					{#snippet trigger({ open, toggle })}
 						{#if expanded}
-							<button class="user-row" aria-haspopup="menu" aria-expanded={open} onclick={toggle}>
-								<div class="user-av">{userInitials}</div>
-								<div class="user-text">
-									<span class="user-name">{currentUser?.username ?? '—'}</span>
+							<button
+								class="user-row s-routes-layout"
+								aria-haspopup="menu"
+								aria-expanded={open}
+								onclick={toggle}
+							>
+								<div class="user-av s-routes-layout">{userInitials}</div>
+								<div class="user-text s-routes-layout">
+									<span class="user-name s-routes-layout">{currentUser?.username ?? '—'}</span>
 									{#if inTestingSpace(currentUser?.role)}
-										<span class="user-role"><TestingBadge /></span>
+										<span class="user-role s-routes-layout"><TestingBadge /></span>
 									{:else}
-										<span class="user-role">{$roleLabel(currentUser?.role)}</span>
+										<span class="user-role s-routes-layout">{$roleLabel(currentUser?.role)}</span>
 									{/if}
 								</div>
 								<svg
-									class="user-chevron"
+									class="user-chevron s-routes-layout"
 									width="16"
 									height="16"
 									viewBox="0 0 24 24"
@@ -521,7 +622,7 @@
 									stroke-width="2"
 									aria-hidden="true"
 								>
-									<polyline points="18 15 12 9 6 15" />
+									<polyline class="s-routes-layout" points="18 15 12 9 6 15" />
 								</svg>
 							</button>
 						{:else}
@@ -529,7 +630,7 @@
 								<TestingBadge class="collapsed-testing-badge" />
 							{/if}
 							<button
-								class="user-av-sm"
+								class="user-av-sm s-routes-layout"
 								aria-haspopup="menu"
 								aria-expanded={open}
 								aria-label={$m.tb_current_user}
@@ -544,446 +645,8 @@
 			</div>
 		</aside>
 
-		<main class="content">
+		<main class="content s-routes-layout">
 			{@render children()}
 		</main>
 	</div>
 {/if}
-
-<style>
-	.session-splash {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 14px;
-		width: 100vw;
-		height: calc(100vh - var(--banner-h, 0px));
-		background-color: var(--color-bg);
-	}
-
-	.session-splash .spinner {
-		width: 40px;
-		height: 40px;
-		border: 3px solid var(--border-color);
-		border-top-color: var(--color-light);
-		border-radius: 50%;
-		animation: splash-spin 0.8s linear infinite;
-	}
-
-	.splash-text {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0;
-	}
-
-	.splash-detail {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		max-width: 420px;
-		text-align: center;
-		line-height: 1.5;
-		margin: 0;
-		padding: 0 16px;
-	}
-
-	@keyframes splash-spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-
-	.shell {
-		display: flex;
-		width: 100vw;
-		/* Less the banner for a unit that is not answering, while it shows. */
-		height: calc(100vh - var(--banner-h, 0px));
-		background-color: var(--color-bg);
-		overflow: hidden;
-	}
-
-	/* ── Sidebar ── */
-	.sidebar {
-		width: 72px; /* collapsed width; `.expanded` widens it */
-		flex-shrink: 0;
-		background-color: var(--color-surface);
-		display: flex;
-		flex-direction: column;
-		transition: width 0.3s ease;
-		overflow: hidden;
-		border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
-		margin: 10px 0 10px 10px;
-		height: calc(100vh - 20px - var(--banner-h, 0px));
-		box-shadow: var(--shadow-md);
-		z-index: 20;
-	}
-
-	.sidebar.expanded {
-		width: 216px;
-	}
-
-	/* Header */
-	.s-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 14px 10px;
-		border-bottom: 1px solid var(--border-color);
-		flex-shrink: 0;
-		min-height: 60px;
-		gap: 8px;
-	}
-
-	.logo-wrap {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-width: 0;
-		overflow: hidden;
-	}
-
-	/* The lockup is 3.6 times as wide as it is high: 40px high leaves the
-	   collapse button its room in the 216px sidebar. */
-	.logo-wrap :global(.sidebar-lockup) {
-		height: 40px;
-		width: auto;
-		aspect-ratio: 460 / 128;
-		flex-shrink: 0;
-	}
-
-	.logo-wrap :global(.sidebar-mark) {
-		width: 40px;
-		height: 40px;
-		flex-shrink: 0;
-	}
-
-	.collapse-btn {
-		width: 26px;
-		height: 26px;
-		border-radius: var(--radius-sm);
-		background: none;
-		border: 1px solid var(--border-color);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		color: var(--color-light-grey);
-		cursor: pointer;
-		transition: all var(--transition-fast);
-		flex-shrink: 0;
-	}
-
-	.collapse-btn:hover {
-		color: var(--color-light);
-		background-color: rgba(255, 255, 255, 0.05);
-	}
-
-	.sidebar:not(.expanded) .s-item {
-		justify-content: center;
-		padding: 10px 0;
-	}
-
-	/* Nav */
-	.s-nav {
-		flex: 1;
-		padding: 8px 6px;
-		display: flex;
-		flex-direction: column;
-		gap: 1px;
-		overflow-y: auto;
-		overflow-x: hidden;
-	}
-
-	.sidebar:not(.expanded) .s-header {
-		flex-direction: column;
-		justify-content: center;
-		padding: 10px 6px;
-		gap: 6px;
-	}
-
-	.sidebar:not(.expanded) .collapse-btn {
-		width: 20px;
-		height: 20px;
-		border: none;
-		opacity: 0.4;
-	}
-
-	.sidebar:not(.expanded) .collapse-btn:hover {
-		opacity: 1;
-		background: none;
-	}
-
-	.s-nav::-webkit-scrollbar {
-		width: 0;
-	}
-
-	.s-section-title {
-		font-size: 10px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		padding: 10px 10px 4px;
-		margin: 0;
-		white-space: nowrap;
-		opacity: 0.7;
-	}
-
-	.s-item {
-		position: relative;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 10px 10px;
-		border-radius: var(--radius-md);
-		text-decoration: none;
-		color: var(--color-light-grey);
-		transition: all var(--transition-fast);
-		min-height: var(--touch-target-min);
-		white-space: nowrap;
-		overflow: hidden;
-	}
-
-	.s-item:hover {
-		color: var(--color-light);
-		background-color: rgba(255, 255, 255, 0.04);
-	}
-	.s-item.active {
-		color: var(--color-light);
-		background-color: rgba(90, 140, 98, 0.15);
-	}
-
-	.active-bar {
-		position: absolute;
-		left: 0;
-		top: 50%;
-		transform: translateY(-50%);
-		width: 3px;
-		height: 60%;
-		background-color: var(--color-primary);
-		border-radius: 0 3px 3px 0;
-	}
-
-	.s-icon {
-		width: 22px;
-		height: 22px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		flex-shrink: 0;
-		color: var(--color-light-grey);
-	}
-
-	.s-icon.active-icon {
-		color: var(--color-primary);
-	}
-
-	.s-label {
-		font-size: 13px;
-		font-weight: var(--fw-semibold);
-		flex: 1;
-		color: inherit;
-	}
-
-	.s-badge {
-		background-color: var(--color-primary);
-		color: white;
-		font-size: 10px;
-		font-weight: var(--fw-bold);
-		padding: 1px 6px;
-		border-radius: var(--radius-full);
-		flex-shrink: 0;
-	}
-
-	/* Recaptures waiting (0.2.0): sand, with dark text on the badge. */
-	.s-item.is-retake,
-	.s-item.is-retake .s-icon {
-		color: var(--color-highlight);
-	}
-	.s-item.is-retake .s-label {
-		font-weight: var(--fw-bold);
-	}
-	.s-badge.s-badge-retake {
-		background-color: var(--color-highlight);
-		color: var(--color-bg);
-		font-weight: var(--fw-extrabold);
-	}
-	.s-badge-dot.s-badge-retake {
-		background-color: var(--color-highlight);
-	}
-
-	.visually-hidden {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-		border: 0;
-	}
-
-	.s-badge-dot {
-		position: absolute;
-		top: 8px;
-		right: 8px;
-		width: 6px;
-		height: 6px;
-		border-radius: 50%;
-		background-color: var(--color-primary);
-	}
-
-	/* Footer */
-	.s-footer {
-		padding: 10px 6px;
-		border-top: 1px solid var(--border-color);
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		flex-shrink: 0;
-		align-items: center;
-	}
-
-	/* Report a problem and the network status: two rows of the footer, or
-	   one row on a short screen with the sidebar expanded. */
-	.s-footer-row {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 8px;
-		width: 100%;
-	}
-	.f-bug,
-	.f-net {
-		display: flex;
-		width: 100%;
-		min-width: 0;
-	}
-
-	@media (max-height: 520px) {
-		.s-footer-row :global(.bug-btn) {
-			min-height: var(--touch-target-min);
-		}
-		.sidebar.expanded .s-footer-row {
-			flex-direction: row;
-			gap: 6px;
-		}
-		.sidebar.expanded .f-net {
-			order: -1;
-			flex: 1 1 auto;
-		}
-		.sidebar.expanded .f-bug {
-			flex: 0 0 auto;
-			width: auto;
-		}
-		.sidebar.expanded .f-bug :global(.bug-btn) {
-			width: var(--touch-target-min);
-			min-width: var(--touch-target-min);
-			padding: 0;
-		}
-		.sidebar.expanded .f-bug :global(.bug-btn-label) {
-			display: none;
-		}
-	}
-
-	/* The user row and the collapsed avatar tile are the account menu's
-	   triggers: buttons restyled to look like the plain row they replace. */
-	.user-row {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		width: 100%;
-		padding: 4px 4px;
-		border: none;
-		border-radius: var(--radius-md);
-		background: none;
-		font-family: var(--font-family);
-		text-align: left;
-		cursor: pointer;
-		transition: background-color var(--transition-fast);
-	}
-	.user-row:hover,
-	.user-row[aria-expanded='true'] {
-		background-color: rgba(255, 255, 255, 0.05);
-	}
-	.user-chevron {
-		flex-shrink: 0;
-		margin-left: auto;
-		color: var(--color-light-grey);
-	}
-
-	.user-av {
-		width: 40px;
-		height: 40px;
-		border-radius: var(--radius-md);
-		background-color: var(--color-primary);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		color: white;
-		font-weight: var(--fw-extrabold);
-		font-size: 13px;
-		flex-shrink: 0;
-	}
-
-	.user-av-sm {
-		width: 40px;
-		height: 40px;
-		border-radius: var(--radius-md);
-		background-color: var(--color-primary);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		color: white;
-		font-weight: var(--fw-extrabold);
-		font-size: 13px;
-		font-family: var(--font-family);
-		border: none;
-		padding: 0;
-		cursor: pointer;
-	}
-	.user-av-sm:hover,
-	.user-av-sm[aria-expanded='true'] {
-		background-color: var(--color-primary-hover);
-	}
-
-	.user-text {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-		overflow: hidden;
-	}
-	.user-name {
-		font-size: 13px;
-		font-weight: var(--fw-semibold);
-		color: var(--color-light);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.user-role {
-		font-size: 11px;
-		color: var(--color-light-grey);
-		text-transform: capitalize;
-	}
-	:global(.collapsed-testing-badge) {
-		align-self: center;
-		margin-bottom: 4px;
-	}
-
-	.content {
-		flex: 1;
-		overflow-y: auto;
-		overflow-x: hidden;
-		min-width: 0;
-		background-color: var(--color-bg);
-	}
-
-	.content::-webkit-scrollbar {
-		width: 4px;
-	}
-	.content::-webkit-scrollbar-thumb {
-		background: var(--border-color);
-		border-radius: 999px;
-	}
-</style>

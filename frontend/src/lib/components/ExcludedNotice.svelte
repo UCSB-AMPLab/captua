@@ -3,16 +3,16 @@
 	// page of the volume, and no retake is asked for. When Fisqua's latest
 	// exclusion of the record carries a reason, the reason follows. The reason
 	// is on the history row of that change, so it is read from GET
-	// /collections/{id}/status-changes, and only for an excluded record. If the
+	// /volumes/{id}/status-changes, and only for an excluded record. If the
 	// history cannot be read, the notice shows without the reason.
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
-	import { collectionsApi, type Record } from '$lib/api';
+	import { volumesApi, type Record } from '$lib/api';
 	import { m } from '$lib/i18n';
 	import { exclusionNote } from '$lib/excluded';
 
-	let { record }: { record: Pick<Record, 'id' | 'status' | 'collection_id'> } = $props();
+	let { record }: { record: Pick<Record, 'id' | 'status' | 'volume_id'> } = $props();
 
 	let excluded = $derived(record.status === 'excluded');
 
@@ -23,10 +23,10 @@
 
 	$effect(() => {
 		const id = record.id;
-		const collectionId = record.collection_id;
-		if (!excluded || collectionId == null) return;
+		const volumeId = record.volume_id;
+		if (!excluded || volumeId == null) return;
 		const mine = ++seq;
-		collectionsApi.statusChanges(collectionId).then(
+		volumesApi.statusChanges(volumeId).then(
 			(changes) => {
 				if (mine === seq) loaded = { forId: id, note: exclusionNote(changes, id) };
 			},
@@ -38,29 +38,13 @@
 </script>
 
 {#if excluded}
-	<div class="excluded-notice" role="note">
-		<p class="excluded-hint">{$m.status_excluded_hint}</p>
+	<div class="excluded-notice s-excluded-notice" role="note">
+		<p class="excluded-hint s-excluded-notice">{$m.status_excluded_hint}</p>
 		{#if note}
-			<p class="excluded-note">
-				<span class="excluded-note-label">{$m.excluded_note_label}</span> <span>{note}</span>
+			<p class="excluded-note s-excluded-notice">
+				<span class="excluded-note-label s-excluded-notice">{$m.excluded_note_label}</span>
+				<span class="s-excluded-notice">{note}</span>
 			</p>
 		{/if}
 	</div>
 {/if}
-
-<style>
-	.excluded-notice {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		font-size: var(--text-sm);
-		line-height: 1.5;
-		color: var(--color-light-grey);
-	}
-	.excluded-notice p {
-		margin: 0;
-	}
-	.excluded-note-label {
-		font-weight: 600;
-	}
-</style>

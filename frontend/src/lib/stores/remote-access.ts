@@ -38,6 +38,21 @@ const INITIAL: RemoteAccessState = { status: null, error: null };
 
 export const remoteAccess = writable<RemoteAccessState>({ ...INITIAL });
 
+const textOrNull = (value: unknown): string | null =>
+	typeof value === 'string' && value !== '' ? value : null;
+const flagOrNull = (value: unknown): boolean | null => (typeof value === 'boolean' ? value : null);
+
+// The addresses that are text and not empty; none when it is not a list.
+function readAddresses(value: unknown): string[] {
+	if (!Array.isArray(value)) return [];
+	return value.filter((a): a is string => typeof a === 'string' && a !== '');
+}
+
+// The count of problems: a positive finite number, rounded down; 0 otherwise.
+function readHealth(value: unknown): number {
+	return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
 /** An answer checked field by field; null when it is not one. */
 export function readTailscaleStatus(data: unknown): TailscaleStatus | null {
 	if (typeof data !== 'object' || data === null) return null;
@@ -46,16 +61,11 @@ export function readTailscaleStatus(data: unknown): TailscaleStatus | null {
 	return {
 		installed: d.installed,
 		state: typeof d.state === 'string' ? d.state : null,
-		online: typeof d.online === 'boolean' ? d.online : null,
-		name: typeof d.name === 'string' && d.name !== '' ? d.name : null,
-		addresses: Array.isArray(d.addresses)
-			? d.addresses.filter((a): a is string => typeof a === 'string' && a !== '')
-			: [],
-		health:
-			typeof d.health === 'number' && Number.isFinite(d.health) && d.health > 0
-				? Math.floor(d.health)
-				: 0,
-		needs_login: typeof d.needs_login === 'boolean' ? d.needs_login : null
+		online: flagOrNull(d.online),
+		name: textOrNull(d.name),
+		addresses: readAddresses(d.addresses),
+		health: readHealth(d.health),
+		needs_login: flagOrNull(d.needs_login)
 	};
 }
 
@@ -209,8 +219,7 @@ export function remoteAccessView(s: RemoteAccessState): RemoteAccessView | null 
 	const t = s.status;
 	if (!t) return s.error ? view('not_available', 'off') : null;
 	if (!t.installed) return view('not_installed', 'off', 'not_installed');
-	if (t.needs_login === true || t.state === 'NeedsLogin' || t.state === 'NeedsMachineAuth')
-		return view('sign_in', 'warn', 'needs_login');
+	if (needsSignIn(t)) return view('sign_in', 'warn', 'needs_login');
 	if (t.state === 'Running')
 		return t.online === true
 			? view('connected', 'ok', null, true)
@@ -218,4 +227,9 @@ export function remoteAccessView(s: RemoteAccessState): RemoteAccessView | null 
 	if (t.state === 'Starting') return view('connecting', 'warn');
 	if (t.state === 'Stopped') return view('off', 'off', 'off');
 	return view('not_available', 'off');
+}
+
+// Tailscale waits for a sign-in, by its flag or by its state.
+function needsSignIn(t: TailscaleStatus): boolean {
+	return t.needs_login === true || t.state === 'NeedsLogin' || t.state === 'NeedsMachineAuth';
 }

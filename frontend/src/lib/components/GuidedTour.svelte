@@ -19,7 +19,7 @@
 	// projects there are five, not six, and in Fisqua mode, for whoever cannot
 	// create volumes there, four (see $lib/tour.ts).
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { onDestroy, tick } from 'svelte';
 	import { page } from '$app/stores';
@@ -93,6 +93,13 @@
 		);
 	}
 
+	// The step's control is open, or holds one that is (a menu, a disclosure).
+	function isExpanded(el: HTMLElement): boolean {
+		return (
+			el.matches('[aria-expanded="true"]') || el.querySelector('[aria-expanded="true"]') !== null
+		);
+	}
+
 	function measure() {
 		modalOpen = document.querySelector('[aria-modal="true"]') !== null;
 		if (!$tour.active || !onRoute || !step?.target) {
@@ -101,9 +108,7 @@
 			return;
 		}
 		const el = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
-		targetExpanded =
-			!!el &&
-			(el.matches('[aria-expanded="true"]') || el.querySelector('[aria-expanded="true"]') !== null);
+		targetExpanded = !!el && isExpanded(el);
 		// A control inside a collapsed or hidden panel has no boxes.
 		if (!el || el.getClientRects().length === 0) {
 			rect = null;
@@ -192,39 +197,42 @@
        to stay pressable while the tour is open. -->
 	{#if rect}
 		<div
-			class="tour-spot"
+			class="tour-spot s-guided-tour"
 			style="top:{rect.top - 4}px; left:{rect.left - 4}px; width:{rect.width +
 				8}px; height:{rect.height + 8}px"
 		></div>
 	{:else}
-		<div class="tour-veil"></div>
+		<div class="tour-veil s-guided-tour"></div>
 	{/if}
 
 	<div
-		class="tour-box"
+		class="tour-box s-guided-tour"
 		bind:this={box}
 		style="left:{pos.left}px; top:{pos.top}px"
 		role="dialog"
 		aria-modal="false"
 		aria-label={$m.tour_aria}
 	>
-		<h3>{textos[keys.title]}</h3>
-		<p>{textos[keys.body]}</p>
+		<h3 class="s-guided-tour">{textos[keys.title]}</h3>
+		<p class="s-guided-tour">{textos[keys.body]}</p>
 
 		{#if !onRoute}
 			<!-- Away from the step's screen, the box gives the exact path, with the
            labels as they appear in the menu and on the buttons. -->
-			<p class="tour-hint">{textos[keys.where]}</p>
+			<p class="tour-hint s-guided-tour">{textos[keys.where]}</p>
 		{/if}
 
-		<div class="tour-foot">
-			<span class="tour-count">{index + 1} / {steps.length}</span>
-			<div class="tour-nav">
-				<button onclick={() => tour.prev()} disabled={index === 0} aria-label={$m.tour_prev}
-					>‹</button
+		<div class="tour-foot s-guided-tour">
+			<span class="tour-count s-guided-tour">{index + 1} / {steps.length}</span>
+			<div class="tour-nav s-guided-tour">
+				<button
+					class="s-guided-tour"
+					onclick={() => tour.prev()}
+					disabled={index === 0}
+					aria-label={$m.tour_prev}>‹</button
 				>
 				<button
-					class="go"
+					class="go s-guided-tour"
 					onclick={() => tour.next()}
 					aria-label={index === lastIndex ? $m.tour_finish : $m.tour_next}
 					>{index === lastIndex ? '✓' : '›'}</button
@@ -232,112 +240,6 @@
 			</div>
 		</div>
 
-		<button class="tour-skip" onclick={() => tour.stop()}>{$m.tour_skip}</button>
+		<button class="tour-skip s-guided-tour" onclick={() => tour.stop()}>{$m.tour_skip}</button>
 	</div>
 {/if}
-
-<style>
-	.tour-spot,
-	.tour-veil {
-		position: fixed;
-		z-index: 900;
-		pointer-events: none;
-		transition: all var(--transition-base);
-	}
-	.tour-spot {
-		border-radius: var(--radius-md);
-		box-shadow: 0 0 0 9999px rgba(10, 10, 9, 0.78);
-		outline: 2px solid var(--color-highlight);
-		outline-offset: 2px;
-	}
-	.tour-veil {
-		inset: 0;
-		background-color: rgba(10, 10, 9, 0.78);
-	}
-
-	.tour-box {
-		position: fixed;
-		z-index: 901;
-		width: 264px;
-		padding: 12px;
-		border-radius: var(--radius-md);
-		background-color: var(--color-surface-alt);
-		border: 1px solid var(--border-color);
-		box-shadow: var(--shadow-lg);
-		/* Long steps on the 800x480 screen scroll inside the box instead of
-       running past the bottom edge. */
-		max-height: calc(100vh - 24px);
-		overflow-y: auto;
-		transition:
-			left var(--transition-base),
-			top var(--transition-base);
-	}
-	.tour-box h3 {
-		margin: 0 0 4px;
-		font-size: var(--text-base);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-	.tour-box p {
-		margin: 0;
-		font-size: var(--text-sm);
-		line-height: 1.45;
-		color: var(--color-light-grey);
-	}
-	.tour-hint {
-		margin-top: 8px !important;
-		color: var(--color-highlight) !important;
-	}
-
-	.tour-foot {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-		margin-top: 12px;
-	}
-	.tour-count {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		font-variant-numeric: tabular-nums;
-	}
-	.tour-nav {
-		display: flex;
-		gap: 6px;
-	}
-	.tour-nav button {
-		width: var(--touch-target-min);
-		height: var(--touch-target-min);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		border-radius: var(--radius-md);
-		border: 1px solid var(--border-color);
-		background-color: transparent;
-		color: var(--color-light);
-		font-size: 18px;
-		line-height: 1;
-		cursor: pointer;
-	}
-	.tour-nav button[disabled] {
-		opacity: 0.35;
-		cursor: default;
-	}
-	.tour-nav button.go {
-		background-color: var(--color-primary);
-		border-color: var(--color-primary);
-	}
-
-	.tour-skip {
-		margin-top: 8px;
-		padding: 0;
-		border: none;
-		background: none;
-		color: var(--color-light-grey);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		text-decoration: underline;
-		text-underline-offset: 3px;
-		cursor: pointer;
-	}
-</style>

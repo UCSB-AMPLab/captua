@@ -25,26 +25,36 @@
 // The "forget the network in use" confirmation is not derived from either:
 // the backend asks for it (409 connection_active) when Forget is sent.
 //
-// The status names the network by the SSID of a connected Wi-Fi interface
-// and by its connection (profile) name; it carries no profile uuid. A network
-// in range is matched by SSID. A saved profile is matched by SSID, and when
-// several saved profiles share that SSID, by the profile name too. When the
-// SSID and the name are both shared by several profiles the status cannot
-// tell them apart, and all of those are marked.
+// The status names the network by the SSID of a connected Wi-Fi interface,
+// by its connection (profile) name and by the uuid of that profile
+// (`connectionUuid`). A network in range is matched by SSID. A saved profile
+// is matched by the uuid when a saved profile has it. Otherwise (a status
+// from a backend that does not send the uuid, or a list read before the
+// profile was saved) it is matched by SSID, and when several saved profiles
+// share that SSID, by the profile name too; when the SSID and the name are
+// both shared by several profiles, all of those are marked.
 //
 // When the status is unknown (never read, or its latest read failed) the
 // list's own markers are used as they are: they are the only account of the
 // connection there is, and the section says that the list could not be read
 // or that the status is old.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
-import type { NetworkStatus, SavedWifiNetwork, WifiNetwork, WifiScan } from '$lib/api';
+import type {
+	NetworkInterface,
+	NetworkStatus,
+	SavedWifiNetwork,
+	WifiNetwork,
+	WifiScan
+} from '$lib/api';
 
 export interface ConnectedWifi {
 	ssid: string;
 	/** The connection (profile) name, when the status gives one. */
 	connection: string | null;
+	/** The profile's uuid, when the status gives one. */
+	uuid: string | null;
 }
 
 /**
@@ -60,10 +70,16 @@ export function connectedWifi(
 	const out: ConnectedWifi[] = [];
 	for (const i of status.interfaces) {
 		if (controlledOnly && (status.wifiDevice === null || i.device !== status.wifiDevice)) continue;
-		if (i.type === 'wifi' && i.state === 'connected' && i.ssid)
-			out.push({ ssid: i.ssid, connection: i.connection });
+		const connected = connectedOn(i);
+		if (connected) out.push(connected);
 	}
 	return out;
+}
+
+// The network a connected Wi-Fi interface is on; null for any other interface.
+function connectedOn(i: NetworkInterface): ConnectedWifi | null {
+	if (i.type !== 'wifi' || i.state !== 'connected' || !i.ssid) return null;
+	return { ssid: i.ssid, connection: i.connection, uuid: i.connectionUuid ?? null };
 }
 
 /** The scan with its connected markers taken from the status; unchanged when the status is unknown. */
@@ -92,6 +108,9 @@ function isActiveProfile(
 	connected: ConnectedWifi[]
 ): boolean {
 	return connected.some((c) => {
+		const uuid = c.uuid?.toLowerCase();
+		if (uuid && all.some((s) => s.uuid.toLowerCase() === uuid))
+			return profile.uuid.toLowerCase() === uuid;
 		if (profile.ssid !== c.ssid) return false;
 		const sameSsid = all.filter((s) => s.ssid === c.ssid);
 		if (sameSsid.length === 1 || c.connection === null) return true;
@@ -105,7 +124,9 @@ function isActiveProfile(
 export function connectedKey(status: NetworkStatus | null, statusFailed: boolean): string | null {
 	const connected = connectedWifi(status, statusFailed, true);
 	if (!connected || connected.length === 0) return null;
-	return connected.map((c) => `${c.ssid}\u0000${c.connection ?? ''}`).join('\u0001');
+	return connected
+		.map((c) => `${c.ssid}\u0000${c.connection ?? ''}\u0000${c.uuid ?? ''}`)
+		.join('\u0001');
 }
 
 /** Whether the status shows a connected network that the list does not contain. */

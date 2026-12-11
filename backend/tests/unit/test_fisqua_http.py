@@ -7,7 +7,7 @@ token never reaches a log, a row or a response.
 
     python -m pytest tests/unit/test_fisqua_http.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import json
@@ -50,12 +50,12 @@ def _transport(server):
 
 
 def _send(db, server, now=None):
-    from app.core.fisqua_outbox import run_fisqua_outbox
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     return run_fisqua_outbox(db, transport=_transport(server), now=now)
 
 
 def _poll(db, server, now=None):
-    from app.core.fisqua_outbox import poll_fisqua_status
+    from app.core.fisqua_outbox_status import poll_fisqua_status
     return poll_fisqua_status(db, transport=_transport(server), now=now)
 
 
@@ -334,7 +334,7 @@ def test_a_configuration_error_stops_the_unit_until_the_token_changes(client, db
     assert server.requests == []
 
     # The volume page and the system panel show it.
-    body = _as(client, "reviewer").get(f"/collections/{queued.col.id}/offsite").json()
+    body = _as(client, "reviewer").get(f"/volumes/{queued.col.id}/offsite").json()
     assert body["fisqua"]["config_error"]["status_code"] == code
     system = _as(client, "reviewer").get("/system/catalogue-backup").json()
     assert system["fisqua"]["config_error"]["status_code"] == code
@@ -466,7 +466,7 @@ def test_unknown_is_not_final_and_is_shown(client, db_session, queued):
     assert len(server.requests) == 2  # polled again
     db_session.expire_all()
     assert db_session.get(FisquaStatus, queued.col.id).status == "unknown"
-    body = _as(client, "reviewer").get(f"/collections/{queued.col.id}/offsite").json()
+    body = _as(client, "reviewer").get(f"/volumes/{queued.col.id}/offsite").json()
     assert body["fisqua"]["status"]["status"] == "unknown"
     assert row.manifest_id  # the row's manifest is untouched by an unknown answer
     assert _rows(db_session, queued.col)[0].state == "delivered"
@@ -476,13 +476,13 @@ def test_unknown_is_not_final_and_is_shown(client, db_session, queued):
 def test_more_than_100_refs_are_asked_for_in_batches(db_session, override_projects_root, fisqua):
     import uuid
 
-    from tests.unit.test_capture_manifest_export import Volume
+    from tests.unit.test_capture_manifest_export import StagedVolume
     from app.core.fisqua_outbox import _now
     from app.models.fisqua import FisquaOutbox
-    vols = [Volume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
+    vols = [StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}") for n in range(1, 206)]
     for v in vols:
-        db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=str(uuid.uuid4()), stem=v.stem,
+        db_session.add(FisquaOutbox(volume_id=v.col.id, manifest_id=str(uuid.uuid4()), stem=v.stem,
                                     state="delivered", attempts=1, delivered_at=_now(), created_at=_now()))
     db_session.commit()
     server = Server(*(lambda req: httpx.Response(200, json=[
@@ -533,7 +533,7 @@ def test_the_token_echoed_by_fisqua_never_reaches_rows_logs_or_the_api(client, d
     _poll(db_session, Server(httpx.Response(200, json=[{"ref": queued.col.external_id, "manifestId": mid,
                                                         "state": f"s {TOKEN}", "problems": [{"m": TOKEN}]}])))
     texts = [caplog.text,
-             _as(client, "admin").get(f"/collections/{queued.col.id}/offsite").text,
+             _as(client, "admin").get(f"/volumes/{queued.col.id}/offsite").text,
              _as(client, "admin").get("/system/catalogue-backup").text]
     for row in _rows(db_session, queued.col):
         texts += [str(row.response), str(row.problems), str(row.last_error), str(row.external_id)]
@@ -594,11 +594,11 @@ def test_while_held_the_poll_asks_nothing(db_session, queued, hold, caplog):
 
 @pytest.mark.unit
 def test_the_scheduled_poll_tick_is_held_too(db_session, queued, hold, monkeypatch):
-    from app.core import fisqua_outbox
+    from app.core import fisqua_outbox, fisqua_outbox_status
     hold.touch()
     called = []
     monkeypatch.setattr(fisqua_outbox, "get_transport", lambda: called.append(1) or _transport(Server()))
-    result = fisqua_outbox.FisquaStatusScheduler().tick()
+    result = fisqua_outbox_status.FisquaStatusScheduler().tick()
     assert result["status"] == "held" and called == []
 
 
@@ -607,7 +607,7 @@ def test_the_fisqua_objects_report_the_hold(client, db_session, queued, hold):
     for held in (False, True):
         if held:
             hold.touch()
-        body = _as(client, "reviewer").get(f"/collections/{queued.col.id}/offsite").json()
+        body = _as(client, "reviewer").get(f"/volumes/{queued.col.id}/offsite").json()
         assert body["fisqua"]["held"] is held and body["fisqua"]["hold_file"] == str(hold)
         system = _as(client, "reviewer").get("/system/catalogue-backup").json()
         assert system["fisqua"]["held"] is held and system["fisqua"]["hold_file"] == str(hold)
@@ -657,14 +657,14 @@ def test_retry_after_on_a_status_answer_stops_the_pass_and_cools_the_poll(
     from app.core import fisqua_outbox
     from app.core.fisqua_outbox import _now
     from app.models.fisqua import FisquaOutbox
-    from tests.unit.test_capture_manifest_export import Volume
+    from tests.unit.test_capture_manifest_export import StagedVolume
     from tests.unit.test_fisqua_outbox import FakeClock
     clock = FakeClock()
     monkeypatch.setattr(fisqua_outbox, "call_budget", fisqua_outbox.CallBudget(clock=clock))
-    vols = [Volume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
+    vols = [StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}") for n in range(1, 151)]
     for v in vols:
-        db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=str(_uuid.uuid4()), stem=v.stem,
+        db_session.add(FisquaOutbox(volume_id=v.col.id, manifest_id=str(_uuid.uuid4()), stem=v.stem,
                                     state="delivered", attempts=1, delivered_at=_now(), created_at=_now()))
     db_session.commit()
     server = Server(httpx.Response(code, headers={"Retry-After": "120"}), httpx.Response(200, json={"volumes": []}))
@@ -773,8 +773,8 @@ def _version_refusal(rule="version"):
 
 
 def _second_volume(client, db_session, override_projects_root, stem="xx-test-002"):
-    from tests.unit.test_capture_manifest_export import Volume
-    v = Volume(db_session, override_projects_root, stem=stem, name="Otro", external_id=stem)
+    from tests.unit.test_capture_manifest_export import StagedVolume
+    v = StagedVolume(db_session, override_projects_root, stem=stem, name="Otro", external_id=stem)
     v.record(status="captured")
     _handover(client, v.col)
     return v
@@ -1110,7 +1110,7 @@ def test_a_retest_answered_before_the_stop_was_removed_clears_it_with_no_call(
 def test_a_shutdown_makes_no_retest(db_session, queued):
     import threading
 
-    from app.core.fisqua_outbox import run_fisqua_outbox
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     _stopped(db_session, queued)
     shutdown = threading.Event()
     shutdown.set()
@@ -1251,7 +1251,7 @@ def test_a_version_refused_volume_with_a_closed_record_still_captured_is_not_res
     from app.core import config
     from app.models.record import Record
     _send(db_session, Server(_version_refusal()))
-    rec = Record(title="p", collection_id=queued.col.id, status="captured", capture_mode="dual",
+    rec = Record(title="p", volume_id=queued.col.id, status="captured", capture_mode="dual",
                  sequence=99, missing_side="both", closed_reason="foliation_skip")
     db_session.add(rec)
     db_session.commit()

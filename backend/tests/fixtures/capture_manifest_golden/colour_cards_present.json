@@ -1,0 +1,165 @@
+{
+ "contract": "fisqua-captua-exchange",
+ "version": "1.12",
+ "kind": "capture-manifest",
+ "id": "11111111-2222-4333-8444-555555555555",
+ "generatedAt": "2026-12-01T12:30:45Z",
+ "generatedBy": {
+  "system": "captua",
+  "instance": "captua-test",
+  "systemVersion": "0.0.0-golden"
+ },
+ "inReplyTo": null,
+ "project": {
+  "captuaProjectId": 1,
+  "name": "Fondo Concejo"
+ },
+ "transfer": {
+  "channel": "upload",
+  "root": "captua-test/"
+ },
+ "volumes": [
+  {
+   "externalId": "xx-test-001",
+   "captuaCollectionId": 1,
+   "stem": "xx-test-001",
+   "title": "Tomo 55",
+   "records": [
+    {
+     "captuaRecordId": 1,
+     "sequence": 1,
+     "status": "approved",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000003",
+       "pairId": "xx-test-001-img_0001",
+       "filename": "xx-test-001-img_0001_c0.jpg",
+       "role": "left",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0001_c0.jpg",
+       "sha256": "6d00d3a6d6369eb207e28e1be37a24655e55ef2a5f1df23acdf05419afe14089"
+      },
+      {
+       "captureId": "00000000-0000-4000-8000-000000000003",
+       "pairId": "xx-test-001-img_0001",
+       "filename": "xx-test-001-img_0001_c1.jpg",
+       "role": "right",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0001_c1.jpg",
+       "sha256": "d43aef1c85e0a11b17bc93c4e507939844dc57cf48495ada7c6ebf8a84165997"
+      }
+     ]
+    },
+    {
+     "captuaRecordId": 2,
+     "sequence": 2,
+     "status": "approved",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000004",
+       "pairId": "xx-test-001-img_0002",
+       "filename": "xx-test-001-img_0002_c0.cr2",
+       "role": "single",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0002_c0.cr2",
+       "sha256": "0263205e14d0a7fa1072944f36a19aa0867cf02cc1bb7a5133a2d6551aac170f",
+       "previewObjectKey": "xx-test-001/previews/xx-test-001-img_0002_c0_preview.jpg",
+       "previewSha256": "47cecf1974b693d7f0b696332d10db3326996cc5c3bd6317e91bcd855511f3c7"
+      }
+     ]
+    },
+    {
+     "captuaRecordId": 3,
+     "sequence": 3,
+     "status": "approved",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000006",
+       "pairId": "xx-test-001-img_0003",
+       "filename": "xx-test-001-img_0003_c0.jpg",
+       "role": "single",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0003_c0.jpg",
+       "sha256": "20de0e00c58a003b248b1b33798d03fadadab8ba8aa08895a7fb58c43b815257"
+      }
+     ]
+    }
+   ],
+   "calibrationStatus": "present",
+   "calibration": [
+    {
+     "captureId": "00000000-0000-4000-8000-000000000001",
+     "filename": "xx-test-001-cal_01_c0.cr2",
+     "objectKey": "xx-test-001/calibration/xx-test-001-cal_01_c0.cr2",
+     "sha256": "27bbace4376321730287014f8840d7316e331ee18f63f60383974c7b6e1aa114",
+     "previewObjectKey": "xx-test-001/calibration/xx-test-001-cal_01_c0_preview.jpg",
+     "previewSha256": "6c77329810bb9502d1562bc99a70492dae0b75aee8880d26b024f18a92cf5f2a",
+     "camera": "c0",
+     "capturedAt": "2026-11-22T10:00:30Z",
+     "settings": {
+      "driver": "chdk",
+      "camera": {
+       "zoom_step": 3
+      },
+      "capture": {},
+      "exif": {
+       "focal_length": 7.4,
+       "iso": 100
+      },
+      "body": {
+       "hardwareId": "hw0",
+       "role": "left",
+       "cameraIndex": 0
+      }
+     },
+     "appliesFromCaptureId": "00000000-0000-4000-8000-000000000003"
+    },
+    {
+     "captureId": "00000000-0000-4000-8000-000000000002",
+     "filename": "xx-test-001-cal_01_c1.cr2",
+     "objectKey": "xx-test-001/calibration/xx-test-001-cal_01_c1.cr2",
+     "sha256": "80fcb744cf71fb6f0641c40b1fd36c2c60ba222781d5fed67a1a6c7bd62e17f9",
+     "previewObjectKey": "xx-test-001/calibration/xx-test-001-cal_01_c1_preview.jpg",
+     "previewSha256": "ceaad1b524d73fd72e12336f8031d48e20dbcf32918fb34fcfc66291f8fa5d5c",
+     "camera": "c1",
+     "capturedAt": "2026-11-22T10:00:30Z",
+     "settings": {
+      "driver": "chdk",
+      "camera": {
+       "zoom_step": 3
+      },
+      "capture": {},
+      "exif": {},
+      "body": {
+       "hardwareId": "hw1",
+       "role": "right",
+       "cameraIndex": 1
+      }
+     },
+     "appliesFromCaptureId": "00000000-0000-4000-8000-000000000003"
+    },
+    {
+     "captureId": "00000000-0000-4000-8000-000000000005",
+     "filename": "xx-test-001-cal_02_c0.jpg",
+     "objectKey": "xx-test-001/calibration/xx-test-001-cal_02_c0.jpg",
+     "sha256": "82419225505934cae848664e47a7967a51a07276f00d517e4574e6a6ec4f4e6a",
+     "camera": "c0",
+     "capturedAt": "2026-11-22T10:00:30Z",
+     "settings": {
+      "driver": "chdk",
+      "camera": {
+       "zoom_step": 3
+      },
+      "capture": {},
+      "exif": {},
+      "body": {
+       "hardwareId": "hw0",
+       "role": "left",
+       "cameraIndex": 0
+      }
+     },
+     "appliesFromCaptureId": "00000000-0000-4000-8000-000000000006"
+    }
+   ]
+  }
+ ]
+}

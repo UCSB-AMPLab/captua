@@ -105,12 +105,12 @@ def _cid():
 
 def _single(unit, volume_id, **extra):
     return unit.post("operator", "/cameras/capture", {
-        "project_name": unit.real_project.name, "collection_id": volume_id, "camera_index": 0, **extra})
+        "project_name": unit.real_project.name, "volume_id": volume_id, "camera_index": 0, **extra})
 
 
 def _dual(unit, volume_id, **extra):
     return unit.post("operator", "/cameras/capture/dual", {
-        "project_name": unit.real_project.name, "collection_id": volume_id, **extra})
+        "project_name": unit.real_project.name, "volume_id": volume_id, **extra})
 
 
 def _ok(resp):
@@ -293,7 +293,7 @@ def test_pages_are_taken_once_the_shots_are_taken_or_skipped(card):
     _take_set(card, v.id)
     _ok(_dual(card, v.id))
 
-    skipped = card.post("operator", f"/collections/{card.real_volume.id}/colour-card/skip")
+    skipped = card.post("operator", f"/volumes/{card.real_volume.id}/colour-card/skip")
     assert skipped.status_code == 200, skipped.text
     _ok(_dual(card, card.real_volume.id))
 
@@ -303,7 +303,7 @@ def test_a_change_of_camera_settings_refuses_no_page(card):
     v = _volume(card)
     _take_set(card, v.id)
     card.backend.zoom[1] = 5
-    state = card.get("operator", f"/collections/{v.id}/colour-card").json()
+    state = card.get("operator", f"/volumes/{v.id}/colour-card").json()
     assert (state["needed"], state["reason"]) == (True, "settings_changed")
 
     _ok(_dual(card, v.id))
@@ -345,5 +345,5 @@ def test_a_testing_volume_is_never_refused_for_colour_card_shots(card):
     project = card.project()
     volume = card.volume(project_id=project["id"])
     resp = card.post("testing", "/cameras/capture/dual",
-                     {"project_name": project["name"], "collection_id": volume["id"]})
+                     {"project_name": project["name"], "volume_id": volume["id"]})
     _ok(resp)

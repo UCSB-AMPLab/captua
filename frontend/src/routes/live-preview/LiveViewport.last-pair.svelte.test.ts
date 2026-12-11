@@ -3,7 +3,7 @@
 // fetches a live frame only when asked, through "Refresh preview". On a unit
 // that reports one, or says nothing, the preview is polled as before.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from '@vitest/browser/context';
@@ -38,12 +38,9 @@ function capsWith(continuous: boolean | undefined) {
 function baseProps(overrides: Record<string, unknown> = {}) {
 	return {
 		cameraMode: 'single' as const,
-		shutterSpeed: '1/125s',
-		iso: '100',
-		aperture: '5.6',
 		projectId: 1,
 		projectName: 'Test project',
-		collectionId: 1,
+		volumeId: 1,
 		onCaptureDone: vi.fn(),
 		devices: [],
 		rotateDeg: { 0: 0, 1: 0 },

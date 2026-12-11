@@ -8,13 +8,14 @@ The unit's token is 64 lowercase hex characters (TOKEN_PATTERN); beyond
 that shape it is opaque to the unit, sent as it is and never parsed.
 
 Contract 1.2 is approved (archiving 5e480b7, §9). The QC decisions include
-1.6's exclusion and 1.9's missing page and requests. The digitisation queue
+1.3's side of a rejection, 1.6's exclusion and 1.9's missing page and
+requests. The digitisation queue
 (contract 1.7) follows: the unit's users, the queue and its
 acknowledgement, the operators PUT carrying the unit's mode. The reference
 code lookup (contract 1.8) and the description search (contract 1.10)
 are at the end.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import re
@@ -101,7 +102,7 @@ REDIRECT_REASON = "redirect"
 # 400 rules (§9.2) that mean the unit's software and Fisqua disagree about
 # the manifest itself, not that one volume is wrong: the refusal is final for
 # its manifest, and the unit stops sending until its software changes or a
-# retest finds that Fisqua reads its manifests (fisqua_outbox._retest_version_stop).
+# retest finds that Fisqua reads its manifests (fisqua_outbox_send._retest_version_stop).
 VERSION_RULES = ("version", "envelope", "shape")
 VERSION_REASON = "version"
 
@@ -141,6 +142,11 @@ RULE_NO_DECISIONS = "no-decisions"
 # when none is set, never an email.
 F_RECORDS = "records"
 F_CAPTUA_RECORD_ID = "captuaRecordId"
+# The volume's id on this unit, in the capture manifest, the digitisation
+# list import report and Fisqua's rename maps. The value keeps the old
+# name of the entity and must not change with the rename of collection to
+# volume: renaming it is a contract change made with Fisqua.
+F_CAPTUA_VOLUME_ID = "captuaCollectionId"
 F_DECISION = "decision"
 F_REASON = "reason"
 F_NOTE = "note"
@@ -152,6 +158,10 @@ F_QUARTER_TURNS = "quarterTurns"
 
 DECISION_APPROVED = "approved"
 DECISION_REJECTED = "rejected"
+# Contract 1.3: a rejection of an opening with two images names the one to
+# retake as `side` (F_SIDE), by role, or both. Ignored on an approval and on
+# an opening with one image; a rejection without it is of the whole opening.
+REJECTION_SIDES = ("left", "right", "both")
 # Contract 1.6: an opening that is not a page of the volume (a test shot of
 # the rig, a duplicate). It carries no reason, no side and no rotations, and
 # asks for no retake; a later approved or rejected decision restores it.
@@ -220,7 +230,11 @@ F_SIDE = "side"
 QUEUE_ACK_PATH = "/api/capture/v1/queue/ack"
 F_APPLIED = "applied"
 F_SKIPPED = "skipped"
-F_COLLECTION_ID = "collectionId"
+# The volume's id on this unit, in each applied item of the acknowledgement.
+# Not F_VOLUME_ID, which is Fisqua's own volume id ("volumeId"). The value
+# must not change with the rename of collection to volume: renaming it is
+# a contract change made with Fisqua.
+F_ACK_CAPTUA_VOLUME_ID = "collectionId"
 # A 2xx to the ack: {"recorded": n, "unknown": [itemId]}; unknown ids are not sent again.
 F_RECORDED = "recorded"
 F_UNKNOWN = "unknown"

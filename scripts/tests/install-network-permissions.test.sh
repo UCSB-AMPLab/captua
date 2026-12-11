@@ -8,14 +8,18 @@
 # Each case runs the real script under --prefix against a fresh temporary
 # root. Nothing touches the machine's own /etc.
 #
-# Version: 0.3.0
+# Version: 0.5.0
 
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(dirname "$HERE")"
 SCRIPT="$SCRIPTS/install-network-permissions.sh"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/install-network-permissions-test.XXXXXX")"
+# TMPDIR without the trailing slash it has on macOS, so the paths built
+# under WORK are the paths the scripts under test print.
+TMP_ROOT="${TMPDIR:-/tmp}"
+TMP_ROOT="${TMP_ROOT%/}"
+WORK="$(mktemp -d "$TMP_ROOT/install-network-permissions-test.XXXXXX")"
 trap 'chmod -R u+rwx "$WORK" 2>/dev/null; [ -n "${KEEP_WORK:-}" ] || rm -rf "$WORK"' EXIT
 
 PASS=0

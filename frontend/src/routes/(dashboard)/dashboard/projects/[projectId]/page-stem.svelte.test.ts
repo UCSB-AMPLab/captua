@@ -3,9 +3,9 @@
 // duplicate stem, and the delete refused for a volume that reserves its stem
 // without moving its records first.
 // Its Status column shows each volume's pipeline stage, from
-// GET /activity/collections.
+// GET /activity/volumes.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
@@ -26,22 +26,23 @@ vi.mock('$env/dynamic/public', () => ({ env: {} }));
 import {
 	ApiError,
 	activityApi,
-	collectionsApi,
+	volumesApi,
 	projectMembersApi,
 	projectsApi,
 	recordsApi,
-	type Collection,
+	type Volume,
 	type Project,
 	type StatusCounts
 } from '$lib/api';
 import { authStore, type AuthUser } from '$lib/stores/auth';
 import { locale } from '$lib/i18n';
 import { es } from '$lib/i18n/es';
+import { volumeDeleteErrorText } from '$lib/volume-errors';
 import ProjectPage from './+page.svelte';
 
 const admin: AuthUser = { id: 1, username: 'admin1', email: null, role: 'admin', is_active: true };
 
-function vol(id: number, name: string, extra: Partial<Collection> = {}): Collection {
+function vol(id: number, name: string, extra: Partial<Volume> = {}): Volume {
 	return { id, name, project_id: 1, created_at: '2026-10-01T00:00:00', record_count: 0, ...extra };
 }
 
@@ -66,8 +67,8 @@ beforeEach(() => {
 	vi.spyOn(projectsApi, 'get').mockResolvedValue({ id: 1, name: 'Rionegro' } as Project);
 	vi.spyOn(recordsApi, 'count').mockResolvedValue(3);
 	vi.spyOn(projectMembersApi, 'list').mockResolvedValue([]);
-	vi.spyOn(activityApi, 'collections').mockResolvedValue([]);
-	listSpy = vi.spyOn(collectionsApi, 'listAll').mockResolvedValue([reserved, stemless, other]);
+	vi.spyOn(activityApi, 'volumes').mockResolvedValue([]);
+	listSpy = vi.spyOn(volumesApi, 'listAll').mockResolvedValue([reserved, stemless, other]);
 });
 
 afterEach(() => {
@@ -128,7 +129,7 @@ describe('project page: stems', () => {
 	});
 
 	it('gives a stem to a volume that has none, and leaves a reserved one out of the update', async () => {
-		const updateSpy = vi.spyOn(collectionsApi, 'update').mockResolvedValue(stemless);
+		const updateSpy = vi.spyOn(volumesApi, 'update').mockResolvedValue(stemless);
 		render(ProjectPage);
 
 		await openRowMenu('Tomo 221');
@@ -147,7 +148,7 @@ describe('project page: stems', () => {
 	});
 
 	it('does not let an edit blank a stem, and never sends null', async () => {
-		const updateSpy = vi.spyOn(collectionsApi, 'update').mockResolvedValue(other);
+		const updateSpy = vi.spyOn(volumesApi, 'update').mockResolvedValue(other);
 		render(ProjectPage);
 		await openRowMenu('Tomo 100');
 		await userEvent.click(page.getByRole('button', { name: es.common_edit }));
@@ -164,7 +165,7 @@ describe('project page: stems', () => {
 	});
 
 	it('saves a volume without a stem without sending one', async () => {
-		const updateSpy = vi.spyOn(collectionsApi, 'update').mockResolvedValue(stemless);
+		const updateSpy = vi.spyOn(volumesApi, 'update').mockResolvedValue(stemless);
 		render(ProjectPage);
 		await openRowMenu('Tomo 221');
 		await userEvent.click(page.getByRole('button', { name: es.common_edit }));
@@ -174,9 +175,9 @@ describe('project page: stems', () => {
 	});
 
 	it('requires a valid stem to create a volume, and sends it', async () => {
-		const createSpy = vi.spyOn(collectionsApi, 'create').mockResolvedValue(other);
+		const createSpy = vi.spyOn(volumesApi, 'create').mockResolvedValue(other);
 		render(ProjectPage);
-		await userEvent.click(page.getByRole('button', { name: es.pd_new_collection }));
+		await userEvent.click(page.getByRole('button', { name: es.pd_new_volume }));
 		await userEvent.type(page.getByPlaceholder(es.pd_ph_title), 'Tomo 25');
 		const create = page.getByRole('button', { name: es.pd_create_btn });
 		await expect.element(create).toBeDisabled();
@@ -195,11 +196,11 @@ describe('project page: stems', () => {
 
 	it('shows a duplicate stem 409 as the catalogue message, not the backend text', async () => {
 		const backend = 'Another volume already uses this file name stem.';
-		vi.spyOn(collectionsApi, 'create').mockRejectedValue(
-			new ApiError(backend, { message: backend, constraint: 'collections_filename_stem_key' }, 409)
+		vi.spyOn(volumesApi, 'create').mockRejectedValue(
+			new ApiError(backend, { message: backend, constraint: 'volumes_filename_stem_key' }, 409)
 		);
 		render(ProjectPage);
-		await userEvent.click(page.getByRole('button', { name: es.pd_new_collection }));
+		await userEvent.click(page.getByRole('button', { name: es.pd_new_volume }));
 		await userEvent.type(page.getByPlaceholder(es.pd_ph_title), 'Tomo 25');
 		await userEvent.type(page.getByLabelText(es.pd_field_stem), 'co-ahr-con-t055');
 		await userEvent.click(page.getByRole('button', { name: es.pd_create_btn }));
@@ -209,13 +210,13 @@ describe('project page: stems', () => {
 
 	it('shows a generic message for an unknown create error, and keeps the backend text out', async () => {
 		const backend = 'Project 1 not found';
-		vi.spyOn(collectionsApi, 'create').mockRejectedValue(new ApiError(backend, undefined, 404));
+		vi.spyOn(volumesApi, 'create').mockRejectedValue(new ApiError(backend, undefined, 404));
 		render(ProjectPage);
-		await userEvent.click(page.getByRole('button', { name: es.pd_new_collection }));
+		await userEvent.click(page.getByRole('button', { name: es.pd_new_volume }));
 		await userEvent.type(page.getByPlaceholder(es.pd_ph_title), 'Tomo 25');
 		await userEvent.type(page.getByLabelText(es.pd_field_stem), 'co-ahr-con-t078');
 		await userEvent.click(page.getByRole('button', { name: es.pd_create_btn }));
-		await expect.element(page.getByText(es.pd_err_create_collection)).toBeInTheDocument();
+		await expect.element(page.getByText(es.pd_err_create_volume)).toBeInTheDocument();
 		expect(page.getByText(backend, { exact: false }).elements()).toHaveLength(0);
 	});
 
@@ -240,9 +241,9 @@ describe('project page: stems', () => {
 		});
 		listSpy.mockResolvedValue([plain, other]);
 		const moveSpy = vi
-			.spyOn(collectionsApi, 'moveRecords')
-			.mockResolvedValue({ moved: 3, target_collection_id: 24 });
-		const deleteSpy = vi.spyOn(collectionsApi, 'delete').mockResolvedValue();
+			.spyOn(volumesApi, 'moveRecords')
+			.mockResolvedValue({ moved: 3, target_volume_id: 24 });
+		const deleteSpy = vi.spyOn(volumesApi, 'delete').mockResolvedValue();
 		render(ProjectPage);
 		await openRowMenu('Tomo 30');
 		await userEvent.click(page.getByRole('button', { name: es.common_delete }));
@@ -253,10 +254,10 @@ describe('project page: stems', () => {
 		const placeholder = page.getByRole('option', { name: es.pd_move_none });
 		await expect.element(placeholder).toBeDisabled();
 		await expect
-			.element(page.getByRole('button', { name: es.pd_delete_collection_title }))
+			.element(page.getByRole('button', { name: es.pd_delete_volume_title }))
 			.toBeDisabled();
 
-		vi.spyOn(collectionsApi, 'get').mockResolvedValue(plain);
+		vi.spyOn(volumesApi, 'get').mockResolvedValue(plain);
 		await userEvent.selectOptions(select, 'Tomo 100');
 		const confirm = page.getByRole('button', { name: es.proj_move_and_delete });
 		await expect.element(confirm).toBeEnabled();
@@ -278,20 +279,115 @@ describe('project page: stems', () => {
 		const countSpy = vi
 			.spyOn(recordsApi, 'count')
 			.mockImplementation(async (params) =>
-				params?.collection_id === 29 ? (volumeCounts.shift() ?? 2) : 0
+				params?.volume_id === 29 ? (volumeCounts.shift() ?? 2) : 0
 			);
 		const notEmpty =
-			'Cannot delete a non-empty collection: 0 sub-collection(s) and 2 record(s) remain. Move or delete them first.';
-		vi.spyOn(collectionsApi, 'delete').mockRejectedValue(new ApiError(notEmpty, undefined, 409));
+			'Cannot delete a non-empty volume: 0 sub-volume(s) and 2 record(s) remain. Move or delete them first.';
+		vi.spyOn(volumesApi, 'delete').mockRejectedValue(new ApiError(notEmpty, undefined, 409));
 		render(ProjectPage);
 		await openRowMenu('Tomo 32');
 		await userEvent.click(page.getByRole('button', { name: es.common_delete }));
-		await userEvent.click(page.getByRole('button', { name: es.pd_delete_collection_title }));
+		await userEvent.click(page.getByRole('button', { name: es.pd_delete_volume_title }));
 
 		await expect.element(page.getByLabelText(es.pd_move_label)).toBeInTheDocument();
-		expect(countSpy.mock.calls.filter(([p]) => p?.collection_id === 29)).toHaveLength(2);
+		expect(countSpy.mock.calls.filter(([p]) => p?.volume_id === 29)).toHaveLength(2);
 		expect(page.getByText(notEmpty, { exact: false }).elements()).toHaveLength(0);
-		expect(page.getByText(es.pd_err_delete_collection).elements()).toHaveLength(0);
+		expect(page.getByText(es.pd_err_delete_volume).elements()).toHaveLength(0);
+	});
+
+	for (const [how, reread] of [
+		['reads 0', async () => 0],
+		[
+			'cannot be read',
+			async () => {
+				throw new Error('offline');
+			}
+		]
+	] as const) {
+		it(`a volume believed empty, refused for its records, whose count then ${how}: the refusal in plain words, no select`, async () => {
+			const stale = vol(34, 'Tomo 34', {
+				filename_stem: null,
+				stem_reserved: false,
+				record_count: 0
+			});
+			listSpy.mockResolvedValue([stale, other]);
+			let volumeReads = 0;
+			const countSpy = vi.spyOn(recordsApi, 'count').mockImplementation(async (params) => {
+				if (params?.volume_id !== 34) return 0;
+				volumeReads += 1;
+				return volumeReads === 1 ? 0 : reread();
+			});
+			const notEmpty =
+				'Cannot delete a non-empty volume: 0 sub-volume(s) and 2 record(s) remain. Move or delete them first.';
+			const refusal = new ApiError(notEmpty, undefined, 409);
+			vi.spyOn(volumesApi, 'delete').mockRejectedValue(refusal);
+			render(ProjectPage);
+			await openRowMenu('Tomo 34');
+			await userEvent.click(page.getByRole('button', { name: es.common_delete }));
+			await userEvent.click(page.getByRole('button', { name: es.pd_delete_volume_title }));
+
+			await expect
+				.element(page.getByText(volumeDeleteErrorText(refusal, es, 'admin')))
+				.toBeInTheDocument();
+			expect(countSpy.mock.calls.filter(([p]) => p?.volume_id === 34)).toHaveLength(2);
+			expect(page.getByLabelText(es.pd_move_label).elements()).toHaveLength(0);
+			await expect
+				.element(page.getByRole('button', { name: es.pd_delete_volume_title }))
+				.toBeEnabled();
+		});
+	}
+
+	it('a delete refused for its records after they were moved: the refusal in plain words, the target kept', async () => {
+		const plain = vol(35, 'Tomo 35', {
+			filename_stem: null,
+			stem_reserved: false,
+			record_count: 2
+		});
+		listSpy.mockResolvedValue([plain, other]);
+		vi.spyOn(volumesApi, 'get').mockResolvedValue(plain);
+		const moveSpy = vi.spyOn(volumesApi, 'moveRecords').mockResolvedValue(undefined as never);
+		const notEmpty =
+			'Cannot delete a non-empty volume: 0 sub-volume(s) and 1 record(s) remain. Move or delete them first.';
+		const refusal = new ApiError(notEmpty, undefined, 409);
+		vi.spyOn(volumesApi, 'delete').mockRejectedValue(refusal);
+		const countSpy = vi.spyOn(recordsApi, 'count');
+		render(ProjectPage);
+		await openRowMenu('Tomo 35');
+		await userEvent.click(page.getByRole('button', { name: es.common_delete }));
+		await userEvent.selectOptions(page.getByLabelText(es.pd_move_label), 'Tomo 100');
+		const reads = countSpy.mock.calls.length;
+		await userEvent.click(page.getByRole('button', { name: es.proj_move_and_delete }));
+
+		await expect
+			.element(page.getByText(volumeDeleteErrorText(refusal, es, 'admin')))
+			.toBeInTheDocument();
+		expect(moveSpy).toHaveBeenCalledWith(35, 24);
+		expect(countSpy.mock.calls.length).toBe(reads);
+		await expect.element(page.getByLabelText(es.pd_move_label)).toHaveValue('24');
+		await expect.element(page.getByRole('button', { name: es.proj_move_and_delete })).toBeEnabled();
+	});
+
+	it('a delete that fails for another reason: the generic text, and the button is enabled again', async () => {
+		const empty = vol(36, 'Tomo 36', {
+			filename_stem: null,
+			stem_reserved: false,
+			record_count: 0
+		});
+		listSpy.mockResolvedValue([empty, other]);
+		vi.spyOn(recordsApi, 'count').mockResolvedValue(0);
+		const failure = new ApiError('boom', 'boom', 500);
+		vi.spyOn(volumesApi, 'delete').mockRejectedValue(failure);
+		render(ProjectPage);
+		await openRowMenu('Tomo 36');
+		await userEvent.click(page.getByRole('button', { name: es.common_delete }));
+		await userEvent.click(page.getByRole('button', { name: es.pd_delete_volume_title }));
+
+		await expect
+			.element(page.getByText(volumeDeleteErrorText(failure, es, 'admin')))
+			.toBeInTheDocument();
+		await expect
+			.element(page.getByRole('button', { name: es.pd_delete_volume_title }))
+			.toBeEnabled();
 	});
 
 	it('says the volume still contains sub-volumes when they are what blocks the delete', async () => {
@@ -303,12 +399,12 @@ describe('project page: stems', () => {
 		listSpy.mockResolvedValue([parent, other]);
 		vi.spyOn(recordsApi, 'count').mockResolvedValue(0);
 		const subs =
-			'Cannot delete a non-empty collection: 2 sub-collection(s) and 0 record(s) remain. Move or delete them first.';
-		vi.spyOn(collectionsApi, 'delete').mockRejectedValue(new ApiError(subs, undefined, 409));
+			'Cannot delete a non-empty volume: 2 sub-volume(s) and 0 record(s) remain. Move or delete them first.';
+		vi.spyOn(volumesApi, 'delete').mockRejectedValue(new ApiError(subs, undefined, 409));
 		render(ProjectPage);
 		await openRowMenu('Caja 2');
 		await userEvent.click(page.getByRole('button', { name: es.common_delete }));
-		await userEvent.click(page.getByRole('button', { name: es.pd_delete_collection_title }));
+		await userEvent.click(page.getByRole('button', { name: es.pd_delete_volume_title }));
 
 		await expect.element(page.getByText(es.pd_err_delete_has_subvolumes)).toBeInTheDocument();
 		expect(page.getByText(subs, { exact: false }).elements()).toHaveLength(0);
@@ -321,13 +417,13 @@ describe('project page: stems', () => {
 			record_count: 3
 		});
 		listSpy.mockResolvedValue([plain, other]);
-		vi.spyOn(collectionsApi, 'get').mockResolvedValue(plain);
+		vi.spyOn(volumesApi, 'get').mockResolvedValue(plain);
 		const message =
-			'Cannot move: 3 record(s) have been handed over for review: [7, 8, 9]. Take this collection back first.';
-		vi.spyOn(collectionsApi, 'moveRecords').mockRejectedValue(
+			'Cannot move: 3 record(s) have been handed over for review: [7, 8, 9]. Take this volume back first.';
+		vi.spyOn(volumesApi, 'moveRecords').mockRejectedValue(
 			new ApiError(message, { message, blocking_record_ids: [7, 8, 9] }, 409)
 		);
-		const deleteSpy = vi.spyOn(collectionsApi, 'delete').mockResolvedValue();
+		const deleteSpy = vi.spyOn(volumesApi, 'delete').mockResolvedValue();
 		render(ProjectPage);
 		await openRowMenu('Tomo 33');
 		await userEvent.click(page.getByRole('button', { name: es.common_delete }));
@@ -336,7 +432,7 @@ describe('project page: stems', () => {
 
 		await expect.element(page.getByText(es.pd_err_move_under_review(3))).toBeInTheDocument();
 		expect(page.getByText(message, { exact: false }).elements()).toHaveLength(0);
-		expect(page.getByText(es.pd_err_delete_collection).elements()).toHaveLength(0);
+		expect(page.getByText(es.pd_err_delete_volume).elements()).toHaveLength(0);
 		expect(deleteSpy).not.toHaveBeenCalled();
 	});
 
@@ -349,17 +445,17 @@ describe('project page: stems', () => {
 		listSpy.mockResolvedValue([parent, other]);
 		vi.spyOn(recordsApi, 'count').mockResolvedValue(0);
 		const both =
-			'Cannot delete a non-empty collection: 1 sub-collection(s) and 2 record(s) remain. Move or delete them first.';
+			'Cannot delete a non-empty volume: 1 sub-volume(s) and 2 record(s) remain. Move or delete them first.';
 		const deleteSpy = vi
-			.spyOn(collectionsApi, 'delete')
+			.spyOn(volumesApi, 'delete')
 			.mockRejectedValue(new ApiError(both, undefined, 409));
 		const moveSpy = vi
-			.spyOn(collectionsApi, 'moveRecords')
-			.mockResolvedValue({ moved: 2, target_collection_id: 24 });
+			.spyOn(volumesApi, 'moveRecords')
+			.mockResolvedValue({ moved: 2, target_volume_id: 24 });
 		render(ProjectPage);
 		await openRowMenu('Caja 3');
 		await userEvent.click(page.getByRole('button', { name: es.common_delete }));
-		const confirm = page.getByRole('button', { name: es.pd_delete_collection_title });
+		const confirm = page.getByRole('button', { name: es.pd_delete_volume_title });
 		await userEvent.click(confirm);
 
 		await expect.element(page.getByText(es.pd_err_delete_has_subvolumes)).toBeInTheDocument();
@@ -373,15 +469,15 @@ describe('project page: stems', () => {
 		const plain = vol(33, 'Caja 4', { filename_stem: null, stem_reserved: false, record_count: 2 });
 		listSpy.mockResolvedValue([plain, other]);
 		vi.spyOn(recordsApi, 'count').mockResolvedValue(2);
-		vi.spyOn(collectionsApi, 'get').mockResolvedValue(plain);
+		vi.spyOn(volumesApi, 'get').mockResolvedValue(plain);
 		const subs =
-			'Cannot delete a non-empty collection: 1 sub-collection(s) and 0 record(s) remain. Move or delete them first.';
+			'Cannot delete a non-empty volume: 1 sub-volume(s) and 0 record(s) remain. Move or delete them first.';
 		const deleteSpy = vi
-			.spyOn(collectionsApi, 'delete')
+			.spyOn(volumesApi, 'delete')
 			.mockRejectedValue(new ApiError(subs, undefined, 409));
 		const moveSpy = vi
-			.spyOn(collectionsApi, 'moveRecords')
-			.mockResolvedValue({ moved: 2, target_collection_id: 24 });
+			.spyOn(volumesApi, 'moveRecords')
+			.mockResolvedValue({ moved: 2, target_volume_id: 24 });
 		render(ProjectPage);
 		await openRowMenu('Caja 4');
 		await userEvent.click(page.getByRole('button', { name: es.common_delete }));
@@ -391,7 +487,7 @@ describe('project page: stems', () => {
 		await expect.element(page.getByText(es.pd_err_delete_has_subvolumes)).toBeInTheDocument();
 		expect(page.getByLabelText(es.pd_move_label).elements()).toHaveLength(0);
 		await expect
-			.element(page.getByRole('button', { name: es.pd_delete_collection_title }))
+			.element(page.getByRole('button', { name: es.pd_delete_volume_title }))
 			.toBeDisabled();
 		expect(moveSpy).toHaveBeenCalledTimes(1);
 		expect(deleteSpy).toHaveBeenCalledTimes(1);
@@ -409,15 +505,15 @@ describe('project page: stems', () => {
 		await openRowMenu('Tomo 31');
 		await userEvent.click(page.getByRole('button', { name: es.common_delete }));
 		await expect
-			.element(page.getByRole('button', { name: es.pd_delete_collection_title }))
+			.element(page.getByRole('button', { name: es.pd_delete_volume_title }))
 			.toBeEnabled();
 	});
 
 	it('disables the delete of a volume that reserves its stem, says why, and moves nothing', async () => {
 		const moveSpy = vi
-			.spyOn(collectionsApi, 'moveRecords')
-			.mockResolvedValue({ moved: 0, target_collection_id: 0 });
-		const deleteSpy = vi.spyOn(collectionsApi, 'delete').mockResolvedValue();
+			.spyOn(volumesApi, 'moveRecords')
+			.mockResolvedValue({ moved: 0, target_volume_id: 0 });
+		const deleteSpy = vi.spyOn(volumesApi, 'delete').mockResolvedValue();
 		render(ProjectPage);
 		await openRowMenu('Tomo 55');
 		await userEvent.click(page.getByRole('button', { name: es.common_delete }));
@@ -425,7 +521,7 @@ describe('project page: stems', () => {
 		await expect.element(page.getByText(es.pd_delete_stem_reserved)).toBeInTheDocument();
 		// No move-records choice is offered.
 		expect(page.getByText(es.pd_move_label).elements()).toHaveLength(0);
-		const confirm = page.getByRole('button', { name: es.pd_delete_collection_title });
+		const confirm = page.getByRole('button', { name: es.pd_delete_volume_title });
 		await expect.element(confirm).toBeDisabled();
 		expect(moveSpy).not.toHaveBeenCalled();
 		expect(deleteSpy).not.toHaveBeenCalled();
@@ -439,11 +535,11 @@ describe('project page: stems', () => {
 			record_count: 2
 		});
 		listSpy.mockResolvedValue([stale, other]);
-		vi.spyOn(collectionsApi, 'get').mockResolvedValue({ ...stale, stem_reserved: true });
+		vi.spyOn(volumesApi, 'get').mockResolvedValue({ ...stale, stem_reserved: true });
 		const moveSpy = vi
-			.spyOn(collectionsApi, 'moveRecords')
-			.mockResolvedValue({ moved: 2, target_collection_id: 24 });
-		const deleteSpy = vi.spyOn(collectionsApi, 'delete').mockResolvedValue();
+			.spyOn(volumesApi, 'moveRecords')
+			.mockResolvedValue({ moved: 2, target_volume_id: 24 });
+		const deleteSpy = vi.spyOn(volumesApi, 'delete').mockResolvedValue();
 		render(ProjectPage);
 
 		await openRowMenu('Tomo 73');
@@ -467,16 +563,16 @@ describe('project page: stems', () => {
 		});
 		listSpy.mockResolvedValue([empty, other]);
 		vi.spyOn(recordsApi, 'count').mockResolvedValue(0);
-		vi.spyOn(collectionsApi, 'delete').mockRejectedValue(new ApiError(message, { message }, 409));
+		vi.spyOn(volumesApi, 'delete').mockRejectedValue(new ApiError(message, { message }, 409));
 		render(ProjectPage);
 
 		await openRowMenu('Tomo 25');
 		await userEvent.click(page.getByRole('button', { name: es.common_delete }));
-		await userEvent.click(page.getByRole('button', { name: es.pd_delete_collection_title }));
+		await userEvent.click(page.getByRole('button', { name: es.pd_delete_volume_title }));
 
 		await expect.element(page.getByText(es.pd_delete_stem_reserved)).toBeInTheDocument();
 		await expect
-			.element(page.getByRole('button', { name: es.pd_delete_collection_title }))
+			.element(page.getByRole('button', { name: es.pd_delete_volume_title }))
 			.toBeDisabled();
 		expect(page.getByText(message, { exact: false }).elements()).toHaveLength(0);
 	});
@@ -484,7 +580,7 @@ describe('project page: stems', () => {
 
 describe('project page: stage', () => {
 	const act = (id: number, c: Partial<StatusCounts>) => ({
-		collection_id: id,
+		volume_id: id,
 		status_counts: { captured: 0, in_review: 0, rejected: 0, approved: 0, excluded: 0, ...c },
 		record_count: 0,
 		last_status_change_at: null
@@ -492,7 +588,7 @@ describe('project page: stage', () => {
 
 	it("shows each volume's pipeline stage, from one request for the project", async () => {
 		const spy = vi
-			.mocked(activityApi.collections)
+			.mocked(activityApi.volumes)
 			.mockResolvedValue([
 				act(22, { captured: 1, approved: 2 }),
 				act(23, { rejected: 2, approved: 1 }),
@@ -508,7 +604,7 @@ describe('project page: stage', () => {
 	});
 
 	it('puts an empty volume in capture and never shows the placeholder statuses', async () => {
-		vi.mocked(activityApi.collections).mockResolvedValue([act(22, {}), act(23, {}), act(24, {})]);
+		vi.mocked(activityApi.volumes).mockResolvedValue([act(22, {}), act(23, {}), act(24, {})]);
 		render(ProjectPage);
 		await expect
 			.element(
@@ -521,7 +617,7 @@ describe('project page: stage', () => {
 	});
 
 	it('shows no stage, and keeps the list, when the counts cannot be loaded', async () => {
-		vi.mocked(activityApi.collections).mockRejectedValue(new ApiError('boom', undefined, 500));
+		vi.mocked(activityApi.volumes).mockRejectedValue(new ApiError('boom', undefined, 500));
 		render(ProjectPage);
 		await expect.element(page.getByText('Tomo 55')).toBeInTheDocument();
 		await expect.element(page.getByText(es.dash_stage_capture)).not.toBeInTheDocument();

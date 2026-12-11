@@ -1,7 +1,8 @@
-# Version: 0.3.0
+# Version: 0.5.0
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from typing import List, Optional
+from pathlib import Path
+from typing import List, NamedTuple, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -11,9 +12,9 @@ import logging
 
 from app.core.export_jobs import export_jobs
 from app.core.storage_ops import (
-    collection_and_descendants,
-    collection_ids_under_project,
-    collections_in_old_layout,
+    volume_and_descendants,
+    volume_ids_under_project,
+    volumes_in_old_layout,
     image_in_old_layout,
     move_project_tree,
     rebase_stored_path,
@@ -28,15 +29,17 @@ from app.core.testing_space import TESTING_SPACE, scope_query, space_query_param
 from app.api.auth import get_current_user, RoleChecker
 from app.models.project import Project
 from app.models.project_member import ProjectMember
-from app.models.record import Record
+from app.models.record import Record, RecordImage
 # One definition of whether a record may change parents, and the loader that
 # locks the row the decision is made from (NEH-260).
-from app.api.records import _locked_record, assert_movable, RecordImage
-from app.models.collection import Collection, stem_directory_collision
+from app.api.records_status import _images_without_raw_exif, _locked_record, assert_movable
+from app.models.volume import Volume, stem_directory_collision
 from app.models.user import User
 from app.schemas.project import ProjectCreate, ProjectRead, ProjectBase, ProjectUpdate
 from app.schemas.project_member import ProjectMemberCreate, ProjectMemberRead
+from app.schemas.record import RecordListRead
 from app.core.audit import log_event
+from app.core.stored_names import ACTION_VOLUMES_MOVED, ACTION_VOLUME_MOVED
 from app.core.db_errors import integrity_conflict
 
 router = APIRouter()
@@ -47,7 +50,7 @@ allow_contributor = RoleChecker(["admin", "operator"])
 allow_read_only = RoleChecker(["admin", "operator", "reviewer"])
 
 EXPORT_IN_PROJECT_MESSAGE = (
-    "An export of a collection in this project is running. "
+    "An export of a volume in this project is running. "
     "Wait for it to finish, then try again."
 )
 
@@ -155,7 +158,7 @@ def checked_capture_format(testing: bool, value: Optional[str]) -> Optional[str]
     project the value is read as capture.backends.base.normalise_image_format
     reads it ("RAW" is RAW+JPEG). JPEG is always taken. Any other format is
     taken only when the cameras offer it: the image formats GET
-    /cameras/capabilities reports (app.api.cameras.offered_capture_formats).
+    /cameras/capabilities reports (app.api.cameras_capture_records.offered_capture_formats).
     A value that names no format, one not offered, and RAW+JPEG while the
     capabilities cannot be read are 422 `capture_format_unavailable`.
     """
@@ -172,7 +175,7 @@ def checked_capture_format(testing: bool, value: Optional[str]) -> Optional[str]
     image_format = normalise_image_format(value)
     if image_format == "JPEG":
         return image_format
-    from app.api.cameras import offered_capture_formats
+    from app.api.cameras_capture_records import offered_capture_formats
 
     offered = offered_capture_formats()
     if image_format is None or offered is None or image_format not in offered:
@@ -249,39 +252,39 @@ def add_record_to_project(
     r = _locked_record(db, rec_id, with_images=False)
     if not r:
         raise HTTPException(status_code=404, detail="Record not found")
-    if (r.project_id, r.collection_id) != (p.id, None):
+    if (r.project_id, r.volume_id) != (p.id, None):
         assert_movable(r)
         # Not between testing and real work (app.core.testing_space).
         from app.core import testing_space
         try:
-            testing_space.refuse_cross_space(db, (r.project_id, r.collection_id), (p.id, None))
+            testing_space.refuse_cross_space(db, (r.project_id, r.volume_id), (p.id, None))
         except testing_space.SpaceRefused as exc:
             db.rollback()
             raise HTTPException(status_code=exc.status, detail=exc.detail())
         # Not out of a volume an unfinished adoption names: its recovery
         # decides by where the records are (app.core.adopt_journal).
         from app.core.adopt_journal import refuse_if_journaled
-        refuse_if_journaled([r.collection_id])
+        refuse_if_journaled([r.volume_id])
         # A record whose images are in the bucket stays in its volume: their
         # keys are under the volume's stem and never change. Checked under the
         # record's lock, which the uploader takes before it writes a first
-        # offsite row (image_upload._claim). A record already outside every
+        # offsite row (image_upload_rows._claim). A record already outside every
         # volume keeps none here, so only its project changes, as PATCH
         # /records/{id} allows; its way back into a volume is PATCH's.
-        if r.collection_id is not None:
-            from app.core.image_upload import STORED_OFFSITE_MESSAGE, records_stored_offsite
+        if r.volume_id is not None:
+            from app.core.image_upload_status import STORED_OFFSITE_MESSAGE, records_stored_offsite
             if records_stored_offsite(db, [r.id]):
                 raise HTTPException(status_code=409, detail=STORED_OFFSITE_MESSAGE)
             # Out of a volume Captua keeps on the unit (NEH-320): refused.
             from app.core import kept_volumes
             try:
-                kept_volumes.refuse_kept_move(db, r.collection_id, None)
+                kept_volumes.refuse_kept_move(db, r.volume_id, None)
             except kept_volumes.KeepRefused as exc:
                 db.rollback()
                 raise HTTPException(status_code=exc.status, detail=exc.detail())
-    # A record has one parent: attaching it to a project detaches it from any collection
+    # A record has one parent: attaching it to a project detaches it from any volume
     r.project_id = p.id
-    r.collection_id = None
+    r.volume_id = None
     db.add(r)
     try:
         db.commit()
@@ -312,7 +315,7 @@ def remove_record_from_project(
     # a crossing (app.core.testing_space).
     from app.core import testing_space
     try:
-        testing_space.refuse_cross_space(db, (r.project_id, r.collection_id), (None, None))
+        testing_space.refuse_cross_space(db, (r.project_id, r.volume_id), (None, None))
     except testing_space.SpaceRefused as exc:
         db.rollback()
         raise HTTPException(status_code=exc.status, detail=exc.detail())
@@ -349,7 +352,7 @@ def _refuse_a_name_outside_its_namespace(testing: bool, name: str) -> None:
 
 
 def _refuse_a_name_that_is_a_stem(db: Session, name: str) -> None:
-    """409 when the project's directory would be named as a volume's stem (app.models.collection)."""
+    """409 when the project's directory would be named as a volume's stem (app.models.volume)."""
     message = stem_directory_collision(db, project_name=name)
     if message:
         raise HTTPException(status_code=409, detail=message)
@@ -365,7 +368,7 @@ def update_project(
     """Update a project's details, moving its on-disk tree if the name changes.
 
     A rename is refused with 409 while an export of any volume with files in
-    the project's tree is queued or running (collections_in_old_layout).
+    the project's tree is queued or running (volumes_in_old_layout).
     Migrated volumes keep their files in `<stem>/`, outside the tree, and a
     rename touches none of them. Files of a volume given a stem since the last
     startup are still in the tree: they move with it and their rows follow.
@@ -420,20 +423,16 @@ def _update_project_checked(db: Session, p: Project, payload: ProjectUpdate) -> 
     # A rename moves the project's whole tree, so every volume with files in
     # it is held against exports from before the change until the commit: a
     # volume without a stem, and one whose stem was set since the last
-    # startup, which still has files there (collections_in_old_layout). A
+    # startup, which still has files there (volumes_in_old_layout). A
     # migrated volume has its files in `<stem>/`, outside the tree.
-    held_ids = collections_in_old_layout(db, collection_ids_under_project(db, p.id)) if name_changed else []
+    held_ids = volumes_in_old_layout(db, volume_ids_under_project(db, p.id)) if name_changed else []
     with export_jobs.hold_for_file_changes(held_ids, EXPORT_IN_PROJECT_MESSAGE):
         return _update_project_held(db, p, payload, old_name, name_changed)
 
 
 def _update_project_held(db: Session, p: Project, payload: ProjectUpdate, old_name: str, name_changed: bool) -> ProjectRead:
-    """The body of update_project, run while the project's collections are held against exports."""
-    for field, value in payload.model_dump(exclude_unset=True).items():
-        # A project's capture format is never cleared through this route.
-        if field == "capture_format" and value is None:
-            continue
-        setattr(p, field, value)
+    """The body of update_project, run while the project's volumes are held against exports."""
+    _set_project_fields(p, payload)
 
     # The whole on-disk tree (images, manifest, packages, the name-based
     # directories of volumes) is keyed by name, so a rename moves the entire
@@ -443,91 +442,128 @@ def _update_project_held(db: Session, p: Project, payload: ProjectUpdate, old_na
     # row of it is under old_root, so none is rewritten. This keeps
     # every capture and its manifest together and leaves no stranded old-name
     # directory for delete_project to miss later.
-    moved = False
-    wrote_journal = False
-    old_root = new_root = None
-    if name_changed:
-        from capture.project_manager import secure_project_filename, project_capture_root
-        from app.core.storage_ops import write_rename_journal, clear_rename_journal
+    tree = _move_project_tree_for_rename(db, old_name, p) if name_changed else None
+    if tree is not None and tree.moved:
+        # Rewrite absolute paths for every image that lived under old_root
+        # (captures under the project or any of its volumes).
+        for img in db.query(RecordImage).all():
+            new_fp = rebase_stored_path(img.file_path, tree.old_root, tree.new_root)
+            if new_fp:
+                img.file_path = new_fp
+            new_tp = rebase_stored_path(img.thumbnail_path, tree.old_root, tree.new_root)
+            if new_tp:
+                img.thumbnail_path = new_tp
 
-        # secure_project_filename collapses many display names onto one directory,
-        # so only touch the disk when the directory name actually changes.
-        if secure_project_filename(old_name) != secure_project_filename(p.name):
-            old_root = project_capture_root(old_name)
-            new_root = project_capture_root(p.name)
-            # A directory already there is never taken over, whether or not
-            # this project has a tree to move into it.
-            if new_root.exists():
-                from app.core.project_names import ProjectDirectoryTaken
-                db.rollback()
-                exc = ProjectDirectoryTaken()
-                raise HTTPException(status_code=exc.status, detail=exc.detail())
-            # Record intent durably before the move so a crash between the move
-            # and the commit is repairable at startup rather than left dangling.
-            write_rename_journal(p.id, old_name, p.name, old_root, new_root)
-            wrote_journal = True
-            try:
-                moved = move_project_tree(old_root, new_root)
-            except FileExistsError:
-                clear_rename_journal()
-                raise HTTPException(status_code=409, detail="A project directory with this name already exists on disk")
-            except OSError as e:
-                clear_rename_journal()
-                logger.error(f"Failed to move project directory {old_root} -> {new_root}: {e}")
-                raise HTTPException(status_code=500, detail="Failed to move project files on disk")
+    _commit_project(db, p, tree)
+    db.refresh(p)
+    return ProjectRead.model_validate(p)
 
-            if moved:
-                # Rewrite absolute paths for every image that lived under old_root
-                # (captures under the project or any of its collections).
-                for img in db.query(RecordImage).all():
-                    new_fp = rebase_stored_path(img.file_path, old_root, new_root)
-                    if new_fp:
-                        img.file_path = new_fp
-                    new_tp = rebase_stored_path(img.thumbnail_path, old_root, new_root)
-                    if new_tp:
-                        img.thumbnail_path = new_tp
 
+def _set_project_fields(p: Project, payload: ProjectUpdate) -> None:
+    """Write the fields the request sets; a project's capture format is never cleared through this route."""
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        if field == "capture_format" and value is None:
+            continue
+        setattr(p, field, value)
+
+
+class _TreeMove(NamedTuple):
+    """A rename's move of the project's directory, from old_root to new_root; moved is false when there was no tree."""
+    old_root: Path
+    new_root: Path
+    moved: bool
+
+
+def _move_project_tree_for_rename(db: Session, old_name: str, p: Project) -> Optional[_TreeMove]:
+    """Move the project's directory to its new name, with the rename journal written first; None when the directory name is unchanged.
+
+    secure_project_filename collapses many display names onto one
+    directory, so the disk is touched only when the directory name
+    changes. A directory already at the new name is never taken over,
+    whether or not this project has a tree to move into it: the session is
+    rolled back and the rename refused (ProjectDirectoryTaken). The intent
+    is recorded durably before the move, so a crash between the move and
+    the commit is repaired at startup rather than left dangling; the
+    journal is cleared when the move fails (409 when the directory exists,
+    500 logged at ERROR otherwise), and by _commit_project after the
+    commit.
+    """
+    from capture.project_manager import secure_project_filename, project_capture_root
+    from app.core.project_rename_recovery import write_rename_journal, clear_rename_journal
+
+    if secure_project_filename(old_name) == secure_project_filename(p.name):
+        return None
+    old_root = project_capture_root(old_name)
+    new_root = project_capture_root(p.name)
+    if new_root.exists():
+        from app.core.project_names import ProjectDirectoryTaken
+        db.rollback()
+        exc = ProjectDirectoryTaken()
+        raise HTTPException(status_code=exc.status, detail=exc.detail())
+    write_rename_journal(p.id, old_name, p.name, old_root, new_root)
+    try:
+        moved = move_project_tree(old_root, new_root)
+    except FileExistsError:
+        clear_rename_journal()
+        raise HTTPException(status_code=409, detail="A project directory with this name already exists on disk")
+    except OSError as e:
+        clear_rename_journal()
+        logger.error(f"Failed to move project directory {old_root} -> {new_root}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to move project files on disk")
+    return _TreeMove(old_root, new_root, moved)
+
+
+def _commit_project(db: Session, p: Project, tree: Optional[_TreeMove]) -> None:
+    """Commit the project's update, then clear a rename's journal.
+
+    A commit that fails is rolled back, the tree moved back so the
+    filesystem matches the rolled-back database, the journal cleared, and
+    the error raised. When the tree cannot be moved back, the failure is
+    logged and the journal is kept, so that startup reconciliation
+    completes the rename in the database.
+    """
     db.add(p)
     try:
         db.commit()
     except Exception:
         db.rollback()
-        # Undo the on-disk move so the filesystem matches the rolled-back DB.
-        if moved and old_root is not None:
+        moved_back = True
+        if tree is not None and tree.moved:
             try:
-                move_project_tree(new_root, old_root)
+                move_project_tree(tree.new_root, tree.old_root)
             except OSError:
+                moved_back = False
                 logger.exception("Failed to roll back project directory move; startup reconciliation will repair")
-        if wrote_journal:
+        if tree is not None and moved_back:
+            from app.core.project_rename_recovery import clear_rename_journal
             clear_rename_journal()
         raise
-    if wrote_journal:
+    if tree is not None:
+        from app.core.project_rename_recovery import clear_rename_journal
         clear_rename_journal()
-    db.refresh(p)
-    return ProjectRead.model_validate(p)
 
 
-class MoveCollectionsRequest(BaseModel):
+class MoveVolumesRequest(BaseModel):
     target_project_id: int
 
 
-@router.post("/{project_id}/move-collections")
-def move_collections(
+@router.post("/{project_id}/move-volumes")
+def move_volumes(
     project_id: int,
-    payload: MoveCollectionsRequest,
+    payload: MoveVolumesRequest,
     current_user: User = Depends(allow_contributor),
     db: Session = Depends(get_db_dependency)
 ):
     """
-    Move all top-level collections from this project to another project.
-    Sub-collections follow automatically through their parent FK. Refused
+    Move all top-level volumes from this project to another project.
+    Sub-volumes follow automatically through their parent FK. Refused
     (409 `cross_space`) between a testing project and a real one.
 
     The files of each moved volume that are in the name-based layout (every
     file of a volume without a stem, and those of a volume given a stem since
     the last startup) move to its name-based directory under the target
     project, and the rows follow; files in `<stem>/` stay where they are. Refused with 409 while an export of
-    any of the moved collections is queued or running.
+    any of the moved volumes is queued or running.
     """
     from capture.project_manager import image_output_dir
 
@@ -548,22 +584,22 @@ def move_collections(
     except testing_space.SpaceRefused as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail())
 
-    # Full moved subtree (top-level collections plus their nested descendants)
-    moved_collection_ids: list[int] = []
-    for c in db.query(Collection).filter(Collection.project_id == project_id).all():
-        moved_collection_ids.extend(collection_and_descendants(db, c.id))
+    # Full moved subtree (top-level volumes plus their nested descendants)
+    moved_volume_ids: list[int] = []
+    for c in db.query(Volume).filter(Volume.project_id == project_id).all():
+        moved_volume_ids.extend(volume_and_descendants(db, c.id))
 
     # The moved volumes' files in the old layout leave the paths an export of
     # any of them reads, so those volumes are held against exports until the
     # move is committed. A migrated volume moves no file and is not held.
-    old_layout = collections_in_old_layout(db, moved_collection_ids)
+    old_layout = volumes_in_old_layout(db, moved_volume_ids)
     top_level = [(c.id, c.name) for c in
-                 db.query(Collection).filter(Collection.project_id == project_id).order_by(Collection.id).all()]
+                 db.query(Volume).filter(Volume.project_id == project_id).order_by(Volume.id).all()]
     with export_jobs.hold_for_file_changes(old_layout, EXPORT_IN_PROJECT_MESSAGE):
-        # Re-parent the top-level collections; descendants follow via parent FK
+        # Re-parent the top-level volumes; descendants follow via parent FK
         moved = (
-            db.query(Collection)
-            .filter(Collection.project_id == project_id)
+            db.query(Volume)
+            .filter(Volume.project_id == project_id)
             .update({"project_id": payload.target_project_id}, synchronize_session=False)
         )
 
@@ -573,34 +609,65 @@ def move_collections(
         # Only files in the name-based layout are under the project's
         # directory; they move to the volume's name-based directory under the
         # target. Files in `<stem>/` stay where they are.
-        cols = {c.id: c for c in db.query(Collection).filter(Collection.id.in_(old_layout)).all()} \
+        cols = {c.id: c for c in db.query(Volume).filter(Volume.id.in_(old_layout)).all()} \
             if old_layout else {}
         if cols:
-            records = db.query(Record).filter(Record.collection_id.in_(list(cols))).all()
+            records = db.query(Record).filter(Record.volume_id.in_(list(cols))).all()
             for r in records:
-                c = cols[r.collection_id]
+                c = cols[r.volume_id]
                 target_dir = image_output_dir(target.name, c.name)
                 moves.extend((img, target_dir) for img in r.images if image_in_old_layout(c, img.file_path))
 
         # A failed move or commit puts every file already moved back.
         relocate_images_and_commit(
             db, moves, not_moved,
-            f"Move of collections from project {project_id} to {payload.target_project_id}",
+            f"Move of volumes from project {project_id} to {payload.target_project_id}",
         )
 
     for volume_id, volume_name in top_level:
-        log_event(db, level="INFO", category="activity", action="collection_moved",
+        log_event(db, level="INFO", category="activity", action=ACTION_VOLUME_MOVED,
                   actor=current_user.username, subject=volume_name,
                   detail=(f"id={volume_id}; project {project_id!r} -> {payload.target_project_id!r}; "
                           f"parent None -> None"))
-    log_event(db, level="INFO", category="activity", action="collections_moved",
+    log_event(db, level="INFO", category="activity", action=ACTION_VOLUMES_MOVED,
               actor=current_user.username,
-              subject=f"{source.name} -> {target.name} ({moved} collections)")
+              subject=f"{source.name} -> {target.name} ({moved} volumes)")
     body = {"moved": moved, "target_project_id": payload.target_project_id}
     if not_moved:
         # Preview sidecars that stayed in the old directory (see relocate_image)
         body["not_moved"] = not_moved
     return body
+
+
+def _remove_project_files(db: Session, p: Project, project_name: str, project_dir: Path) -> None:
+    """Remove a deleted project's files: its tree, or for a testing project only the files it holds by name.
+
+    A testing project's files are removed on every projects root the unit
+    knows, then its directory when it is empty (app.core.testing_space); a
+    storage drive that holds testing files and cannot be read is a 503
+    (StorageUnavailableError). A disk that refuses is a 500
+    project_files_remove_failed, logged at ERROR.
+    """
+    try:
+        if p.testing:
+            # Only the files a testing project's directory holds by name (its
+            # manifests), on every projects root the unit knows, then the
+            # directory when it is empty (app.core.testing_space).
+            from app.core import testing_space_files
+            from app.core.storage_override import StorageUnavailableError
+            left = testing_space_files.remove_project_directory(db, project_name)
+            if left is None:
+                raise StorageUnavailableError(
+                    "A storage drive that holds testing files cannot be read now. Reconnect it, then delete "
+                    "the project again.")
+            testing_space_files.log_files_left(db, left)
+        else:
+            remove_tree(project_dir)
+    except OSError as e:
+        logger.error(f"Failed to remove project directory {project_dir}: {e}")
+        raise HTTPException(status_code=500, detail={
+            "code": PROJECT_FILES_REMOVE_FAILED,
+            "message": "Failed to remove project files from disk"})
 
 
 @router.delete("/{project_id}")
@@ -618,10 +685,10 @@ def delete_project(
     removed, never retired, and its directory removed when empty, on every
     projects root the unit knows: only the files it holds by name are
     deleted, and a directory that still holds anything else stays and is
-    logged (app.core.testing_space.remove_project_directory).
+    logged (app.core.testing_space_files.remove_project_directory).
 
     Refuses with a detail {"code", "message"}: 409 project_not_empty (with the
-    counts `collections` and `records`) if the project still has collections
+    counts `volumes` and `records`) if the project still has volumes
     or records (those must be moved or deleted first), 409 project_files_held
     if its directory still holds files that a surviving record points at, 409
     project_manifest_foreign for another capture manifest in its tree, and 500
@@ -639,15 +706,15 @@ def delete_project(
     project_name = p.name
 
     # Refuse to delete a non-empty project; report the blocking counts
-    collection_count = db.query(func.count(Collection.id)).filter(Collection.project_id == project_id).scalar()
+    volume_count = db.query(func.count(Volume.id)).filter(Volume.project_id == project_id).scalar()
     record_count = db.query(func.count(Record.id)).filter(Record.project_id == project_id).scalar()
-    if collection_count or record_count:
+    if volume_count or record_count:
         raise HTTPException(
             status_code=409,
             detail={
                 "code": PROJECT_NOT_EMPTY,
-                "message": f"Cannot delete a non-empty project: {collection_count} collection(s) and {record_count} record(s) remain. Move or delete them first.",
-                "collections": collection_count,
+                "message": f"Cannot delete a non-empty project: {volume_count} volume(s) and {record_count} record(s) remain. Move or delete them first.",
+                "volumes": volume_count,
                 "records": record_count,
             },
         )
@@ -701,26 +768,7 @@ def delete_project(
             "message": "Failed to keep the project's capture manifest; nothing was deleted"})
 
     # Remove files first so a filesystem failure aborts before touching the DB
-    try:
-        if p.testing:
-            # Only the files a testing project's directory holds by name (its
-            # manifests), on every projects root the unit knows, then the
-            # directory when it is empty (app.core.testing_space).
-            from app.core import testing_space
-            from app.core.storage_override import StorageUnavailableError
-            left = testing_space.remove_project_directory(db, project_name)
-            if left is None:
-                raise StorageUnavailableError(
-                    "A storage drive that holds testing files cannot be read now. Reconnect it, then delete "
-                    "the project again.")
-            testing_space.log_files_left(db, left)
-        else:
-            remove_tree(project_dir)
-    except OSError as e:
-        logger.error(f"Failed to remove project directory {project_dir}: {e}")
-        raise HTTPException(status_code=500, detail={
-            "code": PROJECT_FILES_REMOVE_FAILED,
-            "message": "Failed to remove project files from disk"})
+    _remove_project_files(db, p, project_name, project_dir)
 
     db.delete(p)
     db.commit()
@@ -770,7 +818,7 @@ def initialize_project_filesystem(
         return ProjectInitResponse(success=False, error=str(e))
 
 
-@router.get("/{project_id}/records", response_model=List)
+@router.get("/{project_id}/records", response_model=List[RecordListRead])
 def list_project_records(
     project_id: int,
     skip: int = Query(default=0, ge=0),
@@ -787,13 +835,12 @@ def list_project_records(
     if not p:
         raise HTTPException(status_code=404, detail="Project not found")
     
-    from app.schemas.record import RecordRead
     space = TESTING_SPACE if current_user.role == "admin" and p.testing else None
-    recs = scope_query(db.query(Record).filter(
+    recs = scope_query(db.query(Record).options(_images_without_raw_exif()).filter(
         Record.project_id == project_id
     ), Record, current_user, space).offset(skip).limit(limit).all()
     
-    return [RecordRead.model_validate(r) for r in recs]
+    return [RecordListRead.model_validate(r) for r in recs]
 
 
 # ---------------------------------------------------------------------------
@@ -859,6 +906,10 @@ def list_project_members(
     return implicit + explicit
 
 
+QUICK_SCAN_ACCOUNT = "quick_scan_account"
+QUICK_SCAN_ACCOUNT_MESSAGE = "A quick-scan-only account works on no volume, so it is never a project member."
+
+
 @router.post("/{project_id}/members", response_model=ProjectMemberRead, status_code=201)
 def add_project_member(
     project_id: int,
@@ -866,7 +917,13 @@ def add_project_member(
     current_user: User = Depends(allow_admin),
     db: Session = Depends(get_db_dependency),
 ):
-    """Add a user to a project with a given role (operator|reviewer). Admin only."""
+    """Add a user to a project with a given role (operator|reviewer). Admin only.
+
+    Neither the testing account nor a quick-scan-only account (role
+    `quick_scan`, NEH-354) is made a member: the first is managed through
+    the unit's testing settings, and the second works on no volume (422
+    `quick_scan_account`).
+    """
     p = db.query(Project).filter(Project.id == project_id).first()
     if not p:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -883,6 +940,10 @@ def add_project_member(
         testing_space.refuse_testing_account(target_user)
     except testing_space.SpaceRefused as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail())
+    from app.core.space_routes import QUICK_SCAN_ROLE
+    if target_user.role == QUICK_SCAN_ROLE:
+        raise HTTPException(status_code=422, detail={"code": QUICK_SCAN_ACCOUNT,
+                                                     "message": QUICK_SCAN_ACCOUNT_MESSAGE})
 
     existing = db.query(ProjectMember).filter(
         ProjectMember.project_id == project_id,

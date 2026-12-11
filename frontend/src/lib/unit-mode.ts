@@ -19,7 +19,7 @@
 // No static import of api.ts or the auth store, so the pure helpers can be
 // tested in plain node; the loader imports them when it first runs.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 
 import { get, writable } from 'svelte/store';
 import type { Locale, Messages } from './i18n';
@@ -104,13 +104,24 @@ export function readUnitState(data: unknown): UnitState | null {
 		defaultProjectId: typeof d.defaultProjectId === 'number' ? d.defaultProjectId : null,
 		prerequisites: { backup: codes(pre.backup), fisqua: codes(pre.fisqua) },
 		keptVolumes: keptList(d.keptVolumes),
+		...optionalFields(d)
+	};
+}
+
+function isStringOrNull(value: unknown): value is string | null {
+	return typeof value === 'string' || value === null;
+}
+
+// The fields an older backend leaves out: each one only when the body has it, of its type.
+function optionalFields(d: { [k: string]: unknown }): Partial<UnitState> {
+	return {
 		...(d.defaultLanguage === 'es' || d.defaultLanguage === 'en'
 			? { defaultLanguage: d.defaultLanguage }
 			: {}),
 		...('captureKey' in d ? { captureKey: readChordValue(d.captureKey) } : {}),
 		...(typeof d.colourCardShots === 'boolean' ? { colourCardShots: d.colourCardShots } : {}),
-		...(typeof d.modeSetBy === 'string' || d.modeSetBy === null ? { modeSetBy: d.modeSetBy } : {}),
-		...(typeof d.modeSetAt === 'string' || d.modeSetAt === null ? { modeSetAt: d.modeSetAt } : {}),
+		...(isStringOrNull(d.modeSetBy) ? { modeSetBy: d.modeSetBy } : {}),
+		...(isStringOrNull(d.modeSetAt) ? { modeSetAt: d.modeSetAt } : {}),
 		...(typeof d.version === 'string' ? { version: d.version } : {})
 	};
 }
@@ -333,6 +344,15 @@ export function modeRefusal(error: unknown): string[] | null {
 }
 
 /** One translated line per problem code; the backend's English is never shown. */
+/**
+ * Whether the unit is paired with Fisqua: its configuration has Fisqua's
+ * address and credential (no `fisqua_not_configured` among the fisqua
+ * prerequisites). False while the state is not known.
+ */
+export function pairedWithFisqua(state: UnitState | null): boolean {
+	return !!state && !state.prerequisites.fisqua.includes('fisqua_not_configured');
+}
+
 export function unitProblemText(code: string, msgs: Messages): string {
 	switch (code) {
 		case 'offsite_not_configured':
@@ -403,10 +423,11 @@ export function canDeleteVolumes(role: string | null | undefined): boolean {
 /**
  * The volume form's file name stem, reference code, "keep on this unit" and
  * Fisqua lookup: every role but the testing account, whose volumes get their
- * stem from the backend and never have a reference code.
+ * stem from the backend and never have a reference code, and a
+ * quick-scan-only account, which has no volumes.
  */
 export function setsVolumeCodes(role: string | null | undefined): boolean {
-	return !inTestingSpace(role);
+	return !inTestingSpace(role) && !quickScanOnly(role);
 }
 
 /** The capture screen and the volume page's Capture button: admin, operator and the testing account. */
@@ -415,13 +436,74 @@ export function canCapture(role: string | null | undefined): boolean {
 }
 
 /**
+ * Quick scan (NEH-354): an administrator or an operator whose account has it
+ * switched on, and a quick-scan-only account, whose role is the capability.
+ * The backend refuses every quick scan route to anyone else.
+ */
+export function canQuickScan(
+	user: { role?: string | null; quick_scan?: boolean } | null | undefined
+): boolean {
+	if (quickScanOnly(user?.role)) return true;
+	return (user?.role === 'admin' || user?.role === 'operator') && user?.quick_scan === true;
+}
+
+/**
+ * An administrator or an operator whose quick scan is switched off (NEH-491):
+ * they take no pictures, but the backend still lets them read, collect and
+ * remove the ones they took while it was on. The quick scan screen and its
+ * sidebar item are theirs while their session holds pictures
+ * (hasQuickScanPictures, quick-scan.ts).
+ */
+export function collectsQuickScanOnly(
+	user: { role?: string | null; quick_scan?: boolean } | null | undefined
+): boolean {
+	return (user?.role === 'admin' || user?.role === 'operator') && user?.quick_scan !== true;
+}
+
+// ---------------------------------------------------------------------------
+// The quick-scan-only account (NEH-354)
+//
+// The backend admits the account to the quick scan routes and the few reads
+// its screen needs (app/core/space_routes.py) and answers every other route
+// with a 403. It opens the quick scan screen and the sign-in pages only: the
+// root layout sends it to /quick-scan from any other page, so it never sees
+// the navigation, a project, a volume, Settings or the capture screen.
+// ---------------------------------------------------------------------------
+
+/** The signed-in account is a quick-scan-only account. */
+export function quickScanOnly(role: string | null | undefined): boolean {
+	return role === 'quick_scan';
+}
+
+/** Where a signed-in person starts: the quick scan screen for a quick-scan-only account, the overview otherwise. */
+export function homeFor(user: { role?: string | null } | null | undefined): string {
+	return quickScanOnly(user?.role) ? '/quick-scan' : '/dashboard';
+}
+
+// The pages a quick-scan-only account opens: the quick scan screen, and the
+// sign-in pages, which send a signed-in person on by themselves.
+const QUICK_SCAN_ONLY_PAGES = ['/quick-scan', '/login', '/setup', '/welcome', '/credits'];
+
+/** Whether the role may open the page at `path`; false only for a quick-scan-only account off its pages. */
+export function opensPage(role: string | null | undefined, path: string): boolean {
+	if (!quickScanOnly(role)) return true;
+	return QUICK_SCAN_ONLY_PAGES.some((p) => path === p || path.startsWith(p + '/'));
+}
+
+/** Shut down and restart in the account menu: every role but a quick-scan-only account. */
+export function hasPowerControl(role: string | null | undefined): boolean {
+	return !quickScanOnly(role);
+}
+
+/**
  * Controls that save the camera set-up on the unit: which camera is which,
  * orientation, focus, zoom, camera settings, white balance, calibration,
- * DSLR settings, rescan. Every role but the testing account; the capture
- * screen admits only admin and operator besides it.
+ * DSLR settings, rescan. Every role but the testing account and a
+ * quick-scan-only account; the capture screen admits only admin and operator
+ * besides the testing account.
  */
 export function canSaveCameraSetup(role: string | null | undefined): boolean {
-	return !inTestingSpace(role);
+	return !inTestingSpace(role) && !quickScanOnly(role);
 }
 
 /**
@@ -429,11 +511,11 @@ export function canSaveCameraSetup(role: string | null | undefined): boolean {
  * status, the recapture turn and retake summaries, activity totals, Fisqua,
  * the offsite copy, handover and promotion, the bag export and capture
  * manifest, keep and release, project members, digitisation lists and the
- * unit's storage. Every role but the testing account; its screens neither
- * request nor show any of these.
+ * unit's storage. Every role but the testing account and a quick-scan-only
+ * account; their screens neither request nor show any of these.
  */
 export function takesPartInWorkflow(role: string | null | undefined): boolean {
-	return !inTestingSpace(role);
+	return !inTestingSpace(role) && !quickScanOnly(role);
 }
 
 /** List import in Cola: admin and operator, but no operator in Fisqua mode. */
@@ -575,15 +657,15 @@ export function stemFormTarget(
 	role: string | null | undefined,
 	state: UnitState | null,
 	projectId: number,
-	collectionId: number
+	volumeId: number
 ): { href?: string; note?: true } {
-	if (!projectId || !collectionId) return {};
+	if (!projectId || !volumeId) return {};
 	// The testing account gives no stem: the backend assigns it.
 	if (!setsVolumeCodes(role)) return {};
 	if (volumeCodesReadOnly(role, state)) return { note: true };
 	return projectsShownIn(state)
-		? { href: `/dashboard/projects/${projectId}?editVolume=${collectionId}` }
-		: { href: `/dashboard/volumes?editVolume=${collectionId}` };
+		? { href: `/dashboard/projects/${projectId}?editVolume=${volumeId}` }
+		: { href: `/dashboard/volumes?editVolume=${volumeId}` };
 }
 
 /** Where a volume page's back button goes. */

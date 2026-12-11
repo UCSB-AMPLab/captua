@@ -6,7 +6,7 @@
 	// The layout shows it to the admin and the operator (canFreeVolumes), and
 	// offers restore only when `canRestore` (canRestoreVolumes: the admin); the
 	// backend refuses the free to every other role and restore to all but the
-	// admin (app/api/collections.py). Settings > Storage opens the same dialog
+	// admin (app/api/volumes.py). Settings > Storage opens the same dialog
 	// for a volume of its list, with no button of its own (`showTrigger`
 	// false, `open()`, and `offsite` null: freeing is on offer by the list's
 	// rule, restore is not offered) (NEH-380). Freeing starts with
@@ -22,17 +22,17 @@
 	// onChanged names the volume its job was started for.
 	// ============================================================================
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { tick } from 'svelte';
 	import {
-		collectionsApi,
+		volumesApi,
 		type FreePlan,
 		type OffsiteJobResult,
 		type VolumeOffsiteState
 	} from '$lib/api';
 	import { m } from '$lib/i18n';
-	import { alwaysReachable, dismissible } from '$lib/dialog';
+	import { dismissible, keepTabInButtons } from '$lib/dialog';
 	import {
 		OFFSITE_POLL_INTERVAL_MS,
 		offsiteActionErrorText,
@@ -44,7 +44,7 @@
 	} from '$lib/offsite-free';
 
 	let {
-		collectionId,
+		volumeId,
 		offsite,
 		canRestore,
 		showTrigger = true,
@@ -52,7 +52,7 @@
 		onClosed,
 		onJobStarted
 	}: {
-		collectionId: number;
+		volumeId: number;
 		/** The volume's offsite state; null when the caller lists the volume as freeable (Settings > Storage). */
 		offsite: VolumeOffsiteState | null;
 		/** Whether restore is offered: the admin only (canRestoreVolumes). */
@@ -60,11 +60,11 @@
 		/** False when the caller opens the dialog itself with open(). */
 		showTrigger?: boolean;
 		/** When a job ends or its polling stops, with the volume it was started for: the layout asks the offsite line again. */
-		onChanged: (collectionId: number) => void;
+		onChanged: (volumeId: number) => void;
 		/** When the dialog closes, so a caller without the trigger can put focus back. */
 		onClosed?: () => void;
 		/** When the backend has taken a free or a restore, with its job: a caller can watch the job past the dialog. */
-		onJobStarted?: (collectionId: number, action: 'free' | 'restore', jobId: string) => void;
+		onJobStarted?: (volumeId: number, action: 'free' | 'restore', jobId: string) => void;
 	} = $props();
 
 	type Step =
@@ -133,7 +133,7 @@
 		const generation = ++planGeneration;
 		const current = () => generation === planGeneration && step?.kind === 'planning';
 		try {
-			const plan = await collectionsApi.planFree(collectionId);
+			const plan = await volumesApi.planFree(volumeId);
 			if (!current()) return;
 			step = { kind: 'plan', plan };
 		} catch (error) {
@@ -155,19 +155,19 @@
 	async function run(action: 'free' | 'restore') {
 		step = { kind: 'running', action };
 		focusCard();
-		const forId = collectionId;
+		const forId = volumeId;
 		const controller = new AbortController();
 		polling = controller;
 		const outcome = await runOffsiteJob(
 			action,
 			async () => {
 				const started = await (action === 'free'
-					? collectionsApi.startFree(forId)
-					: collectionsApi.startRestore(forId));
+					? volumesApi.startFree(forId)
+					: volumesApi.startRestore(forId));
 				onJobStarted?.(forId, action, started.job_id);
 				return started;
 			},
-			(jobId, signal) => collectionsApi.getOffsiteJob(forId, jobId, signal),
+			(jobId, signal) => volumesApi.getOffsiteJob(forId, jobId, signal),
 			{ intervalMs: OFFSITE_POLL_INTERVAL_MS, signal: controller.signal },
 			$m
 		);
@@ -182,40 +182,9 @@
 		focusCard();
 	}
 
+	// Keep Tab inside the dialog, as HandoverControls does.
 	function handleKeydown(e: KeyboardEvent) {
-		if (!step) return;
-		// Keep Tab inside the dialog, as HandoverControls does.
-		if (e.key === 'Tab' && cardEl) {
-			const items = [...cardEl.querySelectorAll<HTMLElement>('button:not(:disabled)')];
-			// The banner's Reload stays reachable, before the first button (lib/dialog.ts),
-			// also while every button of the dialog is disabled.
-			const extra = alwaysReachable().filter((el) => !cardEl!.contains(el));
-			if (items.length === 0) {
-				e.preventDefault();
-				const here = extra.indexOf(document.activeElement as HTMLElement);
-				const next = here === -1 ? extra[0] : extra[here + 1];
-				(next ?? cardEl).focus();
-				return;
-			}
-			const first = items[0];
-			const last = items[items.length - 1];
-			const active = document.activeElement;
-			const at = extra.indexOf(active as HTMLElement);
-			if (at !== -1) {
-				e.preventDefault();
-				if (e.shiftKey) (at > 0 ? extra[at - 1] : last).focus();
-				else (at < extra.length - 1 ? extra[at + 1] : first).focus();
-				return;
-			}
-			const outside = !cardEl.contains(active);
-			if (e.shiftKey && (active === first || active === cardEl || outside)) {
-				e.preventDefault();
-				(extra.length > 0 && !outside ? extra[extra.length - 1] : last).focus();
-			} else if (!e.shiftKey && (active === last || outside)) {
-				e.preventDefault();
-				(extra.length > 0 && !outside ? extra[0] : first).focus();
-			}
-		}
+		if (step && cardEl) keepTabInButtons(e, cardEl);
 	}
 
 	function focusOnOpen(node: HTMLElement) {

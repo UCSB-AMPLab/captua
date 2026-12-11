@@ -1,4 +1,4 @@
-"""Capture manifest export (contract 1.1, artefact 2): GET /collections/{id}/capture-manifest.
+"""Capture manifest export (contract 1.1, artefact 2): GET /volumes/{id}/capture-manifest.
 
 The manifest is built from the catalogue, the capture manifests
 (`<stem>/metadata/manifest.jsonl`) and offsite_objects, never from the image
@@ -11,7 +11,7 @@ uploader leaves them.
 
     python -m pytest tests/unit/test_capture_manifest_export.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import hashlib
@@ -50,12 +50,12 @@ def _sha1(data: bytes) -> str:
     return hashlib.sha1(data).hexdigest()
 
 
-class Volume:
+class StagedVolume:
     """A stemmed volume on disk and in the catalogue, captured and uploaded as the unit leaves it."""
 
     def __init__(self, db, projects_dir: Path, stem=STEM, name="Tomo 55", external_id=STEM,
                  project_name="Fondo Concejo", tenant=TENANT):
-        from app.models.collection import Collection
+        from app.models.volume import Volume
         from app.models.project import Project
 
         self.db = db
@@ -70,7 +70,7 @@ class Volume:
             db.add(project)
             db.commit()
         self.project = project
-        self.col = Collection(name=name, project_id=project.id, filename_stem=stem,
+        self.col = Volume(name=name, project_id=project.id, filename_stem=stem,
                               external_id=external_id)
         db.add(self.col)
         db.commit()
@@ -99,7 +99,7 @@ class Volume:
 
         if sequence is None:
             sequence = len(self.col.records) + 1
-        rec = Record(title=f"r{sequence}", collection_id=self.col.id, status=status,
+        rec = Record(title=f"r{sequence}", volume_id=self.col.id, status=status,
                      sequence=sequence, capture_mode="dual" if len(layout) == 2 else "single")
         self.db.add(rec)
         self.db.commit()
@@ -196,11 +196,11 @@ def tenant(db_session, monkeypatch):
 
 @pytest.fixture
 def vol(db_session, override_projects_root, tenant):
-    return Volume(db_session, override_projects_root)
+    return StagedVolume(db_session, override_projects_root)
 
 
 def _export(client, col, role="operator"):
-    return _as(client, role).get(f"/collections/{col.id}/capture-manifest")
+    return _as(client, role).get(f"/volumes/{col.id}/capture-manifest")
 
 
 def _refusal(resp):
@@ -233,7 +233,7 @@ def test_reviewer_cannot_export(client, vol):
 
 @pytest.mark.unit
 def test_unknown_volume_is_404(client, vol):
-    assert _as(client, "operator").get("/collections/9999/capture-manifest").status_code == 404
+    assert _as(client, "operator").get("/volumes/9999/capture-manifest").status_code == 404
 
 
 # ---------------------------------------------------------------------------
@@ -298,7 +298,7 @@ def test_each_export_is_logged_with_volume_id_and_counts(client, vol, db_session
 def test_a_volume_with_no_recorded_reference_code_travels_with_its_stem(client, db_session, override_projects_root, tenant):
     # Contract 1.2 §8: a volume's filenameStem is its Fisqua reference code,
     # unchanged, so the stem stands in when external_id is not recorded.
-    v = Volume(db_session, override_projects_root, external_id=None)
+    v = StagedVolume(db_session, override_projects_root, external_id=None)
     v.record()
     resp = _export(client, v.col)
     assert resp.status_code == 200, resp.text
@@ -309,8 +309,8 @@ def test_a_volume_with_no_recorded_reference_code_travels_with_its_stem(client, 
 def test_a_recorded_reference_code_travels_as_it_is(client, db_session, override_projects_root, tenant):
     """The model refuses a code other than the stem (backend #140); a row that already holds one travels as recorded."""
     import sqlalchemy as sa
-    v = Volume(db_session, override_projects_root, external_id=None)
-    db_session.execute(sa.text("UPDATE collections SET external_id = 'xx-other-009' WHERE id = :id"), {"id": v.col.id})
+    v = StagedVolume(db_session, override_projects_root, external_id=None)
+    db_session.execute(sa.text("UPDATE volumes SET external_id = 'xx-other-009' WHERE id = :id"), {"id": v.col.id})
     db_session.commit()
     db_session.expire_all()
     v.record()
@@ -492,12 +492,12 @@ def test_refused_with_a_tenant_that_is_not_a_prefix(client, vol, monkeypatch):
 
 @pytest.mark.unit
 def test_refused_with_no_stem(client, db_session, tenant):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     p = Project(name="P")
     db_session.add(p)
     db_session.commit()
-    col = Collection(name="Tomo", project_id=p.id)
+    col = Volume(name="Tomo", project_id=p.id)
     db_session.add(col)
     db_session.commit()
     problems = _refusal(_export(client, col))
@@ -1184,7 +1184,7 @@ def _missing_side(vol, side="left", status="captured", closed=None, note=None):
 def _placeholder(vol, status="captured", closed=None, note=None, request_id=None, sequence=None):
     """A placeholder: a dual record with no image that misses both pages."""
     from app.models.record import Record
-    rec = Record(title="p", collection_id=vol.col.id, status=status, capture_mode="dual",
+    rec = Record(title="p", volume_id=vol.col.id, status=status, capture_mode="dual",
                  sequence=sequence or len(vol.col.records) + 1, missing_side="both",
                  closed_reason=closed, closed_note=note, missing_request_id=request_id)
     vol.db.add(rec)
@@ -1296,6 +1296,41 @@ def test_an_ordinary_captured_record_beside_an_open_missing_one_still_refuses(cl
     assert hole.id not in problems["records_captured"]["record_ids"]
 
 
+def _no_image(vol, sequence=None):
+    """A captured record with no image and no missing side, which promote leaves captured (NEH-463)."""
+    from app.models.record import Record
+    rec = Record(title="empty", volume_id=vol.col.id, status="captured", capture_mode="single",
+                 sequence=sequence or len(vol.col.records) + 1)
+    vol.db.add(rec)
+    vol.db.commit()
+    vol.db.refresh(rec)
+    vol.db.refresh(vol.col)
+    return rec
+
+
+@pytest.mark.unit
+def test_a_captured_record_with_no_image_left_by_promote_is_not_listed_and_does_not_refuse(client, vol):
+    a = vol.record(status="captured")
+    empty = _no_image(vol)
+    b = vol.record(status="captured")
+    resp = _as(client, "operator").post(f"/volumes/{vol.col.id}/promote")
+    assert resp.status_code == 200 and resp.json()["left_without_image"] == 1, resp.text
+
+    resp = _export(client, vol.col)
+    assert resp.status_code == 200, resp.text
+    assert _listed(resp.json()) == [a.id, b.id]
+    assert empty.id not in _listed(resp.json())
+
+
+@pytest.mark.unit
+def test_a_record_with_no_image_does_not_hold_its_sequence_against_the_volume(client, vol):
+    """Its sequence is not checked: it is not in the manifest, so a missing or shared one refuses nothing."""
+    a = vol.record(status="in_review", sequence=1)
+    _no_image(vol, sequence=1)
+    assert _export(client, vol.col).status_code == 200
+    assert _listed(_export(client, vol.col).json()) == [a.id]
+
+
 @pytest.mark.unit
 def test_an_excluded_missing_record_keeps_excluded_and_carries_its_missing_fields(client, vol):
     vol.record(status="in_review")
@@ -1331,7 +1366,7 @@ def test_once_recaptured_and_handed_over_it_is_an_ordinary_record(client, vol, d
     a = vol.record(status="captured")
     missing = _missing_side(vol)
     api = _as(client, "operator")
-    assert api.post(f"/collections/{vol.col.id}/promote").json()["promoted"] == 1
+    assert api.post(f"/volumes/{vol.col.id}/promote").json()["promoted"] == 1
     assert _entry(_export(client, vol.col).json(), missing)["status"] == "missing"
 
     # The retake: both pages, the lone image superseded, the side cleared, as trigger_dual_capture does.
@@ -1339,7 +1374,7 @@ def test_once_recaptured_and_handed_over_it_is_an_ordinary_record(client, vol, d
     vol.capture(missing, ("left", "right"))
     missing.missing_side = None
     db_session.commit()
-    resp = api.post(f"/collections/{vol.col.id}/promote")
+    resp = api.post(f"/volumes/{vol.col.id}/promote")
     assert resp.status_code == 200, resp.text
     assert resp.json()["promoted"] == 1
 

@@ -1,16 +1,17 @@
 // Moving a hand-made volume's captures into a volume from Fisqua (NEH-419),
 // and the move the unit could not settle (NEH-420): which volume offers the
 // action and which volumes it can move into, the sentence for each refusal
-// of GET and POST /collections/{source}/adopt-into/{target}
+// of GET and POST /volumes/{source}/adopt-into/{target}
 // (app/core/adopt_captures.py, app/core/adopt_apply.py), how a failed POST
 // is read, and what the notice says for GET /system/adoption and each
-// answer of POST /system/adoption/repair (app/core/adopt_repair.py). The
+// answer of POST /system/adoption/repair (app/core/adopt_repair.py), and
+// how a closed volume names the volume its captures went into (NEH-424). The
 // backend's English text is never shown.
 //
 // No import of api.ts, so the tests run in plain node: errors are matched by
 // shape (`status`, `detail`), as kept-volumes.ts does.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type { Messages } from './i18n';
 
@@ -229,6 +230,51 @@ export function isAdoptedAway(error: unknown): boolean {
 	return status === 409 && isObj(detail) && detail.code === 'captures_adopted_away';
 }
 
+/**
+ * The volume an adoption moved a volume's captures into, as the volume read
+ * (`captures_adopted_into`) and the 409 `captures_adopted_away` (`into`)
+ * give it: null when the adoption did not record it, `deleted` once that
+ * volume has been deleted.
+ */
+export interface AdoptedInto {
+	id: number;
+	name: string | null;
+	external_id: string | null;
+	deleted: boolean;
+}
+
+function adoptedIntoOf(value: unknown): AdoptedInto | null {
+	if (!isObj(value) || typeof value.id !== 'number') return null;
+	return {
+		id: value.id,
+		name: typeof value.name === 'string' ? value.name : null,
+		external_id: typeof value.external_id === 'string' ? value.external_id : null,
+		deleted: value.deleted === true
+	};
+}
+
+/** The target's name, with its reference code in brackets when it has one; null when it cannot be named. */
+export function adoptedIntoLabel(into: AdoptedInto | null | undefined): string | null {
+	if (!into || into.deleted || !into.name) return null;
+	return into.external_id ? `${into.name} (${into.external_id})` : into.name;
+}
+
+/** The line under a closed volume's bar: names the target, says it was deleted, or neither when it is not known. */
+export function adoptedClosedLine(into: AdoptedInto | null | undefined, msgs: Messages): string {
+	if (into?.deleted) return msgs.adopt_closed_line_deleted;
+	const label = adoptedIntoLabel(into);
+	return label ? msgs.adopt_closed_line(label) : msgs.adopt_closed_refusal;
+}
+
+/** The message for a 409 `captures_adopted_away`, naming the target its `into` gives. */
+export function adoptedAwayText(error: unknown, msgs: Messages): string {
+	const { detail } = statusAndDetail(error);
+	const into = isObj(detail) ? adoptedIntoOf(detail.into) : null;
+	if (into?.deleted) return msgs.adopt_closed_refusal_deleted;
+	const label = adoptedIntoLabel(into);
+	return label ? msgs.adopt_closed_refusal_into(label) : msgs.adopt_closed_refusal;
+}
+
 interface SourceFields {
 	external_id?: string | null;
 	kept_on_unit?: boolean;
@@ -331,28 +377,35 @@ function nameOf(v: unknown): string | null {
 	return isObj(v) && typeof v.name === 'string' ? v.name : null;
 }
 
+function strOrNull(v: unknown): string | null {
+	return typeof v === 'string' ? v : null;
+}
+
+// Without an identity the backend cannot protect a repair from a replaced journal.
+function repairAvailableOf(u: Record<string, unknown>): boolean {
+	return u.repair_available === true && typeof u.run_id === 'string' && u.run_id.length > 0;
+}
+
 /** GET /system/adoption, or null for `{unfinished: null}` and for anything not shaped as the report. */
 export function readUnfinished(raw: unknown): UnfinishedAdoption | null {
 	if (!isObj(raw) || !isObj(raw.unfinished)) return null;
 	const u = raw.unfinished;
 	if (u.state !== 'recovering' && u.state !== 'blocked') return null;
 	const missing = Array.isArray(u.missing) ? u.missing.filter(isObj) : [];
-	const name = (m: Record<string, unknown>) => (typeof m.name === 'string' ? m.name : null);
+	const name = (m: Record<string, unknown>) => strOrNull(m.name);
 	return {
 		source: nameOf(u.source),
 		target: nameOf(u.target),
 		state: u.state,
-		reason: typeof u.reason === 'string' ? u.reason : null,
+		reason: strOrNull(u.reason),
 		missing: missing.map(name).filter((n): n is string => n !== null),
-		// Without an identity the backend cannot protect a repair from a replaced journal.
-		repairAvailable:
-			u.repair_available === true && typeof u.run_id === 'string' && u.run_id.length > 0,
-		repairRefusal: typeof u.repair_refusal === 'string' ? u.repair_refusal : null,
+		repairAvailable: repairAvailableOf(u),
+		repairRefusal: strOrNull(u.repair_refusal),
 		neverUploaded: missing
 			.filter((m) => m.why_not === 'never_uploaded')
 			.map(name)
 			.filter((n): n is string => n !== null),
-		runId: typeof u.run_id === 'string' ? u.run_id : null,
+		runId: strOrNull(u.run_id),
 		sourceId: idOf(u.source),
 		targetId: idOf(u.target)
 	};
@@ -497,6 +550,13 @@ export type RepairOutcome = { names?: RepairNames } & (
 	| { kind: 'changed'; done: false }
 );
 
+/** Whether a repair's answer names a source or target other than the report's. */
+function namesOtherVolumes(names: RepairNames | undefined, before: UnfinishedAdoption): boolean {
+	if (!names) return false;
+	const otherSource = names.sourceId !== null && names.sourceId !== before.sourceId;
+	return otherSource || (names.targetId !== null && names.targetId !== before.targetId);
+}
+
 /** Publish a repair answer only after a subsequent report agrees with it. */
 export function repairOutcomeFitsReport(
 	result: RepairOutcome,
@@ -504,13 +564,7 @@ export function repairOutcomeFitsReport(
 	read: ReportRead
 ): boolean {
 	if (read.kind === 'failed' || !before.runId) return false;
-	const names = result.names;
-	if (
-		names &&
-		((names.sourceId !== null && names.sourceId !== before.sourceId) ||
-			(names.targetId !== null && names.targetId !== before.targetId))
-	)
-		return false;
+	if (namesOtherVolumes(result.names, before)) return false;
 	if (result.kind === 'changed' || result.kind === 'unknown') return false;
 	return result.done
 		? read.kind === 'none' && read.running === null
@@ -544,27 +598,54 @@ export function repairOutcomeOf(answerOrError: unknown): RepairOutcome {
 	return names ? { ...outcome, names } : outcome;
 }
 
-function repairOutcomeKind(answerOrError: unknown): RepairOutcome {
-	if (isObj(answerOrError) && typeof answerOrError.result === 'string') {
-		if (answerOrError.result === 'finished') return { kind: 'finished', done: true };
-		if (answerOrError.result === 'reverted') return { kind: 'reverted', done: true };
-		if (answerOrError.result === 'unfinished') return { kind: 'other', done: false };
-		return { kind: 'unknown', done: false };
-	}
-	const { detail } = statusAndDetail(answerOrError);
+/** The outcome a repair's answer names in `result`. */
+function outcomeOfResult(result: string): RepairOutcome {
+	if (result === 'finished') return { kind: 'finished', done: true };
+	if (result === 'reverted') return { kind: 'reverted', done: true };
+	if (result === 'unfinished') return { kind: 'other', done: false };
+	return { kind: 'unknown', done: false };
+}
+
+/** The name of the first file a refusal lists as never uploaded, or null. */
+function neverUploadedName(missing: unknown): string | null {
+	if (!Array.isArray(missing)) return null;
+	const never = missing.find((m) => isObj(m) && m.why_not === 'never_uploaded');
+	return isObj(never) && typeof never.name === 'string' && never.name ? never.name : null;
+}
+
+/** A file whose digest differs or that is not in the copy, named; null for any other code. */
+function fileOutcome(code: string, name: string): RepairOutcome | null {
+	if (code === 'repair_digest_mismatch') return { kind: 'mismatch', done: false, name };
+	if (code === 'repair_object_missing') return { kind: 'absent', done: false, name };
+	return null;
+}
+
+/**
+ * The outcome of a refused repair, from its detail's code: another move now
+ * the unfinished one, a file whose digest differs or that is not in the
+ * copy, a file never uploaded, each named; anything else with a code is
+ * other, and a detail with no code is unknown.
+ */
+function outcomeOfRefusal(detail: unknown): RepairOutcome {
 	if (!isObj(detail) || typeof detail.code !== 'string') return { kind: 'unknown', done: false };
 	if (detail.code === 'journal_changed') return { kind: 'changed', done: false };
 	const file = isObj(detail.file) ? baseName(detail.file.path) : null;
-	if (detail.code === 'repair_digest_mismatch' && file)
-		return { kind: 'mismatch', done: false, name: file };
-	if (detail.code === 'repair_object_missing' && file)
-		return { kind: 'absent', done: false, name: file };
-	if (detail.code === 'repair_not_possible' && Array.isArray(detail.missing)) {
-		const never = detail.missing.find((m) => isObj(m) && m.why_not === 'never_uploaded');
-		const name = isObj(never) ? (typeof never.name === 'string' ? never.name : null) : null;
-		if (name) return { kind: 'never_uploaded', done: false, name };
-	}
+	const ofFile = file ? fileOutcome(detail.code, file) : null;
+	if (ofFile) return ofFile;
+	const never = detail.code === 'repair_not_possible' ? neverUploadedName(detail.missing) : null;
+	if (never) return { kind: 'never_uploaded', done: false, name: never };
 	return { kind: 'other', done: false };
+}
+
+function repairOutcomeKind(answerOrError: unknown): RepairOutcome {
+	if (isObj(answerOrError) && typeof answerOrError.result === 'string')
+		return outcomeOfResult(answerOrError.result);
+	return outcomeOfRefusal(statusAndDetail(answerOrError).detail);
+}
+
+/** The volume a repair's own answer names, else the report's, else an empty name. */
+function volumeName(own: string | null | undefined, reported: string | null): string {
+	return own ?? reported ?? '';
 }
 
 /** The sentence for a repair's outcome, with the volumes its own answer names (the report's otherwise). */
@@ -575,9 +656,9 @@ export function repairOutcomeText(
 ): string {
 	switch (outcome.kind) {
 		case 'finished':
-			return msgs.unsettled_done_finished(outcome.names?.target ?? u.target ?? '');
+			return msgs.unsettled_done_finished(volumeName(outcome.names?.target, u.target));
 		case 'reverted':
-			return msgs.unsettled_done_undone(outcome.names?.source ?? u.source ?? '');
+			return msgs.unsettled_done_undone(volumeName(outcome.names?.source, u.source));
 		case 'mismatch':
 			return msgs.unsettled_err_mismatch(outcome.name);
 		case 'absent':
@@ -638,17 +719,29 @@ function summaryOf(result: unknown): AppliedSummary | null {
 	};
 }
 
-/** The state of a lookup, from its answer or from the error it ended in. */
-export function requestStateOf(answerOrError: unknown): RequestState {
-	if (answerOrError instanceof Error || !isObj(answerOrError) || !('state' in answerOrError)) {
-		const { status, detail } = statusAndDetail(answerOrError);
-		if (status === 404 && isObj(detail) && detail.state === 'closed') return { kind: 'closed' };
-		if (status === 401) return { kind: 'session' };
-		if (status === 403) return { kind: 'forbidden' };
-		if (status === 422) return { kind: 'invalid' };
-		return { kind: 'lookup_failed' };
-	}
-	const a = answerOrError;
+/** The state of a lookup that ended in an error, read from its status and detail. */
+function stateOfError(error: unknown): RequestState {
+	const { status, detail } = statusAndDetail(error);
+	if (status === 404 && isObj(detail) && detail.state === 'closed') return { kind: 'closed' };
+	if (status === 401) return { kind: 'session' };
+	if (status === 403) return { kind: 'forbidden' };
+	if (status === 422) return { kind: 'invalid' };
+	return { kind: 'lookup_failed' };
+}
+
+/** A refusal with the codes its detail lists; unreadable when it lists none. */
+function refusedState(detail: unknown): RequestState {
+	if (!isObj(detail) || !Array.isArray(detail.codes)) return { kind: 'lookup_failed' };
+	return { kind: 'refused', codes: detail.codes.filter((c): c is string => typeof c === 'string') };
+}
+
+/** A failure with whether everything was put back; unreadable without `restored`. */
+function failedState(restored: unknown): RequestState {
+	return typeof restored === 'boolean' ? { kind: 'failed', restored } : { kind: 'lookup_failed' };
+}
+
+/** The state an answer names; a refusal without codes and a failure without `restored` are unreadable. */
+function stateOfAnswer(a: Record<string, unknown>): RequestState {
 	switch (a.state) {
 		case 'running':
 		case 'busy':
@@ -656,16 +749,9 @@ export function requestStateOf(answerOrError: unknown): RequestState {
 		case 'applied':
 			return { kind: 'applied', summary: summaryOf(a.result) };
 		case 'refused':
-			return isObj(a.detail) && Array.isArray(a.detail.codes)
-				? {
-						kind: 'refused',
-						codes: a.detail.codes.filter((c): c is string => typeof c === 'string')
-					}
-				: { kind: 'lookup_failed' };
+			return refusedState(a.detail);
 		case 'failed':
-			return typeof a.restored === 'boolean'
-				? { kind: 'failed', restored: a.restored }
-				: { kind: 'lookup_failed' };
+			return failedState(a.restored);
 		case 'reverted':
 			return { kind: 'reverted' };
 		case 'interrupted':
@@ -675,6 +761,13 @@ export function requestStateOf(answerOrError: unknown): RequestState {
 		default:
 			return { kind: 'lookup_failed' };
 	}
+}
+
+/** The state of a lookup, from its answer or from the error it ended in. */
+export function requestStateOf(answerOrError: unknown): RequestState {
+	if (answerOrError instanceof Error || !isObj(answerOrError) || !('state' in answerOrError))
+		return stateOfError(answerOrError);
+	return stateOfAnswer(answerOrError);
 }
 
 /** The page's id for a move: a UUID in its canonical form (the backend's REQUEST_ID_PATTERN). */

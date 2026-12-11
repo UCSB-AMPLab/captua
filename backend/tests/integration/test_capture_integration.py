@@ -31,7 +31,7 @@ def test_single_capture_creates_database_record(authed_client, db_session, test_
         "/cameras/capture",
         json={
             "project_name": project_name,
-            "collection_id": capture_volume.id,
+            "volume_id": capture_volume.id,
             "camera_index": 0,
             "resolution": "medium",
             "include_resolution_in_filename": False
@@ -53,7 +53,7 @@ def test_single_capture_creates_database_record(authed_client, db_session, test_
     assert doc.resolution_height is not None
     record = db_session.query(Record).filter(Record.id == doc.record_id).first()
     assert record is not None
-    assert record.collection_id == capture_volume.id
+    assert record.volume_id == capture_volume.id
     assert record.status == "captured"
     assert record.capture_mode == "single"
 
@@ -75,7 +75,7 @@ def test_dual_capture_creates_two_database_records(authed_client, db_session, te
         "/cameras/capture/dual",
         json={
             "project_name": project_name,
-            "collection_id": capture_volume.id,
+            "volume_id": capture_volume.id,
             "resolution": "medium",
             "include_resolution_in_filename": False,
             "stagger_ms": 20
@@ -87,10 +87,10 @@ def test_dual_capture_creates_two_database_records(authed_client, db_session, te
     assert data["success"] is True
     assert len(data["file_paths"]) == 2
 
-    # RecordImage has no collection_id — images belong to a Record, which
+    # RecordImage has no volume_id — images belong to a Record, which
     # belongs to the volume.
     docs = db_session.query(RecordImage).join(Record).filter(
-        Record.collection_id == capture_volume.id
+        Record.volume_id == capture_volume.id
     ).all()
 
     assert len(docs) >= 2
@@ -117,7 +117,7 @@ def test_captured_images_stored_locally(authed_client, test_project, capture_vol
         "/cameras/capture",
         json={
             "project_name": project_name,
-            "collection_id": capture_volume.id,
+            "volume_id": capture_volume.id,
             "camera_index": 0,
             "resolution": "medium"
         },
@@ -142,7 +142,7 @@ def test_exif_data_extracted_and_saved(authed_client, db_session, test_project, 
         "/cameras/capture",
         json={
             "project_name": project_name,
-            "collection_id": capture_volume.id,
+            "volume_id": capture_volume.id,
             "camera_index": 0,
             "resolution": "high"
         },

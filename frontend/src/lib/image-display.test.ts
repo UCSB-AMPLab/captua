@@ -1,18 +1,22 @@
 // NEH-139: what a viewer may display for a record image.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, it, expect, vi } from 'vitest';
 import {
 	checkMasterStored,
 	displayCandidates,
+	formatExpiry,
 	formatOf,
 	freedFromBody,
+	hasTemporary,
 	freedFromMetadata,
 	freedHintText,
 	isBrowserDisplayable,
 	isRawImage,
+	levelOf,
 	previewFreedByMetadata,
 	probeFreed,
+	withTemporary,
 	type ImageUrlSource
 } from './image-display';
 import { es } from './i18n/es';
@@ -20,7 +24,9 @@ import { en } from './i18n/en';
 
 const api: ImageUrlSource = {
 	getImagePreviewUrl: (id) => `/api/records/images/${id}/preview`,
-	getImageThumbnailUrl: (id) => `/api/records/images/${id}/thumbnail`
+	getImageThumbnailUrl: (id) => `/api/records/images/${id}/thumbnail`,
+	getImageReducedUrl: (id) => `/api/records/images/${id}/reduced`,
+	getImageFullSizeFileUrl: (id) => `/api/records/images/${id}/full-size/file`
 };
 
 describe('isRawImage', () => {
@@ -56,27 +62,30 @@ describe('formatOf / isBrowserDisplayable', () => {
 describe('displayCandidates', () => {
 	const isFileUrl = (u: string) => u.endsWith('/file');
 
-	it('shows a JPEG, PNG or WebP from /preview, then its thumbnail', () => {
+	it('shows a JPEG, PNG or WebP from /preview, then the reduced preview and the thumbnail', () => {
 		for (const format of ['jpg', 'jpeg', 'png', 'webp']) {
 			expect(displayCandidates({ id: 7, format, filename: `f.${format}` }, api)).toEqual([
 				{ kind: 'original', url: '/api/records/images/7/preview' },
+				{ kind: 'reduced', url: '/api/records/images/7/reduced' },
 				{ kind: 'thumbnail', url: '/api/records/images/7/thumbnail' }
 			]);
 		}
 	});
 
-	it('shows a TIFF (which /preview answers with 404) by its thumbnail only', () => {
+	it('shows a TIFF (which /preview answers with 404) by its reduced preview, then its thumbnail', () => {
 		for (const format of ['tif', 'tiff']) {
 			expect(displayCandidates({ id: 5, format, filename: `f.${format}` }, api)).toEqual([
+				{ kind: 'reduced', url: '/api/records/images/5/reduced' },
 				{ kind: 'thumbnail', url: '/api/records/images/5/thumbnail' }
 			]);
 		}
 	});
 
-	it('shows a CR2 by its preview, then its thumbnail, never by /file', () => {
+	it('shows a CR2 by its preview, then the smaller sizes, never by /file', () => {
 		const c = displayCandidates({ id: 9, format: 'cr2', filename: 'f.cr2' }, api);
 		expect(c).toEqual([
 			{ kind: 'preview', url: '/api/records/images/9/preview' },
+			{ kind: 'reduced', url: '/api/records/images/9/reduced' },
 			{ kind: 'thumbnail', url: '/api/records/images/9/thumbnail' }
 		]);
 		expect(c.some((x) => isFileUrl(x.url))).toBe(false);
@@ -85,15 +94,66 @@ describe('displayCandidates', () => {
 	it('decides per image in a dual pair where one side is RAW', () => {
 		const left = { id: 1, format: 'jpg', filename: 'L.jpg' };
 		const right = { id: 2, format: 'cr2', filename: 'R.cr2' };
-		expect(displayCandidates(left, api).map((c) => c.kind)).toEqual(['original', 'thumbnail']);
-		expect(displayCandidates(right, api).map((c) => c.kind)).toEqual(['preview', 'thumbnail']);
+		expect(displayCandidates(left, api).map((c) => c.kind)).toEqual([
+			'original',
+			'reduced',
+			'thumbnail'
+		]);
+		expect(displayCandidates(right, api).map((c) => c.kind)).toEqual([
+			'preview',
+			'reduced',
+			'thumbnail'
+		]);
 	});
 
-	it('a RAW image whose preview is missing still has the thumbnail to fall back to', () => {
+	it('a RAW image whose preview is missing still has the smaller sizes to fall back to', () => {
 		// /preview answers 404 for a RAW master without a sidecar; the viewer then
 		// moves to the next candidate.
 		const c = displayCandidates({ id: 3, format: 'cr2', filename: 'nosidecar.cr2' }, api);
-		expect(c[1]).toEqual({ kind: 'thumbnail', url: '/api/records/images/3/thumbnail' });
+		expect(c.at(-1)).toEqual({ kind: 'thumbnail', url: '/api/records/images/3/thumbnail' });
+	});
+});
+
+describe('withTemporary (NEH-353)', () => {
+	it('puts the temporary full size right after the original of a JPEG or a RAW', () => {
+		for (const [format, first] of [
+			['jpg', 'original'],
+			['cr2', 'preview']
+		] as const) {
+			const img = { id: 4, format, filename: `f.${format}` };
+			const base = displayCandidates(img, api);
+			expect(hasTemporary(base)).toBe(true);
+			expect(withTemporary(base, img, api)).toEqual([
+				{ kind: first, url: '/api/records/images/4/preview' },
+				{ kind: 'temporary', url: '/api/records/images/4/full-size/file' },
+				{ kind: 'reduced', url: '/api/records/images/4/reduced' },
+				{ kind: 'thumbnail', url: '/api/records/images/4/thumbnail' }
+			]);
+		}
+	});
+
+	it('gives a TIFF none', () => {
+		const img = { id: 4, format: 'tif', filename: 'f.tif' };
+		const base = displayCandidates(img, api);
+		expect(hasTemporary(base)).toBe(false);
+		expect(withTemporary(base, img, api)).toEqual(base);
+	});
+});
+
+describe('levelOf and formatExpiry (NEH-353)', () => {
+	it("names a RAW image's full-size preview as the original, and every other kind as itself", () => {
+		expect(levelOf('preview')).toBe('original');
+		expect(levelOf('original')).toBe('original');
+		expect(levelOf('temporary')).toBe('temporary');
+		expect(levelOf('reduced')).toBe('reduced');
+		expect(levelOf('thumbnail')).toBe('thumbnail');
+	});
+
+	it('writes when a temporary file is removed as a date and a time, and nothing for a bad date', () => {
+		const iso = '2026-12-05T15:20:00+00:00';
+		expect(formatExpiry(iso, 'en')).toMatch(/Dec/);
+		expect(formatExpiry(iso, 'es')).toMatch(/dic/);
+		expect(formatExpiry('not a date', 'es')).toBe('');
 	});
 });
 

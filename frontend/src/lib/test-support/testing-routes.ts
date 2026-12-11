@@ -10,12 +10,19 @@
 // them. A path matches only with the slash the backend declares: `/projects`
 // does not reach `/projects/`.
 //
+// testing-routes.test.ts reads the backend's table and fails when the two
+// differ in a route or in whom a route admits.
+//
 // recordRequests() replaces fetch: a request to an admitted route is answered
 // by the test's handler for that route (or an empty 200 when the test gives
 // none); any other request is answered 403, as the backend answers it, and is
 // kept in `refused`, so a test asserts that list is empty.
 //
-// Version: 0.3.0
+// recordRequests(handlers, 'quick_scan') records a quick-scan-only account's
+// requests instead (NEH-354): admitted are the PUBLIC routes and the routes of
+// QUICK_SCAN_ACCOUNT_ROUTES, the backend's entries with `quick_scan=True`.
+//
+// Version: 0.5.0
 
 import { vi } from 'vitest';
 
@@ -48,6 +55,10 @@ export const ROUTES: [Method, string, boolean][] = [
 	['GET', '/records/images/{img_id}/file', true],
 	['GET', '/records/images/{img_id}/preview', true],
 	['GET', '/records/images/{img_id}/thumbnail', true],
+	['GET', '/records/images/{img_id}/reduced', true],
+	['GET', '/records/images/{img_id}/full-size', true],
+	['POST', '/records/images/{img_id}/full-size', false],
+	['GET', '/records/images/{img_id}/full-size/file', true],
 	['GET', '/records/{rec_id}/annotations', true],
 	['POST', '/records/{rec_id}/annotations', false],
 	['DELETE', '/records/annotations/{annotation_id}', false],
@@ -73,11 +84,19 @@ export const ROUTES: [Method, string, boolean][] = [
 	['DELETE', '/cameras/focus-lock/{camera_index}', false],
 	['POST', '/cameras/settings/{camera_index}', false],
 	['POST', '/cameras/test-capture/{camera_index}', true],
+	['GET', '/cameras/alignment', true],
+	['POST', '/cameras/alignment-check/{camera_index}', true],
+	['POST', '/cameras/alignment/{camera_index}', false],
 	['POST', '/cameras/capture', true],
 	['POST', '/cameras/capture/dual', true],
+	['GET', '/cameras/capture-requests/{client_capture_id}', true],
+	['GET', '/cameras/focal-length-notice', true],
+	['POST', '/cameras/focal-length-notice/dismiss', true],
 	['POST', '/cameras/calibrate', false],
 	['POST', '/cameras/calibrate/white-balance', false],
 	['POST', '/cameras/calibrate/white-balance/manual', false],
+	['GET', '/cameras/exposure', false],
+	['PUT', '/cameras/exposure', false],
 	['GET', '/cameras/dslr/{camera_index}/settings', true],
 	['PUT', '/cameras/dslr/{camera_index}/settings', false],
 	['PUT', '/cameras/{camera_index}/orientation', false],
@@ -91,10 +110,10 @@ export const ROUTES: [Method, string, boolean][] = [
 	['POST', '/projects/', true],
 	['GET', '/projects/', true],
 	['GET', '/projects/{project_id}', true],
-	['POST', '/projects/{project_id}/add_record/{rec_id}', true],
+	['POST', '/projects/{project_id}/add_record/{rec_id}', false],
 	['POST', '/projects/{project_id}/remove_record/{rec_id}', false],
 	['PUT', '/projects/{project_id}', true],
-	['POST', '/projects/{project_id}/move-collections', true],
+	['POST', '/projects/{project_id}/move-volumes', true],
 	['DELETE', '/projects/{project_id}', true],
 	['POST', '/projects/{project_id}/initialize', false],
 	['GET', '/projects/{project_id}/records', true],
@@ -103,35 +122,44 @@ export const ROUTES: [Method, string, boolean][] = [
 	['DELETE', '/projects/{project_id}/members/{user_id}', false],
 
 	// Volumes.
-	['POST', '/collections/', true],
-	['GET', '/collections/', true],
-	['GET', '/collections/count', true],
-	['GET', '/collections/{collection_id}', true],
-	['GET', '/collections/{collection_id}/offsite', false],
-	['POST', '/collections/{collection_id}/release-from-unit', false],
-	['POST', '/collections/{collection_id}/keep-on-unit', false],
-	['GET', '/collections/{source_id}/adopt-into/{target_id}', false],
-	['POST', '/collections/{source_id}/adopt-into/{target_id}', false],
-	['GET', '/collections/{collection_id}/offsite/free', false],
-	['POST', '/collections/{collection_id}/offsite/free', false],
-	['POST', '/collections/{collection_id}/offsite/restore', false],
-	['GET', '/collections/{collection_id}/offsite/jobs/{job_id}', false],
-	['GET', '/collections/{collection_id}/capture-manifest', false],
-	['GET', '/collections/{collection_id}/hierarchy', true],
-	['PATCH', '/collections/{collection_id}', true],
-	['POST', '/collections/{collection_id}/move-records', true],
-	['DELETE', '/collections/{collection_id}', true],
-	['PATCH', '/collections/{collection_id}/records/reorder', true],
-	['POST', '/collections/{collection_id}/records/missing-opening', true],
-	['POST', '/collections/{collection_id}/images/renumber', true],
-	['POST', '/collections/{collection_id}/promote', false],
-	['POST', '/collections/{collection_id}/take-back', false],
-	['GET', '/collections/{collection_id}/status-changes', true],
-	['POST', '/collections/{collection_id}/usb-copy', true],
-	['GET', '/collections/{collection_id}/usb-copy/status/{job_id}', true],
-	['POST', '/collections/{collection_id}/export', false],
-	['GET', '/collections/{collection_id}/export/status/{job_id}', false],
-	['GET', '/collections/{collection_id}/export/download', false],
+	['POST', '/volumes/', true],
+	['GET', '/volumes/', true],
+	['GET', '/volumes/count', true],
+	['GET', '/volumes/to-send', false],
+	['GET', '/volumes/{volume_id}', true],
+	['GET', '/volumes/{volume_id}/offsite', false],
+	['POST', '/volumes/{volume_id}/release-from-unit', false],
+	['POST', '/volumes/{volume_id}/keep-on-unit', false],
+	['GET', '/volumes/{source_id}/adopt-into/{target_id}', false],
+	['POST', '/volumes/{source_id}/adopt-into/{target_id}', false],
+	['GET', '/volumes/{volume_id}/offsite/free', false],
+	['POST', '/volumes/{volume_id}/offsite/free', false],
+	['POST', '/volumes/{volume_id}/offsite/restore', false],
+	['GET', '/volumes/{volume_id}/offsite/jobs/{job_id}', false],
+	['GET', '/volumes/{volume_id}/capture-manifest', false],
+	['GET', '/volumes/{volume_id}/colour-card', true],
+	['POST', '/volumes/{volume_id}/colour-card/sets', true],
+	['POST', '/volumes/{volume_id}/colour-card/sets/{set_id}/shots', true],
+	['POST', '/volumes/{volume_id}/colour-card/sets/{set_id}/complete', true],
+	['POST', '/volumes/{volume_id}/colour-card/skip', true],
+	['GET', '/volumes/{volume_id}/colour-card/shots/{shot_id}/preview', true],
+	['GET', '/volumes/{volume_id}/hierarchy', true],
+	['PATCH', '/volumes/{volume_id}', true],
+	['POST', '/volumes/{volume_id}/move-records', true],
+	['DELETE', '/volumes/{volume_id}', true],
+	['PATCH', '/volumes/{volume_id}/records/reorder', true],
+	['POST', '/volumes/{volume_id}/records/missing-opening', true],
+	['POST', '/volumes/{volume_id}/images/renumber', true],
+	['POST', '/volumes/{volume_id}/promote', false],
+	['POST', '/volumes/{volume_id}/take-back', false],
+	['GET', '/volumes/{volume_id}/exchange-pages', false],
+	['POST', '/volumes/{volume_id}/exchange-pages', false],
+	['GET', '/volumes/{volume_id}/status-changes', true],
+	['POST', '/volumes/{volume_id}/usb-copy', true],
+	['GET', '/volumes/{volume_id}/usb-copy/status/{job_id}', true],
+	['POST', '/volumes/{volume_id}/export', false],
+	['GET', '/volumes/{volume_id}/export/status/{job_id}', false],
+	['GET', '/volumes/{volume_id}/export/download', false],
 
 	// Sessions and users.
 	['GET', '/auth/setup/status', true],
@@ -144,9 +172,11 @@ export const ROUTES: [Method, string, boolean][] = [
 	['GET', '/auth/users/{user_id}', false],
 	['PATCH', '/auth/users/{user_id}/role', false],
 	['PATCH', '/auth/users/{user_id}/active', false],
+	['PATCH', '/auth/users/{user_id}/quick-scan', false],
 	['PUT', '/auth/users/{user_id}/password', false],
 	['DELETE', '/auth/users/{user_id}', false],
 	['GET', '/users/me', true],
+	['PUT', '/users/me/language', true],
 
 	// The unit.
 	['GET', '/system/logs', false],
@@ -155,6 +185,9 @@ export const ROUTES: [Method, string, boolean][] = [
 	['GET', '/system/catalogue-backup', false],
 	['GET', '/system/unit', true],
 	['PUT', '/system/unit', false],
+	['PUT', '/system/unit/capture-key', false],
+	['GET', '/system/timezone', true],
+	['PUT', '/system/timezone', false],
 	['GET', '/system/camera-kind', true],
 	['PUT', '/system/camera-kind', false],
 	['DELETE', '/system/camera-kind', false],
@@ -163,6 +196,12 @@ export const ROUTES: [Method, string, boolean][] = [
 	['PATCH', '/system/testing/account', false],
 	['POST', '/system/testing/clear', false],
 	['GET', '/system/testing/usb', true],
+	['GET', '/system/offsite/retired-keys', false],
+	['GET', '/system/offsite', false],
+	['POST', '/system/offsite', false],
+	['GET', '/system/offsite/template', false],
+	['POST', '/system/offsite/import', false],
+	['POST', '/system/offsite/upload-run', false],
 	['GET', '/system/pairing', false],
 	['POST', '/system/pairing', false],
 	['POST', '/system/pairing/renew', false],
@@ -180,7 +219,7 @@ export const ROUTES: [Method, string, boolean][] = [
 	['POST', '/system/power', true],
 
 	// Activity totals.
-	['GET', '/activity/collections', false],
+	['GET', '/activity/volumes', false],
 	['GET', '/activity/daily', false],
 
 	// Digitisation lists.
@@ -196,8 +235,79 @@ export const ROUTES: [Method, string, boolean][] = [
 	['GET', '/network/wifi', true],
 	['GET', '/network/wifi/join', true],
 	['POST', '/network/wifi/join', false],
-	['DELETE', '/network/wifi/saved/{uuid}', false]
+	['DELETE', '/network/wifi/saved/{uuid}', false],
+	['GET', '/network/tailscale', true],
+
+	// Quick scan (NEH-354): no route admits the testing account.
+	['GET', '/quick-scan/session', false],
+	['POST', '/quick-scan/session', false],
+	['POST', '/quick-scan/sessions/{session_id}/capture', false],
+	['GET', '/quick-scan/sessions/{session_id}/images/{seq}/thumbnail', false],
+	['GET', '/quick-scan/sessions/{session_id}/images/{seq}/file', false],
+	['DELETE', '/quick-scan/sessions/{session_id}/images/{seq}', false],
+	['GET', '/quick-scan/sessions/{session_id}/download', false],
+	['POST', '/quick-scan/sessions/{session_id}/collected', false],
+	['POST', '/quick-scan/sessions/{session_id}/discard', false],
+	['POST', '/quick-scan/session/finish', false],
+	['GET', '/quick-scan/usb-drives', false],
+	['POST', '/quick-scan/sessions/{session_id}/usb-copy', false],
+	['GET', '/quick-scan/sessions/{session_id}/usb-copy/status/{job_id}', false],
+	['POST', '/quick-scan/hold/release', false],
+	['GET', '/quick-scan/sessions', false],
+	['GET', '/quick-scan/sessions/{session_id}/admin', false],
+	['GET', '/quick-scan/sessions/{session_id}/admin/images/{seq}/thumbnail', false],
+	['GET', '/quick-scan/sessions/{session_id}/admin/images/{seq}/file', false],
+	['GET', '/quick-scan/sessions/{session_id}/admin/download', false],
+	['DELETE', '/quick-scan/sessions/{session_id}/admin', false]
 ];
+
+// The PUBLIC entries of the backend's table: they need no session.
+const PUBLIC_ROUTES = new Set([
+	'GET /openapi.json',
+	'GET /docs',
+	'GET /docs/oauth2-redirect',
+	'GET /redoc',
+	'GET /health',
+	'GET /auth/setup/status',
+	'POST /auth/register',
+	'POST /auth/login',
+	'POST /auth/logout',
+	'POST /auth/refresh',
+	'POST /auth/password-reset'
+]);
+
+// The backend's entries with `quick_scan=True`: the routes a quick-scan-only
+// account is admitted to (NEH-354). Every other route answers it 403.
+export const QUICK_SCAN_ACCOUNT_ROUTES = new Set([
+	'GET /users/me',
+	'PUT /users/me/language',
+	'GET /system/unit',
+	'GET /network/status',
+	'GET /cameras/devices',
+	'GET /cameras/setup',
+	'GET /cameras/capabilities',
+	'GET /cameras/preview/{camera_index}',
+	'GET /quick-scan/session',
+	'POST /quick-scan/session',
+	'POST /quick-scan/sessions/{session_id}/capture',
+	'GET /quick-scan/sessions/{session_id}/images/{seq}/thumbnail',
+	'GET /quick-scan/sessions/{session_id}/images/{seq}/file',
+	'DELETE /quick-scan/sessions/{session_id}/images/{seq}',
+	'GET /quick-scan/sessions/{session_id}/download',
+	'POST /quick-scan/sessions/{session_id}/collected',
+	'POST /quick-scan/sessions/{session_id}/discard',
+	'POST /quick-scan/session/finish',
+	'GET /quick-scan/usb-drives',
+	'POST /quick-scan/sessions/{session_id}/usb-copy',
+	'GET /quick-scan/sessions/{session_id}/usb-copy/status/{job_id}'
+]);
+
+/** Whether the account is admitted to the route with this `"METHOD /template"` key. */
+function admits(account: 'testing' | 'quick_scan', route: CompiledRoute): boolean {
+	if (account === 'testing') return route.admitted;
+	const key = `${route.method} ${route.template}`;
+	return PUBLIC_ROUTES.has(key) || QUICK_SCAN_ACCOUNT_ROUTES.has(key);
+}
 
 const API_BASE = 'http://localhost:8000';
 
@@ -269,6 +379,23 @@ function readBody(init: RequestInit | undefined): unknown {
 	}
 }
 
+function urlOf(input: RequestInfo | URL): string {
+	if (typeof input === 'string') return input;
+	return input instanceof URL ? input.href : input.url;
+}
+
+function methodOf(input: RequestInfo | URL, init: RequestInit | undefined): string {
+	return (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+}
+
+// The answer of an admitted route given no handler function: an empty 200
+// with nothing, a copy of a Response, or the value as JSON.
+function answer(handler: Response | object | undefined): Response {
+	if (handler === undefined) return json(null);
+	if (handler instanceof Response) return handler.clone();
+	return json(handler);
+}
+
 /**
  * Replace fetch for one test. `handlers` is keyed `"METHOD /template"` with
  * the template exactly as in ROUTES (e.g. `"GET /projects/{project_id}"`); a
@@ -276,15 +403,15 @@ function readBody(init: RequestInit | undefined): unknown {
  * a JSON body. A request to an admitted route with no handler answers 200
  * with `null`.
  */
-export function recordRequests(handlers: { [route: string]: Handler | Response | object } = {}) {
+export function recordRequests(
+	handlers: { [route: string]: Handler | Response | object } = {},
+	account: 'testing' | 'quick_scan' = 'testing'
+) {
 	const requests: RecordedRequest[] = [];
 	const refused: RecordedRequest[] = [];
 	const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-		const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-		const method = (
-			init?.method ?? (input instanceof Request ? input.method : 'GET')
-		).toUpperCase();
-		const url = new URL(raw, API_BASE);
+		const method = methodOf(input, init);
+		const url = new URL(urlOf(input), API_BASE);
 		const path = url.pathname;
 		const route = routeOf(method, path);
 		const req: RecordedRequest = {
@@ -295,18 +422,14 @@ export function recordRequests(handlers: { [route: string]: Handler | Response |
 			body: readBody(init)
 		};
 		requests.push(req);
-		if (!route || !route.admitted) {
+		if (!route || !admits(account, route)) {
 			refused.push(req);
 			return json({ detail: 'Operation not permitted' }, 403);
 		}
 		const handler = handlers[`${method} ${route.template}`];
-		if (handler === undefined) return json(null);
-		if (handler instanceof Response) return handler.clone();
-		if (typeof handler === 'function') {
-			const out = await (handler as Handler)(req);
-			return out instanceof Response ? out : json(out);
-		}
-		return json(handler);
+		if (typeof handler !== 'function') return answer(handler);
+		const out = await (handler as Handler)(req);
+		return out instanceof Response ? out : json(out);
 	});
 	return {
 		spy,

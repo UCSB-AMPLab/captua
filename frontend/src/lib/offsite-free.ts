@@ -1,7 +1,7 @@
 // Freeing a volume from the card and restoring it (NEH-248): the catalogue
 // messages for what the backend answers, and the polling of its jobs.
 //
-// The routes are in app/api/collections.py (/{id}/offsite/free, GET for the
+// The routes are in app/api/volumes.py (/{id}/offsite/free, GET for the
 // dry run and POST to start; /{id}/offsite/restore; /{id}/offsite/jobs/{job});
 // the work and its texts are in app/core/offsite_free.py. A refusal is a 409
 // whose detail is {message, ...}; a restore under a storage root that cannot
@@ -15,7 +15,7 @@
 // rather than being shown as the wrong one. No import of api.ts beyond types,
 // so the tests run in plain node.
 //
-// Version: 0.4.1
+// Version: 0.5.0
 
 import type { Messages } from './i18n';
 import { REQUEST_TIMEOUT_MS } from './catalogue-backup';
@@ -48,7 +48,7 @@ const JOB_RUNNING_MESSAGE =
 // A volume with a record still `captured` (not yet sent to review): the free, its dry run and the job.
 const UNSENT_RECORDS_MESSAGE =
 	'This volume has records that have not been sent to review. Send them before freeing space.';
-// FREED_EXPORT_MESSAGE, with its count: the export's 409 (app/api/collections.py)
+// FREED_EXPORT_MESSAGE, with its count: the export's 409 (app/api/volumes.py)
 // and the export job's failure when a free followed the request (app/core/export_service.py).
 const FREED_EXPORT =
 	/^(\d+) file\(s\) of this volume are stored offsite and freed from the card\. Restore the volume before exporting it\.$/;
@@ -171,39 +171,31 @@ const REASONS = [
 
 type Reason = (typeof REASONS)[number];
 
+// The catalogue keys of the reasons' lines, each with the count of files.
+type CountMessageKey = {
+	[K in keyof Messages]: Messages[K] extends (n: number) => string ? K : never;
+}[keyof Messages];
+
+const REASON_KEYS: Record<Reason, CountMessageKey> = {
+	no_preview_digest: 'offsite_reason_no_preview_digest',
+	not_in_bucket: 'offsite_reason_not_in_bucket',
+	listed_without_sha1: 'offsite_reason_listed_without_sha1',
+	bucket_sha1_differs: 'offsite_reason_bucket_sha1_differs',
+	local_file_missing: 'offsite_reason_local_file_missing',
+	local_file_unreadable: 'offsite_reason_local_file_unreadable',
+	local_sha1_differs: 'offsite_reason_local_sha1_differs',
+	changed: 'offsite_reason_changed',
+	records_not_sent: 'offsite_reason_records_not_sent',
+	could_not_remove: 'offsite_reason_could_not_remove',
+	outside_storage: 'offsite_reason_outside_storage',
+	local_file_differs: 'offsite_reason_local_file_differs',
+	copy_failed: 'offsite_reason_copy_failed',
+	sha1_differs: 'offsite_reason_sha1_differs',
+	could_not_write: 'offsite_reason_could_not_write'
+};
+
 function reasonText(reason: Reason, n: number, msgs: Messages): string {
-	switch (reason) {
-		case 'no_preview_digest':
-			return msgs.offsite_reason_no_preview_digest(n);
-		case 'not_in_bucket':
-			return msgs.offsite_reason_not_in_bucket(n);
-		case 'listed_without_sha1':
-			return msgs.offsite_reason_listed_without_sha1(n);
-		case 'bucket_sha1_differs':
-			return msgs.offsite_reason_bucket_sha1_differs(n);
-		case 'local_file_missing':
-			return msgs.offsite_reason_local_file_missing(n);
-		case 'local_file_unreadable':
-			return msgs.offsite_reason_local_file_unreadable(n);
-		case 'local_sha1_differs':
-			return msgs.offsite_reason_local_sha1_differs(n);
-		case 'changed':
-			return msgs.offsite_reason_changed(n);
-		case 'records_not_sent':
-			return msgs.offsite_reason_records_not_sent(n);
-		case 'could_not_remove':
-			return msgs.offsite_reason_could_not_remove(n);
-		case 'outside_storage':
-			return msgs.offsite_reason_outside_storage(n);
-		case 'local_file_differs':
-			return msgs.offsite_reason_local_file_differs(n);
-		case 'copy_failed':
-			return msgs.offsite_reason_copy_failed(n);
-		case 'sha1_differs':
-			return msgs.offsite_reason_sha1_differs(n);
-		case 'could_not_write':
-			return msgs.offsite_reason_could_not_write(n);
-	}
+	return msgs[REASON_KEYS[reason]](n);
 }
 
 /** One line per reason a file was left as it was, with its count; reasons not known here are counted together last. */
@@ -260,12 +252,12 @@ export function freedExportText(
 	const n = freedExportCount(error);
 	if (n === null) return null;
 	const detail = typeof error === 'string' ? jobDetail : (error as { detail?: unknown }).detail;
-	return restorableIn(detail) === false ? msgs.export_freed_no_restore : msgs.col_export_freed(n);
+	return restorableIn(detail) === false ? msgs.export_freed_no_restore : msgs.vol_export_freed(n);
 }
 
-/** The message for an image ZIP that met a freed file: col_zip_freed, unless the unit says it cannot restore. */
+/** The message for an image ZIP that met a freed file: vol_zip_freed, unless the unit says it cannot restore. */
 export function freedZipText(freed: { restorable?: boolean }, msgs: Messages): string {
-	return freed.restorable === false ? msgs.export_freed_no_restore : msgs.col_zip_freed;
+	return freed.restorable === false ? msgs.export_freed_no_restore : msgs.vol_zip_freed;
 }
 
 /** How often a free or a restore job's status is asked for, by its dialog and by the Storage section's watch. */
@@ -284,6 +276,10 @@ export interface PollOptions {
 
 function abortError(): DOMException {
 	return new DOMException('The poll was stopped', 'AbortError');
+}
+
+function throwIfAborted(signal: AbortSignal | undefined): void {
+	if (signal?.aborted) throw abortError();
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -325,10 +321,29 @@ async function bounded<T>(
 }
 
 /**
+ * The number of failed requests in a row once `error` is counted, or the
+ * error that ends the poll: the caller's abort, a 404 for a job the backend
+ * no longer knows, or the request's error at the `maxFailures`th failure.
+ */
+function countFailure(
+	error: unknown,
+	failures: number,
+	maxFailures: number,
+	signal: AbortSignal | undefined
+): number {
+	throwIfAborted(signal);
+	const count = failures + 1;
+	if (isJobLost(error) || count >= maxFailures) throw error;
+	return count;
+}
+
+/**
  * Ask for the job's state every `intervalMs` until it is done or failed, and
  * return that last state. A request that fails is tried again, up to
  * `maxFailures` in a row (the unit's link can drop for a moment while the
- * job runs); then, or at once for a 404, the error is thrown.
+ * job runs); then, or at once for a 404, the error is thrown. The caller's
+ * abort is thrown as an AbortError before each wait, after it, and after
+ * each request, whatever the request ended in.
  */
 export async function pollOffsiteJob(
 	fetchStatus: (signal: AbortSignal) => Promise<OffsiteJobStatus>,
@@ -342,19 +357,17 @@ export async function pollOffsiteJob(
 ): Promise<OffsiteJobStatus> {
 	let failures = 0;
 	for (;;) {
-		if (signal?.aborted) throw abortError();
+		throwIfAborted(signal);
 		await wait(intervalMs);
-		if (signal?.aborted) throw abortError();
+		throwIfAborted(signal);
 		let status: OffsiteJobStatus;
 		try {
 			status = await bounded(fetchStatus, signal, requestTimeoutMs);
 		} catch (error) {
-			if (signal?.aborted) throw abortError();
-			failures += 1;
-			if (isJobLost(error) || failures >= maxFailures) throw error;
+			failures = countFailure(error, failures, maxFailures, signal);
 			continue;
 		}
-		if (signal?.aborted) throw abortError();
+		throwIfAborted(signal);
 		failures = 0;
 		if (status.state === 'done' || status.state === 'failed') return status;
 	}
@@ -471,16 +484,16 @@ export async function runOffsiteJob(
 	}
 }
 
-/** A volume's freed counts, as GET /collections/{id}/offsite reports them. */
+/** A volume's freed counts, as GET /volumes/{id}/offsite reports them. */
 export interface FreedCounts {
-	collectionId: number;
+	volumeId: number;
 	files: number;
 	bytes: number;
 }
 
 export function freedCountsOf(state: VolumeOffsiteState): FreedCounts {
 	return {
-		collectionId: state.collection_id,
+		volumeId: state.volume_id,
 		files: state.freed_files ?? 0,
 		bytes: state.freed_bytes ?? 0
 	};
@@ -498,8 +511,7 @@ export function freedCountsChanged(
 	next: FreedCounts,
 	currentId: number
 ): boolean {
-	if (prev === null || next.collectionId !== currentId || prev.collectionId !== next.collectionId)
-		return false;
+	if (prev === null || next.volumeId !== currentId || prev.volumeId !== next.volumeId) return false;
 	return prev.files !== next.files || prev.bytes !== next.bytes;
 }
 

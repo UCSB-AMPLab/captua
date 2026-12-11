@@ -20,7 +20,7 @@
 // shape (`status`, `detail`), as capture-errors.ts does.
 // ============================================================================
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type { QueueItem, RetakeSummary, RetakeSummaryVolume } from './api';
 
@@ -29,22 +29,29 @@ export const RECAPTURES_PENDING_CODE = 'recaptures_pending';
 
 const TURN_STATES = new Set(['free', 'new', 'recaptures']);
 
-function isVolume(v: unknown): v is RetakeSummaryVolume {
-	if (!v || typeof v !== 'object') return false;
-	const x = v as { [k: string]: unknown };
+function isNumberList(v: unknown): boolean {
+	return Array.isArray(v) && v.every((id) => typeof id === 'number');
+}
+
+function hasVolumeFields(x: { [k: string]: unknown }): boolean {
 	return (
-		typeof x.collectionId === 'number' &&
+		typeof x.volumeId === 'number' &&
 		typeof x.projectId === 'number' &&
 		typeof x.name === 'string' &&
 		typeof x.pending === 'number' &&
 		typeof x.total === 'number' &&
-		typeof x.firstPendingRecordId === 'number' &&
-		Array.isArray(x.pendingRecordIds) &&
-		x.pendingRecordIds.every((id) => typeof id === 'number') &&
+		typeof x.firstPendingRecordId === 'number'
+	);
+}
+
+function isVolume(v: unknown): v is RetakeSummaryVolume {
+	if (!v || typeof v !== 'object') return false;
+	const x = v as { [k: string]: unknown };
+	return (
+		hasVolumeFields(x) &&
+		isNumberList(x.pendingRecordIds) &&
 		// Absent from a backend before 0.3.2, which then has none.
-		(x.missingSideRecordIds === undefined ||
-			(Array.isArray(x.missingSideRecordIds) &&
-				x.missingSideRecordIds.every((id) => typeof id === 'number')))
+		(x.missingSideRecordIds === undefined || isNumberList(x.missingSideRecordIds))
 	);
 }
 
@@ -102,9 +109,9 @@ export function retakeProgress(volume: RetakeSummaryVolume): RetakeProgress {
 	return { pending, total, donePercent };
 }
 
-/** The summary's volumes by collection id; empty without a summary. */
+/** The summary's volumes by volume id; empty without a summary. */
 export function retakeVolumeMap(summary: RetakeSummary | null): Map<number, RetakeSummaryVolume> {
-	return new Map((summary?.volumes ?? []).map((v) => [v.collectionId, v]));
+	return new Map((summary?.volumes ?? []).map((v) => [v.volumeId, v]));
 }
 
 /**
@@ -120,7 +127,7 @@ export function preferredRetakeVolume(
 ): RetakeSummaryVolume | null {
 	const volumes = retakeVolumeMap(summary);
 	for (const item of items) {
-		const volume = item.collectionId != null ? volumes.get(item.collectionId) : undefined;
+		const volume = item.volumeId != null ? volumes.get(item.volumeId) : undefined;
 		if (volume) return volume;
 	}
 	return summary?.volumes[0] ?? null;

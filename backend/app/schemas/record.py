@@ -1,4 +1,4 @@
-# Version: 0.3.0
+# Version: 0.5.0
 
 from __future__ import annotations
 from typing import Optional, List, Literal
@@ -9,7 +9,7 @@ from datetime import datetime
 from datetime import date as dt_date
 
 # Valid status values. A record is born "captured", the state in which it is
-# still the operator's, and leaves it when she promotes the collection she has
+# still the operator's, and leaves it when she promotes the volume she has
 # finished (NEH-260).
 #
 # Without that state, a fresh capture is indistinguishable from work handed
@@ -34,13 +34,13 @@ RecordStatus = Literal["captured", "in_review", "rejected", "approved", "exclude
 # Allowed status transitions: (from_status, to_status) -> set of roles that can perform it.
 #
 # captured -> in_review is promotion: the operator handing finished work over.
-# It is reachable per record, but the act she performs is per collection, so
-# the endpoint she uses is POST /collections/{id}/promote, which applies this
-# transition across the collection's captured records.
+# It is reachable per record, but the act she performs is per volume, so
+# the endpoint she uses is POST /volumes/{id}/promote, which applies this
+# transition across the volume's captured records.
 #
 # rejected -> captured is prepare-for-retake: a rejected record returns to her
-# worklist, and is promoted again with its collection. Leaving captured is
-# guarded by the replacement-image invariant in app/api/records.py — the
+# worklist, and is promoted again with its volume. Leaving captured is
+# guarded by the replacement-image invariant in app/api/records_status.py — the
 # table checks only the pair and the role.
 #
 # Three transitions are deliberately absent:
@@ -50,11 +50,11 @@ RecordStatus = Literal["captured", "in_review", "rejected", "approved", "exclude
 #   types its status as RequestedRecordStatus rather than a restricted literal, so this
 #   table is the only thing keeping the generic and bulk endpoints from writing
 #   "rejected" with no reason and no record_rejections row.
-# - in_review -> captured. Taking a handover back is a collection-level act
-#   (POST /collections/{id}/take-back) and stays out of the per-record and bulk
+# - in_review -> captured. Taking a handover back is a volume-level act
+#   (POST /volumes/{id}/take-back) and stays out of the per-record and bulk
 #   paths, so one record cannot be withdrawn from a reviewer on its own.
 # - A retake, which supersedes the current images and is driven entirely by
-#   app/api/cameras.py rather than by a client-chosen status value. It leaves a
+#   app/api/cameras_capture.py rather than by a client-chosen status value. It leaves a
 #   captured record captured, and returns a rejected one to captured.
 #
 # approved -> in_review and rejected -> in_review ARE here: these are the
@@ -123,13 +123,17 @@ PendingReason = Literal["rejected", "prepared", "missing_side"]
 # ExifData Schemas
 # ==============================================================================
 
-class ExifDataBase(BaseModel):
+class ExifDataSummary(BaseModel):
+	"""The EXIF fields without the raw text: what a list of records carries."""
 	make: Optional[str] = None
 	model: Optional[str] = None
 	orientation: Optional[int] = None
 	software: Optional[str] = None
 	datetime_original: Optional[datetime] = None
 	datetime_digitized: Optional[datetime] = None
+
+
+class ExifDataBase(ExifDataSummary):
 	raw_exif: Optional[str] = None
 
 
@@ -138,6 +142,15 @@ class ExifDataCreate(ExifDataBase):
 
 
 class ExifDataRead(ExifDataBase):
+	id: int
+	created_at: Optional[datetime]
+
+	class Config:
+		from_attributes = True
+
+
+class ExifDataListRead(ExifDataSummary):
+	"""ExifDataRead without `raw_exif`, the whole EXIF dictionary as text (several kilobytes per image)."""
 	id: int
 	created_at: Optional[datetime]
 
@@ -232,6 +245,11 @@ class RecordImageRead(RecordImageBase):
 		from_attributes = True
 
 
+class RecordImageListRead(RecordImageRead):
+	"""RecordImageRead for a list of records: its `exif_data` has no `raw_exif`."""
+	exif_data: Optional[ExifDataListRead] = None
+
+
 # ==============================================================================
 # Record Schemas (Conceptual document/object)
 # ==============================================================================
@@ -255,13 +273,13 @@ class RecordBase(BaseModel):
 
 class RecordCreate(RecordBase):
 	project_id: Optional[int] = None
-	collection_id: Optional[int] = None
+	volume_id: Optional[int] = None
 	created_by: Optional[str] = None
 
 	@model_validator(mode="after")
 	def _single_parent(self):
-		if self.project_id is not None and self.collection_id is not None:
-			raise ValueError("A record belongs to either a project or a collection, not both.")
+		if self.project_id is not None and self.volume_id is not None:
+			raise ValueError("A record belongs to either a project or a volume, not both.")
 		return self
 
 
@@ -272,7 +290,7 @@ class RecordUpdate(BaseModel):
 	date: Optional[str] = None
 	custom_attributes: Optional[str] = None
 	project_id: Optional[int] = None
-	collection_id: Optional[int] = None
+	volume_id: Optional[int] = None
 
 
 class RecordRead(RecordBase):
@@ -285,7 +303,7 @@ class RecordRead(RecordBase):
 	date_start: Optional[dt_date] = None
 	date_end: Optional[dt_date] = None
 	project_id: Optional[int] = None
-	collection_id: Optional[int] = None
+	volume_id: Optional[int] = None
 	created_by: Optional[str] = None
 	created_at: Optional[datetime]
 	modified_at: Optional[datetime]
@@ -302,10 +320,20 @@ class RecordRead(RecordBase):
 	missing_request_id: Optional[str] = None
 	closed_reason: Optional[ClosedReason] = None
 	closed_note: Optional[str] = None
+	# The focal length warnings of the record's latest capture
+	# (app.core.focal_length), the record's flag: a list of {"kind": "pair",
+	# "left", "right"} and {"kind": "volume", "role", "start", "now"}, in
+	# millimetres; None when it has none.
+	focal_length_warnings: Optional[List[dict]] = None
 	images: List[RecordImageRead] = []
 
 	class Config:
 		from_attributes = True
+
+
+class RecordListRead(RecordRead):
+	"""RecordRead for a response with many records: the images carry no `raw_exif`."""
+	images: List[RecordImageListRead] = []
 
 
 # ==============================================================================
@@ -339,6 +367,10 @@ REJECTION_COMMENT_MAX_LENGTH = 2000
 REJECTION_COMMENT_TOO_LONG = "A rejection comment can be at most 2,000 characters long."
 
 
+# The image of a pair a Fisqua rejection names (contract 1.3 §9.5), by role.
+RejectionSide = Literal["left", "right", "both"]
+
+
 class RecordRejectRequest(BaseModel):
 	predefined_reason: PredefinedRejectionReason
 	comment: Optional[str] = None
@@ -364,6 +396,9 @@ class RecordRejectionRead(BaseModel):
 	record_id: int
 	predefined_reason: str
 	comment: Optional[str] = None
+	# The image of a pair Fisqua rejected (contract 1.3): left, right or
+	# both; None for the whole opening.
+	side: Optional[RejectionSide] = None
 	rejected_by: Optional[str] = None
 	rejected_at: Optional[datetime]
 	# The image(s) this specific rejection flagged — both L and R for a
@@ -383,7 +418,7 @@ class RecordToRetake(BaseModel):
 	recordId: int
 	title: str
 	sequence: Optional[int] = None
-	collectionId: Optional[int] = None
+	volumeId: Optional[int] = None
 	# The volume's own project_id: None for a nested volume, which has only a parent.
 	projectId: Optional[int] = None
 	# The volume's name and stem.
@@ -394,6 +429,8 @@ class RecordToRetake(BaseModel):
 	comment: Optional[str] = None
 	rejectedBy: Optional[str] = None
 	rejectedAt: Optional[datetime] = None
+	# Which image of the pair that rejection names (contract 1.3), None for the whole opening.
+	rejectionSide: Optional[RejectionSide] = None
 	# Why it is pending, and for "missing_side" which page is missing (None otherwise).
 	pendingReason: PendingReason
 	missingSide: Optional[MissingSide] = None
@@ -410,7 +447,7 @@ class RecordToRetake(BaseModel):
 # ==============================================================================
 
 class MissingOpeningsCreate(BaseModel):
-	"""POST /collections/{id}/records/missing-opening: placeholders right after a record of the volume."""
+	"""POST /volumes/{id}/records/missing-opening: placeholders right after a record of the volume."""
 	afterRecordId: int
 	# How many openings are missing; one when null or absent.
 	count: Optional[int] = Field(default=None, ge=1, le=MISSING_OPENINGS_MAX_COUNT)
@@ -442,7 +479,7 @@ class RecordStatusChangeRead(BaseModel):
 	id: int
 	# None once the record has been deleted; its history is kept.
 	record_id: Optional[int] = None
-	collection_id: Optional[int] = None
+	volume_id: Optional[int] = None
 	from_status: RecordStatus
 	to_status: RecordStatus
 	changed_by: Optional[str] = None

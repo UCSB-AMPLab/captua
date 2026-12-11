@@ -4,6 +4,8 @@ As tests/unit/test_fisqua_outbox_migration.py: SQLite always; PostgreSQL
 only when DATABASE_HOST is set, in a schema created and dropped by the test.
 
     python -m pytest tests/unit/test_capture_requests_migration.py
+
+Version: 0.5.0
 """
 
 import importlib.util
@@ -147,12 +149,13 @@ def test_the_model_matches_the_migration(backend_root, tmp_path):
     """The ORM table and the migrated one agree on columns, constraints, indexes and keys."""
     from app.core.db import Base
     import app.models.capture_request  # noqa: F401
+    from tests.unit.test_volumes_rename_migration import through_the_rename
 
     a = sa.create_engine(f"sqlite:///{tmp_path / 'orm.db'}")
     b = sa.create_engine(f"sqlite:///{tmp_path / 'mig.db'}")
     try:
         md = sa.MetaData()
-        sa.Table("collections", md, sa.Column("id", sa.Integer, primary_key=True))
+        sa.Table("volumes", md, sa.Column("id", sa.Integer, primary_key=True))
         sa.Table("records", md, sa.Column("id", sa.Integer, primary_key=True))
         md.create_all(a)
         Base.metadata.tables["capture_requests"].to_metadata(md).create(a)
@@ -171,7 +174,8 @@ def test_the_model_matches_the_migration(backend_root, tmp_path):
                        for f in insp.get_foreign_keys(t)),
                 insp.get_pk_constraint(t)["constrained_columns"],
             )
-        assert shape(a) == shape(b)
+        # The model has the names revision 600735f4205d gives.
+        assert shape(a) == through_the_rename(shape(b))
     finally:
         a.dispose()
         b.dispose()

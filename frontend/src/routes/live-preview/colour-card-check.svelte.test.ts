@@ -43,7 +43,7 @@ const answer = (needed: boolean | null, enabled = true) =>
 	})!;
 
 let asks: boolean;
-const check = () => new ColourCardCheck({ collectionId: () => 9, asks: () => asks });
+const check = () => new ColourCardCheck({ volumeId: () => 9, asks: () => asks });
 
 beforeEach(() => {
 	asks = true;
@@ -298,6 +298,45 @@ describe('a state read is stamped when its GET is sent, and an answer dropped as
 		expect(c.evidence({ at: c.stamp(), need: true })).toBe(true);
 		expect(c.evidence({ at: older, need: false })).toBe(false);
 		expect(c.need).toBe(true);
+		c.destroy();
+	});
+});
+
+describe('evidence: what each item applies', () => {
+	it('a step outcome applied as not needed requests one fresh read; one applied as needed does not', async () => {
+		api.state.mockResolvedValue(answer(false));
+		const c = check();
+		c.update(true);
+		await vi.waitFor(() => expect(c.firstPending).toBe(false));
+		expect(api.state).toHaveBeenCalledTimes(1);
+		expect(c.evidence({ at: c.stamp(), need: true, outcome: true })).toBe(true);
+		expect(c.need).toBe(true);
+		await new Promise<void>((r) => setTimeout(r, 0));
+		expect(unit.reloadUnit).toHaveBeenCalledTimes(1);
+		expect(c.evidence({ at: c.stamp(), need: false, outcome: true })).toBe(true);
+		expect(c.need).toBe(false);
+		await vi.waitFor(() => expect(api.state).toHaveBeenCalledTimes(2));
+		c.destroy();
+	});
+
+	it('needed null after a verdict is not applied and keeps the state; not enabled with needed null is applied', () => {
+		const c = check();
+		expect(c.evidence({ at: c.stamp(), state: answer(true) })).toBe(true);
+		expect(c.evidence({ at: c.stamp(), state: answer(null) })).toBe(false);
+		expect(c.need).toBe(true);
+		expect(c.state?.needed).toBe(true);
+		expect(c.evidence({ at: c.stamp(), state: answer(null, false) })).toBe(true);
+		expect(c.need).toBe(false);
+		expect(c.state?.enabled).toBe(false);
+		c.destroy();
+	});
+
+	it('an item with no state leaves the state as it was, and one with no need is not needed', () => {
+		const c = check();
+		expect(c.evidence({ at: c.stamp(), state: answer(true) })).toBe(true);
+		expect(c.evidence({ at: c.stamp() })).toBe(true);
+		expect(c.need).toBe(false);
+		expect(c.state?.needed).toBe(true);
 		c.destroy();
 	});
 });

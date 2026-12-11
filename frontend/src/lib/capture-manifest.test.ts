@@ -1,4 +1,4 @@
-// Version: 0.3.0
+// Version: 0.5.0
 
 import { describe, expect, it } from 'vitest';
 import { es } from './i18n/es';
@@ -8,7 +8,8 @@ import {
 	canDownloadCaptureManifest,
 	captureManifestErrorText,
 	captureManifestFilename,
-	captureManifestRefusal
+	captureManifestRefusal,
+	manifestProblemViews
 } from './capture-manifest';
 
 // A stand-in for api.ts's ApiError, as in volume-refusals.test.ts.
@@ -23,7 +24,7 @@ class ApiError extends Error {
 	}
 }
 
-// The 409 of GET /collections/{id}/capture-manifest (app/api/collections.py):
+// The 409 of GET /volumes/{id}/capture-manifest (app/api/volumes.py):
 // detail = {message, problems: [Problem.as_dict()]} (app/core/capture_manifest.py).
 function refused(
 	problems: { rule: string; message: string; record_ids: number[]; image_ids: number[] }[]
@@ -72,6 +73,42 @@ describe('captureManifestFilename', () => {
 		expect(captureManifestFilename('attachment', '{}')).toBe('capture-manifest.json');
 	});
 
+	it('reads an unquoted filename, up to the next parameter', () => {
+		expect(captureManifestFilename('attachment; filename=plain.json; size=3', body)).toBe(
+			'plain.json'
+		);
+		expect(captureManifestFilename('attachment; FILENAME="Upper.json"', body)).toBe('Upper.json');
+	});
+
+	it('builds the name from the body when the header names no file', () => {
+		const built = 'capture-manifest_co-agn-saa-i-1_2026-10-24.json';
+		expect(captureManifestFilename('attachment; filename="dir/"', body)).toBe(built);
+		expect(captureManifestFilename('attachment; filename=" "', body)).toBe(built);
+		expect(captureManifestFilename('', body)).toBe(built);
+	});
+
+	it('falls back to the plain name for a body without a stem or a whole date', () => {
+		const doc = (generatedAt: unknown, volumes: unknown) =>
+			captureManifestFilename(null, JSON.stringify({ generatedAt, volumes }));
+		expect(doc('2026-10-24T18:03:00Z', [])).toBe('capture-manifest.json');
+		expect(doc('2026-10-24T18:03:00Z', [{ stem: '' }])).toBe('capture-manifest.json');
+		expect(doc('2026-10-24T18:03:00Z', [{ stem: 7 }])).toBe('capture-manifest.json');
+		expect(doc('24/10/2026', [{ stem: 'co-x' }])).toBe('capture-manifest.json');
+		expect(doc(20261024, [{ stem: 'co-x' }])).toBe('capture-manifest.json');
+		expect(doc('2026-10-24', null)).toBe('capture-manifest.json');
+		expect(captureManifestFilename(null, 'null')).toBe('capture-manifest.json');
+		expect(captureManifestFilename(null, '[]')).toBe('capture-manifest.json');
+	});
+
+	it('keeps only the last part of a stem with a slash', () => {
+		expect(
+			captureManifestFilename(
+				null,
+				JSON.stringify({ generatedAt: '2026-10-24T00:00:00Z', volumes: [{ stem: 'a/b' }] })
+			)
+		).toBe('b_2026-10-24.json');
+	});
+
 	it('never keeps a path from the header', () => {
 		expect(captureManifestFilename('attachment; filename="../x/evil.json"', body)).toBe(
 			'evil.json'
@@ -82,7 +119,7 @@ describe('captureManifestFilename', () => {
 describe('captureManifestRefusal', () => {
 	it('is null for anything but the 409 with problems', () => {
 		expect(
-			captureManifestRefusal(new ApiError('Collection 9 not found', undefined, 404), en)
+			captureManifestRefusal(new ApiError('Volume 9 not found', undefined, 404), en)
 		).toBeNull();
 		expect(captureManifestRefusal(new ApiError('x', { message: 'x' }, 409), en)).toBeNull();
 		expect(captureManifestRefusal(new Error('network'), en)).toBeNull();
@@ -105,9 +142,9 @@ describe('captureManifestRefusal', () => {
 		]);
 		const view = captureManifestRefusal(error, es)!;
 		expect(view.problems).toHaveLength(2);
-		expect(view.problems[0].text).toBe(es.col_manifest_rule_records_captured);
-		expect(view.problems[0].records).toBe(es.col_manifest_records([3, 4]));
-		expect(view.problems[1].text).toBe(es.col_manifest_rule_no_project);
+		expect(view.problems[0].text).toBe(es.vol_manifest_rule_records_captured);
+		expect(view.problems[0].records).toBe(es.vol_manifest_records([3, 4]));
+		expect(view.problems[1].text).toBe(es.vol_manifest_rule_no_project);
 		expect(view.problems[1].records).toBeNull();
 		expect(JSON.stringify(view)).not.toContain('still captured');
 	});
@@ -122,8 +159,8 @@ describe('captureManifestRefusal', () => {
 		expect(view.problems).toEqual([
 			{
 				rule: 'brand_new_rule',
-				text: en.col_manifest_rule_other,
-				records: en.col_manifest_records([7])
+				text: en.vol_manifest_rule_other,
+				records: en.vol_manifest_records([7])
 			}
 		]);
 	});
@@ -134,12 +171,12 @@ describe('captureManifestRefusal', () => {
 				refused([{ rule, message: 'x', record_ids: [], image_ids: [] }]),
 				en
 			)!;
-			expect(view.problems[0].text).not.toBe(en.col_manifest_rule_other);
+			expect(view.problems[0].text).not.toBe(en.vol_manifest_rule_other);
 			expect(view.problems[0].text.length).toBeGreaterThan(0);
 		}
 	});
 
-	it.each([['reference_code_differs', 'col_manifest_rule_reference_code_differs']] as const)(
+	it.each([['reference_code_differs', 'vol_manifest_rule_reference_code_differs']] as const)(
 		"has a catalogue text for the outbox's %s, in both languages",
 		(rule, key) => {
 			for (const msgs of [en, es]) {
@@ -160,32 +197,46 @@ describe('captureManifestRefusal', () => {
 		);
 		const view = captureManifestRefusal(error, en)!;
 		expect(view.problems).toEqual([
-			{ rule: 'no_stem', text: en.col_manifest_rule_no_stem, records: null }
+			{ rule: 'no_stem', text: en.vol_manifest_rule_no_stem, records: null }
 		]);
 	});
 });
 
-describe('col_manifest_records', () => {
+describe('vol_manifest_records', () => {
 	it('lists up to 20 records, then counts the rest', () => {
 		const ids = Array.from({ length: 23 }, (_, i) => i + 1);
-		expect(en.col_manifest_records([5])).toBe('Record 5');
-		expect(en.col_manifest_records([3, 4])).toBe('Records 3, 4');
-		expect(en.col_manifest_records(ids)).toContain('and 3 more');
-		expect(es.col_manifest_records(ids)).toContain('y 3 más');
+		expect(en.vol_manifest_records([5])).toBe('Record 5');
+		expect(en.vol_manifest_records([3, 4])).toBe('Records 3, 4');
+		expect(en.vol_manifest_records(ids)).toContain('and 3 more');
+		expect(es.vol_manifest_records(ids)).toContain('y 3 más');
 	});
 });
 
 describe('captureManifestErrorText', () => {
 	it('names a missing volume on 404', () => {
-		expect(
-			captureManifestErrorText(new ApiError('Collection 9 not found', undefined, 404), es)
-		).toBe(es.col_manifest_err_not_found);
+		expect(captureManifestErrorText(new ApiError('Volume 9 not found', undefined, 404), es)).toBe(
+			es.vol_manifest_err_not_found
+		);
 	});
 
 	it('uses the generic text for anything else, never the backend English', () => {
 		expect(
 			captureManifestErrorText(new ApiError('Internal Server Error', undefined, 500), en)
-		).toBe(en.col_manifest_err);
-		expect(captureManifestErrorText(new Error('Failed to fetch'), en)).toBe(en.col_manifest_err);
+		).toBe(en.vol_manifest_err);
+		expect(captureManifestErrorText(new Error('Failed to fetch'), en)).toBe(en.vol_manifest_err);
+	});
+});
+
+describe('manifestProblemViews, the text of each rule', () => {
+	it('gives each known rule its own line from the catalogue', () => {
+		for (const rule of [...CAPTURE_MANIFEST_RULES, 'reference_code_differs']) {
+			const [view] = manifestProblemViews([{ rule }], es);
+			expect(view.text).toBe(es[`vol_manifest_rule_${rule}` as keyof typeof es]);
+		}
+	});
+
+	it('gives a rule it does not know the generic line', () => {
+		for (const rule of ['other', 'toString', ''])
+			expect(manifestProblemViews([{ rule }], en)[0].text).toBe(en.vol_manifest_rule_other);
 	});
 });

@@ -180,7 +180,7 @@ def test_the_test_captures_are_not_refused_while_a_lens_reads_af(lens, monkeypat
 @pytest.fixture
 def watched(lens, monkeypatch):
     """The lens unit, with every number allocation and turn lock recorded."""
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     from app.core import recapture_turn
 
     calls = {"numbers": [], "turn": []}

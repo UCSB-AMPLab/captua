@@ -42,6 +42,13 @@ pyrage = "==1.4.0"
 # Image postprocessing
 rawpy = ">=0.27.0,<0.28"
 numpy = "<2"
+# Reading the alignment card (capture.alignment_card, NEH-462). The headless
+# build: the default one depends on Qt 6 and OpenGL, which the backend never
+# uses. Both builds also pull ffmpeg and OpenVINO, which conda-forge's
+# libopencv links. py-opencv 5.1.0 declares numpy >=1.23,<3, so it installs
+# beside the numpy <2 pin above. Kept in sync with requirements.txt, which
+# pins opencv-python-headless below 4.12 because 4.12 and later need numpy 2.
+py-opencv = { version = "==5.1.0", build = "headless*" }
 pip = ">=26.1.2,<27"
 
 # Camera support - these require system packages
@@ -51,7 +58,7 @@ pip = ">=26.1.2,<27"
 [tasks]
 # Development server
 # --no-proxy-headers: the socket peer is the client, never an address uvicorn
-# takes from X-Forwarded-For (app.api.auth._client_ip, NEH-430).
+# takes from X-Forwarded-For (app.api.auth_request._client_ip, NEH-430).
 dev = "uvicorn app.main:app --reload --host 0.0.0.0 --port 8000 --no-proxy-headers"
 
 # Production server

@@ -3,7 +3,7 @@
 GET /fisqua/descriptions?q= asks Fisqua's GET /api/capture/v1/descriptions?q=
 with the unit's token, through the gated transport, the call budget, the
 configuration stop and the hold the 1.8 lookup uses
-(app.core.unit_mode.search_descriptions), and answers the list validated.
+(app.core.fisqua_lookup.search_descriptions), and answers the list validated.
 
     python -m pytest tests/unit/test_description_search.py
 
@@ -45,9 +45,9 @@ class SearchTransport:
 @pytest.fixture
 def search(fisqua, monkeypatch):
     """Fisqua configured and the lookup's gated transport a SearchTransport."""
-    from app.core import unit_mode
+    from app.core import fisqua_lookup
     transport = SearchTransport()
-    monkeypatch.setattr(unit_mode, "get_lookup_transport", lambda: transport)
+    monkeypatch.setattr(fisqua_lookup, "get_lookup_transport", lambda: transport)
     return transport
 
 
@@ -78,9 +78,9 @@ def test_outside_fisqua_mode_the_search_is_a_409_and_nothing_is_asked(client, db
 
 @pytest.mark.unit
 def test_in_fisqua_mode_without_the_link_configured_the_search_is_a_409(client, db_session, monkeypatch):
-    from app.core import unit_mode
+    from app.core import fisqua_lookup
     transport = SearchTransport()
-    monkeypatch.setattr(unit_mode, "get_lookup_transport", lambda: transport)
+    monkeypatch.setattr(fisqua_lookup, "get_lookup_transport", lambda: transport)
     _unit(db_session, "fisqua")
     _code(_get(client), 409, "fisqua_not_configured")
     assert transport.asked == []
@@ -393,9 +393,9 @@ def test_the_search_has_its_own_short_timeout():
 @pytest.mark.unit
 def test_a_stalled_fisqua_is_a_timeout_and_unreachable(client, db_session, fisqua, monkeypatch):
     """Through the real transport: a read timeout is a 503, not a hung request."""
-    from app.core import unit_mode
+    from app.core import fisqua_lookup
     server = Server(httpx.ReadTimeout("stalled"))
-    monkeypatch.setattr(unit_mode, "get_lookup_transport", lambda: _http(server))
+    monkeypatch.setattr(fisqua_lookup, "get_lookup_transport", lambda: _http(server))
     _unit(db_session, "fisqua")
     detail = _code(_get(client), 503, "fisqua_unreachable")
     assert "timeout" in detail["error"]

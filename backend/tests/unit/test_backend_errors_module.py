@@ -1,7 +1,7 @@
 """A capture deadline belongs to every backend, not to gphoto2 alone.
 
 A CHDK body stops answering exactly the way a DSLR does, and the route that
-turns a stalled capture into a 504 (app/api/cameras.py:_is_capture_timeout)
+turns a stalled capture into a 504 (app/api/cameras_preview.py:_is_capture_timeout)
 recognises one class only. So CaptureTimeoutError lives in
 capture/backends/errors.py, where any backend can raise it, and
 gphoto2_backend re-exports the same object rather than defining a second

@@ -17,7 +17,7 @@ Version: 0.3.0
 
 import pytest
 
-from app.api.auth import SESSION_COOKIE_NAME, CSRF_HEADER
+from app.api.auth_request import SESSION_COOKIE_NAME, CSRF_HEADER
 from app.core.config import settings
 
 
@@ -139,7 +139,7 @@ COOKIE_GET_ROUTES = [
     "/records/images/999999/thumbnail",
     "/records/images/999999/file",
     "/records/images/999999/preview",
-    "/collections/999999/export/download",
+    "/volumes/999999/export/download",
     "/records/",
 ]
 

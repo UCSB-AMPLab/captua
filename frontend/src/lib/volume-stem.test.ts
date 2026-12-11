@@ -1,4 +1,4 @@
-// Version: 0.3.0
+// Version: 0.5.0
 
 import { describe, expect, it } from 'vitest';
 import { es } from './i18n/es';
@@ -84,7 +84,7 @@ describe('stemConflict', () => {
 			'Another volume already uses this file name stem.',
 			{
 				message: 'Another volume already uses this file name stem.',
-				constraint: 'collections_filename_stem_key'
+				constraint: 'volumes_filename_stem_key'
 			},
 			409
 		);
@@ -107,12 +107,10 @@ describe('stemConflict', () => {
 	it('returns null for any other error', () => {
 		// The non-empty-volume 409 carries a string detail.
 		expect(
-			stemConflict(new ApiError('Cannot delete a non-empty collection', undefined, 409))
+			stemConflict(new ApiError('Cannot delete a non-empty volume', undefined, 409))
 		).toBeNull();
 		expect(
-			stemConflict(
-				new ApiError('x', { message: 'x', constraint: 'ix_collections_external_id' }, 409)
-			)
+			stemConflict(new ApiError('x', { message: 'x', constraint: 'ix_volumes_external_id' }, 409))
 		).toBeNull();
 		expect(stemConflict(new ApiError('nope', { message: 'nope' }, 422))).toBeNull();
 		expect(stemConflict(new Error('network'))).toBeNull();

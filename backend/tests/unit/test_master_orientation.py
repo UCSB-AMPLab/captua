@@ -15,7 +15,7 @@ recorded, for every captured image, as `rotate_deg`:
 
 Run with: python -m pytest tests/unit/test_master_orientation.py
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import hashlib
@@ -34,6 +34,7 @@ from sqlalchemy.exc import IntegrityError
 
 import capture.project_manager as project_manager_module
 import capture.service as capture_service
+import capture.service_files as service_files
 
 
 STEM = "co-test-orient"
@@ -107,8 +108,8 @@ def backend(monkeypatch, rotations):
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
-    v = Collection(name="Tomo 7", project_id=test_project.id, filename_stem=STEM)
+    from app.models.volume import Volume
+    v = Volume(name="Tomo 7", project_id=test_project.id, filename_stem=STEM)
     db_session.add(v)
     db_session.commit()
     return v
@@ -153,7 +154,7 @@ def test_a_cr2_capture_is_left_untouched_and_its_rotation_recorded(
     backend.raw = True
     caplog.set_level(logging.WARNING, logger="capture_service")
     out = _post(_client_as(client), "/cameras/capture",
-                {"project_name": test_project.name, "camera_index": 0, "collection_id": volume.id})
+                {"project_name": test_project.name, "camera_index": 0, "volume_id": volume.id})
 
     master = Path(out["file_path"])
     assert master.suffix == ".cr2"
@@ -171,7 +172,7 @@ def test_a_jpeg_master_still_gets_its_exif_orientation(
         client, db_session, test_project, volume, backend, override_projects_root, caplog):
     caplog.set_level(logging.WARNING, logger="capture_service")
     out = _post(_client_as(client), "/cameras/capture",
-                {"project_name": test_project.name, "camera_index": 1, "collection_id": volume.id})
+                {"project_name": test_project.name, "camera_index": 1, "volume_id": volume.id})
 
     assert _orientation(out["file_path"]) == 8  # 270 deg clockwise
     assert _exif_warnings(caplog) == []
@@ -185,7 +186,7 @@ def test_no_rotation_is_recorded_as_zero(
         client, db_session, test_project, volume, backend, override_projects_root, rotations):
     rotations[0] = 0
     out = _post(_client_as(client), "/cameras/capture",
-                {"project_name": test_project.name, "camera_index": 0, "collection_id": volume.id})
+                {"project_name": test_project.name, "camera_index": 0, "volume_id": volume.id})
 
     assert _orientation(out["file_path"]) is None
     assert [f["rotate_deg"] for f in _manifest(override_projects_root)[-1]["files"]] == [0]
@@ -197,7 +198,7 @@ def test_a_dual_capture_records_each_bodys_rotation(
         client, db_session, test_project, volume, backend, override_projects_root):
     backend.raw = True
     out = _post(_client_as(client), "/cameras/capture/dual",
-                {"project_name": test_project.name, "collection_id": volume.id})
+                {"project_name": test_project.name, "volume_id": volume.id})
 
     record = _manifest(override_projects_root)[-1]
     assert {f["role"]: f["rotate_deg"] for f in record["files"]} == {
@@ -219,7 +220,7 @@ def test_a_raw_master_is_not_rewritten_and_not_warned_about(tmp_path, caplog, su
     before = _sha(raw)
     caplog.set_level(logging.DEBUG, logger="capture_service")
 
-    capture_service._apply_rotation(raw, 90)
+    service_files._apply_rotation(raw, 90)
 
     assert _sha(raw) == before
     assert _exif_warnings(caplog) == []
@@ -231,7 +232,7 @@ def test_a_jpeg_that_cannot_take_the_tag_is_warned_about_with_the_exception_type
     bad.write_bytes(b"not a jpeg at all")
     caplog.set_level(logging.WARNING, logger="capture_service")
 
-    capture_service._apply_rotation(bad, 90)
+    service_files._apply_rotation(bad, 90)
 
     [warning] = _exif_warnings(caplog)
     message = warning.getMessage()
@@ -287,12 +288,12 @@ def test_metadata_json_carries_the_rotation_from_schema_version_2_on():
     rec = SimpleNamespace(id=1, sequence=1, title="t", description=None, author=None, date=None,
                           status="approved", capture_mode="single", created_by="op", created_at=None,
                           images=[image(1, 90), image(2, None)])
-    coll = SimpleNamespace(id=1, name="v", description=None, collection_type=None,
+    coll = SimpleNamespace(id=1, name="v", description=None,
                            archival_metadata=None, created_by="op", created_at=None)
 
     payload = export_service._metadata_payload(coll, None, [rec], "20261024T000000Z")
 
-    assert payload["schema_version"] == export_service.METADATA_SCHEMA_VERSION == 3
+    assert payload["schema_version"] == export_service.METADATA_SCHEMA_VERSION == 4
     assert [i["rotate_deg"] for i in payload["records"][0]["images"]] == [90, None], \
         "an image from before the field, or an upload, has null"
 

@@ -34,14 +34,15 @@
 	// Fisqua. Its form has no stem, reference code or "keep on this unit"
 	// field, and sends no filename_stem, external_id or kept_on_unit.
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { untrack } from 'svelte';
 	import { m } from '$lib/i18n';
 	import { authStore } from '$lib/stores/auth';
-	import { collectionsApi, type Collection, type DescriptionMatch } from '$lib/api';
+	import { volumesApi, type Volume, type DescriptionMatch } from '$lib/api';
 	import { NAME_MAX_LENGTH, nameFromTitle } from '$lib/description-search';
 	import { stemProblem } from '$lib/volume-stem';
+	import { volumeCreateBody, volumeUpdateBody, type VolumeFormValues } from '$lib/volume-form';
 	import {
 		fisquaRefusalText,
 		fisquaVolumeRefusal,
@@ -56,7 +57,7 @@
 		unitState,
 		volumeCodesReadOnly
 	} from '$lib/unit-mode';
-	import { dismissible } from '$lib/dialog';
+	import { dismissible, trapFocus } from '$lib/dialog';
 	import VolumeStemField from './VolumeStemField.svelte';
 
 	let {
@@ -64,16 +65,20 @@
 		projectId,
 		projectName = null,
 		onClose,
-		onSaved
+		onSaved,
+		returnTo
 	}: {
 		// The volume being edited; null for a new one.
-		editing?: Collection | null;
+		editing?: Volume | null;
 		// The project a new volume goes into; undefined while projects are hidden.
 		projectId?: number;
 		projectName?: string | null;
 		onClose: () => void;
 		// After a successful save, before the form closes.
 		onSaved: () => void | Promise<void>;
+		// The control that takes the focus back on close when the one that
+		// opened the form is gone (a row menu's Edit): trapFocus.
+		returnTo?: () => HTMLElement | null | undefined;
 	} = $props();
 
 	// The form starts from the volume it opened with.
@@ -176,68 +181,82 @@
 		refusal = null;
 
 		try {
-			const archMeta: Record<string, string> = {};
-			if (colDateStart) archMeta.date_start = colDateStart;
-			if (colDateEnd) archMeta.date_end = colDateEnd;
-			if (colCreator.trim()) archMeta.creator = colCreator.trim();
-			if (withCodes && colSignatura.trim()) archMeta.signatura = colSignatura.trim();
-			const archivalMetadata = Object.keys(archMeta).length > 0 ? archMeta : undefined;
-
-			const stem = colStem.trim();
+			const values: VolumeFormValues = {
+				name: colName,
+				description: colDesc,
+				dateStart: colDateStart,
+				dateEnd: colDateEnd,
+				creator: colCreator,
+				signatura: colSignatura,
+				stem: colStem
+			};
 			if (editing) {
-				// The stem is sent only when it changed to a non-empty value, and
-				// never once it is locked; null is never sent.
-				const stemChanged =
-					withCodes && !stemLocked && stem !== '' && stem !== (editing.filename_stem ?? '');
-				await collectionsApi.update(editing.id, {
-					name: colName.trim(),
-					description: colDesc.trim() || undefined,
-					archival_metadata: archivalMetadata,
-					...(stemChanged ? { filename_stem: stem } : {})
-				});
+				await volumesApi.update(
+					editing.id,
+					volumeUpdateBody(values, { withCodes, stemLocked, savedStem: editing.filename_stem })
+				);
 			} else {
-				await collectionsApi.create({
-					name: colName.trim(),
-					description: colDesc.trim() || undefined,
-					...(projectId !== undefined ? { project_id: projectId } : {}),
-					created_by: $authStore.user?.username,
-					archival_metadata: archivalMetadata,
-					...(withCodes ? { filename_stem: stem } : {}),
-					...(showKept && keptOnUnit ? { kept_on_unit: true } : {})
-				});
+				await volumesApi.create(
+					volumeCreateBody(values, {
+						withCodes,
+						projectId,
+						createdBy: $authStore.user?.username,
+						keptOnUnit: showKept && keptOnUnit
+					})
+				);
 			}
 			await onSaved();
 			onClose();
 		} catch (err) {
 			console.error('[VolumeForm] Error saving the volume:', err);
-			const fisqua = fisquaVolumeRefusal(err);
-			if (fisqua && fisqua.code !== 'volumes_from_fisqua') {
-				refusal = fisqua;
-				refusedStem = colStem;
-			} else {
-				// Known cases have their own message, anything else a generic one.
-				createError = volumeSaveErrorText(err, $m, role);
-				// The unit is in Fisqua mode after all: the screens follow it.
-				if (fisqua) reloadUnit();
-			}
+			showSaveError(err);
 		} finally {
 			isCreating = false;
 		}
 	}
+
+	function showSaveError(err: unknown) {
+		const fisqua = fisquaVolumeRefusal(err);
+		if (fisqua && fisqua.code !== 'volumes_from_fisqua') {
+			refusal = fisqua;
+			refusedStem = colStem;
+		} else {
+			// Known cases have their own message, anything else a generic one.
+			createError = volumeSaveErrorText(err, $m, role);
+			// The unit is in Fisqua mode after all: the screens follow it.
+			if (fisqua) reloadUnit();
+		}
+	}
 </script>
 
-<div class="modal-backdrop" use:dismissible={{ onDismiss: onClose, escape: false }}>
+<div
+	class="modal-backdrop s-routes-dashboard-projects-project-id-volume-form-modal"
+	use:dismissible={{ onDismiss: onClose, escape: false }}
+>
 	<!-- No Escape: it would throw away what was typed. -->
-	<div class="modal-card dialog-fit" role="dialog" aria-modal="true">
-		<div class="modal-header">
-			<div>
-				<h3 class="modal-title">{editing ? $m.pd_modal_edit_title : $m.pd_modal_create_title}</h3>
+	<div
+		class="modal-card dialog-fit s-routes-dashboard-projects-project-id-volume-form-modal"
+		role="dialog"
+		aria-modal="true"
+		use:trapFocus={{ returnTo }}
+	>
+		<div class="modal-header s-routes-dashboard-projects-project-id-volume-form-modal">
+			<div class="s-routes-dashboard-projects-project-id-volume-form-modal">
+				<h3 class="modal-title s-routes-dashboard-projects-project-id-volume-form-modal">
+					{editing ? $m.pd_modal_edit_title : $m.pd_modal_create_title}
+				</h3>
 				{#if projectId !== undefined}
-					<p class="modal-subtitle">{$m.pd_modal_project(projectName ?? '—')}</p>
+					<p class="modal-subtitle s-routes-dashboard-projects-project-id-volume-form-modal">
+						{$m.pd_modal_project(projectName ?? '—')}
+					</p>
 				{/if}
 			</div>
-			<button class="modal-close" onclick={onClose}>
+			<button
+				class="modal-close s-routes-dashboard-projects-project-id-volume-form-modal"
+				onclick={onClose}
+			>
 				<svg
+					class="s-routes-dashboard-projects-project-id-volume-form-modal"
 					width="18"
 					height="18"
 					viewBox="0 0 24 24"
@@ -245,20 +264,39 @@
 					stroke="currentColor"
 					stroke-width="2"
 				>
-					<line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+					<line
+						class="s-routes-dashboard-projects-project-id-volume-form-modal"
+						x1="18"
+						y1="6"
+						x2="6"
+						y2="18"
+					/><line
+						class="s-routes-dashboard-projects-project-id-volume-form-modal"
+						x1="6"
+						y1="6"
+						x2="18"
+						y2="18"
+					/>
 				</svg>
 			</button>
 		</div>
 
 		{#if fisquaAdmin}
-			<p class="fisqua-note">{$m.pd_fisqua_admin_note}</p>
+			<p class="fisqua-note s-routes-dashboard-projects-project-id-volume-form-modal">
+				{$m.pd_fisqua_admin_note}
+			</p>
 		{/if}
 
-		<div class="modal-body">
-			<div class="form-field">
-				<label class="field-label">{$m.pd_field_title} <span class="field-required">*</span></label>
+		<div class="modal-body s-routes-dashboard-projects-project-id-volume-form-modal">
+			<div class="form-field s-routes-dashboard-projects-project-id-volume-form-modal">
+				<label class="field-label s-routes-dashboard-projects-project-id-volume-form-modal"
+					>{$m.pd_field_title}
+					<span class="field-required s-routes-dashboard-projects-project-id-volume-form-modal"
+						>*</span
+					></label
+				>
 				<input
-					class="field-input"
+					class="field-input s-routes-dashboard-projects-project-id-volume-form-modal"
 					type="text"
 					placeholder={$m.pd_ph_title}
 					maxlength={NAME_MAX_LENGTH}
@@ -281,11 +319,14 @@
 					onchoose={chooseMatch}
 				/>
 
-				<div class="form-field">
-					<label class="field-label" for="volume-signatura-input">{$m.pd_field_refcode}</label>
+				<div class="form-field s-routes-dashboard-projects-project-id-volume-form-modal">
+					<label
+						class="field-label s-routes-dashboard-projects-project-id-volume-form-modal"
+						for="volume-signatura-input">{$m.pd_field_refcode}</label
+					>
 					<input
 						id="volume-signatura-input"
-						class="field-input"
+						class="field-input s-routes-dashboard-projects-project-id-volume-form-modal"
 						type="text"
 						placeholder={$m.pd_ph_refcode}
 						bind:value={colSignatura}
@@ -293,34 +334,42 @@
 				</div>
 			{/if}
 
-			<div class="form-field">
-				<label class="field-label">{$m.pd_field_creator}</label>
+			<div class="form-field s-routes-dashboard-projects-project-id-volume-form-modal">
+				<label class="field-label s-routes-dashboard-projects-project-id-volume-form-modal"
+					>{$m.pd_field_creator}</label
+				>
 				<input
-					class="field-input"
+					class="field-input s-routes-dashboard-projects-project-id-volume-form-modal"
 					type="text"
 					placeholder={$m.pd_ph_creator}
 					bind:value={colCreator}
 				/>
 			</div>
 
-			<div class="form-field">
-				<label class="field-label">{$m.pd_field_dates}</label>
-				<div class="date-range-row">
-					<div class="date-field">
-						<span class="date-sub-label">{$m.pd_date_from}</span>
+			<div class="form-field s-routes-dashboard-projects-project-id-volume-form-modal">
+				<label class="field-label s-routes-dashboard-projects-project-id-volume-form-modal"
+					>{$m.pd_field_dates}</label
+				>
+				<div class="date-range-row s-routes-dashboard-projects-project-id-volume-form-modal">
+					<div class="date-field s-routes-dashboard-projects-project-id-volume-form-modal">
+						<span class="date-sub-label s-routes-dashboard-projects-project-id-volume-form-modal"
+							>{$m.pd_date_from}</span
+						>
 						<input
-							class="field-input"
+							class="field-input s-routes-dashboard-projects-project-id-volume-form-modal"
 							class:field-input--error={colDateStart !== '' && !isValidISODate(colDateStart)}
 							type="text"
 							placeholder={$m.pd_ph_date_from}
 							bind:value={colDateStart}
 						/>
 					</div>
-					<span class="date-sep">—</span>
-					<div class="date-field">
-						<span class="date-sub-label">{$m.pd_date_to}</span>
+					<span class="date-sep s-routes-dashboard-projects-project-id-volume-form-modal">—</span>
+					<div class="date-field s-routes-dashboard-projects-project-id-volume-form-modal">
+						<span class="date-sub-label s-routes-dashboard-projects-project-id-volume-form-modal"
+							>{$m.pd_date_to}</span
+						>
 						<input
-							class="field-input"
+							class="field-input s-routes-dashboard-projects-project-id-volume-form-modal"
 							class:field-input--error={colDateEnd !== '' && !isValidISODate(colDateEnd)}
 							type="text"
 							placeholder={$m.pd_ph_date_to}
@@ -329,48 +378,67 @@
 					</div>
 				</div>
 				{#if dateError}
-					<p class="date-error">{dateError}</p>
+					<p class="date-error s-routes-dashboard-projects-project-id-volume-form-modal">
+						{dateError}
+					</p>
 				{/if}
 			</div>
 
 			{#if showKept}
-				<div class="form-field">
-					<label class="kept-toggle">
+				<div class="form-field s-routes-dashboard-projects-project-id-volume-form-modal">
+					<label class="kept-toggle s-routes-dashboard-projects-project-id-volume-form-modal">
 						<input
+							class="s-routes-dashboard-projects-project-id-volume-form-modal"
 							type="checkbox"
 							checked={keptOnUnit}
 							disabled={offlineMode}
 							onchange={(e) => (keptChoice = (e.currentTarget as HTMLInputElement).checked)}
 						/>
-						<span>{$m.pd_kept_on_unit}</span>
+						<span class="s-routes-dashboard-projects-project-id-volume-form-modal"
+							>{$m.pd_kept_on_unit}</span
+						>
 					</label>
-					<p class="kept-note">
+					<p class="kept-note s-routes-dashboard-projects-project-id-volume-form-modal">
 						{offlineMode ? $m.pd_kept_on_unit_offline : $m.pd_kept_on_unit_help}
 					</p>
 				</div>
 			{/if}
 
-			<div class="form-field">
-				<label class="field-label">{$m.pd_field_notes}</label>
-				<textarea class="field-textarea" placeholder={$m.pd_ph_notes} bind:value={colDesc}
+			<div class="form-field s-routes-dashboard-projects-project-id-volume-form-modal">
+				<label class="field-label s-routes-dashboard-projects-project-id-volume-form-modal"
+					>{$m.pd_field_notes}</label
+				>
+				<textarea
+					class="field-textarea s-routes-dashboard-projects-project-id-volume-form-modal"
+					placeholder={$m.pd_ph_notes}
+					bind:value={colDesc}
 				></textarea>
 			</div>
 		</div>
 
 		{#if fisquaNotice}
-			<div class="fisqua-notice" role="alert">
-				<strong
+			<div
+				class="fisqua-notice s-routes-dashboard-projects-project-id-volume-form-modal"
+				role="alert"
+			>
+				<strong class="s-routes-dashboard-projects-project-id-volume-form-modal"
 					>{fisquaNotice === 'fisqua_no_lookup'
 						? $m.pd_fisqua_no_lookup_title
 						: $m.pd_fisqua_unreachable_title}</strong
 				>
-				<span>{$m.pd_fisqua_list_instead}</span>
+				<span class="s-routes-dashboard-projects-project-id-volume-form-modal"
+					>{$m.pd_fisqua_list_instead}</span
+				>
 			</div>
 		{/if}
 
 		{#if createError}
-			<div class="create-error" role="alert">
+			<div
+				class="create-error s-routes-dashboard-projects-project-id-volume-form-modal"
+				role="alert"
+			>
 				<svg
+					class="s-routes-dashboard-projects-project-id-volume-form-modal"
 					width="14"
 					height="14"
 					viewBox="0 0 24 24"
@@ -379,21 +447,36 @@
 					stroke-width="2"
 					style="flex-shrink:0"
 				>
-					<circle cx="12" cy="12" r="10" />
-					<line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+					<circle
+						class="s-routes-dashboard-projects-project-id-volume-form-modal"
+						cx="12"
+						cy="12"
+						r="10"
+					/>
+					<line
+						class="s-routes-dashboard-projects-project-id-volume-form-modal"
+						x1="4.93"
+						y1="4.93"
+						x2="19.07"
+						y2="19.07"
+					/>
 				</svg>
 				{createError}
 			</div>
 		{/if}
 
-		<div class="modal-actions">
-			<button class="btn-ghost" onclick={onClose}>{$m.common_cancel}</button>
+		<div class="modal-actions s-routes-dashboard-projects-project-id-volume-form-modal">
 			<button
-				class="btn-crear"
+				class="btn-ghost s-routes-dashboard-projects-project-id-volume-form-modal"
+				onclick={onClose}>{$m.common_cancel}</button
+			>
+			<button
+				class="btn-crear s-routes-dashboard-projects-project-id-volume-form-modal"
 				onclick={handleSave}
 				disabled={isCreating || !colName.trim() || dateError !== '' || stemInvalid}
 			>
 				<svg
+					class="s-routes-dashboard-projects-project-id-volume-form-modal"
 					width="14"
 					height="14"
 					viewBox="0 0 24 24"
@@ -401,7 +484,10 @@
 					stroke="currentColor"
 					stroke-width="2"
 				>
-					<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+					<path
+						class="s-routes-dashboard-projects-project-id-volume-form-modal"
+						d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"
+					/>
 				</svg>
 				{isCreating
 					? editing
@@ -414,287 +500,3 @@
 		</div>
 	</div>
 </div>
-
-<style>
-	.kept-toggle {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-height: var(--touch-target-min);
-		font-size: var(--text-sm);
-		color: var(--color-light);
-	}
-	.kept-toggle input {
-		width: 20px;
-		height: 20px;
-		accent-color: var(--color-primary);
-		cursor: pointer;
-	}
-	.kept-toggle input:disabled {
-		cursor: not-allowed;
-	}
-	.kept-note {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.45;
-	}
-
-	/* The form's styles, as the project page defined them. */
-	.modal-backdrop {
-		position: fixed;
-		inset: 0;
-		background-color: rgba(0, 0, 0, 0.65);
-		backdrop-filter: blur(4px);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 100;
-		padding: 24px;
-	}
-
-	.modal-card {
-		background-color: var(--color-surface-alt);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 24px;
-		width: 100%;
-		max-width: 420px;
-		/* Within the backdrop's 24px padding on both sides, so Guardar stays on screen. */
-		max-height: calc(100dvh - 48px);
-		box-shadow: var(--shadow-lg);
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-
-	.modal-header {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-start;
-	}
-	.modal-title {
-		font-size: var(--text-h3);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0 0 4px;
-	}
-	.modal-subtitle {
-		font-size: var(--text-sm);
-		color: var(--color-secondary);
-		margin: 0;
-	}
-
-	.modal-close {
-		width: 28px;
-		height: 28px;
-		background: none;
-		border: none;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		color: var(--color-light-grey);
-		cursor: pointer;
-		border-radius: var(--radius-sm);
-		transition: all var(--transition-fast);
-		flex-shrink: 0;
-	}
-
-	.modal-close:hover {
-		background-color: var(--color-surface);
-		color: var(--color-light);
-	}
-
-	.modal-body {
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-	}
-
-	.form-field {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-
-	.field-label {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-
-	.field-input,
-	.field-textarea {
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 9px 12px;
-		outline: none;
-		transition: border-color var(--transition-base);
-		width: 100%;
-	}
-
-	.field-input {
-		min-height: var(--touch-target-min);
-	}
-	.field-textarea {
-		min-height: 80px;
-		resize: vertical;
-	}
-	.field-input:focus,
-	.field-textarea:focus {
-		border-color: var(--color-primary);
-	}
-	.field-input::placeholder,
-	.field-textarea::placeholder {
-		color: var(--color-light-grey);
-		opacity: 0.5;
-	}
-
-	.field-input--error {
-		border-color: var(--color-error) !important;
-	}
-
-	.field-required {
-		color: var(--color-error);
-		margin-left: 2px;
-	}
-
-	.date-range-row {
-		display: flex;
-		align-items: flex-end;
-		gap: 10px;
-	}
-
-	.date-field {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		flex: 1;
-		min-width: 0;
-	}
-
-	.date-sub-label {
-		font-size: 10px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
-	}
-
-	.date-sep {
-		color: var(--color-light-grey);
-		padding-bottom: 10px;
-		flex-shrink: 0;
-		font-size: var(--text-base);
-	}
-
-	.date-error {
-		font-size: 12px;
-		color: var(--color-error);
-		margin: 2px 0 0;
-		line-height: 1.4;
-	}
-
-	/* Fisqua mode (NEH-311): the admin's note, in the secondary blue, and the
-     notice when Fisqua cannot check the code, in the warning sand. */
-	.fisqua-note {
-		margin: 0;
-		padding: 12px 14px;
-		border-radius: var(--radius-md);
-		background-color: rgba(150, 177, 240, 0.14);
-		border: 1px solid rgba(150, 177, 240, 0.35);
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		line-height: 1.45;
-	}
-
-	.fisqua-notice {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		padding: 12px 14px;
-		border-radius: var(--radius-md);
-		background-color: var(--color-warning-bg);
-		border: 1px solid rgba(208, 154, 68, 0.45);
-		font-size: var(--text-sm);
-		color: var(--color-light);
-		line-height: 1.45;
-	}
-
-	.create-error {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 10px 14px;
-		background-color: var(--color-error-bg);
-		border: 1px solid var(--color-error);
-		border-radius: var(--radius-md);
-		font-size: var(--text-sm);
-		color: var(--color-error);
-		line-height: 1.4;
-	}
-
-	.modal-actions {
-		display: flex;
-		gap: 12px;
-		justify-content: flex-end;
-		padding-top: 4px;
-		border-top: 1px solid var(--border-color);
-	}
-
-	.btn-ghost {
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		background: none;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 9px 14px;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		cursor: pointer;
-		transition: all var(--transition-fast);
-		min-height: var(--touch-target-min);
-		white-space: nowrap;
-	}
-
-	.btn-ghost:hover {
-		color: var(--color-light);
-		border-color: rgba(255, 255, 255, 0.2);
-	}
-
-	.btn-crear {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		background-color: var(--color-primary);
-		color: white;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		border: none;
-		border-radius: var(--radius-md);
-		padding: 9px 18px;
-		min-height: var(--touch-target-min);
-		cursor: pointer;
-		transition: background-color var(--transition-base);
-	}
-
-	.btn-crear:hover {
-		background-color: var(--color-primary-hover);
-	}
-	.btn-crear:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-</style>

@@ -12,13 +12,17 @@ cross-origin request. This middleware answers exactly those requests:
   method, with the request headers FIRST_RUN_HEADERS;
 * never with credentials: no Access-Control-Allow-Credentials, so a
   browser sends no cookie and the page reads no answer to a credentialed
-  request. Neither route reads a session to create the first account.
+  request. Neither route reads a session to create the first account;
+* with X-Captua-Backend-Version exposed, so the page can check which
+  release answered (app.core.interface_version).
 
 Every other request, and these two from any other origin, goes to the
 application's CORSMiddleware unchanged. A request this middleware answers
 reaches the application without its Origin header, so CORSMiddleware adds
 none of its headers (among them Access-Control-Allow-Credentials) to it.
 It is added after CORSMiddleware in app.main, so it runs first.
+
+Version: 0.5.0
 """
 
 from __future__ import annotations
@@ -29,9 +33,11 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.core.interface_version import BACKEND_HEADER
+
 FIRST_RUN_ORIGINS = ("http://localhost", "http://127.0.0.1")
 FIRST_RUN_ROUTES = {"/auth/setup/status": "GET", "/auth/register": "POST"}
-FIRST_RUN_HEADERS = ("content-type", "x-requested-with")
+FIRST_RUN_HEADERS = ("content-type", "x-requested-with", "x-captua-interface-version")
 MAX_AGE = "600"
 
 
@@ -62,6 +68,7 @@ class FirstRunCORSMiddleware:
             if message["type"] == "http.response.start":
                 out = MutableHeaders(scope=message)
                 out["Access-Control-Allow-Origin"] = origin
+                out["Access-Control-Expose-Headers"] = BACKEND_HEADER
                 out.add_vary_header("Origin")
             await send(message)
 
