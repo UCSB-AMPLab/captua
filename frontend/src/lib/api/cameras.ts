@@ -172,8 +172,9 @@ export interface AlignmentGutter {
 	inside: boolean;
 	distance_mm: number;
 	signed_mm: number;
-	end_a_signed_mm: number;
-	end_b_signed_mm: number;
+	// The same at the card's front end and at its back end.
+	front_end_signed_mm: number;
+	back_end_signed_mm: number;
 	// The picture leaves out more of the page at the gutter than it may.
 	outside_beyond_tolerance: boolean;
 }
@@ -193,13 +194,14 @@ export interface AlignmentResult {
 	// Markers found but dropped as disagreeing with one flat card.
 	markers_dropped?: number;
 	card_too_small?: boolean;
-	// The lens axis's lean along the gutter, positive toward end B.
+	// The lens axis's lean along the gutter, positive toward the back (away from the front of the glass).
 	yaw_deg?: number;
 	yaw_band?: AlignmentBand;
-	// The camera's place along the gutter less the pane's centre, positive toward end B.
+	// The camera's place along the gutter less the pane's centre, positive toward the back.
 	position_mm?: number;
 	position_band?: AlignmentBand;
-	pane_span_mm?: number;
+	// The distance from the card's front end, against the front of the glass, to the pane's centre.
+	front_stop_to_centre_mm?: number;
 	// The worse of yaw_band and position_band.
 	band?: AlignmentBand;
 	// Reported only, with no band: rotation about the lens axis, total tilt, tilt about the gutter side.

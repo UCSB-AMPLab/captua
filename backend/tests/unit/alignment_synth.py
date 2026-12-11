@@ -1,9 +1,9 @@
 """Synthetic photographs of the alignment cards with known poses, for tests/unit/test_alignment_card.py.
 
 Each card (capture.alignment_card: the 265 x 195 mm pattern, its 1.5 mm
-frame line and 32 DICT_4X4_100 markers of 16 and 24 mm) is drawn here from
-the physical description of the card, as it lies printed side up with end
-A toward the viewer, and not from the reader's corner tables:
+frame line and eleven DICT_4X4_100 markers of 24 and 36 mm) is drawn here
+from the physical description of the card, as it lies printed side up with
+its front end toward the viewer, and not from the reader's corner tables:
 
 - the left camera's card has its gutter side on the viewer's left, so card
   x runs up the sheet and card y to the right;
@@ -22,13 +22,14 @@ ruler are left out: the reader does not use them.
 
 Poses. A pose (R, t) maps card coordinates (mm) to camera coordinates (x
 right, y down, z forward) and R is a proper rotation for both cards. Poses
-are built in a right-handed page frame (x along the gutter toward end B,
+are built in a right-handed page frame (x along the gutter toward the back,
 y_page, n out of the page toward the camera): on the right camera's card y
 is y_page, on the left camera's card y is -y_page, so card coordinates are
 page coordinates turned 180 degrees about x there. build_pose places a card
 by the picture edge its gutter side lies along; scanner_pose places the
 camera over the pane, as the camera of a scanner sees its page, with a
-known yaw and position along the gutter.
+known yaw and position along the gutter, measured from the pane's centre,
+which lies FRONT_STOP_TO_CENTRE_MM from the card's front end.
 
 Two cards can share a picture, one on each page of an open book
 (render_cards, facing_card_pose), and a card's markers can be projected
@@ -53,7 +54,7 @@ _textures = {}
 
 
 def texture(card):
-    """The card as it lies printed side up, end A toward the viewer, as a grey texture; and the
+    """The card as it lies printed side up, front end toward the viewer, as a grey texture; and the
     matrix texture px -> card mm."""
     if card not in _textures:
         k = TEXTURE_PX_PER_MM
@@ -137,15 +138,16 @@ def build_pose(w, h, f, distance, roll=0.0, tilt_gutter=0.0, tilt_along=0.0,
 
 
 def scanner_pose(card, yaw_deg=0.0, position_mm=0.0, distance=389.6, y_centre=52.6, roll=0.0,
-                 tilt_gutter=0.0, turn=0, pane_span_mm=ac.PANE_SPAN_MM):
+                 tilt_gutter=0.0, turn=0, front_stop_to_centre_mm=ac.FRONT_STOP_TO_CENTRE_MM):
     """A camera over the pane, as a scanner's camera sees its page.
 
-    The lens's optical centre is at x = pane_span_mm / 2 + position_mm along
-    the gutter, y_centre mm from the gutter and `distance` mm above the page;
-    the lens axis leans yaw_deg toward end B and tilt_gutter degrees toward
-    the outer edge (positive) from square to the page; the picture is turned
-    roll degrees about the lens axis, plus `turn` (0, 90, 180, 270) degrees.
-    With no turn the picture's x runs toward end B. Returns (R, t).
+    The lens's optical centre is at x = front_stop_to_centre_mm +
+    position_mm along the gutter, y_centre mm from the gutter and `distance`
+    mm above the page; the lens axis leans yaw_deg toward the back (larger
+    x) and tilt_gutter degrees toward the outer edge (positive) from square
+    to the page; the picture is turned roll degrees about the lens axis,
+    plus `turn` (0, 90, 180, 270) degrees. With no turn the picture's x runs
+    toward the back. Returns (R, t).
     """
     th = math.radians(yaw_deg)
     # Page to camera, square on: the picture's x along +x, its y along -y_page, the lens looking down.
@@ -156,7 +158,7 @@ def scanner_pose(card, yaw_deg=0.0, position_mm=0.0, distance=389.6, y_centre=52
     R_page = rot("z", turn + roll) @ rot("x", -sign * tilt_gutter) @ R_yaw
     M = page_to_card(card)
     R = R_page @ M.T
-    C_card = M @ np.array([pane_span_mm / 2.0 + position_mm, sign * y_centre, distance])
+    C_card = M @ np.array([front_stop_to_centre_mm + position_mm, sign * y_centre, distance])
     return R, -R @ C_card
 
 
@@ -233,7 +235,7 @@ def facing_card_pose(R, t, card, fold_deg, gap_mm=6.0):
     """The pose of the other card on the facing page of an open book.
 
     The first card, `card`, has pose (R, t). The other camera's card lies
-    on the facing page with its end A at the same end and its gutter side
+    on the facing page with its front end at the same end and its gutter side
     gap_mm across the gutter from the first card's, on a page that rises
     fold_deg toward the camera from the first card's plane: the two pages of
     a book in a V-shaped cradle. Its x runs as the first card's; its y runs
@@ -280,7 +282,7 @@ def jpeg(pic, model=None, focal_mm=None, quality=92):
     return out.getvalue()
 
 
-def truth(H, w, h, R, t, card, pane_span_mm=ac.PANE_SPAN_MM):
+def truth(H, w, h, R, t, card, front_stop_to_centre_mm=ac.FRONT_STOP_TO_CENTRE_MM):
     """True readings from the known homography and pose.
 
     The lens axis is R's third row in card coordinates; the page's normal
@@ -300,7 +302,7 @@ def truth(H, w, h, R, t, card, pane_span_mm=ac.PANE_SPAN_MM):
         tilt=math.degrees(math.acos(up)),
         tilt_g=math.degrees(math.atan2(a[1], up)),
         yaw=math.degrees(math.atan2(a[0], up)),
-        position=float(C[0] - pane_span_mm / 2.0),
+        position=float(C[0] - front_stop_to_centre_mm),
         gutter=ac.gutter_position(lambda pix: ac.apply_h(Hinv, pix), w, h),
         dpi_x=float(np.linalg.norm(J[:, 0])) * 25.4,
         dpi_y=float(np.linalg.norm(J[:, 1])) * 25.4,

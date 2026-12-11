@@ -16,7 +16,8 @@
   The camera reads only its own card: the even/verso page's camera (role
   left) the right camera's card, the odd/recto page's camera (role right)
   the left camera's card.
-- An alignment recorded with another version of the card is stale.
+- An alignment recorded with another version of the card than version 3
+  is stale.
 - Both answer 503 alignment_unavailable, before any camera is touched,
   where OpenCV cannot be imported.
 - A capture into a real volume is refused 409 camera_alignment_adjust while
@@ -67,15 +68,15 @@ def _stub_capture(monkeypatch, jpeg_bytes=b"\xff\xd8fake", rotate_deg=0):
 
 def _reading(band="good", read=True):
     if not read:
-        return {"read": False, "why": "no_markers", "card_version": "v2", "card": "left_camera",
+        return {"read": False, "why": "no_markers", "card_version": "v3", "card": "left_camera",
                 "markers_found": []}
     return {
-        "read": True, "card_version": "v2", "card": "left_camera",
+        "read": True, "card_version": "v3", "card": "left_camera",
         "yaw_deg": 0.2, "yaw_band": band, "position_mm": 1.0, "position_band": "good",
-        "pane_span_mm": 482.6, "band": band,
+        "front_stop_to_centre_mm": 254.5, "band": band,
         "rotation_deg": 0.2, "tilt_deg": 0.3, "tilt_about_gutter_deg": 0.3,
         "gutter": {"picture_edge": "left", "inside": True, "distance_mm": 3.0, "signed_mm": 3.0,
-                   "end_a_signed_mm": 3.1, "end_b_signed_mm": 2.9, "outside_beyond_tolerance": False},
+                   "front_end_signed_mm": 3.1, "back_end_signed_mm": 2.9, "outside_beyond_tolerance": False},
         "dpi_along_gutter": 331.0, "dpi_across_gutter": 330.0, "card_fill_fraction": 0.4,
         "markers_found": [0, 1, 2, 4], "markers_expected_in_view": [0, 1, 2, 4], "markers_dropped": 0,
         "reprojection_error_px": 0.1, "focal_mm": 24.0,
@@ -164,13 +165,13 @@ def test_confirming_the_pages_again_as_another_pair_makes_the_alignment_stale(ri
 
 def test_evaluate_reads_a_record_of_another_role_or_pair_as_stale():
     pair = {"left": A, "right": B}
-    rec = {"role": "left", "pair": dict(pair), "readings": {"band": "adjust", "card_version": "v2"}}
+    rec = {"role": "left", "pair": dict(pair), "readings": {"band": "adjust", "card_version": "v3"}}
 
     assert evaluate({A: rec}, pair)["cameras"]["left"]["state"] == "recorded"
     assert evaluate({A: {**rec, "role": "right"}}, pair)["cameras"]["left"]["state"] == "stale"
     assert evaluate({A: {**rec, "pair": {"left": A, "right": "other"}}}, pair)["cameras"]["left"]["state"] == "stale"
     # A reading of another version of the card, or of none, is stale too.
-    for version in ("v1", None):
+    for version in ("v1", "v2", None):
         old = {**rec, "readings": {"band": "adjust", "card_version": version}}
         assert evaluate({A: old}, pair)["cameras"]["left"]["state"] == "stale"
     none = evaluate({A: rec}, None)

@@ -62,8 +62,8 @@ function reading(cameraIndex: number, recorded = false): AlignmentReading {
 			inside: true,
 			distance_mm: 4,
 			signed_mm: 4,
-			end_a_signed_mm: 4,
-			end_b_signed_mm: 4,
+			front_end_signed_mm: 4,
+			back_end_signed_mm: 4,
 			outside_beyond_tolerance: false
 		},
 		dpi_along_gutter: 330,
@@ -118,12 +118,14 @@ describe('AlignmentCardDialog', () => {
 		expect(check).toHaveBeenCalledWith(0);
 		expect(record).not.toHaveBeenCalled();
 		const right = pane('right');
-		expect(right.querySelector('img.al-overlay')).not.toBeNull();
+		expect(right.querySelector('img.al-overlay')?.getAttribute('alt')).toContain(
+			"with the card's outline in green, the gutter side in red and the front end in blue"
+		);
 		expect(right.querySelector('[data-alignment-band="adjust"]')?.textContent?.trim()).toBe(
 			en.align_band('adjust')
 		);
 		expect(text(right)).toContain(
-			'Turn the camera on its screw so that it points more toward end A of the card.'
+			'Turn the camera on its screw so that it points more toward the front.'
 		);
 		expect(text(right)).toContain(en.align_position_ok);
 		expect(text(right.querySelector('details'))).toContain('1.80°');
@@ -143,7 +145,7 @@ describe('AlignmentCardDialog', () => {
 		expect(print).toContain(en.align_print_left);
 		expect(print).toContain(en.align_print_right);
 		expect(text(dialog())).toContain(
-			"Lay each camera's card flat on the page that camera photographs, with the gutter side against the gutter and end A against the front end of the glass. Then photograph each card with its camera."
+			"Lay each camera's card flat on the page that camera photographs, with the gutter side against the gutter and the front end against the front end of the glass. Then photograph each card with its camera."
 		);
 	});
 

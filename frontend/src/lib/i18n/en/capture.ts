@@ -474,7 +474,7 @@ export const capture: typeof captureEs = {
 	align_step_open: "Record the cameras' alignment",
 	align_step_title: 'Camera alignment',
 	align_intro:
-		"Lay each camera's card flat on the page that camera photographs, with the gutter side against the gutter and end A against the front end of the glass. Then photograph each card with its camera.",
+		"Lay each camera's card flat on the page that camera photographs, with the gutter side against the gutter and the front end against the front end of the glass. Then photograph each card with its camera.",
 	align_check_note:
 		'Captua does not record the result of this check, so what is recorded for the cameras is not changed.',
 	align_step_note:
@@ -506,11 +506,11 @@ export const capture: typeof captureEs = {
 	align_marker_unread:
 		'Some of the squares on the card are in the picture, but Captua could not read them. Check them for glare, a shadow or something covering them.',
 	align_yaw_ok: 'Square on its screw: no change needed.',
-	align_yaw: (end: 'A' | 'B', little: boolean) =>
-		`Turn the camera ${little ? 'a little ' : ''}on its screw so that it points more toward end ${end} of the card.`,
+	align_yaw: (direction: 'toward_front' | 'away_from_front', little: boolean) =>
+		`Turn the camera ${little ? 'a little ' : ''}on its screw so that it points more ${direction === 'toward_front' ? 'toward' : 'away from'} the front.`,
 	align_position_ok: 'Position along the gutter: no change needed.',
-	align_position: (mm: number, end: 'A' | 'B') =>
-		`Slide the camera ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) toward end ${end} of the card.`,
+	align_position: (mm: number, direction: 'toward_front' | 'away_from_front') =>
+		`Slide the camera ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) ${direction === 'toward_front' ? 'toward' : 'away from'} the front.`,
 	align_gutter_inside: (mm: number) =>
 		`The gutter side is ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) inside the picture: the picture includes ${formatDecimal(mm, 'en', 1)} mm of the facing page.`,
 	align_gutter_outside: (mm: number, move: boolean) =>
@@ -528,8 +528,8 @@ export const capture: typeof captureEs = {
 	align_d_tilt_gutter: 'Tilt about the gutter side',
 	align_d_degrees: (deg: number) => `${formatDecimal(deg, 'en', 2, 2)}°`,
 	align_d_gutter: 'Gutter side (positive: inside the picture)',
-	align_d_gutter_value: (middle: number, endA: number, endB: number) =>
-		`${formatDecimal(middle, 'en', 1, 1)} mm (${formatDecimal(middle / 25.4, 'en', 2, 2)} in); end A ${formatDecimal(endA, 'en', 1, 1)} mm (${formatDecimal(endA / 25.4, 'en', 2, 2)} in), end B ${formatDecimal(endB, 'en', 1, 1)} mm (${formatDecimal(endB / 25.4, 'en', 2, 2)} in)`,
+	align_d_gutter_value: (middle: number, front: number, back: number) =>
+		`${formatDecimal(middle, 'en', 1, 1)} mm (${formatDecimal(middle / 25.4, 'en', 2, 2)} in); front end ${formatDecimal(front, 'en', 1, 1)} mm (${formatDecimal(front / 25.4, 'en', 2, 2)} in), back end ${formatDecimal(back, 'en', 1, 1)} mm (${formatDecimal(back / 25.4, 'en', 2, 2)} in)`,
 	align_d_dpi: 'Resolution on the card',
 	align_d_dpi_value: (along: number, across: number) =>
 		`${formatDecimal(along, 'en', 0)} DPI along the gutter, ${formatDecimal(across, 'en', 0)} DPI across it`,
@@ -548,7 +548,7 @@ export const capture: typeof captureEs = {
 		'Captua does not know which page this camera photographs. Set the page of each camera, then try again.',
 	align_done: 'Done',
 	align_overlay_alt: (camera: string) =>
-		`The picture taken by ${camera}, with the card's outline in green, the gutter side in red and end A in blue`,
+		`The picture taken by ${camera}, with the card's outline in green, the gutter side in red and the front end in blue`,
 	// ── "Which camera is this?" (NEH-343) ─────────────────────────────────────
 	camwhich_open: 'Change the page of each camera',
 	camwhich_ask_title: 'Which image is the odd/recto page?',

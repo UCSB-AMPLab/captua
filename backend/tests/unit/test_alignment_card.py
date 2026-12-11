@@ -9,10 +9,13 @@ stated before measuring: rotation 0.05 degrees; yaw and tilt 0.15 degrees
 when the focal length is known, 20% of the true tilt plus 0.15 degrees when
 it is assumed; position along the gutter 1.5 mm when the focal length is
 known; gutter edge position 0.3 mm; DPI 0.3%; the bands match the true
-bands. Then: the corner tables match the cards as printed; preview-size
-frames (960 x 640 and 720 x 540) at 18 and 55 mm read yaw within 0.5
-degrees and position within 3 mm near alignment; a picture turned by the
-camera's rotation is read upright; a covered marker is reported as
+bands. Then: the cards carry the eleven markers of version 3; the corner
+tables match the cards as printed; preview-size frames (960 x 640 and 720
+x 540) at 18 and 55 mm read yaw within 0.5 degrees and position within 3
+mm near alignment, from the block of 24 mm markers alone; the position is
+measured from the card's front end, which stops against the front of the
+glass; a picture turned by the camera's rotation is read upright; a
+covered marker, a front-end marker under a peg among them, is reported as
 unread inside the picture; a picture without a card gives no reading and
 its reason; the other camera's card is refused as `wrong_card`; markers
 that do not fit one flat card are dropped or refused; the pose solver does
@@ -47,7 +50,9 @@ W, H = 3000, 2000
 T7 = dict(w=W, h=H, sensor=22.3, model="Canon EOS REBEL T7")
 A25 = dict(w=2304, h=1728, sensor=6.17, model="Canon PowerShot A2500")
 TOL = dict(rot=0.05, tilt=0.15, position=1.5, gutter=0.3, dpi_rel=0.003)
-CORE = {i for i, x, y, s in ac.LAYOUT if s == 16.0}
+# The block of nine 24 mm markers near the gutter at the back end, and the two 36 mm markers at the front end.
+BLOCK = {i for i, x, y, s in ac.LAYOUT if s == 24.0}
+FRONT = {i for i, x, y, s in ac.LAYOUT if s == 36.0}
 
 
 def _case(name, cam, f_mm, distance, exif=True, **kw):
@@ -91,7 +96,7 @@ def test_the_readings_match_the_known_pose(c, card):
     result, gray = _read(pic, exif, expect_card=card)
 
     assert result["read"] is True, result
-    assert result["card"] == card and result["card_version"] == "v2"
+    assert result["card"] == card and result["card_version"] == "v3"
     assert set(result["markers_found"]) <= set(ac.MARKERS[card])
     assert result["markers_dropped"] == 0
     assert gray.shape == pic.shape
@@ -139,14 +144,18 @@ def test_the_bands_follow_the_first_limits():
 # ---------------------------------------------------------------------------
 
 def test_the_two_cards_carry_the_specified_markers():
-    assert ac.CARD_VERSION == "v2"
+    assert ac.CARD_VERSION == "v3"
     assert (ac.CARD_W, ac.CARD_H) == (265.0, 195.0)
     left, right = ac.MARKERS[LEFT], ac.MARKERS[RIGHT]
-    assert len(left) == len(right) == 32
+    assert left == {
+        0: (9.0, 48.0, 36.0), 1: (9.0, 140.0, 36.0),
+        2: (167.0, 9.0, 24.0), 4: (201.5, 9.0, 24.0), 5: (236.0, 9.0, 24.0),
+        6: (167.0, 41.5, 24.0), 8: (201.5, 41.5, 24.0), 9: (236.0, 41.5, 24.0),
+        10: (167.0, 74.0, 24.0), 11: (201.5, 74.0, 24.0), 12: (236.0, 74.0, 24.0),
+    }
     assert {mid + 50: pos for mid, pos in left.items()} == right
     assert not {3, 7, 53, 57} & (set(left) | set(right))
-    assert sorted(s for _, _, s in left.values()) == [16.0] * 16 + [24.0] * 16
-    assert left[0] == (166.0, 9.0, 16.0) and left[33] == (213.0, 116.0, 24.0)
+    assert FRONT == {0, 1} and len(BLOCK) == 9
 
 
 @pytest.mark.parametrize("card", [LEFT, RIGHT])
@@ -156,7 +165,7 @@ def test_the_corner_tables_match_the_cards_as_printed(card, turn):
     # must lie where the reader's table puts that corner under the true pose.
     f = 24 * W / 22.3
     # The lens over the card's middle, so the whole card is in the picture at every turn.
-    R, t = synth.scanner_pose(card, yaw_deg=0.4, position_mm=ac.CARD_W / 2.0 - ac.PANE_SPAN_MM / 2.0, distance=650,
+    R, t = synth.scanner_pose(card, yaw_deg=0.4, position_mm=ac.CARD_W / 2.0 - ac.FRONT_STOP_TO_CENTRE_MM, distance=650,
                               y_centre=97.5, turn=turn)
     pic, Htrue = synth.render(W, H, f, R, t, card=card, seed=40 + turn)
     found = ac.detect_card(pic, ac.make_detector())
@@ -172,12 +181,17 @@ def test_each_cards_pose_is_a_proper_rotation_with_the_page_facing_the_camera(ca
     f = 24 * W / 22.3
     R, t = synth.scanner_pose(card, yaw_deg=0.8, position_mm=4.0, distance=560, y_centre=97.5, tilt_gutter=0.6)
     pic, _ = synth.render(W, H, f, R, t, card=card, seed=12)
-    result, _ = _read(pic, dict(model=T7["model"], focal_mm=24), expect_card=card)
+    # Without the distortion fit: this test is of the pose's handedness and signs. With it, the
+    # renderer's corners, which the detector finds about 0.2 px inside the true ones, are taken up as a
+    # slight barrel distortion that moves the yaw about 0.13 degrees here (the test of known poses above
+    # reads with the fit).
+    result, _ = _read(pic, dict(model=T7["model"], focal_mm=24), expect_card=card, fit_distortion=False)
 
     assert result["read"] is True, result
     assert result["reprojection_error_px"] < 0.5
-    # Against the construction itself: the lens leans 0.8 degrees toward end B, 0.6 toward the outer
-    # edge, and sits 4 mm toward end B of the pane's centre.
+    # Against the construction itself: the lens leans 0.8 degrees toward the back, 0.6 toward the outer
+    # edge, and sits 4 mm toward the back of the pane's centre, which is FRONT_STOP_TO_CENTRE_MM from the
+    # card's front end. Positive yaw and position are toward the back.
     assert result["yaw_deg"] == pytest.approx(0.8, abs=TOL["tilt"])
     assert result["tilt_about_gutter_deg"] == pytest.approx(0.6, abs=TOL["tilt"])
     assert result["position_mm"] == pytest.approx(4.0, abs=TOL["position"])
@@ -215,8 +229,9 @@ def test_a_preview_frame_reads_yaw_and_position_near_alignment(card, size, focal
     assert abs(result["yaw_deg"] - yaw) <= 0.5
     assert abs(result["position_mm"] - position) <= 3.0
     if focal == 55:
-        # Only the core strip, x 166 to 260 near the gutter, is in view.
-        assert set(result["markers_found"]) <= {mid + (50 if card == RIGHT else 0) for mid in CORE}
+        # Only the block near the gutter at the back end can be in view; at 18 mm the front end's markers
+        # lie at the picture's edge, in it or not by a few millimetres.
+        assert set(result["markers_found"]) <= {mid + (50 if card == RIGHT else 0) for mid in BLOCK}
 
 
 # ---------------------------------------------------------------------------
@@ -255,12 +270,13 @@ def test_a_picture_stored_turned_is_read_upright_by_the_cameras_rotation(turn):
 
 def test_a_covered_marker_is_reported_as_unread_inside_the_picture():
     pic, tr, exif = _render(dict(cam=T7, f_mm=24, distance=495, exif=True,
-                                 kw=dict(tilt_gutter=0.6, roll=0.4, cover_markers=(9, 27), seed=7)), LEFT)
+                                 kw=dict(tilt_gutter=0.6, roll=0.4, cover_markers=(0, 9), seed=7)), LEFT)
     result, _ = _read(pic, exif, expect_card=LEFT)
 
+    # Marker 0, at the front end, as under one of the pegs that hold the glass; marker 9 in the block.
     assert result["read"] is True
     assert sorted(result["markers_expected_in_view"]) == sorted(ac.MARKERS[LEFT])
-    assert sorted(set(result["markers_expected_in_view"]) - set(result["markers_found"])) == [9, 27]
+    assert sorted(set(result["markers_expected_in_view"]) - set(result["markers_found"])) == [0, 9]
     assert abs(result["rotation_deg"] - tr["rot"]) <= TOL["rot"]
 
 
@@ -268,7 +284,7 @@ def test_markers_outside_the_picture_are_not_expected():
     result = _preview(LEFT, "960x640", 55, 0.0, 0.0, seed=5)
 
     expected = set(result["markers_expected_in_view"])
-    assert expected and expected <= CORE
+    assert expected and expected <= BLOCK
     assert set(result["markers_found"]) <= expected
 
 
@@ -297,11 +313,11 @@ def test_a_picture_without_a_card_gives_no_reading_and_its_reason():
 def test_bytes_that_are_not_a_picture_give_no_reading():
     result, gray = ac.read_jpeg(b"not a jpeg")
 
-    assert result == {"read": False, "why": ac.UNREADABLE, "card_version": "v2"}
+    assert result == {"read": False, "why": ac.UNREADABLE, "card_version": "v3"}
     assert gray is None
 
 
-def test_the_overlay_is_a_reduced_jpeg_with_the_gutter_side_and_end_a_marked():
+def test_the_overlay_is_a_reduced_jpeg_with_the_gutter_side_and_the_front_end_marked():
     pic, _, exif = _render(dict(cam=T7, f_mm=24, distance=495, exif=True, kw={}), RIGHT)
     result, gray = _read(pic, exif)
     overlay = cv2.imdecode(np.frombuffer(ac.overlay_jpeg(gray, result), np.uint8), cv2.IMREAD_COLOR)
@@ -309,7 +325,7 @@ def test_the_overlay_is_a_reduced_jpeg_with_the_gutter_side_and_end_a_marked():
     assert overlay.shape[:2] == (round(H * 1600 / W), 1600)
     b, g, r = overlay[..., 0].astype(int), overlay[..., 1].astype(int), overlay[..., 2].astype(int)
     assert ((r > 180) & (g < 80) & (b < 80)).sum() > 100   # the gutter side in red
-    assert ((b > 180) & (g < 80) & (r < 80)).sum() > 100   # end A in blue
+    assert ((b > 180) & (g < 80) & (r < 80)).sum() > 100   # the front end in blue
 
 
 def test_the_summary_holds_the_readings_and_no_outline():
@@ -317,23 +333,26 @@ def test_the_summary_holds_the_readings_and_no_outline():
     result, _ = _read(pic, exif)
     summary = ac.summary(result)
 
-    assert summary["card_version"] == "v2" and summary["card"] == RIGHT
+    assert summary["card_version"] == "v3" and summary["card"] == RIGHT
     assert summary["yaw_band"] == "adjust" and summary["band"] == "adjust"
     for key in ("yaw_deg", "position_mm", "position_band", "rotation_deg", "tilt_about_gutter_deg",
-                "gutter", "dpi_along_gutter", "focal_mm", "pane_span_mm"):
+                "gutter", "dpi_along_gutter", "focal_mm", "front_stop_to_centre_mm"):
         assert key in summary
-    assert "card_outline_px" not in summary
+    assert "card_outline_px" not in summary and "pane_span_mm" not in summary
     json.dumps(summary, allow_nan=False)
 
 
-def test_the_pane_span_is_an_option():
+def test_the_distance_from_the_front_stop_to_the_panes_centre_is_an_option():
     pic, tr, exif = _render(dict(cam=T7, f_mm=24, distance=495, exif=True, kw={}), RIGHT)
     default, _ = _read(pic, exif)
-    wider, _ = _read(pic, exif, pane_span_mm=ac.PANE_SPAN_MM + 20.0)
+    longer, _ = _read(pic, exif, front_stop_to_centre_mm=ac.FRONT_STOP_TO_CENTRE_MM + 10.0)
 
-    assert ac.PANE_SPAN_MM == 482.6
-    assert default["pane_span_mm"] == 482.6 and wider["pane_span_mm"] == 502.6
-    assert wider["position_mm"] == pytest.approx(default["position_mm"] - 10.0, abs=1e-6)
+    # The walls at the two ends of the glass are 509.0 mm apart by design; the pane's centre is midway.
+    assert ac.FRONT_STOP_TO_CENTRE_MM == 254.5
+    assert not hasattr(ac, "PANE_SPAN_MM")
+    assert default["front_stop_to_centre_mm"] == 254.5 and longer["front_stop_to_centre_mm"] == 264.5
+    assert "pane_span_mm" not in default
+    assert longer["position_mm"] == pytest.approx(default["position_mm"] - 10.0, abs=1e-6)
 
 
 # ---------------------------------------------------------------------------
@@ -409,13 +428,13 @@ def _detections(*cards):
 def test_a_marker_with_a_misread_id_is_dropped():
     R, t = _pose()
     markers = synth.project_markers(W, H, F_T7, R, t, ids=sorted(ac.MARKERS[LEFT]))
-    # The detector reads marker 33's square as id 18: two detections of 18, one far from its place.
-    misread = markers.pop(33)
-    kept, dropped = ac.fit_card(_detections(markers) + [(18, misread)])
+    # The detector reads marker 12's square as id 2: two detections of 2, one far from its place.
+    misread = markers.pop(12)
+    kept, dropped = ac.fit_card(_detections(markers) + [(2, misread)])
 
     assert dropped == 1
-    assert sorted(kept) == sorted(set(ac.MARKERS[LEFT]) - {33})
-    np.testing.assert_allclose(kept[18], synth.project_markers(W, H, F_T7, R, t, ids=[18])[18])
+    assert sorted(kept) == sorted(set(ac.MARKERS[LEFT]) - {12})
+    np.testing.assert_allclose(kept[2], synth.project_markers(W, H, F_T7, R, t, ids=[2])[2])
 
 
 def test_a_misplaced_marker_among_many_is_dropped_and_the_reading_kept():
@@ -424,7 +443,7 @@ def test_a_misplaced_marker_among_many_is_dropped_and_the_reading_kept():
     markers[5] = markers[5] + 300.0
     kept, dropped = ac.fit_card(_detections(markers))
 
-    assert dropped == 1 and 5 not in kept and len(kept) == 31
+    assert dropped == 1 and 5 not in kept and len(kept) == 10
     assert ac.card_fit(kept) <= ac.CARD_FIT_LIMIT
 
 
@@ -434,16 +453,16 @@ def test_markers_from_two_planes_with_no_majority_are_never_read():
     (R1, t1) = _pose(gutter_offset_mm=150.0)
     R2, t2 = synth.facing_card_pose(R1, t1, LEFT, 50.0)
     near = synth.project_markers(W, H, F_T7, R1, t1, ids=[0, 1])
-    far = synth.project_markers(W, H, F_T7, R2, t2, ids=[20, 28])
+    far = synth.project_markers(W, H, F_T7, R2, t2, ids=[2, 12])
     assert ac.fit_card(_detections(near, far))[0] is None
     assert ac.card_fit({**near, **far}) > ac.CARD_FIT_LIMIT
     # Two markers, one from each plane, are refused as well.
-    assert ac.fit_card(_detections({0: near[0]}, {28: far[28]}))[0] is None
+    assert ac.fit_card(_detections({0: near[0]}, {12: far[12]}))[0] is None
 
 
 def test_an_id_found_twice_where_both_fit_is_inconsistent():
     R, t = _pose()
-    markers = synth.project_markers(W, H, F_T7, R, t, ids=[0, 1, 2, 4, 18, 19])
+    markers = synth.project_markers(W, H, F_T7, R, t, ids=[0, 1, 2, 4, 5, 6])
     nudged = markers[1] + 0.02 * ac.marker_side(markers[1])
     assert ac.fit_card(_detections(markers) + [(1, nudged)])[0] is None
 
@@ -456,15 +475,15 @@ def test_a_card_seen_through_a_distorting_lens_still_fits_one_flat_card(k1):
     markers = synth.project_markers(W, H, F_T7, R, t, ids=sorted(ac.MARKERS[RIGHT]), k1=k1)
     assert ac.card_fit(markers) <= ac.CARD_FIT_LIMIT / 2
     kept, dropped = ac.fit_card(_detections(markers))
-    assert dropped == 0 and len(kept) == 32
+    assert dropped == 0 and len(kept) == 11
 
 
 def test_a_marker_found_in_both_detection_passes_is_counted_once():
-    pic, _, _ = _render(dict(cam=T7, f_mm=24, distance=495, exif=True, kw=dict(cover_markers=(13,))), LEFT)
+    pic, _, _ = _render(dict(cam=T7, f_mm=24, distance=495, exif=True, kw=dict(cover_markers=(11,))), LEFT)
     detections = ac.detect_card(pic, ac.make_detector())
 
     ids = [mid for mid, _ in detections]
-    assert len(ids) == len(set(ids)) == 31 and 13 not in ids
+    assert len(ids) == len(set(ids)) == 10 and 11 not in ids
 
 
 # ---------------------------------------------------------------------------
@@ -472,15 +491,15 @@ def test_a_marker_found_in_both_detection_passes_is_counted_once():
 # ---------------------------------------------------------------------------
 
 def _square_on_case():
-    """The study's square-on case: the right camera's card from 389.6 mm with an 18 mm lens on a 6000 x
-    4000 picture, no yaw, at the pane's centre; markers wholly inside the picture less a 2% margin and at
-    least 24 px a side, in the card's layout order."""
+    """A card seen square-on: the right camera's card from 389.6 mm with an 18 mm lens on a 6000 x 4000
+    picture, no yaw, at the pane's centre; markers wholly inside the picture less a 2% margin and at least
+    24 px a side, in the card's layout order."""
     w, h, focal = 6000, 4000, 18
     fov_along = SENSOR * DISTANCE / focal
     f = w * DISTANCE / fov_along
     across = h * DISTANCE / f
     R = np.diag([1.0, -1.0, -1.0])
-    C = np.array([ac.PANE_SPAN_MM / 2.0, -0.125 * across + across / 2.0, DISTANCE])
+    C = np.array([ac.FRONT_STOP_TO_CENTRE_MM, -0.125 * across + across / 2.0, DISTANCE])
     t = -R @ C
     K = np.array([[f, 0, (w - 1) / 2.0], [0, f, (h - 1) / 2.0], [0, 0, 1.0]])
     obj, img = [], []
@@ -505,17 +524,18 @@ def _yaw(rvec):
 
 def test_a_square_on_card_is_not_given_the_wrong_pose_ippe_can_return():
     obj3, img0, K = _square_on_case()
-    assert len(obj3) == 4 * 28
+    # The block of nine; the front end's markers lie outside the picture.
+    assert len(obj3) == 4 * 9
     rng = np.random.default_rng(5)
-    for _ in range(1188):                       # the 1188th draw of 0.3 px noise
+    # IPPE alone has returned a wrong rotation for a card seen square-on, about 17 degrees of yaw, about
+    # once in 500 to 2,000 noisy pictures, on some versions of OpenCV and not others, so every one of
+    # 3,000 draws of 0.3 px noise is checked, and only what solve_pose returns is asserted. The noise
+    # alone moves the yaw read from these nine markers by up to about 0.17 degrees.
+    for _ in range(3000):
         img = img0 + rng.normal(0, 0.3, img0.shape)
-
-    # With OpenCV 4.11, IPPE alone (both solutions, the better one, refined with
-    # LM) gives about 17 degrees of yaw on this draw. OpenCV 5.1 solves the same
-    # draw correctly, so the test asserts only what solve_pose returns.
-    rvec, tvec, err = ac.solve_pose(obj3, img, K)
-    assert abs(_yaw(rvec)) < 0.1
-    assert err < 1.0
+        rvec, tvec, err = ac.solve_pose(obj3, img, K)
+        assert abs(_yaw(rvec)) < 0.5
+        assert err < 1.0
 
 
 @pytest.mark.parametrize("card", [LEFT, RIGHT])

@@ -517,7 +517,7 @@ export const capture = {
 	align_step_open: 'Registrar la alineación de las cámaras',
 	align_step_title: 'Alineación de las cámaras',
 	align_intro:
-		'Pon la tarjeta de cada cámara plana sobre la página que esa cámara fotografía, con el lado del pliegue contra el pliegue central y el extremo A contra el borde del vidrio más cercano a ti. Después, fotografía cada tarjeta con su cámara.',
+		'Pon la tarjeta de cada cámara plana sobre la página que esa cámara fotografía, con el lado del pliegue contra el pliegue central y el extremo delantero contra el borde del vidrio más cercano a ti. Después, fotografía cada tarjeta con su cámara.',
 	align_check_note:
 		'Captua no registra el resultado de esta revisión, así que lo que está registrado para las cámaras no cambia.',
 	align_step_note:
@@ -549,11 +549,11 @@ export const capture = {
 	align_marker_unread:
 		'Algunos cuadros de la tarjeta están en la foto, pero Captua no pudo leerlos. Revisa si tienen reflejos o sombras, o si algo los tapa.',
 	align_yaw_ok: 'Giro sobre el tornillo: no hay que cambiar nada.',
-	align_yaw: (end: 'A' | 'B', little: boolean): string =>
-		`Gira la cámara ${little ? 'un poco ' : ''}sobre su tornillo para que apunte más hacia el extremo de la tarjeta marcado con ${end}.`,
+	align_yaw: (direction: 'toward_front' | 'away_from_front', little: boolean): string =>
+		`Gira la cámara ${little ? 'un poco ' : ''}sobre el tornillo para que apunte más hacia ${direction === 'toward_front' ? 'el frente' : 'el fondo'}.`,
 	align_position_ok: 'Posición a lo largo del pliegue central: no hay que cambiar nada.',
-	align_position: (mm: number, end: 'A' | 'B'): string =>
-		`Desliza la cámara ${formatDecimal(mm, 'es', 1)} mm (${formatDecimal(mm / 25.4, 'es', 2)} in) hacia el extremo de la tarjeta marcado con ${end}.`,
+	align_position: (mm: number, direction: 'toward_front' | 'away_from_front'): string =>
+		`Desliza la cámara ${formatDecimal(mm, 'es', 1)} mm (${formatDecimal(mm / 25.4, 'es', 2)} in) hacia ${direction === 'toward_front' ? 'el frente' : 'el fondo'}.`,
 	align_gutter_inside: (mm: number): string =>
 		`El lado del pliegue está ${formatDecimal(mm, 'es', 1)} mm (${formatDecimal(mm / 25.4, 'es', 2)} in) dentro de la foto: la foto incluye ${formatDecimal(mm, 'es', 1)} mm de la página de enfrente.`,
 	align_gutter_outside: (mm: number, move: boolean): string =>
@@ -571,8 +571,8 @@ export const capture = {
 	align_d_tilt_gutter: 'Inclinación respecto al lado del pliegue',
 	align_d_degrees: (deg: number): string => `${formatDecimal(deg, 'es', 2, 2)}°`,
 	align_d_gutter: 'Lado del pliegue (positivo: dentro de la foto)',
-	align_d_gutter_value: (middle: number, endA: number, endB: number): string =>
-		`${formatDecimal(middle, 'es', 1, 1)} mm (${formatDecimal(middle / 25.4, 'es', 2, 2)} in); extremo A: ${formatDecimal(endA, 'es', 1, 1)} mm (${formatDecimal(endA / 25.4, 'es', 2, 2)} in); extremo B: ${formatDecimal(endB, 'es', 1, 1)} mm (${formatDecimal(endB / 25.4, 'es', 2, 2)} in)`,
+	align_d_gutter_value: (middle: number, front: number, back: number): string =>
+		`${formatDecimal(middle, 'es', 1, 1)} mm (${formatDecimal(middle / 25.4, 'es', 2, 2)} in); extremo delantero: ${formatDecimal(front, 'es', 1, 1)} mm (${formatDecimal(front / 25.4, 'es', 2, 2)} in); extremo trasero: ${formatDecimal(back, 'es', 1, 1)} mm (${formatDecimal(back / 25.4, 'es', 2, 2)} in)`,
 	align_d_dpi: 'Resolución en la tarjeta',
 	align_d_dpi_value: (along: number, across: number): string =>
 		`${formatDecimal(along, 'es', 0)} DPI a lo largo del pliegue central y ${formatDecimal(across, 'es', 0)} DPI en sentido perpendicular`,
@@ -591,7 +591,7 @@ export const capture = {
 		'Captua no sabe qué página fotografía esta cámara. Indica la página de cada cámara y vuelve a intentarlo.',
 	align_done: 'Listo',
 	align_overlay_alt: (camera: string): string =>
-		`La foto que tomó ${camera}, con el contorno de la tarjeta en verde, el lado del pliegue en rojo y el extremo A en azul`,
+		`La foto que tomó ${camera}, con el contorno de la tarjeta en verde, el lado del pliegue en rojo y el extremo delantero en azul`,
 	// ── "¿Qué cámara es cuál?" (NEH-343) ──────────────────────────────────────
 	camwhich_open: 'Cambiar la página de cada cámara',
 	camwhich_ask_title: '¿Cuál de las dos imágenes es la página impar/recto?',

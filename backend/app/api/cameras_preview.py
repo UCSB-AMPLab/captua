@@ -673,7 +673,7 @@ def _read_alignment_card(camera_index: int, role: Optional[str]) -> AlignmentRea
 	the rotation the capture applied, as the page layout check does
 	(capture.page_layout); a capture that reported none is read as
 	delivered. The overlay is a reduced JPEG of that upright picture with
-	the card's outline, gutter side and end A drawn on it. A 6000 x 4000
+	the card's outline, gutter side and front end drawn on it. A 6000 x 4000
 	JPEG is read in under a second on a Raspberry Pi 5.
 	"""
 	import base64

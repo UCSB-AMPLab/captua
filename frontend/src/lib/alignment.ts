@@ -12,12 +12,14 @@
 // order, each a catalogue message: what to do with the camera in plain
 // words, and the numbers only under "Details" (`alignmentDetails`). Only
 // yaw and position are adjustable at the camera's screw, so only they get
-// advice; rotation and tilt appear under "Details" alone. The signs are the
-// backend's:
-// - yaw_deg > 0: the lens points toward end B of the card, so the camera is
-//   to be turned on its screw toward end A;
-// - position_mm > 0: the camera is toward end B of the pane's centre, so it
-//   is to slide that far toward end A.
+// advice; rotation and tilt appear under "Details" alone. Directions are
+// "toward the front" and "away from the front": the front is the end of the
+// glass nearest the operator, where the card's front end lies. The signs
+// are the backend's, positive toward the back:
+// - yaw_deg > 0: the lens points toward the back, so the camera is to be
+//   turned on its screw to point more toward the front;
+// - position_mm > 0: the camera is toward the back of the pane's centre, so
+//   it is to slide that far toward the front.
 // A turn is asked for "a little" in the band acceptable, plainly in the
 // band adjust, and not at all in the band good; a slide gives its distance.
 //
@@ -35,6 +37,9 @@ import type { Messages } from './i18n';
 import { cameraHoldText } from './quick-scan';
 
 export type AlignmentBand = 'good' | 'acceptable' | 'adjust';
+
+// Which way the advice moves the camera along the gutter.
+export type AlignmentDirection = 'toward_front' | 'away_from_front';
 
 // What "Capture anyway" allowed for a capture's resend: the lens on AF
 // question's (NEH-335) and this file's (an administrator only). A resend
@@ -61,8 +66,8 @@ export interface AlignmentReadingFields {
 		inside: boolean;
 		distance_mm: number;
 		signed_mm: number;
-		end_a_signed_mm: number;
-		end_b_signed_mm: number;
+		front_end_signed_mm: number;
+		back_end_signed_mm: number;
 		outside_beyond_tolerance: boolean;
 	} | null;
 	dpi_along_gutter?: number;
@@ -81,11 +86,16 @@ function cardLines(r: AlignmentReadingFields, msgs: Messages): string[] {
 	return lines;
 }
 
-/** The yaw line: no change in the band good (or with no band), otherwise which end to turn toward. */
+/** The way back to zero for a value the backend reads positive toward the back. */
+function correction(value: number): AlignmentDirection {
+	return value > 0 ? 'toward_front' : 'away_from_front';
+}
+
+/** The yaw line: no change in the band good (or with no band), otherwise which way to turn. */
 function yawLine(r: AlignmentReadingFields, msgs: Messages): string {
 	const band = r.yaw_band ?? 'good';
 	if (band === 'good') return msgs.align_yaw_ok;
-	return msgs.align_yaw((r.yaw_deg ?? 0) > 0 ? 'A' : 'B', band === 'acceptable');
+	return msgs.align_yaw(correction(r.yaw_deg ?? 0), band === 'acceptable');
 }
 
 /** The position line: no change in the band good (or with no band), otherwise how far to slide, and where. */
@@ -93,7 +103,7 @@ function positionLine(r: AlignmentReadingFields, msgs: Messages): string {
 	const band = r.position_band ?? 'good';
 	if (band === 'good') return msgs.align_position_ok;
 	const mm = r.position_mm ?? 0;
-	return msgs.align_position(Math.abs(mm), mm > 0 ? 'A' : 'B');
+	return msgs.align_position(Math.abs(mm), correction(mm));
 }
 
 /** Where the gutter edge falls; none when the reading has no gutter. */
@@ -133,8 +143,8 @@ export function alignmentDetails(r: AlignmentReadingFields, msgs: Messages): [st
 			msgs.align_d_gutter,
 			msgs.align_d_gutter_value(
 				r.gutter.signed_mm,
-				r.gutter.end_a_signed_mm,
-				r.gutter.end_b_signed_mm
+				r.gutter.front_end_signed_mm,
+				r.gutter.back_end_signed_mm
 			)
 		]);
 	}

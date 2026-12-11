@@ -7,21 +7,24 @@ Everything else, the picture's rotation about the lens axis and the tilt
 toward the gutter or the outer edge, is fixed by the scanner and is only
 reported.
 
-The alignment card (version v2) is a printed 265 x 195 mm pattern of 32
-ArUco markers (DICT_4X4_100, LAYOUT): a core of sixteen 16 mm markers near
-the gutter toward end B, which a long lens sees, and a frame of sixteen
-24 mm markers for wider views. There are two cards, mirror images of each
-other in print: the left camera's card (the ids of LAYOUT) and the right
-camera's card (each id + 50). Each is laid flat on the page its camera
-photographs, printed side up, its gutter side against the gutter and end A
-against the front end of the glass, and stays there at every zoom, even
-when part of it is outside the picture. Captua ships each card as two PDFs
-(Letter and A4) in the frontend's static files.
+The alignment card (version v3) is a printed 265 x 195 mm pattern of
+eleven ArUco markers (DICT_4X4_100, LAYOUT): a block of nine 24 mm markers
+near the gutter at the back end, which every zoom sees, and two 36 mm
+markers at the front end, placed clear of the pegs that hold the glass,
+for wider views. There are two cards, mirror images of each other in
+print: the left camera's card (the ids of LAYOUT) and the right camera's
+card (each id + 50). Each is laid flat on the page its camera photographs,
+printed side up, its gutter side against the gutter and its front end
+against the wall at the front end of the glass (the end nearest the
+operator), and stays there at every zoom, even when part of it is outside
+the picture. Captua ships each card as two PDFs (Letter and A4) in the
+frontend's static files.
 
 Card coordinates, the same on both cards, in mm: the origin where the
-gutter side meets end A; x along the gutter from end A toward end B; y away
-from the gutter. A marker's position is its corner nearest end A and the
-gutter side; its top row is toward larger y. The markers' patterns are not
+gutter side meets the front end; x along the gutter from the front end
+toward the back end; y away from the gutter. A marker's position is its
+corner nearest the front end and the gutter side; its top row is toward
+larger y. The markers' patterns are not
 mirrored between the cards, only their positions, so the order of a
 marker's corners on the card differs between them (marker_corners_mm). On
 the right camera's card x cross y points out of the printed face, toward
@@ -34,12 +37,13 @@ camera may read, drops markers that disagree with one flat card (fit_card),
 fits the card's pose (capture.alignment_card_pose), and returns:
 
 - the yaw: the lean of the lens axis along the gutter, from square to the
-  page, positive toward end B; and its band;
+  page, positive toward the back (larger x); and its band;
 - the position: where the lens's optical centre is along the gutter, less
-  the pane's centre, positive toward end B; and its band. The pane's span
-  (PANE_SPAN_MM, the `pane_span_mm` option) is the scanner design's value,
-  not measured, and the card's end A is taken to lie at the pane's front
-  end;
+  the pane's centre, positive toward the back; and its band. The card's
+  front end stops against the wall at the front end of the glass, and the
+  pane's centre is FRONT_STOP_TO_CENTRE_MM from it (the
+  `front_stop_to_centre_mm` option), the design's value, not a
+  measurement;
 - the camera's band: the worse of the two;
 - for information only: the picture's rotation about the lens axis (the
   angle of the card's gutter side against the nearest picture axis,
@@ -110,15 +114,19 @@ POSITION_ACCEPTABLE_MM = 10.0
 # before the interface asks for the camera to be moved toward the gutter.
 GUTTER_OUTSIDE_TOLERANCE_MM = 1.0
 
-# A marker smaller than this in the picture (px a side) is not counted on:
-# the card is too small for a reliable reading while fewer than two of the
-# markers read reach it, and a marker in view below it is not expected to
-# be read.
+# A marker smaller than this in the picture (px a side, 4 px a cell of the
+# marker's 6 x 6) is not counted on: the card is too small for a reliable
+# reading while fewer than two of the markers read reach it, and a marker in
+# view below it is not expected to be read. The floor is the detector's, so
+# it is the same for the 24 mm and the 36 mm markers.
 MIN_MARKER_SIDE_PX = 24
 
-# The glass pane's clear length along the gutter, by the scanner's design
-# (19 in); its centre is half of it from the front end, where end A lies.
-PANE_SPAN_MM = 482.6
+# The distance along the gutter from the card's front end to the pane's
+# centre. The two walls at the ends of the glass are 509.0 mm (20.04 in)
+# apart by design and the camera bar's centre is midway between them; the
+# card's front end stops against the front wall. The design's value, not a
+# measurement.
+FRONT_STOP_TO_CENTRE_MM = 254.5
 
 DEFAULT_DISTANCE_MM = 450.0      # assumed lens-to-card distance, last resort
 DETECT_MAX_SIDE = 2400           # pictures are detected at this size first
@@ -138,9 +146,9 @@ FOCAL_SOLVE_MIN_TILT_DEG = 4.0   # below this the self-calibration is ill-condit
 
 BANDS = ("good", "acceptable", "adjust")
 
-# ---------------------------------------------------------------- the cards (v2)
+# ---------------------------------------------------------------- the cards (v3)
 # Must match the cards' PDFs.
-CARD_VERSION = "v2"
+CARD_VERSION = "v3"
 CARD_W = 265.0                   # along the gutter (x)
 CARD_H = 195.0                   # away from the gutter (y)
 
@@ -150,18 +158,15 @@ CARDS = (LEFT_CAMERA, RIGHT_CAMERA)
 RIGHT_CAMERA_ID_OFFSET = 50
 
 # (id on the left camera's card, x, y, side): x and y are the marker's
-# corner nearest end A and the gutter side. Ids 3 and 7 are on neither card.
+# corner nearest the front end and the gutter side. Ids 3 and 7 are on
+# neither card.
 LAYOUT = (
-    # The core, 16 mm.
-    (0, 166.0, 9.0, 16.0), (1, 192.0, 9.0, 16.0), (2, 218.0, 9.0, 16.0), (4, 244.0, 9.0, 16.0),
-    (5, 166.0, 33.33, 16.0), (6, 192.0, 33.33, 16.0), (8, 218.0, 33.33, 16.0), (9, 244.0, 33.33, 16.0),
-    (10, 166.0, 57.67, 16.0), (11, 192.0, 57.67, 16.0), (12, 218.0, 57.67, 16.0), (13, 244.0, 57.67, 16.0),
-    (14, 166.0, 82.0, 16.0), (15, 192.0, 82.0, 16.0), (16, 218.0, 82.0, 16.0), (17, 244.0, 82.0, 16.0),
-    # The frame, 24 mm.
-    (18, 9.0, 9.0, 24.0), (19, 49.0, 9.0, 24.0), (20, 89.0, 9.0, 24.0), (21, 129.0, 9.0, 24.0),
-    (22, 9.0, 60.0, 24.0), (23, 129.0, 60.0, 24.0), (24, 9.0, 111.0, 24.0), (25, 129.0, 111.0, 24.0),
-    (26, 9.0, 162.0, 24.0), (27, 49.0, 162.0, 24.0), (28, 89.0, 162.0, 24.0), (29, 129.0, 162.0, 24.0),
-    (30, 171.0, 162.0, 24.0), (31, 213.0, 162.0, 24.0), (32, 171.0, 116.0, 24.0), (33, 213.0, 116.0, 24.0),
+    # The front end, 36 mm, clear of the pegs that hold the glass (about 35 and 112 mm from the gutter).
+    (0, 9.0, 48.0, 36.0), (1, 9.0, 140.0, 36.0),
+    # The block near the gutter at the back end, 24 mm, x 167 to 260 and y 9 to 98.
+    (2, 167.0, 9.0, 24.0), (4, 201.5, 9.0, 24.0), (5, 236.0, 9.0, 24.0),
+    (6, 167.0, 41.5, 24.0), (8, 201.5, 41.5, 24.0), (9, 236.0, 41.5, 24.0),
+    (10, 167.0, 74.0, 24.0), (11, 201.5, 74.0, 24.0), (12, 236.0, 74.0, 24.0),
 )
 
 # {card: {id: (x, y, side)}}
@@ -172,8 +177,8 @@ MARKERS = {
 CARD_OF = {mid: card for card, markers in MARKERS.items() for mid in markers}
 
 # +1 where the card's x cross y points out of the printed face, toward the
-# camera; -1 where it points into the page. Seen printed side up with end A
-# toward the viewer, the right camera's card has its gutter side on the
+# camera; -1 where it points into the page. Seen printed side up with the
+# front end toward the viewer, the right camera's card has its gutter side on the
 # right, so x runs away from the viewer and y to the left: x cross y points
 # up out of the sheet. The left camera's card, its mirror image, has y
 # running to the right, and x cross y points down into the sheet.
@@ -237,10 +242,11 @@ def marker_corners_mm(mid):
     """Card coordinates of a marker's corners in ArUco order (TL, TR, BR, BL of the marker's pattern).
 
     The marker's top row (TL to TR) is at the larger y on both cards. Seen
-    printed side up with end A toward the viewer, the marker on the right
-    camera's card is turned a quarter turn counterclockwise, so its left
-    side is toward end A; on the left camera's card it is turned a quarter
-    turn clockwise, so its left side is toward end B.
+    printed side up with the front end toward the viewer, the marker on the
+    right camera's card is turned a quarter turn counterclockwise, so its
+    left side is toward the front end; on the left camera's card it is
+    turned a quarter turn clockwise, so its left side is toward the back
+    end.
     """
     card = CARD_OF[mid]
     x, y, s = MARKERS[card][mid]
@@ -578,8 +584,8 @@ def gutter_position(to_card, w, h):
         "inside": ym < 0,
         "distance_mm": abs(ym),
         "signed_mm": -ym,  # positive: gutter edge inside the picture by that much
-        "end_a_signed_mm": -ya,
-        "end_b_signed_mm": -yb,
+        "front_end_signed_mm": -ya,
+        "back_end_signed_mm": -yb,
         # The picture leaves out more of the page at the gutter than it may.
         "outside_beyond_tolerance": ym >= 0 and abs(ym) > GUTTER_OUTSIDE_TOLERANCE_MM,
     }
@@ -591,7 +597,7 @@ def _square_tilt(R, face):
 
 
 def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM, fit_distortion=True,
-            pane_span_mm=PANE_SPAN_MM):
+            front_stop_to_centre_mm=FRONT_STOP_TO_CENTRE_MM):
     """The reading of one card whose markers {id: corners} were found (at least two)."""
     cv2 = opencv()
     h, w = gray.shape[:2]
@@ -643,9 +649,9 @@ def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM
     up = -face * a[2]                # its part along the page's normal, away from the camera
     total_tilt = _square_tilt(R, face)
     tilt_gutter = math.degrees(math.atan2(a[1], up))   # + : lens points toward the outer edge
-    yaw = math.degrees(math.atan2(a[0], up))           # + : lens points toward end B
+    yaw = math.degrees(math.atan2(a[0], up))           # + : lens points toward the back
     centre = -R.T @ t                # the lens's optical centre in card coordinates
-    position = float(centre[0] - pane_span_mm / 2.0)
+    position = float(centre[0] - front_stop_to_centre_mm)   # + : camera toward the back
 
     # Homography of the undistorted picture, and the maps between picture and card.
     Hu = K @ np.column_stack([R[:, 0], R[:, 1], t])
@@ -713,7 +719,7 @@ def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM
         "yaw_band": yaw_band,
         "position_mm": position,
         "position_band": position_band,
-        "pane_span_mm": float(pane_span_mm),
+        "front_stop_to_centre_mm": float(front_stop_to_centre_mm),
         "band": worse_band(yaw_band, position_band),
         "rotation_deg": float(rot),
         "tilt_deg": float(total_tilt),
@@ -772,7 +778,7 @@ def read_jpeg(jpeg_bytes, *, rotation_deg=0, expect_card=None, **options):
     markers read (markers_found), of those that lie in the picture large
     enough to be read (markers_expected_in_view), and how many markers were
     dropped as disagreeing with the card (markers_dropped). options are
-    analyse's: focal_px, distance_mm, fit_distortion, pane_span_mm.
+    analyse's: focal_px, distance_mm, fit_distortion, front_stop_to_centre_mm.
 
     Raises AlignmentUnavailable when OpenCV cannot be imported.
     """
@@ -785,8 +791,8 @@ def read_jpeg(jpeg_bytes, *, rotation_deg=0, expect_card=None, **options):
 def overlay_jpeg(gray, result):
     """A reduced JPEG of the picture with the reading drawn on it.
 
-    The card's outline in green, its gutter side in red and thicker, its end
-    A in blue and thicker, and the picture's centre lines. No text is drawn:
+    The card's outline in green, its gutter side in red and thicker, its
+    front end in blue and thicker, and the picture's centre lines. No text is drawn:
     the interface writes the reading beside the picture, in the operator's
     language.
     """
@@ -802,7 +808,7 @@ def overlay_jpeg(gray, result):
     if result.get("read"):
         o = (np.array(result["card_outline_px"]) + 0.5) * s - 0.5
         cv2.polylines(img, [np.round(o * 16).astype(np.int32)], True, (0, 200, 0), lw, cv2.LINE_AA, shift=4)
-        # The outline runs gutter side, end B, outer side, end A, 25 points each.
+        # The outline runs gutter side, back end, outer side, front end, 25 points each.
         sides = ((o[:26], (0, 0, 255)), (np.vstack([o[75:], o[:1]]), (255, 0, 0)))
         for side, colour in sides:
             cv2.polylines(img, [np.round(side * 16).astype(np.int32)], False, colour, lw * 2,
@@ -815,7 +821,7 @@ def overlay_jpeg(gray, result):
 
 def summary(result):
     """The readings Captua records for a camera: the result without the outline and the picture's size."""
-    keep = ("card_version", "card", "yaw_deg", "yaw_band", "position_mm", "position_band", "pane_span_mm",
+    keep = ("card_version", "card", "yaw_deg", "yaw_band", "position_mm", "position_band", "front_stop_to_centre_mm",
             "band", "rotation_deg", "tilt_deg", "tilt_about_gutter_deg", "gutter", "dpi_along_gutter",
             "dpi_across_gutter", "card_fill_fraction", "markers_found", "markers_dropped",
             "reprojection_error_px", "focal_mm", "focal_source", "focal_assumed", "distortion")

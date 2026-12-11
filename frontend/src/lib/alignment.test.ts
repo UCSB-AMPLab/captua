@@ -34,8 +34,8 @@ const GUTTER_INSIDE = {
 	inside: true,
 	distance_mm: 4,
 	signed_mm: 4,
-	end_a_signed_mm: 4.2,
-	end_b_signed_mm: 3.8,
+	front_end_signed_mm: 4.2,
+	back_end_signed_mm: 3.8,
 	outside_beyond_tolerance: false
 };
 
@@ -85,8 +85,8 @@ describe('alignmentAdvice', () => {
 		).toEqual([
 			en.align_too_small,
 			en.align_marker_unread,
-			en.align_yaw('A', true),
-			en.align_position(12.34, 'B'),
+			en.align_yaw('toward_front', true),
+			en.align_position(12.34, 'away_from_front'),
 			en.align_gutter_inside(2),
 			en.align_focal_assumed
 		]);
@@ -100,22 +100,42 @@ describe('alignmentAdvice', () => {
 		]);
 	});
 
-	it('turns the camera on its screw toward the other end, a little when acceptable', () => {
+	// The backend's yaw and position are positive toward the back of the glass (away from the
+	// operator), so a positive value is corrected toward the front and a negative one away from it.
+	it('turns the camera on its screw toward the front or away from it, a little when acceptable', () => {
 		const acceptable = alignmentAdvice(reading({ yaw_deg: 0.8, yaw_band: 'acceptable' }), en);
 		expect(acceptable[0]).toBe(
-			'Turn the camera a little on its screw so that it points more toward end A of the card.'
+			'Turn the camera a little on its screw so that it points more toward the front.'
 		);
 		const adjust = alignmentAdvice(reading({ yaw_deg: -2, yaw_band: 'adjust' }), en);
 		expect(adjust[0]).toBe(
-			'Turn the camera on its screw so that it points more toward end B of the card.'
+			'Turn the camera on its screw so that it points more away from the front.'
+		);
+		expect(alignmentAdvice(reading({ yaw_deg: 2, yaw_band: 'adjust' }), en)[0]).toBe(
+			'Turn the camera on its screw so that it points more toward the front.'
 		);
 	});
 
 	it('slides the camera back toward the pane centre by the distance read', () => {
 		const lines = alignmentAdvice(reading({ position_mm: 6.36, position_band: 'acceptable' }), en);
-		expect(lines[1]).toBe('Slide the camera 6.4 mm (0.25 in) toward end A of the card.');
+		expect(lines[1]).toBe('Slide the camera 6.4 mm (0.25 in) toward the front.');
 		const other = alignmentAdvice(reading({ position_mm: -25.4, position_band: 'adjust' }), en);
-		expect(other[1]).toBe('Slide the camera 25.4 mm (1 in) toward end B of the card.');
+		expect(other[1]).toBe('Slide the camera 25.4 mm (1 in) away from the front.');
+	});
+
+	it('never names an end by a letter, in either language', () => {
+		for (const msgs of [en, es]) {
+			const lines = [
+				msgs.align_yaw('toward_front', false),
+				msgs.align_yaw('away_from_front', true),
+				msgs.align_position(3, 'toward_front'),
+				msgs.align_position(3, 'away_from_front'),
+				msgs.align_intro,
+				msgs.align_overlay_alt('x'),
+				msgs.align_d_gutter_value(1, 2, 3)
+			].join(' ');
+			expect(lines).not.toMatch(/\b(end|extremo) [AB]\b|marcado con/);
+		}
 	});
 
 	it('gives no advice on rotation or tilt: they are details only', () => {
@@ -181,8 +201,16 @@ describe('alignmentAdvice', () => {
 			es
 		);
 		expect(lines.slice(0, 2)).toEqual([
-			'Gira la cámara un poco sobre su tornillo para que apunte más hacia el extremo de la tarjeta marcado con A.',
-			'Desliza la cámara 3,3 mm (0,13 in) hacia el extremo de la tarjeta marcado con B.'
+			'Gira la cámara un poco sobre el tornillo para que apunte más hacia el frente.',
+			'Desliza la cámara 3,3 mm (0,13 in) hacia el fondo.'
+		]);
+		const other = alignmentAdvice(
+			reading({ yaw_deg: -2, yaw_band: 'adjust', position_mm: 12, position_band: 'adjust' }),
+			es
+		);
+		expect(other.slice(0, 2)).toEqual([
+			'Gira la cámara sobre el tornillo para que apunte más hacia el fondo.',
+			'Desliza la cámara 12 mm (0,47 in) hacia el frente.'
 		]);
 	});
 });
@@ -197,6 +225,12 @@ describe('alignmentDetails', () => {
 			'331 DPI a lo largo del pliegue central y 331 DPI en sentido perpendicular'
 		);
 		expect(rows.at(-1)).toEqual(['Cuadros leídos', '4 de 4']);
+		expect(rows.find(([label]) => label === es.align_d_gutter)?.[1]).toBe(
+			'4,0 mm (0,16 in); extremo delantero: 4,2 mm (0,17 in); extremo trasero: 3,8 mm (0,15 in)'
+		);
+		expect(
+			alignmentDetails(reading(), en).find(([label]) => label === en.align_d_gutter)?.[1]
+		).toBe('4.0 mm (0.16 in); front end 4.2 mm (0.17 in), back end 3.8 mm (0.15 in)');
 		expect(alignmentDetails({ read: false }, en)).toEqual([]);
 	});
 });
@@ -286,8 +320,8 @@ describe('alignmentDetails, row by row', () => {
 				en.align_d_gutter,
 				en.align_d_gutter_value(
 					r.gutter!.signed_mm,
-					r.gutter!.end_a_signed_mm,
-					r.gutter!.end_b_signed_mm
+					r.gutter!.front_end_signed_mm,
+					r.gutter!.back_end_signed_mm
 				)
 			],
 			[en.align_d_dpi, en.align_d_dpi_value(331.4, 330.6)],
