@@ -306,6 +306,8 @@ export const projects: typeof projectsEs = {
 		n === 1
 			? 'The captured record will be in review. While it is, you cannot move it to another volume.'
 			: `The ${formatCount(n, 'en')} captured records will be in review. While they are, you cannot move them to another volume.`,
+	vol_handover_confirm_keep:
+		'Keep the volume at hand until it has been reviewed. If an image is rejected in review, you will need the volume to capture it again.',
 	vol_handover_confirm_undo: (n: number) =>
 		n === 1
 			? 'If you make a mistake, you can withdraw it with "Withdraw from review".'

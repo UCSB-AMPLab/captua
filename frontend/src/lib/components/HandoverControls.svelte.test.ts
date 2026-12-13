@@ -97,6 +97,30 @@ describe('HandoverControls', () => {
 		expect(onChanged).toHaveBeenCalled();
 	});
 
+	it('send: the dialog tells the cataloguer to keep the volume at hand, between the body and the undo line', async () => {
+		const screen = mount(recs({ captured: 37 }));
+		await screen.getByRole('button', { name: 'Enviar a revisión' }).click();
+
+		const dialog = screen.getByRole('dialog');
+		await expect.element(dialog.getByText(es.vol_handover_confirm_keep)).toBeVisible();
+		const text = dialog.element().textContent ?? '';
+		const body = text.indexOf('quedarán en revisión');
+		const keep = text.indexOf(es.vol_handover_confirm_keep);
+		const undo = text.indexOf('Si te equivocas');
+		expect(body).toBeGreaterThanOrEqual(0);
+		expect(keep).toBeGreaterThan(body);
+		expect(undo).toBeGreaterThan(keep);
+	});
+
+	it('the keep-the-volume advice is the same line in both languages', () => {
+		expect(en.vol_handover_confirm_keep).toBe(
+			'Keep the volume at hand until it has been reviewed. If an image is rejected in review, you will need the volume to capture it again.'
+		);
+		expect(es.vol_handover_confirm_keep).toBe(
+			'Ten el volumen a la mano hasta que se termine de revisar. Si en la revisión se rechaza una imagen, vas a necesitar el volumen para capturarla de nuevo.'
+		);
+	});
+
 	it('send: says how many records Captua left out for having no image (NEH-463)', async () => {
 		promoteSpy.mockResolvedValue({ volume_id: 7, promoted: 3, left_without_image: 1 });
 		const screen = mount(recs({ captured: 3 }));

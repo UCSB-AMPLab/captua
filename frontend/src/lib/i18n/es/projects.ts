@@ -309,6 +309,8 @@ export const projects = {
 		n === 1
 			? 'El registro capturado quedará en revisión. Mientras lo esté, no podrás moverlo a otro volumen.'
 			: `Los ${formatCount(n, 'es')} registros capturados quedarán en revisión. Mientras lo estén, no podrás moverlos a otro volumen.`,
+	vol_handover_confirm_keep:
+		'Ten el volumen a la mano hasta que se termine de revisar. Si en la revisión se rechaza una imagen, vas a necesitar el volumen para capturarla de nuevo.',
 	vol_handover_confirm_undo: (n: number): string =>
 		n === 1
 			? 'Si te equivocas, puedes retirarlo con "Retirar de revisión".'

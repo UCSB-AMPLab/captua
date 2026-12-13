@@ -323,6 +323,7 @@
 					{$m.vol_handover_confirm_title}
 				</h3>
 				<p class="handover-body s-handover-controls">{$m.vol_handover_confirm_body(sendCount)}</p>
+				<p class="handover-body s-handover-controls">{$m.vol_handover_confirm_keep}</p>
 				<p class="handover-body s-handover-controls">{$m.vol_handover_confirm_undo(sendCount)}</p>
 				<div class="handover-actions s-handover-controls">
 					<button class="btn btn-ghost s-handover-controls" disabled={busy} onclick={closeDialog}
