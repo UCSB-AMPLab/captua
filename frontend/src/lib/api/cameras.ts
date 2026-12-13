@@ -244,6 +244,8 @@ export interface AlignmentCamera {
 	state: 'missing' | 'stale' | 'recorded';
 	band: AlignmentBand | null;
 	alignment: AlignmentRecord | null;
+	// Why a stale alignment is stale: another pair or role, or another card version.
+	stale_reason?: 'pair' | 'card' | null;
 }
 
 export interface AlignmentStatus {

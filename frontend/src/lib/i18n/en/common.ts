@@ -195,6 +195,8 @@ export const common: typeof commonEs = {
 		'Captua has no record of how the cameras are aligned. Photograph the alignment card with each camera.',
 	dash_align_stale:
 		'The cameras were connected as another pair after their alignment was recorded. Photograph the alignment card with each camera again.',
+	dash_align_stale_card:
+		"The cameras' alignment was recorded with an earlier version of the alignment card. Print the current cards and photograph each one with its camera.",
 	dash_align_adjust_title: 'A camera needs adjusting',
 	dash_align_adjust:
 		"A camera's recorded alignment is outside the limits. Until an alignment within the limits is recorded, only an administrator can capture. Adjust the camera, then photograph the alignment card with it again.",

@@ -583,6 +583,8 @@ class AlignmentCamera(BaseModel):
 	# The stored value, as CameraRegistry.set_alignment wrote it: recorded_at,
 	# recorded_by, role, pair and readings (capture.alignment_card.summary).
 	alignment: Optional[dict] = None
+	# Why a stale alignment is stale: "pair" (another pair or role), "card" (another card version).
+	stale_reason: Optional[Literal["pair", "card"]] = None
 
 
 class AlignmentStatus(BaseModel):

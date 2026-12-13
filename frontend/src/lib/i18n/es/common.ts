@@ -196,6 +196,8 @@ export const common = {
 		'Captua no tiene registrada la alineación de las cámaras. Fotografía la tarjeta de alineación con cada cámara.',
 	dash_align_stale:
 		'Las cámaras conectadas ya no son el mismo par que cuando se registró su alineación. Vuelve a fotografiar la tarjeta de alineación con cada cámara.',
+	dash_align_stale_card:
+		'La alineación de las cámaras se registró con una versión anterior de la tarjeta de alineación. Imprime las tarjetas actuales y fotografía cada una con su cámara.',
 	dash_align_adjust_title: 'Hay que ajustar una cámara',
 	dash_align_adjust:
 		'La alineación registrada de una cámara está por fuera de los límites. Mientras no se registre una alineación dentro de los límites, Captua solo permite capturar a un administrador. Ajusta la cámara y vuelve a fotografiar con ella la tarjeta de alineación.',

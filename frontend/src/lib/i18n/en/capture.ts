@@ -540,6 +540,8 @@ export const capture: typeof captureEs = {
 	align_recorded: (date: string, by: string) => `Recorded on ${date} by ${by}.`,
 	align_not_recorded: 'Not recorded yet.',
 	align_stale: 'Recorded for another pair of cameras. Photograph the card again.',
+	align_stale_card:
+		'Recorded with an earlier version of the card. Print the current cards and photograph the card again.',
 	align_failed:
 		'Captua could not photograph the card. Check that the camera is on and connected, then try again.',
 	align_unavailable:

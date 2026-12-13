@@ -28,8 +28,9 @@ async function settle() {
 const camera = (
 	role: 'left' | 'right',
 	state: AlignmentCamera['state'],
-	band: AlignmentCamera['band'] = null
-) => ({ role, hardware_id: role, state, band, alignment: null }) as AlignmentCamera;
+	band: AlignmentCamera['band'] = null,
+	stale_reason: AlignmentCamera['stale_reason'] = null
+) => ({ role, hardware_id: role, state, band, alignment: null, stale_reason }) as AlignmentCamera;
 const status = (cameras: AlignmentCamera[]): AlignmentStatus => ({
 	step_due: cameras.some((c) => c.state !== 'recorded'),
 	available: true,
@@ -59,6 +60,28 @@ describe('AlignmentNotice', () => {
 		expect(notice()?.getAttribute('data-alignment-notice')).toBe('missing');
 		expect(container.textContent).toContain(en.dash_align_missing);
 		expect(container.querySelector('a')?.getAttribute('href')).toBe('/live-preview?alignment=1');
+	});
+
+	it('names the card when every stale camera was recorded with an earlier card', async () => {
+		signIn('admin');
+		const read = vi
+			.spyOn(camerasApi, 'getAlignment')
+			.mockResolvedValue(
+				status([camera('left', 'stale', null, 'card'), camera('right', 'stale', null, 'card')])
+			);
+		const first = render(AlignmentNotice);
+		await settle();
+		expect(first.container.textContent).toContain(en.dash_align_stale_card);
+		first.unmount();
+
+		// One camera stale by the pair: the more general instruction.
+		read.mockResolvedValue(
+			status([camera('left', 'stale', null, 'card'), camera('right', 'stale', null, 'pair')])
+		);
+		const second = render(AlignmentNotice);
+		await settle();
+		expect(second.container.textContent).toContain(en.dash_align_stale);
+		expect(second.container.textContent).not.toContain(en.dash_align_stale_card);
 	});
 
 	it('asks again for a pair recorded before, and says first when a camera needs adjusting', async () => {

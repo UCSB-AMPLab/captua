@@ -34,6 +34,13 @@
 		return () => (alive = false);
 	});
 
+	// Every stale camera was recorded with an earlier card, not for another pair.
+	let staleByCard = $derived(
+		!!status &&
+			status.cameras.some((c) => c.state === 'stale') &&
+			status.cameras.filter((c) => c.state === 'stale').every((c) => c.stale_reason === 'card')
+	);
+
 	let kind = $derived.by((): 'adjust' | 'missing' | 'stale' | null => {
 		if (!isAdmin || !status) return null;
 		if (status.cameras.some((c) => c.state === 'recorded' && c.band === 'adjust')) return 'adjust';
@@ -52,7 +59,9 @@
 				? $m.dash_align_adjust
 				: kind === 'missing'
 					? $m.dash_align_missing
-					: $m.dash_align_stale}
+					: staleByCard
+						? $m.dash_align_stale_card
+						: $m.dash_align_stale}
 		</p>
 		<div class="notice-actions">
 			<a class="btn btn-primary" href="/live-preview?alignment=1">{$m.dash_align_go}</a>

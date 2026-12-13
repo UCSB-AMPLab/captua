@@ -151,7 +151,8 @@
 	}
 
 	function recordedLine(camera: AlignmentCamera | undefined): string {
-		if (camera?.state === 'stale') return $m.align_stale;
+		if (camera?.state === 'stale')
+			return camera.stale_reason === 'card' ? $m.align_stale_card : $m.align_stale;
 		if (!camera || camera.state === 'missing' || !camera.alignment) return $m.align_not_recorded;
 		const date = formatApiDate(camera.alignment.recorded_at, $locale, {
 			dateStyle: 'medium',

@@ -176,7 +176,25 @@ def test_evaluate_reads_a_record_of_another_role_or_pair_as_stale():
         assert evaluate({A: old}, pair)["cameras"]["left"]["state"] == "stale"
     none = evaluate({A: rec}, None)
     assert none["step_due"] is True and none["cameras"]["left"] == {
-        "role": "left", "hardware_id": None, "state": "missing", "band": None, "alignment": None}
+        "role": "left", "hardware_id": None, "state": "missing", "band": None, "alignment": None,
+        "stale_reason": None}
+
+
+def test_a_stale_alignment_says_whether_the_pair_or_the_card_made_it_stale():
+    pair = {"left": A, "right": B}
+    rec = {"role": "left", "pair": dict(pair), "readings": {"band": "good", "card_version": "v3"}}
+    old_card = {**rec, "readings": {"band": "good", "card_version": "v1"}}
+
+    def left(stored, confirmed=pair):
+        return evaluate({A: stored}, confirmed)["cameras"]["left"]
+
+    assert left({**rec, "role": "right"})["stale_reason"] == "pair"
+    assert left({**rec, "pair": {"left": A, "right": "other"}})["stale_reason"] == "pair"
+    assert left(old_card)["stale_reason"] == "card"
+    # Both at once: the pair comes first.
+    assert left({**old_card, "role": "right"})["stale_reason"] == "pair"
+    assert left(rec)["state"] == "recorded" and left(rec)["stale_reason"] is None
+    assert left(rec, None)["state"] == "missing" and left(rec, None)["stale_reason"] is None
 
 
 def test_an_alignment_recorded_with_the_first_card_is_stale_and_refuses_nothing(rig, reader):

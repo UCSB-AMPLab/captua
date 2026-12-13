@@ -583,6 +583,8 @@ export const capture = {
 	align_recorded: (date: string, by: string): string => `Registrada el ${date} por ${by}.`,
 	align_not_recorded: 'Todavía no está registrada.',
 	align_stale: 'Está registrada para otro par de cámaras. Vuelve a fotografiar la tarjeta.',
+	align_stale_card:
+		'Está registrada con una versión anterior de la tarjeta. Imprime las tarjetas actuales y vuelve a fotografiar la tarjeta.',
 	align_failed:
 		'Captua no pudo fotografiar la tarjeta. Revisa que la cámara esté encendida y conectada, y vuelve a intentarlo.',
 	align_unavailable:

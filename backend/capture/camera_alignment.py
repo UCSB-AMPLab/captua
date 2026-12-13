@@ -17,7 +17,9 @@ camera's alignment is:
   the one Captua reads now (capture.alignment_card.CARD_VERSION). Confirming
   the pages again after the bodies were reconnected as another pair, or
   exchanged, makes every recorded alignment stale, so Captua asks for the
-  step again as it asks which camera is which;
+  step again as it asks which camera is which. The key `stale_reason` says
+  which: `pair` for the pair or the role, `card` for the card's version
+  alone (the pair takes precedence when both apply);
 - `recorded`: recorded with the pair confirmed now, with its band.
 
 The step is due while either role is not `recorded`. A unit where the step
@@ -48,23 +50,27 @@ def evaluate(alignments, confirmed_pair):
 
     Returns:
         {"step_due": bool, "cameras": {role: {...}}}, where each camera is
-        {"role", "hardware_id", "state", "band", "alignment"}: hardware_id
-        is None without a confirmed pair; band is the recorded camera's band
-        and None unless the state is `recorded`; alignment is the stored
-        value, as it is, or None.
+        {"role", "hardware_id", "state", "band", "alignment", "stale_reason"}:
+        hardware_id is None without a confirmed pair; band is the recorded
+        camera's band and None unless the state is `recorded`; alignment is
+        the stored value, as it is, or None; stale_reason is `pair` or
+        `card` when the state is `stale` and None otherwise.
     """
     alignments = alignments or {}
     cameras = {}
     for role in ROLES:
         hw_id = (confirmed_pair or {}).get(role)
         stored = alignments.get(hw_id) if hw_id else None
+        stale_reason = None
         if not hw_id or not isinstance(stored, dict):
             state = MISSING
         elif stored.get("role") != role or stored.get("pair") != {"left": confirmed_pair.get("left"),
                                                                      "right": confirmed_pair.get("right")}:
             state = STALE
+            stale_reason = "pair"
         elif ((stored.get("readings") or {}).get("card_version")) != CARD_VERSION:
             state = STALE
+            stale_reason = "card"
         else:
             state = RECORDED
         readings = (stored or {}).get("readings") or {}
@@ -74,6 +80,7 @@ def evaluate(alignments, confirmed_pair):
             "state": state,
             "band": readings.get("band") if state == RECORDED else None,
             "alignment": stored if isinstance(stored, dict) else None,
+            "stale_reason": stale_reason,
         }
     return {
         "step_due": any(camera["state"] != RECORDED for camera in cameras.values()),

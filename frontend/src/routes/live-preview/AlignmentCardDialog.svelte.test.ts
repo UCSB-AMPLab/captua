@@ -149,6 +149,21 @@ describe('AlignmentCardDialog', () => {
 		);
 	});
 
+	it('names the card, not the pair, when the card is of an earlier version', async () => {
+		vi.spyOn(camerasApi, 'getAlignment').mockResolvedValue({
+			...STATUS,
+			cameras: [
+				STATUS.cameras[0],
+				{ ...STATUS.cameras[1], state: 'stale', stale_reason: 'card' }
+			]
+		});
+		render(AlignmentCardDialog, { mode: 'step', leftIndex: 0, onClose: () => {} });
+		await settle();
+
+		expect(text(pane('right'))).toContain(en.align_stale_card);
+		expect(text(pane('right'))).not.toContain(en.align_stale);
+	});
+
 	it('records in the step and shows what is recorded for each camera', async () => {
 		const status = vi.spyOn(camerasApi, 'getAlignment').mockResolvedValue(STATUS);
 		const record = vi.spyOn(camerasApi, 'recordAlignment').mockResolvedValue(reading(1, true));
