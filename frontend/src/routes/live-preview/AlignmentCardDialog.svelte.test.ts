@@ -152,10 +152,7 @@ describe('AlignmentCardDialog', () => {
 	it('names the card, not the pair, when the card is of an earlier version', async () => {
 		vi.spyOn(camerasApi, 'getAlignment').mockResolvedValue({
 			...STATUS,
-			cameras: [
-				STATUS.cameras[0],
-				{ ...STATUS.cameras[1], state: 'stale', stale_reason: 'card' }
-			]
+			cameras: [STATUS.cameras[0], { ...STATUS.cameras[1], state: 'stale', stale_reason: 'card' }]
 		});
 		render(AlignmentCardDialog, { mode: 'step', leftIndex: 0, onClose: () => {} });
 		await settle();
