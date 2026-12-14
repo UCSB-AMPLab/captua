@@ -356,6 +356,8 @@ TRACKED_CAMERA_ROUTES = {
     ("PUT", "/dslr/{camera_index}/settings"), ("POST", "/rescan"), ("PUT", "/exposure"),
     # The alignment card's reads take a test capture (NEH-462).
     ("POST", "/alignment-check/{camera_index}"), ("POST", "/alignment/{camera_index}"),
+    # The live reading opens the camera for a preview frame.
+    ("POST", "/alignment-live/{camera_index}"),
 }
 
 

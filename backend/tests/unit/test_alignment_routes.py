@@ -126,11 +126,11 @@ def _reading(band="good", read=True):
 @pytest.fixture(autouse=True)
 def _no_live_state():
     """The live reading's process memory (calibrations and page roles) starts empty in every test."""
-    from app.api import cameras_preview
+    from app.api import cameras_alignment
 
-    cameras_preview.forget_alignment_live_state()
+    cameras_alignment.forget_alignment_live_state()
     yield
-    cameras_preview.forget_alignment_live_state()
+    cameras_alignment.forget_alignment_live_state()
 
 
 @pytest.fixture
@@ -535,33 +535,33 @@ def test_a_zoom_change_clears_the_cameras_calibration(rig, reader, monkeypatch, 
 
 
 def test_another_body_at_the_index_clears_the_calibration(rig, reader, monkeypatch):
-    from app.api import cameras_preview
+    from app.api import cameras_alignment
 
     _identifying(monkeypatch, rig)
     clock = [1000.0]
-    monkeypatch.setattr(cameras_preview, "_now", lambda: clock[0])
+    monkeypatch.setattr(cameras_alignment, "_now", lambda: clock[0])
     _photograph(rig, monkeypatch, reader)
     _stub_preview(monkeypatch)
     assert _live(rig)["calibrated"] is True
 
     rig.backend.rows[1]["hardware_id"] = "canoneosrebelt7_3333333"
-    clock[0] += cameras_preview.LIVE_ROLE_TTL_S + 1
+    clock[0] += cameras_alignment.LIVE_ROLE_TTL_S + 1
 
     assert _live(rig)["calibrated"] is False
 
 
 def test_the_live_reading_lists_the_cameras_once_in_ten_seconds(rig, reader, monkeypatch):
-    from app.api import cameras_preview
+    from app.api import cameras_alignment
 
     clock = [1000.0]
-    monkeypatch.setattr(cameras_preview, "_now", lambda: clock[0])
+    monkeypatch.setattr(cameras_alignment, "_now", lambda: clock[0])
     _stub_preview(monkeypatch)
 
     for _ in range(3):
         _live(rig)
         clock[0] += 3.0
     assert rig.backend.listings == 1
-    clock[0] += cameras_preview.LIVE_ROLE_TTL_S
+    clock[0] += cameras_alignment.LIVE_ROLE_TTL_S
     _live(rig)
     assert rig.backend.listings == 2
     assert reader["cards"] == ["left_camera"] * 4

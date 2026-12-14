@@ -75,6 +75,7 @@ HELD_ROUTES = {
     ("POST", "/cameras/calibrate/white-balance/manual"),
     ("POST", "/cameras/"), ("PUT", "/cameras/settings/{id}"), ("DELETE", "/cameras/settings/{id}"),
     ("POST", "/cameras/alignment-check/{camera_index}"), ("POST", "/cameras/alignment/{camera_index}"),
+    ("POST", "/cameras/alignment-live/{camera_index}"),
     ("POST", "/volumes/{volume_id}/colour-card/sets"),
     ("POST", "/volumes/{volume_id}/colour-card/sets/{set_id}/shots"),
     ("POST", "/volumes/{volume_id}/colour-card/skip"),

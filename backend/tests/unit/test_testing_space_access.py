@@ -91,6 +91,7 @@ ROLE_LISTS_BEFORE = {
     ('POST', '/cameras/test-capture/{camera_index}'): (('admin', 'operator'),),
     ('GET', '/cameras/alignment'): (('admin', 'operator', 'reviewer'),),
     ('POST', '/cameras/alignment-check/{camera_index}'): (('admin', 'operator'),),
+    ('POST', '/cameras/alignment-live/{camera_index}'): (('admin', 'operator'),),
     ('POST', '/cameras/alignment/{camera_index}'): (('admin',),),
     ('POST', '/cameras/capture'): (('admin', 'operator'),),
     ('POST', '/cameras/capture/dual'): (('admin', 'operator'),),

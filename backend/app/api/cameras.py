@@ -5,8 +5,9 @@ modules, by concern:
 
 * app.api.cameras_devices: device listing and set-up, roles, rescan, side,
   capabilities, and the set-up refusals of a capture.
-* app.api.cameras_preview: live preview, focus, camera controls, test
-  capture and the alignment card.
+* app.api.cameras_preview: live preview, focus, camera controls and test
+  capture.
+* app.api.cameras_alignment: the alignment card.
 * app.api.cameras_capture: the single and paired captures, the focal length
   notice and capture requests, with app.api.cameras_capture_checks (the
   refusals) and app.api.cameras_capture_records (what a capture writes).
@@ -44,22 +45,24 @@ from app.api.cameras_devices import (
 	set_camera_side,
 )
 from app.api.cameras_preview import (
-	AlignmentLiveReading,
-	AlignmentReading,
-	AlignmentStatus,
 	FocusResponse,
 	apply_camera_settings,
-	check_alignment,
-	check_alignment_live,
 	flush_preview_tmp_files,
-	get_alignment,
 	get_camera_preview,
 	get_focus,
 	lock_camera_focus,
-	record_alignment,
 	set_focus,
 	test_capture,
 	unlock_camera_focus,
+)
+from app.api.cameras_alignment import (
+	AlignmentLiveReading,
+	AlignmentReading,
+	AlignmentStatus,
+	check_alignment,
+	check_alignment_live,
+	get_alignment,
+	record_alignment,
 )
 from app.api.cameras_capture import (
 	CaptureResponse,
@@ -125,6 +128,8 @@ router.post("/focus-lock/{camera_index}", dependencies=_CAMERA_BUSY)(lock_camera
 router.delete("/focus-lock/{camera_index}", dependencies=[_CAMERA_HOLD])(unlock_camera_focus)
 router.post("/settings/{camera_index}", dependencies=_CAMERA_BUSY)(apply_camera_settings)
 router.post("/test-capture/{camera_index}", dependencies=_CAMERA_BUSY)(test_capture)
+
+# app.api.cameras_alignment
 router.get("/alignment", response_model=AlignmentStatus)(get_alignment)
 router.post("/alignment-check/{camera_index}", response_model=AlignmentReading, dependencies=_CAMERA_BUSY)(check_alignment)
 router.post("/alignment-live/{camera_index}", response_model=AlignmentLiveReading, dependencies=_CAMERA_BUSY)(check_alignment_live)
