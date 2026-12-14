@@ -516,7 +516,7 @@ export const capture = {
 	align_check_open: 'Revisar la alineación con la tarjeta',
 	align_step_open: 'Registrar la alineación de las cámaras',
 	align_intro:
-		'Pon la tarjeta de cada cámara plana sobre la página que esa cámara fotografía, con el lado del pliegue contra el pliegue central y el extremo delantero contra el borde del vidrio más cercano a ti. Después, fotografía cada tarjeta con su cámara.',
+		'Pon la tarjeta de cada cámara plana sobre la página que esa cámara fotografía, con el lado del pliegue contra el pliegue central y el extremo delantero contra la pared que bordea el vidrio por el lado más cercano a ti. Después, fotografía cada tarjeta con su cámara.',
 	align_check_note:
 		'Captua no registra el resultado de esta revisión, así que lo que está registrado para las cámaras no cambia.',
 	align_step_note:
@@ -546,24 +546,11 @@ export const capture = {
 		'La tarjeta ocupa una parte demasiado pequeña de la foto para que la lectura sea confiable. Acerca la cámara a la página o usa más zoom.',
 	align_marker_unread:
 		'Algunos cuadros de la tarjeta están en la foto, pero Captua no pudo leerlos. Revisa si tienen reflejos o sombras, o si algo los tapa.',
-	align_yaw_ok: 'Giro sobre el tornillo: no hay que cambiar nada.',
-	align_yaw: (direction: 'toward_front' | 'away_from_front', little: boolean): string =>
-		`Gira la cámara ${little ? 'un poco ' : ''}sobre el tornillo para que apunte más hacia ${direction === 'toward_front' ? 'el frente' : 'el fondo'}.`,
-	align_position_ok: 'Posición a lo largo del pliegue central: no hay que cambiar nada.',
-	align_position: (mm: number, direction: 'toward_front' | 'away_from_front'): string =>
-		`Desliza la cámara ${formatDecimal(mm, 'es', 1)} mm (${formatDecimal(mm / 25.4, 'es', 2)} in) hacia ${direction === 'toward_front' ? 'el frente' : 'el fondo'}.`,
-	align_gutter_inside: (mm: number): string =>
-		`El lado del pliegue está ${formatDecimal(mm, 'es', 1)} mm (${formatDecimal(mm / 25.4, 'es', 2)} in) dentro de la foto: la foto incluye ${formatDecimal(mm, 'es', 1)} mm de la página de enfrente.`,
-	align_gutter_outside: (mm: number, move: boolean): string =>
-		move
-			? `El lado del pliegue está ${formatDecimal(mm, 'es', 1)} mm (${formatDecimal(mm / 25.4, 'es', 2)} in) fuera de la foto: a la foto le faltan ${formatDecimal(mm, 'es', 1)} mm de esta página junto al pliegue central. Mueve la cámara hacia el pliegue central.`
-			: `El lado del pliegue está ${formatDecimal(mm, 'es', 1)} mm (${formatDecimal(mm / 25.4, 'es', 2)} in) fuera de la foto.`,
-	align_focal_assumed:
-		'Los datos de la foto no incluyen la distancia focal, así que Captua supuso una: las cifras calculadas pueden tener un error del 20 % o más.',
 	align_details: 'Detalles',
+	align_d_aim: 'Hacia dónde apunta la cámara (positivo: hacia el fondo)',
 	align_d_yaw: 'Giro sobre el tornillo',
 	align_d_position: 'Posición a lo largo del pliegue central',
-	align_d_position_value: (mm: number): string =>
+	align_d_mm: (mm: number): string =>
 		`${formatDecimal(mm, 'es', 1, 1)} mm (${formatDecimal(mm / 25.4, 'es', 2, 2)} in)`,
 	align_d_rotation: 'Giro de la foto',
 	align_d_tilt_gutter: 'Inclinación respecto al lado del pliegue',
@@ -593,21 +580,25 @@ export const capture = {
 	align_overlay_alt: (camera: string): string =>
 		`La foto que tomó ${camera}, con el contorno de la tarjeta en verde, el lado del pliegue en rojo y el extremo delantero en azul`,
 	// The live alignment view: one camera at a time, read from its preview
-	// while the person turns and slides it; a photograph confirms. A camera
-	// in align_live_next is the camera itself, not its role.
+	// while the person turns and slides it; a photograph confirms. The aim is
+	// where the camera points along the gutter. A camera in align_live_next is
+	// the camera itself, not its role.
 	align_live_title: 'Alinear las cámaras',
 	align_live_unchecked: 'Sin revisar',
 	align_live_badge: 'En vivo',
 	align_live_photo_badge: 'Foto',
-	align_live_turn_ok: 'Apunta derecho a la página',
-	align_live_turn: (direction: 'toward_front' | 'away_from_front', little: boolean): string =>
-		`Gira la cámara ${little ? 'un poco ' : ''}hacia ${direction === 'toward_front' ? 'el frente' : 'el fondo'}`,
-	align_live_slide_ok: 'Centrada',
-	align_live_slide: (mm: number, direction: 'toward_front' | 'away_from_front'): string =>
-		`Desliza la cámara ${formatDecimal(mm, 'es', mm >= 10 ? 0 : 1)} mm hacia ${direction === 'toward_front' ? 'el frente' : 'el fondo'}`,
+	align_live_aim_title: 'Hacia dónde apunta la cámara',
+	align_aim_ok: 'La cámara apunta al centro de la página',
+	align_aim_figure: (mm: number): string =>
+		Math.abs(mm) < 0.05
+			? '0 mm'
+			: `${formatDecimal(Math.abs(mm), 'es', 1)} mm hacia ${mm > 0 ? 'el fondo' : 'el frente'}`,
+	align_aim: (mm: number, direction: 'toward_front' | 'toward_back'): string =>
+		`Haz que la cámara apunte ${formatDecimal(mm, 'es', 1)} mm (${formatDecimal(mm / 25.4, 'es', 2)} in) más hacia ${direction === 'toward_front' ? 'el frente' : 'el fondo'}: desliza la cámara o gírala sobre el tornillo.`,
+	align_live_turn: (direction: 'toward_front' | 'toward_back'): string =>
+		`Gira la cámara sobre el tornillo para que apunte más hacia ${direction === 'toward_front' ? 'el frente' : 'el fondo'}.`,
 	align_live_front: 'frente',
 	align_live_back: 'fondo',
-	align_live_square: 'recta',
 	align_live_centered: 'centrada',
 	align_live_gutter_title: 'Pliegue central',
 	align_live_gutter_inside: (mm: number): string =>

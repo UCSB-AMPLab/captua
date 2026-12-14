@@ -13,8 +13,9 @@
 // released when it pauses, and when the view is closed. The step shows the
 // recorded bands on the tabs and reads them again after a recorded
 // photograph. "Print the cards" and "Details" open panels that Escape
-// closes before the view. The meter's marker and the arrows follow the
-// sign of the reading.
+// closes before the view. One meter shows where the camera points along the
+// gutter, front at the left end; the advice follows the sign of the aim, and
+// a photograph whose turn is in the band adjust adds the turn advice.
 //
 // Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -68,8 +69,8 @@ const PIXEL =
 	'/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
 
 const LIMITS = {
-	yaw_deg: [0.5, 1.5] as [number, number],
-	position_mm: [3, 10] as [number, number]
+	aim_mm: [5, 15] as [number, number],
+	yaw_deg: [3] as [number]
 };
 
 function result(over: Partial<AlignmentResult> = {}): AlignmentResult {
@@ -79,10 +80,11 @@ function result(over: Partial<AlignmentResult> = {}): AlignmentResult {
 		markers_found: [0, 1, 2, 4],
 		markers_expected_in_view: [0, 1, 2, 4],
 		card_too_small: false,
+		aim_mm: 18,
+		aim_band: 'adjust',
 		yaw_deg: 1.8,
-		yaw_band: 'adjust',
+		yaw_band: null,
 		position_mm: 6,
-		position_band: 'acceptable',
 		band: 'adjust',
 		rotation_deg: 0.1,
 		tilt_deg: 2.3,
@@ -121,10 +123,11 @@ function liveAnswer(
 
 function reading(cameraIndex: number, recorded = false, over: Partial<AlignmentResult> = {}) {
 	const r = result({
+		aim_mm: 1,
+		aim_band: 'good',
 		yaw_deg: 0.2,
 		yaw_band: 'good',
 		position_mm: 1,
-		position_band: 'good',
 		band: 'good',
 		...over
 	});
@@ -274,7 +277,7 @@ describe('AlignmentCardDialog, the live view', () => {
 		expect(text(q('.al-live-badge'))).toBe(en.align_live_photo_badge);
 		expect(status()).toBe(en.align_live_photo_done(false));
 		expect(text(tab('right'))).toContain(en.align_band('good'));
-		expect(q('[data-alignment-turn]')?.getAttribute('data-alignment-turn')).toBe('good');
+		expect(q('[data-alignment-aim]')?.getAttribute('data-alignment-aim')).toBe('good');
 
 		const next = q('[data-alignment-next]') as HTMLButtonElement;
 		expect(text(next)).toBe('Next: the right camera');
@@ -305,10 +308,9 @@ describe('AlignmentCardDialog, the live view', () => {
 		render(AlignmentCardDialog, { mode: 'check', onClose: () => {} });
 		await settle();
 
-		expect(q('[data-alignment-turn]')!.classList.contains('al-live-card-dim')).toBe(true);
-		expect(q('[data-alignment-slide]')!.classList.contains('al-live-card-dim')).toBe(true);
+		expect(q('[data-alignment-aim]')!.classList.contains('al-live-card-dim')).toBe(true);
 		expect(q('[data-alignment-marker]')).toBeNull();
-		expect(q('[data-alignment-arrow]')).toBeNull();
+		expect(text(q('[data-alignment-aim] .al-live-headline'))).toBe('—');
 		expect(status()).toBe(en.align_not_read('one_marker'));
 		expect((q('[data-alignment-details]') as HTMLButtonElement).disabled).toBe(true);
 	});
@@ -325,30 +327,20 @@ describe('AlignmentCardDialog, the live view', () => {
 		render(AlignmentCardDialog, { mode: 'check', onClose: () => {} });
 		await settle();
 		expect(status()).toBe(en.align_live_status);
-		expect(text(q('[data-alignment-turn] .al-live-headline'))).toBe('Turn it toward the front');
-		expect(text(q('[data-alignment-turn] .al-live-figure'))).toBe('1.8°');
-		expect(text(q('[data-alignment-slide] .al-live-headline'))).toBe(
-			'Slide it 6 mm toward the front'
+		expect(text(q('[data-alignment-aim] .al-live-headline'))).toBe(
+			'Point the camera 18 mm (0.71 in) toward the front: slide it, or turn it on its screw.'
 		);
-		expect(text(q('[data-alignment-slide] .al-live-figure'))).toBe('6.0 mm (0.24 in)');
+		expect(text(q('[data-alignment-aim] .al-live-figure'))).toBe('18 mm toward the back');
 		expect(text(q('[data-alignment-gutter]'))).toContain(
 			'3.0 mm (0.12 in) of the facing page in the picture'
 		);
 		expect(text(q('[data-alignment-fixed]'))).toContain('Tilt 2.3° · rotation 0.1°');
 
-		live.mockResolvedValue(
-			liveAnswer(1, {
-				yaw_deg: 0.2,
-				yaw_band: 'good',
-				position_mm: 1,
-				position_band: 'good',
-				band: 'good'
-			})
-		);
+		live.mockResolvedValue(liveAnswer(1, { aim_mm: 2, aim_band: 'good', band: 'good' }));
 		await wait(400);
 		expect(status()).toBe(en.align_live_status_good);
-		expect(text(q('[data-alignment-turn] .al-live-headline'))).toBe(en.align_live_turn_ok);
-		expect(text(q('[data-alignment-slide] .al-live-headline'))).toBe(en.align_live_slide_ok);
+		expect(text(q('[data-alignment-aim] .al-live-headline'))).toBe(en.align_aim_ok);
+		expect(text(q('[data-alignment-aim]'))).not.toContain('Point the camera');
 
 		live.mockResolvedValue(liveAnswer(1, { card_too_small: true }));
 		await wait(400);
@@ -467,78 +459,131 @@ describe('AlignmentCardDialog, the live view', () => {
 		expect(q('[data-alignment-resume]')).not.toBeNull();
 	});
 
-	it('puts the marker right of centre and draws the corrections toward the front for positive values', async () => {
-		vi.spyOn(camerasApi, 'liveAlignment').mockResolvedValue(liveAnswer(1));
+	it('puts the marker at the aim, front at the left end, back at the right, stopped at the ends', async () => {
+		const live = vi
+			.spyOn(camerasApi, 'liveAlignment')
+			.mockResolvedValue(liveAnswer(1, { aim_mm: -20, aim_band: 'adjust' }));
 		render(AlignmentCardDialog, { mode: 'check', onClose: () => {} });
+		const marker = () =>
+			Number(q('[data-alignment-aim] [data-alignment-marker]')!.dataset.alignmentMarker);
+		const seen: number[] = [];
 		await settle();
-		const turnMarker = Number(
-			q('[data-alignment-turn] [data-alignment-marker]')!.dataset.alignmentMarker
-		);
-		const slideMarker = Number(
-			q('[data-alignment-slide] [data-alignment-marker]')!.dataset.alignmentMarker
-		);
-		expect(turnMarker).toBeGreaterThan(50);
-		expect(slideMarker).toBeGreaterThan(50);
-		expect(q('[data-alignment-turn] [data-alignment-arrow]')!.dataset.alignmentArrow).toBe(
-			'counterclockwise'
-		);
-		expect(q('[data-alignment-slide] [data-alignment-arrow]')!.dataset.alignmentArrow).toBe('left');
-		expect(q('[data-alignment-turn] svg')!.getAttribute('aria-label')).toBe(
-			'Turn it toward the front'
-		);
-		expect(q('[data-alignment-turn] .al-live-camera')!.getAttribute('transform')).toBe(
-			'rotate(14.4 120 111)'
-		);
-		expect(q('[data-alignment-slide] .al-live-camera')!.getAttribute('transform')).toBe(
-			'translate(18 0)'
-		);
+		seen.push(marker());
+		for (const aim of [-5, 0, 5, 20, 30]) {
+			live.mockResolvedValue(liveAnswer(1, { aim_mm: aim, aim_band: 'adjust' }));
+			await wait(400);
+			seen.push(marker());
+		}
+		expect(seen).toEqual([0, 37.5, 50, 62.5, 100, 100]);
+		const labels = [...q('[data-alignment-aim] .al-live-meter-labels')!.children].map(text);
+		expect(labels).toEqual([en.align_live_front, en.align_live_centered, en.align_live_back]);
 	});
 
-	it('puts the marker left of centre and draws the corrections away from the front for negative values', async () => {
-		vi.spyOn(camerasApi, 'liveAlignment').mockResolvedValue(
-			liveAnswer(1, {
-				yaw_deg: -1,
-				yaw_band: 'acceptable',
-				position_mm: -12,
-				position_band: 'adjust'
-			})
-		);
+	it('advises pointing toward the front for a positive aim and toward the back for a negative one', async () => {
+		const live = vi
+			.spyOn(camerasApi, 'liveAlignment')
+			.mockResolvedValue(liveAnswer(1, { aim_mm: 8.36, aim_band: 'acceptable' }));
 		render(AlignmentCardDialog, { mode: 'check', onClose: () => {} });
 		await settle();
-		expect(
-			Number(q('[data-alignment-turn] [data-alignment-marker]')!.dataset.alignmentMarker)
-		).toBeLessThan(50);
-		expect(
-			Number(q('[data-alignment-slide] [data-alignment-marker]')!.dataset.alignmentMarker)
-		).toBeLessThan(50);
-		expect(q('[data-alignment-turn] [data-alignment-arrow]')!.dataset.alignmentArrow).toBe(
-			'clockwise'
-		);
-		expect(q('[data-alignment-slide] [data-alignment-arrow]')!.dataset.alignmentArrow).toBe(
-			'right'
-		);
-		expect(text(q('[data-alignment-turn] .al-live-headline'))).toBe(
-			'Turn it a little away from the front'
-		);
-		expect(text(q('[data-alignment-slide] .al-live-headline'))).toBe(
-			'Slide it 12 mm away from the front'
-		);
+		const headline = () => text(q('[data-alignment-aim] .al-live-headline'));
+		expect(headline()).toBe(en.align_aim(8.36, 'toward_front'));
+		expect(headline()).toContain('toward the front');
+		live.mockResolvedValue(liveAnswer(1, { aim_mm: -16, aim_band: 'adjust' }));
+		await wait(400);
+		expect(headline()).toBe(en.align_aim(16, 'toward_back'));
+		expect(headline()).toContain('16 mm (0.63 in) toward the back');
 	});
 
-	it('draws no arrow in band good', async () => {
-		vi.spyOn(camerasApi, 'liveAlignment').mockResolvedValue(
-			liveAnswer(1, {
-				yaw_deg: 0.2,
-				yaw_band: 'good',
-				position_mm: 1,
-				position_band: 'good',
-				band: 'good'
-			})
-		);
+	it('draws the camera still, with the front and the back marked', async () => {
+		vi.spyOn(camerasApi, 'liveAlignment').mockResolvedValue(liveAnswer(1, { aim_mm: -16 }));
 		render(AlignmentCardDialog, { mode: 'check', onClose: () => {} });
 		await settle();
+		const drawing = q('[data-alignment-aim] svg')!;
+		expect(drawing.querySelector('.al-live-camera')!.getAttribute('transform')).toBeNull();
+		expect(text(drawing)).toContain(en.align_live_front);
+		expect(text(drawing)).toContain(en.align_live_back);
+		expect(q('[data-alignment-turn]')).toBeNull();
+		expect(q('[data-alignment-slide]')).toBeNull();
 		expect(q('[data-alignment-arrow]')).toBeNull();
-		expect(q('[data-alignment-marker]')).not.toBeNull();
+	});
+
+	it('gives no turn advice on a live frame, however large the turn', async () => {
+		vi.spyOn(camerasApi, 'liveAlignment').mockResolvedValue(
+			liveAnswer(1, { yaw_deg: 9, yaw_band: null })
+		);
+		render(AlignmentCardDialog, { mode: 'check', onClose: () => {} });
+		await settle();
+		expect(q('[data-alignment-turn-advice]')).toBeNull();
+		expect(text(dialog())).not.toContain('Turn the camera');
+	});
+});
+
+describe('AlignmentCardDialog, the photograph', () => {
+	it('adds the turn advice when the turn is in the band adjust, in the right direction', async () => {
+		vi.spyOn(camerasApi, 'liveAlignment').mockResolvedValue(liveAnswer(1));
+		const check = vi
+			.spyOn(camerasApi, 'checkAlignment')
+			.mockResolvedValue(reading(1, false, { yaw_deg: 4.2, yaw_band: 'adjust', band: 'adjust' }));
+		render(AlignmentCardDialog, { mode: 'check', onClose: () => {} });
+		await settle();
+		q('[data-alignment-photograph]')!.click();
+		await settle();
+		expect(q('[data-alignment-aim]')!.classList.contains('al-live-card-adjust')).toBe(true);
+		// The aim is good, so the turn is the headline and the aim is the line below it.
+		const turn = q('[data-alignment-turn-advice]')!;
+		expect(turn.classList.contains('al-live-headline')).toBe(true);
+		expect(text(q('[data-alignment-aim] .al-live-advice'))).toBe(en.align_aim_ok);
+		expect(turn.dataset.alignmentTurnAdvice).toBe('toward_front');
+		expect(text(turn)).toBe(
+			'Turn the camera on its screw so that it points more toward the front.'
+		);
+		expect(text(q('.al-live-foot'))).toContain(en.align_band('adjust'));
+
+		check.mockResolvedValue(
+			reading(1, false, {
+				aim_mm: -9,
+				aim_band: 'acceptable',
+				yaw_deg: -3.5,
+				yaw_band: 'adjust',
+				band: 'adjust'
+			})
+		);
+		q('[data-alignment-back-to-live]')!.click();
+		await settle();
+		q('[data-alignment-photograph]')!.click();
+		await settle();
+		expect(text(q('[data-alignment-aim] .al-live-headline'))).toBe(en.align_aim(9, 'toward_back'));
+		expect(text(q('[data-alignment-turn-advice]'))).toBe(
+			'Turn the camera on its screw so that it points more toward the back.'
+		);
+	});
+
+	it('gives no turn advice when the turn is in the band good', async () => {
+		vi.spyOn(camerasApi, 'liveAlignment').mockResolvedValue(liveAnswer(1));
+		vi.spyOn(camerasApi, 'checkAlignment').mockResolvedValue(reading(1));
+		render(AlignmentCardDialog, { mode: 'check', onClose: () => {} });
+		await settle();
+		q('[data-alignment-photograph]')!.click();
+		await settle();
+		expect(q('[data-alignment-turn-advice]')).toBeNull();
+	});
+
+	it('lists the aim, the turn and the position under Details', async () => {
+		vi.spyOn(camerasApi, 'liveAlignment').mockResolvedValue(liveAnswer(1));
+		vi.spyOn(camerasApi, 'checkAlignment').mockResolvedValue(
+			reading(1, false, { aim_mm: -2.5, yaw_deg: 0.25, position_mm: 3.5 })
+		);
+		render(AlignmentCardDialog, { mode: 'check', onClose: () => {} });
+		await settle();
+		q('[data-alignment-photograph]')!.click();
+		await settle();
+		q('[data-alignment-details]')!.click();
+		await settle();
+		const panel = text(q('[data-alignment-panel="details"]'));
+		expect(panel).toContain(`${en.align_d_aim} ${en.align_d_mm(-2.5)}`);
+		expect(panel).toContain(`${en.align_d_yaw} ${en.align_d_degrees(0.25)}`);
+		expect(panel).toContain(`${en.align_d_position} ${en.align_d_mm(3.5)}`);
+		expect(panel).toContain(en.align_d_gutter);
 	});
 });
 

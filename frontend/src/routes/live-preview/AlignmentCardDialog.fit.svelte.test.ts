@@ -3,8 +3,8 @@
 // the head keeps the title, both tabs, "Print the cards" and "Done" on one
 // row, the foot keeps the band, the status line and its buttons on one row,
 // and every control is at least the touch target tall. Checked live with
-// the card read, after a photograph (with "Next"), paused, and with each
-// panel open.
+// the card read, after a photograph (with "Next" and the turn advice),
+// paused, and with each panel open.
 //
 // Version: 0.5.0
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -40,10 +40,11 @@ const RESULT = {
 	read: true,
 	markers_found: [0, 1, 2, 4],
 	markers_expected_in_view: [0, 1, 2, 4],
+	aim_mm: -12.4,
+	aim_band: 'acceptable' as const,
 	yaw_deg: 1.2,
-	yaw_band: 'acceptable' as const,
+	yaw_band: null,
 	position_mm: -6,
-	position_band: 'acceptable' as const,
 	band: 'acceptable' as const,
 	rotation_deg: 0.1,
 	tilt_about_gutter_deg: 2.3,
@@ -118,12 +119,12 @@ describe('AlignmentCardDialog at 800x480', () => {
 				result: RESULT,
 				frame_jpeg: frame,
 				calibrated: false,
-				limits: { yaw_deg: [0.5, 1.5], position_mm: [3, 10] }
+				limits: { aim_mm: [5, 15], yaw_deg: [3] }
 			};
 			const photo: AlignmentReading = {
 				camera_index: 1,
 				rotation_deg: 90,
-				result: RESULT,
+				result: { ...RESULT, yaw_deg: -4.2, yaw_band: 'adjust', band: 'adjust' },
 				overlay_jpeg: frame,
 				recorded: null
 			};
@@ -149,6 +150,7 @@ describe('AlignmentCardDialog at 800x480', () => {
 			(document.querySelector('[data-alignment-photograph]') as HTMLElement).click();
 			await settle();
 			expect(document.querySelector('[data-alignment-next]')).not.toBeNull();
+			expect(document.querySelector('[data-alignment-turn-advice]')).not.toBeNull();
 			checkFit('photograph');
 
 			liveSpy.mockRejectedValue(

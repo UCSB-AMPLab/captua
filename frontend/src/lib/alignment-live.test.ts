@@ -1,6 +1,6 @@
-// The live alignment view's arithmetic (NEH-462): the limits, the meter's
-// marker, the drawings' turn and shift, the correction's arrow, the cameras
-// in tab order, the status line, and a preview frame that failed.
+// The live alignment view's arithmetic (NEH-462): the limits, the aim
+// meter's zones and marker, the aim and turn advice, the cameras in tab
+// order, the status line, and a preview frame that failed.
 //
 // Version: 0.5.0
 
@@ -8,148 +8,113 @@ import { describe, expect, it } from 'vitest';
 import { en } from './i18n/en';
 import { es } from './i18n/es';
 import {
+	aimMarker,
+	aimView,
+	aimZones,
 	cameraOfRole,
 	DEFAULT_LIVE_LIMITS,
 	isLiveFrameFailed,
 	LIVE_ROLES,
 	liveLimits,
 	liveStatus,
-	meterPosition,
 	otherRole,
-	slideArrow,
-	slideShift,
-	slideView,
-	turnAngle,
-	turnArrow,
-	turnView
+	turnAdvice
 } from './alignment-live';
 
 describe('liveLimits', () => {
 	it('takes the backend limits when given', () => {
-		expect(liveLimits({ yaw_deg: [1, 2], position_mm: [4, 8] })).toEqual({
-			yaw_deg: [1, 2],
-			position_mm: [4, 8]
+		expect(liveLimits({ aim_mm: [4, 12], yaw_deg: [2] })).toEqual({
+			aim_mm: [4, 12],
+			yaw_deg: [2]
 		});
 	});
 
-	it('falls back to yaw 0.5/1.5 and position 3/10 when absent or malformed', () => {
-		expect(DEFAULT_LIVE_LIMITS).toEqual({ yaw_deg: [0.5, 1.5], position_mm: [3, 10] });
+	it('falls back to aim 5/15 mm and yaw 3 degrees when absent or malformed', () => {
+		expect(DEFAULT_LIVE_LIMITS).toEqual({ aim_mm: [5, 15], yaw_deg: [3] });
 		expect(liveLimits(undefined)).toEqual(DEFAULT_LIVE_LIMITS);
 		expect(liveLimits(null)).toEqual(DEFAULT_LIVE_LIMITS);
-		expect(
-			liveLimits({ yaw_deg: [2, 1] as [number, number], position_mm: [5, 9] }).yaw_deg
-		).toEqual([0.5, 1.5]);
-		expect(liveLimits({ position_mm: [5, 9] })).toEqual({
-			yaw_deg: [0.5, 1.5],
-			position_mm: [5, 9]
-		});
+		expect(liveLimits({ aim_mm: [15, 5] as [number, number], yaw_deg: [3] }).aim_mm).toEqual([
+			5, 15
+		]);
+		expect(liveLimits({ aim_mm: [4, 12] })).toEqual({ aim_mm: [4, 12], yaw_deg: [3] });
+		expect(liveLimits({ aim_mm: [5, 15], yaw_deg: [-1] as [number] }).yaw_deg).toEqual([3]);
 	});
 });
 
-describe('meterPosition', () => {
-	const limits: [number, number] = [0.5, 1.5];
+describe('the aim meter', () => {
+	const limits = DEFAULT_LIVE_LIMITS;
 
-	it('puts zero at the centre', () => {
-		expect(meterPosition(0, limits)).toBe(50);
+	it('runs from 20 mm toward the front at the left end to 20 mm toward the back at the right end', () => {
+		expect(aimMarker(0, limits)).toBe(50);
+		expect(aimMarker(5, limits)).toBeCloseTo(62.5, 5);
+		expect(aimMarker(-5, limits)).toBeCloseTo(37.5, 5);
+		expect(aimMarker(20, limits)).toBe(100);
+		expect(aimMarker(-20, limits)).toBe(0);
 	});
 
-	it('maps 0..good to 0..8.3% from the centre', () => {
-		expect(meterPosition(0.25, limits)).toBeCloseTo(54.15, 5);
-		expect(meterPosition(0.5, limits)).toBeCloseTo(58.3, 5);
+	it('stops the marker at the ends', () => {
+		expect(aimMarker(45, limits)).toBe(100);
+		expect(aimMarker(-45, limits)).toBe(0);
 	});
 
-	it('maps good..acceptable to 8.3..25% from the centre', () => {
-		expect(meterPosition(1, limits)).toBeCloseTo(50 + (8.3 + 25) / 2, 5);
-		expect(meterPosition(1.5, limits)).toBeCloseTo(75, 5);
-	});
-
-	it('maps acceptable..3x acceptable to 25..50% and clamps beyond', () => {
-		expect(meterPosition(3, limits)).toBeCloseTo(87.5, 5);
-		expect(meterPosition(4.5, limits)).toBeCloseTo(100, 5);
-		expect(meterPosition(40, limits)).toBe(100);
-	});
-
-	it('puts a positive value (toward the back) right of centre and a negative one left', () => {
-		expect(meterPosition(1, limits)).toBeGreaterThan(50);
-		expect(meterPosition(-1, limits)).toBeLessThan(50);
-		expect(meterPosition(-1, limits)).toBeCloseTo(100 - meterPosition(1, limits), 5);
-		expect(meterPosition(-40, limits)).toBe(0);
-	});
-});
-
-describe('the drawings', () => {
-	it('turns the camera clockwise for a positive yaw, 8 degrees per degree, within 20', () => {
-		expect(turnAngle(1)).toBe(8);
-		expect(turnAngle(-1)).toBe(-8);
-		expect(turnAngle(5)).toBe(20);
-		expect(turnAngle(-5)).toBe(-20);
-	});
-
-	it('shifts the camera right for a positive position, 3 px per mm, within 40', () => {
-		expect(slideShift(4)).toBe(12);
-		expect(slideShift(-4)).toBe(-12);
-		expect(slideShift(30)).toBe(40);
-		expect(slideShift(-30)).toBe(-40);
-	});
-
-	it('draws the turn correction counter-clockwise for a positive yaw, none in band good', () => {
-		expect(turnArrow(1.2, 'adjust')).toBe('counterclockwise');
-		expect(turnArrow(-1.2, 'acceptable')).toBe('clockwise');
-		expect(turnArrow(0.2, 'good')).toBeNull();
-	});
-
-	it('draws the slide correction to the left (the front) for a positive position, none in band good', () => {
-		expect(slideArrow(6, 'acceptable')).toBe('left');
-		expect(slideArrow(-6, 'adjust')).toBe('right');
-		expect(slideArrow(1, 'good')).toBeNull();
+	it('draws the good zone across ±5 mm and the acceptable zones out to ±15 mm', () => {
+		expect(aimZones(limits)).toEqual([
+			{ band: 'adjust', width: 12.5 },
+			{ band: 'acceptable', width: 25 },
+			{ band: 'good', width: 25 },
+			{ band: 'acceptable', width: 25 },
+			{ band: 'adjust', width: 12.5 }
+		]);
+		const zones = aimZones({ aim_mm: [4, 12], yaw_deg: [3] });
+		expect(zones.reduce((sum, z) => sum + z.width, 0)).toBeCloseTo(100, 5);
+		expect(zones[2].width).toBeCloseTo(50 * (8 / 16), 5);
 	});
 });
 
-describe('turnView and slideView', () => {
-	it('words a positive yaw as a turn toward the front, a little in band acceptable', () => {
-		const view = turnView(
-			{ read: true, yaw_deg: 1.2, yaw_band: 'acceptable' },
-			DEFAULT_LIVE_LIMITS
-		);
+describe('aimView', () => {
+	it('asks for the camera to point toward the front when it points toward the back', () => {
+		const view = aimView({ read: true, aim_mm: 8.4, aim_band: 'acceptable' }, DEFAULT_LIVE_LIMITS);
 		expect(view).toMatchObject({
 			read: true,
 			band: 'acceptable',
-			magnitude: 1.2,
-			correction: 'toward_front',
-			little: true,
-			angle: 9.6,
-			arrow: 'counterclockwise'
+			magnitude: 8.4,
+			direction: 'toward_front'
 		});
 		expect(view.marker).toBeGreaterThan(50);
 	});
 
-	it('words a negative position as a slide away from the front', () => {
-		const view = slideView(
-			{ read: true, position_mm: -12, position_band: 'adjust' },
-			DEFAULT_LIVE_LIMITS
-		);
-		expect(view).toMatchObject({
-			band: 'adjust',
-			magnitude: 12,
-			correction: 'away_from_front',
-			little: false,
-			shift: -36,
-			arrow: 'right'
-		});
+	it('asks for the camera to point toward the back when it points toward the front', () => {
+		const view = aimView({ read: true, aim_mm: -18, aim_band: 'adjust' }, DEFAULT_LIVE_LIMITS);
+		expect(view).toMatchObject({ band: 'adjust', magnitude: 18, direction: 'toward_back' });
 		expect(view.marker).toBeLessThan(50);
 	});
 
 	it('takes the band from the limits when the reading has none', () => {
-		expect(turnView({ read: true, yaw_deg: 0.3 }, DEFAULT_LIVE_LIMITS).band).toBe('good');
-		expect(turnView({ read: true, yaw_deg: -1 }, DEFAULT_LIVE_LIMITS).band).toBe('acceptable');
-		expect(slideView({ read: true, position_mm: 11 }, DEFAULT_LIVE_LIMITS).band).toBe('adjust');
+		expect(aimView({ read: true, aim_mm: 4 }, DEFAULT_LIVE_LIMITS).band).toBe('good');
+		expect(aimView({ read: true, aim_mm: -10 }, DEFAULT_LIVE_LIMITS).band).toBe('acceptable');
+		expect(aimView({ read: true, aim_mm: 16 }, DEFAULT_LIVE_LIMITS).band).toBe('adjust');
 	});
 
-	it('has no band, marker, turn or arrow when the card was not read', () => {
-		const view = turnView({ read: false, why: 'no_markers' }, DEFAULT_LIVE_LIMITS);
-		expect(view).toMatchObject({ read: false, band: null, marker: null, angle: 0, arrow: null });
-		const slide = slideView({ read: false }, DEFAULT_LIVE_LIMITS);
-		expect(slide).toMatchObject({ read: false, band: null, marker: null, shift: 0, arrow: null });
+	it('has no band or marker when the card was not read', () => {
+		expect(aimView({ read: false, why: 'no_markers' }, DEFAULT_LIVE_LIMITS)).toMatchObject({
+			read: false,
+			band: null,
+			marker: null
+		});
+	});
+});
+
+describe('turnAdvice', () => {
+	it('asks for a turn only when the photograph puts the turn in the band adjust', () => {
+		expect(turnAdvice({ read: true, yaw_deg: 4, yaw_band: 'adjust' })).toBe('toward_front');
+		expect(turnAdvice({ read: true, yaw_deg: -4, yaw_band: 'adjust' })).toBe('toward_back');
+		expect(turnAdvice({ read: true, yaw_deg: 1, yaw_band: 'good' })).toBeNull();
+	});
+
+	it('asks for no turn on a live frame, however large the turn', () => {
+		expect(turnAdvice({ read: true, yaw_deg: 12, yaw_band: null })).toBeNull();
+		expect(turnAdvice({ read: true, yaw_deg: 12 })).toBeNull();
+		expect(turnAdvice({ read: false, yaw_band: 'adjust' })).toBeNull();
 	});
 });
 
@@ -209,27 +174,50 @@ describe('isLiveFrameFailed', () => {
 });
 
 describe('the live messages', () => {
-	it('gives a slide no decimals from 10 mm and one below, in each language', () => {
-		expect(en.align_live_slide(6.04, 'toward_front')).toBe('Slide it 6 mm toward the front');
-		expect(en.align_live_slide(6.36, 'away_from_front')).toBe(
-			'Slide it 6.4 mm away from the front'
+	it('gives the aim in mm and inches, toward the front or the back, in each language', () => {
+		expect(en.align_aim(8.36, 'toward_front')).toBe(
+			'Point the camera 8.4 mm (0.33 in) toward the front: slide it, or turn it on its screw.'
 		);
-		expect(en.align_live_slide(12.4, 'toward_front')).toBe('Slide it 12 mm toward the front');
-		expect(es.align_live_slide(6.36, 'toward_front')).toBe(
-			'Desliza la cámara 6,4 mm hacia el frente'
+		expect(en.align_aim(25.4, 'toward_back')).toBe(
+			'Point the camera 25.4 mm (1 in) toward the back: slide it, or turn it on its screw.'
 		);
-		expect(es.align_live_slide(12.4, 'away_from_front')).toBe(
-			'Desliza la cámara 12 mm hacia el fondo'
+		expect(es.align_aim(8.36, 'toward_front')).toBe(
+			'Haz que la cámara apunte 8,4 mm (0,33 in) más hacia el frente: desliza la cámara o gírala sobre el tornillo.'
+		);
+		expect(es.align_aim(12, 'toward_back')).toBe(
+			'Haz que la cámara apunte 12 mm (0,47 in) más hacia el fondo: desliza la cámara o gírala sobre el tornillo.'
+		);
+		expect(en.align_aim_ok).toBe('The camera points at the middle of the page');
+	});
+
+	it('words the turn toward the front or the back', () => {
+		expect(en.align_live_turn('toward_front')).toBe(
+			'Turn the camera on its screw so that it points more toward the front.'
+		);
+		expect(en.align_live_turn('toward_back')).toBe(
+			'Turn the camera on its screw so that it points more toward the back.'
+		);
+		expect(es.align_live_turn('toward_front')).toBe(
+			'Gira la cámara sobre el tornillo para que apunte más hacia el frente.'
+		);
+		expect(es.align_live_turn('toward_back')).toBe(
+			'Gira la cámara sobre el tornillo para que apunte más hacia el fondo.'
 		);
 	});
 
-	it('words the turn, a little in band acceptable', () => {
-		expect(en.align_live_turn('toward_front', false)).toBe('Turn it toward the front');
-		expect(en.align_live_turn('away_from_front', true)).toBe(
-			'Turn it a little away from the front'
-		);
-		expect(es.align_live_turn('toward_front', true)).toBe('Gira la cámara un poco hacia el frente');
-		expect(es.align_live_turn('away_from_front', false)).toBe('Gira la cámara hacia el fondo');
+	it('never names an end by a letter, nor says ahead or behind', () => {
+		for (const msgs of [en, es]) {
+			const lines = [
+				msgs.align_aim(3, 'toward_front'),
+				msgs.align_aim(3, 'toward_back'),
+				msgs.align_live_turn('toward_front'),
+				msgs.align_live_turn('toward_back'),
+				msgs.align_intro,
+				msgs.align_overlay_alt('x'),
+				msgs.align_d_gutter_value(1, 2, 3)
+			].join(' ');
+			expect(lines).not.toMatch(/\b(end|extremo) [AB]\b|marcado con|adelante|atrás|sin giro/);
+		}
 	});
 
 	it('gives the gutter and what the scanner fixes in mm, inches and degrees', () => {

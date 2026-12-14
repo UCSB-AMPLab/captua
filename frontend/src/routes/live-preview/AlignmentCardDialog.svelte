@@ -4,10 +4,13 @@
 	// (a tab per camera, the left camera first): Captua reads the card from
 	// the camera's preview over and over (POST /cameras/alignment-live/{n})
 	// while the person turns the camera on its screw and slides it along its
-	// bar, and shows the frame with the card's outline, the turn and the
-	// slide each as a drawing of the camera seen from above, a figure and a
-	// meter (src/lib/alignment-live.ts), where the gutter falls, and what the
-	// scanner fixes. One photograph then confirms the reading. Two uses:
+	// bar, and shows the frame with the card's outline; where the camera
+	// points along the gutter (the aim) as a figure, one meter from the front
+	// to the back and the advice (src/lib/alignment-live.ts), beside a still
+	// drawing of the camera from above that marks the front and the back;
+	// where the gutter falls; and what the scanner fixes. One photograph then
+	// confirms the reading; its band is the verdict, and when it puts the
+	// camera's turn in the band adjust, the turn advice is added. Two uses:
 	//
 	// - `check`: the camera check's "Check alignment with the card", for
 	//   anyone who may take test captures (POST /cameras/alignment-check/{n}).
@@ -60,14 +63,14 @@
 		LIVE_LIMIT_MS,
 		LIVE_POLL_MS,
 		LIVE_ROLES,
+		aimView,
+		aimZones,
 		liveLimits,
 		liveStatus,
 		otherRole,
-		slideView,
-		turnView,
+		turnAdvice,
 		type Role
 	} from '$lib/alignment-live';
-	import { formatDecimal } from '$lib/format-number';
 	import { formatApiDate } from '$lib/format-date';
 	import { dismissible, toBody, trapFocus } from '$lib/dialog';
 	import type { CaptureGate } from '$lib/capture-check';
@@ -316,24 +319,19 @@
 	let result = $derived(photo ? photo.result : (live?.result ?? null));
 	let limits = $derived(liveLimits(photo ? photo.limits : live?.limits));
 	let picture = $derived(photo ? photo.overlay_jpeg : (live?.frame_jpeg ?? null));
-	let turn = $derived(turnView(result ?? { read: false }, limits));
-	let slide = $derived(slideView(result ?? { read: false }, limits));
+	let aim = $derived(aimView(result ?? { read: false }, limits));
+	let zones = $derived(aimZones(limits));
+	// Only a photograph judges the turn.
+	let turn = $derived(photo ? turnAdvice(photo.result) : null);
+	// The aim card's colour: the photograph's verdict, else the live aim's band.
+	let cardBand = $derived(photo?.result.read ? (photo.result.band ?? aim.band) : aim.band);
 	let dim = $derived(!result?.read);
 
-	let turnHeadline = $derived(
-		!turn.read
-			? $m.align_d_yaw
-			: turn.band === 'good'
-				? $m.align_live_turn_ok
-				: $m.align_live_turn(turn.correction, turn.little)
+	let aimHeadline = $derived(
+		aim.band === 'good' ? $m.align_aim_ok : $m.align_aim(aim.magnitude, aim.direction)
 	);
-	let slideHeadline = $derived(
-		!slide.read
-			? $m.align_d_position
-			: slide.band === 'good'
-				? $m.align_live_slide_ok
-				: $m.align_live_slide(slide.magnitude, slide.correction)
-	);
+	// A photograph whose aim is good and whose turn is to adjust: the turn is the headline.
+	let turnLeads = $derived(turn !== null && aim.band === 'good');
 
 	let statusLine = $derived.by((): string => {
 		if (phase === 'photographing') return $m.align_taking;
@@ -380,10 +378,6 @@
 
 	let nextRole = $derived(photos[otherRole(selected)] ? null : otherRole(selected));
 
-	function degrees(value: number): string {
-		return `${formatDecimal(value, $locale, 1, 1)}°`;
-	}
-
 	function recordedLine(camera: AlignmentCamera | undefined): string {
 		if (camera?.state === 'stale')
 			return camera.stale_reason === 'card' ? $m.align_stale_card : $m.align_stale;
@@ -406,22 +400,6 @@
 			>{$m.align_live_unchecked}</span
 		>
 	{/if}
-{/snippet}
-
-{#snippet meter(marker: number | null, centre: string)}
-	<div class="al-live-meter" aria-hidden="true">
-		<span class="al-live-zone al-live-zone-red"></span>
-		<span class="al-live-zone al-live-zone-amber"></span>
-		<span class="al-live-zone al-live-zone-green"></span>
-		<span class="al-live-zone al-live-zone-amber"></span>
-		<span class="al-live-zone al-live-zone-red"></span>
-		{#if marker !== null}
-			<span class="al-live-marker" data-alignment-marker={marker} style:left="{marker}%"></span>
-		{/if}
-	</div>
-	<div class="al-live-meter-labels" aria-hidden="true">
-		<span>{$m.align_live_front}</span><span>{centre}</span><span>{$m.align_live_back}</span>
-	</div>
 {/snippet}
 
 <div
@@ -510,74 +488,58 @@
 
 			<div class="al-live-side">
 				<section
-					class="al-live-card al-live-card-{turn.band ?? 'none'}"
+					class="al-live-card al-live-card-{cardBand ?? 'none'}"
 					class:al-live-card-dim={dim}
-					data-alignment-turn={turn.band ?? 'none'}
+					data-alignment-aim={aim.band ?? 'none'}
 				>
-					<svg class="al-live-drawing" viewBox="0 0 240 170" role="img" aria-label={turnHeadline}>
+					<!-- The camera from above, still: it marks the front and the back. -->
+					<svg class="al-live-drawing" viewBox="0 0 240 170" aria-hidden="true">
 						<rect class="al-live-bar" x="14" y="98" width="212" height="26" rx="4" />
-						<rect class="al-live-ghost" x="68" y="86" width="104" height="50" rx="8" />
-						<rect class="al-live-ghost" x="98" y="40" width="44" height="46" />
-						<g class="al-live-camera" transform="rotate({turn.angle} 120 111)">
+						<line class="al-live-centre" x1="120" y1="20" x2="120" y2="150" />
+						<g class="al-live-camera">
 							<rect x="68" y="86" width="104" height="50" rx="8" />
 							<rect x="98" y="40" width="44" height="46" />
 						</g>
 						<circle class="al-live-screw" cx="120" cy="111" r="7" />
-						{#if turn.arrow}
-							<g
-								class="al-live-arrow"
-								data-alignment-arrow={turn.arrow}
-								transform={turn.arrow === 'clockwise' ? undefined : 'translate(240 0) scale(-1 1)'}
-							>
-								<path class="al-live-arrow-line" d="M 86 24 A 96 96 0 0 1 150 20" />
-								<path class="al-live-arrow-head" d="M 176 30 L 150 4 L 144 36 Z" />
-							</g>
-						{/if}
+						<text class="al-live-end" x="14" y="160">{$m.align_live_front}</text>
+						<text class="al-live-end" x="226" y="160" text-anchor="end">{$m.align_live_back}</text>
 					</svg>
 					<div class="al-live-card-text">
 						<p class="al-live-label">
-							<span>{$m.align_d_yaw}</span>
-							<span class="al-live-figure">{turn.read ? degrees(turn.magnitude) : '—'}</span>
+							<span>{$m.align_live_aim_title}</span>
+							<span class="al-live-figure">{aim.read ? $m.align_aim_figure(aim.value) : '—'}</span>
 						</p>
-						<p class="al-live-headline">{turn.read ? turnHeadline : '—'}</p>
-						{@render meter(turn.marker, $m.align_live_square)}
-					</div>
-				</section>
-
-				<section
-					class="al-live-card al-live-card-{slide.band ?? 'none'}"
-					class:al-live-card-dim={dim}
-					data-alignment-slide={slide.band ?? 'none'}
-				>
-					<svg class="al-live-drawing" viewBox="0 0 240 170" role="img" aria-label={slideHeadline}>
-						<rect class="al-live-bar" x="14" y="98" width="212" height="26" rx="4" />
-						<line class="al-live-centre" x1="120" y1="20" x2="120" y2="150" />
-						<rect class="al-live-ghost" x="68" y="86" width="104" height="50" rx="8" />
-						<rect class="al-live-ghost" x="98" y="40" width="44" height="46" />
-						<g class="al-live-camera" transform="translate({slide.shift} 0)">
-							<rect x="68" y="86" width="104" height="50" rx="8" />
-							<rect x="98" y="40" width="44" height="46" />
-						</g>
-						{#if slide.arrow}
-							<g
-								class="al-live-arrow"
-								data-alignment-arrow={slide.arrow}
-								transform={slide.arrow === 'left' ? undefined : 'translate(240 0) scale(-1 1)'}
-							>
-								<path class="al-live-arrow-line" d="M 96 20 L 56 20" />
-								<path class="al-live-arrow-head" d="M 30 20 L 58 4 L 58 36 Z" />
-							</g>
+						{#if turn && turnLeads}
+							<p class="al-live-headline" data-alignment-turn-advice={turn}>
+								{$m.align_live_turn(turn)}
+							</p>
+							<p class="al-live-advice">{aimHeadline}</p>
+						{:else}
+							<p class="al-live-headline">{aim.read ? aimHeadline : '—'}</p>
+							{#if turn}
+								<p class="al-live-advice" data-alignment-turn-advice={turn}>
+									{$m.align_live_turn(turn)}
+								</p>
+							{/if}
 						{/if}
-					</svg>
-					<div class="al-live-card-text">
-						<p class="al-live-label">
-							<span>{$m.align_d_position}</span>
-							<span class="al-live-figure"
-								>{slide.read ? $m.align_d_position_value(slide.magnitude) : '—'}</span
+						<div class="al-live-meter" aria-hidden="true">
+							{#each zones as zone, i (i)}
+								<span class="al-live-zone al-live-zone-{zone.band}" style:width="{zone.width}%"
+								></span>
+							{/each}
+							{#if aim.marker !== null}
+								<span
+									class="al-live-marker"
+									data-alignment-marker={aim.marker}
+									style:left="{aim.marker}%"
+								></span>
+							{/if}
+						</div>
+						<div class="al-live-meter-labels" aria-hidden="true">
+							<span>{$m.align_live_front}</span><span>{$m.align_live_centered}</span><span
+								>{$m.align_live_back}</span
 							>
-						</p>
-						<p class="al-live-headline">{slide.read ? slideHeadline : '—'}</p>
-						{@render meter(slide.marker, $m.align_live_centered)}
+						</div>
 					</div>
 				</section>
 

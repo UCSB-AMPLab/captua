@@ -194,15 +194,18 @@ export interface AlignmentResult {
 	// Markers found but dropped as disagreeing with one flat card.
 	markers_dropped?: number;
 	card_too_small?: boolean;
+	// Where the camera points along the gutter, less the pane's centre, positive toward the back.
+	aim_mm?: number;
+	aim_band?: AlignmentBand;
 	// The lens axis's lean along the gutter, positive toward the back (away from the front of the glass).
 	yaw_deg?: number;
-	yaw_band?: AlignmentBand;
+	// Judged on a photograph only ('adjust' beyond the yaw limit); null on a live frame.
+	yaw_band?: 'good' | 'adjust' | null;
 	// The camera's place along the gutter less the pane's centre, positive toward the back.
 	position_mm?: number;
-	position_band?: AlignmentBand;
 	// The distance from the card's front end, against the front of the glass, to the pane's centre.
 	front_stop_to_centre_mm?: number;
-	// The worse of yaw_band and position_band.
+	// The worse of aim_band and yaw_band.
 	band?: AlignmentBand;
 	// Reported only, with no band: rotation about the lens axis, total tilt, tilt about the gutter side.
 	rotation_deg?: number;
@@ -227,10 +230,11 @@ export interface AlignmentRecord {
 	readings: AlignmentResult;
 }
 
-// The bands' limits: [good, acceptable], at or below each.
+// The bands' limits, at or below each: the aim's [good, acceptable] and
+// the yaw's [adjust beyond].
 export interface AlignmentLimits {
-	yaw_deg: [number, number];
-	position_mm: [number, number];
+	aim_mm: [number, number];
+	yaw_deg: [number];
 }
 
 export interface AlignmentReading {

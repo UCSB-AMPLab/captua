@@ -1,27 +1,21 @@
 // Camera alignment with the printed card (NEH-462): what the interface says
 // about a reading, and the capture refusal it can set.
 //
-// The backend (capture/alignment_card.py) returns codes and numbers only:
-// the camera's yaw (the lens axis's lean along the gutter, from the camera
-// turned on its screw) and its position along the gutter against the
-// pane's centre, each with a band (good, acceptable, adjust; the limits are
-// the backend's), the camera's band (the worse of the two), the rotation
-// about the lens axis and the tilt about the gutter side, where the card's
-// gutter side falls against the picture's edge, and the DPI on the card.
-// `alignmentAdvice` turns a reading into the lines a person reads, in
-// order, each a catalogue message: what to do with the camera in plain
-// words, and the numbers only under "Details" (`alignmentDetails`). Only
-// yaw and position are adjustable at the camera's screw, so only they get
-// advice; rotation and tilt appear under "Details" alone. Directions are
-// "toward the front" and "away from the front": the front is the end of the
+// The backend (capture/alignment_card.py) returns codes and numbers only.
+// The figure a person corrects is the aim: where the camera points along
+// the gutter, against the pane's centre, with its band (good, acceptable,
+// adjust). The camera's yaw (the lens axis's lean along the gutter, from the
+// camera turned on its screw) and its position along the gutter come as
+// plain figures; a photograph also judges the yaw (good, or adjust beyond
+// its limit), and a live frame leaves it unjudged. The camera's band is the
+// worse of the aim's and the yaw's. Rotation about the lens axis, tilt
+// about the gutter side, where the card's gutter side falls against the
+// picture's edge, and the DPI on the card are reported with no band. The
+// advice is worded in src/lib/alignment-live.ts and AlignmentCardDialog;
+// `alignmentDetails` gives the numbers under "Details". Directions are
+// "toward the front" and "toward the back": the front is the end of the
 // glass nearest the operator, where the card's front end lies. The signs
-// are the backend's, positive toward the back:
-// - yaw_deg > 0: the lens points toward the back, so the camera is to be
-//   turned on its screw to point more toward the front;
-// - position_mm > 0: the camera is toward the back of the pane's centre, so
-//   it is to slide that far toward the front.
-// A turn is asked for "a little" in the band acceptable, plainly in the
-// band adjust, and not at all in the band good; a slide gives its distance.
+// are the backend's, positive toward the back.
 //
 // A capture into a real volume is refused 409 `camera_alignment_adjust`
 // while a camera's recorded alignment is in the band adjust; the detail
@@ -39,7 +33,7 @@ import { cameraHoldText } from './quick-scan';
 export type AlignmentBand = 'good' | 'acceptable' | 'adjust';
 
 // Which way the advice moves the camera along the gutter.
-export type AlignmentDirection = 'toward_front' | 'away_from_front';
+export type AlignmentDirection = 'toward_front' | 'toward_back';
 
 // What "Capture anyway" allowed for a capture's resend: the lens on AF
 // question's (NEH-335) and this file's (an administrator only). A resend
@@ -54,10 +48,12 @@ export interface AlignmentReadingFields {
 	markers_found?: number[];
 	markers_expected_in_view?: number[];
 	card_too_small?: boolean;
+	aim_mm?: number;
+	aim_band?: AlignmentBand;
 	yaw_deg?: number;
-	yaw_band?: AlignmentBand;
+	// Null on a live frame: only a photograph judges the yaw.
+	yaw_band?: 'good' | 'adjust' | null;
 	position_mm?: number;
-	position_band?: AlignmentBand;
 	band?: AlignmentBand;
 	rotation_deg?: number;
 	tilt_deg?: number;
@@ -76,65 +72,13 @@ export interface AlignmentReadingFields {
 	focal_assumed?: boolean;
 }
 
-/** What the reading says of the card itself: too small, or squares in view that were not read. */
-function cardLines(r: AlignmentReadingFields, msgs: Messages): string[] {
-	const lines: string[] = [];
-	if (r.card_too_small) lines.push(msgs.align_too_small);
-	const found = new Set(r.markers_found ?? []);
-	if ((r.markers_expected_in_view ?? []).some((id) => !found.has(id)))
-		lines.push(msgs.align_marker_unread);
-	return lines;
-}
-
-/** The way back to zero for a value the backend reads positive toward the back. */
-function correction(value: number): AlignmentDirection {
-	return value > 0 ? 'toward_front' : 'away_from_front';
-}
-
-/** The yaw line: no change in the band good (or with no band), otherwise which way to turn. */
-function yawLine(r: AlignmentReadingFields, msgs: Messages): string {
-	const band = r.yaw_band ?? 'good';
-	if (band === 'good') return msgs.align_yaw_ok;
-	return msgs.align_yaw(correction(r.yaw_deg ?? 0), band === 'acceptable');
-}
-
-/** The position line: no change in the band good (or with no band), otherwise how far to slide, and where. */
-function positionLine(r: AlignmentReadingFields, msgs: Messages): string {
-	const band = r.position_band ?? 'good';
-	if (band === 'good') return msgs.align_position_ok;
-	const mm = r.position_mm ?? 0;
-	return msgs.align_position(Math.abs(mm), correction(mm));
-}
-
-/** Where the gutter edge falls; none when the reading has no gutter. */
-function gutterLines(r: AlignmentReadingFields, msgs: Messages): string[] {
-	const g = r.gutter;
-	if (!g) return [];
-	return [
-		g.inside
-			? msgs.align_gutter_inside(g.distance_mm)
-			: msgs.align_gutter_outside(g.distance_mm, g.outside_beyond_tolerance)
-	];
-}
-
-/** The lines of advice for one camera's reading, in the order they are shown. */
-export function alignmentAdvice(r: AlignmentReadingFields, msgs: Messages): string[] {
-	if (!r.read) return [msgs.align_not_read(r.why ?? 'no_markers')];
-	return [
-		...cardLines(r, msgs),
-		yawLine(r, msgs),
-		positionLine(r, msgs),
-		...gutterLines(r, msgs),
-		...(r.focal_assumed ? [msgs.align_focal_assumed] : [])
-	];
-}
-
 /** The numbers under "Details": [label, value] pairs in the language of `msgs`, 0 for a number the reading lacks. */
 export function alignmentDetails(r: AlignmentReadingFields, msgs: Messages): [string, string][] {
 	if (!r.read) return [];
 	const rows: [string, string][] = [
+		[msgs.align_d_aim, msgs.align_d_mm(r.aim_mm ?? 0)],
 		[msgs.align_d_yaw, msgs.align_d_degrees(r.yaw_deg ?? 0)],
-		[msgs.align_d_position, msgs.align_d_position_value(r.position_mm ?? 0)],
+		[msgs.align_d_position, msgs.align_d_mm(r.position_mm ?? 0)],
 		[msgs.align_d_rotation, msgs.align_d_degrees(r.rotation_deg ?? 0)],
 		[msgs.align_d_tilt_gutter, msgs.align_d_degrees(r.tilt_about_gutter_deg ?? 0)]
 	];

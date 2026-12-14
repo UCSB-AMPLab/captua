@@ -473,7 +473,7 @@ export const capture: typeof captureEs = {
 	align_check_open: 'Check alignment with the card',
 	align_step_open: "Record the cameras' alignment",
 	align_intro:
-		"Lay each camera's card flat on the page that camera photographs, with the gutter side against the gutter and the front end against the front end of the glass. Then photograph each card with its camera.",
+		"Lay each camera's card flat on the page that camera photographs, with the gutter side against the gutter and the front end against the wall at the front end of the glass. Then photograph each card with its camera.",
 	align_check_note:
 		'Captua does not record the result of this check, so what is recorded for the cameras is not changed.',
 	align_step_note:
@@ -503,24 +503,11 @@ export const capture: typeof captureEs = {
 		'The card is too small in the picture for a reliable reading. Move the camera closer to the page, or zoom in.',
 	align_marker_unread:
 		'Some of the squares on the card are in the picture, but Captua could not read them. Check them for glare, a shadow or something covering them.',
-	align_yaw_ok: 'Square on its screw: no change needed.',
-	align_yaw: (direction: 'toward_front' | 'away_from_front', little: boolean) =>
-		`Turn the camera ${little ? 'a little ' : ''}on its screw so that it points more ${direction === 'toward_front' ? 'toward' : 'away from'} the front.`,
-	align_position_ok: 'Position along the gutter: no change needed.',
-	align_position: (mm: number, direction: 'toward_front' | 'away_from_front') =>
-		`Slide the camera ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) ${direction === 'toward_front' ? 'toward' : 'away from'} the front.`,
-	align_gutter_inside: (mm: number) =>
-		`The gutter side is ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) inside the picture: the picture includes ${formatDecimal(mm, 'en', 1)} mm of the facing page.`,
-	align_gutter_outside: (mm: number, move: boolean) =>
-		move
-			? `The gutter side is ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) outside the picture: the picture is missing ${formatDecimal(mm, 'en', 1)} mm of this page next to the gutter. Move the camera toward the gutter.`
-			: `The gutter side is ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) outside the picture.`,
-	align_focal_assumed:
-		"The picture's data does not include the focal length, so Captua assumed one: the figures it calculated may be off by 20% or more.",
 	align_details: 'Details',
+	align_d_aim: 'Where the camera points (positive: toward the back)',
 	align_d_yaw: 'Turn on its screw',
 	align_d_position: 'Position along the gutter',
-	align_d_position_value: (mm: number) =>
+	align_d_mm: (mm: number) =>
 		`${formatDecimal(mm, 'en', 1, 1)} mm (${formatDecimal(mm / 25.4, 'en', 2, 2)} in)`,
 	align_d_rotation: 'Rotation',
 	align_d_tilt_gutter: 'Tilt about the gutter side',
@@ -550,21 +537,25 @@ export const capture: typeof captureEs = {
 	align_overlay_alt: (camera: string) =>
 		`The picture taken by ${camera}, with the card's outline in green, the gutter side in red and the front end in blue`,
 	// The live alignment view: one camera at a time, read from its preview
-	// while the person turns and slides it; a photograph confirms. A camera
-	// in align_live_next is the camera itself, not its role.
+	// while the person turns and slides it; a photograph confirms. The aim is
+	// where the camera points along the gutter. A camera in align_live_next is
+	// the camera itself, not its role.
 	align_live_title: 'Align the cameras',
 	align_live_unchecked: 'Not checked',
 	align_live_badge: 'Live',
 	align_live_photo_badge: 'Photograph',
-	align_live_turn_ok: 'Square',
-	align_live_turn: (direction: 'toward_front' | 'away_from_front', little: boolean) =>
-		`Turn it ${little ? 'a little ' : ''}${direction === 'toward_front' ? 'toward' : 'away from'} the front`,
-	align_live_slide_ok: 'Centered',
-	align_live_slide: (mm: number, direction: 'toward_front' | 'away_from_front') =>
-		`Slide it ${formatDecimal(mm, 'en', mm >= 10 ? 0 : 1)} mm ${direction === 'toward_front' ? 'toward' : 'away from'} the front`,
+	align_live_aim_title: 'Where the camera points',
+	align_aim_ok: 'The camera points at the middle of the page',
+	align_aim_figure: (mm: number) =>
+		Math.abs(mm) < 0.05
+			? '0 mm'
+			: `${formatDecimal(Math.abs(mm), 'en', 1)} mm toward the ${mm > 0 ? 'back' : 'front'}`,
+	align_aim: (mm: number, direction: 'toward_front' | 'toward_back') =>
+		`Point the camera ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) toward the ${direction === 'toward_front' ? 'front' : 'back'}: slide it, or turn it on its screw.`,
+	align_live_turn: (direction: 'toward_front' | 'toward_back') =>
+		`Turn the camera on its screw so that it points more toward the ${direction === 'toward_front' ? 'front' : 'back'}.`,
 	align_live_front: 'front',
 	align_live_back: 'back',
-	align_live_square: 'square',
 	align_live_centered: 'centered',
 	align_live_gutter_title: 'Gutter',
 	align_live_gutter_inside: (mm: number) =>
