@@ -409,13 +409,16 @@ class ChdkCaptureMixin:
                         shutter_speed=ask.shutter,
                     ),
                 )
+                body.shot_at = chdk_wire._monotonic()
                 return shot.dng, shot.jpeg
-            return None, self._script(
+            jpeg = self._script(
                 body, "the capture script",
                 lambda: body.device.shoot(
                     stream=True, shutter_speed=ask.shutter
                 ),
             )
+            body.shot_at = chdk_wire._monotonic()
+            return None, jpeg
         except TimeoutError as exc:
             elapsed = time.perf_counter() - started
             self.logger.error(

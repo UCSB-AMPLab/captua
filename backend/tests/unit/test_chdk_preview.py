@@ -10,7 +10,7 @@ The instrumentation here is for the bench, which is the only session with
 hardware: the frame geometry once per body, and the frame rate every hundred
 frames, so nobody has to stand over the rig with a stopwatch.
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import pytest
@@ -204,3 +204,77 @@ def test_the_frame_rate_is_reported_every_hundred_frames(monkeypatch, caplog):
     assert "100 preview frames" in rate[0]
     assert "mean" in rate[0]
     assert "worst" in rate[0]
+
+
+# For a few tenths of a second after a remote capture, the A2500's viewport
+# holds a scrambled frame, and every read in that time returns the same one
+# (bench, 14 December 2026: clean by 0.3 s at zoom step 0). The preview waits
+# until _SHOT_SETTLE_S has passed since the shot.
+PAGE_JPEG = b"\xff\xd8\xff\xe0 pretend this is a page \xff\xd9"
+
+
+def _shoot(backend, tmp_path):
+    from capture.camera import CameraConfig
+
+    backend.capture_image(tmp_path / "page.jpg", CameraConfig(camera_index=0))
+
+
+@pytest.mark.unit
+def test_a_frame_asked_for_straight_after_a_shot_waits_out_the_settle_time(
+    monkeypatch, tmp_path
+):
+    from capture.backends.chdk_live_view import _SHOT_SETTLE_S
+
+    body = Body(serial="AAA111", card=EVEN_CARD, image=PAGE_JPEG, frame=viewport_frame())
+    fake = make_pychdk(body)
+    backend = make_backend(monkeypatch, fake)
+    backend.list_devices()
+    _shoot(backend, tmp_path)
+    shot_at = fake.now
+    asked_at = []
+    real = body.device._chdk.get_display_data
+
+    def get_display_data(flags):
+        asked_at.append(fake.now)
+        return real(flags)
+
+    monkeypatch.setattr(body.device._chdk, "get_display_data", get_display_data)
+
+    backend.capture_preview(0)
+
+    assert asked_at and asked_at[0] - shot_at >= _SHOT_SETTLE_S - 1e-9, (
+        "the frame was read while the viewport may still be scrambled"
+    )
+
+
+@pytest.mark.unit
+def test_a_frame_asked_for_after_the_settle_time_is_read_without_a_wait(
+    monkeypatch, tmp_path
+):
+    from capture.backends.chdk_live_view import _SHOT_SETTLE_S
+
+    body = Body(serial="AAA111", card=EVEN_CARD, image=PAGE_JPEG, frame=viewport_frame())
+    fake = make_pychdk(body)
+    backend = make_backend(monkeypatch, fake)
+    backend.list_devices()
+    _shoot(backend, tmp_path)
+    fake.advance(_SHOT_SETTLE_S + 0.1)
+    waits = len(fake.sleeps)
+
+    backend.capture_preview(0)
+
+    assert fake.sleeps[waits:] == [], "a frame long after the shot was held back"
+
+
+@pytest.mark.unit
+def test_a_frame_from_a_body_that_has_not_shot_is_read_without_a_wait(monkeypatch):
+    body = Body(serial="AAA111", card=EVEN_CARD, frame=viewport_frame())
+    fake = make_pychdk(body)
+    backend = make_backend(monkeypatch, fake)
+    backend.list_devices()
+    backend.capture_preview(0)
+    waits = len(fake.sleeps)
+
+    backend.capture_preview(0)
+
+    assert fake.sleeps[waits:] == []

@@ -90,6 +90,14 @@ _LV_FB_DESC_FIELDS = (
 _LCD_ASPECTS = {0: 4 / 3, 1: 16 / 9, 2: 3 / 2}
 _DEFAULT_LCD_ASPECT = 4 / 3
 
+# How long after a remote capture, in seconds, the viewport is read again.
+# For a few tenths of a second after a shot the A2500 returns one scrambled
+# frame to every read (bench, 14 December 2026: still scrambled at 0.15 s,
+# clean at 0.3 s, at zoom step 0), and Captua would read no card in it. A
+# preview asked for sooner waits out the rest; one asked for later does not
+# wait.
+_SHOT_SETTLE_S = 0.5
+
 # JPEG quality for a preview frame. High enough to focus on, small enough to
 # poll.
 _PREVIEW_JPEG_QUALITY = 85
@@ -402,6 +410,10 @@ class ChdkLiveViewMixin:
                     stage = "entering ALT mode"
                     self._assert_alt(body)
                 stage = "live view"
+                if body.shot_at is not None:
+                    wait = _SHOT_SETTLE_S - (chdk_wire._monotonic() - body.shot_at)
+                    if wait > 0:
+                        chdk_wire._sleep(wait)
                 frame = body.device._chdk.get_display_data(LV_TFR_VIEWPORT)
             except Exception as exc:
                 named = _name_failure(exc)

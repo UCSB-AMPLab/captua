@@ -46,6 +46,10 @@ class _ChdkBody:
         # When ALT mode was last asserted, by _monotonic; None on a body that
         # has not had it asserted since it was opened.
         self.alt_asserted_at = None
+        # When the last remote capture returned its data, by _monotonic; None
+        # on a body that has not shot since it was opened. The live view waits
+        # until _SHOT_SETTLE_S has passed since then (chdk_live_view).
+        self.shot_at = None
         # When the backend last talked to the body, by _monotonic; set by
         # _note_traffic. The keep-alive reads it to tell an idle body from a
         # busy one.
