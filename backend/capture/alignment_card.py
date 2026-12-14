@@ -122,6 +122,12 @@ GUTTER_OUTSIDE_TOLERANCE_MM = 1.0
 # it is the same for the 22 mm and the 36 mm markers.
 MIN_MARKER_SIDE_PX = 24
 
+# A marker nearer than this to the picture's edge (px) is not expected to be
+# read. OpenCV's detector does not return a marker with a corner within 3 px
+# of the edge (DetectorParameters.minDistanceToBorder), and blur and noise
+# move that limit by about a pixel.
+MARKER_EDGE_MARGIN_PX = 4.0
+
 # The distance along the gutter from the card's front end to the pane's
 # centre. The two walls at the ends of the glass are 509.0 mm (20.04 in)
 # apart by design and the camera bar's centre is midway between them; the
@@ -439,14 +445,16 @@ def detect_card(gray, detect):
 
 
 def _in_view(to_pixels, card, w, h):
-    """The ids of the card's markers that lie wholly inside the w x h picture, at least MIN_MARKER_SIDE_PX
-    a side there; to_pixels maps card mm (N x 2) to picture px."""
+    """The ids of the card's markers that lie inside the w x h picture with every corner at least
+    MARKER_EDGE_MARGIN_PX from its edge, at least MIN_MARKER_SIDE_PX a side there; to_pixels maps card mm
+    (N x 2) to picture px."""
     ids = sorted(MARKERS[card])
     q = np.asarray(to_pixels(np.vstack([marker_corners_mm(i) for i in ids]))).reshape(-1, 4, 2)
+    m = MARKER_EDGE_MARGIN_PX
     out = []
     for mid, c in zip(ids, q):
-        inside = np.all(c[:, 0] >= -0.5) and np.all(c[:, 1] >= -0.5) and \
-            np.all(c[:, 0] <= w - 0.5) and np.all(c[:, 1] <= h - 0.5)
+        inside = np.all(c[:, 0] >= m) and np.all(c[:, 1] >= m) and \
+            np.all(c[:, 0] <= w - 1 - m) and np.all(c[:, 1] <= h - 1 - m)
         if inside and marker_side(c) >= MIN_MARKER_SIDE_PX:
             out.append(mid)
     return out

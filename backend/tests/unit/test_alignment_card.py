@@ -234,7 +234,8 @@ def test_a_preview_frame_reads_yaw_and_position_near_alignment(card, size, focal
     assert abs(result["yaw_deg"] - yaw) <= 0.5
     assert abs(result["position_mm"] - position) <= 3.0
     found = set(result["markers_found"])
-    assert found == set(result["markers_expected_in_view"])
+    # A marker within MARKER_EDGE_MARGIN_PX of the picture's edge is not expected, and may still be read.
+    assert found >= set(result["markers_expected_in_view"])
     if focal == 55:
         # Only the block can be in view. Its column nearest the front end is at the picture's edge with the
         # camera at the pane's centre, and leaves the picture when the camera sits or points about 3.5 mm
@@ -257,7 +258,9 @@ def test_a_live_preview_frame_with_the_true_focal_length_reads_every_marker_in_v
 
     MIN_MARKER_SIDE_PX and DETECT_MAX_SIDE were set for photographs and are
     not changed for these frames. At 18 mm the 22 mm markers are about 32 px
-    a side at 640 x 480. Every marker in view is read, and yaw and position
+    a side at 640 x 480. Every marker expected in view is read (one within
+    MARKER_EDGE_MARGIN_PX of the picture's edge is not expected: OpenCV 5.1
+    does not return it), and yaw and position
     are within the acceptable limits of the truth: at 18 mm on these sizes
     the errors measured come near YAW_GOOD and POSITION_GOOD_MM, so a live
     reading near a band's limit can name the band next to it.
@@ -273,7 +276,7 @@ def test_a_live_preview_frame_with_the_true_focal_length_reads_every_marker_in_v
 
     assert result["read"] is True, result
     assert result["focal_source"] == "given" and result["focal_assumed"] is False
-    assert set(result["markers_found"]) == set(result["markers_expected_in_view"])
+    assert set(result["markers_found"]) >= set(result["markers_expected_in_view"])
     assert result["card_too_small"] is False
     assert abs(result["yaw_deg"] - yaw) <= ac.YAW_ACCEPTABLE
     assert abs(result["position_mm"] - position) <= ac.POSITION_ACCEPTABLE_MM
