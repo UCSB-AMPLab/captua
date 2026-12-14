@@ -546,6 +546,8 @@ export const capture = {
 		'La tarjeta ocupa una parte demasiado pequeña de la foto para que la lectura sea confiable. Acerca la cámara a la página o usa más zoom.',
 	align_marker_unread:
 		'Algunos cuadros de la tarjeta están en la foto, pero Captua no pudo leerlos. Revisa si tienen reflejos o sombras, o si algo los tapa.',
+	align_focal_assumed:
+		'Los datos de la foto no incluyen la distancia focal, así que Captua supuso una: las cifras calculadas pueden tener un error del 20 % o más.',
 	align_details: 'Detalles',
 	align_d_aim: 'Hacia dónde apunta la cámara (positivo: hacia el fondo)',
 	align_d_yaw: 'Giro sobre el tornillo',

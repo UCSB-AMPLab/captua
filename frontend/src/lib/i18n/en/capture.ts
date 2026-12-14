@@ -503,6 +503,8 @@ export const capture: typeof captureEs = {
 		'The card is too small in the picture for a reliable reading. Move the camera closer to the page, or zoom in.',
 	align_marker_unread:
 		'Some of the squares on the card are in the picture, but Captua could not read them. Check them for glare, a shadow or something covering them.',
+	align_focal_assumed:
+		"The picture's data does not include the focal length, so Captua assumed one: the figures it calculated may be off by 20% or more.",
 	align_details: 'Details',
 	align_d_aim: 'Where the camera points (positive: toward the back)',
 	align_d_yaw: 'Turn on its screw',

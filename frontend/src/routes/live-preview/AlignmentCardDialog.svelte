@@ -338,6 +338,7 @@
 		if (phase === 'paused') return pauseText ?? $m.align_live_paused;
 		if (photo) {
 			if (!photo.result.read) return $m.align_not_read(photo.result.why ?? 'no_markers');
+			if (photo.result.focal_assumed) return $m.align_focal_assumed;
 			return $m.align_live_photo_done(mode === 'step' && photo.recorded !== null);
 		}
 		if (!live) return $m.align_live_starting;

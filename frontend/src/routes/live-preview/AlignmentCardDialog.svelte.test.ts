@@ -558,6 +558,18 @@ describe('AlignmentCardDialog, the photograph', () => {
 		);
 	});
 
+	it('says that the figures may be off when the photograph has no focal length', async () => {
+		vi.spyOn(camerasApi, 'liveAlignment').mockResolvedValue(liveAnswer(1));
+		vi.spyOn(camerasApi, 'checkAlignment').mockResolvedValue(
+			reading(1, false, { focal_assumed: true })
+		);
+		render(AlignmentCardDialog, { mode: 'check', onClose: () => {} });
+		await settle();
+		q('[data-alignment-photograph]')!.click();
+		await settle();
+		expect(text(q('.al-live-foot'))).toContain(en.align_focal_assumed);
+	});
+
 	it('gives no turn advice when the turn is in the band good', async () => {
 		vi.spyOn(camerasApi, 'liveAlignment').mockResolvedValue(liveAnswer(1));
 		vi.spyOn(camerasApi, 'checkAlignment').mockResolvedValue(reading(1));
