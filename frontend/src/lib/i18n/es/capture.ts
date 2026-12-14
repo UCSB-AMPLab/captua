@@ -607,7 +607,7 @@ export const capture = {
 		`Desliza la cámara ${formatDecimal(mm, 'es', mm >= 10 ? 0 : 1)} mm hacia ${direction === 'toward_front' ? 'el frente' : 'el fondo'}`,
 	align_live_front: 'frente',
 	align_live_back: 'fondo',
-	align_live_square: 'sin giro',
+	align_live_square: 'recta',
 	align_live_centered: 'centrada',
 	align_live_gutter_title: 'Pliegue central',
 	align_live_gutter_inside: (mm: number): string =>
