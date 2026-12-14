@@ -12,6 +12,7 @@
 @import './styles/widgets.css';
 @import './styles/viewer-calibration-qa.css';
 @import './styles/notices.css';
+@import './styles/alignment.css';
 @import './styles/branding-spacing-exposure.css';
 @import './styles/components-bug-report-guided-tour.css';
 @import './styles/components-handover-volume.css';

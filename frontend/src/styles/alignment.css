@@ -1,0 +1,480 @@
+/* ============================================================================
+   Captua styles — alignment
+   The live alignment view of the capture screen.
+   Loaded by ../app.css, in order.
+   ============================================================================ */
+/* Version: 0.5.0 */
+
+/* ── Capture screen: the alignment card (AlignmentCardDialog, NEH-462) ──
+   A live view over the whole screen, over the capture screen and the
+   camera check, below the refusal questions (.fl-backdrop, 1010). Head
+   (title, a tab per camera, "Print the cards", "Done"), body (the picture
+   on the left; the turn card, the slide card and two tiles on the right),
+   foot (band, status line, "Details", the main button). At the unit's
+   800x480 screen everything fits without scrolling; on a larger screen the
+   view is centred and the picture grows; below 640px wide the body stacks
+   and scrolls. AlignmentRefusalDialog takes the .fl-* look above. */
+.al-backdrop {
+	position: fixed;
+	inset: 0;
+	width: 100vw;
+	height: 100vh;
+	height: 100dvh;
+	background-color: var(--color-bg);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 1005;
+}
+.al-live {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	height: 100%;
+	max-width: 1280px;
+	max-height: 960px;
+	background-color: var(--color-bg);
+	color: var(--color-light);
+	overflow: hidden;
+}
+.al-live:focus {
+	outline: none;
+}
+.al-live-btn {
+	min-height: var(--touch-target-min);
+	padding: 0 14px;
+	font-size: 15px;
+	white-space: nowrap;
+}
+
+/* Head */
+.al-live-head {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 56px;
+	padding: 4px 12px;
+	border-bottom: 1px solid var(--border-color);
+}
+.al-live-title {
+	margin: 0;
+	font-size: var(--text-base);
+	font-weight: var(--fw-bold);
+	white-space: nowrap;
+}
+.al-live-tabs {
+	display: flex;
+	gap: 8px;
+	min-width: 0;
+}
+/* The camera's name above its band, so that both tabs fit at 800px in
+   either language; side by side where there is room. */
+.al-live-tab {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: center;
+	gap: 2px;
+	min-height: 48px;
+	padding: 2px 10px;
+	border-radius: var(--radius-md);
+	border: 1px solid rgba(171, 183, 183, 0.4);
+	background-color: transparent;
+	color: var(--color-light);
+	font-family: var(--font-family);
+	font-size: 14px;
+	font-weight: var(--fw-semibold);
+	cursor: pointer;
+	white-space: nowrap;
+}
+.al-live-tab-on {
+	border: 2px solid var(--color-light);
+	background-color: var(--color-surface-alt-2);
+	font-weight: var(--fw-bold);
+}
+.al-live-tab:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.al-live-tab .al-band {
+	font-size: var(--text-sm);
+	padding: 0 8px;
+	line-height: 18px;
+}
+.al-live-head-actions {
+	margin-left: auto;
+	display: flex;
+	gap: 8px;
+}
+
+/* Body */
+.al-live-body {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+	grid-template-rows: minmax(0, 1fr);
+	gap: 12px;
+	padding: 12px;
+}
+.al-live-picture {
+	position: relative;
+	min-height: 0;
+	border-radius: var(--radius-md);
+	overflow: hidden;
+	background-color: var(--color-surface-alt-2);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+.al-live-frame {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+.al-live-frame-dim {
+	opacity: 0.4;
+}
+.al-live-badge {
+	position: absolute;
+	left: 8px;
+	top: 8px;
+	padding: 2px 10px;
+	border-radius: var(--radius-full);
+	background-color: var(--color-bg);
+	color: var(--color-light);
+	font-size: 13px;
+	font-weight: var(--fw-bold);
+}
+.al-live-starting {
+	margin: 0;
+	padding: 12px;
+	text-align: center;
+	font-size: 14px;
+	color: var(--color-light-grey);
+}
+.al-live-paused {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+.al-live-picture-actions {
+	position: absolute;
+	left: 8px;
+	right: 8px;
+	bottom: 8px;
+	display: flex;
+	justify-content: center;
+}
+.al-live-picture-actions .al-live-btn {
+	white-space: normal;
+	line-height: 1.2;
+	max-width: 100%;
+}
+.al-live-side {
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+/* The turn and slide cards */
+.al-live-card {
+	flex: 1 1 0;
+	min-height: 0;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 6px 12px;
+	border: 2px solid var(--border-color);
+	border-radius: var(--radius-lg);
+	background-color: var(--color-surface);
+}
+.al-live-card-good {
+	border-color: var(--color-success);
+}
+.al-live-card-acceptable {
+	border-color: var(--color-warning);
+}
+.al-live-card-adjust {
+	border-color: var(--color-error);
+}
+.al-live-card-dim {
+	opacity: 0.45;
+}
+.al-live-drawing {
+	flex: none;
+	width: 150px;
+	height: auto;
+	max-height: 100%;
+}
+.al-live-bar {
+	fill: none;
+	stroke: var(--color-light-grey);
+	stroke-width: 2;
+}
+.al-live-ghost {
+	fill: none;
+	stroke: var(--color-light-grey);
+	stroke-width: 2.5;
+	stroke-dasharray: 7 6;
+}
+.al-live-centre {
+	stroke: var(--color-light-grey);
+	stroke-width: 2;
+	stroke-dasharray: 4 5;
+}
+.al-live-camera rect {
+	fill: var(--color-surface-alt-2);
+	stroke: var(--color-light);
+	stroke-width: 4;
+}
+.al-live-screw {
+	fill: var(--color-bg);
+	stroke: var(--color-light);
+	stroke-width: 3;
+}
+.al-live-arrow-line {
+	fill: none;
+	stroke: var(--color-highlight);
+	stroke-width: 9;
+	stroke-linecap: round;
+}
+.al-live-arrow-head {
+	fill: var(--color-highlight);
+}
+.al-live-card-text {
+	flex: 1 1 0;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+.al-live-label {
+	margin: 0;
+	display: flex;
+	justify-content: space-between;
+	gap: 8px;
+	font-size: 13px;
+	font-weight: var(--fw-bold);
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--color-light-grey);
+}
+.al-live-figure {
+	color: var(--color-light);
+	letter-spacing: 0;
+	text-transform: none;
+	white-space: nowrap;
+}
+.al-live-headline {
+	margin: 0;
+	font-size: var(--text-h4);
+	font-weight: var(--fw-black);
+	line-height: 26px;
+}
+.al-live-meter {
+	position: relative;
+	display: flex;
+	height: 18px;
+	margin-top: 4px;
+}
+.al-live-zone {
+	display: block;
+	height: 100%;
+}
+.al-live-zone-red {
+	width: 25%;
+	background-color: color-mix(in srgb, var(--color-error) 50%, var(--color-bg));
+}
+.al-live-zone-red:first-child {
+	border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+.al-live-zone-red:nth-child(5) {
+	border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.al-live-zone-amber {
+	width: 16.7%;
+	background-color: color-mix(in srgb, var(--color-warning) 60%, var(--color-bg));
+}
+.al-live-zone-green {
+	width: 16.6%;
+	background-color: var(--color-success);
+}
+.al-live-marker {
+	position: absolute;
+	top: -5px;
+	width: 8px;
+	height: 28px;
+	transform: translateX(-50%);
+	box-sizing: border-box;
+	background-color: var(--color-light);
+	border: 1px solid var(--color-bg);
+	border-radius: 3px;
+}
+.al-live-meter-labels {
+	display: flex;
+	justify-content: space-between;
+	font-size: 13px;
+	color: var(--color-light-grey);
+}
+
+/* The two tiles */
+.al-live-tiles {
+	flex: none;
+	display: flex;
+	gap: 8px;
+}
+.al-live-tile {
+	flex: 1 1 0;
+	min-width: 0;
+	min-height: 52px;
+	padding: 4px 10px;
+	border-radius: var(--radius-md);
+	border: 1px solid rgba(171, 183, 183, 0.4);
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+}
+.al-live-tile-title {
+	margin: 0;
+	font-size: 13px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+}
+.al-live-tile-value {
+	margin: 0;
+	font-size: 14px;
+	font-weight: var(--fw-bold);
+	line-height: 1.25;
+}
+
+/* The panels over the body */
+.al-live-panel {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 12px 16px;
+	background-color: var(--color-surface);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+.al-live-panel-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+.al-live-panel-title {
+	margin: 0;
+	font-size: var(--text-base);
+	font-weight: var(--fw-bold);
+}
+.al-live-panel-action {
+	align-self: flex-start;
+}
+.al-live-details {
+	margin: 0;
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 4px 12px;
+	font-size: 15px;
+}
+.al-live-details dt {
+	color: var(--color-light-grey);
+}
+.al-live-details dd {
+	margin: 0;
+}
+
+/* Foot */
+.al-live-foot {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 60px;
+	padding: 6px 12px;
+	border-top: 1px solid var(--border-color);
+}
+.al-live-foot > .al-band {
+	flex: none;
+	padding: 4px 14px;
+	font-size: 17px;
+	font-weight: var(--fw-extrabold);
+}
+.al-live-status {
+	flex: 1 1 0;
+	min-width: 0;
+	margin: 0;
+	font-size: 13px;
+	line-height: 1.3;
+	color: var(--color-light-grey);
+}
+.al-live-status.al-error {
+	color: var(--color-warning);
+}
+
+/* Shared with the panels and the chips */
+.al-text {
+	margin: 0;
+	font-size: var(--text-base);
+	line-height: 1.45;
+	color: var(--color-light);
+}
+.al-note {
+	color: var(--color-light-grey);
+}
+.al-print {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 14px;
+}
+.al-print a {
+	color: var(--color-secondary);
+	min-height: var(--touch-target-min);
+	display: inline-flex;
+	align-items: center;
+}
+.al-print-label {
+	font-weight: var(--fw-semibold);
+}
+.al-error {
+	color: var(--color-warning);
+}
+.al-band {
+	display: inline-block;
+	padding: 2px 10px;
+	border-radius: var(--radius-full);
+	border: 1px solid currentColor;
+	font-weight: var(--fw-bold);
+	font-size: var(--text-base);
+	white-space: nowrap;
+}
+.al-band-good {
+	color: var(--color-success);
+	background-color: var(--color-success-bg);
+}
+.al-band-acceptable {
+	color: var(--color-warning);
+	background-color: var(--color-warning-bg);
+}
+.al-band-adjust {
+	color: var(--color-error);
+	background-color: var(--color-error-bg);
+}
+.al-band-none {
+	color: var(--color-light-grey);
+	border-color: transparent;
+	background-color: transparent;
+}

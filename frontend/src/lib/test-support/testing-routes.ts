@@ -86,6 +86,7 @@ export const ROUTES: [Method, string, boolean][] = [
 	['POST', '/cameras/test-capture/{camera_index}', true],
 	['GET', '/cameras/alignment', true],
 	['POST', '/cameras/alignment-check/{camera_index}', true],
+	['POST', '/cameras/alignment-live/{camera_index}', true],
 	['POST', '/cameras/alignment/{camera_index}', false],
 	['POST', '/cameras/capture', true],
 	['POST', '/cameras/capture/dual', true],
