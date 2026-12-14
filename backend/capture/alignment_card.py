@@ -1,4 +1,4 @@
-"""Reading the alignment card in a camera's picture: yaw, position along the gutter, gutter edge and DPI (NEH-462).
+"""Reading the alignment card in a camera's picture: aim, yaw, position along the gutter, gutter edge and DPI (NEH-462).
 
 Each camera of a unit is held by one screw. At that screw an operator can
 adjust two things: the camera's yaw (the body turned on its screw, which
@@ -37,15 +37,24 @@ For one picture this module finds the markers, keeps those of the card the
 camera may read, drops markers that disagree with one flat card (fit_card),
 fits the card's pose (capture.alignment_card_pose), and returns:
 
+- the aim: where the lens axis meets the card's plane, along the gutter,
+  less the pane's centre, positive toward the back (larger x). It is
+  computed from the fitted pose by intersecting the lens axis with the
+  card's plane. The card's front end stops against the wall at the front
+  end of the glass, and the pane's centre is FRONT_STOP_TO_CENTRE_MM from
+  it (the `front_stop_to_centre_mm` option). The aim's band is good up to
+  AIM_GOOD_MM, acceptable up to AIM_ACCEPTABLE_MM and adjust above. The
+  verdict rests on the aim (see below);
 - the yaw: the lean of the lens axis along the gutter, from square to the
-  page, positive toward the back (larger x); and its band;
+  page, positive toward the back. It is judged on a photograph only: its
+  band is adjust beyond YAW_ADJUST_DEG and good otherwise. A live frame
+  (`judge_yaw` false) is not judged on its yaw, and its yaw band is None;
 - the position: where the lens's optical centre is along the gutter, less
-  the pane's centre, positive toward the back; and its band. The card's
-  front end stops against the wall at the front end of the glass, and the
-  pane's centre is FRONT_STOP_TO_CENTRE_MM from it (the
-  `front_stop_to_centre_mm` option), the design's value, not a
-  measurement;
-- the camera's band: the worse of the two;
+  the pane's centre, positive toward the back, as a figure without a band.
+  The aim is about the position plus the lens's height above the page
+  times the tangent of the yaw;
+- the camera's band: the worse of the aim's band and, when it is judged,
+  the yaw's;
 - for information only: the picture's rotation about the lens axis (the
   angle of the card's gutter side against the nearest picture axis,
   clockwise on screen positive), the total tilt from square, and the tilt
@@ -86,9 +95,10 @@ the backend imports and runs without it; `available()` says whether it can
 be imported. The calls used are the same on OpenCV 4.7 and later, 4.x and
 5.x.
 
-The readings have been tested on synthetic pictures only. No real
-photograph of a printed card has been read yet, so the limits below are
-first limits, set to be tuned.
+Measured on a scanner's bench, the aim stays within 1 mm from one frame
+to the next, while its split into yaw and position does not stay steady;
+the camera's band therefore rests on the aim. The tests read synthetic
+pictures with known poses.
 
 Version: 0.5.0
 """
@@ -104,12 +114,13 @@ from capture.alignment_card_pose import (  # noqa: F401  (re-exported for caller
 )
 
 # ---------------------------------------------------------------- limits
-# Bands: good up to GOOD, acceptable up to ACCEPTABLE, adjust above.
-YAW_GOOD = 0.5                   # degrees
-YAW_ACCEPTABLE = 1.5
-# Provisional until measured on a scanner.
-POSITION_GOOD_MM = 3.0
-POSITION_ACCEPTABLE_MM = 10.0
+# The aim's band: good up to AIM_GOOD_MM, acceptable up to AIM_ACCEPTABLE_MM,
+# adjust above.
+AIM_GOOD_MM = 5.0
+AIM_ACCEPTABLE_MM = 15.0
+# On a photograph the yaw is to adjust beyond this (degrees), and good up to
+# it. A live frame's yaw is not judged.
+YAW_ADJUST_DEG = 3.0
 
 # The picture may leave out at most this much of the page at the gutter (mm)
 # before the interface asks for the camera to be moved toward the gutter.
@@ -128,12 +139,12 @@ MIN_MARKER_SIDE_PX = 24
 # move that limit by about a pixel.
 MARKER_EDGE_MARGIN_PX = 4.0
 
-# The distance along the gutter from the card's front end to the pane's
-# centre. The two walls at the ends of the glass are 509.0 mm (20.04 in)
-# apart by design and the camera bar's centre is midway between them; the
-# card's front end stops against the front wall. The design's value, not a
-# measurement.
-FRONT_STOP_TO_CENTRE_MM = 254.5
+# The distance along the gutter from the card's front end, which stops
+# against the wall at the front end of the glass, to the camera station.
+# The scanner's drawings put it at 254.5 mm, 255.8 mm or 257.7 mm, depending
+# on the scanner's ribs. Captua uses 256 mm for every scanner, at most 1.7 mm
+# from any of them. These are design values, not measurements.
+FRONT_STOP_TO_CENTRE_MM = 256.0
 
 DEFAULT_DISTANCE_MM = 450.0      # assumed lens-to-card distance, last resort
 DETECT_MAX_SIDE = 2400           # pictures are detected at this size first
@@ -169,7 +180,7 @@ RIGHT_CAMERA_ID_OFFSET = 50
 # neither card.
 LAYOUT = (
     # The front end, 36 mm, clear of the pegs that hold the glass (about 35 and 112 mm from the gutter).
-    # 20 mm in from the front end: the picture at 18 mm starts about 13 mm from it.
+    # 20 mm in from the front end: the picture at 18 mm starts about 15 mm from it.
     (0, 20.0, 48.0, 36.0), (1, 20.0, 140.0, 36.0),
     # The block near the gutter at the back end, 22 mm, x 179 to 260 and y 9 to 95: inside the
     # picture at 55 mm (x from about 179 to 330, y under about 103).
@@ -608,8 +619,12 @@ def _square_tilt(R, face):
 
 
 def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM, fit_distortion=True,
-            front_stop_to_centre_mm=FRONT_STOP_TO_CENTRE_MM):
-    """The reading of one card whose markers {id: corners} were found (at least two)."""
+            front_stop_to_centre_mm=FRONT_STOP_TO_CENTRE_MM, judge_yaw=True):
+    """The reading of one card whose markers {id: corners} were found (at least two).
+
+    With judge_yaw false, as for a live frame, the yaw is reported but not
+    judged: yaw_band is None and the camera's band is the aim's.
+    """
     cv2 = opencv()
     h, w = gray.shape[:2]
     ids = sorted(found)
@@ -663,6 +678,8 @@ def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM
     yaw = math.degrees(math.atan2(a[0], up))           # + : lens points toward the back
     centre = -R.T @ t                # the lens's optical centre in card coordinates
     position = float(centre[0] - front_stop_to_centre_mm)   # + : camera toward the back
+    # The aim: the lens axis, centre + s * a, meets the card's plane z = 0 at s = -centre[2] / a[2].
+    aim = float(centre[0] - centre[2] / a[2] * a[0] - front_stop_to_centre_mm)   # + : toward the back
 
     # Homography of the undistorted picture, and the maps between picture and card.
     Hu = K @ np.column_stack([R[:, 0], R[:, 1], t])
@@ -705,8 +722,8 @@ def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM
     gut = gutter_position(to_card, w, h)
 
     sides = [marker_side(found[i]) for i in ids]
-    yaw_band = band(yaw, YAW_GOOD, YAW_ACCEPTABLE)
-    position_band = band(position, POSITION_GOOD_MM, POSITION_ACCEPTABLE_MM)
+    aim_band = band(aim, AIM_GOOD_MM, AIM_ACCEPTABLE_MM)
+    yaw_band = ("adjust" if abs(yaw) > YAW_ADJUST_DEG else "good") if judge_yaw else None
     return {
         "read": True,
         "card_version": CARD_VERSION,
@@ -726,12 +743,13 @@ def analyse(gray, found, exif, *, focal_px=None, distance_mm=DEFAULT_DISTANCE_MM
         "focal_mm": exif.get("focal_mm"),
         "assumed_distance_mm": float(distance_mm) if assumed else None,
         "focal_px_solved": f_solved if solved_ok else None,
+        "aim_mm": aim,
+        "aim_band": aim_band,
         "yaw_deg": float(yaw),
         "yaw_band": yaw_band,
         "position_mm": position,
-        "position_band": position_band,
         "front_stop_to_centre_mm": float(front_stop_to_centre_mm),
-        "band": worse_band(yaw_band, position_band),
+        "band": worse_band(aim_band, yaw_band) if yaw_band is not None else aim_band,
         "rotation_deg": float(rot),
         "tilt_deg": float(total_tilt),
         "tilt_about_gutter_deg": float(tilt_gutter),
@@ -789,7 +807,8 @@ def read_jpeg(jpeg_bytes, *, rotation_deg=0, expect_card=None, **options):
     markers read (markers_found), of those that lie in the picture large
     enough to be read (markers_expected_in_view), and how many markers were
     dropped as disagreeing with the card (markers_dropped). options are
-    analyse's: focal_px, distance_mm, fit_distortion, front_stop_to_centre_mm.
+    analyse's: focal_px, distance_mm, fit_distortion, front_stop_to_centre_mm,
+    judge_yaw.
 
     Raises AlignmentUnavailable when OpenCV cannot be imported.
     """
@@ -832,8 +851,8 @@ def overlay_jpeg(gray, result):
 
 def summary(result):
     """The readings Captua records for a camera: the result without the outline and the picture's size."""
-    keep = ("card_version", "card", "yaw_deg", "yaw_band", "position_mm", "position_band", "front_stop_to_centre_mm",
-            "band", "rotation_deg", "tilt_deg", "tilt_about_gutter_deg", "gutter", "dpi_along_gutter",
+    keep = ("card_version", "card", "aim_mm", "aim_band", "yaw_deg", "yaw_band", "position_mm",
+            "front_stop_to_centre_mm", "band", "rotation_deg", "tilt_deg", "tilt_about_gutter_deg", "gutter", "dpi_along_gutter",
             "dpi_across_gutter", "card_fill_fraction", "markers_found", "markers_dropped",
             "reprojection_error_px", "focal_mm", "focal_source", "focal_assumed", "distortion")
     return {key: result.get(key) for key in keep}

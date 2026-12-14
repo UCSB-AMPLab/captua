@@ -1,4 +1,4 @@
-"""capture.alignment_card reads yaw, position, the gutter edge and DPI from synthetic pictures of the cards (NEH-462).
+"""capture.alignment_card reads the aim, yaw, position, the gutter edge and DPI from synthetic pictures of the cards (NEH-462).
 
 Each case renders one of the two cards (the left camera's or the right
 camera's) with a known pose (tests/unit/alignment_synth.py, which draws
@@ -7,14 +7,18 @@ encodes it as a JPEG with the EXIF a camera writes, reads it, and compares
 every number with the truth computed from the known pose. The tolerances,
 stated before measuring: rotation 0.05 degrees; yaw and tilt 0.15 degrees
 when the focal length is known, 20% of the true tilt plus 0.15 degrees when
-it is assumed; position along the gutter 1.5 mm when the focal length is
-known; gutter edge position 0.3 mm; DPI 0.3%; the bands match the true
-bands. Then: the cards carry the eleven markers of version 3; the corner
+it is assumed; position along the gutter and the aim (where the lens axis
+meets the page along the gutter) 1.5 mm when the focal length is known;
+gutter edge position 0.3 mm; DPI 0.3%; the bands match the true bands.
+The aim is positive when the camera points toward the back; its band is
+good up to 5 mm and acceptable up to 15 mm; the yaw is judged on a
+photograph only, as adjust beyond 3 degrees, and not on a live frame
+(judge_yaw false); the camera's band is the worse of the two. Then: the cards carry the eleven markers of version 3; the corner
 tables match the cards as printed; preview-size frames (960 x 640 and 720
-x 540) at 18 and 55 mm read yaw within 0.5 degrees and position within 3
-mm near alignment; frames of the live reading's sizes (960 x 640, 720 x
-480 and 640 x 480) without EXIF, read with the true focal length, read
-every marker in view and yaw and position within the acceptable limits;
+x 540) at 18 and 55 mm read the aim within 1.5 mm, yaw within 0.5 degrees
+and position within 4 mm near alignment; frames of the live reading's
+sizes (960 x 640, 720 x 480 and 640 x 480) without EXIF, read with the
+true focal length, read every marker in view and the aim within 1.5 mm;
 and with the camera at the pane's centre the picture at
 55 mm holds the whole block of 22 mm markers and the picture at 18 mm all
 eleven markers; the position is
@@ -54,7 +58,7 @@ LEFT, RIGHT = ac.LEFT_CAMERA, ac.RIGHT_CAMERA
 W, H = 3000, 2000
 T7 = dict(w=W, h=H, sensor=22.3, model="Canon EOS REBEL T7")
 A25 = dict(w=2304, h=1728, sensor=6.17, model="Canon PowerShot A2500")
-TOL = dict(rot=0.05, tilt=0.15, position=1.5, gutter=0.3, dpi_rel=0.003)
+TOL = dict(rot=0.05, tilt=0.15, position=1.5, aim=1.5, gutter=0.3, dpi_rel=0.003)
 # The block of nine 22 mm markers near the gutter at the back end, and the two 36 mm markers at the front end.
 BLOCK = {i for i, x, y, s in ac.LAYOUT if s == 22.0}
 FRONT = {i for i, x, y, s in ac.LAYOUT if s == 36.0}
@@ -113,8 +117,10 @@ def test_the_readings_match_the_known_pose(c, card):
     assert abs(result["tilt_about_gutter_deg"] - tr["tilt_g"]) <= tilt_tol
     assert abs(result["yaw_deg"] - tr["yaw"]) <= tilt_tol
     if c["exif"]:
-        # The position scales with the distance, which an assumed or solved focal length does not fix.
+        # The position and the aim scale with the distance, which an assumed or solved focal length does
+        # not fix.
         assert abs(result["position_mm"] - tr["position"]) <= TOL["position"]
+        assert abs(result["aim_mm"] - tr["aim"]) <= TOL["aim"]
         assert result["focal_mm"] == pytest.approx(c["f_mm"])
     g, gt = result["gutter"], tr["gutter"]
     assert abs(g["signed_mm"] - gt["signed_mm"]) <= TOL["gutter"]
@@ -122,25 +128,25 @@ def test_the_readings_match_the_known_pose(c, card):
     assert abs(result["dpi_along_gutter"] - tr["dpi_x"]) / tr["dpi_x"] <= TOL["dpi_rel"]
     assert abs(result["dpi_across_gutter"] - tr["dpi_y"]) / tr["dpi_y"] <= TOL["dpi_rel"]
     if not assumed and c["exif"]:
-        assert result["yaw_band"] == ac.band(tr["yaw"], ac.YAW_GOOD, ac.YAW_ACCEPTABLE)
-        assert result["position_band"] == ac.band(tr["position"], ac.POSITION_GOOD_MM, ac.POSITION_ACCEPTABLE_MM)
-    assert result["band"] == ac.worse_band(result["yaw_band"], result["position_band"])
-    for gone in ("rotation_band", "tilt_band", "tilt_along_gutter_deg", "markers_missing", "cards_in_picture"):
+        assert result["aim_band"] == ac.band(tr["aim"], ac.AIM_GOOD_MM, ac.AIM_ACCEPTABLE_MM)
+        assert result["yaw_band"] == ("adjust" if abs(tr["yaw"]) > ac.YAW_ADJUST_DEG else "good")
+    assert result["band"] == ac.worse_band(result["aim_band"], result["yaw_band"])
+    for gone in ("rotation_band", "tilt_band", "tilt_along_gutter_deg", "markers_missing", "cards_in_picture",
+                 "position_band"):
         assert gone not in result
     json.dumps(result, allow_nan=False)
 
 
-def test_the_bands_follow_the_first_limits():
-    assert ac.band(0.5, ac.YAW_GOOD, ac.YAW_ACCEPTABLE) == "good"
-    assert ac.band(-0.51, ac.YAW_GOOD, ac.YAW_ACCEPTABLE) == "acceptable"
-    assert ac.band(1.5, ac.YAW_GOOD, ac.YAW_ACCEPTABLE) == "acceptable"
-    assert ac.band(1.51, ac.YAW_GOOD, ac.YAW_ACCEPTABLE) == "adjust"
-    assert ac.band(-3.0, ac.POSITION_GOOD_MM, ac.POSITION_ACCEPTABLE_MM) == "good"
-    assert ac.band(10.0, ac.POSITION_GOOD_MM, ac.POSITION_ACCEPTABLE_MM) == "acceptable"
-    assert ac.band(10.1, ac.POSITION_GOOD_MM, ac.POSITION_ACCEPTABLE_MM) == "adjust"
+def test_the_aim_band_is_good_to_5_mm_and_acceptable_to_15_mm():
+    assert (ac.AIM_GOOD_MM, ac.AIM_ACCEPTABLE_MM, ac.YAW_ADJUST_DEG) == (5.0, 15.0, 3.0)
+    assert ac.band(5.0, ac.AIM_GOOD_MM, ac.AIM_ACCEPTABLE_MM) == "good"
+    assert ac.band(-5.01, ac.AIM_GOOD_MM, ac.AIM_ACCEPTABLE_MM) == "acceptable"
+    assert ac.band(15.0, ac.AIM_GOOD_MM, ac.AIM_ACCEPTABLE_MM) == "acceptable"
+    assert ac.band(-15.01, ac.AIM_GOOD_MM, ac.AIM_ACCEPTABLE_MM) == "adjust"
     assert ac.worse_band("good", "adjust") == "adjust"
     assert ac.worse_band("acceptable", "good") == "acceptable"
-    for gone in ("ROTATION_GOOD", "ROTATION_ACCEPTABLE", "TILT_GOOD", "TILT_ACCEPTABLE"):
+    for gone in ("ROTATION_GOOD", "ROTATION_ACCEPTABLE", "TILT_GOOD", "TILT_ACCEPTABLE", "YAW_GOOD",
+                 "YAW_ACCEPTABLE", "POSITION_GOOD_MM", "POSITION_ACCEPTABLE_MM"):
         assert not hasattr(ac, gone)
 
 
@@ -201,6 +207,10 @@ def test_each_cards_pose_is_a_proper_rotation_with_the_page_facing_the_camera(ca
     assert result["tilt_about_gutter_deg"] == pytest.approx(0.6, abs=TOL["tilt"])
     assert result["position_mm"] == pytest.approx(4.0, abs=TOL["position"])
     assert result["tilt_deg"] < 2.0
+    # The lens axis meets the page 560 x tan(0.8 degrees), about 7.8 mm, further toward the back.
+    assert result["aim_mm"] == pytest.approx(4.0 + 560.0 * math.tan(math.radians(0.8)), abs=TOL["aim"])
+    assert result["aim_mm"] == pytest.approx(
+        result["position_mm"] + 560.0 * math.tan(math.radians(result["yaw_deg"])), abs=0.5)
 
 
 # ---------------------------------------------------------------------------
@@ -210,6 +220,11 @@ def test_each_cards_pose_is_a_proper_rotation_with_the_page_facing_the_camera(ca
 PREVIEWS = {"960x640": (960, 640), "720x540": (720, 540)}
 DISTANCE = 389.6
 SENSOR = 22.3
+
+
+def _true_aim(yaw, position, distance=DISTANCE):
+    """Where the lens axis of scanner_pose meets the page along the gutter, less the pane's centre."""
+    return position + distance * math.tan(math.radians(yaw))
 
 
 def _preview(card, size, focal, yaw, position, seed):
@@ -227,22 +242,27 @@ def _preview(card, size, focal, yaw, position, seed):
 @pytest.mark.parametrize("size", sorted(PREVIEWS))
 @pytest.mark.parametrize("focal", [18, 55])
 @pytest.mark.parametrize("yaw, position", [(0.3, 2.0), (-0.4, -2.5)])
-def test_a_preview_frame_reads_yaw_and_position_near_alignment(card, size, focal, yaw, position):
+def test_a_preview_frame_reads_the_aim_yaw_and_position_near_alignment(card, size, focal, yaw, position):
     result = _preview(card, size, focal, yaw, position, seed=int(focal + 10 * yaw + position))
 
     assert result["read"] is True, result
+    assert abs(result["aim_mm"] - _true_aim(yaw, position)) <= TOL["aim"]
+    # The split into yaw and position is checked loosely: on these frames it is less steady than the aim.
     assert abs(result["yaw_deg"] - yaw) <= 0.5
-    assert abs(result["position_mm"] - position) <= 3.0
+    assert abs(result["position_mm"] - position) <= 4.0
     found = set(result["markers_found"])
     # A marker within MARKER_EDGE_MARGIN_PX of the picture's edge is not expected, and may still be read.
     assert found >= set(result["markers_expected_in_view"])
+    block = {mid + (50 if card == RIGHT else 0) for mid in BLOCK}
     if focal == 55:
         # Only the block can be in view. Its column nearest the front end is at the picture's edge with the
-        # camera at the pane's centre, and leaves the picture when the camera sits or points about 3.5 mm
+        # camera at the pane's centre, and leaves the picture when the camera sits or points about 2 mm
         # toward the back.
-        assert found <= {mid + (50 if card == RIGHT else 0) for mid in BLOCK}
+        assert found <= block
     else:
-        assert found == set(ac.MARKERS[card])
+        # The whole block is read. The front end's markers lie about 5 mm inside the picture's front edge
+        # with the camera at the pane's centre, and leave the picture when it aims about 4 mm toward the back.
+        assert found >= block
 
 
 LIVE_PREVIEWS = ((960, 640), (720, 480), (640, 480))
@@ -260,10 +280,9 @@ def test_a_live_preview_frame_with_the_true_focal_length_reads_every_marker_in_v
     not changed for these frames. At 18 mm the 22 mm markers are about 32 px
     a side at 640 x 480. Every marker expected in view is read (one within
     MARKER_EDGE_MARGIN_PX of the picture's edge is not expected: OpenCV 5.1
-    does not return it), and yaw and position
-    are within the acceptable limits of the truth: at 18 mm on these sizes
-    the errors measured come near YAW_GOOD and POSITION_GOOD_MM, so a live
-    reading near a band's limit can name the band next to it.
+    does not return it), and the aim is within 1.5 mm of the truth. Yaw and
+    position are checked more loosely, 1.5 degrees and 10 mm: at 18 mm on
+    these sizes the split between them is less steady than the aim.
     """
     f = focal * w / SENSOR
     across = h * DISTANCE / f
@@ -278,8 +297,9 @@ def test_a_live_preview_frame_with_the_true_focal_length_reads_every_marker_in_v
     assert result["focal_source"] == "given" and result["focal_assumed"] is False
     assert set(result["markers_found"]) >= set(result["markers_expected_in_view"])
     assert result["card_too_small"] is False
-    assert abs(result["yaw_deg"] - yaw) <= ac.YAW_ACCEPTABLE
-    assert abs(result["position_mm"] - position) <= ac.POSITION_ACCEPTABLE_MM
+    assert abs(result["aim_mm"] - _true_aim(yaw, position)) <= TOL["aim"]
+    assert abs(result["yaw_deg"] - yaw) <= 1.5
+    assert abs(result["position_mm"] - position) <= 10.0
 
 
 @pytest.mark.parametrize("card", [LEFT, RIGHT])
@@ -402,11 +422,14 @@ def test_the_summary_holds_the_readings_and_no_outline():
     summary = ac.summary(result)
 
     assert summary["card_version"] == "v3" and summary["card"] == RIGHT
-    assert summary["yaw_band"] == "adjust" and summary["band"] == "adjust"
-    for key in ("yaw_deg", "position_mm", "position_band", "rotation_deg", "tilt_about_gutter_deg",
+    # The card lies about 124 mm toward the front of the pane's centre: the aim is to adjust, the yaw of
+    # 1.6 degrees is not.
+    assert summary["aim_band"] == "adjust" and summary["yaw_band"] == "good" and summary["band"] == "adjust"
+    for key in ("aim_mm", "yaw_deg", "position_mm", "rotation_deg", "tilt_about_gutter_deg",
                 "gutter", "dpi_along_gutter", "focal_mm", "front_stop_to_centre_mm"):
         assert key in summary
     assert "card_outline_px" not in summary and "pane_span_mm" not in summary
+    assert "position_band" not in summary
     json.dumps(summary, allow_nan=False)
 
 
@@ -415,12 +438,61 @@ def test_the_distance_from_the_front_stop_to_the_panes_centre_is_an_option():
     default, _ = _read(pic, exif)
     longer, _ = _read(pic, exif, front_stop_to_centre_mm=ac.FRONT_STOP_TO_CENTRE_MM + 10.0)
 
-    # The walls at the two ends of the glass are 509.0 mm apart by design; the pane's centre is midway.
-    assert ac.FRONT_STOP_TO_CENTRE_MM == 254.5
+    # Captua uses 256 mm for every scanner: the design values are 254.5, 255.8 and 257.7 mm.
+    assert ac.FRONT_STOP_TO_CENTRE_MM == 256.0
     assert not hasattr(ac, "PANE_SPAN_MM")
-    assert default["front_stop_to_centre_mm"] == 254.5 and longer["front_stop_to_centre_mm"] == 264.5
+    assert default["front_stop_to_centre_mm"] == 256.0 and longer["front_stop_to_centre_mm"] == 266.0
     assert "pane_span_mm" not in default
     assert longer["position_mm"] == pytest.approx(default["position_mm"] - 10.0, abs=1e-6)
+    assert longer["aim_mm"] == pytest.approx(default["aim_mm"] - 10.0, abs=1e-6)
+
+
+# ---------------------------------------------------------------------------
+# The aim and the verdict
+# ---------------------------------------------------------------------------
+
+def _scanner_photograph(card, yaw, position, seed, focal=24, distance=DISTANCE, **options):
+    """A 3000 x 2000 photograph by a camera over the pane (scanner_pose), read with its EXIF."""
+    f = focal * W / SENSOR
+    R, t = synth.scanner_pose(card, yaw_deg=yaw, position_mm=position, distance=distance, y_centre=97.5)
+    pic, _ = synth.render(W, H, f, R, t, card=card, seed=seed)
+    return _read(pic, dict(model=T7["model"], focal_mm=focal), expect_card=card, **options)[0]
+
+
+@pytest.mark.parametrize("card", [LEFT, RIGHT])
+@pytest.mark.parametrize("yaw, position", [(1.0, 0.0), (0.0, 6.0), (-1.0, 0.0), (0.0, -6.0)])
+def test_the_aim_is_positive_when_the_camera_points_toward_the_back(card, yaw, position):
+    result = _scanner_photograph(card, yaw, position, seed=31)
+
+    assert result["read"] is True, result
+    truth = _true_aim(yaw, position)
+    assert abs(truth) > 5.0
+    assert result["aim_mm"] == pytest.approx(truth, abs=TOL["aim"])
+    assert math.copysign(1.0, result["aim_mm"]) == math.copysign(1.0, yaw or position)
+
+
+@pytest.mark.parametrize("card", [LEFT, RIGHT])
+def test_a_live_frame_does_not_judge_the_yaw(card):
+    # The yaw alone would be to adjust; the lens axis meets the page 0.8 mm from the pane's centre.
+    position = -DISTANCE * math.tan(math.radians(3.6)) + 0.8
+    photograph = _scanner_photograph(card, 3.6, position, seed=32)
+    live = _scanner_photograph(card, 3.6, position, seed=32, judge_yaw=False)
+
+    assert photograph["aim_band"] == live["aim_band"] == "good"
+    assert photograph["aim_mm"] == pytest.approx(0.8, abs=TOL["aim"])
+    assert photograph["yaw_band"] == "adjust" and photograph["band"] == "adjust"
+    assert live["yaw_band"] is None and live["band"] == "good"
+    assert live["yaw_deg"] == pytest.approx(photograph["yaw_deg"])
+
+
+@pytest.mark.parametrize("card", [LEFT, RIGHT])
+@pytest.mark.parametrize("aim, band", [(2.0, "good"), (9.0, "acceptable"), (-22.0, "adjust")])
+def test_on_a_photograph_with_the_yaw_within_its_limit_the_aim_decides(card, aim, band):
+    yaw = 1.2
+    result = _scanner_photograph(card, yaw, aim - DISTANCE * math.tan(math.radians(yaw)), seed=33)
+
+    assert result["yaw_band"] == "good"
+    assert result["aim_band"] == result["band"] == band
 
 
 # ---------------------------------------------------------------------------
@@ -663,3 +735,29 @@ def test_the_set_up_step_refuses_the_other_cameras_card_and_records_nothing(rig,
 
     assert body["result"]["read"] is False and body["result"]["why"] == ac.WRONG_CARD
     assert body["recorded"] is None
+
+
+def test_the_live_route_reads_a_frame_without_judging_the_yaw(rig, monkeypatch):
+    from tests.unit.test_alignment_routes import A, _identifying, _registry, _stub_preview
+
+    # Camera 0 holds role left, the even/verso page, which the right camera photographs. Its frames are
+    # read as delivered.
+    _identifying(monkeypatch, rig)
+    _registry().update_orientation(A, 0)
+    w, h, focal = 960, 640, 18
+    f = focal * w / SENSOR
+    across = h * DISTANCE / f
+    R, t = synth.scanner_pose(RIGHT, yaw_deg=3.6, position_mm=-20.0, distance=DISTANCE,
+                              y_centre=-0.125 * across + across / 2.0)
+    pic, _ = synth.render(w, h, f, R, t, card=RIGHT, seed=34, blur=0.7, noise=2.0)
+    _stub_preview(monkeypatch, frame=synth.jpeg(pic))
+
+    resp = rig.post("operator", "/cameras/alignment-live/0")
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["rotation_deg"] == 0
+    assert body["result"]["read"] is True and body["result"]["card"] == RIGHT
+    assert body["result"]["yaw_band"] is None
+    assert body["result"]["band"] == body["result"]["aim_band"]
+    assert body["limits"] == {"aim_mm": [5.0, 15.0], "yaw_deg": [3.0]}

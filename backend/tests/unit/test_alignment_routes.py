@@ -24,10 +24,13 @@
   while the frame has the photograph's aspect ratio, until the camera's
   zoom is changed through Captua or another body is listed at its index.
   The camera's page role is listed once in ten seconds. A preview failure
-  is answered as GET /cameras/preview/{i} answers it. Both readings carry
-  the bands' limits.
+  is answered as GET /cameras/preview/{i} answers it. The live reading
+  does not judge the yaw (judge_yaw false); the photographs do. Both
+  readings carry the bands' limits: the aim's good and acceptable, and the
+  yaw's limit for a photograph.
 - An alignment recorded with another version of the card than version 3
-  is stale.
+  is stale. One recorded with version 3 before the aim was read (no
+  aim_mm or aim_band, a position_band) is read with its stored band.
 - Every reading answers 503 alignment_unavailable, before any camera is
   touched, where OpenCV cannot be imported.
 - A capture into a real volume is refused 409 camera_alignment_adjust while
@@ -110,8 +113,8 @@ def _reading(band="good", read=True):
                 "markers_found": []}
     return {
         "read": True, "card_version": "v3", "card": "left_camera",
-        "yaw_deg": 0.2, "yaw_band": band, "position_mm": 1.0, "position_band": "good",
-        "front_stop_to_centre_mm": 254.5, "band": band,
+        "aim_mm": 1.5, "aim_band": band, "yaw_deg": 0.2, "yaw_band": "good", "position_mm": 1.0,
+        "front_stop_to_centre_mm": 256.0, "band": band,
         "rotation_deg": 0.2, "tilt_deg": 0.3, "tilt_about_gutter_deg": 0.3,
         "gutter": {"picture_edge": "left", "inside": True, "distance_mm": 3.0, "signed_mm": 3.0,
                    "front_end_signed_mm": 3.1, "back_end_signed_mm": 2.9, "outside_beyond_tolerance": False},
@@ -258,6 +261,28 @@ def test_an_alignment_recorded_with_the_first_card_is_stale_and_refuses_nothing(
     _ok(_dual(rig, rig.real_volume.id))
 
 
+def _record_before_the_aim(hw, band, role):
+    """An alignment as recorded before the aim was read: no aim_mm or aim_band, a position_band."""
+    readings = {key: value for key, value in alignment_card.summary(_reading(band)).items()
+                if key not in ("aim_mm", "aim_band")}
+    readings.update(yaw_band=band, position_band="good")
+    _registry().set_alignment(hw, readings, role=role, pair={"left": A, "right": B}, recorded_by="u-admin")
+
+
+def test_an_alignment_recorded_before_the_aim_is_read_with_its_stored_band(rig, reader):
+    _record_before_the_aim(A, "adjust", "left")
+    _record_before_the_aim(B, "good", "right")
+
+    body, cams = _status(rig)
+
+    assert body["step_due"] is False
+    assert (cams["left"]["state"], cams["left"]["band"]) == ("recorded", "adjust")
+    assert (cams["right"]["state"], cams["right"]["band"]) == ("recorded", "good")
+    assert "aim_mm" not in cams["left"]["alignment"]["readings"]
+    detail = _refused(_dual(rig, rig.real_volume.id), "camera_alignment_adjust")
+    assert detail["cameras"] == [0]
+
+
 def test_the_registry_refuses_an_alignment_for_a_body_it_does_not_know(rig):
     with pytest.raises(KeyError):
         _registry().set_alignment("nobody", {}, role="left", pair={"left": A, "right": B}, recorded_by="x")
@@ -374,8 +399,7 @@ def test_a_camera_that_is_not_listed_is_not_found(rig, reader, monkeypatch):
 # The live reading
 # ---------------------------------------------------------------------------
 
-LIMITS = {"yaw_deg": [alignment_card.YAW_GOOD, alignment_card.YAW_ACCEPTABLE],
-          "position_mm": [alignment_card.POSITION_GOOD_MM, alignment_card.POSITION_ACCEPTABLE_MM]}
+LIMITS = {"aim_mm": [5.0, 15.0], "yaw_deg": [3.0]}
 
 
 def _identifying(monkeypatch, rig):
@@ -572,6 +596,20 @@ def test_the_photograph_reading_carries_the_limits(rig, reader, monkeypatch):
 
     assert rig.post("operator", "/cameras/alignment-check/1").json()["limits"] == LIMITS
     assert rig.post("admin", "/cameras/alignment/1").json()["limits"] == LIMITS
+    assert LIMITS == {"aim_mm": [alignment_card.AIM_GOOD_MM, alignment_card.AIM_ACCEPTABLE_MM],
+                      "yaw_deg": [alignment_card.YAW_ADJUST_DEG]}
+
+
+def test_only_the_live_reading_leaves_the_yaw_unjudged(rig, reader, monkeypatch):
+    _stub_capture(monkeypatch)
+    _stub_preview(monkeypatch)
+
+    rig.post("operator", "/cameras/alignment-check/1")
+    rig.post("admin", "/cameras/alignment/1")
+    body = _live(rig)
+
+    assert [o.get("judge_yaw", True) for o in reader["options"]] == [True, True, False]
+    assert body["limits"] == LIMITS
 
 
 # ---------------------------------------------------------------------------

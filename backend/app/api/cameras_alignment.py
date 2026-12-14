@@ -79,8 +79,8 @@ class AlignmentReading(BaseModel):
 	# For the set-up step: what was recorded, or null when the card was not
 	# read. Always null for the camera check's reading.
 	recorded: Optional[dict] = None
-	# The bands' limits (_alignment_limits): {"yaw_deg": [good, acceptable],
-	# "position_mm": [good, acceptable]}.
+	# The bands' limits (_alignment_limits): {"aim_mm": [good, acceptable],
+	# "yaw_deg": [adjust beyond]}; the yaw's limit applies to a photograph only.
 	limits: Optional[Dict[str, List[float]]] = None
 
 
@@ -102,12 +102,13 @@ class AlignmentLiveReading(BaseModel):
 
 
 def _alignment_limits() -> Dict[str, List[float]]:
-	"""The bands' limits from capture.alignment_card: [good, acceptable] for yaw (degrees) and position (mm)."""
+	"""The bands' limits from capture.alignment_card: [good, acceptable] for the aim (mm), and for the yaw
+	(degrees) the limit beyond which a photograph's yaw is to adjust."""
 	from capture import alignment_card
 
 	return {
-		"yaw_deg": [alignment_card.YAW_GOOD, alignment_card.YAW_ACCEPTABLE],
-		"position_mm": [alignment_card.POSITION_GOOD_MM, alignment_card.POSITION_ACCEPTABLE_MM],
+		"aim_mm": [alignment_card.AIM_GOOD_MM, alignment_card.AIM_ACCEPTABLE_MM],
+		"yaw_deg": [alignment_card.YAW_ADJUST_DEG],
 	}
 
 
@@ -290,13 +291,16 @@ def live_reading(
 	With a calibration that applies (_live_focal_px), the card is read with
 	that focal length and the reading is calibrated; otherwise the reader
 	takes the focal length as it does for a picture without EXIF, and says
-	so in focal_assumed.
+	so in focal_assumed. The frame's yaw is not judged (judge_yaw false):
+	result.yaw_band is None and result.band is the aim's.
 	"""
 	width, height = _jpeg_size(frame)
 	if rotation in (90, 270):
 		width, height = height, width
 	focal_px = _live_focal_px(calibration, width, height)
-	options = {"focal_px": focal_px} if focal_px is not None else {}
+	options = {"judge_yaw": False}
+	if focal_px is not None:
+		options["focal_px"] = focal_px
 	result, overlay = _read_card(camera_index, frame, rotation, expect_card, **options)
 	return AlignmentLiveReading(
 		camera_index=camera_index,

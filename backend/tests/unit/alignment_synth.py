@@ -287,7 +287,8 @@ def truth(H, w, h, R, t, card, front_stop_to_centre_mm=ac.FRONT_STOP_TO_CENTRE_M
 
     The lens axis is R's third row in card coordinates; the page's normal
     toward the camera is +z on the right camera's card and -z on the left
-    camera's card.
+    camera's card. The aim is where the lens axis meets the card's plane,
+    along the gutter, less the pane's centre.
     """
     Hinv = np.linalg.inv(H)
     a = R[2, :]
@@ -303,6 +304,7 @@ def truth(H, w, h, R, t, card, front_stop_to_centre_mm=ac.FRONT_STOP_TO_CENTRE_M
         tilt_g=math.degrees(math.atan2(a[1], up)),
         yaw=math.degrees(math.atan2(a[0], up)),
         position=float(C[0] - front_stop_to_centre_mm),
+        aim=float(C[0] - C[2] / a[2] * a[0] - front_stop_to_centre_mm),
         gutter=ac.gutter_position(lambda pix: ac.apply_h(Hinv, pix), w, h),
         dpi_x=float(np.linalg.norm(J[:, 0])) * 25.4,
         dpi_y=float(np.linalg.norm(J[:, 1])) * 25.4,
