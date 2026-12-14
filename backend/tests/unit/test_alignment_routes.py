@@ -16,10 +16,20 @@
   The camera reads only its own card: the even/verso page's camera (role
   left) the right camera's card, the odd/recto page's camera (role right)
   the left camera's card.
+- POST /cameras/alignment-live/{i} reads the card in one preview frame for
+  anyone who may take test captures, and records nothing. The frame is
+  turned by the rotation a capture by the body at that index is given. A
+  photograph of the card read with a known focal length calibrates the
+  camera's live readings (the focal length scaled by the frame's width)
+  while the frame has the photograph's aspect ratio, until the camera's
+  zoom is changed through Captua or another body is listed at its index.
+  The camera's page role is listed once in ten seconds. A preview failure
+  is answered as GET /cameras/preview/{i} answers it. Both readings carry
+  the bands' limits.
 - An alignment recorded with another version of the card than version 3
   is stale.
-- Both answer 503 alignment_unavailable, before any camera is touched,
-  where OpenCV cannot be imported.
+- Every reading answers 503 alignment_unavailable, before any camera is
+  touched, where OpenCV cannot be imported.
 - A capture into a real volume is refused 409 camera_alignment_adjust while
   a camera it would trigger is recorded in the band "adjust" for the pair
   confirmed now; never into a testing volume, never for a step not done or
@@ -66,6 +76,34 @@ def _stub_capture(monkeypatch, jpeg_bytes=b"\xff\xd8fake", rotate_deg=0):
     return asked
 
 
+def _jpeg(width, height):
+    """A plain grey JPEG of this size, as a camera's preview frame."""
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("L", (width, height), 128).save(buf, format="JPEG")
+    return buf.getvalue()
+
+
+def _stub_preview(monkeypatch, frame=None, error=None):
+    """capture_preview_frame answers with this frame, or raises `error`; returns the list of (camera,
+    resolution) it was asked for."""
+    import capture.service_preview as service_preview
+
+    asked = []
+
+    def preview(camera_index, resolution="medium"):
+        asked.append((camera_index, resolution))
+        if error is not None:
+            raise error
+        return frame if frame is not None else _jpeg(960, 640)
+
+    monkeypatch.setattr(service_preview, "capture_preview_frame", preview)
+    return asked
+
+
 def _reading(band="good", read=True):
     if not read:
         return {"read": False, "why": "no_markers", "card_version": "v3", "card": "left_camera",
@@ -85,15 +123,26 @@ def _reading(band="good", read=True):
     }
 
 
+@pytest.fixture(autouse=True)
+def _no_live_state():
+    """The live reading's process memory (calibrations and page roles) starts empty in every test."""
+    from app.api import cameras_preview
+
+    cameras_preview.forget_alignment_live_state()
+    yield
+    cameras_preview.forget_alignment_live_state()
+
+
 @pytest.fixture
 def reader(monkeypatch):
     """The card reader stood in for: `result` is what the next read answers; `reads` lists each read's
-    rotation and `cards` the card each read expected."""
-    state = {"result": _reading(), "available": True, "reads": [], "cards": []}
+    rotation, `cards` the card each read expected and `options` the options each read was given."""
+    state = {"result": _reading(), "available": True, "reads": [], "cards": [], "options": []}
 
     def read_jpeg(jpeg_bytes, *, rotation_deg=0, expect_card=None, **options):
         state["reads"].append(rotation_deg)
         state["cards"].append(expect_card)
+        state["options"].append(options)
         return dict(state["result"]), object()
 
     monkeypatch.setattr(alignment_card, "available", lambda: state["available"])
@@ -219,16 +268,19 @@ def test_the_registry_refuses_an_alignment_for_a_body_it_does_not_know(rig):
 # The camera check's reading and the set-up's step
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("path", ["/cameras/alignment-check/0", "/cameras/alignment/0"])
-def test_without_opencv_both_reads_answer_503_before_a_camera_is_touched(rig, reader, monkeypatch, path):
+@pytest.mark.parametrize("path", ["/cameras/alignment-check/0", "/cameras/alignment/0",
+                                  "/cameras/alignment-live/0"])
+def test_without_opencv_every_read_answers_503_before_a_camera_is_touched(rig, reader, monkeypatch, path):
     reader["available"] = False
     asked = _stub_capture(monkeypatch)
+    frames = _stub_preview(monkeypatch)
 
     resp = rig.post("admin", path)
 
     assert resp.status_code == 503, resp.text
     assert resp.json()["detail"]["code"] == "alignment_unavailable"
-    assert asked == [] and reader["reads"] == []
+    assert asked == [] and frames == [] and reader["reads"] == []
+    assert rig.backend.listings == 0
 
 
 @pytest.mark.parametrize("caller", ["operator", "admin"])
@@ -316,6 +368,210 @@ def test_a_camera_without_a_confirmed_page_is_refused_before_it_is_touched(rig, 
 def test_a_camera_that_is_not_listed_is_not_found(rig, reader, monkeypatch):
     _stub_capture(monkeypatch)
     assert rig.post("admin", "/cameras/alignment/5").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# The live reading
+# ---------------------------------------------------------------------------
+
+LIMITS = {"yaw_deg": [alignment_card.YAW_GOOD, alignment_card.YAW_ACCEPTABLE],
+          "position_mm": [alignment_card.POSITION_GOOD_MM, alignment_card.POSITION_ACCEPTABLE_MM]}
+
+
+def _identifying(monkeypatch, rig):
+    """The rig's backend tells bodies apart at capture, as gphoto2 and CHDK do."""
+    monkeypatch.setattr(type(rig.backend), "identifies_bodies_at_capture", True, raising=False)
+
+
+def _photograph(rig, monkeypatch, reader, focal_px=5000.0, width=4000, height=6000, assumed=False,
+                camera=1):
+    """A photograph of the card read by the camera check, with this focal length and upright size."""
+    _stub_capture(monkeypatch, rotate_deg=90)
+    reader["result"] = {**_reading(), "focal_px": focal_px, "focal_assumed": assumed,
+                        "width_px": width, "height_px": height}
+    resp = rig.post("operator", f"/cameras/alignment-check/{camera}")
+    assert resp.status_code == 200, resp.text
+    reader["result"] = _reading()
+    return resp.json()
+
+
+def _live(rig, camera=1, caller="operator"):
+    resp = rig.post(caller, f"/cameras/alignment-live/{camera}")
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+@pytest.mark.parametrize("caller,status", [("operator", 200), ("admin", 200), ("reviewer", 403)])
+def test_the_live_reading_is_anyones_who_may_take_test_captures(rig, reader, monkeypatch, caller, status):
+    frames = _stub_preview(monkeypatch)
+
+    resp = rig.post(caller, "/cameras/alignment-live/0")
+
+    assert resp.status_code == status, resp.text
+    assert frames == ([(0, "high")] if status == 200 else [])
+
+
+def test_the_live_reading_reads_one_preview_frame_and_records_nothing(rig, reader, monkeypatch):
+    _identifying(monkeypatch, rig)
+    asked = _stub_capture(monkeypatch)
+    frames = _stub_preview(monkeypatch)
+    reader["result"] = _reading("adjust")
+    before = json.loads(_registry().registry_path.read_text())
+
+    body = _live(rig)
+
+    assert frames == [(1, "high")] and asked == []
+    assert body["camera_index"] == 1 and body["result"]["band"] == "adjust"
+    assert body["frame_jpeg"] == "b3ZlcmxheQ==" and body["limits"] == LIMITS
+    assert "recorded" not in body
+    # Camera 1 holds role right, the odd/recto page, which the left camera photographs.
+    assert reader["cards"] == ["left_camera"]
+    assert json.loads(_registry().registry_path.read_text()) == before
+    assert _registry().get_alignment(B) is None
+
+
+def test_the_live_reading_turns_the_frame_by_the_bodys_rotation(rig, reader, monkeypatch):
+    _identifying(monkeypatch, rig)
+    _stub_preview(monkeypatch)
+
+    # Never saved: the default for the body's role (right, 90).
+    assert _live(rig)["rotation_deg"] == 90
+    _registry().update_orientation(B, 180)
+    body = _live(rig)
+
+    assert body["rotation_deg"] == 180
+    assert reader["reads"] == [90, 180]
+
+
+@pytest.mark.parametrize("error,status,code", [
+    ("not_connected", 404, None),
+    ("frame_failed", 503, "preview_frame_failed"),
+    ("not_answering", 503, "camera_not_answering"),
+])
+def test_the_live_reading_answers_a_preview_failure_as_the_preview_does(rig, reader, monkeypatch,
+                                                                        error, status, code):
+    from capture.backends.errors import (CameraNotAnsweringError, CameraNotConnectedError,
+                                         PreviewFrameFailedError)
+
+    exc = {"not_connected": CameraNotConnectedError("Camera 1 is not connected"),
+           "frame_failed": PreviewFrameFailedError("no frame"),
+           "not_answering": CameraNotAnsweringError(1)}[error]
+    _stub_preview(monkeypatch, error=exc)
+
+    live = rig.post("operator", "/cameras/alignment-live/1")
+    preview = rig.get("operator", "/cameras/preview/1")
+
+    assert live.status_code == preview.status_code == status, live.text
+    assert live.json()["detail"] == preview.json()["detail"]
+    if code is not None:
+        assert live.json()["detail"]["code"] == code
+    assert reader["reads"] == []
+
+
+def test_a_live_reading_without_a_photograph_is_not_calibrated(rig, reader, monkeypatch):
+    _stub_preview(monkeypatch)
+
+    body = _live(rig)
+
+    assert body["calibrated"] is False
+    assert "focal_px" not in reader["options"][0]
+
+
+def test_a_photograph_calibrates_the_live_reading_scaled_by_width(rig, reader, monkeypatch):
+    _identifying(monkeypatch, rig)
+    _photograph(rig, monkeypatch, reader, focal_px=5000.0, width=4000, height=6000)
+    # Delivered 960 x 640 and turned 90 degrees: 640 x 960 upright, the photograph's 2:3.
+    _stub_preview(monkeypatch, frame=_jpeg(960, 640))
+
+    body = _live(rig)
+
+    assert body["calibrated"] is True
+    assert reader["options"][-1]["focal_px"] == pytest.approx(5000.0 * 640 / 4000)
+
+
+def test_a_photograph_with_an_assumed_focal_length_does_not_calibrate(rig, reader, monkeypatch):
+    _identifying(monkeypatch, rig)
+    _photograph(rig, monkeypatch, reader, assumed=True)
+    _stub_preview(monkeypatch)
+
+    assert _live(rig)["calibrated"] is False
+    assert "focal_px" not in reader["options"][-1]
+
+
+def test_a_frame_of_another_aspect_ratio_is_not_calibrated(rig, reader, monkeypatch):
+    _identifying(monkeypatch, rig)
+    _photograph(rig, monkeypatch, reader, width=3000, height=4000)   # 3:4 upright
+    _stub_preview(monkeypatch, frame=_jpeg(960, 640))                 # 2:3 upright
+
+    assert _live(rig)["calibrated"] is False
+    assert "focal_px" not in reader["options"][-1]
+
+
+def test_a_calibration_belongs_to_its_camera(rig, reader, monkeypatch):
+    _identifying(monkeypatch, rig)
+    _photograph(rig, monkeypatch, reader, camera=1)
+    _stub_preview(monkeypatch)
+
+    assert _live(rig, camera=0)["calibrated"] is False
+
+
+@pytest.mark.parametrize("how", ["zoom_factor", "zoom_step"])
+def test_a_zoom_change_clears_the_cameras_calibration(rig, reader, monkeypatch, how):
+    import capture.service_controls as service_controls
+
+    _identifying(monkeypatch, rig)
+    _photograph(rig, monkeypatch, reader)
+    _stub_preview(monkeypatch)
+    assert _live(rig)["calibrated"] is True
+    monkeypatch.setattr(service_controls, "apply_zoom", lambda i, f: None)
+    monkeypatch.setattr(service_controls, "set_camera_controls", lambda i, c: None)
+    monkeypatch.setattr(service_controls, "apply_zoom_step", lambda i, s: s)
+    monkeypatch.setattr(rig.backend, "get_capabilities", lambda: {"zoom_steps": True}, raising=False)
+    body = {"zoom_factor": 1.5} if how == "zoom_factor" else {"zoom_step": 3}
+
+    assert rig.post("operator", "/cameras/settings/1", body).status_code == 200
+
+    assert _live(rig)["calibrated"] is False
+
+
+def test_another_body_at_the_index_clears_the_calibration(rig, reader, monkeypatch):
+    from app.api import cameras_preview
+
+    _identifying(monkeypatch, rig)
+    clock = [1000.0]
+    monkeypatch.setattr(cameras_preview, "_now", lambda: clock[0])
+    _photograph(rig, monkeypatch, reader)
+    _stub_preview(monkeypatch)
+    assert _live(rig)["calibrated"] is True
+
+    rig.backend.rows[1]["hardware_id"] = "canoneosrebelt7_3333333"
+    clock[0] += cameras_preview.LIVE_ROLE_TTL_S + 1
+
+    assert _live(rig)["calibrated"] is False
+
+
+def test_the_live_reading_lists_the_cameras_once_in_ten_seconds(rig, reader, monkeypatch):
+    from app.api import cameras_preview
+
+    clock = [1000.0]
+    monkeypatch.setattr(cameras_preview, "_now", lambda: clock[0])
+    _stub_preview(monkeypatch)
+
+    for _ in range(3):
+        _live(rig)
+        clock[0] += 3.0
+    assert rig.backend.listings == 1
+    clock[0] += cameras_preview.LIVE_ROLE_TTL_S
+    _live(rig)
+    assert rig.backend.listings == 2
+    assert reader["cards"] == ["left_camera"] * 4
+
+
+def test_the_photograph_reading_carries_the_limits(rig, reader, monkeypatch):
+    _stub_capture(monkeypatch)
+
+    assert rig.post("operator", "/cameras/alignment-check/1").json()["limits"] == LIMITS
+    assert rig.post("admin", "/cameras/alignment/1").json()["limits"] == LIMITS
 
 
 # ---------------------------------------------------------------------------

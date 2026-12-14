@@ -5,7 +5,10 @@ GET /preview/{camera_index} and DELETE /preview/tmp; GET and POST
 POST /settings/{camera_index} (live controls and zoom);
 POST /test-capture/{camera_index}, with its focal length and page layout
 headers; and the alignment card (NEH-462): GET /alignment,
-POST /alignment-check/{camera_index} and POST /alignment/{camera_index}.
+POST /alignment-check/{camera_index} and POST /alignment/{camera_index},
+which read a test capture, and POST /alignment-live/{camera_index}, which
+reads one preview frame with the focal length of the camera's last
+photograph of the card, kept in process memory.
 
 The handlers are registered on the router in app.api.cameras, in the order
 the application matches them; this module has no router of its own.
@@ -17,8 +20,11 @@ tests/unit/test_testing_space_capture.py
 Version: 0.5.0
 """
 
+import threading
+import time
+
 from fastapi import Depends, HTTPException, Query, Response
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, StrictInt
 
 from app.models.user import User
@@ -60,6 +66,16 @@ def get_camera_preview(
 	"""
 	from fastapi.responses import Response
 
+	return Response(content=_preview_frame(camera_index, resolution), media_type="image/jpeg")
+
+
+def _preview_frame(camera_index: int, resolution: str) -> bytes:
+	"""One preview frame (capture.service_preview.capture_preview_frame), its failures answered as HTTP errors.
+
+	GET /preview/{camera_index} and POST /alignment-live/{camera_index} take
+	their frames through here, so both answer a failure with the same status
+	and detail (get_camera_preview lists them).
+	"""
 	try:
 		from capture.service_preview import capture_preview_frame
 		from capture.backends.errors import CameraNotAnsweringError, PreviewFrameFailedError
@@ -67,8 +83,7 @@ def get_camera_preview(
 		raise HTTPException(status_code=503, detail=f"Capture system not available: {e}")
 
 	try:
-		jpeg_bytes = capture_preview_frame(camera_index, resolution)
-		return Response(content=jpeg_bytes, media_type="image/jpeg")
+		return capture_preview_frame(camera_index, resolution)
 	except ValueError as e:
 		raise HTTPException(status_code=422, detail=str(e))
 	except PreviewFrameFailedError as e:
@@ -303,9 +318,14 @@ def _picamera2_controls(request: CameraSettingsRequest) -> dict:
 
 
 def _apply_zoom_factor(camera_index: int, zoom_factor: float) -> None:
-	"""Apply a digital (ScalerCrop) zoom, which needs the camera's picamera2 instance: 404 for a camera not connected, 500 otherwise."""
+	"""Apply a digital (ScalerCrop) zoom, which needs the camera's picamera2 instance: 404 for a camera not connected, 500 otherwise.
+
+	The camera's live alignment calibration is cleared first: Captua keeps
+	a calibration only for the zoom of the photograph it was taken from.
+	"""
 	try:
 		from capture.service_controls import apply_zoom
+		_clear_alignment_calibration(camera_index)
 		apply_zoom(camera_index, float(zoom_factor))
 	except RuntimeError as e:
 		raise HTTPException(status_code=404, detail=str(e))
@@ -315,7 +335,11 @@ def _apply_zoom_factor(camera_index: int, zoom_factor: float) -> None:
 
 
 def _apply_zoom_step(camera_index: int, step: int) -> int:
-	"""Set a stepped optical zoom step and return the step the camera confirmed."""
+	"""Set a stepped optical zoom step and return the step the camera confirmed.
+
+	The camera's live alignment calibration is cleared before the step is
+	sent, whether or not the camera confirms it.
+	"""
 	from app.core.storage_override import StorageUnavailableError
 
 	try:
@@ -337,6 +361,7 @@ def _apply_zoom_step(camera_index: int, step: int) -> int:
 	from capture.backends.chdk_errors import ZoomFailedError
 
 	try:
+		_clear_alignment_calibration(camera_index)
 		return apply_zoom_step(camera_index, step)
 	except ValueError as e:
 		raise HTTPException(status_code=422, detail=str(e))
@@ -609,6 +634,233 @@ class AlignmentReading(BaseModel):
 	# For the set-up step: what was recorded, or null when the card was not
 	# read. Always null for the camera check's reading.
 	recorded: Optional[dict] = None
+	# The bands' limits (_alignment_limits): {"yaw_deg": [good, acceptable],
+	# "position_mm": [good, acceptable]}.
+	limits: Optional[Dict[str, List[float]]] = None
+
+
+class AlignmentLiveReading(BaseModel):
+	"""One preview frame of the alignment card, read; nothing is recorded."""
+	camera_index: int
+	# The clockwise turn the frame was given before it was read; null when
+	# no rotation is known for the body and the frame was read as delivered.
+	rotation_deg: Optional[int] = None
+	# capture.alignment_card's result, as for a photograph.
+	result: dict
+	# The upright frame with the reading drawn on it, as a base64 JPEG; null
+	# when the frame could not be decoded.
+	frame_jpeg: Optional[str] = None
+	# True when the focal length came from a photograph of the card by this
+	# camera (_live_focal_px).
+	calibrated: bool
+	limits: Dict[str, List[float]]
+
+
+def _alignment_limits() -> Dict[str, List[float]]:
+	"""The bands' limits from capture.alignment_card: [good, acceptable] for yaw (degrees) and position (mm)."""
+	from capture import alignment_card
+
+	return {
+		"yaw_deg": [alignment_card.YAW_GOOD, alignment_card.YAW_ACCEPTABLE],
+		"position_mm": [alignment_card.POSITION_GOOD_MM, alignment_card.POSITION_ACCEPTABLE_MM],
+	}
+
+
+# The live reading's process memory, per camera index, guarded by
+# _live_lock because the routes run in a thread pool:
+# - _live_calibrations: from the last photograph of the card read with a
+#   known focal length (_store_alignment_calibration), {"focal_px", "width",
+#   "height", "hardware_id"} of the upright picture. Cleared when the
+#   camera's zoom is changed through Captua and when another body is listed
+#   at the index.
+# - _live_roles: (time listed, device row, page role), kept LIVE_ROLE_TTL_S
+#   seconds. Listing the cameras talks to every body on the gphoto2 and CHDK
+#   backends, which a poll once a second must not do each time.
+LIVE_ROLE_TTL_S = 10.0
+# A frame is read with the photograph's focal length only when its aspect
+# ratio is within this fraction of the photograph's.
+LIVE_ASPECT_TOLERANCE = 0.02
+_live_lock = threading.Lock()
+_live_calibrations: dict = {}
+_live_roles: dict = {}
+
+
+def _now() -> float:
+	return time.monotonic()
+
+
+def forget_alignment_live_state() -> None:
+	"""Clear every camera's live calibration and listed page role."""
+	with _live_lock:
+		_live_calibrations.clear()
+		_live_roles.clear()
+
+
+def _clear_alignment_calibration(camera_index: int) -> None:
+	with _live_lock:
+		_live_calibrations.pop(camera_index, None)
+
+
+def _store_alignment_calibration(camera_index: int, result: dict, hardware_id: Optional[str]) -> None:
+	"""Keep a photograph's focal length for the camera's live readings, when the card was read with a known one.
+
+	A reading whose focal length was assumed (focal_assumed true), or that
+	carries no focal length or size, leaves the stored calibration as it is.
+	"""
+	if not result.get("read") or result.get("focal_assumed") is not False:
+		return
+	focal, width, height = result.get("focal_px"), result.get("width_px"), result.get("height_px")
+	if not focal or not width or not height:
+		return
+	with _live_lock:
+		_live_calibrations[camera_index] = {
+			"focal_px": float(focal), "width": int(width), "height": int(height),
+			"hardware_id": hardware_id,
+		}
+
+
+def _live_calibration(camera_index: int, hardware_id: Optional[str]) -> Optional[dict]:
+	"""The camera's stored calibration; None, and the calibration cleared, when another body is listed at the index."""
+	with _live_lock:
+		stored = _live_calibrations.get(camera_index)
+		if stored is None:
+			return None
+		if stored["hardware_id"] and hardware_id and stored["hardware_id"] != hardware_id:
+			del _live_calibrations[camera_index]
+			return None
+		return dict(stored)
+
+
+def _live_focal_px(calibration: Optional[dict], width: Optional[int], height: Optional[int]) -> Optional[float]:
+	"""The focal length in pixels for an upright frame of this size, scaled by width from the calibration.
+
+	None without a calibration, without the frame's size, or when the
+	frame's aspect ratio differs from the photograph's by more than
+	LIVE_ASPECT_TOLERANCE.
+	"""
+	if calibration is None or not width or not height:
+		return None
+	photo_aspect = calibration["width"] / float(calibration["height"])
+	if abs((width / float(height)) / photo_aspect - 1.0) > LIVE_ASPECT_TOLERANCE:
+		return None
+	return calibration["focal_px"] * (width / float(calibration["width"]))
+
+
+def _live_page_role(camera_index: int):
+	"""The camera's device row and page role (_camera_page_role), listed at most once in LIVE_ROLE_TTL_S seconds.
+
+	A listing that fails is not kept, so the next call lists again.
+	"""
+	now = _now()
+	with _live_lock:
+		kept = _live_roles.get(camera_index)
+		if kept is not None and now - kept[0] < LIVE_ROLE_TTL_S:
+			return kept[1], kept[2]
+	row, _registry, _pair, role = _camera_page_role(camera_index)
+	with _live_lock:
+		_live_roles[camera_index] = (now, row, role)
+	return row, role
+
+
+def _preview_rotation(camera_index: int, row: dict) -> Optional[int]:
+	"""The clockwise rotation a test capture by the body at camera_index is given; None when it cannot be read.
+
+	On a backend that identifies bodies at capture (gphoto2, CHDK), a
+	capture is turned by project_manager.body_rotation of the body that
+	took it (capture.service_files._capture_with_body_rotation); the body
+	at the index is the device row's. On any other backend, a capture is
+	turned by the effective orientation of the registry's body at the index
+	(project_manager.default_camera_config_from_registry). Both read
+	CameraRegistry.effective_orientation. The registry is read on every
+	call, so a rotation saved during an adjustment applies at the next
+	frame.
+	"""
+	try:
+		from capture.camera_registry import CameraRegistry
+		from capture.service import get_backend
+
+		# The class, not the instance, as _capture_with_body_rotation reads it.
+		if getattr(type(get_backend()), "identifies_bodies_at_capture", False) is True:
+			from capture.project_manager import body_rotation
+			rotation = body_rotation(row.get("hardware_id"))
+		else:
+			_hw_id, data = CameraRegistry().get_camera_by_index(camera_index)
+			data = data or {}
+			rotation = CameraRegistry.effective_orientation(data.get("orientation"), data.get("role"))
+	except Exception as exc:
+		logger.warning(f"The rotation of camera {camera_index}'s preview could not be read: {exc!r}")
+		return None
+	return rotation if rotation in (0, 90, 180, 270) else None
+
+
+def _jpeg_size(image_bytes: bytes):
+	"""A JPEG's (width, height) as stored, from its header; (None, None) when it cannot be read."""
+	import io
+
+	try:
+		from PIL import Image
+
+		with Image.open(io.BytesIO(image_bytes)) as img:
+			return img.size
+	except Exception:
+		return None, None
+
+
+def _read_card(camera_index: int, image_bytes: bytes, rotation: Optional[int], expect_card, **options):
+	"""Read the card in a JPEG turned by rotation: (result, overlay JPEG or None), failures answered as HTTP errors.
+
+	503 alignment_unavailable when OpenCV cannot be imported, 500 for any
+	other failure of the reader.
+	"""
+	from capture import alignment_card
+
+	try:
+		result, gray = alignment_card.read_jpeg(
+			image_bytes, rotation_deg=rotation or 0, expect_card=expect_card, **options,
+		)
+		overlay = alignment_card.overlay_jpeg(gray, result) if gray is not None else None
+	except alignment_card.AlignmentUnavailable:
+		raise HTTPException(status_code=503, detail={
+			"code": ALIGNMENT_UNAVAILABLE,
+			"message": ALIGNMENT_UNAVAILABLE_MESSAGE,
+		})
+	except Exception:
+		logger.exception(f"Reading the alignment card in camera {camera_index}'s picture failed")
+		raise HTTPException(status_code=500, detail="Reading the alignment card failed")
+	return result, overlay
+
+
+def _b64(data: Optional[bytes]) -> Optional[str]:
+	import base64
+
+	return base64.b64encode(data).decode("ascii") if data is not None else None
+
+
+def live_reading(
+	camera_index: int, frame: bytes, rotation: Optional[int], expect_card, calibration: Optional[dict]
+) -> AlignmentLiveReading:
+	"""Read the card in one preview frame turned by rotation, with the calibration's focal length when it applies.
+
+	The frame's size comes from its JPEG header, turned as the frame is.
+	With a calibration that applies (_live_focal_px), the card is read with
+	that focal length and the reading is calibrated; otherwise the reader
+	takes the focal length as it does for a picture without EXIF, and says
+	so in focal_assumed.
+	"""
+	width, height = _jpeg_size(frame)
+	if rotation in (90, 270):
+		width, height = height, width
+	focal_px = _live_focal_px(calibration, width, height)
+	options = {"focal_px": focal_px} if focal_px is not None else {}
+	result, overlay = _read_card(camera_index, frame, rotation, expect_card, **options)
+	return AlignmentLiveReading(
+		camera_index=camera_index,
+		rotation_deg=rotation,
+		result=result,
+		frame_jpeg=_b64(overlay),
+		calibrated=focal_px is not None,
+		limits=_alignment_limits(),
+	)
 
 
 def _alignment_status(registry) -> AlignmentStatus:
@@ -665,7 +917,7 @@ def _camera_page_role(camera_index: int):
 	return row, registry, pair, role
 
 
-def _read_alignment_card(camera_index: int, role: Optional[str]) -> AlignmentReading:
+def _read_alignment_card(camera_index: int, role: Optional[str], hardware_id: Optional[str] = None) -> AlignmentReading:
 	"""Take a test capture with the camera and read the alignment card in it.
 
 	The camera reads only its own card when its page role is known
@@ -676,10 +928,11 @@ def _read_alignment_card(camera_index: int, role: Optional[str]) -> AlignmentRea
 	(capture.page_layout); a capture that reported none is read as
 	delivered. The overlay is a reduced JPEG of that upright picture with
 	the card's outline, gutter side and front end drawn on it. A 6000 x 4000
-	JPEG is read in under a second on a Raspberry Pi 5.
+	JPEG is read in under a second on a Raspberry Pi 5. A card read with a
+	known focal length calibrates the camera's live readings
+	(_store_alignment_calibration), kept with hardware_id, the body listed
+	at the index.
 	"""
-	import base64
-
 	from capture import alignment_card
 
 	taken = _take_test_capture(camera_index, ALIGNMENT_RESOLUTION)
@@ -687,26 +940,17 @@ def _read_alignment_card(camera_index: int, role: Optional[str]) -> AlignmentRea
 	rotation = getattr(taken, "rotate_deg", None)
 	if rotation not in (0, 90, 180, 270):
 		rotation = None
-	try:
-		result, gray = alignment_card.read_jpeg(
-			image_bytes,
-			rotation_deg=rotation or 0,
-			expect_card=alignment_card.CARD_FOR_ROLE.get(role) if role else None,
-		)
-		overlay = alignment_card.overlay_jpeg(gray, result) if gray is not None else None
-	except alignment_card.AlignmentUnavailable:
-		raise HTTPException(status_code=503, detail={
-			"code": ALIGNMENT_UNAVAILABLE,
-			"message": ALIGNMENT_UNAVAILABLE_MESSAGE,
-		})
-	except Exception:
-		logger.exception(f"Reading the alignment card in camera {camera_index}'s picture failed")
-		raise HTTPException(status_code=500, detail="Reading the alignment card failed")
+	result, overlay = _read_card(
+		camera_index, image_bytes, rotation,
+		alignment_card.CARD_FOR_ROLE.get(role) if role else None,
+	)
+	_store_alignment_calibration(camera_index, result, hardware_id)
 	return AlignmentReading(
 		camera_index=camera_index,
 		rotation_deg=rotation,
 		result=result,
-		overlay_jpeg=base64.b64encode(overlay).decode("ascii") if overlay is not None else None,
+		overlay_jpeg=_b64(overlay),
+		limits=_alignment_limits(),
 	)
 
 
@@ -739,8 +983,46 @@ def check_alignment(camera_index: int, current_user: User = Depends(allow_contri
 	with result.read false and its reason.
 	"""
 	_refuse_alignment_unavailable()
-	_row, _registry, _pair, role = _camera_page_role(camera_index)
-	return _read_alignment_card(camera_index, role)
+	row, _registry, _pair, role = _camera_page_role(camera_index)
+	return _read_alignment_card(camera_index, role, row.get("hardware_id"))
+
+
+def check_alignment_live(camera_index: int, current_user: User = Depends(allow_contributor)):
+	"""
+	The live reading of the alignment card: the card read in one preview frame, for an interface that polls it.
+
+	Anyone who may take the camera check's test captures may read it.
+	Nothing is recorded; the photograph routes stay the reading that counts.
+	The camera reads its own card when its page is known, either card
+	otherwise, as check_alignment does; its device row and page role are
+	listed at most once in LIVE_ROLE_TTL_S seconds. One preview frame is
+	taken at the "high" resolution and turned by the rotation a test
+	capture by the body at the index is given (_preview_rotation); no
+	backend delivers its preview frames turned. Preview frames carry no
+	usable EXIF, so the focal length is the one of the camera's last
+	photograph of the card read with a known focal length, scaled by the
+	frame's width, while the frame has that photograph's aspect ratio
+	(`calibrated` true); otherwise the reader assumes or solves one and
+	says so in result.focal_assumed.
+
+	503 alignment_unavailable when this unit cannot read the card, before
+	the camera is touched; a failed preview frame answered as GET
+	/cameras/preview/{camera_index} answers it (_preview_frame); 500 for a
+	failed read. A frame in which the card is not found is answered 200
+	with result.read false and its reason.
+	"""
+	from capture import alignment_card
+
+	_refuse_alignment_unavailable()
+	row, role = _live_page_role(camera_index)
+	frame = _preview_frame(camera_index, ALIGNMENT_RESOLUTION)
+	rotation = _preview_rotation(camera_index, row)
+	hardware_id = row.get("hardware_id")
+	return live_reading(
+		camera_index, frame, rotation,
+		alignment_card.CARD_FOR_ROLE.get(role) if role else None,
+		_live_calibration(camera_index, hardware_id),
+	)
 
 
 def record_alignment(camera_index: int, current_user: User = Depends(allow_admin)):
@@ -770,7 +1052,7 @@ def record_alignment(camera_index: int, current_user: User = Depends(allow_admin
 			"message": ALIGNMENT_ROLE_UNKNOWN_MESSAGE,
 		})
 
-	reading = _read_alignment_card(camera_index, role)
+	reading = _read_alignment_card(camera_index, role, row.get("hardware_id"))
 	if reading.result.get("read"):
 		reading.recorded = registry.set_alignment(
 			row["hardware_id"],

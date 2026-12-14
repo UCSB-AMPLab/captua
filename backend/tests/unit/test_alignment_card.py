@@ -12,7 +12,10 @@ known; gutter edge position 0.3 mm; DPI 0.3%; the bands match the true
 bands. Then: the cards carry the eleven markers of version 3; the corner
 tables match the cards as printed; preview-size frames (960 x 640 and 720
 x 540) at 18 and 55 mm read yaw within 0.5 degrees and position within 3
-mm near alignment, and with the camera at the pane's centre the picture at
+mm near alignment; frames of the live reading's sizes (960 x 640, 720 x
+480 and 640 x 480) without EXIF, read with the true focal length, read
+every marker in view and yaw and position within the acceptable limits;
+and with the camera at the pane's centre the picture at
 55 mm holds the whole block of 22 mm markers and the picture at 18 mm all
 eleven markers; the position is
 measured from the card's front end, which stops against the front of the
@@ -239,6 +242,41 @@ def test_a_preview_frame_reads_yaw_and_position_near_alignment(card, size, focal
         assert found <= {mid + (50 if card == RIGHT else 0) for mid in BLOCK}
     else:
         assert found == set(ac.MARKERS[card])
+
+
+LIVE_PREVIEWS = ((960, 640), (720, 480), (640, 480))
+
+
+@pytest.mark.parametrize("card", [LEFT, RIGHT])
+@pytest.mark.parametrize("w, h", LIVE_PREVIEWS, ids=[f"{w}x{h}" for w, h in LIVE_PREVIEWS])
+@pytest.mark.parametrize("focal", [18, 55])
+@pytest.mark.parametrize("yaw, position", [(0.3, 2.0), (-0.4, -2.5)])
+def test_a_live_preview_frame_with_the_true_focal_length_reads_every_marker_in_view(card, w, h, focal, yaw,
+                                                                                     position):
+    """A frame of the live reading's sizes, without EXIF, read with the true focal length given.
+
+    MIN_MARKER_SIDE_PX and DETECT_MAX_SIDE were set for photographs and are
+    not changed for these frames. At 18 mm the 22 mm markers are about 32 px
+    a side at 640 x 480. Every marker in view is read, and yaw and position
+    are within the acceptable limits of the truth: at 18 mm on these sizes
+    the errors measured come near YAW_GOOD and POSITION_GOOD_MM, so a live
+    reading near a band's limit can name the band next to it.
+    """
+    f = focal * w / SENSOR
+    across = h * DISTANCE / f
+    y_min = -0.125 * across if focal == 18 else 0.0
+    R, t = synth.scanner_pose(card, yaw_deg=yaw, position_mm=position, distance=DISTANCE,
+                              y_centre=y_min + across / 2.0)
+    pic, _ = synth.render(w, h, f, R, t, card=card, seed=int(focal + 10 * yaw + position), blur=0.7, noise=2.0)
+
+    result = ac.read_jpeg(synth.jpeg(pic), expect_card=card, focal_px=f)[0]
+
+    assert result["read"] is True, result
+    assert result["focal_source"] == "given" and result["focal_assumed"] is False
+    assert set(result["markers_found"]) == set(result["markers_expected_in_view"])
+    assert result["card_too_small"] is False
+    assert abs(result["yaw_deg"] - yaw) <= ac.YAW_ACCEPTABLE
+    assert abs(result["position_mm"] - position) <= ac.POSITION_ACCEPTABLE_MM
 
 
 @pytest.mark.parametrize("card", [LEFT, RIGHT])

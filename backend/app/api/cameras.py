@@ -44,11 +44,13 @@ from app.api.cameras_devices import (
 	set_camera_side,
 )
 from app.api.cameras_preview import (
+	AlignmentLiveReading,
 	AlignmentReading,
 	AlignmentStatus,
 	FocusResponse,
 	apply_camera_settings,
 	check_alignment,
+	check_alignment_live,
 	flush_preview_tmp_files,
 	get_alignment,
 	get_camera_preview,
@@ -125,6 +127,7 @@ router.post("/settings/{camera_index}", dependencies=_CAMERA_BUSY)(apply_camera_
 router.post("/test-capture/{camera_index}", dependencies=_CAMERA_BUSY)(test_capture)
 router.get("/alignment", response_model=AlignmentStatus)(get_alignment)
 router.post("/alignment-check/{camera_index}", response_model=AlignmentReading, dependencies=_CAMERA_BUSY)(check_alignment)
+router.post("/alignment-live/{camera_index}", response_model=AlignmentLiveReading, dependencies=_CAMERA_BUSY)(check_alignment_live)
 router.post("/alignment/{camera_index}", response_model=AlignmentReading, dependencies=_CAMERA_BUSY)(record_alignment)
 
 # app.api.cameras_capture
