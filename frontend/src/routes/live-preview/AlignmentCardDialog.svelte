@@ -1,58 +1,77 @@
 <script lang="ts">
-	// The alignment card (NEH-462): each camera photographs its own printed
-	// card lying on its page, and the backend reads the camera's yaw on its
-	// screw and its position along the gutter, where the card's gutter side
-	// falls against the picture's edge and the DPI on the card
-	// (capture/alignment_card.py). One dialog, two uses:
+	// The alignment card (NEH-462), as a live view over the whole screen. Each
+	// camera has its own printed card lying on its page. One camera at a time
+	// (a tab per camera, the left camera first): Captua reads the card from
+	// the camera's preview over and over (POST /cameras/alignment-live/{n})
+	// while the person turns the camera on its screw and slides it along its
+	// bar, and shows the frame with the card's outline, the turn and the
+	// slide each as a drawing of the camera seen from above, a figure and a
+	// meter (src/lib/alignment-live.ts), where the gutter falls, and what the
+	// scanner fixes. One photograph then confirms the reading. Two uses:
 	//
 	// - `check`: the camera check's "Check alignment with the card", for
 	//   anyone who may take test captures (POST /cameras/alignment-check/{n}).
 	//   Nothing is recorded, so this reading never refuses or allows a capture.
 	// - `step`: the alignment step of the camera set-up, an administrator's
-	//   (POST /cameras/alignment/{n}). Each reading in which the card was
-	//   read is recorded for that camera; the backend refuses captures into a
-	//   real volume while a recorded reading is in the band adjust. The step
-	//   shows what is recorded for each camera (GET /cameras/alignment), and
-	//   the capture screen opens it after the pages of the cameras are
-	//   confirmed while the step is due, from the camera check, and on
-	//   arrival with `alignment=1` (the Overview's notice). Opened as a check
-	//   for an administrator (`canRecord`), the dialog offers "Record the
-	//   cameras' alignment", which turns it into the step; readings on screen
-	//   from the check are cleared, since none of them was recorded.
+	//   (POST /cameras/alignment/{n}). A photograph in which the card was read
+	//   is recorded for that camera; the backend refuses captures into a real
+	//   volume while a recorded reading is in the band adjust. Each tab shows
+	//   what is recorded for its camera (GET /cameras/alignment) until the
+	//   camera is photographed, and "Details" gives the recorded line. The
+	//   capture screen opens the step after the pages of the cameras are
+	//   confirmed while the step is due, from the camera check, and on arrival
+	//   with `alignment=1` (the Overview's notice). Opened as a check for an
+	//   administrator (`canRecord`), the dialog offers "Record the cameras'
+	//   alignment" under "Print the cards", which turns it into the step; the
+	//   photographs of the check are cleared, since none of them was recorded.
 	//
-	// One pane per camera, by the page it takes, the even/verso page first as
-	// in the camera check: its button photographs the card, then the pane
-	// shows the picture with the card's outline drawn on it, the band, what to
-	// do in plain words (src/lib/alignment.ts), and the numbers under
-	// "Details". One read at a time; each takes the capture screen's gate as
-	// a test capture when one is given, so no capture runs meanwhile. The
-	// cards' PDFs are served from the unit ("Print the card"): the left
+	// One request at a time: the live reading waits 400 ms after each answer,
+	// and Captua stops it while a photograph is taken, while the page is
+	// hidden, and when the person closes the view; it keeps running under a
+	// panel. Captua retries a frame the camera did not send; after five in
+	// a row, or any other error, it stops the reading and offers "Resume".
+	// After ten minutes of continuous live reading Captua pauses it, so that
+	// no camera is left in live view unattended. The live reading and the
+	// photograph hold the capture screen's gate as a test capture, so no
+	// capture runs meanwhile; Captua releases it whenever the reading stops.
+	//
+	// "Print the cards" opens the cards' PDFs, served from the unit: the left
 	// camera's card and the right camera's card, each on Letter and A4.
-	//
-	// Escape, the backdrop and "Done" close it, except while a read runs.
+	// Escape closes an open panel first, then the view; "Done" closes the
+	// view; neither does while a photograph is being taken.
 	//
 	// Version: 0.5.0
 
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import {
 		camerasApi,
+		type AlignmentBand,
 		type AlignmentCamera,
+		type AlignmentLive,
 		type AlignmentReading,
 		type AlignmentStatus
 	} from '$lib/api';
 	import { locale, m } from '$lib/i18n';
+	import { alignmentDetails, alignmentReadErrorText, CARD_PDF } from '$lib/alignment';
 	import {
-		alignmentAdvice,
-		alignmentDetails,
-		alignmentReadErrorText,
-		CARD_PDF
-	} from '$lib/alignment';
+		cameraOfRole,
+		isLiveFrameFailed,
+		LIVE_FRAME_FAILURES_MAX,
+		LIVE_LIMIT_MS,
+		LIVE_POLL_MS,
+		LIVE_ROLES,
+		liveLimits,
+		liveStatus,
+		otherRole,
+		slideView,
+		turnView,
+		type Role
+	} from '$lib/alignment-live';
+	import { formatDecimal } from '$lib/format-number';
 	import { formatApiDate } from '$lib/format-date';
 	import { dismissible, toBody, trapFocus } from '$lib/dialog';
 	import type { CaptureGate } from '$lib/capture-check';
 
-	type Role = 'left' | 'right';
-	const ROLES: Role[] = ['left', 'right'];
 	// The cards to print, by camera (not by page).
 	const PRINT_CAMERAS = ['left', 'right'] as const;
 
@@ -75,20 +94,25 @@
 	} = $props();
 
 	let destroyed = false;
-	onDestroy(() => (destroyed = true));
 
 	let mode = $state<'check' | 'step'>(untrack(() => openedAs));
 
-	function cameraOf(role: Role): number {
+	function indexOf(role: Role): number {
 		return role === 'left' ? leftIndex : 1 - leftIndex;
 	}
 
-	type Pane = { busy: boolean; reading: AlignmentReading | null; error: string | null };
-	let panes = $state<Record<Role, Pane>>({
-		left: { busy: false, reading: null, error: null },
-		right: { busy: false, reading: null, error: null }
-	});
-	let busy = $derived(panes.left.busy || panes.right.busy);
+	// The camera on screen, by its role.
+	let selected = $state<Role>(LIVE_ROLES[0]);
+	// live: the live reading runs; paused: Captua stopped it (pauseText says
+	// why, null for the plain pause); photographing: a photograph is being
+	// taken; photo: the photograph is on screen.
+	let phase = $state<'live' | 'paused' | 'photographing' | 'photo'>('live');
+	let pauseText = $state<string | null>(null);
+	// The latest live answer for the camera on screen; null until the first.
+	let live = $state<AlignmentLive | null>(null);
+	// This session's photographs, by role.
+	let photos = $state<Partial<Record<Role, AlignmentReading>>>({});
+	let panel = $state<'print' | 'details' | null>(null);
 
 	// What is recorded for each camera (step only); null until read, or when the read failed.
 	let status = $state<AlignmentStatus | null>(null);
@@ -107,26 +131,160 @@
 		}
 	}
 
+	// ── The capture screen's gate ──────────────────────────────────────────
+	let releaseGate: (() => void) | null = null;
+
+	/** Holds the gate as a test capture; false when it is held elsewhere. */
+	function holdGate(): boolean {
+		if (releaseGate) return true;
+		if (!captureGate) {
+			releaseGate = () => {};
+			return true;
+		}
+		const release = captureGate.acquire('test');
+		if (!release) return false;
+		releaseGate = release;
+		return true;
+	}
+
+	function dropGate() {
+		const release = releaseGate;
+		releaseGate = null;
+		release?.();
+	}
+
+	// ── The live reading ────────────────────────────────────────────────────
+	// Each run of the loop has its generation; an answer for an older one is
+	// dropped. `inFlight` settles when the request in flight does, so that a
+	// new run (another camera, a photograph) waits for it.
+	let generation = 0;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let inFlight: Promise<void> | null = null;
+	let failures = 0;
+	let liveSince = 0;
+	let waitingForPage = false;
+
+	function stopLoop() {
+		generation += 1;
+		if (timer !== undefined) clearTimeout(timer);
+		timer = undefined;
+		waitingForPage = false;
+	}
+
+	function startLive() {
+		stopLoop();
+		if (destroyed) return;
+		if (!holdGate()) {
+			phase = 'paused';
+			pauseText = null;
+			return;
+		}
+		phase = 'live';
+		pauseText = null;
+		failures = 0;
+		liveSince = Date.now();
+		void readLive(generation);
+	}
+
+	function pause(text: string | null) {
+		stopLoop();
+		dropGate();
+		phase = 'paused';
+		pauseText = text;
+	}
+
+	async function readLive(run: number) {
+		timer = undefined;
+		if (run !== generation || destroyed) return;
+		if (document.hidden) {
+			waitingForPage = true;
+			return;
+		}
+		if (Date.now() - liveSince >= LIVE_LIMIT_MS) {
+			pause(null);
+			return;
+		}
+		if (inFlight) {
+			await inFlight;
+			if (run !== generation || destroyed) return;
+		}
+		const request = camerasApi.liveAlignment(indexOf(selected));
+		const settled = request.then(
+			() => {},
+			() => {}
+		);
+		inFlight = settled;
+		try {
+			const answer = await request;
+			if (run !== generation || destroyed) return;
+			failures = 0;
+			live = answer;
+		} catch (err) {
+			if (run !== generation || destroyed) return;
+			failures += 1;
+			if (!isLiveFrameFailed(err) || failures >= LIVE_FRAME_FAILURES_MAX) {
+				console.error('[AlignmentCard] Could not read the card live:', err);
+				pause(alignmentReadErrorText(err, $m));
+				return;
+			}
+		} finally {
+			if (inFlight === settled) inFlight = null;
+		}
+		timer = setTimeout(() => void readLive(run), LIVE_POLL_MS);
+	}
+
+	function onVisibility() {
+		if (document.hidden || !waitingForPage || phase !== 'live') return;
+		waitingForPage = false;
+		void readLive(generation);
+	}
+
 	onMount(() => {
+		document.addEventListener('visibilitychange', onVisibility);
 		if (mode === 'step') void readStatus();
+		startLive();
 	});
 
-	async function photograph(role: Role) {
-		if (busy) return;
-		const release = captureGate ? captureGate.acquire('test') : () => {};
-		if (!release) return;
-		panes[role] = { ...panes[role], busy: true, error: null };
+	onDestroy(() => {
+		destroyed = true;
+		stopLoop();
+		dropGate();
+		document.removeEventListener('visibilitychange', onVisibility);
+	});
+
+	function selectCamera(role: Role) {
+		if (phase === 'photographing') return;
+		if (role === selected && phase === 'live') return;
+		selected = role;
+		live = null;
+		startLive();
+	}
+
+	// ── The photograph ──────────────────────────────────────────────────────
+	async function photograph() {
+		if (phase === 'photographing') return;
+		const role = selected;
+		stopLoop();
+		if (!holdGate()) {
+			phase = 'paused';
+			pauseText = null;
+			return;
+		}
+		phase = 'photographing';
 		try {
-			const reading = await readCard(cameraOf(role));
+			if (inFlight) await inFlight;
+			const reading = await readCard(indexOf(role));
 			if (destroyed) return;
-			panes[role] = { busy: false, reading, error: null };
+			photos = { ...photos, [role]: reading };
+			phase = 'photo';
 			if (mode === 'step' && reading.recorded) void readStatus();
 		} catch (err) {
 			console.error('[AlignmentCard] Could not read the card:', err);
 			if (destroyed) return;
-			panes[role] = { ...panes[role], busy: false, error: alignmentReadErrorText(err, $m) };
+			phase = 'paused';
+			pauseText = alignmentReadErrorText(err, $m);
 		} finally {
-			release();
+			dropGate();
 		}
 	}
 
@@ -136,18 +294,94 @@
 	}
 
 	function close() {
-		if (!busy) onClose();
+		if (phase !== 'photographing') onClose();
+	}
+
+	function dismiss() {
+		if (panel) panel = null;
+		else close();
 	}
 
 	function toStep() {
-		if (busy) return;
+		if (phase === 'photographing') return;
 		mode = 'step';
-		for (const role of ROLES) panes[role] = { busy: false, reading: null, error: null };
+		photos = {};
+		panel = null;
+		if (phase === 'photo') startLive();
 		void readStatus();
 	}
 
-	function cameraLabel(role: Role): string {
-		return role === 'left' ? $m.cam_page_even : $m.cam_page_odd;
+	// ── What is on screen ───────────────────────────────────────────────────
+	let photo = $derived(phase === 'photo' ? (photos[selected] ?? null) : null);
+	let result = $derived(photo ? photo.result : (live?.result ?? null));
+	let limits = $derived(liveLimits(photo ? photo.limits : live?.limits));
+	let picture = $derived(photo ? photo.overlay_jpeg : (live?.frame_jpeg ?? null));
+	let turn = $derived(turnView(result ?? { read: false }, limits));
+	let slide = $derived(slideView(result ?? { read: false }, limits));
+	let dim = $derived(!result?.read);
+
+	let turnHeadline = $derived(
+		!turn.read
+			? $m.align_d_yaw
+			: turn.band === 'good'
+				? $m.align_live_turn_ok
+				: $m.align_live_turn(turn.correction, turn.little)
+	);
+	let slideHeadline = $derived(
+		!slide.read
+			? $m.align_d_position
+			: slide.band === 'good'
+				? $m.align_live_slide_ok
+				: $m.align_live_slide(slide.magnitude, slide.correction)
+	);
+
+	let statusLine = $derived.by((): string => {
+		if (phase === 'photographing') return $m.align_taking;
+		if (phase === 'paused') return pauseText ?? $m.align_live_paused;
+		if (photo) {
+			if (!photo.result.read) return $m.align_not_read(photo.result.why ?? 'no_markers');
+			return $m.align_live_photo_done(mode === 'step' && photo.recorded !== null);
+		}
+		if (!live) return $m.align_live_starting;
+		const line = liveStatus(live.result, live.calibrated);
+		switch (line.kind) {
+			case 'not_read':
+				return $m.align_not_read(line.why);
+			case 'too_small':
+				return $m.align_too_small;
+			case 'marker_unread':
+				return $m.align_marker_unread;
+			case 'uncalibrated':
+				return $m.align_live_uncalibrated;
+			case 'good':
+				return $m.align_live_status_good;
+			default:
+				return $m.align_live_status;
+		}
+	});
+
+	let screenBand = $derived<AlignmentBand | null>(result?.read && result.band ? result.band : null);
+
+	// The camera named on its tab and in sentences: role left is the right camera.
+	function cameraName(role: Role): string {
+		return role === 'left' ? $m.dash_camera_left : $m.dash_camera_right;
+	}
+
+	/** A tab's band: this session's photograph's, else (step) the recorded one; null for "Not checked". */
+	function tabBand(role: Role): AlignmentBand | null {
+		const shot = photos[role];
+		if (shot?.result.read && shot.result.band) return shot.result.band;
+		if (mode === 'step') {
+			const camera = recorded[role];
+			if (camera?.state === 'recorded' && camera.band) return camera.band;
+		}
+		return null;
+	}
+
+	let nextRole = $derived(photos[otherRole(selected)] ? null : otherRole(selected));
+
+	function degrees(value: number): string {
+		return `${formatDecimal(value, $locale, 1, 1)}°`;
 	}
 
 	function recordedLine(camera: AlignmentCamera | undefined): string {
@@ -162,109 +396,324 @@
 	}
 </script>
 
+{#snippet bandChip(band: AlignmentBand | null, attr: string)}
+	{#if band}
+		<span class="al-band al-band-{band}" data-alignment-band={band} data-chip={attr}
+			>{$m.align_band(band)}</span
+		>
+	{:else}
+		<span class="al-band al-band-none" data-alignment-band="none" data-chip={attr}
+			>{$m.align_live_unchecked}</span
+		>
+	{/if}
+{/snippet}
+
+{#snippet meter(marker: number | null, centre: string)}
+	<div class="al-live-meter" aria-hidden="true">
+		<span class="al-live-zone al-live-zone-red"></span>
+		<span class="al-live-zone al-live-zone-amber"></span>
+		<span class="al-live-zone al-live-zone-green"></span>
+		<span class="al-live-zone al-live-zone-amber"></span>
+		<span class="al-live-zone al-live-zone-red"></span>
+		{#if marker !== null}
+			<span class="al-live-marker" data-alignment-marker={marker} style:left="{marker}%"></span>
+		{/if}
+	</div>
+	<div class="al-live-meter-labels" aria-hidden="true">
+		<span>{$m.align_live_front}</span><span>{centre}</span><span>{$m.align_live_back}</span>
+	</div>
+{/snippet}
+
 <div
 	class="al-backdrop"
 	data-alignment-card={mode}
 	use:toBody
-	use:dismissible={{ onDismiss: close }}
+	use:dismissible={{ onDismiss: dismiss }}
 >
 	<div
-		class="al-dialog dialog-fit"
+		class="al-live"
 		role="dialog"
 		aria-modal="true"
 		tabindex="-1"
 		aria-labelledby="alignment-card-title"
 		use:trapFocus={{ returnTo }}
 	>
-		<div class="al-head">
-			<h3 class="al-title" id="alignment-card-title">
-				{mode === 'step' ? $m.align_step_title : $m.align_check_open}
-			</h3>
-			<span class="al-head-actions">
-				{#if mode === 'check' && canRecord}
-					<button class="btn btn-ghost" disabled={busy} onclick={toStep}
-						>{$m.align_step_open}</button
+		<header class="al-live-head">
+			<h3 class="al-live-title" id="alignment-card-title">{$m.align_live_title}</h3>
+			<div class="al-live-tabs" role="tablist">
+				{#each LIVE_ROLES as role (role)}
+					<button
+						class="al-live-tab"
+						class:al-live-tab-on={role === selected}
+						role="tab"
+						aria-selected={role === selected}
+						data-alignment-tab={role}
+						data-alignment-camera={cameraOfRole(role)}
+						disabled={phase === 'photographing' && role !== selected}
+						onclick={() => selectCamera(role)}
 					>
-				{/if}
-				<button class="btn btn-ghost" disabled={busy} onclick={close}>{$m.align_done}</button>
+						<span class="al-live-tab-name">{cameraName(role)}</span>
+						{@render bandChip(tabBand(role), 'tab')}
+					</button>
+				{/each}
+			</div>
+			<span class="al-live-head-actions">
+				<button
+					class="btn btn-ghost al-live-btn"
+					data-alignment-print-open
+					onclick={() => (panel = panel === 'print' ? null : 'print')}
+					>{$m.align_live_print_open}</button
+				>
+				<button
+					class="btn btn-ghost al-live-btn"
+					data-alignment-done-head
+					disabled={phase === 'photographing'}
+					onclick={close}>{$m.align_done}</button
+				>
 			</span>
-		</div>
-		<p class="al-text">{$m.align_intro}</p>
-		<p class="al-text al-note">{mode === 'step' ? $m.align_step_note : $m.align_check_note}</p>
-		<p class="al-text al-print">
-			<span class="al-print-label">{$m.align_print}:</span>
-			{#each PRINT_CAMERAS as camera (camera)}
-				<span class="al-print-label"
-					>{camera === 'left' ? $m.align_print_left : $m.align_print_right}:</span
-				>
-				<a href={CARD_PDF[camera].letter} target="_blank" rel="noopener" download
-					>{$m.align_print_letter}</a
-				>
-				<a href={CARD_PDF[camera].a4} target="_blank" rel="noopener" download>{$m.align_print_a4}</a
-				>
-			{/each}
-			<span class="al-note">{$m.align_print_hint}</span>
-		</p>
+		</header>
 
-		<div class="al-panes">
-			{#each ROLES as role (role)}
-				{@const pane = panes[role]}
-				{@const result = pane.reading?.result}
-				<section class="al-pane" data-alignment-pane={role} aria-label={cameraLabel(role)}>
-					<h4 class="al-camera">{cameraLabel(role)}</h4>
-					{#if mode === 'step'}
-						<p class="al-recorded" data-alignment-recorded>
-							{recordedLine(recorded[role])}
-							{#if recorded[role]?.state === 'recorded' && recorded[role]?.band}
-								<span class="al-band al-band-{recorded[role]?.band}"
-									>{$m.align_band(recorded[role]!.band!)}</span
-								>
+		<div class="al-live-body" role="tabpanel" aria-label={cameraName(selected)}>
+			<div class="al-live-picture" data-alignment-picture={photo ? 'photo' : 'live'}>
+				{#if picture}
+					<img
+						class="al-live-frame"
+						class:al-live-frame-dim={phase === 'paused'}
+						src={`data:image/jpeg;base64,${picture}`}
+						alt={$m.align_overlay_alt($m.lv_camera_in_sentence({ role: selected }))}
+					/>
+					<span class="al-live-badge"
+						>{photo ? $m.align_live_photo_badge : $m.align_live_badge}</span
+					>
+				{:else if phase === 'live'}
+					<p class="al-live-starting" role="status">{$m.align_live_starting}</p>
+				{/if}
+				{#if phase === 'paused'}
+					<div class="al-live-paused">
+						<button
+							class="btn btn-primary al-live-btn"
+							data-alignment-resume
+							onclick={() => startLive()}>{$m.align_live_resume}</button
+						>
+					</div>
+				{/if}
+				{#if photo}
+					<div class="al-live-picture-actions">
+						<button
+							class="btn btn-secondary al-live-btn"
+							data-alignment-back-to-live
+							onclick={() => startLive()}>{$m.align_live_back_to_live}</button
+						>
+					</div>
+				{/if}
+			</div>
+
+			<div class="al-live-side">
+				<section
+					class="al-live-card al-live-card-{turn.band ?? 'none'}"
+					class:al-live-card-dim={dim}
+					data-alignment-turn={turn.band ?? 'none'}
+				>
+					<svg class="al-live-drawing" viewBox="0 0 240 170" role="img" aria-label={turnHeadline}>
+						<rect class="al-live-bar" x="14" y="98" width="212" height="26" rx="4" />
+						<rect class="al-live-ghost" x="68" y="86" width="104" height="50" rx="8" />
+						<rect class="al-live-ghost" x="98" y="40" width="44" height="46" />
+						<g class="al-live-camera" transform="rotate({turn.angle} 120 111)">
+							<rect x="68" y="86" width="104" height="50" rx="8" />
+							<rect x="98" y="40" width="44" height="46" />
+						</g>
+						<circle class="al-live-screw" cx="120" cy="111" r="7" />
+						{#if turn.arrow}
+							<g
+								class="al-live-arrow"
+								data-alignment-arrow={turn.arrow}
+								transform={turn.arrow === 'clockwise' ? undefined : 'translate(240 0) scale(-1 1)'}
+							>
+								<path class="al-live-arrow-line" d="M 86 24 A 96 96 0 0 1 150 20" />
+								<path class="al-live-arrow-head" d="M 176 30 L 150 4 L 144 36 Z" />
+							</g>
+						{/if}
+					</svg>
+					<div class="al-live-card-text">
+						<p class="al-live-label">
+							<span>{$m.align_d_yaw}</span>
+							<span class="al-live-figure">{turn.read ? degrees(turn.magnitude) : '—'}</span>
+						</p>
+						<p class="al-live-headline">{turn.read ? turnHeadline : '—'}</p>
+						{@render meter(turn.marker, $m.align_live_square)}
+					</div>
+				</section>
+
+				<section
+					class="al-live-card al-live-card-{slide.band ?? 'none'}"
+					class:al-live-card-dim={dim}
+					data-alignment-slide={slide.band ?? 'none'}
+				>
+					<svg class="al-live-drawing" viewBox="0 0 240 170" role="img" aria-label={slideHeadline}>
+						<rect class="al-live-bar" x="14" y="98" width="212" height="26" rx="4" />
+						<line class="al-live-centre" x1="120" y1="20" x2="120" y2="150" />
+						<rect class="al-live-ghost" x="68" y="86" width="104" height="50" rx="8" />
+						<rect class="al-live-ghost" x="98" y="40" width="44" height="46" />
+						<g class="al-live-camera" transform="translate({slide.shift} 0)">
+							<rect x="68" y="86" width="104" height="50" rx="8" />
+							<rect x="98" y="40" width="44" height="46" />
+						</g>
+						{#if slide.arrow}
+							<g
+								class="al-live-arrow"
+								data-alignment-arrow={slide.arrow}
+								transform={slide.arrow === 'left' ? undefined : 'translate(240 0) scale(-1 1)'}
+							>
+								<path class="al-live-arrow-line" d="M 96 20 L 56 20" />
+								<path class="al-live-arrow-head" d="M 30 20 L 58 4 L 58 36 Z" />
+							</g>
+						{/if}
+					</svg>
+					<div class="al-live-card-text">
+						<p class="al-live-label">
+							<span>{$m.align_d_position}</span>
+							<span class="al-live-figure"
+								>{slide.read ? $m.align_d_position_value(slide.magnitude) : '—'}</span
+							>
+						</p>
+						<p class="al-live-headline">{slide.read ? slideHeadline : '—'}</p>
+						{@render meter(slide.marker, $m.align_live_centered)}
+					</div>
+				</section>
+
+				<div class="al-live-tiles">
+					<div class="al-live-tile" data-alignment-gutter>
+						<p class="al-live-tile-title">{$m.align_live_gutter_title}</p>
+						<p class="al-live-tile-value">
+							{#if result?.read && result.gutter}
+								{result.gutter.inside
+									? $m.align_live_gutter_inside(result.gutter.distance_mm)
+									: $m.align_live_gutter_outside(result.gutter.distance_mm)}
+							{:else}
+								—
 							{/if}
 						</p>
+					</div>
+					<div class="al-live-tile" data-alignment-fixed>
+						<p class="al-live-tile-title">{$m.align_live_fixed_title}</p>
+						<p class="al-live-tile-value">
+							{#if result?.read}
+								{$m.align_live_fixed(result.tilt_about_gutter_deg ?? 0, result.rotation_deg ?? 0)}
+							{:else}
+								—
+							{/if}
+						</p>
+					</div>
+				</div>
+			</div>
+
+			{#if panel === 'print'}
+				<div class="al-live-panel" data-alignment-panel="print">
+					<div class="al-live-panel-head">
+						<h4 class="al-live-panel-title">{$m.align_live_print_open}</h4>
+						<button class="btn btn-ghost al-live-btn" onclick={() => (panel = null)}
+							>{$m.align_live_close}</button
+						>
+					</div>
+					<p class="al-text">{$m.align_intro}</p>
+					<p class="al-text al-note">
+						{mode === 'step' ? $m.align_step_note : $m.align_check_note}
+					</p>
+					<p class="al-text al-print">
+						<span class="al-print-label">{$m.align_print}:</span>
+						{#each PRINT_CAMERAS as camera (camera)}
+							<span class="al-print-label"
+								>{camera === 'left' ? $m.align_print_left : $m.align_print_right}:</span
+							>
+							<a href={CARD_PDF[camera].letter} target="_blank" rel="noopener" download
+								>{$m.align_print_letter}</a
+							>
+							<a href={CARD_PDF[camera].a4} target="_blank" rel="noopener" download
+								>{$m.align_print_a4}</a
+							>
+						{/each}
+						<span class="al-note">{$m.align_print_hint}</span>
+					</p>
+					{#if mode === 'check' && canRecord}
+						<button
+							class="btn btn-secondary al-live-btn al-live-panel-action"
+							disabled={phase === 'photographing'}
+							onclick={toStep}>{$m.align_step_open}</button
+						>
 					{/if}
-					<button class="btn btn-primary al-take" disabled={busy} onclick={() => photograph(role)}
-						>{pane.reading ? $m.align_take_again : $m.align_take}</button
-					>
-					{#if pane.busy}
-						<p class="al-text" role="status">{$m.align_taking}</p>
-					{/if}
-					{#if pane.error}
-						<p class="al-error" role="alert">{pane.error}</p>
-					{/if}
-					{#if pane.reading && !pane.busy}
-						{#if pane.reading.overlay_jpeg}
-							<img
-								class="al-overlay"
-								src={`data:image/jpeg;base64,${pane.reading.overlay_jpeg}`}
-								alt={$m.align_overlay_alt($m.lv_camera_in_sentence({ role }))}
-							/>
-						{/if}
-						{#if result?.read && result.band}
-							<p class="al-result">
-								<span class="al-band al-band-{result.band}" data-alignment-band={result.band}
-									>{$m.align_band(result.band)}</span
-								>
-							</p>
-						{/if}
-						<ul class="al-advice" data-alignment-advice>
-							{#each alignmentAdvice(result ?? { read: false }, $m) as line, i (i)}
-								<li>{line}</li>
+				</div>
+			{:else if panel === 'details'}
+				<div class="al-live-panel" data-alignment-panel="details">
+					<div class="al-live-panel-head">
+						<h4 class="al-live-panel-title">
+							{$m.align_details} · {cameraName(selected)}
+						</h4>
+						<button class="btn btn-ghost al-live-btn" onclick={() => (panel = null)}
+							>{$m.align_live_close}</button
+						>
+					</div>
+					{#if result?.read}
+						<dl class="al-live-details">
+							{#each alignmentDetails(result, $m) as [label, value] (label)}
+								<dt>{label}</dt>
+								<dd>{value}</dd>
 							{/each}
-						</ul>
-						{#if result?.read}
-							<details class="al-details">
-								<summary>{$m.align_details}</summary>
-								<dl>
-									{#each alignmentDetails(result, $m) as [label, value] (label)}
-										<dt>{label}</dt>
-										<dd>{value}</dd>
-									{/each}
-								</dl>
-							</details>
-						{/if}
+						</dl>
 					{/if}
-				</section>
-			{/each}
+					{#if mode === 'step'}
+						<dl class="al-live-details" data-alignment-recorded>
+							{#each LIVE_ROLES as role (role)}
+								<dt>{cameraName(role)}</dt>
+								<dd>
+									{recordedLine(recorded[role])}
+									{#if recorded[role]?.state === 'recorded' && recorded[role]?.band}
+										{@render bandChip(recorded[role]!.band, 'recorded')}
+									{/if}
+								</dd>
+							{/each}
+						</dl>
+					{/if}
+				</div>
+			{/if}
 		</div>
+
+		<footer class="al-live-foot">
+			{@render bandChip(screenBand, 'foot')}
+			<p
+				class="al-live-status"
+				class:al-error={phase === 'paused' && pauseText !== null}
+				role="status"
+				data-alignment-status
+			>
+				{statusLine}
+			</p>
+			<button
+				class="btn btn-ghost al-live-btn"
+				data-alignment-details
+				disabled={!result?.read}
+				onclick={() => (panel = panel === 'details' ? null : 'details')}>{$m.align_details}</button
+			>
+			{#if phase === 'photo'}
+				{#if nextRole}
+					<button
+						class="btn btn-primary al-live-btn"
+						data-alignment-next
+						onclick={() => selectCamera(nextRole!)}
+						>{$m.align_live_next(cameraOfRole(nextRole))}</button
+					>
+				{:else}
+					<button class="btn btn-primary al-live-btn" data-alignment-done onclick={close}
+						>{$m.align_done}</button
+					>
+				{/if}
+			{:else}
+				<button
+					class="btn btn-primary al-live-btn"
+					data-alignment-photograph
+					disabled={phase === 'photographing'}
+					onclick={photograph}>{$m.align_take}</button
+				>
+			{/if}
+		</footer>
 	</div>
 </div>

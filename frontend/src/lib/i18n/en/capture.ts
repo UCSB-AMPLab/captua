@@ -472,7 +472,6 @@ export const capture: typeof captureEs = {
 	// camera set-up's alignment step (an administrator's, recorded).
 	align_check_open: 'Check alignment with the card',
 	align_step_open: "Record the cameras' alignment",
-	align_step_title: 'Camera alignment',
 	align_intro:
 		"Lay each camera's card flat on the page that camera photographs, with the gutter side against the gutter and the front end against the front end of the glass. Then photograph each card with its camera.",
 	align_check_note:
@@ -487,7 +486,6 @@ export const capture: typeof captureEs = {
 	align_print_hint:
 		'Print it at 100% scale, then check with a ruler that the 200 mm line measures 200 mm.',
 	align_take: 'Photograph the card',
-	align_take_again: 'Photograph the card again',
 	align_taking: 'Captua is photographing the card and reading it…',
 	align_band: (band: 'good' | 'acceptable' | 'adjust') =>
 		band === 'good' ? 'Good' : band === 'acceptable' ? 'Acceptable' : 'Adjust',
@@ -551,6 +549,44 @@ export const capture: typeof captureEs = {
 	align_done: 'Done',
 	align_overlay_alt: (camera: string) =>
 		`The picture taken by ${camera}, with the card's outline in green, the gutter side in red and the front end in blue`,
+	// The live alignment view: one camera at a time, read from its preview
+	// while the person turns and slides it; a photograph confirms. A camera
+	// in align_live_next is the camera itself, not its role.
+	align_live_title: 'Align the cameras',
+	align_live_unchecked: 'Not checked',
+	align_live_badge: 'Live',
+	align_live_photo_badge: 'Photograph',
+	align_live_turn_ok: 'Square',
+	align_live_turn: (direction: 'toward_front' | 'away_from_front', little: boolean) =>
+		`Turn it ${little ? 'a little ' : ''}${direction === 'toward_front' ? 'toward' : 'away from'} the front`,
+	align_live_slide_ok: 'Centered',
+	align_live_slide: (mm: number, direction: 'toward_front' | 'away_from_front') =>
+		`Slide it ${formatDecimal(mm, 'en', mm >= 10 ? 0 : 1)} mm ${direction === 'toward_front' ? 'toward' : 'away from'} the front`,
+	align_live_front: 'front',
+	align_live_back: 'back',
+	align_live_square: 'square',
+	align_live_centered: 'centered',
+	align_live_gutter_title: 'Gutter',
+	align_live_gutter_inside: (mm: number) =>
+		`${formatDecimal(mm, 'en', 1, 1)} mm (${formatDecimal(mm / 25.4, 'en', 2, 2)} in) of the facing page in the picture`,
+	align_live_gutter_outside: (mm: number) =>
+		`${formatDecimal(mm, 'en', 1, 1)} mm (${formatDecimal(mm / 25.4, 'en', 2, 2)} in) of this page outside the picture`,
+	align_live_fixed_title: 'Set by the scanner',
+	align_live_fixed: (tilt: number, rotation: number) =>
+		`Tilt ${formatDecimal(tilt, 'en', 1, 1)}° · rotation ${formatDecimal(rotation, 'en', 1, 1)}°`,
+	align_live_status: 'Live. Captua reads the card as you move the camera.',
+	align_live_status_good: 'Tighten the screw without moving the camera, then photograph the card.',
+	align_live_uncalibrated:
+		'Photograph the card once. Until then, the live figures are approximate.',
+	align_live_starting: 'Captua is starting the live reading…',
+	align_live_paused: 'The live reading is paused.',
+	align_live_resume: 'Resume',
+	align_live_photo_done: (recorded: boolean) =>
+		recorded ? 'Photographed and recorded.' : 'Photographed.',
+	align_live_back_to_live: 'Back to the live reading',
+	align_live_next: (camera: 'left' | 'right') => `Next: the ${camera} camera`,
+	align_live_print_open: 'Print the cards',
+	align_live_close: 'Close',
 	// ── "Which camera is this?" (NEH-343) ─────────────────────────────────────
 	camwhich_open: 'Change the page of each camera',
 	camwhich_ask_title: 'Which image is the odd/recto page?',

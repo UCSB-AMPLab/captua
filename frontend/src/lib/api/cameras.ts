@@ -227,6 +227,12 @@ export interface AlignmentRecord {
 	readings: AlignmentResult;
 }
 
+// The bands' limits: [good, acceptable], at or below each.
+export interface AlignmentLimits {
+	yaw_deg: [number, number];
+	position_mm: [number, number];
+}
+
 export interface AlignmentReading {
 	camera_index: number;
 	rotation_deg: number | null;
@@ -235,6 +241,21 @@ export interface AlignmentReading {
 	overlay_jpeg: string | null;
 	// The set-up step's record; always null for the camera check's reading.
 	recorded: AlignmentRecord | null;
+	// Absent from a backend that does not send them.
+	limits?: AlignmentLimits;
+}
+
+// One live reading of the card from the camera's preview
+// (POST /cameras/alignment-live/{n}).
+export interface AlignmentLive {
+	camera_index: number;
+	rotation_deg: number | null;
+	result: AlignmentResult;
+	// Base64 JPEG of the upright preview frame with the card's outline drawn on it.
+	frame_jpeg: string | null;
+	// False until this camera has photographed the card once; the figures are then approximate.
+	calibrated: boolean;
+	limits: AlignmentLimits;
 }
 
 export interface AlignmentCamera {
@@ -773,6 +794,20 @@ export const camerasApi = {
 	 */
 	async recordAlignment(cameraIndex: number): Promise<AlignmentReading> {
 		return apiRequest<AlignmentReading>(`/cameras/alignment/${cameraIndex}`, {
+			timeoutMs: CAMERA_REQUEST_TIMEOUT_MS,
+			method: 'POST'
+		});
+	},
+
+	/**
+	 * One live reading of the card from the camera's preview (POST
+	 * /cameras/alignment-live/{n}): nothing is recorded and no picture is
+	 * taken. 503 with code preview_frame_failed when the camera sent no frame
+	 * this time (the next request may get one), alignment_unavailable when
+	 * the unit cannot read the card; 404 when the camera is not connected.
+	 */
+	async liveAlignment(cameraIndex: number): Promise<AlignmentLive> {
+		return apiRequest<AlignmentLive>(`/cameras/alignment-live/${cameraIndex}`, {
 			timeoutMs: CAMERA_REQUEST_TIMEOUT_MS,
 			method: 'POST'
 		});

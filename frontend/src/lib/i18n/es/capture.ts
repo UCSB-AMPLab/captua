@@ -515,7 +515,6 @@ export const capture = {
 	// printed on the card.
 	align_check_open: 'Revisar la alineación con la tarjeta',
 	align_step_open: 'Registrar la alineación de las cámaras',
-	align_step_title: 'Alineación de las cámaras',
 	align_intro:
 		'Pon la tarjeta de cada cámara plana sobre la página que esa cámara fotografía, con el lado del pliegue contra el pliegue central y el extremo delantero contra el borde del vidrio más cercano a ti. Después, fotografía cada tarjeta con su cámara.',
 	align_check_note:
@@ -530,7 +529,6 @@ export const capture = {
 	align_print_hint:
 		'Imprímela al 100 % y comprueba con una regla que la línea de 200 mm mida 200 mm.',
 	align_take: 'Fotografiar la tarjeta',
-	align_take_again: 'Volver a fotografiar la tarjeta',
 	align_taking: 'Captua está fotografiando la tarjeta y leyéndola…',
 	align_band: (band: 'good' | 'acceptable' | 'adjust'): string =>
 		band === 'good' ? 'Bien' : band === 'acceptable' ? 'Aceptable' : 'Ajustar',
@@ -594,6 +592,45 @@ export const capture = {
 	align_done: 'Listo',
 	align_overlay_alt: (camera: string): string =>
 		`La foto que tomó ${camera}, con el contorno de la tarjeta en verde, el lado del pliegue en rojo y el extremo delantero en azul`,
+	// The live alignment view: one camera at a time, read from its preview
+	// while the person turns and slides it; a photograph confirms. A camera
+	// in align_live_next is the camera itself, not its role.
+	align_live_title: 'Alinear las cámaras',
+	align_live_unchecked: 'Sin revisar',
+	align_live_badge: 'En vivo',
+	align_live_photo_badge: 'Foto',
+	align_live_turn_ok: 'Apunta derecho a la página',
+	align_live_turn: (direction: 'toward_front' | 'away_from_front', little: boolean): string =>
+		`Gira la cámara ${little ? 'un poco ' : ''}hacia ${direction === 'toward_front' ? 'el frente' : 'el fondo'}`,
+	align_live_slide_ok: 'Centrada',
+	align_live_slide: (mm: number, direction: 'toward_front' | 'away_from_front'): string =>
+		`Desliza la cámara ${formatDecimal(mm, 'es', mm >= 10 ? 0 : 1)} mm hacia ${direction === 'toward_front' ? 'el frente' : 'el fondo'}`,
+	align_live_front: 'frente',
+	align_live_back: 'fondo',
+	align_live_square: 'sin giro',
+	align_live_centered: 'centrada',
+	align_live_gutter_title: 'Pliegue central',
+	align_live_gutter_inside: (mm: number): string =>
+		`La foto incluye ${formatDecimal(mm, 'es', 1, 1)} mm (${formatDecimal(mm / 25.4, 'es', 2, 2)} in) de la página de enfrente`,
+	align_live_gutter_outside: (mm: number): string =>
+		`A la foto le faltan ${formatDecimal(mm, 'es', 1, 1)} mm (${formatDecimal(mm / 25.4, 'es', 2, 2)} in) de esta página`,
+	align_live_fixed_title: 'Dependen del escáner',
+	align_live_fixed: (tilt: number, rotation: number): string =>
+		`Inclinación ${formatDecimal(tilt, 'es', 1, 1)}° · giro de la foto ${formatDecimal(rotation, 'es', 1, 1)}°`,
+	align_live_status: 'Captua lee la tarjeta en vivo mientras mueves la cámara.',
+	align_live_status_good: 'Aprieta el tornillo sin mover la cámara y fotografía la tarjeta.',
+	align_live_uncalibrated:
+		'Fotografía la tarjeta una vez. Hasta entonces, las cifras en vivo son aproximadas.',
+	align_live_starting: 'Captua está iniciando la lectura en vivo…',
+	align_live_paused: 'La lectura en vivo está en pausa.',
+	align_live_resume: 'Reanudar',
+	align_live_photo_done: (recorded: boolean): string =>
+		recorded ? 'Tarjeta fotografiada y lectura registrada.' : 'Tarjeta fotografiada.',
+	align_live_back_to_live: 'Volver a la lectura en vivo',
+	align_live_next: (camera: 'left' | 'right'): string =>
+		`Siguiente: la cámara ${camera === 'left' ? 'izquierda' : 'derecha'}`,
+	align_live_print_open: 'Imprimir las tarjetas',
+	align_live_close: 'Cerrar',
 	// ── "¿Qué cámara es cuál?" (NEH-343) ──────────────────────────────────────
 	camwhich_open: 'Cambiar la página de cada cámara',
 	camwhich_ask_title: '¿Cuál de las dos imágenes es la página impar/recto?',
