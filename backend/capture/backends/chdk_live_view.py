@@ -91,12 +91,14 @@ _LCD_ASPECTS = {0: 4 / 3, 1: 16 / 9, 2: 3 / 2}
 _DEFAULT_LCD_ASPECT = 4 / 3
 
 # How long after a remote capture, in seconds, the viewport is read again.
-# For a few tenths of a second after a shot the A2500 returns one scrambled
-# frame to every read (bench, 14 December 2026: still scrambled at 0.15 s,
-# clean at 0.3 s, at zoom step 0), and Captua would read no card in it. A
-# preview asked for sooner waits out the rest; one asked for later does not
-# wait.
-_SHOT_SETTLE_S = 0.5
+# After a shot the A2500's viewport first holds a scrambled frame, in which
+# Captua reads no card, and then the picture just taken. On the bench (14
+# December 2026, zoom step 0) the scrambled frame was still there 0.5 s after
+# shoot() returned and the picture until about 0.7 s; with a 1.0 s wait, 36
+# frames after 12 shots were all live view. The capture script had ended
+# before then, so waiting for it is not enough. A preview asked for sooner
+# waits out the rest; one asked for later does not wait.
+_SHOT_SETTLE_S = 1.0
 
 # JPEG quality for a preview frame. High enough to focus on, small enough to
 # poll.

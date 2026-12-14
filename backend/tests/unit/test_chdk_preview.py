@@ -206,10 +206,9 @@ def test_the_frame_rate_is_reported_every_hundred_frames(monkeypatch, caplog):
     assert "worst" in rate[0]
 
 
-# For a few tenths of a second after a remote capture, the A2500's viewport
-# holds a scrambled frame, and every read in that time returns the same one
-# (bench, 14 December 2026: clean by 0.3 s at zoom step 0). The preview waits
-# until _SHOT_SETTLE_S has passed since the shot.
+# After a remote capture the A2500's viewport holds a scrambled frame and
+# then the picture just taken, for up to about 0.7 s (bench, 14 December
+# 2026). The preview waits until _SHOT_SETTLE_S has passed since the shot.
 PAGE_JPEG = b"\xff\xd8\xff\xe0 pretend this is a page \xff\xd9"
 
 
